@@ -17,10 +17,10 @@ for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) NOISE[(y * 256 + x) 
 //            follows a line of sight through it in long steps, and anything finer would come out as stripes
 //   edges    what frays the edge of any cloud and gives a heap its lobes: round bumps with creases between them,
 //            at five sizes
-//   ripples  the middle deck: small cloudlets in rows, the rows bent and bunched
-// The rest of the picture is empty.
+//   flock    the middle deck: round cloudlets of many sizes, each a dome over its own middle, standing in clumps
+//            with lanes of clear air between. The higher the dome, the wider the cloudlet
 export const SHAPE = [1024, 512]
-export const FIELDS = { heaps: [0, 0], edges: [256, 0], ripples: [512, 0] }
+export const FIELDS = { heaps: [0, 0], edges: [256, 0], flock: [512, 0] }
 /** How much of the sky lies under heaps when they grow only where their field is at least this strong (0 to 255). Filled in by shapes(). */
 export const LEVELS = new Float32Array(256)
 /** The strength (0 to 1) the field of the heaps needs so that this share of the sky lies under them. */
@@ -44,22 +44,22 @@ function addRow(field, wave, y, weight, fold) {
   for (let i = y * F, end = i + F; i < end; i++) { const v = wave[i] * 2.4; field[i] += weight * (v + fold * (Math.abs(v) * 1.7 - 0.5 - v)) }
 }
 /**
- * One row of the middle deck: cloudlets in rows, every second row moved on by half a cloudlet, each a little out of
- * its place (px, py), and the whole pulled about by slow noise (wx, wy) so that the rows bend, bunch and part.
+ * One row of the flock. A cloudlet is a dome, widest where it is highest, a little longer one way than the other
+ * and turned as it likes. Where two meet, the higher one counts, which leaves a crease between them.
+ * @param cells the cloudlets, [across, down, height, the two rows of what turns and stretches it] for each square of a grid `grid` wide
  */
-function cloudletsRow(field, y, px, py, wx, wy) {
-  const [across, down] = ROWS, wide = F / across, tall = F / down
+function flockRow(field, y, grid, cells) {
+  const wide = F / grid, v = y / wide, j = Math.floor(v)
   for (let x = 0, i = y * F; x < F; x++, i++) {
-    const v = (y + wy[i] * 20) / tall, j = Math.floor(v)
-    let best = 9
-    for (let cj = j - 1; cj <= j + 1; cj++) {
-      const row = ((cj % down) + down) % down, u = (x + wx[i] * 20) / wide - (row & 1) * 0.5, k = Math.floor(u)
-      for (let ci = k - 1; ci <= k + 1; ci++) {
-        const at = row * across + ((ci % across) + across) % across, dx = (ci + px[at] - u) * 0.8, dy = cj + py[at] - v, far = dx * dx + dy * dy
-        if (far < best) best = far
-      }
+    const u = x / wide, k = Math.floor(u)
+    let top = 0
+    for (let cj = j - 1; cj <= j + 1; cj++) for (let ci = k - 1; ci <= k + 1; ci++) {
+      const at = ((((cj % grid) + grid) % grid) * grid + ((ci % grid) + grid) % grid) * 7
+      const dx = ci + cells[at] - u, dy = cj + cells[at + 1] - v, a = cells[at + 3] * dx + cells[at + 4] * dy, b = cells[at + 5] * dx + cells[at + 6] * dy
+      const dome = cells[at + 2] * (1 - a * a - b * b)
+      if (dome > top) top = dome
     }
-    field[i] += 1 - Math.sqrt(best) * 1.5
+    field[i] += top
   }
 }
 /** A field into the picture at its place, as eight bits between its least and its most: every pixel with the four corners of its square. */
@@ -98,14 +98,19 @@ export function shapes() {
   const counts = keep(noise(HEAPS), 'heaps')
   for (let v = 255, above = 0; v >= 0; v--) { above += counts[v]; LEVELS[v] = above / (F * F) }
   keep(noise(EDGES), 'edges')
-  const cloudlets = noise(RAGGED), wx = noise(BENDS), wy = noise(BENDS), [across, down] = ROWS
-  const px = new Float32Array(across * down), py = new Float32Array(across * down)
-  for (let i = 0; i < px.length; i++) { px[i] = 0.5 + (roll() - 0.5) * 0.5; py[i] = 0.5 + (roll() - 0.5) * 0.36 }
-  for (let y = 0; y < F; y++) cloudletsRow(cloudlets, y, px, py, wx, wy)
-  keep(cloudlets, 'ripples')
+  const flock = noise(LUMPY), clumps = noise(CLUMPS), cells = new Float32Array(FLOCK * FLOCK * 7)
+  for (let i = 0; i < FLOCK * FLOCK; i++) {
+    const x = 0.5 + (roll() - 0.5) * 0.8, y = 0.5 + (roll() - 0.5) * 0.8
+    const here = clumps[(Math.floor((Math.floor(i / FLOCK) + y) * F / FLOCK) % F) * F + Math.floor(((i % FLOCK) + x) * F / FLOCK) % F]
+    const high = clamp01(0.8 + here * 1.6) * (0.5 + 0.5 * roll()), wide = 0.34 + 0.36 * high, long = 1 + 0.6 * roll(), turn = roll() * Math.PI
+    cells.set([x, y, high, Math.cos(turn) / (wide * long), Math.sin(turn) / (wide * long), -Math.sin(turn) / wide, Math.cos(turn) / wide], i * 7)
+  }
+  for (let y = 0; y < F; y++) flockRow(flock, y, FLOCK, cells)
+  keep(flock, 'flock')
   return out
 }
 const HEAPS = [[3, 0.5, 0], [7, 1, 0], [13, 0.62, 0.3]]
-// the middle deck: so many cloudlets across the field and so many rows down it, what bends the rows, and what frays a cloudlet
-const ROWS = [18, 24], BENDS = [[2, 0.6, 0], [5, 0.4, 0]], RAGGED = [[37, 0.1, 0.5], [71, 0.06, 0.5]]
+// the flock: so many cloudlets across the field, what gathers them into clumps, and the lumps on a cloudlet
+const FLOCK = 22, CLUMPS = [[3, 0.5, 0], [7, 0.5, 0]], LUMPY = [[19, 0.08, 0.6], [41, 0.055, 0.6]]
+const clamp01 = v => Math.min(1, Math.max(0, v))
 const EDGES = [[4, 1, 0.6], [8, 0.6, 0.7], [16, 0.36, 0.7], [32, 0.2, 0.7], [64, 0.1, 0.7]]

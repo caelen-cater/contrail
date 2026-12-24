@@ -17,7 +17,8 @@ const GRAIN = 'float grain() { return (fract(dot(gl_FragCoord.xy, vec2(0.7548776
  *   uOld, uNew   the two skies. uMix: how far the new one has come in
  * With WET, rain or snow falls in front: two sheets of one tile of streaks or flakes, at two sizes and speeds.
  *   uFall        the tile. uRes: the size of the display. uLean: cosine and sine of how far the wind tips it. uInk: its colour
- *   uSheet[2]    per sheet: tiles to a pixel across and down, how far it has fallen (in tiles), how strongly it shows
+ *   uSheet[2]    per sheet: tiles to a pixel across (less than nought for snow) and down, how far it has fallen (in
+ *                tiles), how strongly it shows
  */
 export const SHOW = wet => HEAD + GRAIN + (wet ? '#define WET\n' : '') + `
 uniform sampler2D uOld, uNew;
@@ -30,9 +31,14 @@ void main() {
   vec3 col = mix(texture2D(uOld, vAt).rgb, texture2D(uNew, vAt).rgb, uMix);
 #ifdef WET
   vec2 p = (vAt - 0.5) * uRes; p = vec2(p.x * uLean.x - p.y * uLean.y, p.x * uLean.y + p.y * uLean.x);
-  float fall = 0.0;
-  for (int i = 0; i < 2; i++) fall += texture2D(uFall, vec2(p.x * uSheet[i].x, p.y * uSheet[i].y + uSheet[i].z)).r * uSheet[i].w;
-  col += (uInk - col) * min(fall, 1.0);
+  float fall = 0.0, snow = step(uSheet[0].x, 0.0);
+  for (int i = 0; i < 2; i++) {
+    // snow wanders as it falls: every place in the picture pushes what passes it a little to one side
+    float wave = fract(p.y * uSheet[i].y * 1.7 + p.x * uSheet[i].x * 2.3) - 0.5;
+    fall += texture2D(uFall, vec2(p.x * uSheet[i].x + snow * wave * (0.5 - abs(wave)) * 0.19, p.y * uSheet[i].y + uSheet[i].z)).r * uSheet[i].w;
+  }
+  // a flake needs the more of its white the lighter the sky behind it is
+  col += (uInk - col) * min(fall * (1.0 + snow * (2.4 * col.g - 0.3)), 1.0);
 #endif
   gl_FragColor = vec4(col + grain(), 1.0);
 }`

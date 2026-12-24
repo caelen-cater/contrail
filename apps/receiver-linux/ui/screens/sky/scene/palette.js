@@ -29,12 +29,17 @@ const DAY = [
     '#ffffff', '#8ea4c6', '#ffffff', '#e0e9f5', '#fffaf0', 0],
 ]
 
-// under a closed sky: the same five heights, by night and by day
+// Under a closed sky, for each kind of one, by day and by night: the same five heights, then the light on the sheet
+// and its dark. By day the light is what comes through where the sheet is thin, and the dark is the underside of its
+// bellies. By night the light is what a town throws up at the cloud from below, and the dark is what lies out of
+// its reach.
 const GREY = {
-  night: ['#343a4c', '#293044', '#20273a', '#1a2032', '#161b2c'],
-  day: ['#b4bcc6', '#a0aab6', '#8a96a6', '#788698', '#6c7a8e'],
-  snow: ['#c6ccd4', '#b6bec8', '#a4aebc', '#96a2b2', '#8c98aa'],
-  fog: ['#b6bcc0', '#b0b6bb', '#a8afb5', '#a0a8b0', '#98a1aa'],
+  overcast: { day: ['#c4c8cc', '#adb3ba', '#979ea7', '#89919b', '#808893', '#dfe2e5', '#4b535f'], night: ['#4a4246', '#37353f', '#282a38', '#1f2233', '#191d2e', '#6b5a52', '#12151f'] },
+  drizzle: { day: ['#c6cace', '#b9bec4', '#a9b0b8', '#9ea6af', '#98a0aa', '#d9dde0', '#858e99'], night: ['#4c4548', '#3d3a42', '#2f3039', '#272a36', '#222633', '#5f524e', '#1a1d28'] },
+  rain: { day: ['#7f868d', '#737a82', '#69717a', '#616973', '#5b636d', '#959ca4', '#454d58'], night: ['#4a4144', '#3b373c', '#2b2a31', '#1f2029', '#191b25', '#5f514b', '#0e1018'] },
+  storm: { day: ['#757c82', '#616971', '#4e5761', '#404853', '#38404b', '#c4c8c0', '#262d37'], night: ['#2f2d34', '#24242c', '#1a1c25', '#14161f', '#10121b', '#5e5653', '#08090f'] },
+  snow: { day: ['#d9d8d7', '#c9cacd', '#b9bcc1', '#adb1b7', '#a6aab1', '#ebeae9', '#93989f'], night: ['#625352', '#544a4d', '#464048', '#3d3a45', '#373541', '#7a6862', '#2a2934'] },
+  fog: { day: ['#bcc1c4', '#bdc2c5', '#bfc4c7', '#c2c6c9', '#c4c8cb', '#d8dbdc', '#9ea4a9'], night: ['#5a504d', '#564d4b', '#514948', '#4c4546', '#474143', '#5e534e', '#2c2a2e'] },
 }
 
 const lab = hex => {
@@ -53,7 +58,7 @@ const scale = (c, k) => [c[0] * k, c[1], c[2]]
 
 const KEYS = DAY.map(([at, sky, ground, glow, glowAmount, glowHeight, lowLit, lowShade, highLit, highShade, sun, stars]) =>
   ({ at, sky: sky.map(lab), ground: lab(ground), glow: lab(glow), glowAmount, glowHeight, lowLit: lab(lowLit), lowShade: lab(lowShade), highLit: lab(highLit), highShade: lab(highShade), sun: lab(sun), stars }))
-const GREYS = Object.fromEntries(Object.entries(GREY).map(([name, list]) => [name, list.map(lab)]))
+const GREYS = Object.fromEntries(Object.entries(GREY).map(([name, { day, night }]) => [name, { day: day.map(lab), night: night.map(lab) }]))
 const MOONLIGHT = lab('#8fa6d8')
 
 function at(height) {
@@ -81,26 +86,31 @@ export function coloursOf(sky) {
   // the moon lifts a clear night from navy to a blue that has light in it
   const moonlight = dark * smooth(-2, 8, sky.moon.height) * sky.moon.lit
   const closed = Math.max(sky.closed, sky.fog * 0.9)
-  const dim = (1 - 0.3 * sky.storm * (0.4 + 0.6 * daylight)) * (1 - 0.12 * sky.rain)
-
-  const grey = GREYS.night.map((night, i) => {
-    const day = blend(blend(GREYS.day[i], GREYS.snow[i], sky.snow * 0.9), GREYS.fog[i], sky.fog)
-    return scale(blend(night, day, daylight), dim)
+  // Which closed sky it is (painted.js reads the same amounts): thin and flat in drizzle, heavy in rain, and each
+  // kind takes over from the ones before it.
+  const kinds = [['drizzle', smooth(0.1, 0.3, sky.rain) * (1 - smooth(0.4, 0.62, sky.rain))], ['rain', smooth(0.4, 0.62, sky.rain)], ['storm', sky.storm], ['snow', smooth(0, 0.35, sky.snow)], ['fog', sky.fog]]
+  const grey = GREYS.overcast.day.map((_, i) => {
+    const at = name => blend(GREYS[name].night[i], GREYS[name].day[i], daylight)
+    const c = kinds.reduce((c, [name, share]) => blend(c, at(name), share), at('overcast'))
+    // the heaviest rain is darker again, and a moon behind the sheet lifts all of it a little
+    return blend(scale(c, 1 - 0.1 * smooth(0.7, 1, sky.rain) * (1 - sky.storm)), MOONLIGHT, moonlight * 0.07)
   })
-  // a little of the hour still shows through a closed sky: warm at the ends of the day, cold at night
+  // a little of the hour still shows through a closed sky by day: warm at its ends
   const stops = key.sky.map((clear, i) => {
     const lit = blend(clear, MOONLIGHT, moonlight * 0.06)
     lit[0] += moonlight * 0.02
-    const tinted = blend(grey[i], [grey[i][0], clear[1], clear[2]], 0.22)
+    const tinted = blend(grey[i], [grey[i][0], clear[1], clear[2]], [0.22, 0.18, 0.1, 0.06, 0.05][i] * (1 - dark))
     return blend(lit, tinted, closed)
   })
-  const overLit = scale(blend(grey[0], [1, 0, 0], 0.16 * daylight + 0.03), 1), overShade = scale(grey[4], 0.82)
+  const overLit = blend(grey[5], [grey[5][0], key.lowLit[1], key.lowLit[2]], 0.15 * (1 - dark)), overShade = grey[6]
   const lowLit = blend(blend(key.lowLit, MOONLIGHT, moonlight * 0.5), overLit, closed)
   const lowShade = blend(blend(key.lowShade, MOONLIGHT, moonlight * 0.08), overShade, closed)
+  // under a closed sky the land is dark against the bright foot of the sheet, and fog is the colour of that foot
+  const land = blend(scale(grey[4], 0.7), blend(stops[0], overLit, 0.5), sky.fog * 0.9)
   const highLit = blend(key.highLit, MOONLIGHT, moonlight * 0.35)
 
   const out = {
-    sky: stops.map(shown), ground: shown(blend(key.ground, scale(grey[4], 0.7), closed)),
+    sky: stops.map(shown), ground: shown(blend(key.ground, land, closed)),
     glow: shown(key.glow), glowAmount: key.glowAmount * (1 - closed * 0.86), glowHeight: key.glowHeight,
     lowLit: shown(lowLit), lowShade: shown(lowShade), highLit: shown(highLit), highShade: shown(key.highShade),
     sun: shown(key.sun), stars: key.stars, moonlight, daylight, dark, closed,

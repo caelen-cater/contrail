@@ -83,6 +83,9 @@ export function paintFlat(pen, w, h, sky, colours, values, drawn, shift) {
   if (shown > 0.02 && sun) {
     const [x, y] = [sun[0] * w, sun[1] * h], disc = values.uSunDisc, glare = values.uSunLook[2]
     round(x, y, 300 * unit, [[0, ink(blend(c.sun, [1, 1, 1], 0.4), 0.6 * shine * glare)], [0.2, ink(c.sun, 0.26 * shine * glare)], [1, ink(c.sun, 0)]])
+    // a low sun blooms, as it does in the painted sky: widest along the horizon
+    const low = values.uGlowLook[2] * shown, bloom = blend(c.sun, [1, 0.86, 0.56], 0.45)
+    if (low > 0.02) round(x, y, 210 * unit, [[0, ink(bloom, 0.75 * low)], [0.3, ink(bloom, 0.32 * low)], [1, ink(bloom, 0)]], 0.8)
     round(x, y, 30 * unit, [[0, ink(disc, 0.7 * shown)], [1, ink(disc, 0)]])
     const r = values.uSunLook[0] * h / (2 * values.uTan[1])
     round(x, y, r, [[0, ink(blend(disc, [1, 0.97, 0.9], 0.5), shown)], [0.86, ink(disc, shown)], [1, ink(disc, 0)]], 1 / Math.sqrt(1 + values.uSunLook[1]))
