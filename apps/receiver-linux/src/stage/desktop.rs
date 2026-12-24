@@ -191,7 +191,7 @@ impl Stage {
                     self.video.set_paintable(None);
                 }
             }
-            Order::Quit => {}
+            Order::Overlay(_) | Order::Quit => {}
         }
         self.ui.grab_focus();
     }

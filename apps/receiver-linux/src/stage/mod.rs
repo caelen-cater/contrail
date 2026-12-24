@@ -4,12 +4,17 @@
 #[cfg(feature = "desktop")]
 mod desktop;
 mod headless;
+#[cfg(feature = "kiosk")]
+mod kiosk;
 
 use std::sync::Arc;
 
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::config::{Corner, Size};
+use crate::director::Phase;
 use crate::media::VideoOutput;
+use crate::web::Shown;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Order {
@@ -20,14 +25,82 @@ pub enum Order {
     Show(Option<String>),
     /// Whether the video is on. Only changed while the UI covers the display.
     Video(bool),
+    /// What the stage itself has to draw where the UI page cannot. The whole of it
+    /// every time. Only the kiosk does something with it: elsewhere the UI page is
+    /// on top of everything.
+    Overlay(Box<Overlay>),
     Quit,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StageEvent {
     /// A key press or a touch.
     Input,
+    /// Someone answered the prompt that the stage drew.
+    Answer { id: String, allow: bool, remember: bool },
+    /// The same as the UI page's `shown`, while someone else's page is up and the
+    /// stage does the transitions.
+    Shown(Shown),
     Closed,
+}
+
+/// For the kiosk, where the UI page is under the video and is gone while someone
+/// else's page is up. The app can always send all of it. The stage leaves out what
+/// the UI page is showing already.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Overlay {
+    pub phase: Phase,
+    /// The code for the corner, while it should be there.
+    pub corner: Option<CornerCode>,
+    pub approval: Option<Prompt>,
+    pub notice: Option<Notice>,
+    /// Who is casting. Shown on the black before the first picture.
+    pub by: Option<String>,
+    /// Whether a key press or a touch has ever reached the receiver.
+    pub input: bool,
+}
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Self { phase: Phase::Home, corner: None, approval: None, notice: None, by: None, input: false }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CornerCode {
+    /// The public and the secret half. `None` while typed codes are off.
+    pub code: Option<[String; 2]>,
+    pub site: Option<String>,
+    /// The rows of the QR code, `1` for dark.
+    pub qr: Option<Vec<String>>,
+    pub corner: Corner,
+    pub size: Size,
+}
+
+/// Someone new wants to cast.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prompt {
+    pub id: String,
+    pub name: String,
+    pub ask: Ask,
+    /// Unix milliseconds, as in the UI page's state.
+    pub expires_at: u64,
+    /// How many more are in the queue.
+    pub waiting: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ask {
+    /// Three buttons on this display.
+    Buttons,
+    /// A number to type on the other device.
+    Number(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    pub problem: bool,
+    pub text: String,
 }
 
 /// Whether the UI page is drawn over the video, or the video over the page.
@@ -58,6 +131,8 @@ pub struct StageOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Desktop,
+    /// Full screen on a small computer that runs nothing else.
+    Kiosk,
     Headless,
 }
 
@@ -68,6 +143,10 @@ pub fn run(kind: Kind, options: StageOptions) -> anyhow::Result<()> {
         Kind::Desktop => desktop::run(options),
         #[cfg(not(feature = "desktop"))]
         Kind::Desktop => anyhow::bail!("this build has no desktop window. Build it with the `desktop` feature"),
+        #[cfg(feature = "kiosk")]
+        Kind::Kiosk => kiosk::run(options),
+        #[cfg(not(feature = "kiosk"))]
+        Kind::Kiosk => anyhow::bail!("this build has no kiosk. Build it with the `kiosk` feature"),
         Kind::Headless => headless::run(options),
     }
 }
