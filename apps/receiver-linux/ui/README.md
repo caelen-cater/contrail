@@ -4,10 +4,10 @@ The part of a receiver people look at. Plain HTML, CSS and JavaScript modules, n
 
 It has to run on a Raspberry Pi Zero 2 W (four slow cores, 512 MB, WebKit), all day:
 
-- Animate only `transform` and `opacity`. No filters, no blend modes, no canvas loops, no video.
-- An idle home screen must be nearly free: no animation may run all the time at full frame rate. Occasional short movements are fine.
-- Move the still parts by a few pixels every minute or so, to protect OLED and plasma screens. `lib/runtime.js` does this for the element marked `data-drift`.
-- Keep the first paint under 100 KB of script and style, fonts aside.
+- In the shared parts, animate only `transform` and `opacity`. No filters, no blend modes, no video. The prompt's bar counts down in steps of a second and does not glide: on a display whose processor draws every frame, a bar that glided for a minute kept more than two cores busy.
+- An idle home screen must be nearly free: no animation may run all the time at full frame rate. A screen that draws its own picture, as the sky does on a canvas, has to find out whether frames are cheap on this display and keep still where they are not. `screens/sky/README.md` says how the sky does it, and what it measured.
+- Move the still parts by a few pixels every minute or so, to protect OLED and plasma screens. `lib/runtime.js` does this for elements marked `data-drift`, over four seconds. A screen that has found frames to be dear sets `data-dear` on the root element, and the move is then one step.
+- Everything is served from the receiver itself, so size costs time to read and compile, not to fetch. The shared parts are about 31 KB as written. The sky, the heaviest screen, is about 245 KB of script and style before its first picture, and fetches 33 KB more only on a display that needs it (rain and snow, the moon's map, a sky without WebGL). The board is 30 KB and the chart 44 KB. Keep a new screen nearer the last two.
 
 ## Files
 
@@ -16,11 +16,15 @@ It has to run on a Raspberry Pi Zero 2 W (four slow cores, 512 MB, WebKit), all 
 | `index.html` | The page the web view opens |
 | `lib/runtime.js` | Connects to the receiver, picks the screen, runs transitions, shows the approval prompt and the corner code |
 | `lib/shared.css` | Styles for the shared parts |
-| `lib/qr.js` | Turns the QR matrix into an SVG path |
+| `lib/qr.js` | Turns the QR matrix into an SVG path: squares (`qrSvg`) for the small corner code, short trails (`qrTrails`) for a home screen |
 | `screens/<id>/screen.js`, `screen.css` | One home screen |
 | `preview.html` | Any screen in any state, without a receiver. It has to come from a server: `python3 -m http.server -b 127.0.0.1` in this folder |
 
 Colours, type, spacing and motion come from `design/tokens.css`, served at `/ui/design/`. A screen may add colours of its own, as custom properties at the top of its stylesheet.
+
+Everything is set in Mona Sans, and what is copied letter by letter (a code, an address with a port) in its wide cut or in Mona Sans Mono. The font is variable, and its optical size would follow the size in pixels, which differs from one display to the next: `lib/shared.css` pins three cuts instead, `--cut-label`, `--cut-text` and `--cut-display`, to use with `font-variation-settings`. Mona Sans Mono needs `font-variant-ligatures: none`, or it joins the characters of an address.
+
+The shared parts (the prompt, the corner code, the notice) are panes of smoked glass: `--glass`, `--glass-ink`, `--glass-soft`, `--glass-hair` and the rest in `lib/shared.css`. They stand over video, so their tint is opaque and nothing is blurred. `codeElement(code)` from `lib/runtime.js` writes a code as every screen shows it: each group a `.code-group`, with a `.code-dash` between two groups, which is a short trail with an orange dot at its head.
 
 ## A home screen
 
@@ -80,6 +84,7 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
   weather: null,                       // or what it is like outside there, see below
   lite: false,                         // true on a computer with 1 GB of memory or less: draw less
   hour: undefined,                     // forces the time of day in previews, such as 19.5
+  motion: undefined,                   // 'full', 'calm' or 'still': how much a screen that draws its own picture may move. Left out, the screen finds out
 }
 ```
 
@@ -107,8 +112,8 @@ A screen that shows the sky uses `place` for where the sun and the moon are. Wit
 
 `code` and `qr` are null when `problem` is `offline` or `connecting`, and `code` is null when it is `locked`. `site` is null on a display that works without the internet: the words are then "Scan this with the Contrail app, on the same network".
 
-A home screen must show, readable from five metres on a 40-inch display: the code in two groups, the QR code (dark on light, with a quiet zone of four modules), the site to open, the receiver's name, and what is wrong when `pairing.problem` is set. The words that explain it are "Scan this, or go to `contrail.sh` and type the code". Words like "pairing", "relay" and "peer" stay out of the UI.
+A home screen must show, readable from five metres on a 40-inch display: the code in two groups, the QR code (dark on light, with a quiet zone of four modules), the site to open, the receiver's name, and what is wrong when `pairing.problem` is set. The words that explain it are "Scan this, or go to `contrail.sh` and type the code", or shorter where the code follows straight after: "Scan, or go to `contrail.sh` and type". Words like "pairing", "relay" and "peer" stay out of the UI.
 
 The page answers with actions: `{ type: 'shown', what: 'home' | 'black' | 'cast' }` after every transition, and `{ type: 'approve', id, allow, remember }` from the prompt. The receiver puts the video in place only while the page says `black`.
 
-The approval prompt, the corner code and the notice are shared, and live above every screen.
+The approval prompt, the corner code and the notice are shared, and live above every screen. The corner code hides while the prompt is up, and the notice moves to the foot of the display when the corner code stands at the top.

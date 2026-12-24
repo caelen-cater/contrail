@@ -85,6 +85,17 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Mona Sans for everything, Mona Sans Mono for what is copied.** One family with a width axis gives a thin clock, text and wide capitals for names and codes, so the product has one voice. Both are under the Open Font License.
 - **The font files are GitHub's own, unchanged.** The licence reserves the name "Mona" for unmodified copies, and a subset is a modified copy. The kiosk overlay needs static cuts, so those are named "Contrail".
 - **A code is wide capitals with a trail and an orange dot between its groups.** It is read aloud and typed, not copied, so it does not need a fixed pitch, and the trail makes it ours.
+- **The sky is drawn, not photographed.** A drawn sky can follow the real hour, the moon and the weather outside, needs nothing fetched from anywhere, and aircraft can leave trails in it.
+- **The sun and the moon stand where they really are for the place.** A glance at the display then says what it is like outside, which a wallpaper cannot.
+- **The sky screen is two halves, a scene and a face.** The sky can be rebuilt without touching the clock and the card, and the face still works when the scene cannot draw.
+- **The sky is painted into a texture a few rows at a time, and the display fades from one finished sky to the next.** The shader is too slow to run on every frame of a small computer, and slow clouds need no more than that.
+- **Which aircraft fly, and where their trails lie, follows from the time alone.** A display woken at any moment shows a sky that looks as if it had been there all along, old trails included.
+- **A display whose processor draws every frame gets one sky a minute.** A moving sky kept more than one core busy there at five frames a second, and the still one costs about four per cent of a core.
+- **The scene finds that out by measuring its own frames.** WebKit gives every graphics card the same name, so the name says nothing there.
+- **The glass of the card is drawn by the scene, not with `backdrop-filter`.** The scene has the sky as a texture already, where a filter over a canvas costs a blur on every frame.
+- **The QR code is short trails on a white plate, with a quiet zone of four modules.** It is ours at a glance, and it read as far as squares did when we tried, because a reader looks at the middle of each module.
+- **The card is two fifths of the width of the display.** It belongs in a corner, and the sky is the picture. The price is 6 pixels to a module at 1080p where the larger card had 8, so the code reads less far.
+- **The prompt's bar counts down in steps of a second on the page.** A bar that glided for a minute kept two cores busy on a display without a graphics card. The kiosk draws its own bar and can afford ten steps a second.
 - **`design/tokens.json` is the one tokens file**, and `design/tokens.css` is made from it, so that native apps can read the same source.
 - **The receiver UI is plain modules with no framework or build step.** It has to start fast on a Raspberry Pi Zero 2 W.
 
