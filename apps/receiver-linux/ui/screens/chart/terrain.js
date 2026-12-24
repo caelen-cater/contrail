@@ -66,12 +66,15 @@ export function contours(height, { left, top, right, bottom, step }) {
     for (let j = 0; j < rows - 1; j++) {
       for (let i = 0; i < columns - 1; i++) {
         const cell = j * columns + i
-        const high = corners.map(corner => grid[cell + corner] >= level)
+        let high = 0
+        for (let k = 0; k < 4; k++) if (grid[cell + corners[k]] >= level) high |= 1 << k
+        if (high === 0 || high === 15) continue
+        const isHigh = k => high >> (k & 3) & 1
         for (let k = 0; k < 4; k++) {
-          if (high[k] || !high[(k + 1) % 4]) continue
+          if (isHigh(k) || !isHigh(k + 1)) continue
           let m = k + 1
-          while (high[(m + 1) % 4]) m++
-          next.set(2 * cell + edges[m % 4], 2 * cell + edges[k])
+          while (isHigh(m + 1)) m++
+          next.set(2 * cell + edges[m & 3], 2 * cell + edges[k])
         }
       }
     }

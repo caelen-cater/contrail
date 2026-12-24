@@ -153,6 +153,7 @@ export function start(link) {
     const label = $('curtain').querySelector('.curtain-label')
     const text = !clear && shown === 'black' && state.phase === 'starting' && !state.notice && (state.cast?.sound ? state.cast.title : state.cast?.by)
     label.hidden = !text
+    label.classList.toggle('late', Boolean(mounted?.instance.namesTheCast))
     if (text) label.textContent = text
   }
 

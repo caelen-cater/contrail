@@ -22,7 +22,7 @@
 <div id="notice" role="status" hidden></div>
 <div id="tools" hidden></div>
 <script type="module">
-  // Query: ?screen=sky&state=home|offline|locked|connecting|approval|number|casting|live|overlay|local&tools=0
+  // Query: ?screen=sky&state=home|offline|locked|connecting|approval|number|casting|live|overlay|local&hour=19.5&tools=0
   // From the console or a test: preview.set({...}), preview.cast(), preview.end()
   import { start } from './lib/runtime.js'
   const query = new URLSearchParams(location.search)
@@ -34,6 +34,7 @@
   const home = {
     name: query.get('name') ?? 'Kitchen TV', layer: 'full', screen: query.get('screen') ?? 'sky', phase: 'home', pairing,
     cast: null, approval: null, overlay: { show: false, corner: 'bottom-right', size: 'medium' }, notice: null, input: true,
+    hour: query.has('hour') ? Number(query.get('hour')) : undefined,
   }
   const cast = { mode: 'mirror', title: null, by: "Sam's laptop", state: 'connecting' }
   const approval = { id: '1', name: "Sam's laptop", kind: 'laptop', method: 'screen', expiresAt: Date.now() + 60_000, waiting: 0 }

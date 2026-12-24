@@ -1,75 +1,118 @@
 .screen-chart {
+  --edge: 3.4vmin;
+  background: var(--colour-black);
+  color: var(--line);
+}
+
+/* Two editions. While one dissolves into the other, a copy of the sheet still wears the old one. */
+.screen-chart[data-edition="day"], .screen-chart [data-edition="day"] {
   --paper: #f7fafb;
-  --water: #dfeaf0;
+  --water: #dbe7ef;
   --contour: #b7c6d1;
   --slate: #3d5f80;
   --route: #b4126a;
-  --print-ink: #0d1826;
-  --edge: 3.4vmin;
-  background: var(--colour-black);
-  color: var(--print-ink);
+  --line: #0d1826;
+  --border: #0d1826;
+  --panel: #ffffff;
+  --qr-paper: #ffffff;
+}
+.screen-chart[data-edition="night"], .screen-chart [data-edition="night"] {
+  --paper: #17232f;
+  --water: #0e1822;
+  --contour: #33475a;
+  --slate: #7f9cb6;
+  --route: #f76bab;
+  --line: #dbe6ee;
+  --border: #8ea6ba;
+  --panel: #1f2e3c;
+  --qr-paper: #d3dfe7;
 }
 
-.screen-chart .sheet,
-.screen-chart .paper,
-.screen-chart .print { position: absolute; inset: 0; will-change: transform; }
-.screen-chart.covered .sheet { visibility: hidden; }
-
-/* The map */
-.screen-chart .map { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); background: var(--water); }
-.screen-chart .map path { fill: none; stroke-width: .13; stroke-linejoin: round; }
-.screen-chart .map .land { fill: var(--paper); stroke: var(--slate); stroke-width: .16; }
-.screen-chart .map .contour { stroke: var(--contour); stroke-width: .11; }
-.screen-chart .map .major { stroke-width: .2; }
-.screen-chart .map .net { stroke: var(--slate); stroke-width: .1; opacity: .45; }
-.screen-chart .map .airway { stroke: var(--slate); stroke-width: .2; }
-.screen-chart .map .fix { stroke: var(--slate); stroke-width: .24; fill: var(--paper); }
-.screen-chart .map .rose path { stroke: var(--slate); stroke-width: .2; }
-.screen-chart .map .rose .solid { fill: var(--slate); stroke: none; }
-.screen-chart .map .rose .plate { fill: var(--paper); stroke: var(--slate); }
-.screen-chart .map .rose .self { fill: var(--colour-black); stroke: none; }
-.screen-chart .map .margin { fill: var(--paper); }
-.screen-chart .map .ladder { stroke: var(--print-ink); stroke-width: .55; }
-.screen-chart .map .neat { stroke: var(--print-ink); stroke-width: .16; }
-
-/* The display's own mark. Black, and always the exact shape of the display. */
-.screen-chart .mark { position: absolute; inset: -2%; background: var(--colour-black); will-change: transform; }
+/* The sheet, the station and the mark are zoomed about one point. They keep their layers at rest, because
+   making them at take-off costs WebKit several frames. The map has none of its own: a canvas with one
+   comes back empty in WebKitGTK after it has been hidden. */
+.screen-chart :is(.sheet, .print, .station, .mark) { will-change: transform; }
+.screen-chart .sheet, .screen-chart .print { position: absolute; inset: 0; }
+.screen-chart .map { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); }
+.screen-chart .station {
+  --half: round(10vmin, 1px);
+  position: absolute; left: var(--mark-x); top: var(--mark-y);
+  width: calc(var(--half) * 2); height: calc(var(--half) * 2); margin: calc(var(--half) * -1);
+}
+.screen-chart .mark { position: absolute; inset: -2%; background: var(--colour-black); }
+.screen-chart svg { display: block; width: 100%; height: 100%; }
+.screen-chart :where(.leader, .planned, .station) path { fill: none; stroke: var(--slate); stroke-linejoin: round; }
+.screen-chart .station path { stroke: var(--line); stroke-width: .24; }
+.screen-chart .station .sign { fill: var(--paper); }
 
 /* The way in */
-.screen-chart .route, .screen-chart .route svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.screen-chart .route path { fill: none; stroke: var(--route); stroke-width: .3; stroke-linejoin: round; }
-.screen-chart .route .leader { stroke: var(--print-ink); stroke-width: .2; }
-.screen-chart .route .turn { fill: var(--paper); }
-.screen-chart .leg { position: absolute; height: .8vmin; margin-top: -.4vmin; transform-origin: 0 50%; background: var(--route); opacity: 0; }
+.screen-chart .leader, .screen-chart .planned, .screen-chart .leg { position: absolute; }
+.screen-chart .leader path { stroke: var(--line); stroke-width: .16; }
+.screen-chart .planned path { stroke: var(--route); stroke-width: .5; }
+.screen-chart .planned .turn { fill: var(--paper); stroke-width: .34; }
+.screen-chart .planned circle { fill: var(--route); }
+.screen-chart .leg { height: .9vmin; margin-top: -.45vmin; transform-origin: 0 50%; background: var(--route); opacity: 0; }
 .screen-chart .ping {
   position: absolute; left: var(--mark-x); top: var(--mark-y); width: 46vmin; height: 46vmin; margin: -23vmin;
   border: .5vmin solid var(--route); border-radius: 50%; opacity: 0;
 }
 
-/* The label: whose screen this is, and its code */
-.screen-chart .label { position: absolute; left: 8.5vmin; top: 8.5vmin; display: grid; justify-items: start; border-bottom: .2vmin solid var(--print-ink); padding-bottom: 2.4vmin; }
-.screen-chart .name { font-size: 5.6vmin; line-height: 1.1; font-weight: 600; font-stretch: 106%; margin-bottom: 1.6vmin; max-width: 100vmin; text-wrap: balance; }
-.screen-chart .name:empty { display: none; }
-.screen-chart .says { grid-area: 2 / 1; }
-.screen-chart .label .code { font-size: min(27vmin, (100vw - 64vmin) / var(--ems)); line-height: .86; }
-.screen-chart .letter { display: inline-block; }
-.screen-chart .message { max-width: 106vmin; }
-.screen-chart h1 { margin: 0; font-size: 11vmin; line-height: 1; font-weight: 680; font-stretch: 100%; letter-spacing: -.01em; text-wrap: balance; }
-.screen-chart .message p { margin: 2.4vmin 0 0; font-size: 5vmin; line-height: 1.2; text-wrap: balance; }
-
-/* The legend */
-.screen-chart .legend {
-  position: absolute; right: var(--edge); bottom: var(--edge); width: 42vmin;
-  background: var(--colour-white); border: .2vmin solid var(--print-ink); border-width: .2vmin 0 0 .2vmin;
+/* The label: whose screen this is, and its code. The paper shows round the letters, as a printer would leave it. */
+.screen-chart .label {
+  --width: calc(100vw - 74vmin);
+  position: absolute; left: 8.5vmin; top: 8.5vmin; max-width: var(--width);
+  -webkit-text-stroke: 1vmin var(--paper); paint-order: stroke fill;
 }
-.screen-chart .legend p { margin: 0; padding: 3.2vmin 3.4vmin 0; font-size: 4.4vmin; line-height: 1.16; font-weight: 520; text-wrap: balance; overflow-wrap: anywhere; }
+.screen-chart hr { margin: 2.4vmin 0 0; border: solid var(--line); border-width: .16vmin 0 0; }
+.screen-chart h1, .screen-chart h2, .screen-chart p { margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.screen-chart h1, .screen-chart h2 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.1; }
+.screen-chart h2 { -webkit-line-clamp: 2; margin-bottom: 3.4vmin; font-size: 5.6vmin; font-weight: 600; font-stretch: 106%; }
+.screen-chart h2.long { font-size: 4.6vmin; font-stretch: 88%; }
+.screen-chart h1 { -webkit-line-clamp: 3; margin: -.5vmin 0; font-size: 9.4vmin; font-weight: 560; letter-spacing: -.01em; }
+.screen-chart .label p { margin-top: 2vmin; font-size: 6vmin; line-height: 1.2; }
+.screen-chart .code {
+  font-size: min(27vmin, var(--width) / (var(--letters) * .65 + .3)); font-weight: 400; line-height: .86; gap: .3em; margin-left: -.06em;
+}
+.screen-chart .code-group { display: flex; }
+.screen-chart .letter { display: grid; justify-items: center; }
+.screen-chart .morse { display: flex; gap: .035em; height: .03em; margin-top: .07em; }
+.screen-chart .morse i { width: .03em; background: var(--slate); }
+.screen-chart .morse .dash { width: .09em; }
+
+/* The legend. Its words are set to the width of the QR code and start where its dark part does. */
+.screen-chart .legend {
+  --side: 57vmin;
+  --inset: 5vmin;
+  position: absolute; right: var(--edge); bottom: var(--edge); width: var(--side);
+  background: var(--panel); border: solid var(--line); border-width: .16vmin 0 0 .16vmin; box-sizing: content-box;
+}
+.screen-chart .legend.with-qr {
+  --module: round(down, 57.2vmin / (var(--modules) + 8), 1px);
+  --side: calc(var(--module) * (var(--modules) + 8));
+  --inset: calc(var(--module) * 4);
+}
+.screen-chart .legend p {
+  padding: calc(var(--inset) * .8) 0 calc(var(--inset) * .4) var(--inset);
+  font-size: calc(var(--side) * .111); line-height: 1.2; letter-spacing: -.015em; font-weight: 500;
+}
+.screen-chart .legend p:only-child { padding-bottom: calc(var(--inset) * .8); }
 .screen-chart .legend b { font-weight: 760; color: var(--route); }
-.screen-chart .legend svg { display: block; width: calc(round(down, 42vmin / var(--modules), 1px) * var(--modules)); margin: 0 auto; }
+.screen-chart .legend .site {
+  display: block; font-size: clamp(var(--side) * .085, var(--side) * 1.65 / var(--letters), var(--side) * .155); line-height: 1.15;
+}
+.screen-chart .legend svg { height: auto; color: #0d1826; background: var(--qr-paper); }
 
 @media (orientation: portrait) {
-  .screen-chart .legend { left: var(--edge); width: auto; display: flex; align-items: center; border-left: 0; }
-  .screen-chart .legend p { padding: 0 0 0 4vmin; font-size: 5vmin; order: 1; flex: 1; }
-  .screen-chart .legend svg { width: calc(round(down, 57vmin / var(--modules), 1px) * var(--modules)); flex: none; order: 2; margin: 0; }
-  .screen-chart .label .code { font-size: min(27vmin, 82vmin / var(--ems)); }
-  .screen-chart .message, .screen-chart .name { max-width: 82vmin; }
+  .screen-chart .label { --width: 83vmin; }
+  .screen-chart .code.long { flex-direction: column; gap: .14em; font-size: 16.6vmin; }
+  .screen-chart .legend.with-qr { --module: round(up, 26.01vh / var(--modules), 1px); }
+}
+
+/* A notice covers the code in its usual place at the top. Here it goes to the foot of the map. */
+:root[data-phase="home"] #screen:has(> .screen-chart) ~ #notice {
+  inset: auto auto 6.5vmin 8.5vmin; margin: 0; max-width: calc(100vw - 74vmin);
+  border-radius: var(--radius-small);
+}
+@media (orientation: portrait) {
+  :root[data-phase="home"] #screen:has(> .screen-chart) ~ #notice { inset: 60.5vmin auto auto 8.5vmin; max-width: 83vmin; }
 }

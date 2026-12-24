@@ -1,25 +1,33 @@
+import { clouds } from './clouds.js'
 import { gate } from './gate.js'
+import { layLine } from './line.js'
 import { sign } from './sign.js'
 import { STARS, skyAt } from './sky.js'
+import { modelHour } from './sun.js'
 import { trail } from './trail.js'
 
-const REPAINT = 60_000   // how often the colours follow the clock
+const REPAINT = 20_000   // how often the colours follow the clock
 
 const MARKUP = `
   <div class="sky-air"></div>
   <div class="sky-stars"></div>
-  <div class="sky-line sky-trail"><div><canvas></canvas><canvas></canvas></div></div>
+  <canvas class="sky-clouds"></canvas>
+  <div class="sky-line">
+    <div class="sky-dawn"></div>
+    <div class="sky-trail"><div><canvas></canvas><canvas></canvas></div></div>
+    <div class="sky-plane"><canvas></canvas><i></i></div>
+  </div>
   <div class="sky-sign" data-drift>
-    <div class="sky-words"><p class="sky-name"></p><p class="sky-lead"></p><p class="sky-more"></p><div class="sky-code"></div></div>
+    <div class="sky-words"><p class="sky-name"></p><div class="sky-text"></div><div class="sky-code"></div></div>
     <div class="sky-qr"></div>
   </div>
   <div class="sky-dark"></div>
   <div class="sky-line sky-gate" hidden>
-    <div class="glow"></div>
-    <div class="slit up"><div><i></i></div></div>
-    <div class="slit down"><div><i></i></div></div>
-    <div class="half up"><i></i></div>
-    <div class="half down"><i></i></div>
+    <div class="slit above"><div class="black"><i></i></div></div>
+    <div class="slit below"><div class="black"><i></i></div></div>
+    <div class="half above black"><i></i></div>
+    <div class="half below black"><i></i></div>
+    <div class="light"></div>
   </div>`
 
 export default {
@@ -29,61 +37,91 @@ export default {
     root.innerHTML = MARKUP
     const $ = selector => root.querySelector(selector)
     const words = sign($('.sky-sign'))
-    const flights = trail($('.sky-trail'))
+    const flights = trail($('.sky-line'))
     const doors = gate(root)
     const grain = noise()
-    let hour = null    // set to look at a certain time of day
+    const light = clouds($('.sky-clouds'))
+    let size = null
+    let line = null
     let clock = null
-    let dark = true
+    let hour = null      // set to look at a certain time of day
+    let painted = null   // what the colours were last worked out for
+    let tone = null
+    let dark = true      // a cast has the display
 
+    /** Costs a slow computer a few frames, so it does nothing while everything it depends on is the same. */
     function paint() {
-      const date = new Date()
-      const sky = skyAt(hour ?? date.getHours() + date.getMinutes() / 60)
+      const { offsetTop, offsetHeight } = $('.sky-sign')
+      const band = [offsetTop, offsetTop + offsetHeight].map(edge => edge / root.clientHeight)
+      const now = hour ?? modelHour(new Date())
+      const wanted = [now.toFixed(3), size, ...band].join()
+      if (wanted === painted) return
+      painted = wanted
+
+      const sky = skyAt(now, band)
       $('.sky-air').style.background = `${grain}, ${sky.background}`
       $('.sky-stars').style.opacity = sky.stars
       root.style.setProperty('--sky-paper', sky.paper)
-      root.dataset.tone = sky.tone
-      flights.colour = sky.vapour
+      root.style.setProperty('--sky-glow', sky.glow)
+      flights.tint(sky.vapour, sky.stars > .5)
+      light(sky.clouds)
+      tone = sky.tone
+      if (tone === root.dataset.tone) return
+      const change = () => { root.dataset.tone = tone }
+      if (dark) change()
+      else words.recolour(change)
     }
 
     function show(next) {
-      hour = next.hour ?? new URLSearchParams(location.search).get('hour')
-      if (hour !== null) hour = Number(hour)
-      paint()
+      const asked = next.hour ?? new URLSearchParams(location.search).get('hour')
+      hour = asked === null ? null : Number(asked)
       words.show(next, { lively: !dark })
+      if (!dark) paint()
     }
 
+    /** The page takes the screen out of the layout during a cast, so its size may only be known on arrival. */
     function measure() {
-      layLine(root)
+      const now = `${root.clientWidth} ${root.clientHeight}`
+      if (now === size || !root.clientWidth) return
+      size = now
+      line = layLine(root)
       flights.measure()
+      words.fit()
+      painted = null
+      if (!dark) paint()
     }
 
     function sleep() {
-      dark = root.dataset.dark = true
+      dark = true
+      root.dataset.dark = ''
       clearInterval(clock)
     }
 
     $('.sky-stars').append(...STARS.map(starElement))
+    sleep()
     measure()
     show(state)
-    sleep()
     addEventListener('resize', measure)
+    document.fonts.load('640 10px "Archivo Variable"', 'K7').then(words.fit, () => {})
 
     return {
       update: show,
       async depart() {
         sleep()
-        await doors.depart()
+        await doors.depart(line)
         if (dark) flights.stop()
       },
       async arrive(next) {
         show(next)
+        measure()
+        words.fit()
+        paint()
         dark = false
         delete root.dataset.dark
         clearInterval(clock)
         clock = setInterval(paint, REPAINT)
         flights.start()
-        await doors.arrive()
+        await doors.arrive(line)
       },
       unmount() {
         sleep()
@@ -95,23 +133,11 @@ export default {
   },
 }
 
-/** The one line everything flies along, from the lower left to the upper right. */
-function layLine(root) {
-  const { clientWidth: width, clientHeight: height } = root
-  const [low, high] = height > width ? [.44, .1] : [.5, .07]
-  const [x, y] = [-.06 * width, low * height]
-  const [across, up] = [1.12 * width, (high - low) * height]
-  root.style.setProperty('--line-x', `${x}px`)
-  root.style.setProperty('--line-y', `${y}px`)
-  root.style.setProperty('--line-length', `${Math.hypot(across, up)}px`)
-  root.style.setProperty('--line-angle', `${Math.atan2(up, across)}rad`)
-}
-
 function starElement([x, y, magnitude]) {
   const star = document.createElement('i')
-  star.style.left = `calc(50% + ${x}vmin)`
-  star.style.top = `calc(26% + ${y}vmin)`
-  star.style.width = star.style.height = `${(.44 - magnitude * .07).toFixed(2)}vmin`
+  star.style.left = `calc(30% + ${x}vmin)`
+  star.style.top = `calc(11% + ${y}vmin)`
+  star.style.width = star.style.height = `${(1.7 - magnitude * .22).toFixed(2)}vmin`
   star.style.opacity = (1 - magnitude * .16).toFixed(2)
   return star
 }

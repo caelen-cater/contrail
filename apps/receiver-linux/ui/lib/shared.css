@@ -50,6 +50,8 @@ body { font-family: var(--font-text); font-weight: var(--weight-regular); color:
   font-size: var(--type-tv-lead); font-weight: var(--weight-medium); color: var(--colour-text-on-ink-soft);
   animation: label-in var(--motion-base) 350ms both var(--motion-ease-out);
 }
+/* The screen has just shown the name itself. Say it again only if the video takes its time. */
+.curtain-label.late { animation-delay: 1600ms; }
 @keyframes label-in { from { opacity: 0; } }
 
 /* Approval prompt */

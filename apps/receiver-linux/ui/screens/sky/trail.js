@@ -1,132 +1,176 @@
-const FLIGHT = 20_000   // the aeroplane crosses
+const FLIGHT = 36_000   // the aeroplane crosses
+const STEP = 1000 / 12  // in steps of a few pixels, which nobody sees from a sofa
 const FADE = 170_000    // its trail spreads and goes
-const REST = 60_000     // empty sky until the next one
+const REST = 34_000     // empty sky until the next one
+const LANDED = .14      // how far gone the trail is that a landing leaves behind
+
+/** The canvases, in hundredths of the display's shorter side. `middle` is where the line runs. */
+const TRAIL = { height: 18, middle: 8 }
+const WAKE = { height: 4, middle: 2 }
 
 /**
- * The trail of an aeroplane too small to see. It is painted once per flight,
- * into two canvases: fresh, and after the wind has had it. Ageing only fades
- * from one to the other and stretches them, one small step a second, because
- * an animation would keep the display redrawing at full rate for minutes.
+ * The trail of an aeroplane too small to see. It is painted once: fresh, after
+ * the wind has had it, and the first stretch behind the aeroplane. Ageing only
+ * fades from fresh to old and stretches both, one small step a second. All of it
+ * moves by timer, because an animation would redraw the display at full rate.
  */
-export function trail(box) {
+export function trail(line) {
+  const box = line.querySelector('.sky-trail')
+  const plane = line.querySelector('.sky-plane')
   const sheet = box.firstElementChild
   const [old, fresh] = sheet.children
+  const [wake, glint] = plane.children
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let timer = null
-  let crossing = []
+  let night = false
 
   function start() {
     stop()
-    paint()
-    age()
+    age(performance.now() - LANDED * FADE)
   }
 
   function stop() {
-    clearInterval(timer)
     clearTimeout(timer)
-    for (const animation of crossing) animation.cancel()
+    uncover(1)
+    plane.classList.remove('up')
   }
 
-  function fly() {
-    paint()
+  function takeOff() {
     look(0)
-    if (!reduced.matches) {
-      // The window slides in while the sheet stays put, which uncovers it from the left.
-      crossing = [
-        box.animate({ translate: ['-100%', '0'] }, FLIGHT),
-        sheet.animate({ translate: ['100%', '0'] }, FLIGHT),
-      ]
+    plane.classList.toggle('up', !reduced.matches)
+    fly(performance.now())
+  }
+
+  function fly(since) {
+    const done = Math.min((performance.now() - since) / FLIGHT, 1)
+    uncover(done)
+    if (done < 1) {
+      timer = setTimeout(fly, STEP, since)
+    } else {
+      plane.classList.remove('up')
+      age(performance.now())
     }
-    timer = setTimeout(age, FLIGHT)
   }
 
-  function age() {
-    const born = performance.now()
-    look(0)
-    timer = setInterval(() => {
-      const spent = (performance.now() - born) / FADE
-      look(Math.min(spent, 1))
-      if (spent < 1) return
-      clearInterval(timer)
-      timer = setTimeout(fly, REST)
-    }, 1000)
+  /** Shows the trail up to the aeroplane, which is `done` of the way along. */
+  function uncover(done) {
+    if (reduced.matches) {
+      box.style.opacity = done
+      return
+    }
+    // The window slides in while the sheet stays put, which uncovers it from the left.
+    const hidden = (1 - done) * 100
+    box.style.transform = `translateX(${-hidden}%)`
+    sheet.style.transform = `translateX(${hidden}%)`
+    plane.style.transform = `translateX(calc(${done} * var(--line-length)))`
+    wake.style.transform = `scaleY(${gapAt(1 - done) / gapAt(0)})`
+    // By day it catches the sun, most of all halfway. By night it carries a light that flashes.
+    glint.style.opacity = night ? (performance.now() % 1400 < 130 ? 1 : .4) : .55 + .45 * Math.sin(Math.PI * done)
+  }
+
+  function age(since) {
+    const spent = Math.min((performance.now() - since) / FADE, 1)
+    look(spent)
+    timer = spent < 1 ? setTimeout(age, 1000, since) : setTimeout(takeOff, REST)
   }
 
   function look(spent) {
     fresh.style.opacity = (1 - spent) ** 2.4
     fresh.style.transform = `scaleY(${1 + spent * 1.2})`
-    old.style.opacity = Math.sin(Math.PI * Math.min(1, .12 + spent * .88)) ** 1.2
-    old.style.transform = `scaleY(${.45 + spent * .9})`
+    old.style.opacity = Math.sin(Math.PI * spent) ** .8
+    old.style.transform = `scaleY(${.5 + spent * .8})`
   }
 
   function measure() {
-    const { clientWidth: width, clientHeight: height } = box
-    const scale = Math.min(1, 2200 / width)
-    for (const [canvas, detail] of [[fresh, scale], [old, scale / 2]]) {
-      canvas.width = width * detail
-      canvas.height = height * detail
-    }
-    paint()
+    const detail = Math.min(1, 2200 / box.clientWidth)
+    paintFresh(sized(fresh, detail))
+    paintOld(sized(old, detail / 2))
+    paintWake(sized(wake, detail))
   }
 
-  function paint() {
-    const dot = softDot(api.colour)
-    paintFresh(fresh, dot)
-    paintOld(old, dot)
+  function sized(canvas, detail) {
+    canvas.width = canvas.offsetWidth * detail
+    canvas.height = canvas.offsetHeight * detail
+    return canvas
   }
 
-  const api = { colour: '#ffffff', measure, start, stop }
-  return api
-}
-
-// The aeroplane flies to the right, so the right end is the youngest.
-
-function paintFresh(canvas, dot) {
-  const { ctx, width, height } = clear(canvas)
-  const random = seeded(7)
-  const middle = height / 2
-  for (const side of [-1, 1]) {
-    let puff = 0
-    for (let x = 0; x < width; x += height * .012) {
-      const age = 1 - x / width
-      const gap = height * (.045 + .06 * age)
-      const size = height * (.022 + .085 * age ** 1.4)
-      puff += (random() - .5 - puff) * .18
-      const y = middle + side * gap + puff * height * .05 * age
-      ctx.globalAlpha = (.62 - .4 * age) * (.75 + random() * .25)
-      ctx.drawImage(dot, x - size, y - size, size * 2, size * 2)
+  /** Colours what is already painted. */
+  function tint(colour, isNight) {
+    night = isNight
+    for (const canvas of [fresh, old, wake]) {
+      const ctx = canvas.getContext('2d')
+      ctx.globalAlpha = 1
+      ctx.globalCompositeOperation = 'source-in'
+      ctx.fillStyle = colour
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
     }
   }
+
+  return { measure, tint, start, stop }
 }
 
-function paintOld(canvas, dot) {
-  const { ctx, width, height } = clear(canvas)
-  const random = seeded(19)
-  for (let x = 0; x < width; x += height * .035) {
-    const age = 1 - x / width
-    const wave = Math.sin(x / height * 1.9) * .06 + Math.sin(x / height * .7 + 1) * .05
-    const spread = .10 + .12 * age
-    const y = height * (.5 + wave * age + (random() + random() - 1) * spread)
-    const size = height * (.07 + random() * .16 * (.5 + age * .5))
-    ctx.globalAlpha = .05 + random() * .11
-    ctx.drawImage(dot, x - size * 1.7, y - size, size * 3.4, size * 2)
-  }
+// The aeroplane flies to the right, so the right end is the youngest. Lengths
+// below are in hundredths of the display's shorter side, and `age` goes from 0
+// at the aeroplane to 1 at the far end.
+
+/** How far each of the two lines is from the middle. */
+const gapAt = age => .34 + .5 * age
+
+function paintFresh(canvas) {
+  paintPair(canvas, TRAIL, along => {
+    const age = 1 - along
+    const sway = Math.sin(along * 31) * .16 + Math.sin(along * 74 + 2) * .07
+    return { gap: gapAt(age), size: .17 + .26 * age, alpha: .5, sway: sway * age }
+  })
 }
 
-function clear(canvas) {
+/** From nothing, a little way behind the aeroplane, to where the fresh trail takes over. */
+function paintWake(canvas) {
+  paintPair(canvas, WAKE, along => {
+    const left = Math.max(0, 1 - along / .86)
+    return { gap: gapAt(0) * left ** .6, size: .19 * left ** .4, alpha: .7 * left ** .9 * Math.min(1, along * 8), sway: 0 }
+  })
+}
+
+function paintPair(canvas, { height, middle }, shapeAt) {
   const ctx = canvas.getContext('2d')
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
-  return { ctx, width: canvas.width, height: canvas.height }
+  const unit = canvas.height / height
+  const dot = softDot()
+  const random = seeded(7)
+  for (let x = -unit; x < canvas.width; x += unit * .16) {
+    const { gap, size, alpha, sway } = shapeAt(Math.max(0, x / canvas.width))
+    for (const side of [-1, 1]) {
+      const h = size * unit * (.75 + random() * .5)
+      const y = (middle + sway + side * gap) * unit + (random() - .5) * h * .5
+      ctx.globalAlpha = alpha * (.5 + random() * .5)
+      ctx.drawImage(dot, x - h * 2, y - h, h * 4, h * 2)
+    }
+  }
 }
 
-function softDot(colour) {
+function paintOld(canvas) {
+  const { width, height } = canvas
+  const ctx = canvas.getContext('2d')
+  const dot = softDot()
+  const random = seeded(19)
+  for (let x = 0; x < width; x += height * .02) {
+    const age = 1 - x / width
+    const wave = Math.sin(x / height * 1.9) * .04 + Math.sin(x / height * .7 + 1) * .05
+    const fall = random() ** 1.6 * (.12 + .34 * age)
+    const size = height * (.03 + random() * .1 * (.4 + age * .6))
+    ctx.globalAlpha = (.04 + random() * .1) * (1 - fall)
+    ctx.drawImage(dot, x - size * 4, height * (.42 + wave * age + fall) - size, size * 8, size * 2)
+  }
+}
+
+function softDot() {
   const size = 64
   const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size })
   const ctx = canvas.getContext('2d')
   const light = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
-  light.addColorStop(0, colour)
-  light.addColorStop(.35, `${colour}99`)
-  light.addColorStop(1, `${colour}00`)
+  light.addColorStop(0, '#fff')
+  light.addColorStop(.35, '#fff9')
+  light.addColorStop(1, '#fff0')
   ctx.fillStyle = light
   ctx.fillRect(0, 0, size, size)
   return canvas

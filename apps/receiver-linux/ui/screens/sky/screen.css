@@ -1,6 +1,7 @@
 .screen-sky {
   --edge: var(--space-tv-edge);
-  --qr: 46vmin;
+  --side: max(var(--edge), 4vw);
+  --qr: 48vmin;
   --gap: 6vmin;
   --text: var(--colour-ink);
   --sky-paper: var(--colour-white);
@@ -9,62 +10,119 @@
 }
 .screen-sky[data-tone="night"] { --text: var(--colour-text-on-ink); }
 
-.screen-sky .sky-air, .screen-sky .sky-stars, .screen-sky .sky-dark { position: absolute; inset: 0; }
-.screen-sky .sky-stars i { position: absolute; border-radius: 50%; background: #f4f1e8; }
-.screen-sky .sky-dark { background: var(--colour-black); opacity: 0; }
-.screen-sky[data-dark] .sky-dark { opacity: 1; }
+.screen-sky .sky-air, .screen-sky .sky-stars, .screen-sky .sky-clouds, .screen-sky .sky-dark { position: absolute; inset: 0; }
+.screen-sky .sky-stars i { position: absolute; background: radial-gradient(closest-side, #fffdf6 18%, #e6eef6aa 34%, #dfe8f222 62%, #dfe8f200); }
+.screen-sky .sky-clouds { width: 100%; height: 100%; }
+.screen-sky .sky-dark { background: var(--colour-black); visibility: hidden; }
+.screen-sky[data-dark] .sky-dark { visibility: visible; }
 
 /* The line, and what lies on it */
 .screen-sky .sky-line {
   position: absolute; left: var(--line-x); top: var(--line-y); width: var(--line-length); height: 0;
   transform: rotate(var(--line-angle)); transform-origin: 0 0;
 }
-.screen-sky .sky-trail { height: 15vmin; margin-top: -7.5vmin; transform-origin: 0 50%; overflow: hidden; }
+.screen-sky .sky-dawn {
+  position: absolute; left: -40%; width: 180%; height: 90vmin; top: -45vmin; opacity: 0;
+  --core: color-mix(in oklab, var(--sky-glow), var(--colour-white) 55%);
+  --soft: color-mix(in oklab, var(--sky-glow) 45%, transparent);
+  background: linear-gradient(transparent, var(--soft) 27%, var(--sky-glow) 42%, var(--core) 50%, var(--sky-glow) 58%, var(--soft) 73%, transparent);
+}
+.screen-sky .sky-trail { position: absolute; left: 0; top: -8vmin; width: 100%; height: 18vmin; overflow: hidden; }
 .screen-sky .sky-trail > div { height: 100%; }
 .screen-sky .sky-trail canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The aeroplane and the first stretch of its trail */
+.screen-sky .sky-plane { position: absolute; left: -.8vmin; top: -2vmin; width: 9vmin; height: 4vmin; visibility: hidden; }
+.screen-sky .sky-plane.up { visibility: visible; }
+.screen-sky .sky-plane canvas { position: absolute; width: 100%; height: 100%; }
+.screen-sky .sky-plane i {
+  position: absolute; left: 100%; top: 50%; width: 3vmin; height: 3vmin; margin: -1.5vmin;
+  background: radial-gradient(closest-side, #fff 10%, #fffcf5a6 18%, #fffaf04d 32%, #fff8ec1a 56%, #fff8ec00);
+}
 
-/* Words, code and QR code */
+/* Words, code and QR code. `--below` is the room under the name, and is the same whatever the sign says, so that the
+   name never moves. */
 .screen-sky .sky-sign {
-  position: absolute; inset: auto var(--edge) var(--edge); display: grid; grid-template-columns: 1fr auto; gap: var(--gap); align-items: end;
+  --column: calc(100vw - 2 * var(--side) - var(--qr) - var(--gap));
+  --room: var(--column);
+  --largest: 26vmin;
+  --below: 38.5vmin;
+  position: absolute; inset: auto var(--side) var(--edge); display: flex; gap: var(--gap);
 }
-.screen-sky p { margin: 0; }
-.screen-sky .sky-name { font-size: 4vmin; font-weight: 700; font-stretch: 112%; line-height: 1.15; text-wrap: balance; margin-bottom: 1.6vmin; }
-.screen-sky .sky-lead { font-size: 5.6vmin; font-weight: 480; line-height: 1.16; text-wrap: balance; }
-.screen-sky .sky-lead b { font-weight: 760; }
-.screen-sky .sky-more { font-size: 5vmin; line-height: 1.24; text-wrap: balance; }
-.screen-sky .sky-more:empty { display: none; }
+.screen-sky .sky-sign:not([data-has~="qr"]) { --room: calc(100vw - 2 * var(--side)); --largest: 34vmin; }
+.screen-sky .sky-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.screen-sky p { margin: 0; text-wrap: balance; }
+.screen-sky .sky-name {
+  margin: -.16em 0 0; max-width: var(--column); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+  font-size: 5.6vmin; font-weight: 720; font-stretch: 108%; line-height: 1.12;
+}
+.screen-sky .sky-text { margin: 4.2vmin 0 4.6vmin; min-height: calc(var(--below) - 4.6vmin - .69 * var(--largest)); }
+.screen-sky .sky-sign:not([data-has~="code"]) .sky-text { min-height: var(--below); margin-bottom: 0; }
+.screen-sky .sky-lead { font-size: 5.6vmin; font-weight: 480; line-height: 1.12; }
+.screen-sky .sky-lead b { font-size: min(8.8vmin, calc(var(--room) / var(--letters) / .6)); font-weight: 740; letter-spacing: -.01em; line-height: 1; }
+.screen-sky .sky-lead span { white-space: nowrap; }
+.screen-sky .sky-more { margin-top: 2.6vmin; font-size: 5.6vmin; line-height: 1.2; }
+.screen-sky .sky-sign:not([data-has~="code"]) .sky-lead { font-size: 11vmin; font-weight: 640; line-height: 1.02; letter-spacing: -.01em; }
 
-.screen-sky .sky-code {
-  /* B612 Mono is .636em a letter; the groups stand .4em apart. */
-  --room: calc(100vw - 2 * var(--edge) - var(--qr) - var(--gap));
-  font-size: min(26vmin, calc(var(--room) / (var(--letters) * .636 + .4)));
-  position: relative; height: .74em; margin-top: .22em;
-}
+/* A capital of Archivo is .69em tall, which sign.js knows too. */
+.screen-sky .sky-code { position: relative; height: calc(.69 * var(--largest)); margin-top: auto; }
 .screen-sky .sky-code:empty { display: none; }
-.screen-sky .code { position: absolute; left: -.04em; bottom: 0; line-height: .74; gap: .4em; }
+.screen-sky .code {
+  --ems: 4.3;
+  position: absolute; left: -.06em; bottom: 0; width: max-content; gap: .3em;
+  font-family: var(--font-text); font-size: min(var(--largest), calc(var(--room) / (var(--ems) - .1))); font-weight: 640; line-height: .69;
+}
 .screen-sky .code span { display: inline-block; }
+/* A new code: a light passes over the old one, and behind it the letters are the new ones. */
+.screen-sky .code span span { --when: calc(60ms + var(--nth) / var(--letters) * 560ms); }
+.screen-sky .code.coming span span { animation: sky-letter-in 340ms calc(var(--when) + 90ms) both var(--motion-ease-out); }
+.screen-sky .code.leaving span span { animation: sky-letter-out 130ms var(--when) both linear; }
+.screen-sky .sky-pass {
+  position: absolute; left: -20vmin; bottom: calc(.34 * var(--largest) - 17vmin); width: 40vmin; height: 34vmin; opacity: 0;
+  background: radial-gradient(closest-side, #fff, #fffaf0e6 22%, #eef4f466 52%, #e4eff400);
+  animation: sky-pass 760ms linear;
+}
+@keyframes sky-letter-in { from { opacity: 0; transform: translateX(-.12em); } }
+@keyframes sky-letter-out { to { opacity: 0; } }
+@keyframes sky-pass {
+  0% { opacity: 0; transform: none; }
+  12% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(var(--room)); }
+}
 
+/* Positioned, so that the passing light stays behind it. */
+.screen-sky .sky-qr { position: relative; align-self: end; }
+.screen-sky .sky-qr:empty { display: none; }
 .screen-sky .sky-qr svg { display: block; width: var(--qr); height: var(--qr); background: var(--sky-paper); color: var(--colour-ink); }
 
-/* Taking off and landing. Every box turns about the point of light. */
-.screen-sky .sky-gate .glow {
-  position: absolute; left: -10%; width: 120%; height: 60vmin; top: -30vmin; opacity: 0;
-  background: radial-gradient(closest-side, #ffe9cc, #ffcf9a88 40%, #ffb87000);
+@media (max-aspect-ratio: 1/1) {
+  .screen-sky { --qr: 56vmin; }
+  .screen-sky .sky-sign { --column: calc(100vw - 2 * var(--side)); --largest: 21vmin; --below: 40.5vmin; flex-direction: column; }
+  .screen-sky .sky-sign:not([data-has~="qr"]) { padding-bottom: calc(var(--qr) + var(--gap)); }
+  .screen-sky .sky-qr { align-self: start; }
 }
-.screen-sky .sky-gate .slit { position: absolute; width: 300%; height: calc(2 * var(--line-length)); left: -300%; overflow: hidden; }
-.screen-sky .sky-gate .slit.up { bottom: -1px; }
-.screen-sky .sky-gate .slit.down { top: -1px; }
-.screen-sky .sky-gate .slit div { position: absolute; inset: 0; background: var(--colour-black); }
-.screen-sky .sky-gate .slit.up div { top: 100%; bottom: -100%; transform-origin: 100% 0; }
-.screen-sky .sky-gate .slit.down div { top: -100%; bottom: 100%; transform-origin: 100% 100%; }
-.screen-sky .sky-gate .half { position: absolute; width: 550%; left: -100%; height: calc(2 * var(--line-length)); background: var(--colour-black); }
-.screen-sky .sky-gate .half.up { bottom: 0; transform-origin: 36.36% 100%; }
-.screen-sky .sky-gate .half.down { top: 0; transform-origin: 36.36% 0; }
-.screen-sky .sky-gate i { position: absolute; height: .5vmin; background: #fff; }
+
+/* Taking off and landing. The tip of every black box is where the light is. */
+.screen-sky .sky-gate .black { background: var(--colour-black); }
+.screen-sky .sky-gate .light {
+  position: absolute; left: -60vmin; width: 120vmin; height: 56vmin; top: -28vmin;
+  background: radial-gradient(closest-side, #fff 1%, #fff9efeb 6%, #fff6e699 13%, #fff3dd5c 22%, #ffefd430 33%, #ffecca14 48%, #ffe8c005 70%, #ffe8c000);
+}
+.screen-sky .sky-gate .slit { position: absolute; right: 100%; width: 300%; height: calc(2 * var(--line-length)); overflow: hidden; }
+.screen-sky .sky-gate .slit .black { position: absolute; width: 100%; height: 100%; }
+.screen-sky .sky-gate .half { position: absolute; left: -200%; width: 550%; height: calc(2 * var(--line-length)); }
+/* Boxes that meet on the line overlap by a pixel, or the sky would show through the seam. */
+.screen-sky .sky-gate .slit.above, .screen-sky .sky-gate .half.above { bottom: -1px; }
+.screen-sky .sky-gate .slit.below, .screen-sky .sky-gate .half.below { top: -1px; }
+.screen-sky .sky-gate .slit.above .black { top: 100%; transform-origin: 100% 0; }
+.screen-sky .sky-gate .slit.below .black { bottom: 100%; transform-origin: 100% 100%; }
+.screen-sky .sky-gate .half.above { transform-origin: 36.36% 100%; }
+.screen-sky .sky-gate .half.below { transform-origin: 36.36% 0; }
+.screen-sky .sky-gate i { position: absolute; height: .5vmin; }
 .screen-sky .sky-gate .slit i { right: 0; width: 60%; background: linear-gradient(to left, #fff, #fff0); }
-.screen-sky .sky-gate .slit.up i { top: -.5vmin; }
-.screen-sky .sky-gate .slit.down i { bottom: -.5vmin; }
+.screen-sky .sky-gate .slit.above i { bottom: 100%; }
+.screen-sky .sky-gate .slit.below i { top: 100%; }
 .screen-sky .sky-gate .half i { left: 36.36%; width: 40%; background: linear-gradient(to right, #fff, #fff0); }
-.screen-sky .sky-gate .half.up i { bottom: 0; }
-.screen-sky .sky-gate .half.down i { top: 0; }
-.screen-sky .sky-gate[data-direction="depart"] .half, .screen-sky .sky-gate[data-direction="arrive"] .slit, .screen-sky .sky-gate[data-direction="none"] { display: none; }
+.screen-sky .sky-gate .half.above i { bottom: 0; }
+.screen-sky .sky-gate .half.below i { top: 0; }
+.screen-sky .sky-gate[data-direction="up"] .half, .screen-sky .sky-gate[data-direction="down"] .slit { display: none; }

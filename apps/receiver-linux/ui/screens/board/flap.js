@@ -37,7 +37,7 @@ export class Flap {
 
   /** Flips through `faces` and stays on the last one. Resolves early when something else takes over. */
   async flip(faces, { delay = 0, step = 80, last = 200 } = {}) {
-    this.#stop()
+    this.show(this.#face)
     const turn = this.#turn
     this.node.classList.add('turning')
     for (const [i, face] of faces.entries()) {
@@ -46,6 +46,11 @@ export class Flap {
       if (turn !== this.#turn) return
     }
     this.#stop()
+  }
+
+  /** One flip that lands on what is there already. */
+  turnOver(timing) {
+    return this.flip([this.#face], timing)
   }
 
   #stop() {

@@ -37,6 +37,7 @@ export default {
       async depart(cast) {},     // a cast is starting. Resolve when the display is fully black
       async arrive(state) {},    // the cast is over. Starts from black. Resolve when the screen is back
       unmount() {},
+      namesTheCast: false,       // true when `depart` shows who is sharing. The shared label then waits
     }
   },
 }
@@ -46,7 +47,9 @@ A new screen starts black, and `arrive` is always called to bring it in. While a
 
 `depart` takes about `--motion-depart` (520 ms) and `arrive` about `--motion-arrive` (620 ms). `depart` must end on solid black, because the video takes over from there. Both must cope with being called in quick succession and while the other is running: jump to the end state.
 
-`screen.css` is loaded with the screen. Prefix every selector with `.screen-<id>`.
+`screen.css` is loaded with the screen. Prefix every selector with `.screen-<id>`. The one exception is the shared notice: a screen whose code is in the usual place of the notice moves it with `:root[data-phase="home"] #screen:has(> .screen-<id>) ~ #notice`.
+
+In WebKitGTK, a canvas with its own `will-change` can come back empty after it has been hidden. Put `will-change` on its parent.
 
 ## State
 
@@ -74,6 +77,8 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
   hour: undefined,                     // forces the time of day in previews, such as 19.5
 }
 ```
+
+`hour` is an hour of a model day, with the sun up from 6.1 to 18.9, whatever the season or the place.
 
 `code` and `qr` are null when `problem` is `offline` or `connecting`, and `code` is null when it is `locked`. `site` is null on a display that works without the internet: the words are then "Scan this with the Contrail app, on the same network".
 
