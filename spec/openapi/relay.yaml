@@ -172,6 +172,11 @@ components:
           items: { type: string }
           description: "Known values: pair-code, turn, web"
         maxEnvelope: { type: integer, minimum: 65536 }
+        codeLength:
+          type: integer
+          minimum: 6
+          maximum: 16
+          description: Characters in the longest code in use here, secret half included
     CodeGrant:
       type: object
       required: [code, ttl]

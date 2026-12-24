@@ -45,7 +45,7 @@ Companion files:
 
 ## 2. Conventions
 
-**CBOR.** All binary structures are CBOR (RFC 8949) maps with text keys. Writers MUST use core deterministic encoding (RFC 8949, section 4.2.1): shortest integers, definite lengths, map keys sorted by their encoded bytes. Readers MUST accept any valid CBOR with definite lengths and MUST reject duplicate keys. Version 1 uses no floating point numbers and no tags.
+**CBOR.** All binary structures are CBOR (RFC 8949) maps with text keys. Writers MUST use core deterministic encoding (RFC 8949, section 4.2.1): shortest integers, definite lengths, map keys sorted by their encoded bytes. Readers MUST accept any valid CBOR with definite lengths and MUST reject duplicate keys. A reader MAY refuse nesting deeper than 64 levels. Version 1 uses no floating point numbers and no tags.
 
 **Units.** Times and positions are unsigned integers in milliseconds unless the field name says otherwise. Volume is an integer from 0 to 100.
 
@@ -167,7 +167,7 @@ One socket belongs to one room. A receiver opens its own room and keeps it open.
 
 A relay configured with no name of its own MAY accept the value of the request's `Host` header. That is for development only.
 
-A socket that has not signed in within 10 seconds is closed with 4002. A malformed `relay.auth` is closed with 4000. One that fails a check in step 3 is closed with 4003. Before `relay.ready` a device sends exactly one binary frame, `relay.auth`. Any other binary frame closes the socket with 4000.
+A socket that has not signed in within 10 seconds is closed with 4002. A malformed `relay.auth`, or one with another `v`, is closed with 4000. One that fails a check in step 3 is closed with 4003. Before `relay.ready` a device sends exactly one binary frame, `relay.auth`. Any other binary frame closes the socket with 4000.
 
 #### Routing
 
@@ -197,7 +197,7 @@ A sender shows presence from `relay.ready` and `relay.peer` only, not from `peer
 
 #### Keepalive
 
-A device sends the text frame `ping` at least as often as `relay.ready` says. It MAY send it more often, down to every 15 seconds. The relay answers with the text frame `pong`. `ping` is allowed at any time, before sign-in too, and does not extend the 10 seconds.
+A device sends the text frame `ping` at least as often as `relay.ready` says. It MAY send it more often, but not more than once every 15 seconds unless `relay.ready` asks for that. The relay answers with the text frame `pong`. `ping` is allowed at any time, before sign-in too, and does not extend the 10 seconds.
 
 A device that gets no `pong` within 10 seconds reconnects. A signed-in socket that has sent no `ping` for three intervals is closed with 4002, before a fourth has passed. Envelopes do not count as a `ping`.
 
@@ -218,6 +218,8 @@ These are the only text frames in the protocol. Any other text frame closes the 
 | 4003 | sign-in failed | Do not retry unchanged. Wrong relay host or wrong key |
 | 4008 | too many requests | Wait at least 30 seconds |
 | 4009, 1009 | envelope too large | Reconnect, and do not send it again |
+
+A relay MAY cut off a device that does not read what is sent to it.
 
 Any other code, and a connection that ends or is refused without one (1006 in browsers), is treated like 1001. A device acts on 4001 only when it arrives on the socket it is using now.
 
@@ -241,8 +243,8 @@ Bodies are JSON. The full definition is in [`openapi/relay.yaml`](openapi/relay.
 | 400 | `bad_request` | Malformed body, room, code or device ID. Codes are upper case, device IDs lower case |
 | 401 | `unauthorized` | Missing, wrong or expired token |
 | 403 | `not_allowed` | A sender's token on `POST /v1/pair/code` |
-| 404 | `not_found` | No such code or route, or a feature this relay does not list |
-| 426 | `bad_request` | `/v1/ws` without an upgrade. Checked after `room` |
+| 404 | `not_found` | No such code or route, or a feature this relay does not list. `/v1/turn` always exists |
+| 426 | `bad_request` | `/v1/ws` without an upgrade. Checked after `room` and after the rate limit |
 | 429 | `rate_limited` | Too many requests. Carries `Retry-After`, in seconds |
 | 5xx | `internal` | Clients retry with back-off |
 
@@ -252,7 +254,7 @@ Every answer from `/v1` and `/.well-known/contrail`, errors included, carries `A
 
 - The relay picks the code, because only it knows which ones are free. It picks at random among the free codes of the shortest length that is less than half full, starting at 2 characters.
 - A device has at most one code. The registration lasts `ttl` seconds whether or not the device's socket stays open, and MUST survive a restart of the relay. It resolves from the moment the answer is sent.
-- `{}` picks a new code, and the old one stops resolving at once.
+- `{}` picks a new code. The old one stops resolving at once, and it and every earlier code of the device can no longer be renewed.
 - `renew` with the code the device has, or with its own code that expired less than 10 minutes ago, keeps that code. `renew` with any other code gives the code the device has now, or a newly picked one if it has none. A relay never grants a code because it was asked for by name.
 - A released or expired code rests for 10 minutes. It does not resolve, it MUST NOT go to another device, and it counts as taken when picking and when working out how full a length is.
 
@@ -272,9 +274,12 @@ A receiver sends `renew` as soon as it gets `relay.ready`, and again each time h
   "protocol": [1],
   "host": "contrail.sh",
   "features": ["pair-code", "turn", "web"],
-  "maxEnvelope": 65536
+  "maxEnvelope": 65536,
+  "codeLength": 6
 }
 ```
+
+`codeLength` is optional: the number of characters in the longest code this relay has given out and not yet forgotten, both halves together. A sender app can then connect as soon as a code is complete. Without it, the app waits for the person to press a button, because `K74M9X` may be the beginning of a longer code, and a wrong guess is not free.
 
 A relay MAY also serve `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`, so that installed apps open its links. Operators set their content. They are 404 otherwise.
 
@@ -378,13 +383,13 @@ A receiver answers an `hs.1` with `p` `qr` that does not decrypt with `bye` reas
 
 ### 8.3 Typed code
 
-**Alphabet.** 27 characters, `23456789ACDEFGHJKMNPQRTVWXY`. It has only one of each pair that people confuse. Before use, a sender upper-cases what was typed, drops spaces and dashes, and maps `B` to `8`, `S` to `5`, `Z` to `2` and `U` to `V`. `0`, `1`, `I`, `L` and `O` never appear in a code, and a sender SHOULD say so when someone types one.
+**Alphabet.** 27 characters, `23456789ACDEFGHJKMNPQRTVWXY`. It has only one of each pair that people confuse. Before use, a sender upper-cases what was typed, drops spaces and dashes of any kind, and maps `B` to `8`, `S` to `5`, `Z` to `2` and `U` to `V`. `0`, `1`, `I`, `L` and `O` never appear in a code, and a sender SHOULD say so when someone types one.
 
-**Halves.** The last 4 characters are the **secret half**. Everything before them is the **public half**, which is 2 characters or more. Codes are shown in two groups, public half first: `K7 4M9X`.
+**Halves.** The last 4 characters are the **secret half**. Everything before them is the **public half**, which is 2 to 12 characters. Codes are shown in two groups, public half first: `K7 4M9X`.
 
 **Finding the receiver.** A sender looks for the public half among the `pc` values of the receivers it has discovered, and asks a relay (`GET /v1/pair/code/K7`): the relay that served the page for a web sender, and the one the person chose or the app's default elsewhere. It MUST NOT send the secret half, or the whole code, to anyone.
 
-If the answers name more than one device, the sender MUST NOT choose by itself. It asks the person which one they mean, by name. It never tries one code on several receivers in turn. When the relay knows no such code, or the code turns out wrong, the sender names the relay it asked and lets the person enter another.
+If the answers name more than one device, the sender MUST NOT choose by itself. It asks the person which one they mean, by name. It never tries one code on several receivers in turn. When the relay knows no such code, or the code turns out wrong, the sender names the relay it asked, and lets the person enter another code or another relay.
 
 **PAKE.** The secret half goes into CPace, with the suite CPACE-RISTR255-SHA512 of [draft-irtf-cfrg-cpace-21](https://datatracker.ietf.org/doc/draft-irtf-cfrg-cpace/21/), sections 7.2 and 8.3, in the initiator-responder setting (`transcript_ir`). That exact revision is part of this protocol. Libraries written for revisions before 19 give different results. The sender is the initiator.
 
@@ -405,7 +410,7 @@ If the answers name more than one device, the sender MUST NOT choose by itself. 
 
 4. The sender goes on with `hs.1` on the same `ch`. If it does not decrypt, the receiver answers with `bye` reason `bad_code`.
 
-Both sides MUST abort when CPace says to: when a share does not decode or the shared point is the identity.
+Both sides MUST abort when CPace says to: when a share does not decode or the shared point is the identity. The device that aborts drops the exchange without an answer.
 
 **One typing, one `hs.1`.** An `hs.1` lets whoever is at the other end test one guess. A sender MUST send at most one `hs.1` with `p` `code` each time a person types a code. It uses the first `pake.b` it gets on that `ch` and ignores any other. If anything fails after that `hs.1`, a closed socket or a timeout included, it MUST show an error and ask for the code to be typed again. It MUST NOT retry by itself.
 
@@ -493,6 +498,8 @@ A receiver that gets an `ik` `hs.1` from a sender that is neither paired nor a g
 
 An `ik` `hs.1` can be replayed by a relay or by anyone who recorded it. The receiver MUST NOT act on it, show anything, or change stored state until it has decrypted a `msg` on that channel. Until then the channel is **half open**. The receiver drops a half-open channel after 10 seconds, keeps at most 8, and drops the oldest when another comes. They do not count towards the channel limit.
 
+A handshake message that does not decrypt, or whose payload fails the checks of section 9.2, ends the handshake. The device drops it without an answer, except for an `hs.1` with `p` `code` or `qr`, which the receiver answers with `bad_code`.
+
 An `hs.1` whose `from` and `ch` belong to a channel or handshake the receiver already has is ignored and changes nothing.
 
 ### 9.4 Transport messages
@@ -553,6 +560,8 @@ A reader MUST handle messages in the order of `seq`. Handling a message means st
 2. The receiver sends `pair.state`. For a paired sender, or a guest whose grant is running, that is `accepted` at once.
 3. After `accepted`, the receiver sends `caps` and `status`. The sender sends `caps`.
 4. The sender may now send requests.
+
+A sender MAY finish the handshake and send `hello` later, when the person decides to cast. A web page that was opened from a link does that, so that the display asks nobody before anyone has pressed a button. The receiver keeps such a channel for at least 10 minutes. Until `hello` it shows nothing for it, and does not send `pair.state`.
 
 Before `accepted` the receiver answers every request except `hello`, `pair.answer`, `ping` and `bye` with `error` code `not_approved`.
 
@@ -617,7 +626,7 @@ Every receiver that lists `mirror` MUST list `h264`. A sender MUST be able to se
 
 ### 10.5 `status`
 
-The receiver sends `status` to every approved sender whenever anything in it changes, and at least every 10 seconds while something is playing. This is how all senders stay in sync. A sender shows what `status` says, not what it last asked for.
+The receiver sends `status` to every approved sender whenever anything in it changes, and at least every 10 seconds while something is playing. When changes follow each other quickly, it SHOULD send at most 4 a second, and MUST send the last one. This is how all senders stay in sync. A sender shows what `status` says, not what it last asked for.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -647,7 +656,7 @@ A session belongs to the device that opened it, its **owner**, not to a channel.
 
 Any approved sender can send `play`, `pause`, `seek`, `volume` and `stop`, as with a remote control. `sid`, when given, protects against acting on a session that has just been replaced: the answer is `no_session` when it is not the current one. `play`, `pause` and `seek` on a mirror are answered with `not_supported`.
 
-**Loading.** The receiver answers `media.load` with `ok` as soon as it has accepted the request, without waiting for the network. `error` reports only what it knows without fetching. Everything found later is in `status`. `url` and `poster` MUST be `http` or `https`. A receiver MUST refuse other schemes, including after a redirect. `startAt` is a position in milliseconds, and `paused` loads without playing.
+**Loading.** The receiver answers `media.load` with `ok` as soon as it has accepted the request, without waiting for the network. `error` reports only what it knows without fetching. Everything found later is in `status`. `url` and `poster` MUST be `http` or `https`. A receiver MUST refuse other schemes with `bad_request`, and MUST NOT follow a redirect to one. `startAt` is a position in milliseconds, and `paused` loads without playing.
 
 **States:**
 
@@ -692,7 +701,7 @@ Mirroring is WebRTC. The sender makes the offer and only sends. The receiver ans
 3. The receiver answers with `rtc.answer` with the same `gen`.
 4. Both send candidates in `rtc.ice` as they find them. `candidate` is the candidate attribute without `a=`, as in `candidate:...`. An empty `candidate` means there are no more. The receiver sends `rtc.answer` and `rtc.ice` on the channel that brought the latest `rtc.offer`.
 
-To renegotiate or restart ICE, the sender sends a new `rtc.offer` with `gen` one higher. It MUST first wait until the last one has been answered or has failed. Every offer after the first MUST restart ICE, with a new `ice-ufrag` and `ice-pwd`, so that both sides send all their candidates again under the new `gen`. The receiver answers an `rtc.offer` whose `gen` is not higher than the last one with `error` code `bad_request`. A device drops `rtc.ice` and `rtc.answer` whose `gen` is not the current one. Candidates that arrive before the description they belong to are kept until it does.
+To renegotiate or restart ICE, the sender sends a new `rtc.offer` with `gen` one higher. It MUST first wait until the last one has been answered or has failed. Every offer after the first MUST restart ICE, with a new `ice-ufrag` and `ice-pwd`, so that both sides send all their candidates again under the new `gen`. Either side MAY use a new peer connection for a new `gen`, which shows as another DTLS fingerprint in the SDP. When a device sees another fingerprint from its peer, it makes a new peer connection too. The receiver answers an `rtc.offer` whose `gen` is not higher than the last one with `error` code `bad_request`. A device drops `rtc.ice` and `rtc.answer` with a lower `gen` than the current one. It keeps candidates that arrive before the description they belong to, also those with a higher `gen`, until it does.
 
 The sender lists video codecs in the order it prefers among those in the receiver's `caps`. It MUST always include H.264, constrained baseline, packetisation mode 1. The receiver picks the first one it supports. Audio is Opus at 48 kHz.
 
@@ -795,9 +804,10 @@ A relay MUST NOT limit a client below these rates, and MUST limit each of them a
 | --- | --- |
 | Client address (one IPv4 address or one IPv6 /64) | 60 socket opens a minute, 60 code lookups a minute, 60 `pake.a` an hour |
 | Device | 30 new codes in 10 minutes, 10 TURN requests a minute |
-| Socket | 50 envelopes a second, with bursts of 200 |
+| Socket of a sender | 50 envelopes a second, with bursts of 200 |
+| Socket of a receiver | 250 envelopes a second, with bursts of 1,000 |
 
-A room takes at least 64 sockets, and at least 8 from one sender. Over an HTTP limit, `/v1/ws` before the upgrade included, the answer is 429. Over a socket or envelope limit the relay closes with 4008.
+A room takes at least 64 sockets, and at least 8 from one sender. Sockets that have not signed in do not count. A relay MAY close the oldest of those with 4008, and a full room still admits its receiver. Over an HTTP limit, `/v1/ws` before the upgrade included, the answer is 429. Over a socket or envelope limit the relay closes with 4008.
 
 ## 17. Security notes
 

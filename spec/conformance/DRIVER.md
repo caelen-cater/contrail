@@ -33,7 +33,7 @@ They hold no state. `vectors` mode uses them to check a client against `spec/vec
 | `link.build` | `deviceId`, `relay` (or null), `direct`, `secret` | `url` |
 | `relay.host_value` | `relay` | `host` |
 | `psk` | `kind` (`qr` or `code`), `ikm` | `psk` |
-| `cpace` | `role` (`a` or `b`), `prs`, `sid`, `ci`, `scalar`, `peer` | `share`, `isk`, or an error |
+| `cpace` | `role` (`a` or `b`), `prs`, `sid`, `ci`, `scalar`, `peer`, `ada`?, `adb`? | `share`, `isk`, or an error |
 | `cpace.ci` | `sender`, `receiver`, `public` | `ci` |
 | `noise` | `p`, `sender`, `receiver`, `ch`, `psk`?, `initiator`, `responder` | `messages`, `hash`, `transport` |
 
@@ -86,5 +86,5 @@ Events, all with `handle`:
 | `offer` | `code` (or null), `url` |
 | `approval` | `approval` (an id), `name`, `method`, `number`? |
 | `approval.closed` | `approval` |
-| `player` | `order`: `open`, `load`, `play`, `pause`, `seek`, `volume`, `rtc.offer`, `rtc.ice` or `close`, and the fields that go with it |
+| `player` | `order`: `open`, `load`, `play`, `pause`, `seek`, `volume`, `rtc.offer`, `rtc.ice` or `close`. Orders carry the fields of the message they come from, under the same names |
 | `online` | `online`: whether it is signed in to its relay |

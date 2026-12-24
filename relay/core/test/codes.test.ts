@@ -52,6 +52,16 @@ describe("picking", () => {
     given.forEach((code, i) => expect(codes.resolve(code)).toBe(`tv${i}`));
   });
 
+  test("the longest length counts codes that are resting, and starts at two", () => {
+    const { clock, codes } = setUp();
+    expect(codes.longest()).toBe(2);
+    for (let i = 0; i < 366; i++) codes.pick(`tv${i}`, true);
+    expect(codes.longest()).toBe(3);
+    clock.advance(21 * MINUTE);
+    codes.pick("tv0", true);
+    expect(codes.longest()).toBe(2);
+  });
+
   test("resting codes count as taken, so one busy device cannot use a length up", () => {
     const { clock, codes } = setUp();
     const given = Array.from({ length: 800 }, () => codes.pick("tv", true).code);

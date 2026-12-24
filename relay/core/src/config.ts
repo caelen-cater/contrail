@@ -36,7 +36,7 @@ export const LIMIT_FLOOR: Limits = {
     turns: { limit: 10, per: 60 },
   },
   sender: { perSecond: 50, burst: 200 },
-  receiver: { perSecond: 50, burst: 200 },
+  receiver: { perSecond: 250, burst: 1000 },
   roomSockets: 64,
   senderSockets: 8,
   pendingSockets: 64,

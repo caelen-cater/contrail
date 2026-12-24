@@ -74,6 +74,8 @@ export interface CodeStore {
   /** A new code. Without `replace`, only if the device has none. */
   pick(device: string, replace: boolean): MaybePromise<CodeGrant>;
   resolve(code: string): MaybePromise<string | null>;
+  /** Characters in the longest public half in use, or in the next one to be picked if there is none. */
+  longest(): MaybePromise<number>;
 }
 
 export interface IceServer {

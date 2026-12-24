@@ -484,6 +484,13 @@ test("http.info", "5.3", "/.well-known/contrail says what the relay is", async (
   } catch {}
   check(named === a.body.host, "host is not a host value: no scheme, lower case, no default port", target.host, a.body.host);
   check(a.body.maxEnvelope >= 65_536, "maxEnvelope is too small", "65536", a.body.maxEnvelope);
+  const length = a.body.codeLength;
+  check(
+    length === undefined || (Number.isInteger(length) && length >= 6 && length <= 16),
+    "codeLength is not the length of a code",
+    "a whole number from 6 to 16, or nothing",
+    length,
+  );
 });
 
 test("http.cors", "5.3", "Every answer from /v1 and /.well-known/contrail can be read by a page of another origin", async ({ target }) => {

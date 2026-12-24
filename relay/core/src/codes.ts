@@ -7,6 +7,8 @@ export interface Sql {
   transaction<T>(work: () => T): T;
 }
 
+/** Characters that only the two devices know. The relay never sees them. */
+export const SECRET_HALF = 4;
 export const CODE_ALPHABET = "23456789ACDEFGHJKMNPQRTVWXY";
 const SHORTEST = 2;
 
@@ -89,6 +91,10 @@ export class SqlCodes implements CodeStore {
       this.clock.now(),
     );
     return row ? String(row["device"]) : null;
+  }
+
+  longest(): number {
+    return Number(this.sql.all("SELECT MAX(length) AS longest FROM codes")[0]?.["longest"] ?? SHORTEST);
   }
 
   #current(device: string): string | null {

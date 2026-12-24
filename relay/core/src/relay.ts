@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { clientKey, hostValue } from "./address.ts";
-import { isPublicHalf } from "./codes.ts";
+import { isPublicHalf, SECRET_HALF } from "./codes.ts";
 import type { RelayConfig } from "./config.ts";
 import { MAX_ENVELOPE, PROTOCOLS } from "./envelope.ts";
 import type { Assets, Clock, CodeStore, LimitName, Log, MaybePromise, RateLimiter, TurnProvider } from "./host.ts";
@@ -149,7 +149,7 @@ export class Relay {
       return Response.json(turn ? await turn.issue(id) : { iceServers: [], ttl: 3600 });
     });
 
-    app.get("/.well-known/contrail", (c) => {
+    app.get("/.well-known/contrail", async (c) => {
       const requested = hostValue(c.env.scheme, c.req.header("Host") ?? "");
       return Response.json({
         software: config.software,
@@ -157,6 +157,7 @@ export class Relay {
         host: relayName(config, requested) ?? requested ?? "",
         features: ["pair-code", ...(turn ? ["turn"] : []), ...(assets ? ["web"] : [])],
         maxEnvelope: MAX_ENVELOPE,
+        codeLength: (await codes.longest()) + SECRET_HALF,
       });
     });
     const association = (json: string | undefined) => () =>

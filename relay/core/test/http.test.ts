@@ -217,6 +217,7 @@ describe("about the relay", () => {
       host: "relay.test",
       features: ["pair-code", "web"],
       maxEnvelope: 65_536,
+      codeLength: 6,
     });
     const bare = setUp({ assets: null, turn: new SharedSecretTurn(["turn:t.example"], "s", new FakeClock(), 3600) });
     expect((await bare.call("GET", "/.well-known/contrail")).json["features"]).toEqual(["pair-code", "turn"]);
@@ -322,6 +323,7 @@ test("a failure inside is a plain 500, and the reason goes to the log only", asy
       keep: () => null,
       pick: () => { throw new Error("disk full"); },
       resolve: () => { throw new Error("disk full"); },
+      longest: () => 2,
     },
   });
   const answer = await call("GET", "/v1/pair/code/K7");
