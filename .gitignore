@@ -1,0 +1,16 @@
+/target
+target/
+node_modules/
+dist/
+pkg/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+/data/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.gradle/
+.build/
