@@ -2,6 +2,19 @@
 
 One protocol, one relay contract, one shared core, and a thin native app per platform. Every app is a sender, a receiver or both.
 
+This is the overview. The wire protocol is in [`spec/PROTOCOL.md`](../spec/PROTOCOL.md), and wins where the two differ. The reasons behind changes are in [`DECISIONS.md`](DECISIONS.md).
+
+| Folder | What is in it |
+| --- | --- |
+| `spec/` | The protocol, its schemas, test vectors and the conformance suite |
+| `core/` | The protocol in Rust, with JavaScript, Swift and Kotlin bindings |
+| `relay/core/`, `relay/bun/` | The relay, and its adapter for Bun |
+| `apps/receiver-linux/` | The receiver for laptops, small computers and Raspberry Pi |
+| `apps/web/` | The web sender, served by the relay |
+| `design/` | Colours, type, fonts and icons for all apps |
+| `e2e/` | The end-to-end test |
+| `prompts/` | Kick-off prompts for the platform teams |
+
 | Mode | What moves | Path |
 | --- | --- | --- |
 | URL cast | A media URL and its metadata | The receiver pulls straight from the source |
@@ -14,15 +27,17 @@ The relay carries encrypted control messages only, never video.
 
 **Identity.** Each install makes an Ed25519 keypair on first launch. The device ID is a short base32 hash of the public key. Noise needs X25519 keys, so each install also has an X25519 static key signed by its identity key.
 
-**Control messages.** CBOR envelopes (`v`, `from`, `to`, `type`, `seq`, `body`) over a WebSocket, either direct on the LAN or through the relay. Each sender and receiver pair runs a Noise handshake, so the relay sees only routing headers. Use `Noise_IK` for devices that are already paired and `Noise_XX` with a pre-shared key for first contact.
+**Control messages.** CBOR envelopes (`v`, `from`, `to`, `type`, `seq`, `ch`, `body`) over a WebSocket, either direct on the LAN or through the relay. Each sender and receiver pair runs a Noise handshake, so the relay sees only routing headers: the envelope's `type` says no more than "handshake" or "message", and the real message is sealed inside. `ch` names the channel, because one device can have several, such as two browser tabs. `Noise_IK` is for devices that are already paired and `Noise_XX` with a pre-shared key for first contact.
 
-Message types:
+Message types, inside the encryption:
 
 - `hello`, `caps` (codecs, resolutions, supported modes)
 - `session.open`, `session.close`
 - `media.load` (url, title, poster, mime, startAt), `play`, `pause`, `seek`, `volume`, `stop`
 - `rtc.offer`, `rtc.answer`, `rtc.ice`
+- `pair.state`, `pair.answer`, `pair.forget` for approval
 - `status`, pushed by the receiver on every change so all senders stay in sync
+- `ok`, `error`, `ping`, `status.get`, `bye`
 
 Version the protocol from day one, and define how unknown message types and fields are handled, so older apps keep working with newer ones.
 
@@ -40,9 +55,9 @@ https://<relay>/c/<deviceId>?r=<relayHost>#k=<pairingSecret>
 
 If the Contrail app is installed, it opens. If not, the page is the web sender. The sender connects to the relay named in `r` and uses `k` as the pre-shared key. `k` is in the URL fragment, so it never reaches a server. After pairing, both sides keep each other's public key and can reconnect without scanning.
 
-**Typed code.** The relay must never see the whole code, or it could pose as the receiver. Split it the way Magic Wormhole does: the first part finds the receiver through the relay, and the second part stays on the two devices and goes into a PAKE (CPace or SPAKE2). Aim for 6 characters from an alphabet with no lookalikes, go longer if the math needs it, and rate limit guesses.
+**Typed code.** The relay must never see the whole code, or it could pose as the receiver. Split it the way Magic Wormhole does: the first part finds the receiver through the relay, and the second part stays on the two devices and goes into a PAKE (CPace or SPAKE2). Codes have 27 symbols and no lookalikes: 2 characters for the relay and 4 for the PAKE, which is CPace. A relay with more than 364 receivers hands out a third character. The receiver, not the relay, counts wrong guesses. The numbers are in section 8.3 of the protocol.
 
-**Approval.** By default the receiver asks on screen before accepting a new sender. Guest mode, which accepts anyone with the current code, is opt-in. The code can rotate after every session so nobody can reuse it from home.
+**Approval.** By default the receiver asks on screen before accepting a new sender, with buttons, or with a number to type on the sender when the display has nothing to press buttons with. Guest mode, which accepts anyone with the current code, is opt-in. The code changes after every session, every hour, and whenever someone is refused, so nobody can reuse it from home.
 
 **Browser limit.** An HTTPS page can't open a plain WebSocket to a LAN device, so the web sender always signals through the relay. The video still goes direct when it can.
 
@@ -53,7 +68,7 @@ Written once in TypeScript with Hono against a small storage and socket interfac
 A relay does only this: authenticates devices with a signed challenge, tracks who is online, routes encrypted envelopes, resolves the public half of pairing codes, hands out short-lived TURN credentials, and serves the web sender.
 
 ```
-GET  /v1/ws                     device socket
+GET  /v1/ws?room=<receiver>     device socket, one room per receiver
 POST /v1/pair/code              receiver registers the public half of a code
 GET  /v1/pair/code/:code        resolve it to a device ID
 POST /v1/turn                   short-lived TURN credentials
@@ -75,16 +90,27 @@ PUT  /v1/home                   { url, refreshSec }
 POST /v1/show                   { url, durationSec }   temporary takeover, then home
 POST /v1/session/end
 PUT  /v1/policy                 { approval: "open" | "onscreen" | "allowlist", rotateCode }
-PUT  /v1/overlay                { qr, corner, size }
+PUT  /v1/overlay                { qr, corner, size, duringCast }
+POST /v1/approval               { id, allow, remember }   answer the prompt on the display
+POST /v1/code/rotate            a new code now
+GET  /v1/devices                paired senders, and DELETE /v1/devices/:id to forget one
 ```
+
+It is on port 27272, together with the socket for apps on the same network and a settings page at `/`.
 
 First real use: a TV by a door that shows a team dashboard all day. People cast slides over it with the code, and a task app pushes an announcement for five minutes with `/v1/show`.
 
-**Raspberry Pi Zero 2 W.** It has 512 MB of RAM, hardware decode for H.264 only up to 1080p30, and 2.4 GHz Wi-Fi. Advertise only what it can decode. Use GStreamer for playback and WebRTC, and a light WebKit view (WPE, `cog`) for the home screen. Don't run full Chromium.
+The receiver is three parts: the core engine, a GStreamer player that knows nothing about the protocol, and a **stage** that puts pages, video and our own UI on the display. Our UI is a small web page (`apps/receiver-linux/ui`) in every stage. Going between home screen and cast always passes through black, and video is put in place or taken away only while the page says it is black.
+
+- **Desktop**: one GTK 4 window. The owner's page, the video and our UI are layers of it, drawn together, so the UI can fade over live video.
+- **Kiosk**, for a Raspberry Pi and other small computers: the labwc compositor, `cog` for pages, the video in its own surface so that the hardware can show it directly, and a small overlay for the code and the approval prompt.
+- **Headless**, for tests.
+
+**Raspberry Pi Zero 2 W.** It has 512 MB of RAM, hardware decode for H.264 only up to 1080p30, and 2.4 GHz Wi-Fi. It advertises only what it can decode. It uses GStreamer for playback and WebRTC, and a light WebKit view (WPE, `cog`) for the home screen. It does not run full Chromium. Its H.264 decoder needs the Raspberry Pi kernel: Debian's own does not have the driver.
 
 ## Working with other casting systems
 
-AirPlay, Google Cast and Miracast devices should appear in the same device list as Contrail ones. Don't build these now, but design the core so each one is a backend behind a single interface for discovery, capabilities and sessions. Adding one later must not change the protocol.
+AirPlay, Google Cast and Miracast devices should appear in the same device list as Contrail ones. They are not built yet. In the core each one is a backend behind a single interface for discovery, capabilities and sessions (`contrail_core::backend`), so adding one does not change the protocol.
 
 | System | Casting to a Contrail receiver | Casting from Contrail |
 | --- | --- | --- |
@@ -98,14 +124,14 @@ DRM video (Netflix, Disney+) can't be mirrored or cast by anyone outside those d
 
 | Platform | Role | Built with | Notes |
 | --- | --- | --- | --- |
-| iPhone, iPad, Mac | Both | SwiftUI | ReplayKit extension on iOS has about 50 MB of memory, so hardware H.264 only. ScreenCaptureKit on Mac |
+| iPhone, iPad, Mac | Both | SwiftUI | ScreenCaptureKit, on iOS from version 27. Older iOS needs a ReplayKit extension with about 50 MB of memory, so hardware H.264 only |
 | Apple TV | Receive | SwiftUI | |
-| Android phone, tablet | Both | Kotlin, Compose | MediaProjection, Media3 |
-| Google TV, Fire TV | Receive | Same Android project | The Fire TV build can't use Google Play Services |
-| Windows, Linux desktop | Both | Tauri | |
+| Android phone, tablet | Both | Kotlin, Compose | MediaProjection, Media3. Apps that target API 37 need a permission for anything on the LAN |
+| Google TV, Fire TV | Receive | Same Android project | The Fire TV build can't use Google Play Services. New Fire TV Sticks run Vega OS, which can't run Android apps |
+| Windows, Linux desktop | Both | Tauri | On Linux the web view has no WebRTC, so capture and sending are native (GStreamer) |
 | Chrome, Edge, Firefox | Send | TypeScript and WASM | Chrome needs an offscreen document for WebRTC |
-| Web | Send | TypeScript and WASM | Phone browsers can't share a screen, so offer URL, file and camera there |
-| Roku | Receive | BrightScript | No WebRTC, so URL casts only at first |
+| Web | Send | TypeScript and WASM | Most phone browsers can't share a screen, so it offers URL, file and camera there |
+| Roku | Receive | BrightScript | No WebRTC, so URL casts only at first. No X25519 or ChaCha20 built in |
 
 ## SDK shape
 
