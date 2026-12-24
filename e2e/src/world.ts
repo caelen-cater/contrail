@@ -1,8 +1,8 @@
 /** Starts what a cast needs, each part as its own process, the way people run it. */
 import { type Subprocess, spawn } from 'bun'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 export const ROOT = new URL('../../', import.meta.url).pathname
@@ -20,6 +20,7 @@ export interface ReceiverStatus {
     session?: { sid: string; mode: string; owner: { id: string; name: string } }
     media?: { title?: string; position: number; duration?: number; seekable: boolean; live: boolean }
     volume: { level: number; muted: boolean }
+    hidden?: string
     error?: { code: string; message: string }
   }
   approval: { id: string; name: string; method: string; number?: string } | null
@@ -31,8 +32,9 @@ export class World {
   readonly #processes: { name: string; process: Subprocess }[] = []
 
   run(name: string, command: string[], env: Record<string, string> = {}): Subprocess {
-    const log = Bun.file(join(this.folder, `${name}.log`))
+    const log = openSync(join(this.folder, `${name}.log`), 'a')
     const process_ = spawn(command, { cwd: ROOT, env: { ...process.env, ...env } as Record<string, string>, stdout: log, stderr: log, stdin: 'ignore' })
+    closeSync(log)
     this.#processes.push({ name, process: process_ })
     return process_
   }
@@ -46,21 +48,52 @@ export class World {
 
   /** The last lines of every log, for a test that failed. */
   logs(lines = 25): string {
-    return this.#processes
-      .map(({ name }) => `--- ${name}\n${readFileSync(join(this.folder, `${name}.log`), 'utf8').trimEnd().split('\n').slice(-lines).join('\n')}`)
+    return [...new Set(this.#processes.map(({ name }) => name))]
+      .map(name => `--- ${name}\n${readFileSync(join(this.folder, `${name}.log`), 'utf8').trimEnd().split('\n').slice(-lines).join('\n')}`)
       .join('\n')
   }
 
   async relay(extra: Record<string, string> = {}): Promise<Relay> {
     const port = await freePort()
-    const env = {
-      HTTP_PORT: String(port), HTTPS_PORT: 'off', PUBLIC_HOST: `http://localhost:${port}`, DATA_DIR: join(this.folder, 'relay'),
-      WEB_DIR: process.env['WEB_DIR'] ?? join(ROOT, 'apps/web/dist'), NODE_ENV: 'production', ...extra,
+    return this.#startRelay({ HTTP_PORT: String(port), HTTPS_PORT: 'off', PUBLIC_HOST: `http://localhost:${port}`, ...extra }, `http://localhost:${port}`)
+  }
+
+  /** A relay as another computer sees it: an address on the network, and a certificate the relay made itself. */
+  async relayOnTheNetwork(): Promise<Relay> {
+    const [plain, secure] = [await freePort(), await freePort()]
+    const host = `${privateAddress()}:${secure}`
+    const env = { HTTP_PORT: String(plain), HTTPS_PORT: String(secure) }
+    return { ...(await this.#startRelay(env, `http://localhost:${plain}`)), origin: `https://${host}`, host }
+  }
+
+  async #startRelay(settings: Record<string, string>, origin: string): Promise<Relay> {
+    const env = { DATA_DIR: join(this.folder, 'relay'), WEB_DIR: process.env['WEB_DIR'] ?? join(ROOT, 'apps/web/dist'), NODE_ENV: 'production', ...settings }
+    let running: Subprocess
+    const start = async () => {
+      running = this.run('relay', ['bun', 'relay/bun/src/main.ts'], env)
+      await until('the relay to start', async () => (await fetch(`${origin}/.well-known/contrail`)).ok)
     }
-    this.run('relay', ['bun', 'relay/bun/src/main.ts'], env)
-    const origin = `http://localhost:${port}`
-    await until('the relay to start', async () => (await fetch(`${origin}/.well-known/contrail`)).ok)
-    return { origin, host: `localhost:${port}` }
+    await start()
+    const stop = async () => {
+      running.kill()
+      await running.exited
+    }
+    return { origin, host: new URL(origin).host, start, stop }
+  }
+
+  /** Starts coturn on this machine. Returns the relay's settings for it. */
+  async turn(): Promise<Record<string, string>> {
+    if (!Bun.which('turnserver')) throw new NotRun('coturn is not installed')
+    const address = addresses().find(({ internal, address }) => !internal && !address.startsWith('127.'))?.address
+    if (!address) throw new NotRun('this machine is on no network')
+    const [port, secret] = [await freePort(), 'only-for-this-test-only-for-this-test']
+    const config = join(this.folder, 'turn.conf')
+    writeFileSync(config, [
+      `listening-ip=${address}`, `relay-ip=${address}`, `listening-port=${port}`, 'min-port=49160', 'max-port=49659', 'realm=contrail', 'use-auth-secret',
+      `static-auth-secret=${secret}`, 'no-tls', 'no-dtls', 'no-cli', 'fingerprint', 'log-file=stdout', 'simple-log', `pidfile=${this.folder}/turn.pid`, `userdb=${this.folder}/turndb`,
+    ].join('\n'))
+    this.run('turn', ['turnserver', '-c', config])
+    return { TURN_URLS: `turn:${address}:${port}?transport=udp`, TURN_SECRET: secret }
   }
 
   async receiver(name: string, relay: Relay, settings = ''): Promise<Receiver> {
@@ -80,6 +113,20 @@ export class World {
 export interface Relay {
   origin: string
   host: string
+  stop(): Promise<void>
+  start(): Promise<void>
+}
+
+/** Why a test did not run here. It counts as a failure in CI. */
+export class NotRun extends Error {}
+
+const addresses = () => Object.values(networkInterfaces()).flatMap(entries => entries ?? []).filter(({ family }) => family === 'IPv4')
+
+/** An address of this machine on a home or office network, Docker's included. */
+function privateAddress(): string {
+  const own = addresses().find(({ address }) => /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address))
+  if (!own) throw new NotRun('this machine has no private address')
+  return own.address
 }
 
 /** A receiver, seen through its local API. */
@@ -106,6 +153,11 @@ export class Receiver {
 
   status(): Promise<ReceiverStatus> {
     return this.call('GET', 'status')
+  }
+
+  /** Covers the display with a web page for a while. 0 seconds takes it down. */
+  show(url: string, durationSec: number): Promise<ReceiverStatus> {
+    return this.call('POST', 'show', { url, durationSec })
   }
 
   /** Says yes to whoever is asking. */

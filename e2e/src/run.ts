@@ -3,16 +3,20 @@
  *
  *   bun src/run.ts            everything
  *   bun src/run.ts mirror     only the tests with "mirror" in their name
+ *   JOBS=1 bun src/run.ts     one at a time, for a slow machine
  *   KEEP=1 bun src/run.ts     leaves the logs and the recorded frames behind
  */
 import type { Browser } from 'playwright'
 import { Person, startBrowser } from './browser.ts'
 import { measure, readFrames } from './frames.ts'
 import { serveMedia, type MediaServer } from './media.ts'
-import { type Relay, until, World } from './world.ts'
+import { NotRun, type Relay, until, World } from './world.ts'
 
 /** Milliseconds from drawing to decoding. The LAN target in ARCHITECTURE.md is 100 to the display. */
 const LATENCY_LIMIT = Number(process.env['LATENCY_LIMIT'] ?? 100)
+
+/** The target for the internet, where a TURN server is needed. */
+const TURN_LATENCY_LIMIT = 250
 
 interface Stage {
   world: World
@@ -20,6 +24,8 @@ interface Stage {
   browser: Browser
   media: MediaServer
 }
+
+const TIMED = new Set(['mirror by typed code, and back to the home screen', 'mirror through a TURN server'])
 
 type Test = (stage: Stage) => Promise<string | void>
 
@@ -108,7 +114,7 @@ const tests: Record<string, Test> = {
     const before = (await receiver.status()).cast.media!.position
     await sam.page.keyboard.press('ArrowRight')
     await receiver.waitFor('a jump of ten seconds', ({ cast }) => near(cast.media?.position, before + 10_000, 1100), 3000)
-    await until('the other sender to follow', async () => near(await ana.page.getByRole('slider', { name: 'Position' }).evaluate(input => (input as HTMLInputElement).valueAsNumber * 1000), before + 10_000, 1500), 3000)
+    await until('the other sender to follow', async () => near(await ana.page.getByRole('slider', { name: 'Position' }).evaluate(input => (input as HTMLInputElement).valueAsNumber * 1000), before + 10_000, 1500), 10_000)
 
     await sam.click(/^Play$/)
     await receiver.waitFor('playing again', ({ cast }) => cast.state === 'playing', 3000)
@@ -117,7 +123,7 @@ const tests: Record<string, Test> = {
     await loud.focus()
     await ana.page.keyboard.press('ArrowDown')
     const { cast } = await receiver.waitFor('a lower volume', status => status.cast.volume.level < old, 3000)
-    await until('the first sender to follow', async () => near(await sam.page.getByRole('slider', { name: /volume/i }).evaluate(input => (input as HTMLInputElement).valueAsNumber), cast.volume.level, 1), 3000)
+    await until('the first sender to follow', async () => near(await sam.page.getByRole('slider', { name: /volume/i }).evaluate(input => (input as HTMLInputElement).valueAsNumber), cast.volume.level, 1), 10_000)
 
     await sam.playLink(`${media.origin}/hls/index.m3u8`)
     await receiver.waitFor('the stream', ({ cast }) => cast.state === 'playing' && near(cast.media?.duration, 60_000, 1500) && cast.media!.position < 10_000)
@@ -149,6 +155,125 @@ const tests: Record<string, Test> = {
     await receiver.waitFor('the home screen again', ({ showing }) => showing === 'home')
   },
 
+  async 'from another computer, over the certificate the relay made'({ world, browser }) {
+    const relay = await world.relayOnTheNetwork()
+    const receiver = await world.receiver('Workshop', relay, '[policy]\napproval = "open"\n')
+    const sam = await Person.arrive(browser)
+    await sam.openPattern()
+    await sam.typeCode(relay, receiver)
+    await sam.click('Share this screen')
+    await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+    await until('pictures', () => readFrames(receiver.frames).length > 20)
+    await sam.click('Stop sharing')
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+  },
+
+  async 'mirror through a TURN server'({ world, browser }) {
+    const relay = await world.relay(await world.turn())
+    const receiver = await world.receiver('Annexe', relay, '[policy]\napproval = "open"\n')
+    const sam = await Person.arrive(browser)
+    await sam.openPattern()
+    await sam.scan(receiver, { extra: '&ice=relay' })
+    await sam.click('Share this screen')
+    await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+    await Bun.sleep(4000)
+    const seen = measure(readFrames(receiver.frames))
+    expect(seen.median < TURN_LATENCY_LIMIT, `the picture is ${seen.median} ms late`)
+    return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn to decoded (95%: ${seen.p95} ms)`
+  },
+
+  async 'a mirror can pause, and goes on after a pause'({ world, relay, browser }) {
+    const receiver = await world.receiver('Gallery', relay, '[policy]\napproval = "open"\n')
+    const ana = await Person.arrive(browser)
+    await ana.openPattern()
+    await ana.scan(receiver)
+    await ana.click('Share this screen')
+    const { cast } = await receiver.waitFor('the picture', status => status.cast.state === 'playing')
+    await ana.click('Pause')
+    // Longer than the 15 seconds after which a lost connection ends a cast.
+    await Bun.sleep(17_000)
+    const paused = await receiver.status()
+    expect(paused.showing === 'cast' && paused.cast.state === 'playing' && paused.cast.session?.sid === cast.session?.sid, `a pause ended the cast: ${JSON.stringify(paused.cast)}`)
+    const before = readFrames(receiver.frames).length
+    await ana.click('Resume')
+    await until('pictures again', () => readFrames(receiver.frames).length > before + 20)
+  },
+
+  async 'a mirror mends itself when its connection breaks'({ world, relay, browser }) {
+    const receiver = await world.receiver('Terrace', relay, '[policy]\napproval = "open"\n')
+    const sam = await Person.arrive(browser)
+    await sam.openPattern()
+    await sam.scan(receiver)
+    await sam.click('Share this screen')
+    const { cast } = await receiver.waitFor('the picture', status => status.cast.state === 'playing')
+    await until('pictures', () => readFrames(receiver.frames).length > 20)
+    expect((await sam.breakConnection()) === 1, 'there was more than one connection to begin with')
+    await until('a second connection', () => sam.page.evaluate(() => (window as unknown as { connections: RTCPeerConnection[] }).connections[1]?.connectionState === 'connected'))
+    await receiver.waitFor('the same cast to go on', status => status.cast.state === 'playing' && status.cast.session?.sid === cast.session?.sid)
+    const before = readFrames(receiver.frames).length
+    await until('pictures again', () => readFrames(receiver.frames).length > before + 20)
+    expect((await receiver.status()).showing === 'cast', 'the display went home')
+  },
+
+  async 'a cast outlives a restart of the relay'({ world, relay, browser }) {
+    const receiver = await world.receiver('Foyer', relay, '[policy]\napproval = "open"\n')
+    const sam = await Person.arrive(browser)
+    await sam.openPattern()
+    await sam.scan(receiver)
+    await sam.click('Share this screen')
+    await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+    await until('pictures', () => readFrames(receiver.frames).length > 20)
+    await relay.stop()
+    await receiver.waitFor('the receiver to notice', status => !status.relay.online)
+    const before = readFrames(receiver.frames).length
+    await until('pictures without a relay', () => readFrames(receiver.frames).length > before + 30)
+    await relay.start()
+    await receiver.waitFor('the relay again', status => status.relay.online, 40_000)
+    await sam.click('Stop sharing')
+    await receiver.waitFor('the home screen', ({ showing, pairing }) => showing === 'home' && Boolean(pairing.code), 40_000)
+  },
+
+  async 'on the same network a cast needs no relay'({ world, relay, browser }) {
+    const receiver = await world.receiver('Shed', relay, '[policy]\napproval = "open"\n')
+    const sam = await Person.arrive(browser)
+    const sockets: string[] = []
+    sam.page.on('websocket', socket => sockets.push(new URL(socket.url()).host))
+    await sam.openPattern()
+    await sam.scan(receiver, { via: 'network' })
+    await sam.page.getByRole('button', { name: 'Share this screen' }).waitFor()
+    await until('a socket to the display itself', () => sockets.some(host => host !== relay.host))
+    await relay.stop()
+    await sam.click('Share this screen')
+    await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+    await until('pictures', () => readFrames(receiver.frames).length > 20)
+    await sam.click('Stop sharing')
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+  },
+
+  async 'a page from the local API covers a film and gives it back'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Canteen', relay, '[policy]\napproval = "open"\n')
+    const sam = await Person.arrive(browser)
+    await sam.scan(receiver)
+    await sam.playLink(`${media.origin}/film.mp4`)
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+    await receiver.show(`${media.origin}/`, 60)
+    await receiver.waitFor('the page', ({ showing, cast }) => showing === 'show' && cast.state === 'paused' && cast.hidden === 'page')
+    await receiver.show(`${media.origin}/`, 0)
+    await receiver.waitFor('the film again', ({ showing, cast }) => showing === 'cast' && cast.state === 'playing' && !cast.hidden)
+  },
+
+  async 'the display asks for a number when nobody can press a button on it'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Corridor', relay, '[policy]\napproval_method = "number"\n')
+    const ana = await Person.arrive(browser)
+    await ana.scan(receiver)
+    await ana.playLink(`${media.origin}/film.mp4`)
+    const { approval } = await receiver.waitFor('the question', status => status.approval?.method === 'number')
+    expect(approval?.number, 'the local API does not say which number is on the display')
+    await ana.see(/type the number/i)
+    await ana.page.keyboard.type(approval.number)
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+  },
+
   async 'someone else is asked before a cast is replaced'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Hall', relay, '[policy]\napproval = "open"\n')
     const [sam, ana] = await Promise.all([Person.arrive(browser), Person.arrive(browser)])
@@ -172,10 +297,12 @@ if (!chosen.length) throw new Error(`No test has "${wanted}" in its name`)
 
 const shared = new World()
 const media = await serveMedia(`${shared.folder}/media`)
-const browser = await startBrowser()
 let failures = 0
-for (const [name, test] of chosen) {
+let skipped = 0
+
+async function run([name, test]: [string, Test]): Promise<void> {
   const world = new World()
+  const browser = await startBrowser()
   const started = performance.now()
   let failed = false
   try {
@@ -183,18 +310,30 @@ for (const [name, test] of chosen) {
     const note = await test({ world, relay, browser, media })
     console.log(`ok    ${name} (${Math.round(performance.now() - started)} ms)${note ? `\n      ${note}` : ''}`)
   } catch (error) {
-    failed = true
-    failures++
-    console.log(`FAIL  ${name}\n      ${error instanceof Error ? error.message : error}\n${world.logs()}`)
-    for (const [at, page] of browser.contexts().flatMap(context => context.pages()).entries()) {
-      if (process.env['KEEP']) await page.screenshot({ path: `${world.folder}/page-${at}.png` }).catch(() => {})
+    if (error instanceof NotRun && !process.env['CI']) {
+      skipped++
+      console.log(`skip  ${name}: ${error.message}`)
+    } else {
+      failed = true
+      failures++
+      console.log(`FAIL  ${name}\n      ${error instanceof Error ? error.message : error}\n${world.logs()}`)
+      for (const [at, page] of browser.contexts().flatMap(context => context.pages()).entries()) {
+        await page.screenshot({ path: `${world.folder}/page-${at}.png` }).catch(() => {})
+      }
     }
   }
-  for (const context of browser.contexts()) await context.close()
+  await browser.close()
   await world.close(failed || Boolean(process.env['KEEP']))
 }
-await browser.close()
+
+// Those that measure delays first and one by one, then the others side by side.
+const measured = chosen.filter(([name]) => TIMED.has(name))
+const rest = chosen.filter(([name]) => !TIMED.has(name))
+for (const one of measured) await run(one)
+await Promise.all(Array.from({ length: Number(process.env['JOBS'] ?? 3) }, async () => {
+  for (let next = rest.shift(); next; next = rest.shift()) await run(next)
+}))
 media.close()
 await shared.close(false)
-console.log(failures ? `${failures} of ${chosen.length} failed` : `All ${chosen.length} passed`)
+console.log(failures ? `${failures} of ${chosen.length} failed` : `${chosen.length - skipped} passed${skipped ? `, ${skipped} not run` : ''}`)
 process.exit(failures ? 1 : 0)

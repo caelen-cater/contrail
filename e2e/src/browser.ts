@@ -8,7 +8,7 @@ export async function startBrowser(): Promise<Browser> {
   // The full browser, because the small headless one can't capture.
   return chromium.launch({
     channel: 'chromium',
-    args: ['--auto-select-tab-capture-source-by-title=Contrail test pattern', '--autoplay-policy=no-user-gesture-required'],
+    args: ['--no-proxy-server', '--auto-select-tab-capture-source-by-title=Contrail test pattern', '--autoplay-policy=no-user-gesture-required'],
   })
 }
 
@@ -28,7 +28,13 @@ export class Person {
   }
 
   static async arrive(browser: Browser): Promise<Person> {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, ignoreHTTPSErrors: true })
+    // So that a test can break a connection the way a network does.
+    await context.addInitScript(() => {
+      const connections: RTCPeerConnection[] = []
+      const Real = RTCPeerConnection
+      Object.assign(window, { connections, RTCPeerConnection: class extends Real { constructor(...given: [RTCConfiguration?]) { super(...given); connections.push(this) } } })
+    })
     const page = await context.newPage()
     return new Person(context, page)
   }
@@ -49,13 +55,29 @@ export class Person {
     await this.page.keyboard.type(how(code), { delay: 20 })
   }
 
-  async scan(receiver: Receiver): Promise<void> {
-    const url = await until('a link', async () => (await receiver.status()).pairing.url)
-    await this.page.goto(url)
+  /**
+   * Opens the link in the QR code. The link says where the display is on the network, and a page that was not
+   * loaded over https goes straight there. `via` keeps that, or takes it out so that everything goes through the relay.
+   */
+  async scan(receiver: Receiver, { via = 'relay', extra = '' }: { via?: 'relay' | 'network'; extra?: string } = {}): Promise<void> {
+    const link = await until('a link', async () => (await receiver.status()).pairing.url)
+    const url = via === 'network' ? link : link.replace(/&a=[^&#]*/, '')
+    await this.page.goto(url.replace('#', `${extra}#`))
   }
 
   async click(name: string | RegExp): Promise<void> {
     await this.page.getByRole('button', { name }).first().click()
+  }
+
+  /** Makes the page believe that its connection has failed. Returns how many it has made so far. */
+  breakConnection(): Promise<number> {
+    return this.page.evaluate(() => {
+      const { connections } = window as unknown as { connections: RTCPeerConnection[] }
+      const last = connections.at(-1)!
+      Object.defineProperty(last, 'connectionState', { value: 'failed' })
+      last.dispatchEvent(new Event('connectionstatechange'))
+      return connections.length
+    })
   }
 
   see(text: string | RegExp): Promise<void> {
