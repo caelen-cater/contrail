@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contrail</title>
+<link rel="stylesheet" href="design/fonts/fonts.css">
+<link rel="stylesheet" href="design/tokens.css">
+<link rel="stylesheet" href="lib/shared.css">
+</head>
+<body>
+<main id="screen"></main>
+<div id="corner" hidden></div>
+<div id="curtain" hidden><div class="curtain-panel"></div><div class="curtain-label" hidden></div></div>
+<div id="approval" hidden></div>
+<div id="notice" role="status" hidden></div>
+<script type="module">
+  import { start } from './lib/runtime.js'
+  import { receiver } from './lib/receiver.js'
+  start(receiver())
+</script>
+</body>
+</html>

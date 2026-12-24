@@ -1,0 +1,169 @@
+openapi: 3.1.0
+info:
+  title: Contrail relay
+  version: "1"
+  license: { name: Apache-2.0, identifier: Apache-2.0 }
+  description: >
+    The HTTP side of a Contrail relay. The WebSocket at /v1/ws carries CBOR
+    envelopes and is described in ../PROTOCOL.md, section 5.
+paths:
+  /.well-known/contrail:
+    get:
+      operationId: getRelayInfo
+      summary: Relay version and capabilities
+      responses:
+        "200":
+          description: About this relay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RelayInfo" }
+  /v1/ws:
+    get:
+      operationId: openSocket
+      summary: Device socket (WebSocket upgrade)
+      parameters:
+        - name: room
+          in: query
+          required: true
+          description: Device ID of the receiver this socket is about
+          schema: { $ref: "#/components/schemas/DeviceId" }
+      responses:
+        "101": { description: Switching to WebSocket }
+        "400": { $ref: "#/components/responses/Error" }
+        "426": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/TooMany" }
+  /v1/pair/code:
+    post:
+      operationId: registerCode
+      summary: Register or renew the public half of this receiver's typed code
+      security: [{ deviceToken: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                renew: { $ref: "#/components/schemas/PublicHalf" }
+      responses:
+        "200":
+          description: The code this receiver now has
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodeGrant" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/TooMany" }
+  /v1/pair/code/{code}:
+    get:
+      operationId: resolveCode
+      summary: Find the receiver that has a public half
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/PublicHalf" }
+      responses:
+        "200":
+          description: The receiver
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deviceId]
+                properties:
+                  deviceId: { $ref: "#/components/schemas/DeviceId" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/TooMany" }
+  /v1/turn:
+    post:
+      operationId: getTurnCredentials
+      summary: Short-lived TURN credentials
+      security: [{ deviceToken: [] }]
+      responses:
+        "200":
+          description: ICE servers, in the shape of RTCIceServer. Empty when the relay has none
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IceServers" }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/TooMany" }
+  /c/{deviceId}:
+    get:
+      operationId: webSender
+      summary: The web sender
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/DeviceId" }
+      responses:
+        "200":
+          description: The page
+          content: { text/html: { schema: { type: string } } }
+components:
+  securitySchemes:
+    deviceToken:
+      type: http
+      scheme: bearer
+      description: The token from relay.ready or relay.token
+  responses:
+    Error:
+      description: Something went wrong
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooMany:
+      description: Too many requests
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    DeviceId: { type: string, pattern: "^[a-z2-7]{20}$" }
+    PublicHalf: { type: string, pattern: "^[2-9AC-HJKMNP-RTV-Y]{2,12}$" }
+    RelayInfo:
+      type: object
+      required: [software, protocol, host, features, maxEnvelope]
+      properties:
+        software: { type: string }
+        protocol: { type: array, items: { type: integer }, minItems: 1 }
+        host: { type: string }
+        features:
+          type: array
+          items: { type: string }
+          description: "Known values: pair-code, turn, web"
+        maxEnvelope: { type: integer, minimum: 65536 }
+    CodeGrant:
+      type: object
+      required: [code, ttl]
+      properties:
+        code: { $ref: "#/components/schemas/PublicHalf" }
+        ttl: { type: integer, minimum: 1, description: Seconds until it has to be renewed }
+    IceServers:
+      type: object
+      required: [iceServers, ttl]
+      properties:
+        ttl: { type: integer, minimum: 1, maximum: 3600 }
+        iceServers:
+          type: array
+          items:
+            type: object
+            required: [urls]
+            properties:
+              urls: { type: array, items: { type: string }, minItems: 1 }
+              username: { type: string }
+              credential: { type: string }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }

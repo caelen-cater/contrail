@@ -1,0 +1,188 @@
+; Contrail protocol, version 1.
+;
+; Machine-readable companion to PROTOCOL.md. All maps are open: a reader ignores
+; keys it does not know (PROTOCOL.md, section 14), which is what the
+; `* text => any` lines say.
+
+; The rule a validator starts from. Pick another by name to check one part.
+start = envelope
+
+; ---------------------------------------------------------------- basics
+
+device-id = text .regexp "[a-z2-7]{20}"
+relay-id = "relay"
+channel-id = bytes .size 16
+key32 = bytes .size 32
+signature = bytes .size 64
+ms = uint                         ; milliseconds
+percent = 0..100
+name = text .size (0..64)
+title = text .size (0..256)
+url = text .size (1..8192)
+sid = text .regexp "[A-Za-z0-9_-]{8,32}"
+public-half = text .regexp "[2-9AC-HJKMNP-RTV-Y]{2,12}"
+extra = (* text => any)
+
+; ---------------------------------------------------------------- envelopes (section 4)
+
+envelope = peer-envelope / relay-envelope
+
+peer-envelope = {
+  v: 1,
+  from: device-id,
+  to: device-id,
+  type: "pake.a" / "pake.b" / "hs.1" / "hs.2" / "hs.3" / "msg" / "bye",
+  seq: uint,
+  ch: channel-id,
+  body: bytes,
+  extra,
+}
+
+relay-envelope = {
+  v: 1,
+  from: device-id / relay-id,
+  to: device-id / relay-id,
+  type: "relay.challenge" / "relay.auth" / "relay.ready" / "relay.peer" / "relay.token" / "relay.error",
+  seq: uint,
+  body: bytes,
+  extra,
+}
+
+; ---------------------------------------------------------------- relay bodies (section 5)
+
+relay-challenge = { nonce: key32, host: text, time: ms, proto: [+ uint], extra }
+
+relay-auth = {
+  key: key32,
+  role: "receiver" / "sender",
+  host: text,
+  sig: signature,
+  ? app: text,
+  extra,
+}
+
+relay-ready = { id: device-id, online: bool, token: text, expires: ms, ping: uint, extra }
+relay-peer = { id: device-id, online: bool, extra }
+relay-token-request = { extra }
+relay-token = { token: text, expires: ms, extra }
+relay-error = { code: text, message: text, ? re: relay-error-ref, extra }
+relay-error-ref = { to: text, seq: uint, ? ch: channel-id, extra }
+
+; ---------------------------------------------------------------- pairing and handshake bodies
+
+pake-a = { y: key32, code: public-half, extra }
+pake-b = { y: key32, extra }
+hs-1 = { n: bytes, p: text, extra }        ; p is "qr", "code" or "ik"
+hs-2 = { n: bytes, extra }
+hs-3 = { n: bytes, extra }
+hs-identity = { key: key32, proof: signature, extra }
+bye-hint = { reason: text, ? retryAfter: uint, ? proto: [+ uint], extra }
+
+; Values that are signed, hashed or bound, written as deterministic CBOR arrays.
+static-key-proof-input = ["contrail static key v1", key32]
+device-id-input = ["contrail device id v1", key32]
+relay-auth-input = ["contrail relay auth v1", host: text, room: device-id, role: text, nonce: key32]
+cpace-channel-input = ["contrail cpace v1", sender: device-id, receiver: device-id, public-half]
+noise-prologue = ["contrail noise v1", p: text, sender: device-id, receiver: device-id, channel-id]
+
+; ---------------------------------------------------------------- messages (section 10)
+
+message = {
+  type: text,
+  ? id: uint,
+  ? re: uint,
+  body: { * text => any },
+  extra,
+}
+
+; One rule per message type. `known-message` is the choice of all of them.
+known-message = hello / pair-state / pair-answer / pair-forget / caps / session-open
+  / session-close / media-load / play / pause / stop / seek / volume / rtc-offer / rtc-answer
+  / rtc-ice / status / status-get / ping / ok / error / bye
+
+msg<T, B> = { type: T, ? id: uint, ? re: uint, body: B, extra }
+
+hello = msg<"hello", { name: name, kind: text, app: text, proto: [+ uint], extra }>
+
+pair-state = msg<"pair.state", pair-state-body>
+pair-state-body = {
+  state: text,                    ; "pending", "accepted" or "denied"
+  ? method: text,                 ; "screen" or "number"
+  ? remember: bool,
+  ? reason: text,
+  ? timeout: uint,                ; seconds
+  extra,
+}
+pair-answer = msg<"pair.answer", { number: text .regexp "[0-9]{2}", extra }>
+pair-forget = msg<"pair.forget", { extra }>
+
+caps = msg<"caps", caps-body>
+caps-body = {
+  modes: [* text],                ; "url", "mirror", "file"
+  ? video: [* video-cap],
+  ? audio: [* text],
+  ? mime: [* text],
+  ? screen: { width: uint, height: uint, extra },
+  ? volume: bool,
+  ? features: [* text],
+  extra,
+}
+video-cap = { codec: text, width: uint, height: uint, fps: uint, extra }
+
+session-open = msg<"session.open", { sid: sid, mode: text, ? takeover: bool, ? title: title, extra }>
+session-close = msg<"session.close", { sid: sid, reason: text, extra }>
+
+media-load = msg<"media.load", media-load-body>
+media-load-body = {
+  sid: sid,
+  (url: url // file: { name: text, size: uint, extra }),
+  ? mime: text,
+  ? title: title,
+  ? poster: url,
+  ? startAt: ms,
+  ? paused: bool,
+  extra,
+}
+
+play = msg<"play", { ? sid: sid, extra }>
+pause = msg<"pause", { ? sid: sid, extra }>
+stop = msg<"stop", { ? sid: sid, extra }>
+seek = msg<"seek", { position: ms, ? sid: sid, extra }>
+volume = msg<"volume", { ? level: percent, ? muted: bool, extra }>
+
+rtc-offer = msg<"rtc.offer", { sid: sid, gen: uint, sdp: text, extra }>
+rtc-answer = msg<"rtc.answer", { sid: sid, gen: uint, sdp: text, extra }>
+rtc-ice = msg<"rtc.ice", { sid: sid, gen: uint, candidate: text, ? mid: text, ? mline: uint, extra }>
+
+status = msg<"status", status-body>
+status-body = {
+  rev: uint,
+  state: text,
+  ? session: { sid: sid, mode: text, owner: { id: device-id, name: name, extra }, extra },
+  ? media: media-state,
+  volume: { level: percent, muted: bool, extra },
+  ? error: { code: text, message: text, extra },
+  extra,
+}
+media-state = {
+  ? title: title,
+  ? poster: url,
+  ? mime: text,
+  ? duration: ms,
+  position: ms,
+  live: bool,
+  seekable: bool,
+  extra,
+}
+
+status-get = msg<"status.get", { extra }>
+ping = msg<"ping", { extra }>
+ok = msg<"ok", { extra }>
+error = msg<"error", { code: text, message: text, ? retryAfter: uint, ? owner: name, extra }>
+bye = msg<"bye", { reason: text, extra }>
+
+; ---------------------------------------------------------------- file data channel (section 13)
+
+file-request = file-read / file-cancel
+file-read = { op: "read", id: 0..4294967295, off: uint, len: 1..4194304, extra }
+file-cancel = { op: "cancel", id: 0..4294967295, extra }

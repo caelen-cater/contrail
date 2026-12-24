@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contrail home screen preview</title>
+<link rel="stylesheet" href="design/fonts/fonts.css">
+<link rel="stylesheet" href="design/tokens.css">
+<link rel="stylesheet" href="lib/shared.css">
+<style>
+  #page { position: fixed; inset: 0; border: 0; width: 100%; height: 100%; background: #fff; }
+  #tools { position: fixed; z-index: 99; left: 8px; top: 8px; display: flex; gap: 6px; font: 13px system-ui; opacity: .15; }
+  #tools:hover, #tools:focus-within { opacity: 1; }
+  #tools * { cursor: default; font: inherit; }
+</style>
+</head>
+<body>
+<iframe id="page" hidden title="Example page"></iframe>
+<main id="screen"></main>
+<div id="corner" hidden></div>
+<div id="curtain" hidden><div class="curtain-panel"></div><div class="curtain-label" hidden></div></div>
+<div id="approval" hidden></div>
+<div id="notice" role="status" hidden></div>
+<div id="tools" hidden></div>
+<script type="module">
+  // Query: ?screen=sky&state=home|offline|locked|connecting|approval|number|casting|overlay&tools=0
+  // From the console or a test: preview.set({...}), preview.cast(), preview.end()
+  import { start } from './lib/runtime.js'
+  const query = new URLSearchParams(location.search)
+  const qr = await (await fetch('lib/sample-qr.json')).json()
+  const pairing = {
+    code: ['K7', '4M9X'], site: 'contrail.sh', problem: null, qr,
+    url: 'https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=contrail.sh#k=3q2-7wAAAAAAAAAAAAAAAA',
+  }
+  const home = {
+    name: query.get('name') ?? 'Kitchen TV', layer: 'full', screen: query.get('screen') ?? 'sky', phase: 'home', pairing,
+    cast: null, approval: null, overlay: { qr: true, corner: 'bottom-right', size: 'medium' }, notice: null, input: true,
+  }
+  const cast = { mode: 'mirror', title: null, by: "Sam's laptop", state: 'connecting' }
+  const approval = { id: '1', name: "Sam's laptop", kind: 'laptop', method: 'screen', expiresAt: Date.now() + 60_000, waiting: 0 }
+  const states = {
+    home,
+    offline: { ...home, pairing: { ...pairing, code: null, qr: null, url: null, problem: 'offline' } },
+    connecting: { ...home, pairing: { ...pairing, code: null, qr: null, url: null, problem: 'connecting' } },
+    locked: { ...home, pairing: { ...pairing, code: null, problem: 'locked' } },
+    approval: { ...home, approval },
+    number: { ...home, approval: { ...approval, method: 'number', number: '47' }, input: false },
+    casting: { ...home, phase: 'starting', cast },
+    overlay: { ...home, layer: 'overlay' },
+  }
+  let push
+  let current = states[query.get('state') ?? 'home']
+  const set = change => push((current = { ...current, ...change }))
+  const preview = {
+    set,
+    actions: [],
+    cast: () => set({ phase: 'starting', cast }),
+    end: () => set({ phase: 'home', cast: null }),
+    code: code => set({ pairing: { ...current.pairing, code } }),
+    state: name => { current = { ...states[name], screen: current.screen }; push(current) },
+  }
+  window.preview = preview
+  start({
+    subscribe(onState) { push = onState; push(current) },
+    act(action) {
+      preview.actions.push(action)
+      if (action.type === 'approve') set({ approval: null })
+    },
+  })
+  const page = document.getElementById('page')
+  page.hidden = current.layer !== 'overlay'
+  if (!page.hidden) page.srcdoc = '<body style="margin:0;font:28px system-ui;padding:60px;color:#223"><h1>Team dashboard</h1><p>Someone else’s page.</p>'
+  if (query.get('tools') !== '0') {
+    const tools = document.getElementById('tools')
+    tools.hidden = false
+    const button = (text, onclick) => tools.append(Object.assign(document.createElement('button'), { textContent: text, onclick }))
+    for (const name of Object.keys(states)) button(name, () => preview.state(name))
+    button('start cast', preview.cast)
+    button('end cast', preview.end)
+    button('new code', () => preview.code(['R4', 'QX7H']))
+  }
+</script>
+</body>
+</html>

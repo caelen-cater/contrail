@@ -1,0 +1,238 @@
+openapi: 3.1.0
+info:
+  title: Contrail receiver, local API
+  version: "1"
+  license: { name: Apache-2.0, identifier: Apache-2.0 }
+  description: >
+    How other software on the same machine or network controls a receiver.
+    Every request needs the token made at set-up, as "Authorization: Bearer".
+    Browsers on other origins are refused.
+security: [{ token: [] }]
+paths:
+  /v1/status:
+    get:
+      operationId: getStatus
+      summary: What the receiver is doing
+      responses:
+        "200":
+          description: Status
+          content: { application/json: { schema: { $ref: "#/components/schemas/ReceiverStatus" } } }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/home:
+    put:
+      operationId: setHome
+      summary: Set the home screen
+      description: >
+        `url` null goes back to Contrail's own screen. `screen` picks one of the
+        built-in designs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url: { type: [string, "null"], format: uri, pattern: "^https?://" }
+                refreshSec: { type: integer, minimum: 0, description: 0 never reloads }
+                screen: { type: string, description: "One of the ids in GET /v1/status homeScreens" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/show:
+    post:
+      operationId: showUrl
+      summary: Show a page for a while, then go home
+      description: >
+        Takes the screen over from whatever is there, a cast included. A cast is
+        paused if it can be, and comes back afterwards. Mirrors keep running
+        underneath. `durationSec` 0 takes a page down early.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, durationSec]
+              properties:
+                url: { type: string, format: uri, pattern: "^https?://" }
+                durationSec: { type: integer, minimum: 0, maximum: 86400 }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/session/end:
+    post:
+      operationId: endSession
+      summary: End the current cast
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/policy:
+    put:
+      operationId: setPolicy
+      summary: Who may cast
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Policy" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/overlay:
+    put:
+      operationId: setOverlay
+      summary: The small code shown over a custom home screen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Overlay" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/code/rotate:
+    post:
+      operationId: rotateCode
+      summary: Replace the pairing code now
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/approval:
+    post:
+      operationId: answerApproval
+      summary: Answer the approval prompt that is on screen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, allow]
+              properties:
+                id: { type: string, description: From GET /v1/status approval.id }
+                allow: { type: boolean }
+                remember: { type: boolean, default: true }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/devices:
+    get:
+      operationId: listDevices
+      summary: Paired senders
+      responses:
+        "200":
+          description: Paired senders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices: { type: array, items: { $ref: "#/components/schemas/PairedDevice" } }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/devices/{id}:
+    delete:
+      operationId: forgetDevice
+      summary: Forget a paired sender, and disconnect it
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: "^[a-z2-7]{20}$" } }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    token: { type: http, scheme: bearer }
+  responses:
+    Status:
+      description: The status after the change
+      content: { application/json: { schema: { $ref: "#/components/schemas/ReceiverStatus" } } }
+    Error:
+      description: Something went wrong
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties: { code: { type: string }, message: { type: string } }
+  schemas:
+    Policy:
+      type: object
+      properties:
+        approval: { type: string, enum: [open, onscreen, allowlist] }
+        rotateCode: { type: boolean }
+        approvalMethod:
+          type: string
+          enum: [auto, screen, number]
+          description: >
+            How `onscreen` asks. `auto` uses `screen` when a remote, keyboard or
+            touchscreen is attached, and `number` when nothing is.
+    Overlay:
+      type: object
+      properties:
+        qr: { type: boolean }
+        corner: { type: string, enum: [top-left, top-right, bottom-left, bottom-right] }
+        size: { type: string, enum: [small, medium, large] }
+    PairedDevice:
+      type: object
+      required: [id, name, kind, pairedAt, lastSeenAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        pairedAt: { type: integer, description: Unix milliseconds }
+        lastSeenAt: { type: integer, description: Unix milliseconds }
+        connected: { type: boolean }
+    ReceiverStatus:
+      type: object
+      required: [id, name, version, showing, relay, cast, home, policy, overlay]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        showing: { type: string, enum: [home, cast, show] }
+        relay:
+          type: object
+          required: [online]
+          properties:
+            host: { type: [string, "null"] }
+            online: { type: boolean }
+        pairing:
+          type: object
+          properties:
+            code: { type: [string, "null"], description: "The typed code, such as K74M9X" }
+            url: { type: [string, "null"], description: What the QR code holds }
+        cast:
+          description: The same as the body of the protocol's `status` message
+          type: object
+        approval:
+          type: [object, "null"]
+          description: The prompt that is on screen
+          properties:
+            id: { type: string }
+            name: { type: string }
+            kind: { type: string }
+            method: { type: string, enum: [screen, number] }
+            expiresAt: { type: integer }
+        show:
+          type: [object, "null"]
+          properties: { url: { type: string }, until: { type: integer } }
+        home:
+          type: object
+          required: [url, refreshSec, screen]
+          properties:
+            url: { type: [string, "null"] }
+            refreshSec: { type: integer }
+            screen: { type: string }
+        homeScreens: { type: array, items: { type: string } }
+        policy: { $ref: "#/components/schemas/Policy" }
+        overlay: { $ref: "#/components/schemas/Overlay" }
