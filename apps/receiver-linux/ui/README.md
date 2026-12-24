@@ -42,7 +42,7 @@ export default {
 }
 ```
 
-A new screen starts black, and `arrive` is always called to bring it in. While a cast is on, the screen is out of the layout (`display: none`) and measures zero, so measure in `arrive` and not in `mount`.
+A new screen starts black, and `arrive` is always called to bring it in. While a cast is on, the screen is out of the layout (`display: none`) and measures zero, so measure in `arrive` and not in `mount`. It is back in the layout, behind the black, just before `arrive`.
 
 `depart` takes about `--motion-depart` (520 ms) and `arrive` about `--motion-arrive` (620 ms). `depart` must end on solid black, because the video takes over from there. Both must cope with being called in quick succession and while the other is running: jump to the end state.
 

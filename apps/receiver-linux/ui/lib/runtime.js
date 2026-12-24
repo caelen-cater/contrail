@@ -50,14 +50,16 @@ export function start(link) {
       for (;;) {
         const goal = target()
         if (shown === goal) break
-        document.documentElement.dataset.shown = 'moving'
+        const next = shown === 'black' || (shown === null && goal === 'home') ? goal : 'black'
+        // The home screen is only there while it moves. Between black and the cast it would hide the video.
+        document.documentElement.dataset.shown = [shown, next].includes('home') ? 'moving' : 'fading'
         if (shown === null && goal === 'home') await limit(mounted?.instance.arrive(state))
         else if (shown === null) showCurtain()
         else if (shown === 'home') await depart()
         else if (shown === 'cast') await cover()
         else if (goal === 'home') await arrive()
         else await uncover()
-        shown = shown === 'black' || (shown === null && goal === 'home') ? goal : 'black'
+        shown = next
         document.documentElement.dataset.shown = shown
         link.act({ type: 'shown', what: shown })
         await mountScreen()

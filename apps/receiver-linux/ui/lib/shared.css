@@ -3,7 +3,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; cursor: none; }
 /* On a laptop the page is a clear sheet over the video. Elsewhere the video covers the page. */
 html[data-video="above"] { background: var(--colour-black); }
 html[data-video="above"][data-layer="overlay"] { background: transparent; }
-html[data-shown="black"] #screen, html[data-shown="cast"] #screen { display: none; }
+/* Out of the layout while something is cast, which frees its memory. It comes back behind
+   the black at the end, so that it is painted by the time it is seen. */
+html[data-shown="black"] #screen, html[data-shown="fading"] #screen, html[data-shown="cast"] #screen { display: none; }
+html[data-shown="black"][data-phase="ending"] #screen { display: block; }
 body { font-family: var(--font-text); font-weight: var(--weight-regular); color: var(--colour-text-on-ink); -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 
@@ -51,6 +54,8 @@ body { font-family: var(--font-text); font-weight: var(--weight-regular); color:
 
 /* Approval prompt */
 #approval { display: grid; place-items: end center; padding: var(--space-tv-edge); pointer-events: none; }
+#approval::before { content: ""; position: absolute; inset: 0; background: var(--colour-black); opacity: 0; transition: opacity var(--motion-base) linear; }
+#approval.up::before { opacity: .55; }
 .approval-card {
   position: relative; overflow: hidden; pointer-events: auto; width: min(118vmin, 92vw); padding: 5vmin 6vmin 5.6vmin;
   background: var(--colour-haze-raised); color: var(--colour-text-on-haze); border-radius: var(--radius-large);
@@ -75,7 +80,7 @@ body { font-family: var(--font-text); font-weight: var(--weight-regular); color:
 
 /* Notice */
 #notice {
-  position: fixed; top: var(--space-tv-edge); left: 50%; translate: -50% 0; max-width: 80vw; padding: 1.8vmin 3.6vmin;
+  position: fixed; inset: var(--space-tv-edge) 0 auto; margin: auto; width: fit-content; max-width: 86vw; padding: 1.8vmin 3.6vmin;
   font-size: var(--type-tv-body); font-weight: var(--weight-medium); border-radius: var(--radius-round);
   background: var(--colour-ink); color: var(--colour-text-on-ink); box-shadow: 0 0 0 1px var(--colour-ink-line);
 }
