@@ -41,6 +41,18 @@ The program is `target/release/contrail-receiver`, and needs no other files.
 
 What it can decode depends on the machine. It asks GStreamer at the start, tells senders only what works, and logs the result: `can decode video=h264 (vah264dec), vp8 (vp8dec)`.
 
+## Your own pages on Ubuntu
+
+Ubuntu 23.10 and later let only programs with an AppArmor profile make user namespaces, and WebKit needs those to keep web pages away from the rest of the computer. Without one, the receiver works and shows its own screens, but no page of yours: not as the home screen, and not with `contrail-receiver show`. This installs the program and a profile for it:
+
+```
+sudo install target/release/contrail-receiver /usr/local/bin/
+sudo install -m 644 apps/receiver-linux/packaging/apparmor/contrail-receiver /etc/apparmor.d/
+sudo apparmor_parser -r /etc/apparmor.d/contrail-receiver
+```
+
+Debian, Fedora and Raspberry Pi OS need none of this.
+
 ## Tests
 
 ```

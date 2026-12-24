@@ -51,6 +51,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **labwc for the kiosk, not cage.** The small code and the prompt lie over the owner's page, which takes layer-shell, and cage does not have it.
 - **The kiosk's video is a layer-shell surface, not a window.** A browser that restarts would come up on top of a window for a moment.
 - **The kiosk draws the prompt and the small code itself, in Rust.** A second web view for them would take another 150 MB.
+- **Without WebKit's sandbox, only our own screens are shown.** Ubuntu blocks the sandbox for programs without a profile. Failing to start would lose people in the first minute, and showing other pages without it would be careless.
 - **A certificate that a relay made itself is accepted when the relay is on a private address**, unless `relay_ca` is set. The relay sees nothing but sealed messages, and asking people to copy a certificate to a Raspberry Pi would cost more than it protects.
 - **Still pictures go through GStreamer too.** One path for everything that covers the display.
 - **`contrail-receiver` drives the core with its own sockets.** It has one loop for the player, the display and the protocol, and the core's `net` driver would be a second one.

@@ -6,6 +6,8 @@ mod desktop;
 mod headless;
 #[cfg(feature = "kiosk")]
 mod kiosk;
+#[cfg(feature = "desktop")]
+mod sandbox;
 
 use std::sync::Arc;
 
@@ -129,6 +131,8 @@ pub struct Started {
     pub output: Arc<dyn VideoOutput>,
     pub layering: Layering,
     pub size: (u32, u32),
+    /// Whether pages from elsewhere can be shown safely.
+    pub other_pages: bool,
 }
 
 pub struct StageOptions {
@@ -145,6 +149,15 @@ pub enum Kind {
     /// Full screen on a small computer that runs nothing else.
     Kiosk,
     Headless,
+}
+
+/// To be called before anything else. May start the program again.
+pub fn prepare(kind: Kind) -> anyhow::Result<()> {
+    match kind {
+        #[cfg(feature = "desktop")]
+        Kind::Desktop => sandbox::prepare(),
+        _ => Ok(()),
+    }
 }
 
 /// Runs the display on this thread until it is told to quit.

@@ -38,7 +38,7 @@ sudo apt install -y $(cat apps/receiver-linux/packaging/*-packages.txt)
 cargo run --release -p contrail-receiver -- --relay "$(hostname -I | cut -d' ' -f1):8443"
 ```
 
-**3. Share.** On the other computer, open the address that the display shows and type the code. Press **Share this screen**, choose what to share, and say **Allow** on the display. **Stop sharing** brings the home screen back.
+**3. Share.** On the other computer, open the address that the display shows and type the code. Press **Share this screen** and choose what to share. The display asks once whether to let the other computer in: press **Allow** there, or type the number it shows. **Stop sharing** brings the home screen back.
 
 The browser warns about the certificate the first time, because the relay made it itself. That is expected on a home network: go on to the page. Browsers only share a screen from an `https` page, which is why there is one at all.
 
@@ -62,7 +62,7 @@ contrail-receiver set home.screen board
 contrail-receiver set home.url https://example.org/dashboard
 ```
 
-There are [three home screens](docs/home-screens). With a page of your own instead, a small code stays in a corner, and a cast covers the page until it ends.
+There are [three home screens](docs/home-screens). With a page of your own instead, a small code stays in a corner, and a cast covers the page until it ends. Ubuntu needs [one more step](apps/receiver-linux/README.md#your-own-pages-on-ubuntu) for that.
 
 Other programs can use the [local API](spec/openapi/receiver.yaml), for example to show a page for five minutes:
 

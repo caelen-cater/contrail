@@ -116,6 +116,7 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
         output,
         layering: Layering::VideoAboveUi,
         size: (width * scale, height * scale),
+        other_pages: true,
     });
     kiosk.show_page();
 

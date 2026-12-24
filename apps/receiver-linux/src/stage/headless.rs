@@ -36,6 +36,7 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
         output,
         layering: Layering::VideoBelowUi,
         size: (1920, 1080),
+        other_pages: true,
     });
     // There is no page here to say what it shows, so it always shows what it should.
     while let Ok(order) = inbox.recv() {

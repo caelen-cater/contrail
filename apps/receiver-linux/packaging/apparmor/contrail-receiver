@@ -1,0 +1,10 @@
+# Ubuntu 23.10 and later let only programs with a profile make user namespaces.
+# WebKit needs them to keep the web pages it shows away from everything else.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile contrail-receiver /usr/{,local/}bin/contrail-receiver flags=(unconfined) {
+  userns,
+
+  include if exists <local/contrail-receiver>
+}

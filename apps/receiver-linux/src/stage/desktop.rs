@@ -100,6 +100,7 @@ fn build(app: &gtk::Application, options: StageOptions) {
         output,
         layering: Layering::VideoBelowUi,
         size,
+        other_pages: super::sandbox::is_on(),
     });
 }
 

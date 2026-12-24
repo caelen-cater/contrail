@@ -47,6 +47,7 @@ fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
         .with_writer(std::io::stderr)
         .init();
     let kind = choose(options.display)?;
+    stage::prepare(kind)?;
     gst::init().context("GStreamer did not start")?;
     gstrsrtp::plugin_register_static().context("GStreamer did not take the RTP plugin")?;
 
@@ -207,6 +208,7 @@ async fn drive(
         player: Arc::new(player),
         control: started.control,
         layering: started.layering,
+        other_pages: started.other_pages,
         ui,
         wire,
         nearby: Nearby::start(address.port()),

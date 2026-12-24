@@ -46,6 +46,7 @@ pub struct Parts {
     pub player: Arc<Player>,
     pub control: Control,
     pub layering: Layering,
+    pub other_pages: bool,
     pub ui: watch::Sender<Arc<str>>,
     pub wire: Wire,
     pub nearby: Option<Nearby>,
@@ -90,6 +91,14 @@ struct Cast {
     progress: Progress,
 }
 
+/// What the API answers and the log says. The display has less room, see `notice`.
+const NO_OTHER_PAGES: &str = "this computer does not let web pages be kept apart, so only Contrail's own screens can be shown. apps/receiver-linux/README.md says how to change that";
+
+fn home_page(settings: &config::Settings, other_pages: bool) -> Option<String> {
+    let url = &settings.home.url;
+    (other_pages && !url.is_empty()).then(|| url.clone())
+}
+
 struct Shown {
     url: String,
     until: Millis,
@@ -100,7 +109,7 @@ struct Shown {
 impl App {
     pub fn new(parts: Parts) -> Self {
         let settings = parts.settings.settings();
-        let home = (!settings.home.url.is_empty()).then(|| settings.home.url.clone());
+        let home = home_page(settings, parts.other_pages);
         let mut view = View::new(settings);
         if parts.layering == Layering::VideoAboveUi {
             view.video = "above";
@@ -571,16 +580,19 @@ impl App {
                 );
                 changes.extend(change.screen.map(|screen| ("home.screen", screen.into())));
                 self.change(&changes)?;
-                let home = &self.parts.settings.settings().home;
-                self.view.screen = home.screen.clone();
+                let settings = self.parts.settings.settings();
+                self.view.screen = settings.home.screen.clone();
                 self.director
-                    .set_home((!home.url.is_empty()).then(|| home.url.clone()));
+                    .set_home(home_page(settings, self.parts.other_pages));
                 self.plan_reload();
             }
             Call::Show { seconds: 0, .. } => self.end_show(),
             Call::Show { url, seconds } => {
                 if !config::is_web_address(&url) {
                     return Err(ApiError::bad_request("url starts with http:// or https://"));
+                }
+                if !self.parts.other_pages {
+                    return Err(ApiError::not_supported(NO_OTHER_PAGES));
                 }
                 let length = seconds * 1000;
                 self.show = Some(Shown {
@@ -845,6 +857,11 @@ impl App {
             ),
             RelayState::Refused(_) => {
                 problem("The server refused this display. Check the relay setting.")
+            }
+            _ if !self.parts.other_pages && !self.parts.settings.settings().home.url.is_empty() => {
+                problem(
+                    "Your own page can’t be shown on this computer yet. The receiver’s README says why.",
+                )
             }
             _ => None,
         }
