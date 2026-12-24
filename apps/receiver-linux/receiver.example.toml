@@ -1,6 +1,7 @@
 # Settings of this Contrail receiver.
-# Changes made here take effect when the receiver restarts. Changes made with
-# `contrail-receiver set` or the local API take effect at once and end up here.
+# Changes made here take effect when the receiver restarts. Changes made on its
+# settings page, with `contrail-receiver set` or through the local API end up here,
+# and take effect at once. Only the name, the relay and the port need a restart.
 
 # What people see when they pick a display. Leave it out to use the machine's name.
 # name = "Kitchen TV"

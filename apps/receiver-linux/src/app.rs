@@ -13,7 +13,7 @@ use contrail_core::ids::DeviceId;
 use contrail_core::message::{ApprovalMethod, Body, ErrorCode, MediaSource, RtcDescription, RtcIce, Status};
 use contrail_core::receiver::{LoadOrder, Offer, OfferProblem, PlayerOrder, PlayerState, PlayerUpdate, Prompt, Receiver, ReceiverEvent, ReceiverOutput, RelayState};
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::config::{self, HOME_SCREENS, Store};
 use crate::director::{Director, Phase};
@@ -58,6 +58,7 @@ pub struct App {
     view: View,
     offer: Offer,
     prompt: Option<Prompt>,
+    waiting_for_code: Vec<oneshot::Sender<Result<Value, ApiError>>>,
     relay: RelayState,
     status: Status,
     cast: Option<Cast>,
@@ -102,6 +103,7 @@ impl App {
             view,
             offer: parts.engine.offer(),
             prompt: None,
+            waiting_for_code: Vec::new(),
             relay: parts.engine.relay_state(),
             status: parts.engine.status(now),
             cast: None,
@@ -225,6 +227,12 @@ impl App {
                 self.offer = offer;
                 if let Some(nearby) = &mut self.parts.nearby {
                     nearby.advertise(&self.parts.engine.advertisement());
+                }
+                if !self.waiting_for_code.is_empty() {
+                    let status = self.describe();
+                    for reply in std::mem::take(&mut self.waiting_for_code) {
+                        let _ = reply.send(Ok(status.clone()));
+                    }
                 }
             }
             ReceiverEvent::Prompt(prompt) => {
@@ -453,6 +461,12 @@ impl App {
             Ask::Ui(UiAction::Approve { id, allow, remember }) => {
                 self.answer(&id, allow, Some(remember));
             }
+            // The relay has a say in the new code, so the answer comes with the offer.
+            Ask::Api(Call::RotateCode, reply) => {
+                self.waiting_for_code.push(reply);
+                self.parts.engine.rotate(now);
+                self.follow_up();
+            }
             Ask::Api(call, reply) => {
                 let result = self.call(call);
                 // The answer describes what the change did, so its effects come first.
@@ -467,7 +481,7 @@ impl App {
     fn call(&mut self, call: Call) -> Result<Option<Value>, ApiError> {
         let now = self.now();
         match call {
-            Call::Status => {}
+            Call::Status | Call::RotateCode => {}
             Call::Home(change) => {
                 let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
                 if let Some(url) = change.url {
@@ -510,7 +524,6 @@ impl App {
                 changes.extend(change.during_cast.map(|on| ("overlay.during_cast", on.into())));
                 self.change(&changes)?;
             }
-            Call::RotateCode => self.parts.engine.rotate(now),
             Call::Approve { id, allow, remember } => {
                 if !self.answer(&id, allow, remember) {
                     return Err(ApiError::not_found("nobody is asking under this id"));
