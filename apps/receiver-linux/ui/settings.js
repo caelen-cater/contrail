@@ -74,7 +74,7 @@ function render(status) {
   for (const input of $('approval').querySelectorAll('input')) input.checked = input.value === policy.approval
   $('rotate').checked = policy.rotateCode
   $('remember').checked = policy.remember
-  $('code').textContent = pairing.code ? `${pairing.code.slice(0, -4)} ${pairing.code.slice(-4)}` : 'none'
+  showCode(pairing.code)
 
   renderPlace(status)
   choose($('unit'), status.weather.unit)
@@ -85,6 +85,23 @@ function render(status) {
   $('during').checked = overlay.duringCast
   choose($('corner'), overlay.corner)
   choose($('size'), overlay.size)
+}
+
+/** The code as the display sets it: two groups, with the dash of the product between them. */
+function showCode(code) {
+  const output = $('code')
+  output.classList.toggle('none', !code)
+  if (!code) return output.replaceChildren('none')
+  const dash = Object.assign(document.createElement('span'), { className: 'code-dash' })
+  dash.append(document.createElement('i'), document.createElement('b'))
+  output.replaceChildren(code.slice(0, -4), dash, code.slice(-4))
+  output.setAttribute('aria-label', code.split('').join(' '))
+}
+
+/** Puts words into `node`, with the numbers somebody can type set as what they are. */
+function say(node, words) {
+  const parts = words.split(/(-?\d+\.\d+,-?\d+\.\d+)/)
+  node.replaceChildren(...parts.map((part, i) => i % 2 ? Object.assign(document.createElement('code'), { textContent: part }) : part))
 }
 
 const degrees = number => number.toFixed(2).replace('-', '−')
@@ -112,7 +129,7 @@ function renderPlace({ place, weather }) {
 }
 
 function showPlaces(places, words = '') {
-  $('place-status').textContent = words
+  say($('place-status'), words)
   $('places').replaceChildren(...places.map(place => {
     const numbers = `${degrees(place.lat)}, ${degrees(place.lon)}`
     const button = Object.assign(document.createElement('button'), { type: 'button' })

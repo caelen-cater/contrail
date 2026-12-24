@@ -13,7 +13,7 @@ use smithay_client_toolkit::reexports::client::protocol::{
 use smithay_client_toolkit::shm::slot::SlotPool;
 
 use super::Kiosk;
-use super::draw::{Painter, Sheet, colour};
+use super::draw::{Ink, Painter, Sheet};
 use super::globals::Globals;
 use super::layer::{Layer, Place};
 use super::panels::View;
@@ -185,22 +185,8 @@ impl Edges {
         globals: &Globals,
         queue: &QueueHandle<Kiosk>,
     ) -> anyhow::Result<Self> {
-        let height = view.height as f32;
-        let slant = height * SLANT;
-        let line = 0.8 * view.width.min(view.height) as f32 / 100.0;
-        let width = (slant + line).ceil();
-        let (black, signal) = (colour("black"), colour("signal"));
-        // The front leads at the top. The back is what is left of the panel behind it.
-        let mut front = Sheet::default();
-        front.path(&format!("M0 0H{}L{line} {height}H0z", slant + line), signal);
-        front.path(&format!("M0 0H{slant}L0 {height}z"), black);
-        let mut back = Sheet::default();
-        back.path(&format!("M{width} 0V{height}H0L{slant} 0z"), black);
-
-        let pictures = [
-            painter.draw(&front, width as u32, view.height, view.scale)?,
-            painter.draw(&back, width as u32, view.height, view.scale)?,
-        ];
+        let pictures = ends(painter, view)?;
+        let width = pictures[0].width() / view.scale;
         let mut pool = SlotPool::new(
             pictures.iter().map(|picture| picture.data().len()).sum(),
             &globals.shm,
@@ -231,6 +217,57 @@ impl Edges {
             _pool: pool,
         })
     }
+}
+
+/// The front, which leads at the top and has the line of the signal on it, and
+/// the back, which is what is left of the panel behind it.
+fn ends(painter: &mut Painter, view: View) -> anyhow::Result<[Pixmap; 2]> {
+    let height = view.height as f32;
+    let slant = height * SLANT;
+    let line = 0.8 * view.width.min(view.height) as f32 / 100.0;
+    let width = (slant + line).ceil();
+    let (black, signal) = (Ink::of("black"), Ink::of("signal"));
+    let mut front = Sheet::default();
+    front.path(&format!("M0 0H{}L{line} {height}H0z", slant + line), signal);
+    front.path(&format!("M0 0H{slant}L0 {height}z"), black);
+    let mut back = Sheet::default();
+    back.path(&format!("M{width} 0V{height}H0L{slant} 0z"), black);
+    Ok([
+        painter.draw(&front, width as u32, view.height, view.scale)?,
+        painter.draw(&back, width as u32, view.height, view.scale)?,
+    ])
+}
+
+/// The curtain half way in, for the pictures of the overlay.
+#[cfg(test)]
+pub(super) fn half_way(
+    painter: &mut Painter,
+    view: View,
+) -> anyhow::Result<Vec<super::panels::Panel>> {
+    use super::layer::Edge;
+    use anyhow::Context;
+    let [front, _] = ends(painter, view)?;
+    let edge = (front.width() / view.scale) as i32;
+    let mut black = Pixmap::new(view.width * view.scale, view.height * view.scale)
+        .context("the display has no size")?;
+    black.fill(resvg::tiny_skia::Color::BLACK);
+    let x = ((view.width as i32 + edge) as f32 * ease_both(0.5)) as i32 - view.width as i32 - edge;
+    let at = |x: i32, width: u32| Place {
+        edges: [Edge::Top, Edge::Left],
+        width,
+        height: view.height,
+        margin: [0, 0, 0, x],
+    };
+    Ok(vec![
+        super::panels::Panel {
+            picture: black,
+            place: at(x, view.width),
+        },
+        super::panels::Panel {
+            place: at(x + view.width as i32, edge as u32),
+            picture: front,
+        },
+    ])
 }
 
 /// `cubic-bezier(0.65, 0, 0.35, 1)`, the design's `ease-both`.

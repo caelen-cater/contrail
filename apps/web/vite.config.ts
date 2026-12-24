@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { Plugin, Rolldown } from 'vite'
+import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 const CORE = fileURLToPath(new URL('../../core/contrail-wasm/pkg/contrail_wasm.js', import.meta.url))
@@ -18,20 +18,6 @@ const withoutCore: Plugin = {
   },
 }
 
-/** Asks for the text font together with the script, not after the style has been read. */
-const preloadFont: Plugin = {
-  name: 'preload-font',
-  apply: 'build',
-  transformIndexHtml: {
-    order: 'post',
-    handler(_html, { bundle }) {
-      const font = Object.values(bundle ?? {}).find((file): file is Rolldown.OutputAsset => file.type === 'asset' && /archivo-latin-(?!ext)[^/]*\.woff2$/.test(file.fileName))
-      if (!font) throw new Error('The text font is not in the build')
-      return [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${font.fileName}`, crossorigin: true }, injectTo: 'head' }]
-    },
-  },
-}
-
 /** The texts that have to go with copies of the core and the fonts, for whoever serves this page. */
 const licences: Plugin = {
   name: 'licences',
@@ -40,8 +26,7 @@ const licences: Plugin = {
     const texts = {
       contrail: '../../LICENSE',
       core: '../../core/contrail-wasm/pkg/NOTICES.txt',
-      archivo: '../../design/fonts/LICENSE-Archivo.txt',
-      'b612-mono': '../../design/fonts/LICENSE-B612-Mono.txt',
+      'mona-sans': '../../design/fonts/LICENSE-Mona-Sans.txt',
     }
     for (const [name, path] of Object.entries(texts)) {
       const url = new URL(path, import.meta.url)
@@ -52,7 +37,7 @@ const licences: Plugin = {
 
 export default defineConfig({
   base: '/',
-  plugins: [withoutCore, preloadFont, licences],
+  plugins: [withoutCore, licences],
   define: { __APP_VERSION__: JSON.stringify(version), __CORE_BUILT__: String(coreBuilt) },
   build: {
     target: ['chrome111', 'edge111', 'firefox115', 'safari16.4'],

@@ -1,3 +1,7 @@
+/** The widths the type is drawn in: Mona Sans at its narrowest, and the wide cut that names have everywhere. */
+const NARROWEST = 75
+const WIDEST = 112
+
 /** Sets a line in letters as wide as fit. Smaller type only when the narrowest letters do not. */
 export function fit(node) {
   const { paddingLeft, paddingRight } = getComputedStyle(node)
@@ -9,15 +13,20 @@ export function fit(node) {
     return text.getBoundingClientRect().width
   }
   node.style.fontSize = ''
-  if (widthAt(125) <= room) return
-  // The font is drawn at 62, 100 and 125, and in a straight line between those.
-  const [low, high] = widthAt(100) <= room ? [100, 125] : [62, 100]
-  const narrow = widthAt(low)
-  if (narrow <= room) {
-    widthAt(Math.floor(low + (high - low) * (room - narrow) / (widthAt(high) - narrow)))
-  } else {
+  if (widthAt(WIDEST) <= room) return
+  const narrow = widthAt(NARROWEST)
+  if (narrow > room) {
     node.style.fontSize = `${parseFloat(getComputedStyle(node).fontSize) * room / narrow}px`
+    return
   }
+  // By halves, because the letters do not grow in a straight line from one width to the next.
+  let [fits, tooWide] = [NARROWEST, WIDEST]
+  while (tooWide - fits > 1) {
+    const between = (fits + tooWide) >> 1
+    if (widthAt(between) <= room) fits = between
+    else tooWide = between
+  }
+  widthAt(fits)
 }
 
 /**
@@ -75,6 +84,7 @@ function lettersOf(node) {
 }
 
 const COLUMNS = 24
+const CAPITAL = .729   // how tall a capital of Mona Sans is, in ems
 const inks = new Map()
 
 /** How much of a letter lies in each of its columns, from left to right: 1 for a stem as tall as a capital. */
@@ -86,13 +96,13 @@ function inkOf(letter) {
 function measureInk(letter) {
   const [height, size] = [48, 40]
   const ctx = Object.assign(document.createElement('canvas'), { width: COLUMNS, height }).getContext('2d')
-  ctx.font = `640 ${size}px "Archivo Variable"`
+  ctx.font = `640 ${size}px "Mona Sans"`
   ctx.scale(COLUMNS / ctx.measureText(letter).width, 1)
   ctx.fillText(letter, 0, size * .9)
   const { data } = ctx.getImageData(0, 0, COLUMNS, height)
   return Array.from({ length: COLUMNS }, (_, x) => {
     let ink = 0
     for (let y = 0; y < height; y++) ink += data[(y * COLUMNS + x) * 4 + 3]
-    return ink / 255 / (size * .69)
+    return ink / 255 / (size * CAPITAL)
   })
 }

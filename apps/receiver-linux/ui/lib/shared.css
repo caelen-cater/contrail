@@ -7,31 +7,75 @@ html[data-video="above"][data-layer="overlay"] { background: transparent; }
    the black at the end, so that it is painted by the time it is seen. */
 html[data-shown="black"] #screen, html[data-shown="fading"] #screen, html[data-shown="cast"] #screen { display: none; }
 html[data-shown="black"][data-phase="ending"] #screen { display: block; }
-body { font-family: var(--font-text); font-weight: var(--weight-regular); color: var(--colour-text-on-ink); -webkit-font-smoothing: antialiased; }
+body {
+  font-family: var(--font-text); font-weight: var(--weight-regular); color: var(--colour-text-on-ink);
+  font-kerning: normal; font-synthesis: none; -webkit-font-smoothing: antialiased;
+}
 [hidden] { display: none !important; }
 
 #screen, .screen, #curtain, #approval { position: fixed; inset: 0; }
 .screen { overflow: hidden; }
 [data-drift], #corner { transition: translate 4s linear; }
 
-.code { font-family: var(--font-code); font-weight: 700; line-height: 1; display: flex; gap: .45em; white-space: nowrap; }
+/* The shared parts are panes of smoked glass, as the sky screen's are after dark. They stand over video, where a
+   blur would have to be worked out again for every frame, so the tint is opaque and nothing is filtered. */
+:root {
+  --glass: rgb(14 22 34);
+  --glass-ink: rgb(244 248 251);
+  --glass-soft: rgb(244 248 251 / .72);
+  --glass-hair: rgb(244 248 251 / .14);
+  --glass-plate: rgb(226 234 241);
+  /* Light falls on it from the upper left, and the edge that faces up catches it. */
+  --glass-sheen: linear-gradient(152deg, rgb(255 255 255 / .1), rgb(255 255 255 / .025) 26%, rgb(255 255 255 / 0) 52%);
+  --glass-edge: inset 0 .16vmin 0 rgb(255 255 255 / .2), inset 0 0 0 .1vmin rgb(255 255 255 / .09);
+  --glass-shadow: 0 1.6vmin 5vmin rgb(2 6 12 / .42), 0 .2vmin .8vmin rgb(2 6 12 / .4);
+  /* Mona Sans spaces its letters by their size in pixels, and here that is the size of the display, not of the type.
+     So each kind of type names its cut, and a small television sets the same page as a large one. */
+  --cut-label: "opsz" 28;
+  --cut-text: "opsz" 44;
+  --cut-display: "opsz" 72;
+}
 
-/* Corner code, over someone else's page */
+/* A code, as the whole product sets one: wide capitals, and between its groups a short trail with a dot at its head. */
+.code {
+  display: flex; align-items: baseline; white-space: nowrap; line-height: 1;
+  font-family: var(--font-code); font-weight: 640; font-stretch: 112%; font-variant-numeric: tabular-nums; letter-spacing: .03em;
+  font-variation-settings: var(--cut-display);
+}
+/* As tall as a capital and standing on the baseline, so that the trail runs through the middle of the letters. */
+.code-dash { position: relative; flex: none; width: .6em; height: .729em; margin: 0 .17em 0 .1em; }
+.code-dash i {
+  position: absolute; left: 0; top: 50%; width: 0; height: 0; margin-top: -.0525em;
+  border: solid transparent; border-width: .0525em .47em .0525em 0; border-right-color: currentColor;
+}
+.code-dash b { position: absolute; right: 0; top: 50%; width: .235em; height: .235em; margin-top: -.1175em; border-radius: 50%; background: var(--colour-signal); }
+
+/* Corner code, over someone else's page or a cast */
 #corner {
-  position: fixed; display: flex; align-items: center; gap: 1.1em; padding: .9em 1.2em .9em .9em;
-  font-size: 2vmin; background: var(--colour-white); color: var(--colour-ink);
-  border-radius: var(--radius-medium); box-shadow: 0 0 0 1px rgb(12 24 38 / .12), 0 .6em 2em rgb(12 24 38 / .22);
+  position: fixed; display: flex; align-items: center; gap: 1.3em; padding: .8em 1.7em .8em .8em;
+  font-size: 2vmin; font-variation-settings: var(--cut-text); color: var(--glass-ink); background: var(--glass-sheen), var(--glass);
+  border-radius: 1.9em; box-shadow: var(--glass-edge), var(--glass-shadow);
 }
 #corner.small { font-size: 1.6vmin; }
 #corner.large { font-size: 2.8vmin; }
-#corner.top-left { top: 3vmin; left: 3vmin; }
-#corner.top-right { top: 3vmin; right: 3vmin; }
-#corner.bottom-left { bottom: 3vmin; left: 3vmin; }
-#corner.bottom-right { bottom: 3vmin; right: 3vmin; }
-#corner svg { width: 7.6em; height: 7.6em; flex: none; }
-.corner-title { font-weight: var(--weight-medium); }
-.corner-code { font-size: 2em; margin: .22em 0 .18em; }
-.corner-site { color: var(--colour-text-on-haze-soft); }
+#corner.top-left { top: 4vmin; left: 4vmin; }
+#corner.top-right { top: 4vmin; right: 4vmin; }
+#corner.bottom-left { bottom: 4vmin; left: 4vmin; }
+#corner.bottom-right { bottom: 4vmin; right: 4vmin; }
+/* Whole pixels for every module: a code this small has none to lose. Five to a module at 1080p, three at 720p. */
+#corner svg {
+  --module: max(round(9.5em / var(--modules, 41), 1px), 2px);
+  flex: none; width: calc(var(--module) * var(--modules, 41)); height: calc(var(--module) * var(--modules, 41));
+  color: var(--colour-ink); background: var(--glass-plate); border-radius: .7em;
+}
+.corner-words { display: flex; flex-direction: column; }
+.corner-words:only-child { padding-left: .85em; }
+.corner-title {
+  font-size: .98em; line-height: 1.2; font-weight: 640; font-stretch: 112%; letter-spacing: .1em; text-transform: uppercase;
+  font-variation-settings: var(--cut-label); color: var(--glass-soft);
+}
+.corner-code { font-size: 2.4em; margin: .36em 0 .28em; }
+.corner-site { font-size: 1.6em; line-height: 1.15; font-weight: 600; font-stretch: 112%; overflow-wrap: anywhere; }
 
 /* Curtain: the black the video appears on */
 #curtain { overflow: hidden; }
@@ -45,10 +89,21 @@ body { font-family: var(--font-text); font-weight: var(--weight-regular); color:
 #curtain.closed .curtain-panel::after { opacity: 0; }
 #curtain.closing .curtain-panel { transform: translateX(0) skewX(0deg); transition: transform var(--motion-depart) var(--motion-ease-both); }
 #curtain.opening .curtain-panel { transform: translateX(112%) skewX(-8deg); transition: transform var(--motion-depart) var(--motion-ease-both); }
+/* Who is about to share, under the same trail and dot that a code has between its groups. */
 .curtain-label {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  font-size: var(--type-tv-lead); font-weight: var(--weight-medium); color: var(--colour-text-on-ink-soft);
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 82vw; padding-top: 5.6vmin;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  text-align: center; text-wrap: balance; overflow-wrap: anywhere;
+  font-size: 6vmin; line-height: 1.16; font-weight: 600; font-stretch: 112%; font-variation-settings: var(--cut-display); color: var(--glass-ink);
   animation: label-in var(--motion-base) 350ms both var(--motion-ease-out);
+}
+.curtain-label::before {
+  content: ""; position: absolute; left: 50%; top: 1.3vmin; width: 0; height: 0; margin-left: -5.2vmin;
+  border: solid transparent; border-width: .3vmin 8.6vmin .3vmin 0; border-right-color: var(--glass-soft);
+}
+.curtain-label::after {
+  content: ""; position: absolute; left: 50%; top: .95vmin; width: 1.3vmin; height: 1.3vmin; margin-left: 3.2vmin;
+  border-radius: 50%; background: var(--colour-signal);
 }
 /* The screen has just shown the name itself. Say it again only if the video takes its time. */
 .curtain-label.late { animation-delay: 1600ms; }
@@ -56,37 +111,88 @@ body { font-family: var(--font-text); font-weight: var(--weight-regular); color:
 
 /* Approval prompt */
 #approval { display: grid; place-items: end center; padding: var(--space-tv-edge); pointer-events: none; }
-#approval::before { content: ""; position: absolute; inset: 0; background: var(--colour-black); opacity: 0; transition: opacity var(--motion-base) linear; }
-#approval.up::before { opacity: .55; }
+#approval::before {
+  content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / .34), rgb(0 0 0 / .74));
+  opacity: 0; transition: opacity var(--motion-base) linear;
+}
+#approval.up::before { opacity: 1; }
 .approval-card {
-  position: relative; overflow: hidden; pointer-events: auto; width: min(118vmin, 92vw); padding: 5vmin 6vmin 5.6vmin;
-  background: var(--colour-haze-raised); color: var(--colour-text-on-haze); border-radius: var(--radius-large);
-  box-shadow: 0 0 0 1px rgb(12 24 38 / .1), 0 3vmin 9vmin rgb(0 0 0 / .4);
+  position: relative; pointer-events: auto; width: fit-content; min-width: min(104vmin, 100%); max-width: min(128vmin, 100%);
+  padding: 4.4vmin 5.6vmin 0; border-radius: 4.4vmin; font-variation-settings: var(--cut-text);
+  color: var(--glass-ink); background: var(--glass-sheen), var(--glass); box-shadow: var(--glass-edge), var(--glass-shadow);
   transform: translateY(40%); opacity: 0;
   transition: transform var(--motion-base) var(--motion-ease-out), opacity var(--motion-quick) linear;
 }
 #approval.up .approval-card { transform: none; opacity: 1; }
-.approval-kicker { margin: 0 0 1vmin; font-size: var(--type-tv-small); color: var(--colour-text-on-haze-soft); }
-.approval-card h2 { margin: 0; font-size: 6vmin; line-height: 1.12; font-weight: var(--weight-bold); font-stretch: 108%; text-wrap: balance; overflow-wrap: anywhere; }
-.approval-buttons { display: flex; flex-wrap: wrap; gap: 2vmin; margin-top: 4vmin; }
-.approval-buttons button {
-  font: inherit; font-size: var(--type-tv-body); font-weight: var(--weight-medium); padding: 1.7vmin 3.6vmin; cursor: none;
-  color: inherit; background: var(--colour-haze); border: 0; border-radius: var(--radius-round); outline: .6vmin solid transparent; outline-offset: .5vmin;
+.approval-kicker {
+  margin: 0 0 1.5vmin; font-size: 2.3vmin; line-height: 1.2; font-weight: 640; font-stretch: 112%; letter-spacing: .1em; text-transform: uppercase;
+  font-variation-settings: var(--cut-label); color: var(--glass-soft);
 }
-.approval-buttons .primary { background: var(--colour-signal); color: var(--colour-text-on-signal); }
-.approval-buttons button:focus { outline-color: var(--colour-ink); }
-.approval-number { margin: 3vmin 0 2vmin; font-family: var(--font-code); font-weight: 700; font-size: 20vmin; line-height: .9; letter-spacing: .08em; }
-.approval-help { margin: 2vmin 0 0; font-size: var(--type-tv-body); color: var(--colour-text-on-haze-soft); }
-.approval-time { position: absolute; inset: auto 0 0 0; height: .9vmin; background: var(--colour-haze); }
-.approval-time i { display: block; height: 100%; background: var(--colour-signal); transform-origin: left; transition: transform 1s linear; }
+/* Who it is, in the wide cut that names have everywhere, and what they want under it. */
+.approval-card h2 { margin: 0; font-size: 4.6vmin; line-height: 1.2; font-weight: 440; font-stretch: 104%; color: rgb(244 248 251 / .88); }
+.approval-name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance;
+  margin-bottom: .5vmin; font-size: 6.8vmin; line-height: 1.1; font-weight: 640; font-stretch: 112%; font-variation-settings: var(--cut-display);
+  color: var(--glass-ink);
+}
+.approval-buttons { display: flex; flex-wrap: wrap; gap: 2vmin; margin-top: 3.6vmin; }
+.approval-buttons button {
+  font: inherit; font-size: 4.3vmin; line-height: 1.2; font-weight: 560; font-stretch: 104%; padding: 1.5vmin 3.8vmin 1.6vmin; cursor: none;
+  color: var(--glass-ink); background: rgb(255 255 255 / .1); border: 0; border-radius: var(--radius-round);
+  box-shadow: inset 0 0 0 .14vmin rgb(255 255 255 / .14); outline: .5vmin solid transparent; outline-offset: .55vmin;
+}
+.approval-buttons .primary { background: var(--colour-signal); color: var(--colour-text-on-signal); box-shadow: none; }
+.approval-buttons button:focus { outline-color: var(--glass-ink); background-color: rgb(255 255 255 / .2); }
+.approval-buttons .primary:focus { background-color: var(--colour-signal); }
+.approval-help { margin: 2.6vmin 0 0; font-size: 3.4vmin; line-height: 1.25; color: var(--glass-soft); }
+
+/* The number to type stands beside the words, so that the card is no taller than the one with buttons. */
+.approval-card.with-number { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6vmin; }
+.with-number > * { grid-column: 1; }
+.approval-number {
+  grid-column: 2; grid-row: 1 / span 3; align-self: center; margin: 0 -.03em 0 0;
+  font-family: var(--font-code); font-weight: 640; font-stretch: 112%;
+  font-size: 22vmin; line-height: .8; letter-spacing: .03em; font-variation-settings: "opsz" 100;
+}
+.with-number .approval-help { margin-top: 2.2vmin; font-size: 3.8vmin; text-wrap: balance; }
+.with-number .approval-time { grid-column: 1 / -1; }
+
+/* How long there is to answer: a trail that gets shorter, with the dot at its head. It moves once a second and does
+   not glide: a glide from each second to the next is an animation that never stops, and in the receiver's WebKit
+   that took two and a half processor cores for as long as the prompt was up. */
+.approval-time { position: relative; height: 1.3vmin; margin: 3.6vmin 0 3.2vmin; }
+.approval-time::before { content: ""; position: absolute; inset: 50% 0 auto; height: .2vmin; margin-top: -.1vmin; border-radius: 1vmin; background: var(--glass-hair); }
+.approval-time i {
+  position: absolute; inset: 50% .65vmin auto; height: .36vmin; margin-top: -.18vmin; border-radius: 1vmin;
+  background: linear-gradient(90deg, rgb(244 248 251 / 0), rgb(244 248 251 / .78));
+  transform-origin: left; transform: scaleX(var(--left, 1));
+}
+.approval-time b { position: absolute; inset: 0 0 0 1.3vmin; transform: translateX(calc((var(--left, 1) - 1) * 100%)); }
+.approval-time b::after { content: ""; position: absolute; right: 0; top: 0; width: 1.3vmin; height: 1.3vmin; border-radius: 50%; background: var(--colour-signal); }
+
+@media (orientation: portrait) {
+  .approval-card.with-number { display: block; }
+  .approval-number { margin: 4vmin 0 1vmin; }
+}
 
 /* Notice */
 #notice {
-  position: fixed; inset: var(--space-tv-edge) 0 auto; margin: auto; width: fit-content; max-width: 86vw; padding: 1.8vmin 3.6vmin;
-  font-size: var(--type-tv-body); font-weight: var(--weight-medium); border-radius: var(--radius-round);
-  background: var(--colour-ink); color: var(--colour-text-on-ink); box-shadow: 0 0 0 1px var(--colour-ink-line);
+  position: fixed; inset: var(--space-tv-edge) 0 auto; margin: auto; width: fit-content; max-width: min(150vmin, 88vw);
+  display: flex; align-items: center; gap: 1.8vmin; padding: 1.9vmin 3.8vmin 2vmin 2.4vmin;
+  font-size: 4.2vmin; line-height: 1.22; font-weight: 500; font-stretch: 104%; font-variation-settings: var(--cut-text); text-wrap: pretty;
+  color: var(--glass-ink); background: var(--glass-sheen), var(--glass); border-radius: 3.6vmin; box-shadow: var(--glass-edge), var(--glass-shadow);
 }
-#notice.problem { background: var(--colour-white); color: var(--colour-bad); }
+#notice.long { font-size: 3.5vmin; }
+#notice::before { content: ""; flex: none; width: .36em; height: .36em; margin: 0 .2em 0 .36em; border-radius: 50%; background: var(--colour-sky); }
+#notice.problem::before {
+  content: "!"; display: grid; place-items: center; width: 1.5em; height: 1.5em; margin: 0;
+  font-size: .78em; line-height: 1; font-weight: 800; font-stretch: 100%; color: #2b0a04; background: #ff7a5c;
+}
+
+/* The prompt covers the foot of the display, and a corner code under it would show as half a card. A notice gives
+   way to a corner code at the top by going to the foot, unless the prompt is there. */
+body:has(> #approval:not([hidden])) #corner { visibility: hidden; }
+body:not(:has(> #approval:not([hidden]))) #corner:is(.top-left, .top-right):not([hidden]) ~ #notice { inset: auto 0 var(--space-tv-edge); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }

@@ -61,8 +61,9 @@ export function mountPage(root: HTMLElement, app: App): void {
     show(note, line !== '' && next !== 'trouble')
 
     show(code.el, next === 'code')
-    if (next === 'code') code.update()
     display.update(next)
+    // After the display, which is what puts the box on the page: the code in it is measured there.
+    if (next === 'code') code.update()
     if (PANELS[next] !== panelOf) {
       panel?.remove?.()
       panelOf = PANELS[next]

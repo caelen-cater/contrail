@@ -23,7 +23,8 @@ bun run build         # dist/, with addresses from the root and hashed names
 | `src/state.ts` | The state, and which scene it means |
 | `src/words.ts` | Every sentence, with one entry for each reason that something can fail |
 | `src/code.ts` | Reading a typed code, and knowing when it is complete |
-| `src/ui/` | The page: `view.ts` puts it together, `tv.ts` is the picture of the display, `panels.ts` the controls for each scene |
+| `src/ui/` | The page: `view.ts` puts it together, `tv.ts` is the picture of the display, `panels.ts` the controls for each scene, `code-text.ts` a code set as the display sets it |
+| `src/styles/` | `main.css` is the whole look, on the tokens in `design/`. `fonts.css` names the two font files |
 
 ## Working on it
 
@@ -31,9 +32,22 @@ bun run build         # dist/, with addresses from the root and hashed names
 
 - The picture of the display is always there and shows what the real one shows, so that the two can be matched at a glance.
 - Words like "relay", "pairing", "peer", "session" and "WebRTC" never appear on the page. A test looks for them.
-- The big button is the only orange thing, and Stop is the only red one.
+- The big button is the only orange button, and Stop is the only red one. Besides it, orange is the light at the head of a trail and the line that is being typed on.
 - Animate only `transform` and `opacity`, and nothing for people who asked for less motion.
 - Look for features. The user agent only gives this browser its name on displays.
+
+## Type
+
+Mona Sans for everything, and Mona Sans Mono for the two boxes that take an address. Both files come from `design/fonts` as they are: the licence does not let a changed copy keep the name, so nothing here subsets them.
+
+- A code is set as the display sets it: capitals of the wide cut (`font-stretch: 112%`, weight 640, figures of one width), and between the two groups a short trail with an orange light at its head. `code-text.ts` makes one, and makes it as large as its place allows by measuring it, because no two letters are as wide as each other. The gap is still a space in the text.
+- The box to type a code in is a plain text box in the same type. The trail over its gap belongs to a copy of the code that lies on top of it with its letters unseen.
+- The two digits of the number each stand in a place of their own, and the box to type them in lies over both and shows nothing itself.
+- Names of displays and of this browser are in the wide cut too.
+- The figures of one width have a barred nought and a 1 with a foot. They are right for a code, which has neither, and wrong for a clock, so times use the ordinary figures.
+- The optical size is named in the stylesheet wherever type is set. Most browsers pick it from the size of the type. WebKit on Linux does not, and sets everything in the cut for the smallest sizes.
+
+The text font is 308 KB, two thirds of what a first visit loads, and the part that reaches the display must not queue behind it. So the page starts in the system's type, and `main.ts` lets the stylesheet name the typeface once that part is in (`has-type` on the root element). A browser that has loaded the font before has it at hand, and shows it from the first picture. There is no preload: it made the page and the core later on slow lines and never brought the font in before the first picture.
 
 ## Headers
 

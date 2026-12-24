@@ -1,5 +1,5 @@
 import { codeElement } from '../../lib/runtime.js'
-import { el } from './dom.js'
+import { el, shrinkToFit } from './dom.js'
 import { morse } from './morse.js'
 
 const LONG_NAME = 32    // characters that fit on one line at full size
@@ -30,7 +30,7 @@ function ident(code) {
   const letters = code.join('').length
   const node = codeElement(code, letters > 7 ? 'long' : '')
   node.style.setProperty('--letters', letters)
-  for (const group of node.children) {
+  for (const group of node.querySelectorAll('.code-group')) {
     group.replaceChildren(...[...group.textContent].map(letter => el('span', 'letter', letter, morse(letter))))
   }
   return node
@@ -48,9 +48,34 @@ export function legendWords({ problem, qr, code, site }) {
   return []
 }
 
-/** The place to go, on a line of its own. One that is too long for it breaks after a dot. */
+/**
+ * The place to go, on a line of its own. A bare host name is set as a name. With a scheme, a port or numbers it is
+ * an address, which somebody copies letter by letter: that one is in parts, the scheme first.
+ */
 function address(site) {
-  const node = el('b', 'site', ...site.split(/(?<=\.)/).flatMap(part => [part, el('wbr')]))
-  node.style.setProperty('--letters', site.length)
-  return node
+  if (!/[:/]|\d\.\d/.test(site)) return el('b', 'site', ...site.split(/(?<=\.)/).flatMap(part => [part, el('wbr')]))
+  return el('b', 'site address', ...site.split(/(?<=:\/\/)/).map(part => el('span', '', part)))
+}
+
+/** How small the place to go may get, as a share of what the stylesheet gives it, before it takes a second line. */
+const SMALLEST = 0.56
+/** And how small an address may get on lines of its own, before it breaks wherever it has to. */
+const SMALLEST_PART = 0.4
+
+/**
+ * Sets the place to go as large as its line allows. One that would get too small breaks instead: a host name after a
+ * dot, an address between its parts, and that is then as large as its longest part allows.
+ */
+export function fitAddress(site) {
+  const room = site.clientWidth
+  site.style.whiteSpace = 'nowrap'
+  if (shrinkToFit(site, room, SMALLEST)) return
+  const parts = [...site.querySelectorAll('span')]
+  if (parts.length) {
+    site.style.fontSize = ''
+    const widest = Math.max(...parts.map(part => part.offsetWidth))
+    const size = parseFloat(getComputedStyle(site).fontSize)
+    site.style.fontSize = `${size * Math.max(SMALLEST_PART, Math.min(1, (room - 1) / widest))}px`
+  }
+  site.style.whiteSpace = ''
 }

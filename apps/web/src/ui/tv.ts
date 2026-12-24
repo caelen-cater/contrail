@@ -6,6 +6,7 @@ import { fly } from './flight.ts'
 import { fadeIn, h, setText, show } from './dom.ts'
 import { icon } from './icons.ts'
 import { written, type CodeField } from './code-field.ts'
+import { codeText } from './code-text.ts'
 
 export interface Tv {
   readonly el: HTMLElement
@@ -20,12 +21,12 @@ export function tv(app: App, code: CodeField): Tv {
   const name = h('p', { class: 'tv-name' })
   const label = h('label', { for: 'code', class: 'tv-name' })
   const caption = h('p', { class: 'tv-caption' })
-  const digits = h('p', { class: 'tv-code', role: 'text' })
+  const digits = codeText({ class: 'code tv-code', role: 'text' })
   const mark = h('div', { class: 'tv-mark', 'aria-hidden': 'true' }, icon('mark'))
   const picture = h('div', { class: 'tv-picture', hidden: true, 'aria-hidden': 'true' })
   const line = h('i', { class: 'code-line' })
   const { card, updateCard } = promptCard(app)
-  const el = h('section', { class: 'tv', 'aria-label': 'On the display' }, picture, mark, digits, caption, name, label, code.input, line, card)
+  const el = h('section', { class: 'tv', 'aria-label': 'On the display' }, picture, mark, digits.el, caption, name, label, code.input, code.dash, line, card)
 
   let shown: Content | null = null
   let undo = () => {}
@@ -36,6 +37,7 @@ export function tv(app: App, code: CodeField): Tv {
 
     show(label, scene === 'code')
     show(code.input, scene === 'code')
+    show(code.dash, scene === 'code')
     show(line, scene === 'code')
     setText(label, known.length ? 'Code on another display' : 'Code on the display')
     setText(name, device?.name ?? '')
@@ -44,10 +46,11 @@ export function tv(app: App, code: CodeField): Tv {
     // Nothing is on it yet, so it shows its code, or our mark when nobody typed one.
     const idle = ['ready', 'choosing', 'address', 'queue', 'sending', 'trouble'].includes(scene)
     if (typed) {
-      setText(digits, written(typed))
-      digits.setAttribute('aria-label', `Code ${spellCode(typed)}`)
+      digits.set(written(typed))
+      digits.el.setAttribute('aria-label', `Code ${spellCode(typed)}`)
     }
-    show(digits, idle && Boolean(typed) && scene !== 'trouble')
+    show(digits.el, idle && Boolean(typed) && scene !== 'trouble')
+    digits.fit()
     show(mark, idle && (!typed || scene === 'trouble'))
     mark.classList.toggle('is-searching', scene !== 'trouble' && (!found || scene === 'sending' || scene === 'queue'))
 
@@ -116,20 +119,28 @@ function empty(picture: HTMLElement): () => void {
 
 /** The question as the display shows it. With a number, the digits are typed right where they are read. */
 function promptCard(app: App): { card: HTMLElement; updateCard(scene: Scene): void } {
-  const title = h('p', { class: 'card-title' })
+  const who = h('span', { class: 'card-name' })
+  const title = h('p', { class: 'card-title' }, who, ' wants to share here')
   const number = h('input', {
     class: 'card-number', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 2, autocomplete: 'off',
     enterkeyhint: 'done', 'aria-label': 'Number on the display', 'aria-describedby': 'number-problem',
     oninput: () => {
       number.value = number.value.replace(/\D/g, '')
+      drawDigits()
       if (number.value.length === 2) void app.answer(number.value)
     },
   })
+  // The digits of the typeface are of many widths, so each is drawn in a place of its own, and the box to type in lies over both.
+  const places = [h('i', {}), h('i', {})]
+  const digits = h('div', { class: 'card-digits' }, number, h('span', { class: 'card-places', 'aria-hidden': 'true' }, ...places))
+  const drawDigits = () => places.forEach((place, at) => setText(place, number.value[at] ?? ''))
   const problem = h('p', { id: 'number-problem', class: 'card-problem', 'aria-live': 'assertive' })
-  const time = h('i', {})
-  const card = h('div', { class: 'card' }, h('p', { class: 'card-kicker' }, 'Someone new'), title, number, problem,
-    h('div', { class: 'card-time', 'aria-hidden': 'true' }, time))
-  let running: Animation | null = null
+  // How long there is to answer, as the display draws it: a trail that gets shorter, with its light at the head.
+  const trail = h('i', {})
+  const light = h('b', {})
+  const card = h('div', { class: 'card' }, h('p', { class: 'card-kicker' }, 'Someone new'), title, digits, problem,
+    h('div', { class: 'card-time', 'aria-hidden': 'true' }, trail, light))
+  let running: Animation[] = []
   let until = 0
   let last: Scene | null = null
 
@@ -140,14 +151,14 @@ function promptCard(app: App): { card: HTMLElement; updateCard(scene: Scene): vo
       const visible = scene === 'approve' || scene === 'number'
       show(card, visible)
       if (!visible) {
-        running?.cancel()
-        running = null
+        for (const animation of running) animation.cancel()
+        running = []
         until = 0
         last = scene
         return
       }
-      setText(title, `${me} wants to share here`)
-      show(number, scene === 'number')
+      setText(who, me)
+      show(digits, scene === 'number')
       number.readOnly = checkingNumber
       setText(problem, numberWrong ? 'That is not the number. Look again.' : '')
       number.setAttribute('aria-invalid', String(numberWrong))
@@ -160,11 +171,16 @@ function promptCard(app: App): { card: HTMLElement; updateCard(scene: Scene): vo
         fadeIn(card, 12)
         last = scene
       }
+      drawDigits()
       if (approval?.state === 'asking' && approval.until !== until) {
         until = approval.until
-        running?.cancel()
+        for (const animation of running) animation.cancel()
         const left = Math.max(0, until - performance.now())
-        running = time.animate([{ transform: `scaleX(${Math.min(1, left / 60_000)})` }, { transform: 'scaleX(0)' }], { duration: left, fill: 'forwards' })
+        const share = Math.min(1, left / 60_000)
+        running = [
+          trail.animate([{ transform: `scaleX(${share})` }, { transform: 'scaleX(0)' }], { duration: left, fill: 'forwards' }),
+          light.animate([{ transform: `translateX(${(share - 1) * 100}%)` }, { transform: 'translateX(-100%)' }], { duration: left, fill: 'forwards' }),
+        ]
       }
     },
   }

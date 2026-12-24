@@ -16,7 +16,7 @@
   <h1>Display settings</h1>
   <p>Paste the key that was shown when this display was set up. To see it again, run <code>contrail-receiver key</code> on the machine.</p>
   <label for="key">Key</label>
-  <div class="line"><input id="key" type="password" autocomplete="current-password" required><button class="primary">Open settings</button></div>
+  <div class="line"><input id="key" class="copied" type="password" autocomplete="current-password" required><button class="primary">Open settings</button></div>
   <p id="unlock-error" class="error" role="alert"></p>
 </form>
 
@@ -33,7 +33,7 @@
     <div id="screens" role="radiogroup" aria-labelledby="home-title"></div>
     <form id="page-form">
       <label for="page-url">Or show a web page instead, such as a dashboard</label>
-      <div class="line"><input id="page-url" type="url" inputmode="url" placeholder="https://"><button>Use this page</button></div>
+      <div class="line"><input id="page-url" class="copied" type="url" inputmode="url" placeholder="https://"><button>Use this page</button></div>
     </form>
     <label class="row">Load the page again
       <select id="refresh">

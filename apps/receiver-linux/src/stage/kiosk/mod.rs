@@ -35,6 +35,7 @@ use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 
 use super::{CornerCode, Layering, Notice, Order, Overlay, StageEvent, StageOptions, Started};
+use crate::config::Corner;
 use crate::director::Phase;
 use crate::web::Shown;
 use browser::{Act, Browser, From, Page};
@@ -208,7 +209,7 @@ struct Kiosk {
     label_in: Option<Label>,
     approval: Layer,
     prompt: Option<OpenPrompt>,
-    notice: Panel<Notice>,
+    notice: Panel<(Notice, bool)>,
 
     ui_url: String,
     home: Option<String>,
@@ -507,12 +508,15 @@ impl Kiosk {
     fn refresh(&mut self, now: Instant) {
         let theirs = !self.page_is_ours() || self.video.is_mapped();
         let phase = self.overlay.phase;
+        // The prompt covers the foot of the display, and a code under it would show
+        // as half a card. The page hides its own for the same reason.
+        let asking = theirs && self.overlay.approval.is_some();
         // It lies under the curtain, which uncovers it with the page and covers it again.
         if !self.curtain.is_closing() {
             let free = !self.curtain.is_closed()
                 && (matches!(phase, Phase::Home | Phase::Live) || self.takeover == Takeover::Done);
-            let corner = self.overlay.corner.clone().filter(|_| theirs && free);
-            self.refresh_corner(corner);
+            let corner = self.overlay.corner.clone();
+            self.refresh_corner(corner.filter(|_| theirs && free && !asking));
         }
 
         let by = self
@@ -531,7 +535,13 @@ impl Kiosk {
                 text: format!("Waiting for {}", waiting()?),
             })
         });
-        self.refresh_notice(notice);
+        // A notice gives way to a code at the top by going to the foot, unless the prompt is there.
+        let code_above = self
+            .corner
+            .drawn
+            .as_ref()
+            .is_some_and(|(code, _)| matches!(code.corner, Corner::TopLeft | Corner::TopRight));
+        self.refresh_notice(notice.map(|notice| (notice, code_above && !asking)));
         self.refresh_prompt(theirs, now);
     }
 
@@ -560,7 +570,8 @@ impl Kiosk {
         }
     }
 
-    fn refresh_notice(&mut self, wanted: Option<Notice>) {
+    /// With whether it goes to the foot of the display.
+    fn refresh_notice(&mut self, wanted: Option<(Notice, bool)>) {
         let view = self.view;
         let Some(notice) = wanted else {
             return self.notice.hide();
@@ -568,7 +579,7 @@ impl Kiosk {
         if self.notice.is_current(&notice, view) || !self.notice.layer.can_show() {
             return;
         }
-        match panels::notice(&mut self.painter, &notice, view) {
+        match panels::notice(&mut self.painter, &notice.0, notice.1, view) {
             Ok(panel) => {
                 self.notice.layer.set_place(panel.place);
                 draw_on(

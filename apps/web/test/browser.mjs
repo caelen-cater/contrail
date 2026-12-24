@@ -90,6 +90,33 @@ test('sends a typed code by itself when it is complete', async ({ page, open }) 
   assert.equal(await page.locator('.tv-code').innerText(), 'K7 4M9X')
 })
 
+for (const [size, viewport] of Object.entries({ 'a phone': { width: 390, height: 844 }, 'a desk': { width: 1440, height: 900 } })) {
+  test(`sets the longest code no wider than the picture of the display, on ${size}`, async ({ page, open }) => {
+    await open('/?mock=unsure&pace=0.2')
+    await settled(page)
+    await page.locator('#code').focus()
+    await page.keyboard.type('k74')
+    const full = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#code')).fontSize))
+    await page.keyboard.press('Control+A')
+    // The widest letters there are, in a code of the greatest length.
+    await page.keyboard.type('mwmwmwmw')
+    const found = await page.evaluate(() => {
+      const field = document.querySelector('#code')
+      const over = document.querySelector('.code-shadow')
+      return {
+        size: parseFloat(getComputedStyle(field).fontSize),
+        same: getComputedStyle(over).fontSize === getComputedStyle(field).fontSize,
+        scrolls: field.scrollWidth > field.clientWidth,
+        spills: over.querySelector('.code-run').getBoundingClientRect().right - over.getBoundingClientRect().right,
+      }
+    })
+    assert.ok(found.size < full, 'it is as large as a short one')
+    assert.ok(found.size > full * 0.6, `it is set in ${found.size}px, which nobody can read`)
+    assert.ok(found.same, 'the trail is set in another size than the letters')
+    assert.ok(!found.scrolls && found.spills < 0.5, 'it does not fit')
+  }, { viewport })
+}
+
 test('does not send what may be half a code', async ({ page, open }) => {
   await open('/?mock=unsure&pace=0.2')
   await page.waitForTimeout(150)
@@ -277,6 +304,8 @@ for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844
 
 /** Waits until fonts are there and everything that moves for a moment has arrived. */
 const settled = page => page.evaluate(async () => {
+  // The page names its typeface only once the part that connects is in.
+  while (!document.documentElement.classList.contains('has-type')) await new Promise(resolve => setTimeout(resolve, 20))
   await document.fonts.ready
   await new Promise(resolve => setTimeout(resolve, 120))
   const brief = document.getAnimations().filter(({ effect }) => effect.getComputedTiming().endTime < 2000)

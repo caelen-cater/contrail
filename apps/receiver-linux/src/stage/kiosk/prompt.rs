@@ -13,7 +13,8 @@ use crate::stage::{Ask, Prompt, StageEvent};
 
 const RISE: Duration = Duration::from_millis(260);
 const FADE: Duration = Duration::from_millis(140);
-const TICK: Duration = Duration::from_millis(250);
+/// The dot at the head of the time moves by a pixel or two with each of these.
+const TICK: Duration = Duration::from_millis(100);
 /// A key that was on its way to something else must not let anyone in.
 const TOO_SOON: Duration = Duration::from_millis(500);
 
@@ -185,7 +186,7 @@ impl Kiosk {
             return;
         }
         let left = open.left();
-        let changed = open.card.draw_bar(&mut open.picture, left);
+        let changed = open.card.draw_time(&mut open.picture, left);
         self.show_prompt(1.0, Some(changed));
     }
 

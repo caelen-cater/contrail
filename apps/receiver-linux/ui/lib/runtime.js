@@ -12,6 +12,10 @@ const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => reque
 
 const TRANSITION_LIMIT = 1200
 const DRIFT_EVERY = 70_000
+/** Characters. A notice longer than this is set smaller, so that it stays a line or two. */
+const LONG_NOTICE = 64
+/** Modules of plate around the corner code. Two is enough to be read, and leaves more of the card to the code. */
+const CORNER_QUIET = 2
 
 /**
  * Runs the display. `link` is `{ subscribe(onState), act(action) }`: the real
@@ -38,6 +42,7 @@ export function start(link) {
     move().catch(error => console.error(error))
   })
   setInterval(drift, DRIFT_EVERY)
+  new ResizeObserver(settleCorner).observe($('corner'))
 
   const target = () => ({ home: 'home', starting: 'black', live: 'cast', ending: 'black' })[state.phase] ?? 'home'
 
@@ -165,20 +170,40 @@ export function start(link) {
     if (!show) return
     corner.className = `${overlay.corner} ${overlay.size}`
     const parts = []
-    if (pairing.qr) parts.push(qrSvg(pairing.qr, { quiet: 2 }))
+    if (pairing.qr) {
+      parts.push(qrSvg(pairing.qr, { quiet: CORNER_QUIET }))
+      corner.style.setProperty('--modules', pairing.qr.size + CORNER_QUIET * 2)
+    }
     const words = el('div', 'corner-words')
     words.append(el('div', 'corner-title', 'Share your screen'))
     if (pairing.code) words.append(codeElement(pairing.code, 'corner-code'))
     if (pairing.site) words.append(el('div', 'corner-site', pairing.site))
     parts.push(words)
     corner.replaceChildren(...parts)
+    settleCorner()
+  }
+
+  /**
+   * A module of so small a code must not fall between two pixels, where it would be grey. The card is as wide as
+   * its words, which is seldom a whole number, so the code is moved by the fraction that is left over.
+   */
+  function settleCorner() {
+    const corner = $('corner')
+    const code = corner.querySelector('svg')
+    if (corner.hidden || !code) return
+    code.style.translate = ''
+    // Where the card is at rest, without the few pixels it drifts by.
+    const rest = getComputedStyle(corner)
+    const [card, at] = [corner.getBoundingClientRect(), code.getBoundingClientRect()]
+    const [left, top] = [parseFloat(rest.left) + at.left - card.left, parseFloat(rest.top) + at.top - card.top]
+    if (Number.isFinite(left + top)) code.style.translate = `${Math.round(left) - left}px ${Math.round(top) - top}px`
   }
 
   function renderNotice() {
     const box = $('notice')
     box.hidden = !state.notice
     if (!state.notice) return
-    box.className = state.notice.tone
+    box.className = state.notice.text.length > LONG_NOTICE ? `${state.notice.tone} long` : state.notice.tone
     box.textContent = state.notice.text
   }
 
@@ -190,12 +215,22 @@ export function start(link) {
   }
 }
 
-/** The typed code, in two groups, read out letter by letter. */
+/**
+ * The typed code, read out letter by letter. Each group is a `.code-group`, and between two of them is the
+ * dash of the product: a short trail with a dot at its head.
+ */
 export function codeElement(code, className = '') {
   const node = el('div', `code ${className}`.trim())
   node.setAttribute('role', 'text')
   node.setAttribute('aria-label', code.join('').split('').join(' '))
-  for (const group of code) node.append(el('span', 'code-group', group))
+  code.forEach((group, i) => {
+    if (i) {
+      const dash = el('span', 'code-dash')
+      dash.append(el('i'), el('b'))
+      node.append(dash)
+    }
+    node.append(el('span', 'code-group', group))
+  })
   return node
 }
 
@@ -235,9 +270,12 @@ function renderApproval(approval, link, state) {
   card.setAttribute('role', 'dialog')
   card.setAttribute('aria-modal', 'true')
   card.append(el('p', 'approval-kicker', approval.waiting ? `Someone new, and ${approval.waiting} more waiting` : 'Someone new'))
-  card.append(el('h2', '', `${approval.name} wants to share here`))
+  const title = el('h2')
+  title.append(el('span', 'approval-name', approval.name), ' wants to share here')
+  card.append(title)
 
   if (approval.method === 'number') {
+    card.classList.add('with-number')
     card.append(el('div', 'approval-number', approval.number))
     card.append(el('p', 'approval-help', `Type this number on ${approval.name} to let it in.`))
   } else {
@@ -248,7 +286,7 @@ function renderApproval(approval, link, state) {
     const buttons = [
       ['Allow', 'primary', answer(true, true)],
       ['Just this once', '', answer(true, false)],
-      ["Don't allow", '', answer(false, false)],
+      ['Don’t allow', '', answer(false, false)],
     ]
     for (const [text, className, onclick] of buttons) {
       const button = el('button', className, text)
@@ -259,14 +297,15 @@ function renderApproval(approval, link, state) {
     if (!state.input) card.append(el('p', 'approval-help', 'Use a remote or a keyboard to answer.'))
   }
 
+  // The time that is left is a trail that gets shorter. `--left` goes from 1 to 0.
   const bar = el('div', 'approval-time')
-  bar.append(el('i'))
+  bar.append(el('i'), el('b'))
   card.append(bar)
   const total = Math.max(1, approval.expiresAt - Date.now())
   clearInterval(promptTimer)
   promptTimer = setInterval(() => {
     const left = Math.max(0, approval.expiresAt - Date.now())
-    bar.firstChild.style.transform = `scaleX(${left / total})`
+    bar.style.setProperty('--left', (left / total).toFixed(4))
   }, 1000)
 
   box.replaceChildren(card)

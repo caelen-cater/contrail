@@ -37,8 +37,8 @@ function mount(root, state) {
   root.append(board)
   root.classList.add('dark')
 
-  // Text is fitted by measuring it, so both files of the font have to be there first.
-  const fonts = document.fonts.load('600 10px "Archivo Variable"', 'Aā').catch(() => {})
+  // Text is fitted by measuring it, so the font has to be there first. The flaps have one of their own.
+  const fonts = Promise.all(['600 10px "Mona Sans"', '600 10px "Mona Sans Mono"'].map(font => document.fonts.load(font))).catch(() => {})
 
   let groups = [2, 4] // how many characters each half of the code has
   let cells = []      // one for each flap in the code row: { flap, row, group, at }
@@ -144,7 +144,7 @@ function mount(root, state) {
       words.dataset.says = says
       const arrow = make('i', 'arrow')
       arrow.innerHTML = '<svg viewBox="0 0 10 18"><path d="M9 1.5 1.5 9 9 16.5"/></svg>'
-      words.replaceChildren(arrow, ...text.map(part => make('span', part === site ? 'site' : '', `${part} `)))
+      words.replaceChildren(arrow, ...text.map(part => make('span', part === site ? siteClass(site) : '', `${part} `)))
       words.classList.toggle('sentence', text.length === 1)
     }
     words.querySelectorAll('.site').forEach(fit)
@@ -274,6 +274,11 @@ function message({ code, qr, site, problem }) {
   return { code, text: [qr ? 'Scan this, or go to' : 'Go to', site, 'and type the code'] }
 }
 
+/** A bare host name is set as a name. With a scheme, a port or numbers it is an address, which somebody copies letter by letter. */
+function siteClass(site) {
+  return /[:/]|\d\.\d/.test(site) ? 'site address' : 'site'
+}
+
 /** How bright the board is, in per cent. It dims in the hour before ten at night and is back by seven. */
 function lightAt(hour) {
   const night = hour > 12 ? hour - 21 : 7 - hour
@@ -287,7 +292,7 @@ function drumTo(char, turns = 0) {
   const passing = Array.from({ length: turns }, (_, i) => DRUM[(end - turns + i) % DRUM.length])
   return [...passing, char].map(char => ({
     plate: 'tile',
-    print: () => make('span', /[MW]/.test(char) ? 'char wide' : 'char', char),
+    print: () => make('span', 'char', char),
   }))
 }
 

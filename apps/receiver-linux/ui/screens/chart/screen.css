@@ -2,6 +2,8 @@
   --edge: 3.4vmin;
   background: var(--colour-black);
   color: var(--line);
+  /* Everything here is large, and has to be the same on a small display: see --cut-display in lib/shared.css. */
+  font-variation-settings: var(--cut-display, "opsz" 72);
 }
 
 /* Two editions. While one dissolves into the other, a copy of the sheet still wears the old one. */
@@ -66,13 +68,19 @@
 .screen-chart hr { margin: 2.4vmin 0 0; border: solid var(--line); border-width: .16vmin 0 0; }
 .screen-chart h1, .screen-chart h2, .screen-chart p { margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
 .screen-chart h1, .screen-chart h2 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.1; }
-.screen-chart h2 { -webkit-line-clamp: 2; margin-bottom: 3.4vmin; font-size: 5.6vmin; font-weight: 600; font-stretch: 106%; }
+.screen-chart h2 { -webkit-line-clamp: 2; margin-bottom: 3.4vmin; font-size: 5.6vmin; font-weight: 600; font-stretch: 112%; }
 .screen-chart h2.long { font-size: 4.6vmin; font-stretch: 88%; }
 .screen-chart h1 { -webkit-line-clamp: 3; margin: -.5vmin 0; font-size: 9.4vmin; font-weight: 560; letter-spacing: -.01em; }
 .screen-chart .label p { margin-top: 2vmin; font-size: 6vmin; line-height: 1.2; }
+/* The code is as large as its letters allow: about .76em each in the wide cut, and the dash between the groups.
+   screen.js makes it smaller when the letters are wider than that. */
 .screen-chart .code {
-  font-size: min(27vmin, var(--width) / (var(--letters) * .65 + .3)); font-weight: 400; line-height: .86; gap: .3em; margin-left: -.06em;
+  font-size: min(27vmin, var(--width) / (var(--letters) * .76 + .95)); font-weight: 520; line-height: .86; margin-left: -.05em;
+  font-variation-settings: "opsz" 100;
 }
+/* The dash in the chart's own inks: the line that has been flown, and where it has got to. */
+.screen-chart .code-dash i { border-right-color: var(--slate); }
+.screen-chart .code-dash b { background: var(--route); box-shadow: 0 0 0 .5vmin var(--paper); }
 .screen-chart .code-group { display: flex; }
 .screen-chart .letter { display: grid; justify-items: center; }
 .screen-chart .morse { display: flex; gap: .035em; height: .03em; margin-top: .07em; }
@@ -93,26 +101,34 @@
 }
 .screen-chart .legend p {
   padding: calc(var(--inset) * .8) 0 calc(var(--inset) * .4) var(--inset);
-  font-size: calc(var(--side) * .111); line-height: 1.2; letter-spacing: -.015em; font-weight: 500;
+  font-size: calc(var(--side) * .107); line-height: 1.2; letter-spacing: -.012em; font-weight: 500;
 }
 .screen-chart .legend p:only-child { padding-bottom: calc(var(--inset) * .8); }
 .screen-chart .legend b { font-weight: 760; color: var(--route); }
-.screen-chart .legend .site {
-  display: block; font-size: clamp(var(--side) * .085, var(--side) * 1.65 / var(--letters), var(--side) * .155); line-height: 1.15;
-}
+/* As large as a short address can be. words.js makes a longer one smaller, and lets it break when that is not enough. */
+.screen-chart .legend .site { display: block; margin-right: var(--inset); font-size: calc(var(--side) * .152); line-height: 1.15; font-stretch: 106%; }
+.screen-chart .legend .site.address { font-family: var(--font-mono); font-size: calc(var(--side) * .13); font-stretch: 100%; font-weight: 640; letter-spacing: -.03em; }
+.screen-chart .legend .site.address span { display: inline-block; }
 .screen-chart .legend svg { height: auto; color: #0d1826; background: var(--qr-paper); }
 
+/* Between 4:3 and 3:2 the label is narrow, and what it says in place of a code has to stay above the station. */
+@media (orientation: landscape) and (max-aspect-ratio: 3/2) {
+  .screen-chart h1 { font-size: 7.4vmin; }
+  .screen-chart .label p { font-size: 4.8vmin; }
+}
 @media (orientation: portrait) {
   .screen-chart .label { --width: 83vmin; }
   .screen-chart .code.long { flex-direction: column; gap: .14em; font-size: 16.6vmin; }
+  .screen-chart .code.long .code-dash { display: none; }
   .screen-chart .legend.with-qr { --module: round(up, 26.01vh / var(--modules), 1px); }
 }
 
-/* A notice covers the code in its usual place at the top. Here it goes to the foot of the map. */
+/* A notice covers the code in its usual place at the top. Here it goes to the foot of the map, in type small
+   enough to stay under the station's mark. */
 :root[data-phase="home"] #screen:has(> .screen-chart) ~ #notice {
-  inset: auto auto 6.5vmin 8.5vmin; margin: 0; max-width: calc(100vw - 74vmin);
-  border-radius: var(--radius-small);
+  inset: auto auto 4.4vmin 6vmin; margin: 0; max-width: calc(100vw - 70vmin); padding-block: 1.6vmin; font-size: 3.5vmin;
 }
+:root[data-phase="home"] #screen:has(> .screen-chart) ~ #notice.long { padding-block: 1.3vmin; font-size: 3.1vmin; line-height: 1.18; }
 @media (orientation: portrait) {
   :root[data-phase="home"] #screen:has(> .screen-chart) ~ #notice { inset: 60.5vmin auto auto 8.5vmin; max-width: 83vmin; }
 }

@@ -1,8 +1,8 @@
 import { qrSvg } from '../../lib/qr.js'
-import { el } from './dom.js'
+import { el, shrinkToFit } from './dom.js'
 import { drawMap, polygon } from './map.js'
 import { createRoute } from './route.js'
-import { labelWords, legendWords } from './words.js'
+import { fitAddress, labelWords, legendWords } from './words.js'
 import { createZoom } from './zoom.js'
 
 const MARK = 0.06               // the display's mark on the map, as a share of the display
@@ -31,6 +31,7 @@ function mount(root, first) {
   const flourishes = new Set()
   let shown = {}               // what the sheet says now, as strings to compare
   let drawn = null             // what the map was last drawn for
+  let fitted = null            // what the code and the address were last fitted for
   let hour = null              // a time of day to show in place of the clock's
 
   const resized = new ResizeObserver(layOut)
@@ -44,6 +45,11 @@ function mount(root, first) {
   }, FLY_AGAIN_EVERY)
 
   render(first)
+  // What was measured before the fonts came was measured in other letters.
+  Promise.all(['520 10px "Mona Sans"', '640 10px "Mona Sans Mono"'].map(font => document.fonts.load(font))).then(() => {
+    fitted = null
+    layOut()
+  }, () => {})
 
   /* What the sheet says */
 
@@ -101,11 +107,24 @@ function mount(root, first) {
     layOut()
   }
 
+  /** The stylesheet sizes the code by counting its letters, and letters differ: an M is wider than a 7. */
+  function fitType() {
+    const code = label.querySelector('.code')
+    if (code) shrinkToFit(code, parseFloat(getComputedStyle(label).maxWidth))
+    const site = legend.querySelector('.site')
+    if (site) fitAddress(site)
+  }
+
   /* Where things are, in hundredths of the shorter side */
 
   function layOut() {
     const { clientWidth, clientHeight } = root
     if (!clientWidth) return
+    const words = [shown.label, shown.legend, clientWidth, clientHeight].join()
+    if (fitted !== words) {
+      fitted = words
+      fitType()
+    }
     const unit = Math.min(clientWidth, clientHeight) / 100
     const [width, height] = [clientWidth / unit, clientHeight / unit]
     const wide = width > height

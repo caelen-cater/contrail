@@ -6,12 +6,16 @@
 //!
 //!     cargo test -p contrail-receiver --no-default-features --features kiosk \
 //!       --test kiosk -- --ignored --nocapture
+//!
+//! With `CONTRAIL_KIOSK_TEST_PICTURES=<folder>` it keeps a picture of the display
+//! for everything it waited for, and of what was there when it gave up.
 #![cfg(feature = "kiosk")]
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -25,17 +29,23 @@ use gst::prelude::*;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 const INSIDE: &str = "CONTRAIL_KIOSK_TEST_REPORT";
+const PICTURES: &str = "CONTRAIL_KIOSK_TEST_PICTURES";
 const WIDTH: usize = 1280;
 const HEIGHT: usize = 720;
+
+/// A row that the approval prompt covers and nothing else does: the card stands
+/// six hundredths of the height above the foot, and this is a little higher.
+const PROMPT_FOOT: usize = HEIGHT - 53;
 
 type Colour = [u8; 3];
 const OURS: Colour = [0, 128, 128];
 const THEIRS: Colour = [240, 230, 200];
 const NEWS: Colour = [120, 30, 80];
 const BLACK: Colour = [0, 0, 0];
-const WHITE: Colour = [255, 255, 255];
 const GREEN: Colour = [0, 255, 0];
 const SIGNAL: Colour = [255, 90, 31];
+/// The words on the overlay's dark glass.
+const INK: Colour = [242, 247, 250];
 
 #[test]
 #[ignore = "needs labwc, cog, grim and wtype. See run.sh"]
@@ -156,7 +166,7 @@ impl Kiosk {
     }
 
     fn puts_the_code_in_every_corner(&mut self) {
-        let edge = 3 * HEIGHT / 100;
+        let edge = 4 * HEIGHT / 100;
         for (corner, x, y) in [
             (Corner::TopLeft, edge, edge),
             (Corner::TopRight, WIDTH - edge, edge),
@@ -181,16 +191,19 @@ impl Kiosk {
                     size,
                 };
                 self.overlay(|overlay| overlay.corner = Some(code));
-                // A little way into the card from its outer corner.
-                let inward = |at: usize, middle: usize| if at < middle { at + 14 } else { at - 14 };
-                let (x, y) = (inward(x, WIDTH / 2), inward(y, HEIGHT / 2));
+                // Just inside the card's outer side, clear of its round corner.
+                let inward = |at: usize, middle: usize, by: usize| {
+                    if at < middle { at + by } else { at - by }
+                };
+                let (x, y) = (inward(x, WIDTH / 2, 5), inward(y, HEIGHT / 2, 44));
                 std::thread::sleep(Duration::from_millis(250));
-                let screen = until("the code", |screen| screen.is(x, y, WHITE));
+                let screen = until("the code", |screen| screen.glass(x, y));
                 assert!(
                     screen.is(640, 360, THEIRS),
                     "the rest of the page is not covered"
                 );
-                widths.push((0..WIDTH).filter(|x| screen.is(*x, y, WHITE)).count());
+                let glass: Vec<_> = (0..WIDTH).filter(|x| screen.glass(*x, y)).collect();
+                widths.push(glass[glass.len() - 1] - glass[0]);
             }
             assert!(
                 widths.is_sorted() && widths[0] < widths[2],
@@ -199,7 +212,7 @@ impl Kiosk {
         }
         self.overlay(|overlay| overlay.corner = None);
         until("their page without the code", |screen| {
-            screen.is(WIDTH - edge - 14, HEIGHT - edge - 14, THEIRS)
+            screen.is(WIDTH - edge - 5, HEIGHT - edge - 44, THEIRS)
         });
     }
 
@@ -232,8 +245,9 @@ impl Kiosk {
         });
 
         self.ask(Ask::Buttons);
+        // A button of the colour of the signal, on a card that ends above the foot of the display.
         until("the prompt", |screen| {
-            screen.has(SIGNAL) && screen.has(WHITE)
+            screen.has(SIGNAL) && screen.glass(640, PROMPT_FOOT)
         });
         std::thread::sleep(Duration::from_millis(600));
         press(&["Right", "Return"]);
@@ -246,7 +260,10 @@ impl Kiosk {
             }
         );
         self.ask(Ask::Number("47".into()));
-        until("the number", |screen| screen.has(SIGNAL));
+        // No button any more, and a number in large digits.
+        until("the number", |screen| {
+            !screen.has(SIGNAL) && screen.has(INK) && screen.glass(640, PROMPT_FOOT)
+        });
         press(&["Return"]);
         self.overlay(|overlay| {
             overlay.approval = None;
@@ -256,7 +273,7 @@ impl Kiosk {
             });
         });
         until("the notice", |screen| {
-            !screen.has(SIGNAL) && screen.is(640, 47, WHITE)
+            screen.is(640, PROMPT_FOOT, GREEN) && screen.glass(640, 47)
         });
         assert!(
             self.inbox
@@ -362,6 +379,33 @@ impl Screen {
         near(&self.pixels[at..at + 3], colour)
     }
 
+    /// The dark glass that every part of the overlay is made of. Its shadow is not as dark.
+    fn glass(&self, x: usize, y: usize) -> bool {
+        let at = (y * self.width + x) * 3;
+        self.pixels[at..at + 3].iter().all(|channel| *channel < 70)
+    }
+
+    /// Writes what was seen into the folder that `CONTRAIL_KIOSK_TEST_PICTURES` names,
+    /// for someone to look at when a check fails or the overlay has a new look.
+    fn keep(&self, what: &str) {
+        static NEXT: AtomicUsize = AtomicUsize::new(1);
+        let Some(folder) = std::env::var_os(PICTURES) else {
+            return;
+        };
+        let name =
+            format!("{:02} {what}.ppm", NEXT.fetch_add(1, Ordering::Relaxed)).replace(' ', "-");
+        let mut picture = format!(
+            "P6 {} {} 255\n",
+            self.width,
+            self.pixels.len() / 3 / self.width
+        )
+        .into_bytes();
+        picture.extend_from_slice(&self.pixels);
+        if let Err(error) = std::fs::write(Path::new(&folder).join(name), picture) {
+            eprintln!("could not keep a picture of {what}: {error}");
+        }
+    }
+
     /// Whether there is a fair amount of a colour.
     fn has(&self, colour: Colour) -> bool {
         self.pixels
@@ -401,9 +445,13 @@ fn until(what: &str, matches: impl Fn(&Screen) -> bool) -> Screen {
     loop {
         let screen = look();
         if matches(&screen) {
+            screen.keep(what);
             return screen;
         }
-        assert!(Instant::now() < deadline, "never saw {what}");
+        if Instant::now() > deadline {
+            screen.keep(&format!("never {what}"));
+            panic!("never saw {what}");
+        }
         std::thread::sleep(Duration::from_millis(20));
     }
 }

@@ -12,10 +12,16 @@
   --edge-x: round(up, 3.5vw + 2vmin + 8px, 1px);
   --edge-y: round(up, 3.5vh + 1.3vmin + 8px, 1px);
   --tail: 1vmin; /* how far the last line hangs below its baseline */
+  /* A capital of Mona Sans is .729em tall. Lines of that height let the letters line up with the tiles and the paper.
+     In such a line the letters stand a fiftieth of an em low, and --rise takes that back. */
+  --capital: .729;
+  --rise: -.0205em;
   --line: calc(100vw - 2 * var(--edge-x));
   --hinge: round(up, .34vmin, 2px);
 
   background: var(--colour-black);
+  /* Everything here is large, and has to be the same on a small display: see --cut-display in lib/shared.css. */
+  font-variation-settings: var(--cut-display, "opsz" 72);
 }
 
 .screen-board .board {
@@ -32,17 +38,16 @@
   color: var(--letter); transition: translate 4s linear, transform 4s linear;
 }
 
-/* A capital of Archivo is .69em tall. Boxes of that height let the letters line up with the tiles and the paper. */
-.screen-board .name { margin: 0; font-size: 5.6vmin; line-height: .69; font-weight: 600; white-space: nowrap; }
+.screen-board .name { position: relative; top: var(--rise); margin: 0; font-size: 5.6vmin; line-height: var(--capital); font-weight: 600; white-space: nowrap; }
 
 /* The code */
 .screen-board .tiles { position: relative; align-self: start; display: grid; gap: calc(var(--gap) * 2); }
 .screen-board .row { position: relative; display: flex; gap: var(--gap); }
 .screen-board .tile { width: var(--tile); height: var(--tall); }
 .screen-board .space { width: round(var(--tile) * var(--space), 1px); height: var(--tall); }
-.screen-board .char, .screen-board .print { position: absolute; line-height: var(--tall); }
-.screen-board .char { inset: 0; text-align: center; font-size: calc(var(--tile) * 1.34); font-weight: 680; font-stretch: 80%; }
-.screen-board .char.wide { font-stretch: 62%; }
+.screen-board .char, .screen-board .print { position: absolute; top: var(--rise); line-height: var(--tall); }
+/* One letter to a flap is what a face with one width for every letter is drawn for: its M and W are narrow by design. */
+.screen-board .char { left: 0; right: 0; text-align: center; font-family: var(--font-mono); font-size: calc(var(--tile) * 1.34); font-weight: 620; }
 .screen-board .print { left: 0; width: 100%; padding: 0 calc(var(--tile) * .12); font-size: calc(var(--tile) * .82); font-weight: 640; white-space: pre; }
 
 /* A flap: two halves, a hinge between them, notches where it hangs on the drum, and the edges of the ones behind it */
@@ -85,12 +90,16 @@
 .screen-board .words {
   position: relative; flex: 1; min-width: 0; height: 100%; margin: 0 0 0 var(--lead);
   display: flex; flex-direction: column; justify-content: space-between;
-  font-size: min(8vmin, 4.5vw); line-height: .69; font-weight: 520; text-wrap: balance;
+  font-size: min(8vmin, 4.5vw); line-height: var(--capital); font-weight: 520; text-wrap: balance;
 }
+.screen-board .words span { position: relative; top: var(--rise); }
 .screen-board .words.sentence { height: auto; font-size: min(9.6vmin, 5.4vw); line-height: 1.16; }
-.screen-board .words .site { font-size: 16.7vmin; letter-spacing: -.01em; font-weight: 700; color: var(--signal); white-space: nowrap; }
+.screen-board .words .site { font-size: 16.7vmin; letter-spacing: -.01em; font-weight: 700; font-variation-settings: "opsz" 100; color: var(--signal); white-space: nowrap; }
 
-.screen-board .arrow { position: absolute; right: 100%; top: 0; width: calc(var(--lead) - var(--side)); height: .69em; }
+/* Every dot and colon of an address gets the room of a letter. */
+.screen-board .words .site.address { font-family: var(--font-mono); letter-spacing: -.02em; }
+
+.screen-board .arrow { position: absolute; right: 100%; top: 0; width: calc(var(--lead) - var(--side)); height: calc(var(--capital) * 1em); }
 .screen-board .sentence .arrow { height: 1.16em; }
 .screen-board .arrow svg { position: absolute; left: 3.6vmin; top: 50%; height: 7.6vmin; translate: 0 -50%; fill: none; stroke: currentColor; stroke-width: 2.2; }
 .screen-board .arrow::after { content: ""; position: absolute; left: 4.6vmin; right: 3.6vmin; top: 50%; height: .93vmin; translate: 0 -50%; background: currentColor; }
@@ -115,4 +124,17 @@
   .screen-board .sentence .arrow { display: none; }
 
   .screen-board .without-qr .words { padding: 0; font-size: 10.4vmin; }
+}
+
+/* A notice stands beside the display's name, ends where the board does, and leaves a short name alone. */
+:root[data-phase="home"] #screen:has(> .screen-board) ~ #notice {
+  inset: 2.4vmin calc(3.5vw + 2vmin + 8px) auto auto; margin: 0; max-width: calc(100vw - 7vw - 38vmin);
+}
+/* A narrower display has no room beside the name. There a long notice lies over it, as wide as the board. */
+@media (max-aspect-ratio: 3/2) {
+  :root[data-phase="home"] #screen:has(> .screen-board) ~ #notice { max-width: calc(100vw - 7vw - 4vmin - 16px); }
+}
+@media (orientation: portrait) {
+  :root[data-phase="home"] #screen:has(> .screen-board) ~ #notice { padding-block: 1.5vmin; font-size: 3.4vmin; }
+  :root[data-phase="home"] #screen:has(> .screen-board) ~ #notice.long { font-size: 3vmin; }
 }

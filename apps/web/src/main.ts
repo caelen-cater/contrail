@@ -62,7 +62,36 @@ function knownDisplays(): Device[] {
   }
 }
 
-const app = mock === null ? new App(load, await tools(), location.host, knownDisplays()) : new App(load, await tools(), 'contrail.sh')
+/**
+ * The typeface is two thirds of what a first visit loads, and the part that reaches the display must not queue behind it.
+ * So the page starts in the system's type, and the stylesheet names ours once that part is in. A browser that has had
+ * the files before has them at hand: there the page waits a moment for them and never shows anything else.
+ */
+const HAD_TYPE = 'contrail.type'
+const TYPE_AT_HAND = 150
+
+function ownType(): Promise<FontFace[]> {
+  document.documentElement.classList.add('has-type')
+  return document.fonts.load(`17px ${getComputedStyle(document.documentElement).getPropertyValue('--font-text')}`)
+}
+
+function hadType(): boolean {
+  try {
+    return localStorage.getItem(HAD_TYPE) !== null
+  } catch {
+    return false
+  }
+}
+
+if (hadType()) await Promise.race([ownType(), new Promise(resolve => setTimeout(resolve, TYPE_AT_HAND))]).catch(() => {})
+
+const loadThenType = (): Promise<Contrail> => load().finally(() => {
+  ownType().then(faces => {
+    if (faces.length) localStorage.setItem(HAD_TYPE, '1')
+  }).catch(() => {})
+})
+
+const app = mock === null ? new App(loadThenType, await tools(), location.host, knownDisplays()) : new App(loadThenType, await tools(), 'contrail.sh')
 keepOutOfSearch()
 mountPage(document.getElementById('app')!, app)
 app.open(new URL(location.href))

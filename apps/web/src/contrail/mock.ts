@@ -562,7 +562,7 @@ function paintSlide(ctx: CanvasRenderingContext2D, now: Date): void {
   ctx.fillStyle = '#f6f3ec'
   ctx.fillRect(0, 0, 1280, 720)
   ctx.fillStyle = '#1f2a37'
-  ctx.font = '700 64px "Archivo Variable", sans-serif'
+  ctx.font = '700 64px "Mona Sans", sans-serif'
   ctx.fillText('Spring programme', 88, 150)
   const bars = [0.42, 0.61, 0.55, 0.78, 0.7, 0.92]
   bars.forEach((height, at) => {
@@ -570,7 +570,7 @@ function paintSlide(ctx: CanvasRenderingContext2D, now: Date): void {
     ctx.fillRect(88 + at * 118, 600 - height * 360, 84, height * 360)
   })
   ctx.fillStyle = '#1f2a37'
-  ctx.font = '430 30px "Archivo Variable", sans-serif'
+  ctx.font = '430 30px "Mona Sans", sans-serif'
   const lines = ['Six evenings, one a month', 'Room for forty people', 'Tickets from February']
   lines.forEach((line, at) => ctx.fillText(line, 860, 290 + at * 62))
   ctx.fillStyle = '#7b8794'

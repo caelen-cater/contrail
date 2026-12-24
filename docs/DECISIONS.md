@@ -82,7 +82,9 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 
 - **Sky is the default home screen, and board on machines with 1 GB of memory or less.** Sky is the only one of the three that shows what the name means, and the time of day changes it. But it takes 200 MB more than board, which a Raspberry Pi Zero 2 W does not have.
 
-- **Archivo for text and B612 Mono for codes.** B612 was drawn for cockpit displays, so it reads well from far away and keeps its characters apart. Both are under the Open Font License.
+- **Mona Sans for everything, Mona Sans Mono for what is copied.** One family with a width axis gives a thin clock, text and wide capitals for names and codes, so the product has one voice. Both are under the Open Font License.
+- **The font files are GitHub's own, unchanged.** The licence reserves the name "Mona" for unmodified copies, and a subset is a modified copy. The kiosk overlay needs static cuts, so those are named "Contrail".
+- **A code is wide capitals with a trail and an orange dot between its groups.** It is read aloud and typed, not copied, so it does not need a fixed pitch, and the trail makes it ours.
 - **`design/tokens.json` is the one tokens file**, and `design/tokens.css` is made from it, so that native apps can read the same source.
 - **The receiver UI is plain modules with no framework or build step.** It has to start fast on a Raspberry Pi Zero 2 W.
 

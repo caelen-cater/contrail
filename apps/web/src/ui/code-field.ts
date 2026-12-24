@@ -1,6 +1,7 @@
 import type { App } from '../app.ts'
 import { isComplete, NO_CODE, readCode, showCode, type Rejected, type TypedCode } from '../code.ts'
 import { findLink } from '../link.ts'
+import { codeText } from './code-text.ts'
 import { h, setText, show, type Part } from './dom.ts'
 
 const REJECTED: Readonly<Record<Rejected, string>> = {
@@ -14,6 +15,8 @@ const BEFORE_SENDING = 220
 export interface CodeField extends Part {
   /** The box to type in, which sits in the picture of the display. */
   readonly input: HTMLInputElement
+  /** What the display draws between the two groups, laid over the gap in the box. */
+  readonly dash: HTMLElement
   update(): void
   focus(): void
 }
@@ -37,6 +40,8 @@ export function codeField(app: App, problem: () => string | null): CodeField {
       app.openLink(link)
     },
   })
+  // Set like the box, with its letters unseen: the trail then falls where the gap is, in whatever font is there.
+  const shadow = codeText({ class: 'code code-shadow', 'aria-hidden': 'true' }, input)
   const message = h('p', { id: 'code-message', class: 'code-message', 'aria-live': 'polite' })
   const site = h('input', {
     id: 'site', type: 'text', class: 'line-input', placeholder: 'contrail.example.org',
@@ -94,12 +99,15 @@ export function codeField(app: App, problem: () => string | null): CodeField {
     if (codeTrouble?.reason === 'code_unknown') show(otherSite, siteRow.hidden === true)
     input.readOnly = checkingCode
     input.setAttribute('aria-invalid', String(Boolean(text)))
+    shadow.set(input.value)
+    shadow.fit()
     button.classList.toggle('is-quiet', isComplete(code, null) === 'no')
     setText(button.firstElementChild!, checkingCode ? 'Connecting' : 'Connect')
   }
 
   return {
     el, input, update,
+    dash: shadow.el,
     focus: () => input.focus(),
     remove: () => clearTimeout(sending),
   }
