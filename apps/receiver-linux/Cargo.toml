@@ -1,9 +1,29 @@
 [package]
 name = "contrail-receiver"
+description = "Contrail receiver for Linux: laptops, small computers and Raspberry Pi"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["desktop"]
+# A window on a normal desktop: GTK 4, WebKitGTK and video composited together.
+desktop = ["dep:gtk", "dep:webkit", "dep:gst-plugin-gtk4"]
+
 [dependencies]
+anyhow = "1"
+contrail-core = { workspace = true, features = ["net", "mdns"] }
+gst = { package = "gstreamer", version = "0.25" }
+gst-app = { package = "gstreamer-app", version = "0.25" }
+gst-sdp = { package = "gstreamer-sdp", version = "0.25" }
+gst-video = { package = "gstreamer-video", version = "0.25" }
+gst-webrtc = { package = "gstreamer-webrtc", version = "0.25", features = ["v1_18"] }
+gst-plugin-rtp = "0.15"
+gst-plugin-gtk4 = { version = "0.15", features = ["dmabuf", "gtk_v4_14", "static", "waylandegl", "x11egl"], optional = true }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"], optional = true }
+webkit = { package = "webkit6", version = "0.6", optional = true }
+mdns-sd = "0.23"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal", "io-util", "process"] }
+tracing = "0.1"

@@ -14,7 +14,7 @@ default-members = ["core/contrail-core", "core/contrail-testkit"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.92"
 license = "Apache-2.0"
 publish = false
 
@@ -31,6 +31,8 @@ inherits = "release"
 opt-level = "z"
 lto = "fat"
 panic = "abort"
+# Stripping here removes a section that wasm-opt needs. It strips afterwards.
+strip = false
 
 [profile.dev.package."*"]
 opt-level = 1

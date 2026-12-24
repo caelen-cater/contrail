@@ -16,43 +16,58 @@ const DRIFT_EVERY = 70_000
 /**
  * Runs the display. `link` is `{ subscribe(onState), act(action) }`: the real
  * receiver in index.html, a fake one in preview.html.
+ *
+ * What people see is one of three things: the home screen, black, or the cast.
+ * Every way between two of them goes through black, because that is where the
+ * video can be put in place or taken away without anyone noticing.
  */
 export function start(link) {
   let state = null
-  let mounted = null     // { id, instance }
-  let covered = false    // the display is black, ready for video
-  let running = null     // the transition in progress
-  let settle = Promise.resolve()
+  let mounted = null    // { id, instance }
+  let shown = null      // 'home', 'black' or 'cast'
+  let moving = false
 
   link.subscribe(next => {
-    const first = !state
     state = next
-    settle = settle.then(() => apply(first)).catch(error => console.error(error))
-  })
-  setInterval(drift, DRIFT_EVERY)
-
-  async function apply(first) {
     document.documentElement.dataset.layer = state.layer
     document.documentElement.dataset.phase = state.phase
-    await mountScreen()
+    document.documentElement.dataset.video = state.video ?? 'below'
     renderCorner()
     renderNotice()
     renderApproval(state.approval, link, state)
+    move().catch(error => console.error(error))
+  })
+  setInterval(drift, DRIFT_EVERY)
 
-    const wantCovered = state.phase !== 'home'
-    if (first && !wantCovered) {
-      await arriveNow()
-    } else if (wantCovered && !covered) {
-      covered = true
-      await transition(() => depart())
-      link.act({ type: 'covered' })
-    } else if (!wantCovered && covered) {
-      covered = false
-      await transition(() => arrive())
-      link.act({ type: 'uncovered' })
+  const target = () => ({ home: 'home', starting: 'black', live: 'cast', ending: 'black' })[state.phase] ?? 'home'
+
+  /** Goes one step at a time towards what the latest state asks for. */
+  async function move() {
+    if (moving) return
+    moving = true
+    try {
+      await mountScreen()
+      for (;;) {
+        const goal = target()
+        if (shown === goal) break
+        document.documentElement.dataset.shown = 'moving'
+        if (shown === null && goal === 'home') await limit(mounted?.instance.arrive(state))
+        else if (shown === null) showCurtain()
+        else if (shown === 'home') await depart()
+        else if (shown === 'cast') await cover()
+        else if (goal === 'home') await arrive()
+        else await uncover()
+        shown = shown === 'black' || (shown === null && goal === 'home') ? goal : 'black'
+        document.documentElement.dataset.shown = shown
+        link.act({ type: 'shown', what: shown })
+        await mountScreen()
+      }
+    } finally {
+      moving = false
     }
     mounted?.instance.update(state)
     renderCurtainLabel()
+    renderImage(link)
   }
 
   async function mountScreen() {
@@ -68,16 +83,12 @@ export function start(link) {
     mounted = { id, instance: module.default.mount(root, state) }
   }
 
-  /** Runs a transition, but never lets a stuck one hold up a cast. */
-  async function transition(run) {
-    running = run()
-    await Promise.race([running, wait(TRANSITION_LIMIT)])
-    running = null
-  }
+  /** A stuck transition must never hold up a cast. */
+  const limit = running => Promise.race([running, wait(TRANSITION_LIMIT)])
 
   async function depart() {
-    if (mounted) await mounted.instance.depart(state.cast)
-    else await sweep('in')
+    if (mounted) await limit(mounted.instance.depart(state.cast))
+    else await limit(sweep('in'))
     showCurtain()
   }
 
@@ -85,15 +96,22 @@ export function start(link) {
     renderCurtainLabel(true)
     if (mounted) {
       hideCurtain()
-      await mounted.instance.arrive(state)
+      await limit(mounted.instance.arrive(state))
     } else {
-      await sweep('out')
+      await limit(sweep('out'))
       hideCurtain()
     }
   }
 
-  async function arriveNow() {
-    if (mounted) await transition(() => mounted.instance.arrive(state))
+  /** The video is in place under the black. When it is above the page there is nothing to do. */
+  async function uncover() {
+    renderCurtainLabel(true)
+    if (state.video !== 'above') await limit(fade('clear'))
+  }
+
+  async function cover() {
+    if (state.video !== 'above') await limit(fade('closed'))
+    renderImage(link, true)
   }
 
   function showCurtain() {
@@ -106,23 +124,51 @@ export function start(link) {
     $('curtain').className = ''
   }
 
+  function change(className, property) {
+    const panel = $('curtain').querySelector('.curtain-panel')
+    return new Promise(resolve => {
+      const done = event => {
+        if (event.target !== panel || event.propertyName !== property) return
+        panel.removeEventListener('transitionend', done)
+        resolve()
+      }
+      panel.addEventListener('transitionend', done)
+      $('curtain').className = className
+    })
+  }
+
+  const fade = to => change(to === 'clear' ? 'closed clear' : 'closed', 'opacity')
+
   /** The transition over someone else's page: a black panel led by a bright edge. */
   async function sweep(direction) {
-    const curtain = $('curtain')
-    curtain.hidden = false
-    curtain.className = direction === 'in' ? 'open' : 'closed'
+    $('curtain').hidden = false
+    $('curtain').className = direction === 'in' ? 'open' : 'closed'
     await nextFrame()
-    const panel = curtain.querySelector('.curtain-panel')
-    const done = new Promise(resolve => panel.addEventListener('transitionend', resolve, { once: true }))
-    curtain.className = direction === 'in' ? 'closing' : 'opening'
-    await done
+    await change(direction === 'in' ? 'closing' : 'opening', 'transform')
   }
 
   function renderCurtainLabel(clear = false) {
     const label = $('curtain').querySelector('.curtain-label')
-    const show = !clear && covered && state.phase === 'starting' && state.cast?.by
+    const show = !clear && shown === 'black' && state.phase === 'starting' && state.cast?.by
     label.hidden = !show
     if (show) label.textContent = state.cast.by
+  }
+
+  /** Still pictures are shown by the page itself. */
+  function renderImage(link, remove = false) {
+    const url = remove ? null : state.cast?.image
+    let image = document.getElementById('image')
+    if (!url) return image?.remove()
+    if (image?.dataset.url === url) return
+    image?.remove()
+    image = el('img')
+    image.id = 'image'
+    image.alt = ''
+    image.dataset.url = url
+    image.onload = () => link.act({ type: 'image', url, ok: true })
+    image.onerror = () => link.act({ type: 'image', url, ok: false })
+    image.src = url
+    document.body.prepend(image)
   }
 
   function renderCorner() {

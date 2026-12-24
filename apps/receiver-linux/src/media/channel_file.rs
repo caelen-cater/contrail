@@ -1,0 +1,384 @@
+//! Files on the sender, read over a data channel (PROTOCOL.md, section 13) and
+//! offered to the player as an HTTP address with range requests on loopback.
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Condvar, Mutex, Weak};
+use std::time::Duration;
+
+use contrail_core::cbor::Map;
+use contrail_core::rng::Rng;
+
+const READ_LENGTH: u64 = 1024 * 1024;
+const MAX_OPEN_READS: usize = 4;
+const HEADER: usize = 5;
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// Sends one binary message to the peer.
+pub(super) type Send = Box<dyn Fn(&[u8]) + std::marker::Send + Sync>;
+
+pub(super) struct ChannelFiles {
+    shared: Arc<Shared>,
+    port: u16,
+    secret: String,
+}
+
+struct Shared {
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct State {
+    send: Option<Arc<Send>>,
+    closed: bool,
+    next_read: u32,
+    reads: HashMap<u32, SyncSender<Chunk>>,
+    files: HashMap<u64, File>,
+}
+
+#[derive(Clone)]
+struct File {
+    size: u64,
+    mime: String,
+}
+
+enum Chunk {
+    Data(Vec<u8>),
+    End,
+    Failed(String),
+}
+
+impl ChannelFiles {
+    pub(super) fn start() -> anyhow::Result<Self> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let port = listener.local_addr()?.port();
+        let shared = Arc::new(Shared { state: Mutex::default(), changed: Condvar::new() });
+        let secret: String = Rng::system().bytes::<16>().iter().map(|byte| format!("{byte:02x}")).collect();
+
+        let weak = Arc::downgrade(&shared);
+        let expected = secret.clone();
+        std::thread::Builder::new().name("channel-files".into()).spawn(move || accept(&listener, &weak, &expected))?;
+        Ok(Self { shared, port, secret })
+    }
+
+    /// The data channel is open.
+    pub(super) fn opened(&self, send: Send) {
+        self.shared.lock().send = Some(Arc::new(send));
+        self.shared.changed.notify_all();
+    }
+
+    pub(super) fn closed(&self) {
+        let mut state = self.shared.lock();
+        state.closed = true;
+        state.reads.clear();
+        drop(state);
+        self.shared.changed.notify_all();
+    }
+
+    /// A message from the sender: read id, kind, data.
+    pub(super) fn message(&self, bytes: &[u8]) {
+        let Some((header, data)) = bytes.split_at_checked(HEADER) else { return };
+        let id = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+        let chunk = match header[4] {
+            0 => Chunk::Data(data.to_vec()),
+            1 => Chunk::End,
+            2 => Chunk::Failed(String::from_utf8_lossy(data).into_owned()),
+            _ => return,
+        };
+        let mut state = self.shared.lock();
+        let reader = if matches!(chunk, Chunk::Data(_)) { state.reads.get(&id).cloned() } else { state.reads.remove(&id) };
+        drop(state);
+        self.shared.changed.notify_all();
+        if let Some(reader) = reader {
+            // The queue holds a whole read, so this never waits for a slow player.
+            let _ = reader.try_send(chunk);
+        }
+    }
+
+    /// Makes a file available and returns its address.
+    pub(super) fn serve(&self, id: u64, name: &str, size: u64, mime: Option<&str>) -> String {
+        let file = File { size, mime: mime.unwrap_or("application/octet-stream").to_owned() };
+        self.shared.lock().files.insert(id, file);
+        // The player looks at the extension when the type does not help.
+        let extension: String = name.rsplit_once('.').map_or("", |(_, e)| e).chars().filter(char::is_ascii_alphanumeric).take(8).collect();
+        format!("http://127.0.0.1:{}/{}/{id}.{}", self.port, self.secret, if extension.is_empty() { "bin" } else { &extension })
+    }
+}
+
+impl Drop for ChannelFiles {
+    fn drop(&mut self) {
+        self.closed();
+        // Wakes the accept loop, which then finds that the files are gone.
+        let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port));
+    }
+}
+
+impl Shared {
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Asks for part of a file. Waits for the channel to open and for a free slot.
+    fn read(&self, file: u64, offset: u64, length: u64) -> Option<(u32, Receiver<Chunk>)> {
+        let (mut state, _) = self
+            .changed
+            .wait_timeout_while(self.lock(), PATIENCE, |s| !s.closed && (s.send.is_none() || s.reads.len() >= MAX_OPEN_READS))
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.closed || state.reads.len() >= MAX_OPEN_READS {
+            return None;
+        }
+        let send = state.send.clone()?;
+        let id = state.next_read;
+        state.next_read = state.next_read.wrapping_add(1);
+        // Small messages are allowed, but nobody sends a read in pieces of under 1 KB.
+        let (sender, receiver) = sync_channel((length / 1024) as usize + 8);
+        state.reads.insert(id, sender);
+        drop(state);
+        send(&request("read", id, Some((file, offset, length))));
+        Some((id, receiver))
+    }
+
+    fn cancel(&self, id: u32) {
+        let mut state = self.lock();
+        let was_open = state.reads.remove(&id).is_some();
+        let send = state.send.clone();
+        drop(state);
+        self.changed.notify_all();
+        if was_open && let Some(send) = send {
+            send(&request("cancel", id, None));
+        }
+    }
+}
+
+fn request(op: &str, id: u32, part: Option<(u64, u64, u64)>) -> Vec<u8> {
+    let request = Map::new().with("op", op).with("id", u64::from(id));
+    match part {
+        Some((file, offset, length)) => request.with("file", file).with("off", offset).with("len", length).encode(),
+        None => request.encode(),
+    }
+}
+
+fn accept(listener: &TcpListener, shared: &Weak<Shared>, secret: &str) {
+    for stream in listener.incoming() {
+        let Some(shared) = shared.upgrade() else { return };
+        if shared.lock().closed {
+            return;
+        }
+        let Ok(stream) = stream else { continue };
+        let secret = secret.to_owned();
+        let _ = std::thread::Builder::new().name("channel-file".into()).spawn(move || {
+            if let Err(error) = serve(stream, &shared, &secret) {
+                tracing::debug!(%error, "the player closed a file early");
+            }
+        });
+    }
+}
+
+struct Request {
+    head_only: bool,
+    file: Option<u64>,
+    range: Option<(u64, Option<u64>)>,
+}
+
+fn serve(mut stream: TcpStream, shared: &Shared, secret: &str) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let mut reader = BufReader::new(stream.try_clone()?);
+    while let Some(request) = read_request(&mut reader, secret)? {
+        let file = request.file.and_then(|id| Some((id, shared.lock().files.get(&id)?.clone())));
+        let Some((id, file)) = file else {
+            stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")?;
+            continue;
+        };
+        let (start, end) = match request.range {
+            Some((start, end)) => (start, end.unwrap_or(u64::MAX).min(file.size.saturating_sub(1)) + 1),
+            None => (0, file.size),
+        };
+        if request.range.is_some() && start >= file.size {
+            write!(stream, "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\n\r\n", file.size)?;
+            continue;
+        }
+        let status = if request.range.is_some() {
+            format!("206 Partial Content\r\nContent-Range: bytes {start}-{}/{}", end - 1, file.size)
+        } else {
+            "200 OK".to_owned()
+        };
+        write!(
+            stream,
+            "HTTP/1.1 {status}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n\r\n",
+            file.mime,
+            end - start
+        )?;
+        if !request.head_only {
+            copy(&mut stream, shared, id, start, end)?;
+        }
+    }
+    Ok(())
+}
+
+fn read_request(reader: &mut impl BufRead, secret: &str) -> std::io::Result<Option<Request>> {
+    let mut line = String::new();
+    if reader.read_line(&mut line)? == 0 {
+        return Ok(None);
+    }
+    let mut words = line.split(' ');
+    let head_only = words.next() == Some("HEAD");
+    let file = words.next().and_then(|path| {
+        let (given, name) = path.strip_prefix('/')?.split_once('/')?;
+        (given == secret).then(|| name.split('.').next()?.parse().ok()).flatten()
+    });
+    let mut range = None;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line)? == 0 {
+            return Ok(None);
+        }
+        let line = line.trim_end();
+        if line.is_empty() {
+            return Ok(Some(Request { head_only, file, range }));
+        }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("range")
+        {
+            range = parse_range(value.trim());
+        }
+    }
+}
+
+fn parse_range(value: &str) -> Option<(u64, Option<u64>)> {
+    let (start, end) = value.strip_prefix("bytes=")?.split_once('-')?;
+    let end = if end.is_empty() { None } else { Some(end.parse().ok()?) };
+    let start = start.parse().ok()?;
+    end.is_none_or(|end| end >= start).then_some((start, end))
+}
+
+/// Streams a range, always with the next part already asked for.
+fn copy(stream: &mut TcpStream, shared: &Shared, file: u64, start: u64, end: u64) -> std::io::Result<()> {
+    let lost = || std::io::Error::other("the sender stopped answering");
+    let mut offset = start;
+    let mut ask = || {
+        let length = (end - offset).min(READ_LENGTH);
+        if length == 0 {
+            return Ok(None);
+        }
+        let read = shared.read(file, offset, length).ok_or_else(lost)?;
+        offset += length;
+        Ok::<_, std::io::Error>(Some((read.0, read.1, length)))
+    };
+    let mut current = ask()?;
+    while let Some((id, chunks, length)) = current {
+        let next = ask();
+        let result = drain(stream, &chunks, length);
+        if result.is_err() {
+            shared.cancel(id);
+            if let Ok(Some((next, ..))) = next {
+                shared.cancel(next);
+            }
+            return result;
+        }
+        current = next?;
+    }
+    Ok(())
+}
+
+fn drain(stream: &mut TcpStream, chunks: &Receiver<Chunk>, length: u64) -> std::io::Result<()> {
+    let mut left = length;
+    loop {
+        match chunks.recv_timeout(PATIENCE) {
+            Ok(Chunk::Data(data)) => {
+                left = left.checked_sub(data.len() as u64).ok_or_else(|| std::io::Error::other("more data than asked for"))?;
+                stream.write_all(&data)?;
+            }
+            Ok(Chunk::End) if left == 0 => return Ok(()),
+            Ok(Chunk::End) => return Err(std::io::Error::other("the file ended early")),
+            Ok(Chunk::Failed(reason)) => return Err(std::io::Error::other(reason)),
+            Err(_) => return Err(std::io::Error::other("the sender stopped answering")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    /// A sender with one file, answering reads in 16 KB messages.
+    fn sender(files: &Arc<ChannelFiles>, content: Vec<u8>) {
+        let weak = Arc::downgrade(files);
+        files.opened(Box::new(move |bytes| {
+            let request = Map::decode(bytes).unwrap();
+            let get = |key: &str| request.opt_uint(key).unwrap();
+            let id = get("id").unwrap() as u32;
+            let (Some(offset), Some(length)) = (get("off"), get("len")) else { return };
+            let part = content[offset as usize..(offset + length) as usize].to_vec();
+            let files = weak.upgrade().unwrap();
+            std::thread::spawn(move || {
+                let message = |kind: u8, data: &[u8]| [&id.to_be_bytes()[..], &[kind], data].concat();
+                for data in part.chunks(16_384 - HEADER) {
+                    files.message(&message(0, data));
+                }
+                files.message(&message(1, &[]));
+            });
+        }));
+    }
+
+    fn get(url: &str, range: Option<&str>) -> (String, Vec<u8>) {
+        let rest = url.strip_prefix("http://").unwrap();
+        let (host, path) = rest.split_once('/').unwrap();
+        let mut stream = TcpStream::connect(host).unwrap();
+        let range = range.map(|r| format!("Range: {r}\r\n")).unwrap_or_default();
+        write!(stream, "GET /{path} HTTP/1.1\r\nHost: x\r\n{range}\r\n").unwrap();
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).unwrap();
+        let split = answer.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        (String::from_utf8(answer[..split].to_vec()).unwrap(), answer[split + 4..].to_vec())
+    }
+
+    #[test]
+    fn serves_whole_files_and_ranges() {
+        let content: Vec<u8> = (0..3_500_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let files = Arc::new(ChannelFiles::start().unwrap());
+        sender(&files, content.clone());
+        let url = files.serve(1, "Holiday film.MP4", content.len() as u64, Some("video/mp4"));
+        assert!(url.ends_with("/1.MP4"));
+
+        let (head, body) = get(&url, None);
+        assert!(head.starts_with("HTTP/1.1 200 OK") && head.contains("Content-Type: video/mp4"));
+        assert_eq!(body, content);
+
+        let (head, body) = get(&url, Some("bytes=1048570-1048585"));
+        assert!(head.contains("Content-Range: bytes 1048570-1048585/3500000"), "{head}");
+        assert_eq!(body, content[1_048_570..=1_048_585]);
+
+        let (head, body) = get(&url, Some("bytes=3499990-"));
+        assert!(head.starts_with("HTTP/1.1 206"));
+        assert_eq!(body, content[3_499_990..]);
+
+        assert!(get(&url, Some("bytes=3500000-")).0.starts_with("HTTP/1.1 416"));
+    }
+
+    #[test]
+    fn needs_the_secret_and_a_known_file() {
+        let files = Arc::new(ChannelFiles::start().unwrap());
+        sender(&files, vec![1, 2, 3]);
+        let url = files.serve(1, "a.png", 3, None);
+        assert!(get(&url.replace(&files.secret, "guess"), None).0.starts_with("HTTP/1.1 404"));
+        assert!(get(&url.replace("/1.png", "/2.png"), None).0.starts_with("HTTP/1.1 404"));
+    }
+
+    #[test]
+    fn a_closed_channel_ends_a_download() {
+        let files = Arc::new(ChannelFiles::start().unwrap());
+        files.opened(Box::new(|_| {}));
+        let url = files.serve(1, "a.mp4", 10, None);
+        let closer = files.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            closer.closed();
+        });
+        assert_eq!(get(&url, None).1, Vec::<u8>::new());
+    }
+}

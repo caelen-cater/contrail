@@ -63,7 +63,8 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
     qr: { size: 33, rows: ['1011...', ...] },   // null without a relay
     problem: null,                     // or 'offline' (no relay), 'locked' (too many wrong codes), 'connecting'
   },
-  cast: null,                          // or { mode: 'mirror', title: null, by: "Sam's laptop", state: 'connecting' }
+  video: 'below',                      // 'below': the video is under this page. 'above': it covers the page
+  cast: null,                          // or { mode: 'mirror', title: null, by: "Sam's laptop", state: 'connecting', image: null }
   approval: null,                      // or { id, name, kind, method: 'screen' | 'number', number: '47', expiresAt, waiting: 0 }
   overlay: { qr: true, corner: 'bottom-right', size: 'medium' },
   notice: null,                        // or { tone: 'info' | 'problem', text: '...' }
@@ -72,5 +73,7 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
 ```
 
 A home screen must show, readable from five metres on a 40-inch display: the code in two groups, the QR code (dark on light, with a quiet zone of four modules), the site to open, the receiver's name, and what is wrong when `pairing.problem` is set. The words that explain it are "Scan this, or go to `contrail.sh` and type the code". Words like "pairing", "relay" and "peer" stay out of the UI.
+
+The page answers with actions: `{ type: 'shown', what: 'home' | 'black' | 'cast' }` after every transition, `{ type: 'approve', id, allow, remember }` from the prompt, and `{ type: 'image', url, ok }` when a still picture has loaded or failed. The receiver puts the video in place only while the page says `black`.
 
 The approval prompt, the corner code and the notice are shared, and live above every screen.

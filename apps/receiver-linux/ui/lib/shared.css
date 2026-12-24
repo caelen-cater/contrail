@@ -1,7 +1,9 @@
 *, *::before, *::after { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--colour-black); cursor: none; }
-html[data-layer="overlay"], html[data-layer="overlay"] body { background: transparent; }
-html[data-phase="live"] #screen { visibility: hidden; }
+html, body { margin: 0; height: 100%; overflow: hidden; cursor: none; }
+/* On a laptop the page is a clear sheet over the video. Elsewhere the video covers the page. */
+html[data-video="above"] { background: var(--colour-black); }
+html[data-video="above"][data-layer="overlay"] { background: transparent; }
+html[data-shown="black"] #screen, html[data-shown="cast"] #screen { display: none; }
 body { font-family: var(--font-text); font-weight: var(--weight-regular); color: var(--colour-text-on-ink); -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 
@@ -35,7 +37,8 @@ body { font-family: var(--font-text); font-weight: var(--weight-regular); color:
   transform: translateX(-112%) skewX(-8deg); transform-origin: bottom;
 }
 .curtain-panel::after { content: ""; position: absolute; inset: 0 -.8vmin 0 auto; width: .8vmin; background: var(--colour-signal); }
-#curtain.closed .curtain-panel { transform: none; }
+#curtain.closed .curtain-panel { transform: none; transition: opacity var(--motion-base) linear; }
+#curtain.clear .curtain-panel { opacity: 0; }
 #curtain.closed .curtain-panel::after { opacity: 0; }
 #curtain.closing .curtain-panel { transform: translateX(0) skewX(0deg); transition: transform var(--motion-depart) var(--motion-ease-both); }
 #curtain.opening .curtain-panel { transform: translateX(112%) skewX(-8deg); transition: transform var(--motion-depart) var(--motion-ease-both); }
@@ -45,6 +48,8 @@ body { font-family: var(--font-text); font-weight: var(--weight-regular); color:
   animation: label-in var(--motion-base) 350ms both var(--motion-ease-out);
 }
 @keyframes label-in { from { opacity: 0; } }
+
+#image { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--colour-black); }
 
 /* Approval prompt */
 #approval { display: grid; place-items: end center; padding: var(--space-tv-edge); pointer-events: none; }
