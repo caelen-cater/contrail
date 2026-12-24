@@ -59,7 +59,7 @@ If the Contrail app is installed, it opens. If not, the page is the web sender. 
 
 **Approval.** By default the receiver asks on screen before accepting a new sender, with buttons, or with a number to type on the sender when the display has nothing to press buttons with. Guest mode, which accepts anyone with the current code, is opt-in. The code changes after every session, every hour, and whenever someone is refused, so nobody can reuse it from home.
 
-**Browser limit.** An HTTPS page can't open a plain WebSocket to a LAN device, so the web sender always signals through the relay. The video still goes direct when it can.
+**Browser limit.** An HTTPS page can't open a plain WebSocket to a LAN device, so the web sender signals through the relay when it was loaded over https. The video still goes direct when it can. A page loaded over plain http on the same network, as during development, goes straight to the display.
 
 ## Relay
 

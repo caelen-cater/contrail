@@ -24,6 +24,15 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **`status` leaves out the media URL, and the poster for everyone but the owner.** Both can hold private tokens.
 - **Replacing a cast names the cast to replace.** Two people who both agreed to replace Alice should not replace each other.
 - **The receiver's local API and its direct socket share port 27272.** One port to open and to find. It is unassigned at IANA.
+- **A sender can finish the handshake and say hello later.** Opening a link would otherwise put a prompt on the display before anyone has pressed a button, and the prompt would time out and burn the code.
+- **A repaired mirror may use a new peer connection.** Browsers and GStreamer both recover more reliably with a fresh one than with an ICE restart, and to people it looks the same.
+- **Relays say how long their codes are (`codeLength`).** Then a typed code connects by itself, without wasting a guess on half a code.
+
+## Core
+
+- **The engines have no I/O.** The same code runs in a browser tab, on a phone and in a test that skips a week in a millisecond.
+- **`ring`, not `aws-lc-rs`, for TLS.** It builds for a Raspberry Pi without cmake or a C++ compiler.
+- **The conformance suite has its own implementation, in TypeScript.** Tests that share code with the thing they test share its mistakes. It found two bugs in the core in its first run.
 
 ## Relay
 
@@ -31,8 +40,27 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **`ping` and `pong` are text frames.** Cloudflare answers those without waking a hibernating room.
 - **Lower and upper bounds for every rate limit.** "Rate limited" without numbers can't be tested, and a strict relay would break mirroring for a whole school behind one address.
 - **coturn 4.19.2, not the distribution's 4.6.** Bugs that let clients around the address deny list were fixed as late as 4.16.
+- **The self-hosted relay makes its own certificate.** Browsers share a screen only from an https page, and a home has no domain. People see one warning, the first time.
+- **Receivers get five times the message rate of senders.** One volume change in a full room is 60 envelopes from the receiver.
+
+## Receiver
+
+- **Rust, GTK 4 and GStreamer.** One program can put the owner's page, the video and our own UI in one window, and use the hardware decoder of a Raspberry Pi.
+- **Our UI is a web page on every stage.** Three home screens with this much typography would be three times the work in GTK, and the settings page shares its parts.
+- **Everything passes through black.** Video can be put in place or taken away behind it without a flash, on hardware that can't fade video.
+- **labwc for the kiosk, not cage.** The small code and the prompt lie over the owner's page, which takes layer-shell, and cage does not have it.
+- **A certificate that a relay made itself is accepted when the relay is on a private address**, unless `relay_ca` is set. The relay sees nothing but sealed messages, and asking people to copy a certificate to a Raspberry Pi would cost more than it protects.
+- **Still pictures go through GStreamer too.** One path for everything that covers the display.
+- **`contrail-receiver` drives the core with its own sockets.** It has one loop for the player, the display and the protocol, and the core's `net` driver would be a second one.
+
+## Web sender
+
+- **No framework.** The page is 23 KB before the core, and its button is there in less than a second on a slow phone connection.
+- **Straight to the display when it can.** A page loaded over plain http on the same network connects without the relay. One loaded over https is not allowed to by browsers.
 
 ## Design
+
+- **Sky is the default home screen.** It is the only one of the three that shows what the name means, and the time of day changes it. Board reads best from far away, and chart has the most to look at.
 
 - **Archivo for text and B612 Mono for codes.** B612 was drawn for cockpit displays, so it reads well from far away and keeps its characters apart. Both are under the Open Font License.
 - **`design/tokens.json` is the one tokens file**, and `design/tokens.css` is made from it, so that native apps can read the same source.
