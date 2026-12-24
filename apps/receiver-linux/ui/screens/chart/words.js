@@ -5,9 +5,9 @@ import { morse } from './morse.js'
 const LONG_NAME = 32    // characters that fit on one line at full size
 
 /** What the label says in place of a code: a headline, and what to do about it. */
-function trouble({ problem, qr }) {
+function trouble({ problem, qr, site }) {
   return {
-    offline: ['No internet right now', 'This screen will show a code again as soon as it is back.'],
+    offline: ['No connection right now', `${site ?? 'The server'} can’t be reached. There will be a code here again as soon as it can.`],
     connecting: ['Nearly ready', 'A code will be here in a moment.'],
     locked: ['Too many wrong codes', qr ? 'Scanning still works, or try typing again in 15 minutes.' : 'Try typing again in 15 minutes.'],
   }[problem] ?? ['No code right now', 'This screen will show one again as soon as it can.']

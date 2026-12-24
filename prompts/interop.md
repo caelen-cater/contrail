@@ -68,5 +68,5 @@ Section 10.5 and 11: what `status` and a session mean, so that a Chromecast beha
 - British spelling, no em dashes. Comments only where the code would surprise someone.
 - Commit and push after every change that works.
 - Only say something works if you ran it. List what you could not test, and how to check it.
-- Do not touch `spec/` or any app, except for a small, optional feature in `apps/receiver-linux/` for the AirPlay part.
+- Do not touch `spec/` or any app, except for a small, optional feature in `apps/receiver-linux/` for the AirPlay part. If you add a crate to the Cargo workspace outside `core/` and `apps/receiver-linux/`, copy its folder in the `wasm` stage of `relay/bun/Dockerfile` as well, because Cargo reads every member there, and check that `docker build -f relay/bun/Dockerfile -t contrail-relay .` still works.
 - When you write "compatible with", use the other company's name as plain text. No logos.

@@ -8,7 +8,7 @@ usage() {
 sudo ./install.sh [options]
 
   --name <name>     what people see when they pick this display
-  --relay <host>    the relay to use, such as contrail.sh or 192.168.1.5:8443.
+  --relay <host>    the relay to use, such as 192.168.1.5:8443 or relay.example.org.
                     "" for none: then only apps on the same network can share
   --home <url>      a page of your own as the home screen
   --binary <file>   the program, when it is not next to this script

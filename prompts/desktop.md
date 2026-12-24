@@ -66,4 +66,4 @@ For Linux, extend `e2e/`: your app in Xvfb or a headless compositor with a porta
 - British spelling, no em dashes. Comments only where the code would surprise someone.
 - Commit and push after every change that works.
 - Only say something works if you ran it. List what you could not test, and how to check it.
-- Do not touch `spec/`, `core/`, `relay/`, `apps/web/` or other apps, except for the one pull request that moves shared code out of `apps/receiver-linux/`.
+- Do not touch `spec/`, `core/`, `relay/`, `apps/web/` or other apps, except for the one pull request that moves shared code out of `apps/receiver-linux/`. If you add a crate to the Cargo workspace outside `core/` and `apps/receiver-linux/`, copy its folder in the `wasm` stage of `relay/bun/Dockerfile` as well, because Cargo reads every member there, and check that `docker build -f relay/bun/Dockerfile -t contrail-relay .` still works.

@@ -107,7 +107,7 @@
   }
   .screen-board .foot { --side: round(up, 32vh, var(--modules, 45) * 1px); --beside: calc(var(--side) + 4vmin); display: block; height: auto; }
   .screen-board .words { height: auto; margin: 0; gap: 4.4vmin; font-size: 5.4vmin; }
-  .screen-board .words.sentence { padding-top: var(--beside); font-size: 7vmin; }
+  .screen-board .words.sentence { padding-top: var(--beside); font-size: 7vmin; overflow-wrap: anywhere; }
   .screen-board .foot:not(.without-qr) .words:not(.sentence) span:first-of-type { height: var(--side); margin-left: var(--beside); display: flex; align-items: end; line-height: 1.16; }
   .screen-board .arrow { left: var(--beside); right: 0; top: calc(var(--side) - 9vmin - 2 * 1.16em); width: auto; height: 9vmin; }
   .screen-board .arrow svg { left: 0; }

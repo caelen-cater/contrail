@@ -295,8 +295,8 @@ fn an_exchange_without_a_guess_costs_nothing_and_four_may_wait() {
     let shares = world.log.iter().filter(|e| e.kind == kind::PAKE_B).count();
     assert_eq!(shares, 12, "a new exchange takes the place of the oldest");
     world.run(11_000);
-    for sender in 0..12 {
-        assert_eq!(world.senders[sender].failure(), Some(&Failure::Timeout));
+    for sender in &world.senders[..12] {
+        assert_eq!(sender.failure(), Some(&Failure::Timeout));
     }
     world.meddler = None;
     let friend = by_code(&mut world, "friend", code);

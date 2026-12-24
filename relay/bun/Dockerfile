@@ -32,6 +32,7 @@ COPY spec/conformance/package.json spec/conformance/
 
 FROM dependencies AS web-build
 RUN bun install --frozen-lockfile --filter @contrail/web
+COPY LICENSE ./
 COPY design design
 COPY apps/web apps/web
 COPY --from=wasm /src/core/contrail-wasm/pkg core/contrail-wasm/pkg

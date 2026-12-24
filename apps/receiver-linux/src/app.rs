@@ -853,7 +853,7 @@ impl App {
         }
         match self.relay {
             RelayState::Replaced => problem(
-                "Another display uses the same identity. Give this one its own by deleting its state folder.",
+                "This display is a copy of another one, and only one of them can work. The installation guide says how to make it a display of its own.",
             ),
             RelayState::Refused(_) => {
                 problem("The server refused this display. Check the relay setting.")

@@ -8,6 +8,12 @@ set -eu
 BINDGEN=0.2.130
 BINARYEN=133
 
+command -v cargo >/dev/null || { echo 'This needs Rust: https://rustup.rs' >&2; exit 1; }
+if command -v rustup >/dev/null && ! rustup target list --installed | grep -qx wasm32-unknown-unknown; then
+  echo 'A target is missing. Run: rustup target add wasm32-unknown-unknown' >&2
+  exit 1
+fi
+
 root=$(cd "$(dirname "$0")/.." && pwd)
 target=${CARGO_TARGET_DIR:-$root/target}
 tools=$target/wasm-tools
@@ -52,6 +58,7 @@ if [ -n "$optimise" ]; then
   "$optimise" -Oz --strip-debug --strip-producers -o "$out/contrail_wasm.opt" "$out/contrail_wasm_bg.wasm"
   mv "$out/contrail_wasm.opt" "$out/contrail_wasm_bg.wasm"
 fi
+core/notices.sh contrail-wasm wasm32-unknown-unknown > "$out/NOTICES.txt"
 cat > "$out/package.json" <<JSON
 {
   "name": "@contrail/core",

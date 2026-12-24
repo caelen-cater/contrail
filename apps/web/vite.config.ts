@@ -32,9 +32,27 @@ const preloadFont: Plugin = {
   },
 }
 
+/** The texts that have to go with copies of the core and the fonts, for whoever serves this page. */
+const licences: Plugin = {
+  name: 'licences',
+  apply: 'build',
+  generateBundle() {
+    const texts = {
+      contrail: '../../LICENSE',
+      core: '../../core/contrail-wasm/pkg/NOTICES.txt',
+      archivo: '../../design/fonts/LICENSE-Archivo.txt',
+      'b612-mono': '../../design/fonts/LICENSE-B612-Mono.txt',
+    }
+    for (const [name, path] of Object.entries(texts)) {
+      const url = new URL(path, import.meta.url)
+      if (existsSync(url)) this.emitFile({ type: 'asset', fileName: `licences/${name}.txt`, source: readFileSync(url) })
+    }
+  },
+}
+
 export default defineConfig({
   base: '/',
-  plugins: [withoutCore, preloadFont],
+  plugins: [withoutCore, preloadFont, licences],
   define: { __APP_VERSION__: JSON.stringify(version), __CORE_BUILT__: String(coreBuilt) },
   build: {
     target: ['chrome111', 'edge111', 'firefox115', 'safari16.4'],

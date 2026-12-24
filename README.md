@@ -48,6 +48,12 @@ If the two can't find each other, allow port 8443 (the relay) and port 27272 (th
 
 ## Make it yours
 
+Put the program where your shell finds it:
+
+```bash
+sudo install target/release/contrail-receiver /usr/local/bin/
+```
+
 The receiver has a page for its settings at <http://localhost:27272>. `contrail-receiver key` prints the key it asks for. The same settings are on the command line, and in `~/.config/contrail/receiver.toml`, where each one is explained:
 
 ```bash
@@ -95,7 +101,7 @@ Protected video (Netflix, Disney+ and others) can't be cast or mirrored: their o
 | [`docs/`](docs) | [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/DECISIONS.md) |
 | [`prompts/`](prompts) | How to start on each of the missing apps |
 
-You need Rust, [Bun](https://bun.sh) 1.4 and the packages from step 2. Then:
+You need Rust with its WebAssembly target (`rustup target add wasm32-unknown-unknown`), [Bun](https://bun.sh) 1.4 and the packages from step 2. Then:
 
 ```bash
 bun install && core/build-wasm.sh && bun run --cwd apps/web build
@@ -113,4 +119,4 @@ The last one starts everything, shares a moving pattern from a browser, reads th
 
 ## Licence
 
-[Apache-2.0](LICENSE). The fonts are under the [Open Font License](design/fonts).
+[Apache-2.0](LICENSE). The fonts are under the [Open Font License](design/fonts). `core/notices.sh` lists the licences of everything that is built into the core and the receiver.

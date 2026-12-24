@@ -10,24 +10,24 @@ It runs on **Raspberry Pi OS Lite (64-bit)** or **Debian 13** without a desktop.
 
 1. **Flash.** In [Raspberry Pi Imager](https://www.raspberrypi.com/software/), choose *Raspberry Pi OS (other)*, *Raspberry Pi OS Lite (64-bit)*, the version based on Debian 13 (trixie). In its settings, fill in the Wi-Fi, a user name and password, and turn SSH on. Put the card in the Pi, connect the television, and give it power.
 
-2. **Get the files.** Take `contrail-receiver-arm64.tar.gz` for a Pi or `contrail-receiver-amd64.tar.gz` for a PC from the releases, or [build it](#build-it). Copy it over and unpack it:
+2. **Get the files.** There are no releases yet, so [build the archive](#build-it) on a PC with Docker: `contrail-receiver-arm64.tar.gz` for a Pi, `contrail-receiver-amd64.tar.gz` for a PC. Copy it over and unpack it:
 
    ```
-   scp contrail-receiver-arm64.tar.gz pi@raspberrypi.local:
+   scp dist/contrail-receiver-arm64.tar.gz pi@raspberrypi.local:
    ssh pi@raspberrypi.local
    tar xzf contrail-receiver-arm64.tar.gz
    cd contrail-receiver-arm64
    ```
 
-3. **Install.** Everything in quotes is up to you, and every option can be left out:
+3. **Install.** The display needs a relay, the small server that helps others find it. The one at contrail.sh is not running yet, so [start your own](../../../relay/bun) first, on a computer that stays on. Then use its address here:
 
    ```
-   sudo ./install.sh --name "Kitchen TV" --relay contrail.sh
+   sudo ./install.sh --name "Kitchen TV" --relay 192.168.1.5:8443
    ```
 
    The screen goes black for a few seconds, and then shows the code.
 
-`--home "https://example.org/board"` shows a page of your own instead, with a small code in a corner. `--relay` can be the address of a relay you run yourself, such as `192.168.1.5:8443`.
+`--home "https://example.org/board"` shows a page of your own instead, with a small code in a corner.
 
 ## Change settings
 
@@ -42,12 +42,25 @@ The same works from the command line. The receiver runs as the user `contrail`, 
 ```
 sudo -Hu contrail contrail-receiver status
 sudo -Hu contrail contrail-receiver set name "Meeting room"
-sudo -Hu contrail contrail-receiver set relay contrail.sh
+sudo -Hu contrail contrail-receiver set relay 192.168.1.5:8443
 sudo -Hu contrail contrail-receiver set home.url "https://example.org/board"
 sudo -Hu contrail contrail-receiver set home.url ""
 ```
 
 A new name or relay takes effect after `sudo systemctl restart contrail-kiosk`. The settings file, with every setting explained, is `/var/lib/contrail/.config/contrail/receiver.toml`.
+
+## More than one display
+
+Every display has an identity of its own, which it makes when it starts for the first time. So copy a card before that, or make each copy a display of its own:
+
+```
+sudo systemctl stop contrail-kiosk
+sudo rm -r /var/lib/contrail/.local/state/contrail
+sudo -Hu contrail contrail-receiver set name "Room 2"
+sudo systemctl start contrail-kiosk
+```
+
+It then has a new key for its settings page, and has forgotten the devices it remembered.
 
 ## Update
 
@@ -118,6 +131,8 @@ wlr-randr --output HDMI-A-1 --mode 1280x720
 | What you see | What to try |
 | --- | --- |
 | "Waiting for" and an address | Your own page does not answer. It appears by itself once it does |
+| "This display is a copy of another one" | Its card was copied. See [More than one display](#more-than-one-display) |
+| "No connection right now" | The relay cannot be reached: is it on, and is the address right? `sudo -Hu contrail contrail-receiver status` shows the address |
 | A text console instead of Contrail | `journalctl -b -t contrail`. If labwc could not open the display, a desktop may be running already |
 | Mirroring stutters | Use 5 GHz Wi-Fi or a cable where the Pi has one. On a Zero 2 W, `sudo iw wlan0 set power_save off` often helps |
 | Video without sound | `sudo -Hu contrail aplay -l` should list the HDMI output |

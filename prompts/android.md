@@ -52,7 +52,7 @@ bun spec/conformance/src/main.ts receiver "<the link your receiver shows>" --med
 bun spec/conformance/src/main.ts sender       # shows a link and a code for your sender app
 ```
 
-Run both against emulators (phone, tablet, TV) from an instrumented test, so that CI does it. An emulator reaches the relay on your machine at `10.0.2.2`. Then cast between your apps and the Linux receiver and web sender in all directions.
+Run both against emulators (phone, tablet, TV) from an instrumented test, so that CI does it. Give the app the relay by the address of your computer on its network, such as `192.168.1.5:8443`, which the emulator and the suite both reach. Not `10.0.2.2`: it ends up in the link, and only the emulator knows it. Then cast between your apps and the Linux receiver and web sender in all directions.
 
 ## Done means
 

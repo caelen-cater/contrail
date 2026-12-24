@@ -81,4 +81,4 @@ Load the extension in the Chromium that Playwright installs (`--load-extension`,
 - British spelling, no em dashes. Comments only where the code would surprise someone.
 - Commit and push after every change that works.
 - Only say something works if you ran it. List what you could not test, and how to check it.
-- Do not touch `spec/`, `core/`, `relay/`, `apps/receiver-linux/` or other apps.
+- Do not touch `spec/`, `core/`, `relay/`, `apps/receiver-linux/` or other apps. One exception: `relay/bun/Dockerfile` names every workspace folder. Add `COPY sdk/js/package.json sdk/js/` to its `dependencies` stage and `COPY sdk/js sdk/js` to `web-build`, and check that `docker build -f relay/bun/Dockerfile -t contrail-relay .` still works.

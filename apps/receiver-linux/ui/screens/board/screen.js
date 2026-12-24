@@ -260,7 +260,7 @@ function mount(root, state) {
 /** What the board says: `code` or else `line` on the flaps, and `text` below them. */
 function message({ code, qr, site, problem }) {
   const trouble = {
-    offline: ['No internet right now', 'This screen will show a code again as soon as it is back.'],
+    offline: ['No connection now', `${site ?? 'The server'} can’t be reached. There will be a code here again as soon as it can.`],
     connecting: ['Nearly ready', 'Getting a code for this screen. It only takes a moment.'],
     locked: ['Too many wrong codes', qr ? 'Scanning still works, or try typing again in 15 minutes.' : 'Try typing again in 15 minutes.'],
   }[problem]

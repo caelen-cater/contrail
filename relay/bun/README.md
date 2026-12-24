@@ -15,9 +15,10 @@ The log says which address to open. On the computer that runs the relay, that is
 
 The relay made the certificate for that address itself, so the browser warns the first time. The log also shows the certificate's fingerprint, to compare with what the browser shows. The certificate is renewed when it runs out or when the machine gets a new address, and then the browser asks again. A fixed address in the router avoids that.
 
-Without Docker, with [Bun](https://bun.com) 1.4 or later, from the root of the repository:
+Without Docker, with [Bun](https://bun.com) 1.4 or later and [Rust](https://rustup.rs), from the root of the repository:
 
 ```bash
+rustup target add wasm32-unknown-unknown
 bun install
 core/build-wasm.sh
 bun run --cwd apps/web build

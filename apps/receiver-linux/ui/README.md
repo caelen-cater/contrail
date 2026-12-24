@@ -18,7 +18,7 @@ It has to run on a Raspberry Pi Zero 2 W (four slow cores, 512 MB, WebKit), all 
 | `lib/shared.css` | Styles for the shared parts |
 | `lib/qr.js` | Turns the QR matrix into an SVG path |
 | `screens/<id>/screen.js`, `screen.css` | One home screen |
-| `preview.html` | Any screen in any state, without a receiver |
+| `preview.html` | Any screen in any state, without a receiver. It has to come from a server: `python3 -m http.server -b 127.0.0.1` in this folder |
 
 Colours, type, spacing and motion come from `design/tokens.css`, served at `/ui/design/`. A screen may add colours of its own, as custom properties at the top of its stylesheet.
 

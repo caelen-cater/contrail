@@ -15,6 +15,8 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  # Named, because a new release can bring new lints, and those fail the build.
+  RUST_VERSION: 1.100.1
 
 jobs:
   core:
@@ -22,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown && rustup default stable
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown && rustup default $RUST_VERSION
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets --all-features -p contrail-core -p contrail-testkit -p contrail-wasm -p contrail-ffi -- -D warnings
@@ -42,7 +44,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
       - uses: Swatinem/rust-cache@v2
       - run: core/build-bindings.sh
       - run: core/contrail-ffi/tests/run.sh kotlin
@@ -104,7 +106,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy && rustup default $RUST_VERSION
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg coturn bubblewrap
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked -p contrail-receiver --all-targets -- -D warnings
@@ -123,6 +125,18 @@ jobs:
         env:
           # Shared runners have two slow cores, and encoding and decoding take most of the time.
           LATENCY_LIMIT: 250
+
+  kiosk:
+    name: Raspberry Pi display, in a container
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy && rustup default $RUST_VERSION
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked -p contrail-receiver --no-default-features --features kiosk --all-targets -- -D warnings
+      # Built on Ubuntu, run on Debian 13 with its labwc, cog and GStreamer.
+      - run: apps/receiver-linux/tests/kiosk/run.sh
 
   image:
     name: Relay image

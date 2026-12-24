@@ -117,7 +117,7 @@ function enter(node, { still, delay }) {
 }
 
 function wording({ code, qr, site, problem }) {
-  if (problem === 'offline') return { lead: 'No internet right now', more: 'This screen will show a code again as soon as it is back.' }
+  if (problem === 'offline') return { lead: 'No connection right now', more: `${site ?? 'The server'} can’t be reached. There will be a code here again as soon as it can.` }
   if (problem === 'locked') {
     return { lead: 'Too many wrong codes', more: qr ? 'Scanning still works, or try typing again in 15 minutes.' : 'Try typing again in 15 minutes.' }
   }

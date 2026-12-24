@@ -36,4 +36,10 @@ Half a second, for each of the three. The end of a cast goes the other way.
 | --- | --- |
 | ![The prompt](approval.webp) | ![A dashboard with a small code in the corner](corner.webp) |
 
-`apps/receiver-linux/ui/preview.html` shows any of them in any state in a browser, without a receiver. See the [README](../../apps/receiver-linux/ui/README.md) there to make another one.
+To see any of them in any state in a browser, without a receiver, run this from the root of the repository and open <http://localhost:8000/preview.html>:
+
+```bash
+python3 -m http.server -b 127.0.0.1 -d apps/receiver-linux/ui
+```
+
+The [README](../../apps/receiver-linux/ui/README.md) there says how to make another one.
