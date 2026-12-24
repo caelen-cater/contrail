@@ -1,0 +1,7 @@
+build-essential
+pkg-config
+libgtk-4-dev
+libwebkitgtk-6.0-dev
+libgstreamer1.0-dev
+libgstreamer-plugins-base1.0-dev
+libgstreamer-plugins-bad1.0-dev

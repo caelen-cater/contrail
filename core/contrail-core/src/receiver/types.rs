@@ -177,7 +177,7 @@ pub enum RelayState {
 pub struct Offer {
     /// The code to type. Nothing while there is none, or while it may not be used.
     pub code: Option<TypedCode>,
-    /// Where to type it: the relay.
+    /// Where to type it: an address for a browser, exactly as it has to be typed.
     pub site: Option<String>,
     /// What the QR code holds. Nothing when nobody could reach the receiver with it.
     pub url: Option<String>,

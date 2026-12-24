@@ -359,7 +359,7 @@ A pairing is under way from its first `pake.a` or `hs.1` until its handshake is 
 
 A receiver that has no relay, or cannot reach it, still holds an offer. It makes a 2-character public half itself, at random. That code works only for senders that find it in `pc` through local discovery. When the receiver signs in to a relay again, it replaces the typed code.
 
-A receiver MUST show the host of its relay next to the typed code, such as `contrail.sh` with `K7 4M9X`. The offer stays valid during a cast. The receiver shows it over the cast for 15 seconds after a key press or touch, or all the time if it is set to.
+A receiver MUST show the address of its relay next to the typed code, such as `contrail.sh` with `K7 4M9X`. When browsers would try `http` first, which they do for an IP address, a name ending in `.local` and any address with a port, it shows the scheme too, such as `https://192.168.1.5:8443`. The offer stays valid during a cast. The receiver shows it over the cast for 15 seconds after a key press or touch, or all the time if it is set to.
 
 ### 8.2 QR code
 

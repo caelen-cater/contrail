@@ -357,7 +357,7 @@ impl Receiver {
         let reachable = link.relay.is_some() || !link.direct.is_empty();
         Offer {
             code: self.offers.code().filter(|_| !locked).cloned(),
-            site: self.settings.relay.as_ref().map(RelayAddress::host_value),
+            site: self.settings.relay.as_ref().map(RelayAddress::site),
             url: reachable.then(|| link.to_url()),
             problem: match self.relay_state {
                 _ if locked => Some(OfferProblem::Locked),

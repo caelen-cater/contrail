@@ -22,13 +22,13 @@
 <div id="notice" role="status" hidden></div>
 <div id="tools" hidden></div>
 <script type="module">
-  // Query: ?screen=sky&state=home|offline|locked|connecting|approval|number|casting|live|overlay|local&hour=19.5&tools=0
+  // Query: ?screen=sky&state=home|offline|locked|connecting|approval|number|casting|live|overlay|local&hour=19.5&site=https://192.168.1.20:8443&tools=0
   // From the console or a test: preview.set({...}), preview.cast(), preview.end()
   import { start } from './lib/runtime.js'
   const query = new URLSearchParams(location.search)
   const qr = await (await fetch('lib/sample-qr.json')).json()
   const pairing = {
-    code: ['K7', '4M9X'], site: 'contrail.sh', problem: null, qr,
+    code: ['K7', '4M9X'], site: query.get('site') ?? 'contrail.sh', problem: null, qr,
     url: 'https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=contrail.sh#k=3q2-7wAAAAAAAAAAAAAAAA',
   }
   const home = {

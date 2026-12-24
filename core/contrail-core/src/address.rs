@@ -82,6 +82,20 @@ impl RelayAddress {
         )
     }
 
+    /// What to type into a browser to get to the web sender. A public name does on its
+    /// own. For everything else browsers try `http` first, so the scheme is part of it.
+    pub fn site(&self) -> String {
+        let public = self.host.contains('.')
+            && !self.host.starts_with('[')
+            && !self.host.ends_with(".local")
+            && !self.host.ends_with(|last: char| last.is_ascii_digit());
+        if self.secure && public && self.port.is_none() {
+            self.host.clone()
+        } else {
+            self.origin()
+        }
+    }
+
     /// The URL of a room's socket.
     pub fn socket_url(&self, room: &DeviceId) -> String {
         let scheme = if self.secure { "wss" } else { "ws" };
@@ -175,6 +189,21 @@ pub(crate) fn direct_url(address: &str) -> String {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_address_to_type_works_as_it_is() {
+        for (relay, site) in [
+            ("contrail.sh", "contrail.sh"),
+            ("contrail.sh:8443", "https://contrail.sh:8443"),
+            ("192.168.1.5:8443", "https://192.168.1.5:8443"),
+            ("192.168.1.5", "https://192.168.1.5"),
+            ("box.local", "https://box.local"),
+            ("box", "https://box"),
+            ("localhost:8080", "http://localhost:8080"),
+        ] {
+            assert_eq!(RelayAddress::parse(relay).unwrap().site(), site);
+        }
+    }
 
     #[test]
     fn a_relay_host_survives_a_round_trip() {
