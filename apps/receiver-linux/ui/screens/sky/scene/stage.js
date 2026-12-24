@@ -16,6 +16,8 @@ export const TINY = [32, 18]          // the copy that is read back
 const REACH = 2.2                     // the blur looks this many times its own width to each side, in 6 steps
 
 /**
+ * Asks for the graphics card, which is quick. Its programs and pictures are made by `make`, which a computer without
+ * a graphics card takes a second over: the caller chooses the moment.
  * @param canvas the canvas on the page
  * @param changed called when something arrives late that alters the picture (the moon's map), and when a lost context is back
  * @param lost called when the graphics card takes the context away
@@ -28,8 +30,8 @@ export function stage(canvas, changed, lost) {
   const precise = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)
   if (!precise || precise.precision < 23) return null
 
-  let made, pictures, skies, soft, scratch, buffers, arrays, fallen, moon
-  let gone = false, moonPicture = null, shaped = null
+  let made = {}, pictures, skies, soft, scratch, buffers, arrays, fallen, moon
+  let gone = false, built = false, moonPicture = null, shaped = null
   const pixel = new Uint8Array(4), tiny = new Uint8Array(TINY[0] * TINY[1] * 4)
 
   const SOURCES = {
@@ -150,16 +152,27 @@ export function stage(canvas, changed, lost) {
     loadMoon()
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   }
-  build()
 
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); gone = true; lost() })
-  canvas.addEventListener('webglcontextrestored', () => { try { build(); gone = false; changed() } catch (error) { console.warn('sky:', error.message) } })
+  canvas.addEventListener('webglcontextrestored', () => { try { if (built) build(); gone = false; changed() } catch (error) { console.warn('sky:', error.message) } })
 
   return {
     get lost() { return gone || gl.isContextLost() },
+    /** Whether `make` has been through: only then can anything be painted. */
+    get ready() { return built },
     get moon() { return moon },
+    /**
+     * What the browser says draws this canvas, or nothing where it will not say (WebKit names every graphics card
+     * "Apple GPU"). The scene reads it for one thing: whether it is the processor that draws.
+     */
+    get renderer() {
+      const named = gl.getExtension('WEBGL_debug_renderer_info')
+      return String((named && gl.getParameter(named.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '')
+    },
+    /** Makes the programs and the pictures. Throws where this graphics card refuses a shader the sky cannot do without. */
+    make() { if (!built) { build(); built = true } },
     /** Whether a program by that name runs on this graphics card: 'pane' for the frosted glass, 'trail', 'dot', 'wet'. */
-    able: name => Boolean(program(name)),
+    able: name => built && Boolean(program(name)),
     /** The moon's map, when it has been fetched. */
     moonMap(source) {
       moonPicture = new Image()

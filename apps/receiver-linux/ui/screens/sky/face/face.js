@@ -1,32 +1,33 @@
 // The face of the sky screen: the clock, the date and the weather in one corner, the way in (QR code, address and
-// code) on a card in the other. The clock stands straight on the sky; everything smaller is on glass. There is one ink
-// at a time: dark words on pale glass while the sun is up, light words on smoked glass from dusk to dawn.
-// The layout is in face.css, in vmin. What is measured here is only what depends on the words themselves.
+// code) on a card in the other. The clock stands straight on the sky; everything smaller is on glass. One ink at a
+// time: dark on pale glass while the sun is up, light on smoked glass from dusk to dawn.
+// The layout is in face.css, in vmin. Only what depends on the words themselves is measured here.
 import { qrTrails } from '../../../lib/qr.js'
 import { weatherKind } from './weather.js'
 
-const INK = [12, 24, 38], PAPER = [244, 248, 251], PALE = [240, 245, 251], SMOKE = [26, 37, 58]
+const INK = [12, 24, 38], PALE = [240, 245, 251], SMOKE = [26, 37, 58]
 /** The sun's height, in degrees, under which the face wears light ink: the middle of civil twilight. */
 const DUSK = -2.5
-/** How wide the family sets the code, widest first. A code that does not fit gets narrower before it gets smaller. */
-const CODE_WIDTHS = [112, 106, 100, 94, 88]
-/** [width of the family, size in vmin]: what a name or an address too long for its line goes through, before it wraps. */
+/** How wide the family may set the code: it gets narrower before it gets smaller. */
+const CODE_WIDE = 112, CODE_NARROW = 84
+/** The least the code and the clock may be, in vmin, beside each other. Under either, the clock goes above the card. */
+const CODE_SIZE = 7.41, CLOCK_LEAST = 14
+/** [width of the family, size in vmin]: what a line too long goes through before it wraps. */
 const NAME_STEPS = [[112, 4.2], [100, 4.2], [90, 4.2], [90, 3.8], [84, 3.5]]
 const SITE_STEPS = [[112, 4.6], [100, 4.6], [90, 4.6], [80, 4.6], [80, 4.1], [78, 3.7]]
+const ADDRESS_STEPS = [[100, 4.2], [100, 3.8], [100, 3.4], [100, 3.1]]
+/** As the board and the chart have it: with a scheme, a port or numbers it is an address, without them a name. */
+const isAddress = site => /[:/]|\d\.\d/.test(site)
 
-const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
-const lum = c => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v))
-/** Rounded to steps, so that a sky that changes a little every 20 seconds does not repaint the face every 20 seconds. */
+/** Rounded to steps: a sky that changes a little every 20 seconds must not repaint the face each time. */
 const step = (v, size) => Math.round(v / size) * size
 const rgb = (c, alpha = 1) => `rgb(${c.map(v => Math.round(v)).join(' ')}${alpha < 1 ? ` / ${alpha.toFixed(2)}` : ''})`
+/** A colour as the scene writes one: 'rgb(140 192 242)'. */
 function colourFrom(text) {
-  if (typeof text !== 'string') return null
-  const hex = /^#([0-9a-f]{6})$/i.exec(text.trim())
-  if (hex) return [0, 2, 4].map(i => parseInt(hex[1].slice(i, i + 2), 16))
-  const parts = text.match(/-?\d+(\.\d+)?/g)
-  return /^rgba?\(/.test(text.trim()) && parts?.length >= 3 ? parts.slice(0, 3).map(Number) : null
+  const parts = /^rgba?\(/.test(text) && text.match(/[\d.]+/g)
+  return parts?.length >= 3 ? parts.slice(0, 3).map(Number) : null
 }
 
 const h = (tag, className, ...children) => { const node = document.createElement(tag); node.className = className; node.append(...children); return node }
@@ -46,7 +47,7 @@ function loadStyle() {
 
 const SIGN = () => h('div', 'sky-face-sign', h('span', '', 'Contrail'), h('i', ''), h('b', ''))
 
-/** What the card says. `plate` is whether there is a QR code to show; `code` the groups of a code to type, if any. */
+/** What the card says: `qr` is the code to scan, `code` the groups of the code to type, if there are any. */
 function reading(pairing) {
   const { site, problem } = pairing
   const qr = pairing.qr?.size > 0 && Array.isArray(pairing.qr.rows) ? pairing.qr : null
@@ -74,7 +75,8 @@ export default function face(host, first, { frost } = {}) {
   const root = h('div', 'sky-face-root', still)
   still.dataset.drift = ''
   clock.setAttribute('role', 'text')
-  root.dataset.ready = 'no'
+  // Not from the stylesheet: until that is there, nothing else would hide a face without its layout.
+  root.style.visibility = 'hidden'
   host.replaceChildren(root)
 
   const panes = [bar, card], blocks = [time, card]
@@ -84,6 +86,8 @@ export default function face(host, first, { frost } = {}) {
   let dark = null        // light ink on smoked glass, or not. Null until the sky has been seen
   let storm = false      // a day so dark that it wears the night's ink
   let frosted = false    // whether the scene draws frost behind the panes
+  let live = false       // the stylesheet and the fonts are there, and the face has been fitted
+  let slow = false       // the display takes frames too slowly for the face to be moved about on it
   let running = false
   let timer = null
   let shown = {}         // what each part last drew, so that an update that changes nothing costs nothing
@@ -96,9 +100,12 @@ export default function face(host, first, { frost } = {}) {
   const ready = loadStyle()
     .then(() => Promise.race([document.fonts?.load?.('640 40px "Mona Sans"', '0123456789 Kk') ?? null, wait(1200)]))
     .catch(() => {})
-    .then(() => { if (gone) return; root.dataset.ready = 'yes'; fit() })
+    .then(() => { if (gone) return; live = true; fit(); root.style.visibility = '' })
+  // The fixed-width cut is fetched when an address first needs it: what was fitted in its stand-in is then wrong.
+  const refit = () => fit()
+  document.fonts?.addEventListener?.('loadingdone', refit)
 
-  const set = (name, value) => { if (shown[name] !== value) { shown[name] = value; root.style.setProperty(name, value) } }
+  const set = (name, value) => { if (shown[name] !== value) { shown[name] = value; root.style.setProperty(name, value); if (name === '--f-land') frostSoon() } }
 
   function moment() {
     const at = new Date()
@@ -128,7 +135,7 @@ export default function face(host, first, { frost } = {}) {
         if (cell.textContent === value) return
         cell.textContent = value
         if (kind === 'digit') cell.toggleAttribute('data-one', value === '1')
-        if (!fresh && running && !state.lite && !reduced()) cell.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' })
+        if (!fresh && running && !calmed()) cell.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' })
       })
       clock.setAttribute('aria-label', `${hours}:${minutes}${half ? ` ${half}` : ''}`)
       root.toggleAttribute('data-twelve', twelve)
@@ -140,33 +147,36 @@ export default function face(host, first, { frost } = {}) {
     return true
   }
 
-  const wraps = row => row.childElementCount > 1 && row.lastElementChild.offsetTop > row.firstElementChild.offsetTop + 2
+  const cut = node => node.scrollWidth > node.clientWidth + 1
   /**
-   * The bar is as wide as the clock leaves it. The weekday is written in full where there is room for it and shorter
-   * where there is not, and the weather is set narrower before it goes on a second line.
+   * The bar is as wide as the clock leaves it and two rows whatever that is. The date gets shorter, then the place
+   * is cut. The weather gets narrower, then loses its words, then the day's range.
    */
   function fitBar() {
     const at = moment()
+    place.hidden = false
     for (const [weekday, month] of [['long', 'long'], ['long', 'short'], ['short', 'short']]) {
       let words
       try { words = new Intl.DateTimeFormat(tongue(), { weekday, day: 'numeric', month }).format(at) } catch { words = at.toDateString() }
       if (date.textContent !== words) date.textContent = words
-      if (date.scrollWidth <= date.clientWidth + 1 && !wraps(date.parentNode)) break
+      if (!cut(date.parentNode) && !cut(place)) break
     }
-    // A line that wraps whatever its width goes back to the width it was designed in.
-    for (const width of [100, 95, 90, 86, 100]) {
+    // A few letters of a name are worse than none.
+    place.hidden = cut(place) && place.clientWidth < 5 * place.clientHeight
+    for (const [width, short] of [[100, 0], [94, 0], [88, 0], [100, 1], [88, 1], [88, 2]]) {
       weather.style.fontStretch = `${width}%`
-      if (!wraps(weather) && !wraps(weather.firstElementChild ?? weather)) break
+      bar.dataset.short = short
+      if (!cut(weather)) break
     }
   }
 
   /**
-   * On the minute, from the display's own clock each time, and looked at again within ten seconds: a display that gets
-   * its time from the network after it starts jumps by hours, and a timer aimed with the old time would sleep through it.
+   * On the minute, by the display's own clock, and looked at again within ten seconds: a display that gets its time
+   * from the network after it starts jumps by hours, and a timer aimed with the old time would sleep through it.
    */
   function tick() {
     clearTimeout(timer)
-    if (drawTime() && root.dataset.ready === 'yes') { fitBar(); frostSoon() }
+    if (drawTime() && live) { fitBar(); frostSoon() }
     if (running && !Number.isFinite(state.hour)) timer = setTimeout(tick, Math.min(10_000, 60_000 - (Date.now() % 60_000) + 30))
   }
 
@@ -174,10 +184,10 @@ export default function face(host, first, { frost } = {}) {
 
   function drawWeather() {
     const report = state.weather && typeof state.weather === 'object' ? state.weather : {}
-    const sunUp = Number.isFinite(seen?.sunHeight) ? seen.sunHeight > 0 : seen?.tone ? seen.tone !== 'night' : true
+    const sunUp = !(seen?.sunHeight <= 0)
     const kind = Number.isFinite(report.code) ? weatherKind(report, sunUp) : null
     const temp = Number.isFinite(report.temp) ? `${degrees(report.temp)}${report.unit === 'F' || report.unit === 'C' ? report.unit : ''}` : ''
-    // Nothing at all without a temperature or a sky to name: the display never guesses.
+    // Nothing without a temperature or a sky to name: the display never guesses.
     const any = Boolean(temp || kind)
     const range = any ? [['\u2191', report.high], ['\u2193', report.low]].filter(([, value]) => Number.isFinite(value)).map(([arrow, value]) => `${arrow}${degrees(value)}`) : []
     const where = any && typeof state.place?.name === 'string' ? state.place.name.trim() : ''
@@ -216,7 +226,12 @@ export default function face(host, first, { frost } = {}) {
     if (says.title) parts.push(h('div', 'sky-face-say', h('div', 'sky-face-title', says.title), ...(says.words ? [h('div', 'sky-face-words', says.words)] : [])))
     if (says.code) {
       const way = h('div', 'sky-face-way', h('div', 'sky-face-words', says.lead))
-      if (says.site) way.append(h('div', 'sky-face-site', says.site), h('div', 'sky-face-words', says.then))
+      if (says.site) {
+        // An address breaks after its scheme and nowhere else, for as long as that is enough.
+        const site = h('div', 'sky-face-site', ...(isAddress(says.site) ? says.site.split(/(?<=:\/\/)/).map(part => h('span', '', part)) : [says.site]))
+        site.toggleAttribute('data-address', isAddress(says.site))
+        way.append(h('div', 'sky-face-at', site, h('div', 'sky-face-words', says.then)))
+      }
       const code = h('div', 'sky-face-code')
       code.setAttribute('role', 'text')
       code.setAttribute('aria-label', says.code.join('').split('').join(' '))
@@ -228,99 +243,94 @@ export default function face(host, first, { frost } = {}) {
   }
 
   /**
-   * Light ink or dark, for the whole face at once. It turns at a fixed height of the sun, which passes any height only
-   * twice a day, where a brightness can hover around a threshold all evening. A scene that does not say how high the
-   * sun is gives its tone and the brightness of its ground, and those get two thresholds each.
+   * Light ink or dark, for the whole face at once. It turns at a fixed height of the sun, which passes any height
+   * twice a day, where a brightness can hover around a threshold all evening.
    */
   function inkFor() {
-    const height = seen?.sunHeight, ground = colourFrom(seen?.ground)
-    let night
-    if (Number.isFinite(height)) night = dark == null ? height < DUSK : height < DUSK + (dark ? 0.3 : -0.3)
-    else {
-      const level = ground ? lum(ground) : clamp(seen?.light ?? 0, 0, 1) ** 2.2
-      night = seen?.tone === 'dusk' || seen?.tone === 'night' || level < (dark ? 0.2 : 0.16)
-    }
-    // A storm at noon can be darker than dusk. Dark ink on it would be lost, so it wears the night's.
-    const top = seen?.corners?.left ? behind('left').max : null
-    storm = !night && top != null && top < (storm ? 0.2 : 0.14)
+    const height = seen?.sunHeight
+    // A scene that does not say how high the sun is still gives its tone.
+    const night = Number.isFinite(height) ? height < DUSK + (dark == null ? 0 : dark ? 0.3 : -0.3) : seen?.tone !== 'day'
+    // A storm at noon can be darker than dusk. Under about half, white digits need less help than dark ones.
+    storm = !night && seen?.light < (storm ? 0.56 : 0.5)
     return night || storm
   }
 
   /**
-   * The darkest and the brightest the sky gets behind one corner, as light (linear, 0 to 1). The scene gives them as it
-   * gives `light`, on the scale of the picture's own values; one that does not say is guessed from its ground.
+   * The darkest and the brightest of the sky behind one corner, on the scale of the picture's own values, as the
+   * scene gives them and as colours are mixed. One that does not say is guessed.
    */
   function behind(side) {
     const told = seen?.corners?.[side]
-    if (Number.isFinite(told?.min) && Number.isFinite(told?.max)) return { min: clamp(told.min, 0, 1) ** 2.2, max: clamp(told.max, 0, 1) ** 2.2 }
-    const ground = colourFrom(seen?.ground), level = ground ? lum(ground) : clamp(seen?.light ?? 0, 0, 1) ** 2.2
-    return dark ? { min: level * 0.3, max: Math.min(1, level * 1.5 + 0.03) } : { min: level * 0.42, max: Math.min(1, level * 1.3 + 0.03) }
+    if (Number.isFinite(told?.min) && Number.isFinite(told?.max)) return { min: clamp(told.min, 0, 1), max: clamp(told.max, 0, 1) }
+    const level = clamp(seen?.light ?? 0, 0, 1)
+    return { min: level * 0.65, max: Math.min(1, level * 1.15 + 0.02) }
   }
 
-  /** Every colour of the face, from what the scene says about its sky. */
+  /** The colours that follow the sky. Those that follow only the ink are in the stylesheet, under data-ink. */
   function tint() {
     if (dark == null) dark = inkFor()
     const ground = colourFrom(seen?.ground) ?? Array(3).fill(255 * clamp(seen?.light ?? 0, 0, 1))
-    const left = behind('left'), right = behind('right'), darkest = Math.min(left.min, right.min), brightest = Math.max(left.max, right.max)
-    // Without frost the sky would show through sharp, cloud edges and all, behind the words and around the QR code, which
-    // then reads less far: the glass closes up. And so it does in rain and snow, which are drawn in front of the frost.
-    const open = frosted && !seen?.falling
-    let glass, alpha
+    const left = behind('left'), right = behind('right'), low = Math.min(left.min, right.min), high = Math.max(left.max, right.max)
+    // The digits stand on the sky itself. Where it is uneven behind them it is calmed, by as much as it is uneven.
+    // The scene reads a tiny copy that has smoothed the worst away, so its ends are taken a quarter further out.
+    // Above the card the clock is higher than the corner the scene describes, and gets only what the ink needs.
+    const uneven = left.max - left.min, calm = shown.stacked ? 0 : (uneven - 0.06) * 2
+    // Without frost the sky shows through sharp. The glass closes as far as it takes to bring what shows of a cloud's
+    // edge under a fifteenth, and stays a tint over a plain sky.
+    const veil = clamp(1 - 0.07 / Math.max(high - low, 0.01), 0.62, 0.92)
+    // By day a mist of the sky's own colour, which does not turn milky; by night black, which keeps the sky's colour.
+    const mist = mix(ground, [255, 255, 255], 0.72).map(v => step(v, 6))
+    let glass = SMOKE, alpha, shade
     if (dark) {
-      // White digits want the sky behind them under 0.16, where they stand at 5 to 1. Their own halo adds to that, right beside the strokes.
-      set('--f-shade', '0 0 0')
-      set('--f-shade-by', step(left.max > 0.16 ? clamp(1 - 0.16 / left.max, 0, 0.56) : 0, 0.04).toFixed(2))
+      // White digits stand at 5 to 1 on anything under 0.42.
+      shade = clamp(Math.max(calm, 1 - 0.42 / (left.max + uneven / 4)), 0, 0.62)
       // Smoked glass is darker than a dusk and a shade lighter than a night, so that it is always there.
-      glass = SMOKE
-      alpha = open ? clamp(1 - 0.085 / Math.max(brightest, 0.001), 0.6, 0.9) : 0.96
-      set('--f-ink', rgb(PAPER)); set('--f-soft', rgb(PAPER, 0.8)); set('--f-halo', 'rgb(0 0 0 / .34)')
-      set('--f-rim', 'rgb(255 255 255 / .2)'); set('--f-line', 'rgb(255 255 255 / .09)'); set('--f-cast', 'rgb(2 6 12 / .36)'); set('--f-sheen', '.08')
-      set('--f-plate', 'rgb(216 224 233)'); set('--f-clock-weight', '220')
+      alpha = frosted ? clamp(1 - 0.085 / Math.max(high ** 2.2, 0.001), 0.6, 0.9) : Math.max(veil, high > 0.4 ? (high - 0.4) / (high - 0.15) : 0)
     } else {
-      // Dark digits want it over 0.3. Mist of the sky's own colour, so that it does not turn milky.
-      const mist = mix(ground, [255, 255, 255], 0.72).map(v => step(v, 6))
-      set('--f-shade', mist.join(' '))
-      set('--f-shade-by', step(left.min < 0.3 ? clamp((0.3 - left.min) / (1 - left.min) * 1.5, 0, 0.6) : 0, 0.04).toFixed(2))
-      // Pale glass takes a little of a blue sky and next to nothing of a warm one: it must never go beige, sand or salmon.
-      // A fifth of the sky is as far as it goes: with more, a camera far away loses the white plate against the glass.
-      const warm = clamp((ground[0] - ground[2]) / 60, 0, 1)
-      glass = open ? PALE : mix(PALE, ground, 0.16 * (1 - warm)).map(v => step(v, 6))
-      alpha = open ? Math.max(0.8 + 0.08 * warm, clamp((0.46 - darkest) / (0.9 - darkest), 0, 0.9)) : 0.97
-      set('--f-ink', rgb(INK)); set('--f-soft', rgb(INK, 0.86)); set('--f-halo', `rgb(${mist.join(' ')} / .5)`)
-      set('--f-rim', 'rgb(255 255 255 / .85)'); set('--f-line', 'rgb(255 255 255 / .34)'); set('--f-cast', rgb(mix(ground, INK, 0.8).map(v => step(v, 12)), 0.16)); set('--f-sheen', '.5')
-      set('--f-plate', '#fff'); set('--f-clock-weight', '270')
+      // Dark digits want the sky over 0.56.
+      const worst = Math.max(0, left.min - uneven / 4), warm = clamp((ground[0] - ground[2]) / 60, 0, 1)
+      shade = clamp(Math.max(calm, (0.56 - worst) / ((0.2126 * mist[0] + 0.7152 * mist[1] + 0.0722 * mist[2]) / 255 - worst)), 0, 0.7)
+      // Pale glass takes a little of a blue sky and next to nothing of a warm one: it must never go beige or salmon.
+      glass = frosted ? PALE : mix(PALE, ground, 0.16 * (1 - warm)).map(v => step(v, 6))
+      alpha = frosted ? 0.8 + 0.08 * warm : Math.max(veil, low < 0.7 ? (0.7 - low) / (0.95 - low) : 0)
     }
+    set('--f-shade', dark ? '' : mist.join(' '))
+    set('--f-shade-by', step(shade, 0.04).toFixed(2))
+    set('--f-cast', dark ? '' : rgb(mix(ground, INK, 0.8).map(v => step(v, 12)), 0.16))
     set('--f-glass', rgb(glass, step(alpha, 0.04)))
     root.dataset.ink = dark ? 'light' : 'dark'
-    root.dataset.glass = open ? 'frost' : 'tint'
+    root.dataset.glass = frosted ? 'frost' : 'tint'
     // Land along the foot of the picture is no place for words: the face stands above it.
     const land = Number.isFinite(seen?.horizon) ? clamp(seen.horizon, 0, 0.16) : 0
-    const foot = land > 0.065 ? `${(land * 100 + 1.5).toFixed(1)}vh` : ''
-    if (foot !== shown.foot) { shown.foot = foot; root.style.setProperty('--f-foot', foot ? `max(8vmin, ${foot})` : ''); frostSoon() }
+    set('--f-land', land > 0.065 ? `${(land * 100 + 1.5).toFixed(1)}vh` : '')
   }
 
   function look(next) {
     seen = next ?? null
     if (drawWeather()) fit()
     const wanted = inkFor()
-    if (dark == null || wanted === dark || !running || reduced() || !root.animate) { dark = wanted; return tint() }
+    if (dark == null || wanted === dark || !running || calmed()) { dark = wanted; return tint() }
     // The face changes ink twice a day. It goes out and comes back, so that nobody sees it flip.
     const mine = ++turn
     settle()
-    follow(1300)
-    Promise.all(blocks.map(node => play(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-in' }))).then(() => {
+    follow(500)
+    Promise.all(blocks.map(node => play(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-in' }))).then(async () => {
       if (mine !== turn) return
       dark = wanted
       tint()
+      // A slow display takes most of a second to draw the new ink: the face comes back after that, not during it.
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+      if (mine !== turn) return
+      follow(900)
       return Promise.all(blocks.map(node => play(node, [{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' })))
     }).then(() => { if (mine === turn) { settle(); frostSoon() } })
   }
 
-  /** Sets a line narrower, then smaller, until it fits; one that never does wraps. */
-  function fitLine(node, steps) {
+  /** Sets a line narrower, then smaller, until it fits. One that never does wraps, at step `back`: two lines need not be small. */
+  function fitLine(node, steps, back = steps.length - 1) {
     if (!node) return
     node.removeAttribute('data-wrap')
-    for (const [width, size] of steps) {
+    for (const [width, size] of [...steps, steps[back]]) {
       node.style.fontStretch = `${width}%`
       node.style.fontSize = `${size}vmin`
       if (node.scrollWidth <= node.clientWidth + 1) return
@@ -329,42 +339,40 @@ export default function face(host, first, { frost } = {}) {
   }
 
   /**
-   * The code keeps its size and the words make room for it. A long code first asks the card for a wider column
-   * (--f-how-want), which the stylesheet grants where the clock can keep its size. Then it is set narrower, a step at a
-   * time, and only then smaller: capitals stay at 5.4vmin or more for as long as the display has that room at all.
+   * The code fills its column in as wide a cut as fits, found by halving: letters do not grow in a straight line.
+   * One too long in the narrowest cut asks for a wider column (--f-how-need), and only then is it set smaller.
    */
-  function fitCode(vmin) {
+  function fitCode(vmin, stacked) {
     const code = body.querySelector('.sky-face-code')
-    for (const name of ['--f-code', '--f-how-want', '--f-how-need']) root.style.removeProperty(name)
+    for (const name of ['--f-code', '--f-how-need']) root.style.removeProperty(name)
     if (!code) return
-    let needs = 0
-    for (const width of CODE_WIDTHS) {
-      code.style.fontStretch = `${width}%`
-      needs = code.offsetWidth / vmin
-      if (width === CODE_WIDTHS[0]) root.style.setProperty('--f-how-want', `${(needs + 0.1).toFixed(2)}vmin`)
-      if (needs <= how.clientWidth / vmin + 0.05) return
+    const wide = () => code.getBoundingClientRect().width, room = () => how.getBoundingClientRect().width + 0.05
+    const fits = width => { code.style.fontStretch = `${width}%`; return wide() <= room() }
+    const ask = () => root.style.setProperty('--f-how-need', `${(wide() / vmin + 0.1).toFixed(2)}vmin`)
+    if (fits(CODE_WIDE)) return
+    // Above or below the clock there is the whole width to ask for.
+    if (stacked) { ask(); if (fits(CODE_WIDE)) return }
+    if (!fits(CODE_NARROW)) {
+      ask()
+      if (wide() > room()) root.style.setProperty('--f-code', `${(CODE_SIZE * room() / wide()).toFixed(3)}vmin`)
+      return
     }
-    root.style.setProperty('--f-how-need', `${(needs * 7.4 / 8 + 0.1).toFixed(2)}vmin`)
-    root.style.setProperty('--f-code', `${Math.min(8, 8 * (how.clientWidth / vmin) / needs).toFixed(3)}vmin`)
+    let low = CODE_NARROW, high = CODE_WIDE
+    for (let i = 0; i < 5; i++) { const middle = (low + high) / 2; if (fits(middle)) low = middle; else high = middle }
+    fits(low)
   }
 
   /**
-   * The size of the QR code. A module is 1/144 of the display's shorter side, which is whole pixels at 720, 1440 and
-   * 2160 and half a pixel short of eight at 1080: where it costs under a tenth of the size, a module is rounded to
-   * whole pixels, because a camera reads edges and an edge that falls between two pixels is a grey one. The plate is
-   * the code, its quiet zone and one module more: 30 to 35vmin for the codes a receiver shows, and up to 38 for one
-   * with more in it.
+   * The size of the QR code. A module is 1/180 of the display's shorter side, six pixels at 1080 and four at 720, and
+   * the nearest whole pixels elsewhere: a camera reads edges, and an edge between two pixels is a grey one. With its
+   * quiet zone of four modules, a code as a receiver shows it is 25vmin.
    */
   function fitPlate(vmin) {
     if (!qr) return
-    const modules = qr.size + 10, dot = 1 / (devicePixelRatio || 1), loose = clamp(modules * 25 / 36, 30, 38) * vmin / modules
-    let module = Math.floor(loose / dot + 0.5) * dot
-    if (module < 0.645 * vmin) module += dot
-    const whole = Math.abs(module - loose) <= loose * 0.1
-    if (!whole) module = loose
-    // On whole pixels the trails get whole pixels too, with a gap of a tenth of a module between two rows. Under seven
-    // pixels a module that gap would be a fifth and more, which costs range: those keep their soft edges.
-    const count = Math.round(module / dot), gap = Math.round(count * 0.1), crisp = whole && count >= 7
+    const modules = qr.size + 8, dot = 1 / (devicePixelRatio || 1), count = Math.max(1, Math.round(vmin / 1.8 / dot)), module = count * dot
+    // From six pixels a module the trails are on whole pixels too, with a gap of one between rows. Under six that
+    // gap is a fifth of a module and more, which costs range: those keep soft edges.
+    const gap = Math.round(count * 0.1), crisp = count >= 6
     const drawn = `${shown.qr}|${crisp ? count : 0}`
     if (drawn !== shown.art) {
       shown.art = drawn
@@ -375,42 +383,43 @@ export default function face(host, first, { frost } = {}) {
   }
 
   /**
-   * Moves the QR code, inside its plate, onto whole pixels both ways. Where a module is four pixels or a multiple, it
-   * goes onto a grid of four: a camera or a scaler that takes the picture down by two or by four then still has
-   * module edges on its own pixels, where half a pixel off would smear every module into its neighbour at once.
-   * It is moved in the layout and not with a transform, which is applied to a picture that has been drawn already.
+   * Moves the QR code, inside its plate, onto whole pixels, and onto a grid of two or four where a module is a
+   * multiple of that: a scaler that halves or quarters the picture then still has module edges on its own pixels.
+   * It is moved in the layout and not with a transform, which is applied to a picture already drawn.
    */
   function snapPlate(again = true) {
     if (!qr || moving.length || gone) return
+    art.style.left = art.style.top = ''
     const dot = 1 / (devicePixelRatio || 1), frame = still.getBoundingClientRect(), box = art.getBoundingClientRect()
-    const per = box.width / (qr.size + 8) / dot, grid = (Math.abs(per - Math.round(per)) < 0.01 && Math.round(per) % 4 === 0 ? 4 : 1) * dot
-    for (const [side, at] of [['left', box.left - frame.left], ['top', box.top - frame.top]]) {
-      const off = Math.round(at / grid) * grid - at, was = parseFloat(art.style[side]) || 0
-      // one step of the grid back, when the corrections of many layouts have added up
-      const next = was + off - (Math.abs(was + off) > grid ? Math.sign(was + off) * grid : 0)
-      if (Math.abs(off) > 0.02) art.style[side] = `${next.toFixed(3)}px`
-    }
-    // Once more on the next frame: a layout that was still settling when this was measured would leave the code between pixels.
+    const per = Math.round(box.width / (qr.size + 8) / dot), grid = (per % 4 ? per % 2 ? 1 : 2 : 4) * dot
+    for (const [side, at] of [['left', box.left - frame.left], ['top', box.top - frame.top]]) art.style[side] = `${(Math.round(at / grid) * grid - at).toFixed(3)}px`
+    // Once more on the next frame, in case the layout was still settling.
     if (again) requestAnimationFrame(() => snapPlate(false))
   }
 
   function fit() {
     const width = host.clientWidth, height = host.clientHeight
-    if (!width || !height || root.dataset.ready !== 'yes') return
-    const vmin = Math.min(width, height) / 100
+    if (!width || !height || !live) return
+    const vmin = Math.min(width, height) / 100, size = node => node ? parseFloat(getComputedStyle(node).fontSize) / vmin : 99
+    root.removeAttribute('data-stack')
     fitPlate(vmin)
     fitCode(vmin)
-    fitLine(name, NAME_STEPS)
-    fitLine(body.querySelector('.sky-face-site'), SITE_STEPS)
+    // Too narrow for both at their least: the clock goes above the card and each has the width.
+    const stacked = size(clock) < CLOCK_LEAST - 0.05 || size(body.querySelector('.sky-face-code')) < CODE_SIZE - 0.05
+    if (stacked) { root.setAttribute('data-stack', ''); fitCode(vmin, true) }
+    if (stacked !== shown.stacked) { shown.stacked = stacked; if (seen) tint() }
+    fitLine(name, NAME_STEPS, 1)
+    const site = body.querySelector('.sky-face-site')
+    if (site?.hasAttribute('data-address')) fitLine(site, ADDRESS_STEPS); else fitLine(site, SITE_STEPS, 1)
     fitBar()
     snapPlate()
     for (const pane of panes) pane.radius = parseFloat(getComputedStyle(pane).borderTopLeftRadius) || 0
     frostSoon()
   }
 
-  /** Tells the scene where the panes are now, so that it frosts the sky behind them. Only when something has changed. */
+  /** Tells the scene where the panes are, so that it frosts the sky behind them. Only when something has changed. */
   function frostNow() {
-    if (gone || root.dataset.ready !== 'yes') return
+    if (gone || !live) return
     const frame = host.getBoundingClientRect(), fading = moving.length > 0
     const list = []
     for (const [i, pane] of panes.entries()) {
@@ -428,17 +437,23 @@ export default function face(host, first, { frost } = {}) {
   }
   /** Follows the panes for this long, a frame at a time: while they come in, go out or drift. */
   function follow(ms) {
-    followUntil = Math.max(followUntil, performance.now() + ms)
+    const began = performance.now()
+    followUntil = Math.max(followUntil, began + ms)
     if (following) return
     following = true
+    let frames = 0
     const frame = now => {
       frostNow()
-      if (now < followUntil && !gone) requestAnimationFrame(frame); else following = false
+      frames++
+      if (now < followUntil && !gone) return requestAnimationFrame(frame)
+      following = false
+      // Under twenty frames a second a slide is a few jumps: such a display gets the face in its place at once.
+      if (frames > 1) slow = (performance.now() - began) / frames > 50
     }
     requestAnimationFrame(frame)
   }
   const frostSoon = () => follow(0)
-  // The page moves everything marked data-drift by a few pixels every minute or so, over four seconds.
+  // The page moves what is marked data-drift by a few pixels every minute or so, over four seconds.
   still.addEventListener('transitionrun', event => { if (event.target === still && running) follow(4400) })
   still.addEventListener('transitionend', event => { if (event.target === still) frostSoon() })
 
@@ -460,18 +475,24 @@ export default function face(host, first, { frost } = {}) {
     return animation.finished.catch(() => {})
   }
 
+  /** The face keeps still for a viewer who asked for that, on a small computer and on a slow display. */
+  const calmed = () => reduced() || !root.animate || state.lite || /calm|still/.test(state.motion) || (seen?.motion ?? 'full') !== 'full' || slow
+
   async function enter() {
-    const mine = ++turn
-    await Promise.race([ready, wait(500)])
+    const mine = ++turn, late = !live
+    await ready
     if (mine !== turn) return
     running = true
     tick()
     settle()
     fit()
-    if (reduced() || !root.animate) return frostNow()
+    // screen.js lifts its black at the same time: for a face that keeps still, that is the entrance. One that was
+    // not ready by then fades in where it stands.
+    const calm = calmed()
+    if (calm && (!late || reduced() || !root.animate)) return frostNow()
     const ease = 'cubic-bezier(0.16, 1, 0.3, 1)'
-    const come = (node, by, delay) => play(node, [{ transform: `translateY(${by}vmin)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, delay, easing: ease })
-    const comet = body.querySelector('.sky-face-comet')
+    const come = (node, by, delay) => play(node, [{ transform: calm ? 'none' : `translateY(${by}vmin)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, delay, easing: ease })
+    const comet = !calm && body.querySelector('.sky-face-comet')
     follow(700)
     await Promise.all([
       come(time, 1.8, 0), come(card, 2.6, 80),
@@ -490,7 +511,7 @@ export default function face(host, first, { frost } = {}) {
     running = false
     clearTimeout(timer)
     settle()
-    if (reduced() || !root.animate) return
+    if (calmed()) return
     const ease = 'cubic-bezier(0.7, 0, 0.84, 0)'
     follow(460)
     await Promise.all(blocks.map((node, i) => play(node, [{ transform: 'none', opacity: 1 }, { transform: `translateY(${1.2 + i * 0.6}vmin)`, opacity: 0 }], { duration: 400, easing: ease })))
@@ -498,10 +519,11 @@ export default function face(host, first, { frost } = {}) {
 
   update(state)
   return {
-    update, look, fit, enter, leave,
+    update, look, fit, enter, leave, ready,
     destroy() {
       gone = true; running = false
       clearTimeout(timer); settle()
+      document.fonts?.removeEventListener?.('loadingdone', refit)
       try { frost?.([]) } catch { /* the scene may be gone already */ }
       root.remove()
     },

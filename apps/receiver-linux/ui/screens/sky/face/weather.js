@@ -1,6 +1,5 @@
 // The weather in a word or two and one drawing, from a WMO code. The drawings are solid, in the colour of the words
-// beside them, on a grid of 48: a cloud, a sun or a moon, and round-ended strokes of one weight for everything that falls.
-// The words here are the only ones the face has for weather.
+// beside them, on a grid of 48: a cloud, a sun or a moon, and round-ended strokes of one weight for what falls.
 const n = value => Math.round(value * 100) / 100
 /** Nothing drawn is thinner than this: 0.33vmin at the size the face shows a drawing. */
 const WEIGHT = 3

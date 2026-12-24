@@ -4,6 +4,7 @@ import makeScene from './scene/scene.js'
 import makeFace from './face/face.js'
 
 const FOLLOW = 20_000   // how often the scene is told the time
+const FACE_WAIT = 2500  // how long the black waits for the face's stylesheet and letters
 
 export default {
   id: 'sky',
@@ -15,8 +16,9 @@ export default {
     let clock = null
     let lastLook = ''
     let shown = false
+    let gone = false
 
-    const scene = makeScene(sceneHost, { lite: Boolean(state.lite) })
+    const scene = makeScene(sceneHost, { lite: Boolean(state.lite), onLook: () => shareLook() })
     const face = makeFace(faceHost, state, { frost: panes => scene.frost?.(panes) ?? false })
 
     const world = () => ({
@@ -30,10 +32,13 @@ export default {
     })
 
     function shareLook() {
+      if (gone) return
       const look = scene.look()
       const key = JSON.stringify(look)
       if (key === lastLook) return
       lastLook = key
+      // Where every frame is dear, the page keeps as still as the sky does (lib/shared.css).
+      if (shown) document.documentElement.toggleAttribute('data-dear', look.motion !== 'full')
       face.look(look)
     }
 
@@ -65,6 +70,7 @@ export default {
         await Promise.all([face.leave?.(), fade(1, '--motion-depart')])
         shown = false
         scene.stop()
+        document.documentElement.removeAttribute('data-dear')
       },
       async arrive(next) {
         latest = next
@@ -75,10 +81,17 @@ export default {
         scene.start()
         clearInterval(clock)
         clock = setInterval(() => { scene.set(world()); shareLook() }, FOLLOW)
+        lastLook = ''
         shareLook()
+        // The black lifts on a face that is there: a sky alone would get its clock a moment later, in one jump.
+        await Promise.race([face.ready, new Promise(done => setTimeout(done, FACE_WAIT))])
         await Promise.all([face.enter?.(), fade(0, '--motion-arrive')])
       },
-      unmount() { clearInterval(clock); sized.disconnect(); scene.destroy(); face.destroy() },
+      unmount() {
+        gone = true
+        clearInterval(clock); sized.disconnect(); scene.destroy(); face.destroy()
+        document.documentElement.removeAttribute('data-dear')
+      },
       namesTheCast: false,
     }
   },

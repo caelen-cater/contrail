@@ -16,6 +16,9 @@ body {
 #screen, .screen, #curtain, #approval { position: fixed; inset: 0; }
 .screen { overflow: hidden; }
 [data-drift], #corner { transition: translate 4s linear; }
+/* A display whose processor draws every frame pays seconds of a core for those four: there the drift is one step.
+   It stays a transition so that what follows the glass still hears of the move. */
+:root[data-dear] [data-drift], :root[data-dear] #corner { transition-duration: 1ms; }
 
 /* The shared parts are panes of smoked glass, as the sky screen's are after dark. They stand over video, where a
    blur would have to be worked out again for every frame, so the tint is opaque and nothing is filtered. */

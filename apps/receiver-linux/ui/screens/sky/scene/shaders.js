@@ -40,9 +40,11 @@ void main() {
 /**
  * A trail: a ribbon of corners (ribbons.js) on the layer where aircraft fly.
  *   aAt      where the corner is on the layer, east and north
- *   aLie     which side (-1 or 1), half the ribbon's width, the width of the line and half the gap between the two
- *            young lines, the last three in pixels
- *   aAir     how old the trail is here, in seconds, how strong, and how many seconds the aircraft flew to one width of it
+ *   aLie     how far the corner is from the middle of the trail and half the gap between the two young lines, both in
+ *            widths of the line; the lean: which side the trail is drawn out to (its sign) and how much (0 to 1); and
+ *            how wide the line is, in lengths of the air (LENGTH in ribbons.js: what an aircraft flies in a second)
+ *   aAir     how old the trail is here, in seconds, how strong, and how many pixels one such length covers there,
+ *            along the trail or across it, whichever is fewer
  *   aLit     the light on it
  *   uView    the lens and the tilt: 1 / (half the width), 1 / (half the height), sine, cosine. uTurn: the camera's bearing
  */
@@ -56,43 +58,67 @@ void main() {
   gl_Position = vec4(p.x * uView.x, (uView.w - p.y * uView.z) * uView.y, 0.0, uView.z + p.y * uView.w);
 }`
 /**
- * What is inside the ribbon. Close behind the aircraft, two fine lines that become one. The two whirls behind the
- * wings then wind round each other, and the line breaks into a chain of knots with thin necks between them; the
- * knots swell into lobes, each a little to one side, and the wind, which is not the same above and below, keeps one
- * edge of the trail sharp and draws the other out. Each part of it keeps the look it was born with (`born`), so
- * nothing crawls along a trail. Knots are about as long as the trail is wide, so as it spreads they have to grow:
- * they are kept at six sizes, each twice the last, and one fades into the next. It never wanders from its
- * line. It is hidden where the painted sky has low cloud in front.
- *   uTrail   the scene's clock (seconds, started again every 102400), the trail's own number
+ * What is inside the ribbon. Close behind the aircraft, two fine lines that become one. As it ages the line turns
+ * into a streak of thin cloud: denser along the side the wind keeps sharp, drawn out and frayed on the other, where
+ * what falls out of it hangs in wisps; thick here and thin there; and gone where the air was dry, first in holes and
+ * then altogether. Each part of it keeps the look it was born with (`born`), so nothing crawls along a trail, and
+ * what it is made of has sizes of its own, lengths in the air, that do not grow with the trail: a wide old trail is
+ * fine-grained, and never a string of beads. It is hidden where the painted sky has low cloud in front.
+ *   uTrail   the scene's clock (seconds, started again every 102400), and the trail's own numbers in one: a whole
+ *            number of which the last part, 0 to 199, picks its noise and the rest, in two hundreds, is how many
+ *            eightieths of a length it grows by in a second; and as the fraction how long it lasts, in 1024ths of a second
  *   uShade   the shade on what is far up
  */
 export const TRAIL = HEAD + NOISE + HIDDEN + `
 uniform vec2 uTrail; uniform vec3 uShade;
 varying vec4 vLie; varying vec3 vAir; varying vec3 vLit;
-// three noises with one look: how strong a knot is here, which side it leans to, how far its soft edge is drawn out
+// three noises with one look
 vec3 n2x(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture2D(uNoise, (i + f + 0.5) / 256.0).rba; }
 void main() {
-  float age = vAir.x, w = vLie.z, born = uTrail.x - age, across = vLie.x * vLie.y;
-  float one = (across - vLie.w) / w, other = (across + vLie.w) / w, line = 0.5 * (exp(-one * one) + exp(-other * other));
-  float old = smoothstep(9.0, 46.0, age), older = smoothstep(50.0, 240.0, age);
-  // Which two sizes of knot, and how far from the one to the other. Each size is twice the last, and the first is
-  // such that the noise comes round when the clock starts again: 102400 times each of these paces is a multiple of 256.
-  float size = clamp(log2(max(vAir.z, 0.1) / 0.5), 0.0, 4.999), small = floor(size), between = smoothstep(0.0, 1.0, size - small);
-  float pace = 0.8 * pow(0.5, small), mark = uTrail.y + small * 17.0;
-  vec3 knots = mix(n2x(vec2(born * pace, mark)), n2x(vec2(born * pace * 0.5, mark + 17.0)), between);
-  float knot = smoothstep(0.16, 0.84, knots.x), v = across / w - (knots.y - 0.5) * 0.7 * old;
-  v /= mix(1.0, 0.26 + 0.7 * knot, old);
-  // the whole of it is uneven, as cotton is, at the size of the knots; and its soft edge reaches further at some knots than at others
-  float cotton = mix(n2(vec2(born * pace * 1.9, mark + 9.0 + v * 0.9)), n2(vec2(born * pace * 0.95, mark + 26.0 + v * 0.9)), between);
-  float lee = v > 0.0 ? 1.0 + older * (0.2 + 1.3 * knots.z) : 1.0;
-  float lobe = exp(-v * v / (lee * lee)) * mix(1.0, (0.3 + 1.3 * knot) * (0.6 + 0.8 * cotton), old);
-  float veil = (1.0 - exp(-vAir.y * mix(line, lobe, old))) * open();
-  gl_FragColor = vec4(mix(uShade, vLit, 0.62 + 0.38 * min(1.0, mix(line, lobe, old))) * veil, veil);
+  float age = vAir.x, lean = vLie.z, born = uTrail.x - age;
+  float code = floor(uTrail.y), life = fract(uTrail.y) * 1024.0, fast = floor(code / 200.0), row = code - fast * 200.0 + 0.5;
+  float old = smoothstep(10.0, 60.0, age), drawn = abs(lean) * old, way = lean < 0.0 ? -1.0 : 1.0;
+  // Slowly along the trail: how damp the air was, how far the soft side reaches, how thick the trail is. Every pace
+  // along a trail is such that the noise comes round when the clock starts again: 102400 times it is a multiple of 256.
+  vec3 slow = n2x(vec2(born * 0.0125, row));
+  // Where the air was dry a trail that would have stayed is taken away early, the more the older it is, so an old
+  // trail is lengths of cloud with gaps between them; the trails that last longest only thin there, so that there is
+  // always an old one to be seen. At the end of its time a trail gets fainter everywhere, and one that goes while it
+  // is still a line gets finer as well and ends in a point.
+  float spent = age / life, lost = smoothstep(0.42, 0.1, slow.x) * smoothstep(40.0, 120.0, life) * (1.0 - 0.6 * smoothstep(440.0, 540.0, life)) * smoothstep(0.08, 0.4, spent);
+  float going = smoothstep(0.75, 0.93, spent), stays = (1.0 - going) * (1.0 - lost) * (1.0 - 0.6 * lost);
+  float thin = 1.0 - 0.6 * going * (1.0 - old), u = vLie.x / thin;
+  // the same again at a quicker pace, for the stretches of a trail that differ
+  vec3 stretch = n2x(vec2(born * 0.05, row + 8.0));
+  float thick = smoothstep(0.22, 0.78, 0.5 * (slow.z + stretch.z)), far = 0.5 * (slow.y + stretch.y);
+  float one = u - vLie.y / thin, other = u + vLie.y / thin, line = 0.5 * (exp(-one * one) + exp(-other * other));
+  // What it is made of, at three sizes that are lengths in the air and not shares of the trail, and lying closer in
+  // some stretches than in others. Once the trail is wide, the larger wisps on its soft side slant back across it.
+  // The pace of the trail itself (fast) is a whole number, so these paces keep to the rule above for the clock.
+  float grown = vLie.w, beside = vLie.x * grown, back = max(beside * lean, 0.0) * (0.1 + 0.6 * slow.y) * smoothstep(1.0, 3.0, grown);
+  float at = (born + (slow.x + slow.z - 1.0) * 26.0 + stretch.x * 7.0) * fast / 80.0;
+  vec3 lump = n2x(vec2((at - back) * 0.2, row + 17.0 + beside * 0.2));
+  float wisp = n2(vec2((at - back * 0.5) * 0.6, row + 43.0 + beside * 0.6)), fine = n2(vec2(at * 2.0, row + 101.0 + beside * 2.0));
+  // each size shows only where it is more than a pixel or two in the picture
+  float grain = 0.5 + (lump.x - 0.5) * 0.5 * smoothstep(1.5, 4.0, 5.0 * vAir.z) + (wisp - 0.5) * 0.42 * smoothstep(1.5, 4.0, 1.67 * vAir.z) + (fine - 0.5) * 0.3 * smoothstep(1.5, 4.0, 0.5 * vAir.z);
+  // its middle strays a little, so that no edge of an old trail is a ruled line
+  float v = u + (0.8 * stretch.x + 0.5 * lump.y - 0.65) * old, side = v * way, q = v / (side > 0.0 ? 1.0 + drawn * (0.2 + 1.1 * far) : 1.0 - 0.2 * drawn), sq = q * q;
+  // the side the wind comes from stays sharp
+  float bell = exp(-sq * (1.0 + 1.5 * sq * drawn * step(side, 0.0)));
+  // It is eaten into from its edges, in some stretches hardly and in others deeply, most from the soft one and where
+  // the air was dry, and in holes all over towards the end of its time.
+  float eaten = old * ((0.12 + 0.4 * lump.z) * (1.0 + 0.8 * smoothstep(0.3, 1.2, abs(q))) + 0.4 * smoothstep(-0.6, 1.4, q * way) * abs(lean) + 1.9 * lost + 1.5 * smoothstep(0.42, 0.88, spent));
+  float left = max(bell - eaten * (1.0 - grain) * 1.6, 0.0), streak = left * left / (left + 0.07) * (0.7 + 2.6 * thick);
+  float veil = (1.0 - exp(-vAir.y * mix(line, streak, old) * stays)) * open();
+  float shade = old * (0.12 + 0.3 * smoothstep(-0.5, 1.3, q * way) * abs(lean));
+  gl_FragColor = vec4(mix(vLit, uShade, shade) * veil, veil);
 }`
 
 /**
  * Soft dots, for the aircraft and their lights: two triangles each.
- *   aSpot    the middle, in pixels from the top left. aCorner: which corner (-1 or 1 each way). aSize: the radius in pixels
+ *   aSpot    a place in pixels from the top left, and aCorner times aSize pixels from there is the corner. ribbons.js
+ *            gives every corner its own place and no size, so that a dot can be long and turned
+ *   aCorner  where in the dot the corner is: -1 or 1 each way
  *   aInk     the colour, already multiplied by how solid it is; a dot that is not solid at all (0) is a light, and adds
  */
 export const DOT_CORNERS = `

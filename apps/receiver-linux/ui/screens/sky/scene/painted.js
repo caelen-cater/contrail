@@ -1,8 +1,12 @@
-// The shader that paints the sky: the air and its light, stars, the moon, thin cloud far up, heap clouds or a closed
-// sky, the weather, and the land along the foot of the picture. No trails and no aircraft: those are drawn over it
-// on every frame (shaders.js). It is slow, and is meant to be: the scene runs it once every second or so into a
-// picture that is not on the page, a strip at a time, and the display fades from each finished sky to the next,
-// which is all the movement slow clouds need. Plain WebGL 1. The air and the thin cloud grew out of the sky in Tefren.
+// The shader that paints the sky: the air and its light, stars, the moon, thin ice cloud far up, a middle deck of
+// rippled cloudlets, heap clouds low down or a closed sky, the weather, and the land along the foot of the picture.
+// No trails and no aircraft: those are drawn over it on every frame (shaders.js). It is slow, and is meant to be:
+// the scene runs it once every second or so into a picture that is not on the page, a strip at a time, and the
+// display fades from each finished sky to the next, which is all the movement slow clouds need. Plain WebGL 1. The
+// air and the thin cloud grew out of the sky in Tefren.
+//
+// The clouds are decks of soft noise at true heights over a round earth, seen in true perspective. Heights and
+// distances are counted in heights of the heaps' bases: the heaps stand from 1 up, the middle deck lies at 3.2.
 //
 // What it is given (scene.js, valuesFor), by name. Directions are the camera's own (x to the right, y up, z away
 // from the viewer) unless they say "layer": a layer is a flat sheet of sky one unit overhead, and a place on it is
@@ -23,28 +27,35 @@
 //   uLightLay     the same, flat on a layer, east and north
 //   uLowLit, uLowShade, uHighLit, uHighShade     light and shade on low cloud and on what is far up
 //   uCloud        how much heap cloud (0 to 1), how closed the sky is, how much thin high cloud
-//   uHeap         the heaps: how many of their cells go to one unit of the layer, how strong a cell must be to grow
-//                 a heap, how tall the tallest is (in heights of the cloud base), how far one can see through the
-//                 air (in the same)
+//   uHeap         the heaps: how many units of their field go to one height of their bases (a unit is 8 of its
+//                 pixels), how strong the field must be to grow a heap, how deep their deck is (0.38 to 0.62: the
+//                 shader makes its own depth of it), how far one can see through the air under them
 //   uWet          rain, snow, fog, storm, each 0 to 1
 //   uDrift        how far the wind has carried the low clouds (xy) and the high ones (zw)
-//   uDrift2       the same for a closed sky (xy), and for the veils of rain and fog (zw)
+//   uDrift2       the same for a closed sky and the middle deck (xy), and for the veils of rain and fog (zw)
 //   uTime         four clocks: seconds for the stars' twinkle, the slow change of the heaps' shape, seconds, and a seed
 //   uNight        how many stars, how much moonlight, how much daylight, how dark
 //   uFlash        lightning: where on the low layer (east, north), and how strong just now
 //   uStarX, uStarY, uStarZ   the sky of the stars: a direction of the camera's, measured along these three, is a
 //                 place among the stars. They turn about the pole with the hour
-//   uNoise        256 by 256 random numbers (noise.js). uMoonTex: the moon's map. uShape: the shapes of the heaps (noise.js)
+//   uNoise        256 by 256 random numbers (noise.js). uMoonTex: the moon's map. uShape: the fields the decks are made of (noise.js)
 //
 // Clocks and drifts start again from nought now and then (scene.js, CLOCKS and drifted), and nothing may jump when
 // they do. So every number a noise is scaled by after a drift or a clock has been added must bring the noise round to
 // where it was: a drift or clock that starts again at W needs W times the scale to be a multiple of what the noise
-// repeats after (256 for uNoise; for uShape 256 where heaps stand and 64 for their bumps). That is why the low
-// clouds' drift starts again at 32, why fbm doubles exactly, and why the scales here are tenths. Keep to it when
-// adding a layer.
+// repeats after (256 for uNoise and for every field of uShape). That is why the low clouds' drift starts again at
+// 32 and is read at 8 pixels to the unit, why the middle deck's scales (15.2, 96, 170, and 36 with 48 for its
+// turned rows, in pixels to a unit of a drift that starts again at 2560) are tenths, why the lobes move a whole
+// pixel to a unit of their clock, and why fbm doubles exactly. Keep to it when adding a layer.
 //
-// What it hands back besides the colour: in alpha, how much of what is far up is hidden at this pixel (low cloud, a
-// closed sky, rain, fog, the land). The trails and the aircraft are drawn that much fainter.
+// Two things this renderer's slowest home (Mesa's llvmpipe, in a receiver without a graphics card) asks for. It
+// runs every statement for every pixel whatever "if" it stands in, and only a loop is cut short: so what a deck
+// costs is its steps times the looks in a step, and everything that can be asked once for a pixel is asked outside
+// the loop. And it rounds a smoothed read of a texture to eight bits, which cuts a smooth field into steps: so the
+// fields of uShape are read pixel by pixel, and smoothed here (baked).
+//
+// What it hands back besides the colour: in alpha, how much of what is far up is hidden at this pixel (low cloud,
+// the middle deck, a closed sky, rain, fog, the land). The trails and the aircraft are drawn that much fainter.
 
 const HEAD = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -73,6 +84,8 @@ float n3(vec3 p) {
 // each step is exactly twice as fine as the one before: with any other number a drift could not start again unseen
 float fbm3(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++) { s += a * n2(p); p = p * 2.0 + vec2(13.7, 7.1); a *= 0.5; } return s / 0.875; }
 float fbm5(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.0 + vec2(13.7, 7.1); a *= 0.5; } return s / 0.96875; }
+// the same five sizes, the three coarse ones and the two fine ones apart, for where the fine ones have to be left out
+vec2 fbm32(vec2 p) { float a = 0.5; vec2 s = vec2(0.0); for (int i = 0; i < 5; i++) { s += a * n2(p) * (i < 3 ? vec2(1.0, 0.0) : vec2(0.0, 1.0)); p = p * 2.0 + vec2(13.7, 7.1); a *= 0.5; } return s; }
 
 // a smooth curve through the five colours of the sky: straight pieces would show as bands on a large display
 float kern(float x) { x = abs(x); return x < 1.0 ? (1.5 * x - 2.5) * x * x + 1.0 : x < 2.0 ? ((-0.5 * x + 2.5) * x - 4.0) * x + 2.0 : 0.0; }
@@ -96,44 +109,22 @@ float shell(float s, float h) { return (2.0 * EARTH * h + h * h) / (EARTH * s + 
 // from the camera's directions to east and north
 vec2 world(vec2 p) { return vec2(p.x * uTurn.x + p.y * uTurn.y, p.y * uTurn.x - p.x * uTurn.y); }
 
-// The shapes of the heaps, each read with one look (noise.js says how they are laid out, and why the smoothing
-// between pixels is done here and not by the graphics card).
-// Where heaps stand, at a place counted in its pixels: it repeats after 256.
-float standing(vec2 p) {
-  vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
-  vec4 s = texture2D(uShape, (mod(i, 256.0) + vec2(512.5, 0.5)) / vec2(1024.0, 512.0));
+// One look at a field of baked noise (noise.js says what each is, and why the smoothing between its pixels is done
+// here and not by the graphics card). A place is counted in the field's own pixels, and it repeats after 256.
+float baked(vec2 p, vec2 field) {
+  vec2 i = floor(p), f = p - i;
+  vec4 s = texture2D(uShape, (mod(i, 256.0) + field + 0.5) / vec2(1024.0, 512.0));
   return mix(mix(s.r, s.g, f.x), mix(s.b, s.a, f.x), f.y);
 }
-// The bumps on a heap, at a place counted in pixels of one sheet and in sheets up: it repeats after 64 each way.
-float bumps(vec3 q) {
-  vec3 i = floor(q), f = q - i; i = mod(i, 64.0); f = f * f * (3.0 - 2.0 * f);
-  vec4 s = floor(texture2D(uShape, (vec2(mod(i.z, 8.0), floor(i.z / 8.0)) * 64.0 + i.xy + 0.5) / vec2(1024.0, 512.0)) * 255.0 + 0.5);
-  vec4 own = floor(s / 16.0), along = mix(own, s - own * 16.0, f.x);
-  return mix(mix(along.r, along.g, f.y), mix(along.b, along.a, f.y), f.z) / 15.0;
-}
+const vec2 HEAPS = vec2(0.0, 0.0), EDGES = vec2(256.0, 0.0), RIPPLES = vec2(512.0, 0.0);
 
-// Heap cloud. How far inside a heap a place is: above nought inside, and deeper in is more. A field of cells says
-// where heaps stand and how tall each may grow; a heap is a dome over its cell with a nearly flat base; and round
-// bumps with creases between them push its surface in and out, which is what gives it its cauliflower edge. "fine"
-// is how much of the bumps is wanted: far away they are smaller than a pixel and would only glitter.
-// Besides, it leaves behind: the same without the bumps, as if every bump were at its fullest (hull: outside that
-// there is no cloud, and the walk may take long steps), how far out a bump the place is, and how high in the heap.
-// And it takes (thin) how much less cloud there is to be in this part of the picture.
-float hull, crease, height, thin;
-float heapAt(vec3 p, float fine) {
-  float y = (p.y + dot(p.xz, p.xz) / (2.0 * EARTH) - 1.0) / uHeap.z;
-  vec2 c = world(p.xz) * uHeap.x + uDrift.xy;
-  // A heap grows taller the stronger its cell, but ever more slowly: its top is round, and no two are the same
-  // height. The few strongest cells count as 0.9, so that it is known where no heap can be (main, below).
-  float x = max((min(standing(c * 8.0), 0.9) - uHeap.y - thin) * 3.8, -1.0), a = x > 0.0 ? 0.8 * x / (x + 0.5) : x;
-  // The bumps well up through a heap with time. They are smaller on a small heap and at the edge of a large one, or
-  // their tops would stand free as wisps and the creases between them would cut holes through it.
-  float lobes = bumps(vec3(c * 54.0, y * uHeap.z * uHeap.x * 54.0 - uTime.y * 8.0)), most = 0.36 * mix(0.5, 1.0, fine) * clamp(0.12 + 3.0 * a, 0.12, 1.0);
-  // the underside hangs a little below the level of the bases, most under the middle of a heap, and is smooth
-  float dome = y > 0.0 ? y * y : y * y * 500.0;
-  crease = lobes; height = y; hull = a + most - dome;
-  return a + mix(most * 0.5, (lobes - 0.42) * most / 0.58, 0.7 + 0.3 * smoothstep(-0.05, 0.2, y)) - dome;
-}
+// The low deck: heap clouds. A field says where they stand and how strongly. Where it is stronger than the sky's
+// share of cloud asks for, there is cloud from the level of the bases up, and the stronger the field the higher:
+// so a heap is widest at its flat base and rounds off towards its top, and a large one is a tall one. How far
+// inside the cloud a place is (above nought: inside), from the field there (a), the strength a heap needs (th) and
+// the height in the deck (y: 0 at the bases, 1 at the top of the tallest).
+const float RISE = 0.42, MID = 3.2, HIGH = 7.0, STRIDE = 0.0019;
+float inside(float a, float th, float y) { return a - th - RISE * y * y + min(y, 0.0) * 4.0; }
 
 // Stars. They are fixed to their own sky, which is cut into the six sides of a box around the viewer, each side
 // into squares, and most squares hold one star: few of them bright. More of them along the band of the Milky Way.
@@ -185,12 +176,17 @@ void main() {
   // thin cloud far up: long streaks, pulled about by slower noise
   float wisp = 0.0;
   if (uCloud.z > 0.01) {
-    vec2 q = mat2(0.92, -0.39, 0.39, 0.92) * (P * 0.5) * vec2(0.34, 1.25) + uDrift.zw;
+    // it lies seven times as high as the bases of the heaps, and on the round earth too, so that it runs down
+    // towards the horizon and does not end in mid air
+    float th = shell(up, HIGH);
+    vec2 q = mat2(0.92, -0.39, 0.39, 0.92) * (world(d.xz) * th * (0.5 / HIGH)) * vec2(0.34, 1.25) + uDrift.zw;
     q += (vec2(fbm3(q * 0.55 + 4.0), fbm3(q * 0.55 + 19.0)) - 0.5) * 0.9;
-    float f = fbm5(q);
-    wisp = smoothstep(0.66 - 0.22 * uCloud.z, 0.92, f) * (0.3 + 0.6 * uCloud.z) * near;
+    // its finest strands are left out low down, where they would be finer than a pixel
+    vec2 sizes = fbm32(q); float fine = near, f = (sizes.x + sizes.y * fine) / (0.875 + 0.09375 * fine);
+    wisp = smoothstep(0.66 - 0.22 * uCloud.z, 0.92, f) * (0.3 + 0.6 * uCloud.z) * smoothstep(0.035, 0.13, d.y);
     vec3 c = mix(uHighShade, uHighLit, 0.55 + 0.45 * smoothstep(0.5, 0.8, f)) + uSunCol * shine * exp(-away * 3.0) * 0.25;
-    col = mix(col, c, wisp * 0.8);
+    // the haze lies low: of a long way to something this high, little leads through it
+    col = mix(col, c, wisp * 0.8 * exp(-th * 0.1 / uHeap.w));
   }
 
   // thin cloud does not hide the sun: it is painted after it. A disc with a small bright ring of air around it,
@@ -203,12 +199,60 @@ void main() {
   // high in the sky it is too bright to have an edge at all
   col += uSunDisc * exp(-away * 55.0) * 1.4 * smoothstep(0.55, 1.0, uSunLook.z) * uSunLook.w * (1.0 - land) * (1.0 - 0.25 * wisp);
 
+  // The low deck is so many times the height of its bases deep, and a heap needs this strength of its field (a sky
+  // with few heaps is given a little more of them than it asks for, or the far field would be empty). Low in the
+  // picture, where the heaps are far, it needs a little less, so that the far field is full; higher up there are
+  // fewer: that part belongs to the trails. And where a low sun stands they part, so that it is seen going down.
+  float tall = 0.5 + 0.9 * uHeap.z, strong = uHeap.y - 0.05 * smoothstep(0.5, 0.15, uCloud.x);
+  float need = strong - 0.04 * smoothstep(0.24, 0.06, d.y) + 0.25 * smoothstep(0.32, 0.8, d.y) + 0.22 * uGlowLook.z * smoothstep(0.972, 0.998, dot(flatWay, uSunFlat)) * smoothstep(0.2, 0.07, d.y);
+  float lay = uHeap.x * 8.0; vec2 slid = uDrift.xy * 8.0;
+
   // heap cloud in front of the moon: asked once for the middle of its face, so that the whole face is veiled alike
   // and a cloud's edge never cuts it into what looks like another phase
-  thin = 0.0;
-  float veil = uCloud.x > 0.05 && uMoonLook.y > 0.01 ? smoothstep(-0.3, 0.25, heapAt(uMoon.xyz * shell(max(uMoon.y, 0.02), 1.0 + 0.3 * uHeap.z), 0.0)) * smoothstep(0.05, 0.12, uCloud.x) : 0.0;
+  float veil = 0.0;
+  if (uCloud.x > 0.05 && uMoonLook.y > 0.01) {
+    vec2 m = world(uMoon.xz) * lay;
+    float h = max(uMoon.y, 0.02);
+    veil = smoothstep(-0.04, 0.1, max(inside(baked(m * shell(h, 1.0 + 0.2 * tall) + slid, HEAPS), strong, 0.2), inside(baked(m * shell(h, 1.0 + 0.5 * tall) + slid, HEAPS), strong, 0.5))) * smoothstep(0.05, 0.12, uCloud.x);
+  }
 
-  float alpha = 0.0, tone = 0.0;
+  float alpha = 0.0, tone = 0.0, ripple = 0.0;
+  // The middle deck: a thin sheet of small cloudlets in rows, three times as high as the bases of the heaps. It
+  // comes in patches with a sky that is about half cloud, and never under a closed one. It is asked for at its
+  // underside and at its top, so that far away a cloudlet has a height and is not a streak.
+  float sheets = smoothstep(0.26, 0.62, uCloud.x) * (1.0 - uCloud.y);
+  if (sheets > 0.01 && d.y > 0.004) {
+    float tm = shell(d.y, MID);
+    vec2 over = world(d.xz) * 0.42, u = over * tm + uDrift2.xy, u2 = over * shell(d.y, MID + 0.14) + uDrift2.xy;
+    // How long a pixel is on the deck, in heights of the heaps' bases. Far away a row of cloudlets is finer than
+    // that, and only what the rows come to together is left: a veil.
+    float grainy = tm * 1.06 / (uRes.y * max(d.y, 0.01)), rowsSeen = smoothstep(0.15, 0.05, grainy), lumpsSeen = smoothstep(0.45, 0.12, grainy);
+    float patch = baked(u * 15.2 + 60.0, HEAPS);
+    vec2 row = vec2(baked(u * 96.0, RIPPLES), baked(u2 * 96.0, RIPPLES)), lump = vec2(baked(u * 170.0, EDGES), baked(u2 * 170.0, EDGES));
+    // A second train of rows crosses the first, wider and turned. One train alone is as even as a fingerprint;
+    // two make cloudlets of many sizes that run together here and stand apart there.
+    row = 0.62 * row + 0.38 * vec2(baked(mat2(36.0, 48.0, -48.0, 36.0) * u + 77.0, RIPPLES), baked(mat2(36.0, 48.0, -48.0, 36.0) * u2 + 77.0, RIPPLES));
+    vec2 f = 0.62 * mix(vec2(0.5), row, rowsSeen) + 0.38 * mix(vec2(0.5), lump, lumpsSeen);
+    // inside a patch the cloudlets stand close, towards its edge they are few and small, and outside it there are none
+    float needs = 0.76 - clamp((patch - mix(0.72, 0.52, sheets)) * 2.6, -0.3, 0.42) + 0.2 * smoothstep(0.45, 0.8, d.y);
+    float m0 = f.x - needs, m1 = f.y - needs - 0.16;
+    // how much of the way through the deck lies in cloud, taking the edge to run straight from underside to top
+    float lo = min(m0, m1) / 0.17, hi = max(m0, m1) / 0.17, c0 = clamp(lo, 0.0, 1.0), c1 = clamp(hi, 0.0, 1.0);
+    float full = (0.5 * (c1 * c1 - c0 * c0) + max(hi - 1.0, 0.0) - max(lo - 1.0, 0.0)) / max(hi - lo, 0.0001);
+    float part = (1.0 - exp(-full * 1.5 / max(d.y, 0.08))) * smoothstep(0.0, 0.05, d.y);
+    if (part > 0.002) {
+      // a cloudlet is bright where it is thin and grey in its middle when the light is above it, and the other
+      // way about when the light comes from under the deck
+      float thick = clamp(m0 / 0.3, 0.0, 1.0), from = smoothstep(-0.03, 0.1, uLight.y);
+      float lit = clamp(mix(0.55 + 0.45 * thick, 1.0 - 0.42 * thick, from) + (row.x - baked(u * 96.0 + uLightLay * 3.0, RIPPLES)) * 1.2 * rowsSeen, 0.0, 1.0);
+      vec3 c = mix(mix(uLowShade, uHighShade, 0.6), mix(uLowLit, uHighLit, 0.55), lit) + uSunCol * shine * exp(-away * 3.0) * 0.2;
+      // the haze lies under the heaps: what is far above it is seen through less of it
+      float seen = exp(-tm * 0.36 / uHeap.w);
+      // and what is too far off to show its cloudlets is a thin veil, not a lid
+      part *= smoothstep(0.0, 0.4, sheets) * (0.5 + 0.5 * seen) * (0.55 + 0.45 * lumpsSeen);
+      col = mix(col, mix(air, c, seen), part); alpha = part * 0.7; tone = lit; ripple = part;
+    }
+  }
   // a closed sky: one sheet with no gaps, lighter where it is thin, in rolls that get closer towards the horizon
   if (uCloud.y > 0.01) {
     vec2 q = P * 0.42 + uDrift2.xy, warp = vec2(fbm3(q * 0.7 + 1.7), fbm3(q * 0.7 + 8.3)) - 0.5;
@@ -219,108 +263,110 @@ void main() {
     // a closed sky is brightest low down, where one looks out under it, and has no shapes left at the horizon
     sheet = mix(sheet, mix(uSky[0], uLowLit, 0.5), max((1.0 - near) * 0.8, smoothstep(0.05, 0.015, d.y)));
     sheet += uSunCol * uSun.w * exp(-away * 2.4) * 0.35;
-    alpha = uCloud.y * smoothstep(-0.01, 0.03, d.y); col = mix(col, sheet, alpha);
+    float shut = uCloud.y * smoothstep(-0.01, 0.03, d.y);
+    col = mix(col, sheet, shut); alpha = 1.0 - (1.0 - alpha) * (1.0 - shut);
   }
 
-  // Heap clouds: a walk along the line of sight through their layer, from just under the bases up, until it is
-  // inside one. The place where it went in is then found closely, lit from where the light is, and the walk goes on
-  // behind it for whatever lies further off. One loop does all of it, so that the shape is written into the
-  // program only once.
-  if (uCloud.x > 0.05 && d.y > 0.004) {
-    float t0 = shell(d.y, 1.0 - 0.05 * uHeap.z), t1 = min(min(shell(d.y, 1.0 + uHeap.z), t0 + 30.0), 48.0);
-    // far away, where the haze leaves little of a heap, the walk is given fewer steps
-    float longest = max(0.16, (t1 - t0) / 40.0), left = mix(100.0, 44.0, smoothstep(10.0, 28.0, t0));
-    float t = t0, lo = t0, hi = t0, sLo = -1.0, sHi = 1.0, looks = 0.0, stage = 0.0;
-    float tHit = -1.0, sIn = 0.0, fold = 0.6, yHit = 0.7, s1 = 0.0, s2 = 0.0, s3 = 0.0, tau = 0.0;
-    // what the walk only brushed on its way: how much of the picture that took, where, and whether it is still in it
-    float brushed = 0.0, tBrushed = t0, skim = 0.0;
-    vec3 at = d * t0, in0 = at;
-    // Higher up the heaps are smaller and fewer, and overhead there are none: that part of the picture belongs to
-    // the trails. And where a low sun stands they part, so that it is seen going down.
-    thin = 0.5 * smoothstep(0.3, 0.8, d.y) + 0.3 * uGlowLook.z * smoothstep(0.972, 0.998, dot(flatWay, uSunFlat)) * smoothstep(0.2, 0.07, d.y);
-    // the short steps taken near a heap, and how far behind its surface the walk looks to see how solid it is
-    // there: a few pixels' worth each
-    float fineStep = 0.022 + 0.0028 * t0, peek = 0.016 + 0.002 * t0;
-    // no walk where no cell is strong enough to grow a heap, or where the haze would hide it
-    if (t0 < 46.0 && 0.9 - uHeap.y - thin > -0.07) for (int i = 0; i < 116; i++) {
-      float reach = stage < 2.5 || stage > 5.5 ? 0.0 : stage < 3.5 ? 0.08 : stage < 4.5 ? 0.2 : 0.46;
-      at = reach > 0.0 ? in0 + uLight.xyz * reach : d * t;
-      float s = heapAt(at, reach > 0.1 ? 0.0 : clamp(1.6 - t / 11.0, 0.0, 1.0));
-      if (stage < 0.5) {
-        if (s > 0.0 && skim < 0.5) { hi = t; sHi = s; stage = 1.0; looks = 3.0; t = 0.5 * (lo + hi); }
-        else if (s > 0.0) {
-          // still in what it brushed, which may yet turn out to be the heap itself: then this is where it is lit
-          left -= 1.0;
-          if (s * 9.0 >= 1.0 || left < 6.0) { tHit = t; sIn = s; fold = crease; yHit = height; in0 = at; stage = 3.0; }
-          else { t += fineStep; if (t > t1) break; }
-        } else {
-          skim = 0.0;
-          // Outside the hull of every heap the walk strides out, the further the emptier the air; inside one it
-          // goes in steps too short to miss a bump. And never so short that it would not get through the layer in
-          // the steps it has.
-          lo = t; sLo = s; left -= 1.0;
-          t += max(hull > 0.0 ? fineStep : clamp(-hull * 0.22, fineStep, longest), (t1 - t) / max(left, 1.0));
-          if (t > t1 || left < 0.5) break;
-        }
-      } else if (stage < 1.5) {
-        // between a step outside and a step inside, by halves
-        if (s > 0.0) { hi = t; sHi = s; } else { lo = t; sLo = s; }
-        looks -= 1.0;
-        if (looks < 0.5) { stage = 2.0; tHit = lo + (hi - lo) * sLo / (sLo - sHi); t = tHit + peek; }
-        else t = 0.5 * (lo + hi);
-      } else if (stage < 2.5) {
-        // A bump too thin to be solid a little way in was only brushed. It takes its share of the picture, and the
-        // walk goes on in short steps for what is behind it: mostly the heap the bump belongs to.
-        float solid = clamp(s * 9.0, 0.0, 1.0);
-        if (solid < 1.0 && left > 6.0) {
-          brushed = 1.0 - (1.0 - brushed) * (1.0 - solid); tBrushed = tHit; tHit = -1.0;
-          stage = 0.0; skim = 1.0; lo = t; sLo = min(s, 0.0) - 0.001; t += fineStep; left -= 1.0;
-        } else { sIn = s; fold = crease; yHit = height; in0 = at; stage = 3.0; }
+  // Heap clouds: the line of sight is followed through their deck, from the level of the bases to the top, and
+  // what it meets is added up as vapour is: thin where it only grazes a cloud, solid where it goes deep. Each
+  // place it looks at is lit by asking the same field a little way towards the light.
+  if (uCloud.x > 0.05 && d.y > 0.003) {
+    float t0 = shell(d.y, 1.0), t1 = min(shell(d.y, 1.0 + tall), t0 + 34.0);
+    if (t0 < 56.0) {
+      // What frays the edges and gives a heap its lobes is not asked for at every step: so fine a thing cannot be
+      // followed along a line of sight that lies for miles in the deck, and would come out as stripes. It is read
+      // once, from where the pixel looks (the bearing, and the height stretched so that a bump is as tall as it
+      // is wide), at two sizes that follow the distance, so that a lobe is as large on a far heap as on a near one.
+      vec2 look = vec2(atan(compass.x, compass.y), 0.5 * log((1.0 + d.y) / (1.0 - d.y))) * 40.7437;
+      float size = log2(clamp(1.3 * t0, 1.0, 256.0)), n = exp2(floor(size)), finer = size - floor(size);
+      // the same a little way towards the light, as it lies in the picture: where a lobe faces it, it is bright
+      vec3 lean = uLight.xyz - d * dot(uLight.xyz, d), across = normalize(vec3(d.z, 0.0, -d.x));
+      vec2 lit2 = vec2(dot(lean, across), dot(lean, cross(d, across))) / (length(lean) + 0.001) * 3.0;
+      // and the lobes well up through a heap with time, slowly
+      vec2 at1 = look * n + vec2(37.0, 37.0 - uTime.y * n), at2 = look * n * 2.0 + vec2(37.0, 37.0 - uTime.y * 2.0 * n);
+      vec2 e1 = vec2(baked(at1, EDGES), baked(at1 + lit2, EDGES)), e2 = vec2(baked(at2, EDGES), baked(at2 + lit2, EDGES));
+      vec2 e = (mix(e1, e2, finer) - 0.5) / sqrt(1.0 - 2.0 * finer * (1.0 - finer));
+      float wisp1 = baked(look * n * 8.0 + 11.0, EDGES), wisp2 = baked(look * n * 16.0 + 11.0, EDGES);
+      float fray = e.x * 0.3 + (mix(wisp1, wisp2, finer) - 0.5) / sqrt(1.0 - 2.0 * finer * (1.0 - finer)) * 0.08, relief = e.x - e.y;
+      // and towards where the sun is, also once it is down and the clouds have the moon for a light: its last
+      // light still comes up from under them
+      vec3 sunLean = uSun.xyz - d * dot(uSun.xyz, d);
+      vec2 sun2 = vec2(dot(sunLean, across), dot(sunLean, cross(d, across))) / (length(sunLean) + 0.001) * 3.0;
+      float sunward = mix(e1.x - baked(at1 + sun2, EDGES), e2.x - baked(at2 + sun2, EDGES), finer) / sqrt(1.0 - 2.0 * finer * (1.0 - finer));
+
+      float curve = (1.0 - d.y * d.y) / (2.0 * EARTH);
+      vec2 way = world(d.xz) * lay;
+      // towards the light: so far on the field, and so far up in the deck
+      vec3 lamp = vec3(uLightLay * lay, uLight.y / tall) * 0.26;
+      // The looks are taken at distances that are the same for every pixel (STRIDE times 1, 4, 9, 16 and so on:
+      // closer together near the viewer, where a heap is large in the picture), after a first one where the line
+      // of sight enters the deck. If each pixel spaced its own, a far heap would be met at other places on
+      // every row of the picture, and come out in stripes.
+      float k = ceil(sqrt(t0 / STRIDE)), t = t0, tWas = t0;
+      float clear = 1.0, light = 0.0, far = 0.0, high = 0.0, deep = 0.0, through = 0.0, mWas = -1.0, lWas = 0.0;
+      for (int i = 0; i < 34; i++) {
+        float y = (d.y * t + curve * t * t - 1.0) / tall, dt = t - tWas;
+        vec2 q = way * t + slid;
+        float m = inside(baked(q, HEAPS), need, y) + fray;
+        float lit = inside(baked(q + lamp.xy, HEAPS), need, y + lamp.z);
+        // how much of the light gets here
+        float l = 1.0 - smoothstep(-0.05, 0.3, lit);
+        // an edge is as soft as a step is long, or the steps would show as terraces
+        float soft = 0.03 + 0.012 * dt;
+        // the share of this step that lies in cloud, taking the edge to run straight between two looks
+        float u0 = min(mWas, m) / soft, u1 = max(mWas, m) / soft, c0 = clamp(u0, 0.0, 1.0), c1 = clamp(u1, 0.0, 1.0);
+        float full = (0.5 * (c1 * c1 - c0 * c0) + max(u1 - 1.0, 0.0) - max(u0 - 1.0, 0.0)) / max(u1 - u0, 0.0001);
+        // the underside of a heap is not cut off flat: it thins out over the lowest part of the deck
+        float thick = full * 26.0 / (1.0 + 0.5 * dt) * dt * smoothstep(-0.02, 0.16, y - 0.5 * dt * d.y / tall), part = clear * (1.0 - exp(-thick));
+        // Where in the step what is seen of it lies: from where the line of sight goes into the cloud, and the
+        // thicker the cloud, the nearer to that. Light and distance are taken from there, or they would change
+        // with where the looks happen to fall.
+        float cut = clamp(mWas / (mWas - m), 0.0, 1.0), from = mWas < 0.0 ? (m > 0.0 ? cut : 1.0) : 0.0, to = m < 0.0 ? (mWas > 0.0 ? cut : from) : 1.0;
+        float at = from + (to - from) * 0.5 / (1.0 + 0.5 * thick);
+        light += part * mix(lWas, l, at); far += part * (t - dt * (1.0 - at)); high += part * (y - dt * d.y / tall * (1.0 - at)); deep += part * max(mix(mWas, m, at), 0.0);
+        clear -= part; through += thick; mWas = m; lWas = l;
+        if (t > t1 || clear < 0.015) break;
+        tWas = t; t = STRIDE * k * k; k += 1.0;
       }
-      else if (stage < 3.5) { s1 = s; stage = 4.0; }
-      else if (stage < 4.5) { s2 = s; stage = 5.0; }
-      else if (stage < 5.5) { s3 = s; stage = 6.0; t = tHit + longest; if (t > t1) break; }
-      else { tau += clamp(s * 4.0, 0.0, 1.0) * longest * 12.0; t += longest; if (t > t1 || tau > 5.0) break; }
-    }
-    if (tHit > 0.0 || brushed > 0.0) {
-      float far = tHit > 0.0 ? tHit : tBrushed;
-      float part = 1.0 - (1.0 - brushed) * (tHit > 0.0 ? (1.0 - clamp(sIn * 9.0, 0.0, 1.0)) * exp(-tau) : 1.0);
-      // how much of the light gets to this place: through its own bumps, and through the heap. A little always
-      // finds its way through.
-      float shadow = max(s1, 0.0) * 2.6 + max(s2, 0.0) * 2.6 + max(s3, 0.0) * 2.2;
-      float high = clamp(yHit, 0.0, 1.0), deep = smoothstep(0.25, 0.95, sIn) * (1.0 - smoothstep(0.0, 0.3, high));
-      // light that comes down on a heap does not reach its underside, not even at the rim
-      float under = mix(1.0, smoothstep(-0.03, 0.12, yHit), smoothstep(-0.02, 0.06, uLight.y));
-      float direct = (exp(-shadow * 1.3) * 0.8 + exp(-shadow * 0.45) * 0.2) * under;
-      // which way this place looks, as far as the light is concerned: towards it, or away
-      float facing = clamp(0.5 + (sIn - s1) * 2.2, 0.0, 1.0);
-      // the light of the whole sky: more of it higher up, less in a crease
-      float open = mix(0.3, 1.0, high) * (0.55 + 0.45 * fold);
-      float lit = clamp(open * 0.3 + direct * (0.5 + 0.52 * fold) * (0.84 + 0.16 * facing), 0.0, 1.0);
-      // The shade is not one colour: the underside is darkest under the middle of a thick heap and in its
-      // creases, the flanks take the blue of the sky above them, and at the ends of the day what looks towards
-      // the glow on the horizon is warmed by it.
-      vec3 shade = uLowShade * (0.74 + 0.22 * high + 0.14 * fold - 0.2 * deep);
-      shade += uGlow * uGlowLook.x * (0.4 + 0.6 * lobe) * (0.35 + 0.65 * facing) * (1.0 - 0.6 * high) * 0.22 * (1.0 - shade);
-      // under a closed sky the heaps are the dark scud below it
-      vec3 heapCol = mix(shade, uLowLit, lit * (1.0 - 0.6 * uCloud.y));
-      // the thin edge of a cloud near the sun takes its light
-      heapCol += uSunCol * shine * pow(toLight, 6.0) * direct * 0.5;
-      // Far heaps go the colour of the air in front of them, and the furthest are lost in it. Their bases go
-      // first: the haze lies under the clouds, and a line of sight to a base never leaves it.
-      float seen = exp(-far / (uHeap.w * mix(0.55, 1.15, high)));
-      part *= smoothstep(52.0, 34.0, far) * smoothstep(0.05, 0.12, uCloud.x) * (1.0 - 0.45 * uCloud.y);
-      col = mix(col, mix(mix(air, col, alpha), heapCol, seen), part);
-      alpha = 1.0 - (1.0 - alpha) * (1.0 - part); tone = mix(tone, lit, part);
+      float part = 1.0 - clear;
+      if (part > 0.002) {
+        far /= part; high = clamp(high / part, 0.0, 1.0);
+        // the light that gets to what is seen: less in the creases between the lobes, more where a lobe faces it
+        float direct = clamp(light / part * (0.8 + 0.4 * e.x) + relief * 1.2, 0.0, 1.0);
+        // and the light of the whole sky, of which the top of a heap gets most. At the ends of the day that is
+        // the blue of the sky overhead, which is in the shade already and not in the light.
+        float dusk = smoothstep(0.12, -0.03, uSun.y) * smoothstep(-0.3, -0.16, uSun.y);
+        float lit = clamp(0.75 * direct + (0.2 + 0.25 * high) * (1.0 - dusk), 0.0, 1.0);
+        vec3 shade = uLowShade * (0.86 + 0.2 * high + 0.12 * dusk * high);
+        // what is in shade still takes the glow of the horizon, most from below
+        shade += uGlow * uGlowLook.x * (0.4 + 0.6 * lobe) * (1.0 - 0.6 * high) * 0.22 * (1.0 - shade);
+        // under a closed sky the heaps are the dark scud below it
+        vec3 heapCol = mix(shade, uLowLit, lit * (1.0 - 0.6 * uCloud.y));
+        // Once the sun is at the horizon and for a while after, its light comes up from under the clouds: their
+        // undersides glow, most on the sun's side of the sky and where the cloud is thin, and their tops are
+        // left in shade.
+        float under = max(0.0, 1.0 - 2.0 * high), thin = 1.0 - 0.8 * smoothstep(0.02, 0.24, deep / part);
+        heapCol = mix(heapCol, mix(uGlow, vec3(1.0, 0.64, 0.56), 0.34), smoothstep(-0.2, -0.08, uSun.y) * smoothstep(0.08, 0.0, uSun.y) * under * under * thin * (0.5 + 0.5 * lobe) * clamp(0.7 + 0.5 * e.x + 3.0 * sunward, 0.0, 1.3) * (1.0 - uCloud.y));
+        // Where the line of sight only grazes a cloud that stands before the sun, the sun shines through. (The
+        // walk ends once nothing can be seen through the cloud, at 4.2 or more: from there on this is nought.)
+        heapCol += uSunCol * shine * pow(toLight, 6.0) * (max(exp(-through * 0.5) - 0.1225, 0.0) * 0.57 + (1.0 - part) * 0.3);
+        // Far heaps go the colour of the air in front of them, and the furthest are lost in it. Their bases go
+        // first: the haze lies under the clouds, and a line of sight to a base never leaves it.
+        float seen = exp(-far / (uHeap.w * mix(0.8, 1.5, high)));
+        part *= smoothstep(54.0, 36.0, far) * smoothstep(0.05, 0.12, uCloud.x) * (1.0 - 0.45 * uCloud.y);
+        col = mix(col, mix(mix(air, col, alpha), heapCol, seen), part);
+        alpha = 1.0 - (1.0 - alpha) * (1.0 - part); tone = mix(tone, lit, part);
+      }
     }
   }
 
   // The moon: NASA's map of the near side, lit from wherever the sun is. It is painted over the heaps, dimmed all
-  // over by as much heap cloud as stands in front of its middle, with the light it throws into that cloud around it.
+  // over by as much heap cloud as stands in front of its middle, with the light it throws into that cloud around
+  // it. The cloudlets of the middle deck are thin, and only dim it where they are.
   if (uMoonLook.y > 0.01) {
     float facing = dot(d, uMoon.xyz); vec3 off = d - uMoon.xyz * facing;
     vec2 m = vec2(dot(off, uMoonX), dot(off, uMoonY)) / uMoonLook.x; float dm = length(m) + step(facing, 0.0) * 99.0;
-    float full = (1.0 - cos(6.2832 * uMoon.w)) * 0.5, seen = uMoonLook.y * (1.0 - land) * (1.0 - 0.3 * wisp) * (1.0 - uCloud.y);
+    float full = (1.0 - cos(6.2832 * uMoon.w)) * 0.5, seen = uMoonLook.y * (1.0 - land) * (1.0 - 0.3 * wisp) * (1.0 - 0.4 * ripple) * (1.0 - uCloud.y);
     float halo = exp(-max(dm - 1.0, 0.0) * mix(0.55, 0.3, veil)) * mix(0.26, 0.34, veil) + exp(-dm * 0.12) * 0.15;
     col += vec3(0.62, 0.72, 1.0) * seen * (1.0 - uMoonLook.w) * (0.1 + 0.6 * full) * halo * (1.0 - 0.5 * alpha * (1.0 - veil)) * (1.0 - col);
     if (dm < 1.05) {

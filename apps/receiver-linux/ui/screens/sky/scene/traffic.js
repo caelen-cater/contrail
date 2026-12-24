@@ -3,9 +3,9 @@
 // display that has just been switched on therefore shows the same sky as one that has been watching all afternoon,
 // old trails included, and nothing changes at midnight.
 //
-// A trail is laid on a flat layer far overhead (see camera.js), so it is a straight line in the picture that narrows
-// towards the horizon, and an aircraft that flies away gets smaller and slower, as it does from the ground. Places on
-// that layer are [east, north], so a trail stays where it is when the camera turns.
+// A trail is laid on a flat layer far overhead (see camera.js), so it narrows towards the horizon, and an aircraft
+// that flies away gets smaller and slower, as it does from the ground. Places on that layer are [east, north], so a
+// trail stays where it is when the camera turns.
 import { dice, mix } from './almanac.js'
 import { layerSpot, onLayer, toWorld } from './camera.js'
 
@@ -18,6 +18,7 @@ const STAY = 1.45
 const LEAD = 70                // seconds an aircraft has been flying before it reaches the start of its way
 const BACK = 9                 // how many flights ago a trail can still be from
 const KEPT = 28
+const SHEAR = [Math.cos(0.7), Math.sin(0.7)]     // the wind a little further down blows this far round from the wind up there
 
 /** Where a flight crosses the picture: two points, 0 to 1 from the top left. */
 function course(roll) {
@@ -75,28 +76,55 @@ function flight(k, sky, aspect) {
   kept.set(key, made)
   return made
 }
+// The flights of the sky that is on the display, by their numbers: a frame asks for the same dozen again and again,
+// and need not spell out what each is kept under.
+const lately = new WeakMap()
+function flightOf(k, sky, aspect) {
+  let known = lately.get(sky)
+  if (!known || known.aspect !== aspect) lately.set(sky, (known = { aspect, flights: new Map() }))
+  let made = known.flights.get(k)
+  if (!made) known.flights.set(k, (made = flight(k, sky, aspect)))
+  return made
+}
+
+// what trafficAt gives back: the same lists and the same entries every time, filled in anew
+const found = { trails: [], craft: [] }, spare = { trails: [], craft: [] }
 
 /**
  * Every flight whose trail can still be seen at a moment.
  * @param t the scene's clock, in seconds
  * @param sky from almanac.js: its spot picks the flights, its stream moves the trails, its damp says how long they last
- * @returns {{ trails: Array, craft: Array }} places are [east, north] on the layer
+ * @returns {{ trails: Array, craft: Array }} places are [east, north] on the layer. The lists are the same ones on
+ *   every call, written over: whoever wants to keep one copies it
  */
 export function trafficAt(t, sky, aspect) {
-  const slot = Math.floor(t / EVERY), trails = [], craft = []
+  const slot = Math.floor(t / EVERY), { trails, craft } = found
+  let trailCount = 0, craftCount = 0
+  // seen from below, a trail is drawn out towards the side the wind beneath it blows to
+  const wind = Math.hypot(sky.stream[0], sky.stream[1]) || 1
+  const leeEast = (sky.stream[0] * SHEAR[0] - sky.stream[1] * SHEAR[1]) / wind, leeNorth = (sky.stream[0] * SHEAR[1] + sky.stream[1] * SHEAR[0]) / wind
   for (let k = slot + 1; k >= slot - BACK; k--) {
-    const f = flight(k, sky, aspect)
+    const f = flightOf(k, sky, aspect)
     const lasting = k % 2 === 0 || f.lasts[0] < 0.2 + sky.damp * 0.5
     const life = lasting ? EVERY * (k % 2 === 0 ? mix(3, 3.8, f.lasts[1]) : mix(1.4, 2.8, f.lasts[1])) * (0.85 + 0.3 * sky.damp) : mix(14, 42, f.lasts[2])
     const flown = t - f.enters                                    // seconds since the start of its way
     if (flown < -LEAD || flown > f.crossing + life + 40) continue
-    const head = [f.start[0] + f.heading[0] * f.speed * flown, f.start[1] + f.heading[1] * f.speed * flown]
+    const east = f.start[0] + f.heading[0] * f.speed * flown, north = f.start[1] + f.heading[1] * f.speed * flown
     // each part of the trail stays in the air it was left in, and that air moves: seen from the aircraft the trail
     // streams away along its own line, a little off the line of flight
-    const away = [f.heading[0] * f.speed - sky.stream[0], f.heading[1] * f.speed - sky.stream[1]], pace = Math.hypot(away[0], away[1])
-    trails.push({ id: k, head, axis: [away[0] / pace, away[1] / pace], pace, age: flown + LEAD, life, spread: f.spread, mark: f.mark })
-    // every aircraft blinks to its own count
-    if (flown > -8 && flown < f.crossing + 8) craft.push({ id: k, at: head, heading: f.heading, speed: f.speed, beat: f.mark * 37 % 1300 / 1300 })
+    const awayEast = f.heading[0] * f.speed - sky.stream[0], awayNorth = f.heading[1] * f.speed - sky.stream[1], pace = Math.hypot(awayEast, awayNorth)
+    const trail = (trails[trailCount] = spare.trails[trailCount] ??= { id: 0, head: [0, 0], axis: [0, 0], lee: [0, 0], pace: 0, age: 0, life: 0, spread: 0, mark: 0, lasting: false })
+    trailCount++
+    trail.id = k; trail.head[0] = east; trail.head[1] = north; trail.axis[0] = awayEast / pace; trail.axis[1] = awayNorth / pace
+    trail.lee[0] = leeEast; trail.lee[1] = leeNorth
+    trail.pace = pace; trail.age = flown + LEAD; trail.life = life; trail.spread = f.spread; trail.mark = f.mark; trail.lasting = lasting
+    if (flown > -8 && flown < f.crossing + 8) {
+      const one = (craft[craftCount] = spare.craft[craftCount] ??= { id: 0, at: [0, 0], heading: f.heading, speed: 0, beat: 0 })
+      craftCount++
+      // every aircraft blinks to its own count
+      one.id = k; one.at[0] = east; one.at[1] = north; one.heading = f.heading; one.speed = f.speed; one.beat = f.mark * 37 % 1300 / 1300
+    }
   }
-  return { trails, craft }
+  trails.length = trailCount; craft.length = craftCount
+  return found
 }

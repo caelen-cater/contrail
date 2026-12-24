@@ -233,7 +233,7 @@ function fairOf(day, spot) {
  * Where in the width of the picture the low sun is held when nobody has said where the face leaves a gap: left of
  * the middle, where the face of this screen leaves one between its date and its card (at 16:9, from 0.37 to 0.47).
  */
-const gapOf = aspect => clamp(0.5 - 0.145 / aspect, 0.4, 0.44)
+export const gapOf = aspect => clamp(0.5 - 0.145 / aspect, 0.4, 0.44)
 
 /**
  * The sky for a moment.
