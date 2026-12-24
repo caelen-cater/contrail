@@ -31,6 +31,9 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 ## Core
 
 - **The engines have no I/O.** The same code runs in a browser tab, on a phone and in a test that skips a week in a millisecond.
+- **Keys in every CBOR map are text.** A review showed that one frame of 60 KB with other keys could hold up a relay for 0.4 seconds, because of the search for duplicates.
+- **A connection that nobody has used dies 10 minutes after its code.** Without a limit, one photo of the QR code was good for ever, and for two more tries at the approval number after every change of the code.
+- **Requests that only set a state are sent again after a lost connection.** Someone who presses Pause on a laptop that has just woken up expects it to work.
 - **`ring`, not `aws-lc-rs`, for TLS.** It builds for a Raspberry Pi without cmake or a C++ compiler.
 - **The Swift and Kotlin bindings leave sockets to the app.** URLSession and OkHttp know the platform's certificates, proxies and permission for the local network. A Rust client would have to learn all of it, badly.
 - **UniFFI, although it is MPL-2.0.** It binds only its own files, and writing two bindings by hand would be the bigger risk. Apps have to name it in their list of licences.
@@ -53,6 +56,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **labwc for the kiosk, not cage.** The small code and the prompt lie over the owner's page, which takes layer-shell, and cage does not have it.
 - **The kiosk's video is a layer-shell surface, not a window.** A browser that restarts would come up on top of a window for a moment.
 - **The kiosk draws the prompt and the small code itself, in Rust.** A second web view for them would take another 150 MB.
+- **The local port takes 24 connections from one device and 192 in all, and closes silent ones after 10 seconds.** One laptop with a thousand idle connections could otherwise switch the display off.
+- **A prompt takes no key in its first 0.7 seconds.** Someone may be pressing OK for something else at that moment.
 - **Without WebKit's sandbox, only our own screens are shown.** Ubuntu blocks the sandbox for programs without a profile. Failing to start would lose people in the first minute, and showing other pages without it would be careless.
 - **A certificate that a relay made itself is accepted when the relay is on a private address**, unless `relay_ca` is set. The relay sees nothing but sealed messages, and asking people to copy a certificate to a Raspberry Pi would cost more than it protects.
 - **Still pictures go through GStreamer too.** One path for everything that covers the display.

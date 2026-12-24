@@ -12,7 +12,7 @@ This is the overview. The wire protocol is in [`spec/PROTOCOL.md`](../spec/PROTO
 | `apps/receiver-linux/` | The receiver for laptops, small computers and Raspberry Pi |
 | `apps/web/` | The web sender, served by the relay |
 | `design/` | Colours, type, fonts and icons for all apps |
-| `e2e/` | The end-to-end test |
+| `e2e/` | A relay, a receiver and real browsers, tested together, and the conformance suite against both apps |
 | `prompts/` | Kick-off prompts for the platform teams |
 
 | Mode | What moves | Path |
