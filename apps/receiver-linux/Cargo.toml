@@ -17,7 +17,7 @@ kiosk = ["dep:resvg", "dep:rustix", "dep:smithay-client-toolkit"]
 [dependencies]
 anyhow = "1"
 axum = { version = "0.8", features = ["ws"] }
-contrail-core.workspace = true
+contrail-core = { workspace = true, features = ["net"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 gst = { package = "gstreamer", version = "0.25" }
 gst-app = { package = "gstreamer-app", version = "0.25" }

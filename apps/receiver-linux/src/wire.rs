@@ -15,7 +15,7 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::TcpStream;
+use contrail_core::net::dial;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
@@ -145,8 +145,7 @@ async fn connect(url: &str, tls: Arc<ClientConfig>) -> anyhow::Result<Box<dyn Io
     let host = uri.host().context("the address has no host")?.trim_matches(['[', ']']);
     let secure = matches!(uri.scheme_str(), Some("wss" | "https"));
     let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
-    let stream = TcpStream::connect((host, port)).await?;
-    stream.set_nodelay(true)?;
+    let stream = dial(host, port).await?;
     if !secure {
         return Ok(Box::new(stream));
     }

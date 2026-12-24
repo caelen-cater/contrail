@@ -9,7 +9,7 @@ use std::{io, path::PathBuf, sync::Arc, time::Duration};
 use thiserror::Error;
 use tokio::{
     io::{AsyncRead, AsyncWrite},
-    net::{TcpListener, TcpStream},
+    net::TcpListener,
     time::timeout,
 };
 use tokio_rustls::{TlsConnector, rustls::ClientConfig, rustls::pki_types::ServerName};
@@ -24,11 +24,13 @@ use crate::{
     ids::DeviceId,
 };
 
+mod dial;
 mod drive;
 mod http;
 mod listen;
 mod tls;
 
+pub use dial::dial;
 pub use drive::{Handle, ReceiverHandle, SenderHandle, SenderUpdate};
 pub use listen::{bind, serve_direct};
 
@@ -123,8 +125,7 @@ impl Net {
     }
 
     async fn open(&self, place: &Place) -> Result<Box<dyn Stream>, NetError> {
-        let tcp = TcpStream::connect((place.host.as_str(), place.port)).await?;
-        tcp.set_nodelay(true)?;
+        let tcp = dial(&place.host, place.port).await?;
         if !place.secure {
             return Ok(Box::new(tcp));
         }
