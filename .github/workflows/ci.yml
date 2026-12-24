@@ -125,6 +125,9 @@ jobs:
         env:
           # Shared runners have two slow cores, and encoding and decoding take most of the time.
           LATENCY_LIMIT: 250
+      - name: The conformance suite against both apps
+        run: bun src/conformance.ts
+        working-directory: e2e
 
   kiosk:
     name: Raspberry Pi display, in a container

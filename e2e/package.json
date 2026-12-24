@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun src/run.ts"
+    "test": "bun src/run.ts",
+    "conformance": "bun src/conformance.ts"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
