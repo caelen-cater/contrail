@@ -648,7 +648,7 @@ mod tests {
             let inked: Vec<_> = (0..300)
                 .filter(|row| {
                     let row = &picture.data()[row * 300 * 4..][..300 * 4];
-                    row.chunks_exact(4).any(|pixel| pixel[3] > 127)
+                    row.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 127)
                 })
                 .collect();
             let (top, foot) = (inked[0] as f32, inked[inked.len() - 1] as f32 + 1.0);

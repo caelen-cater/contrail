@@ -815,7 +815,7 @@ impl Approval {
             let down = row as f32 + 0.5 - radius;
             // How much of this row the trail covers, which is thinner than a row at times.
             let band = ((trail / 2.0 - down.abs() + 0.5).clamp(0.0, 1.0)).min(trail);
-            for (column, pixel) in target.chunks_exact_mut(4).enumerate() {
+            for (column, pixel) in target.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let across = column as f32 + 0.5 - head;
                 let on_dot = (radius - across.hypot(down) + 0.5).clamp(0.0, 1.0);
                 let along = (column as f32 + 0.5 - radius) / length;

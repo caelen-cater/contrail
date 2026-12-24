@@ -409,8 +409,10 @@ impl Screen {
     /// Whether there is a fair amount of a colour.
     fn has(&self, colour: Colour) -> bool {
         self.pixels
-            .chunks_exact(3)
-            .filter(|pixel| near(pixel, colour))
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .filter(|pixel| near(*pixel, colour))
             .count()
             > 1000
     }

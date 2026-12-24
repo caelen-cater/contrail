@@ -21,7 +21,13 @@ maven() { # path under the repository, checksum; prints where the file is
   file=$cache/maven/$(basename "$1")
   if ! echo "$2  $file" | sum >/dev/null 2>&1; then
     mkdir -p "$cache/maven"
-    curl -fsSL --retry 3 -o "$file.part" "https://repo.maven.apache.org/maven2/$1"
+    # Maven Central answers build machines with "429 Too Many Requests" at times. Google keeps a copy of it.
+    # Whoever answers, the checksum below decides whether the file is the right one.
+    for from in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+      rm -f "$file.part"
+      curl -fsSL --retry 2 --retry-delay 3 -o "$file.part" "$from/$1" && break
+    done
+    [ -s "$file.part" ] || { echo "$1 could not be fetched" >&2; exit 1; }
     echo "$2  $file.part" | sum >/dev/null || { echo "$1 is not what it should be" >&2; rm -f "$file.part"; exit 1; }
     mv "$file.part" "$file"
   fi

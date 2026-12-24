@@ -306,14 +306,15 @@ impl Layer {
 /// memory. The colours have the alpha in them already, so fading scales all four.
 pub(super) fn copy(from: &[u8], to: &mut [u8], opacity: f32) {
     let opacity = (opacity.clamp(0.0, 1.0) * 256.0) as u16;
-    for (from, to) in from.chunks_exact(4).zip(to.chunks_exact_mut(4)) {
+    let (from, to) = (from.as_chunks::<4>().0, to.as_chunks_mut::<4>().0);
+    for (from, to) in from.iter().zip(to) {
         let scaled = |channel: u8| ((u16::from(channel) * opacity) >> 8) as u8;
-        to.copy_from_slice(&[
+        *to = [
             scaled(from[2]),
             scaled(from[1]),
             scaled(from[0]),
             scaled(from[3]),
-        ]);
+        ];
     }
 }
 

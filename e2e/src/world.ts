@@ -1,6 +1,6 @@
 /** Starts what a cast needs, each part as its own process, the way people run it. */
 import { type Subprocess, spawn } from 'bun'
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,6 +37,11 @@ export class World {
     closeSync(log)
     this.#processes.push({ name, process: process_ })
     return process_
+  }
+
+  /** A line of our own in one of the logs. */
+  note(name: string, text: string): void {
+    appendFileSync(join(this.folder, `${name}.log`), `[test] ${text}\n`)
   }
 
   async close(keep: boolean): Promise<void> {
@@ -78,8 +83,19 @@ export class World {
     const env = { DATA_DIR: join(this.folder, 'relay'), WEB_DIR: process.env['WEB_DIR'] ?? join(ROOT, 'apps/web/dist'), NODE_ENV: 'production', ...settings }
     let running: Subprocess
     const start = async () => {
-      running = this.run('relay', ['bun', 'relay/bun/src/main.ts'], env)
-      await until('the relay to start', async () => (await fetch(`${origin}/.well-known/contrail`)).ok)
+      // A relay that is started again wants the port it had. That port is one the system also hands out by itself,
+      // so while the relay is down another socket can hold it for a moment: the relay then says so and ends. Once
+      // on GitHub that cost a whole run. Try again a few times, and write down who had the port.
+      for (let tries = 1; ; tries++) {
+        const relay = (running = this.run('relay', ['bun', 'relay/bun/src/main.ts'], env))
+        let ended = false
+        void relay.exited.then(() => { ended = true })
+        const up = await until('the relay to start', async () => ended || (await fetch(`${origin}/.well-known/contrail`, { signal: AbortSignal.timeout(2000) })).ok)
+        if (up === true && !ended) return
+        if (tries === 6) throw new Error('the relay ends as soon as it is started')
+        this.note('relay', `ended at once, try ${tries}. Its port is held by:\n${holders(new URL(origin).port)}`)
+        await Bun.sleep(400 * tries)
+      }
     }
     await start()
     const stop = async () => {
@@ -208,6 +224,13 @@ export async function until<T>(what: string, test: () => T | Promise<T>, timeout
     await Bun.sleep(50)
   }
   throw new Error(`Waited ${timeout / 1000} seconds for ${what}${last ? ` (${last})` : ''}`)
+}
+
+/** The sockets on a port, as `ss` lists them, for a log. */
+function holders(port: string): string {
+  if (!Bun.which('ss')) return '(no ss on this machine to ask)'
+  const { stdout } = Bun.spawnSync(['ss', '-Htanp', `( sport = :${port} )`])
+  return stdout.toString().trim() || '(nobody any more)'
 }
 
 function freePort(): Promise<number> {
