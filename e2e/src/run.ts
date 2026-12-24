@@ -3,6 +3,7 @@
  *
  *   bun src/run.ts            everything
  *   bun src/run.ts mirror     only the tests with "mirror" in their name
+ *   CONTRAIL_RELAY=https://… bun src/run.ts   with a relay that is running already
  *   JOBS=1 bun src/run.ts     one at a time, for a slow machine
  *   KEEP=1 bun src/run.ts     leaves the logs and the recorded frames behind
  */
@@ -242,7 +243,7 @@ const tests: Record<string, Test> = {
     await sam.openPattern()
     await sam.scan(receiver, { via: 'network' })
     await sam.page.getByRole('button', { name: 'Share this screen' }).waitFor()
-    await until('a socket to the display itself', () => sockets.some(host => host !== relay.host))
+    await until('a socket to the display itself', () => sockets.some(host => host !== new URL(relay.origin).host))
     await relay.stop()
     await sam.click('Share this screen')
     await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')

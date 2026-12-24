@@ -12,7 +12,7 @@ Read these first, in this order:
 4. `docs/DECISIONS.md`: why things are the way they are.
 5. `core/README.md`: the engine and its bindings.
 
-6. `relay/core/`: the relay itself, written once against small interfaces. `relay/bun/`: the first adapter. Yours is the second.
+6. `relay/core/`: the relay itself, written once against small interfaces. `relay/bun/`: the first adapter. Yours is the second. `relay/core/README.md` says what an adapter has to provide. A 90-line trial of it in workerd passed the conformance suite, so the interfaces fit.
 
 ## What to build
 
@@ -45,7 +45,7 @@ Section 5 in full, 16 (limits) and 17 (what a relay may know). `spec/openapi/rel
 ```bash
 bun spec/conformance/src/main.ts relay http://localhost:8787 --limits     # against wrangler dev
 bun spec/conformance/src/main.ts relay https://<a preview address>        # against real Cloudflare
-cd e2e && bun src/run.ts                                                  # give it your relay instead of the Bun one
+cd e2e && CONTRAIL_RELAY=https://<a preview address> bun src/run.ts       # real browsers and a real receiver, through your relay
 ```
 
 Also test what the suite cannot see: that rooms really hibernate (the duration that is billed while idle is close to zero), that a deployment only makes clients reconnect, and what a busy day costs. Put the calculation in `relay/cloudflare/README.md`: 1,000 receivers online all day, 5,000 casts, 5 % of them through TURN.

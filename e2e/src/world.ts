@@ -53,13 +53,21 @@ export class World {
       .join('\n')
   }
 
-  async relay(extra: Record<string, string> = {}): Promise<Relay> {
+  /** The Bun relay, or the one that CONTRAIL_RELAY names, such as `https://relay.example.org`. */
+  async relay(extra?: Record<string, string>): Promise<Relay> {
+    const other = process.env['CONTRAIL_RELAY']
+    if (other) {
+      const mine = () => Promise.reject(new NotRun('this relay was not started here'))
+      if (extra) return mine()
+      return { origin: new URL(other).origin, host: new URL(other).origin, start: mine, stop: mine }
+    }
     const port = await freePort()
     return this.#startRelay({ HTTP_PORT: String(port), HTTPS_PORT: 'off', PUBLIC_HOST: `http://localhost:${port}`, ...extra }, `http://localhost:${port}`)
   }
 
   /** A relay as another computer sees it: an address on the network, and a certificate the relay made itself. */
   async relayOnTheNetwork(): Promise<Relay> {
+    if (process.env['CONTRAIL_RELAY']) throw new NotRun('this relay was not started here')
     const [plain, secure] = [await freePort(), await freePort()]
     const host = `${privateAddress()}:${secure}`
     const env = { HTTP_PORT: String(plain), HTTPS_PORT: String(secure) }
