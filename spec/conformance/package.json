@@ -1,0 +1,11 @@
+{
+  "name": "@contrail/conformance",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "contrail-conformance": "src/main.ts" },
+  "scripts": { "conformance": "bun src/main.ts", "check": "tsc --noEmit", "test": "bun test" },
+  "dependencies": { "@noble/ciphers": "2.5.0", "@noble/curves": "2.5.2", "@noble/hashes": "2.5.1" },
+  "devDependencies": { "@types/bun": "1.4.5", "typescript": "7.1.2" }
+}

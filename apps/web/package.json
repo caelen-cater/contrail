@@ -1,0 +1,9 @@
+{
+  "name": "@contrail/web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "tsc --noEmit && vite build", "check": "tsc --noEmit", "test": "vitest run" },
+  "devDependencies": { "typescript": "7.1.2", "vite": "8.4.5", "vitest": "5.1.2" }
+}

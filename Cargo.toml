@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = [
+  "core/contrail-core",
+  "core/contrail-wasm",
+  "core/contrail-ffi",
+  "core/contrail-testkit",
+  "apps/receiver-linux",
+]
+# `cargo build` and `cargo test` at the root need nothing but Rust. The receiver
+# needs GTK, WebKit and GStreamer, so it is built with `-p contrail-receiver`.
+default-members = ["core/contrail-core", "core/contrail-testkit"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+contrail-core = { path = "core/contrail-core" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+panic = "abort"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
