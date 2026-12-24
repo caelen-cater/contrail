@@ -1,9 +1,18 @@
 const $ = id => document.getElementById(id)
 const KEY = 'contrail-display-key'
 const SCREENS = { sky: 'Sky', board: 'Board', chart: 'Chart' }
+// WMO weather codes, each up to the number in front of it.
+const SKIES = [[0, 'clear'], [1, 'mostly clear'], [2, 'partly cloudy'], [3, 'overcast'], [48, 'fog'], [57, 'drizzle'], [67, 'rain'], [77, 'snow'], [82, 'showers'], [86, 'snow showers'], [99, 'thunder']]
+const NO_WEATHER = {
+  silent: 'The weather service does not answer right now. The display keeps trying.',
+  busy: 'The weather service has been asked too often from this network. The display tries again in half an hour.',
+  unreadable: 'The weather service gave an answer that makes no sense. The display keeps trying.',
+}
 
 let key = localStorage.getItem(KEY) ?? ''
 let timer
+let search
+let searches = 0
 
 async function call(method, path, body) {
   const answer = await fetch(`v1/${path}`, {
@@ -67,10 +76,74 @@ function render(status) {
   $('remember').checked = policy.remember
   $('code').textContent = pairing.code ? `${pairing.code.slice(0, -4)} ${pairing.code.slice(-4)}` : 'none'
 
+  renderPlace(status)
+  choose($('unit'), status.weather.unit)
+  $('unit-hint').hidden = !(status.place && !status.place.country && status.weather.unit === 'auto')
+  choose($('clock'), home.clock)
+
   $('qr').checked = overlay.qr
   $('during').checked = overlay.duringCast
   choose($('corner'), overlay.corner)
   choose($('size'), overlay.size)
+}
+
+const degrees = number => number.toFixed(2).replace('-', '−')
+
+function countryName(code) {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
+function renderPlace({ place, weather }) {
+  $('place').hidden = !place
+  $('place-label').textContent = place ? 'Change the place' : 'Where is this display?'
+  if (!place) return
+  const numbers = `${degrees(place.lat)}, ${degrees(place.lon)}`
+  $('place-is').textContent = place.name || numbers
+  $('place-where').textContent = [place.country && countryName(place.country), place.name && numbers].filter(Boolean).join(' · ')
+  const now = weather.now
+  const sky = now && SKIES.find(([upTo]) => now.code <= upTo)?.[1]
+  $('place-weather').textContent = now
+    ? `${String(Math.round(now.temp)).replace('-', '−')} °${now.unit} there now${sky ? `, ${sky}` : ''}.`
+    : NO_WEATHER[weather.problem] ?? 'Asking for the weather there.'
+}
+
+function showPlaces(places, words = '') {
+  $('place-status').textContent = words
+  $('places').replaceChildren(...places.map(place => {
+    const numbers = `${degrees(place.lat)}, ${degrees(place.lon)}`
+    const button = Object.assign(document.createElement('button'), { type: 'button' })
+    const rest = place.name ? [place.region, place.country].filter(Boolean).join(', ') : 'a place without a name'
+    button.append(Object.assign(document.createElement('b'), { textContent: place.name || numbers }), ' ', Object.assign(document.createElement('span'), { textContent: rest }))
+    button.onclick = async () => {
+      $('place-name').value = ''
+      showPlaces([])
+      await change('PUT', 'place', { name: place.name, lat: place.lat, lon: place.lon, country: place.countryCode })
+      // The weather there comes a moment after the place.
+      setTimeout(refresh, 1500)
+    }
+    const item = document.createElement('li')
+    item.append(button)
+    return item
+  }))
+}
+
+/** Up to five places with this name. Only the answer to the last question counts. */
+async function findPlaces() {
+  clearTimeout(search)
+  const mine = ++searches
+  const name = $('place-name').value.trim()
+  if (name.length < 2) return showPlaces([])
+  try {
+    const { places } = await call('GET', `places?q=${encodeURIComponent(name)}`)
+    const words = ['', 'Is it this one?'][places.length] ?? 'Which one is it?'
+    if (mine === searches) showPlaces(places, words || `No town called “${name}” was found. Try a larger one nearby, or numbers such as 41.88,-87.63.`)
+  } catch (error) {
+    if (mine === searches && error.message) showPlaces([], 'Towns cannot be looked up right now. Is this display on the internet? Numbers such as 41.88,-87.63 always work.')
+  }
 }
 
 function choose(select, value, label = value) {
@@ -150,6 +223,17 @@ $('during').onchange = event => change('PUT', 'overlay', { duringCast: event.tar
 $('corner').onchange = event => change('PUT', 'overlay', { corner: event.target.value })
 $('size').onchange = event => change('PUT', 'overlay', { size: event.target.value })
 $('end').onclick = () => change('POST', 'session/end')
+$('place-form').onsubmit = event => {
+  event.preventDefault()
+  findPlaces()
+}
+$('place-name').oninput = () => {
+  clearTimeout(search)
+  search = setTimeout(findPlaces, 400)
+}
+$('forget-place').onclick = () => change('DELETE', 'place')
+$('unit').onchange = event => change('PUT', 'weather', { unit: event.target.value })
+$('clock').onchange = event => change('PUT', 'home', { clock: event.target.value })
 
 if (key) open()
 else lock()

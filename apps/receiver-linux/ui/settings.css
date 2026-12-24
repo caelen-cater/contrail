@@ -41,6 +41,7 @@ input[type=radio], input[type=checkbox] { width: 1.25rem; height: 1.25rem; margi
 .line { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .line input { flex: 1; min-width: 0; }
 .row { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; }
+.row select { min-width: 0; }
 .choice { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) 0; }
 .choice b { display: block; font-weight: var(--weight-medium); }
 .choice span { color: var(--soft); }
@@ -55,6 +56,22 @@ input[type=radio], input[type=checkbox] { width: 1.25rem; height: 1.25rem; margi
 .screen-choice:has(:checked) .screen-picture { outline-color: var(--accent); }
 .screen-choice:focus-within .screen-picture { outline-color: var(--colour-sky); }
 .screen-picture iframe { position: absolute; width: 1280px; height: 720px; border: 0; transform-origin: 0 0; scale: calc(100cqw / 1280px); pointer-events: none; }
+
+#place { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-small); }
+#place p { margin: 0; color: var(--soft); }
+#place b { color: var(--text); font-size: var(--type-lead); font-weight: var(--weight-bold); }
+#place-form label { font-weight: var(--weight-medium); }
+#places { list-style: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-small); }
+#places:empty, #place-status:empty { display: none; }
+#places li + li { border-top: 1px solid var(--line); }
+#places button { display: block; width: 100%; padding: var(--space-3) var(--space-4); text-align: left; white-space: normal; font-weight: var(--weight-regular); background: var(--raised); border: 0; border-radius: 0; }
+#places button:hover, #places button:focus-visible { background: var(--ground); }
+#places button:focus-visible { outline-offset: -3px; }
+#places b { font-weight: var(--weight-medium); }
+#places span { color: var(--soft); }
+#place-status, #unit-hint { margin: 0; }
+.credit { font-size: var(--type-small); color: var(--soft); }
+.credit a { color: inherit; }
 
 .code-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
 .code-line output { font-size: var(--type-lead); font-weight: 700; }

@@ -20,7 +20,7 @@ use contrail_core::receiver::{
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
-use crate::config::{self, HOME_SCREENS, Store};
+use crate::config::{self, HOME_SCREENS, Place, Store};
 use crate::director::{Director, Phase};
 use crate::engine;
 use crate::media::{
@@ -31,6 +31,7 @@ use crate::nearby::Nearby;
 use crate::stage::{self, Control, Layering, Order, StageEvent};
 use crate::state::StateFolder;
 use crate::view::{self, Layer, Problem, Qr, View};
+use crate::weather::{self, Subject, Watch};
 use crate::web::{ApiError, Ask, Call, UiAction};
 use crate::wire::{Wire, WireEvent};
 
@@ -39,6 +40,9 @@ const CODE_AFTER_INPUT: Millis = 15_000;
 /// Someone who drags a slider should not wear out a memory card.
 const SAVE_VOLUME_AFTER: Millis = 3_000;
 const LOOK_EVERY: Millis = 20_000;
+/// The two clocks drift apart by seconds in a day. A minute at once is a computer
+/// that slept, or a clock that was set.
+const CLOCK_JUMP: Millis = 60_000;
 
 pub struct Parts {
     pub engine: Receiver,
@@ -50,6 +54,7 @@ pub struct Parts {
     pub other_pages: bool,
     pub ui: watch::Sender<Arc<str>>,
     pub wire: Wire,
+    pub forecasts: weather::Service,
     pub nearby: Option<Nearby>,
     pub address: SocketAddr,
     pub started: Instant,
@@ -60,6 +65,7 @@ pub struct Inbox {
     pub media: mpsc::UnboundedReceiver<RunEvent>,
     pub stage: mpsc::UnboundedReceiver<StageEvent>,
     pub wire: mpsc::UnboundedReceiver<WireEvent>,
+    pub weather: mpsc::UnboundedReceiver<weather::Answer>,
 }
 
 pub struct App {
@@ -75,6 +81,8 @@ pub struct App {
     show: Option<Shown>,
     /// Offers wait here for the servers that their answer needs.
     offered: Option<(RtcDescription, Vec<RtcIce>)>,
+    /// Whether a key press or a touch has ever reached the display.
+    input: bool,
     input_at: Option<Millis>,
     reload_at: Option<Millis>,
     save_volume: Option<(Millis, u8)>,
@@ -82,6 +90,9 @@ pub struct App {
     addresses: Vec<String>,
     /// When to see whether that has changed.
     look_at: Millis,
+    weather: Watch,
+    /// The receiver's clock and the one on the wall, as they were at the last tick.
+    clocks: (Millis, u64),
     overlay: Option<stage::Overlay>,
     quit: bool,
 }
@@ -120,7 +131,11 @@ impl App {
             view.video = "above";
         }
         let now = parts.started.elapsed().as_millis() as Millis;
+        let mut weather = Watch::new(contrail_core::rng::Rng::system());
+        weather.set(now, Subject::of(settings));
         Self {
+            weather,
+            clocks: (now, unix_time()),
             director: Director::new(home),
             view,
             offer: parts.engine.offer(),
@@ -131,6 +146,7 @@ impl App {
             cast: None,
             show: None,
             offered: None,
+            input: false,
             input_at: None,
             reload_at: None,
             save_volume: None,
@@ -161,6 +177,9 @@ impl App {
                 Some(event) = inbox.media.recv() => self.media(event),
                 Some(event) = inbox.stage.recv() => self.stage(event),
                 Some(ask) = inbox.asks.recv() => self.ask(ask),
+                Some(answer) = inbox.weather.recv() => {
+                    self.weather.answer(self.now(), answer.round, answer.result);
+                }
                 () = sleep_until(wake) => self.tick(),
             }
             self.follow_up();
@@ -180,6 +199,7 @@ impl App {
         [
             self.parts.engine.deadline(),
             self.director.deadline(),
+            self.weather.deadline(),
             Some(self.look_at),
             show,
             code,
@@ -202,7 +222,16 @@ impl App {
             if addresses != self.addresses {
                 self.addresses.clone_from(&addresses);
                 self.parts.engine.set_addresses(now, addresses);
+                self.weather.try_again(now);
             }
+        }
+        let (then, then_unix) = std::mem::replace(&mut self.clocks, (now, unix_time()));
+        let ahead = (self.clocks.1.saturating_sub(then_unix)).saturating_sub(now - then);
+        if ahead >= CLOCK_JUMP {
+            self.weather.skipped(now, ahead);
+        }
+        if let Some(question) = self.weather.tick(now) {
+            self.parts.forecasts.ask(question);
         }
         if self.show.as_ref().is_some_and(|show| now >= show.until) {
             self.end_show();
@@ -523,7 +552,7 @@ impl App {
         match event {
             StageEvent::Input => {
                 self.parts.engine.input();
-                self.view.input = true;
+                self.input = true;
                 self.input_at = Some(now);
             }
             StageEvent::Answer {
@@ -580,6 +609,8 @@ impl App {
             }) => {
                 self.answer(&id, allow, Some(remember));
             }
+            // The answer comes from elsewhere, and nothing here waits for it.
+            Ask::Api(Call::Places(name), reply) => self.find(name, reply),
             // The relay has a say in the new code, so the answer comes with the offer.
             Ask::Api(Call::RotateCode, reply) => {
                 self.waiting_for_code.push(reply);
@@ -596,11 +627,35 @@ impl App {
         }
     }
 
+    /// The towns of a name, for the settings page to choose from.
+    fn find(&mut self, name: String, reply: oneshot::Sender<Result<Value, ApiError>>) {
+        if let Some(place) = weather::coordinates(&name) {
+            let _ = reply.send(Ok(json!({ "places": [place] })));
+            return;
+        }
+        let lookup = self.parts.settings.settings().weather.lookup.clone();
+        self.parts.forecasts.find(lookup, name, |found| {
+            let _ = reply.send(match found {
+                Ok(places) => Ok(json!({ "places": places })),
+                Err(failure) => Err(ApiError::no_answer(format!(
+                    "towns cannot be looked up now: the service {}",
+                    failure.words()
+                ))),
+            });
+        });
+    }
+
+    /// After a change of the place, the unit or the weather service.
+    fn place_changed(&mut self) {
+        let subject = Subject::of(self.parts.settings.settings());
+        self.weather.set(self.now(), subject);
+    }
+
     /// Carries out a request. `None` means "answer with the status".
     fn call(&mut self, call: Call) -> Result<Option<Value>, ApiError> {
         let now = self.now();
         match call {
-            Call::Status | Call::RotateCode => {}
+            Call::Status | Call::RotateCode | Call::Places(_) => {}
             Call::Home(change) => {
                 let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
                 if let Some(url) = change.url {
@@ -612,9 +667,13 @@ impl App {
                         .map(|seconds| ("home.refresh_sec", i64::from(seconds).into())),
                 );
                 changes.extend(change.screen.map(|screen| ("home.screen", screen.into())));
+                changes.extend(
+                    change
+                        .clock
+                        .map(|clock| ("home.clock", word(&clock).into())),
+                );
                 self.change(&changes)?;
                 let settings = self.parts.settings.settings();
-                self.view.screen = settings.home.screen.clone();
                 self.director
                     .set_home(home_page(settings, self.parts.other_pages));
                 self.plan_reload();
@@ -697,6 +756,33 @@ impl App {
                 });
                 return Ok(Some(json!({ "devices": devices.collect::<Vec<_>>() })));
             }
+            Call::Place(change) => {
+                let place = change
+                    .map(|place| {
+                        let country = place.country.as_deref().filter(|code| !code.is_empty());
+                        if country.is_some_and(|code| !config::is_country(code)) {
+                            return Err(ApiError::bad_request(
+                                "country is two letters, such as US",
+                            ));
+                        }
+                        Place::new(&place.name, place.lat.value(), place.lon.value(), country)
+                            .ok_or_else(|| ApiError::bad_request("lat goes from -90 to 90"))
+                    })
+                    .transpose()?;
+                self.parts
+                    .settings
+                    .set_place(place.as_ref())
+                    .map_err(|error| ApiError::bad_request(error.to_string()))?;
+                self.place_changed();
+            }
+            Call::Weather(change) => {
+                let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
+                changes.extend(change.unit.map(|unit| ("weather.unit", word(&unit).into())));
+                changes.extend(change.service.map(|url| ("weather.service", url.into())));
+                changes.extend(change.lookup.map(|url| ("weather.lookup", url.into())));
+                self.change(&changes)?;
+                self.place_changed();
+            }
             Call::Forget(id) => {
                 let known =
                     DeviceId::parse(&id).is_ok_and(|id| self.parts.engine.forget_device(now, &id));
@@ -752,8 +838,16 @@ impl App {
                 "url": (!settings.home.url.is_empty()).then_some(&settings.home.url),
                 "refreshSec": settings.home.refresh_sec,
                 "screen": settings.home.screen,
+                "clock": settings.home.clock,
             },
             "homeScreens": HOME_SCREENS,
+            "place": settings.place(),
+            "weather": {
+                "unit": settings.weather.unit,
+                "now": self.weather.now(self.now()),
+                "problem": self.weather.problem(),
+            },
+            "lite": self.view.lite,
             "policy": {
                 "approval": settings.policy.approval,
                 "rotateCode": settings.policy.rotate_code,
@@ -831,6 +925,14 @@ impl App {
                 waiting: prompt.waiting,
             }),
             notice: self.notice(),
+            // What a setting decides is read from the settings here. Written into
+            // `self.view` by whoever changed it, it would look like no change below,
+            // and the page would not hear of it.
+            screen: settings.home.screen.clone(),
+            input: self.input,
+            clock: settings.home.clock.into(),
+            place: view::Place::of(settings),
+            weather: self.weather.now(self.now()).cloned(),
             ..self.view.clone()
         };
         if view != self.view {
@@ -1009,5 +1111,324 @@ async fn sleep_until(at: Option<Instant>) {
     match at {
         Some(at) => tokio::time::sleep_until(at.into()).await,
         None => std::future::pending().await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{Clock, Degrees, UnitChoice};
+    use crate::weather::tests::{CHICAGO, Fake, Mood, TOWNS};
+    use crate::web::{HomeChange, PlaceChange, WeatherChange};
+    use std::path::PathBuf;
+
+    /// A receiver without a display, and what its page would be told.
+    struct Display {
+        asks: mpsc::UnboundedSender<Ask>,
+        ui: watch::Receiver<Arc<str>>,
+        stop: oneshot::Sender<()>,
+        running: tokio::task::JoinHandle<()>,
+        config: PathBuf,
+        _folder: tempfile::TempDir,
+    }
+
+    impl Display {
+        async fn start(settings: &str) -> Self {
+            gst::init().unwrap();
+            let folder = tempfile::tempdir().unwrap();
+            let config = folder.path().join("receiver.toml");
+            std::fs::write(&config, format!("relay = \"\"\n{settings}")).unwrap();
+            let settings = Store::open(&config).unwrap();
+            let chosen = settings.settings().clone();
+
+            let (events, stage_events) = mpsc::unbounded_channel();
+            let (ready, started) = oneshot::channel();
+            std::thread::spawn(move || {
+                stage::run(
+                    stage::Kind::Headless,
+                    stage::StageOptions {
+                        ui_url: String::new(),
+                        fullscreen: false,
+                        events,
+                        ready: Box::new(move |started| {
+                            let _ = ready.send(started);
+                        }),
+                    },
+                )
+            });
+            let started = started.await.unwrap();
+            let decoders = media::Decoders::default();
+            let (media_events, media_inbox) = mpsc::unbounded_channel();
+            let volume = Volume {
+                level: chosen.volume,
+                muted: false,
+            };
+            let player = Player::new(
+                started.output.clone(),
+                decoders.clone(),
+                volume,
+                media_events,
+            );
+            let engine = Receiver::new(
+                contrail_core::identity::Identity::generate(),
+                engine::profile(&chosen.name, &decoders, started.size),
+                engine::settings(&chosen, Vec::new()).unwrap(),
+                None,
+                0,
+                unix_time(),
+            )
+            .unwrap();
+            let (wire_events, wire_inbox) = mpsc::unbounded_channel();
+            let (answers, weather_inbox) = mpsc::unbounded_channel();
+            let (ui, ui_state) = watch::channel(Arc::from("{}"));
+            let (asks, asks_inbox) = mpsc::unbounded_channel();
+            let parts = Parts {
+                engine,
+                settings,
+                state: StateFolder::open(&folder.path().join("state")).unwrap(),
+                player: Arc::new(player),
+                control: started.control,
+                layering: started.layering,
+                other_pages: started.other_pages,
+                ui,
+                // A relay at home needs no certificates of the machine that runs the test.
+                wire: Wire::new(wire_events, Some("localhost"), None).unwrap(),
+                forecasts: weather::Service::new(answers, None),
+                nearby: None,
+                address: "127.0.0.1:27272".parse().unwrap(),
+                started: Instant::now(),
+            };
+            let inbox = Inbox {
+                asks: asks_inbox,
+                media: media_inbox,
+                stage: stage_events,
+                wire: wire_inbox,
+                weather: weather_inbox,
+            };
+            let (stop, stopped) = oneshot::channel::<()>();
+            let running = tokio::spawn(App::new(parts).run(inbox, async {
+                let _ = stopped.await;
+            }));
+            Self {
+                asks,
+                ui: ui_state,
+                stop,
+                running,
+                config,
+                _folder: folder,
+            }
+        }
+
+        /// A request to the local API, past the web server.
+        async fn api(&self, call: Call) -> Result<Value, ApiError> {
+            let (reply, answer) = oneshot::channel();
+            self.asks.send(Ask::Api(call, reply)).ok().unwrap();
+            answer.await.unwrap()
+        }
+
+        /// What the page is told, as soon as that is what the test waits for.
+        async fn told(&mut self, what: &str, is_it: impl Fn(&Value) -> bool) -> Value {
+            let waiting = async {
+                loop {
+                    let state: Value = serde_json::from_str(&self.ui.borrow_and_update()).unwrap();
+                    if is_it(&state) {
+                        return state;
+                    }
+                    self.ui.changed().await.unwrap();
+                }
+            };
+            tokio::time::timeout(Duration::from_secs(5), waiting)
+                .await
+                .unwrap_or_else(|_| panic!("the page was never told {what}"))
+        }
+
+        async fn end(self) {
+            let _ = self.stop.send(());
+            self.running.await.unwrap();
+        }
+    }
+
+    fn services(fake: &Fake) -> String {
+        format!(
+            "[weather]\nservice = \"{}\"\nlookup = \"{}\"\n",
+            fake.url("/v1/forecast"),
+            fake.url("/v1/search")
+        )
+    }
+
+    #[tokio::test]
+    async fn the_page_is_told_the_place_and_its_weather_once_the_owner_has_said() {
+        let fake = Fake::start(Mood::Good(TOWNS)).await;
+        let mut display = Display::start(&services(&fake)).await;
+
+        // Told nothing, it knows nothing and asks nobody.
+        let state = display
+            .told("anything", |state| state["phase"] == "home")
+            .await;
+        assert!(state["place"].is_null() && state["weather"].is_null());
+        assert_eq!(state["clock"], json!({}));
+        assert!(state["lite"].is_boolean());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(fake.heard().is_empty());
+
+        // The owner looks a town up and takes the first.
+        let found = display.api(Call::Places("Chicago".into())).await.unwrap();
+        let first = &found["places"][0];
+        assert_eq!(found["places"].as_array().unwrap().len(), 5);
+        assert_eq!(
+            (&first["name"], &first["region"]),
+            (&json!("Chicago"), &json!("Illinois"))
+        );
+        let numbers = display
+            .api(Call::Places("41.88, -87.63".into()))
+            .await
+            .unwrap();
+        assert_eq!(
+            numbers["places"],
+            json!([{ "name": "", "lat": 41.88, "lon": -87.63 }])
+        );
+        assert_eq!(fake.heard().len(), 1, "numbers need no looking up");
+
+        fake.be(Mood::Good(CHICAGO));
+        let chicago = PlaceChange {
+            name: "Chicago".into(),
+            lat: Degrees::new(41.85003).unwrap(),
+            lon: Degrees::new(-87.65005).unwrap(),
+            country: Some("US".into()),
+        };
+        let status = display
+            .api(Call::Place(Some(chicago.clone())))
+            .await
+            .unwrap();
+        assert_eq!(
+            status["place"],
+            json!({ "name": "Chicago", "lat": 41.85, "lon": -87.65, "country": "US" })
+        );
+        let state = display
+            .told("the weather", |state| !state["weather"].is_null())
+            .await;
+        assert_eq!(
+            state["place"],
+            json!({ "name": "Chicago", "lat": 41.85, "lon": -87.65 })
+        );
+        assert_eq!(
+            (&state["weather"]["unit"], &state["weather"]["code"]),
+            (&json!("F"), &json!(3))
+        );
+        assert!(fake.heard()[1].contains("latitude=41.85&longitude=-87.65&"));
+        let status = display.api(Call::Status).await.unwrap();
+        assert_eq!(status["weather"]["now"], state["weather"]);
+        assert!(status["weather"]["problem"].is_null());
+
+        // The unit and the clock change on the display at once, and nobody is asked.
+        let celsius = WeatherChange {
+            unit: Some(UnitChoice::C),
+            ..WeatherChange::default()
+        };
+        let status = display.api(Call::Weather(celsius)).await.unwrap();
+        assert_eq!(status["weather"]["unit"], "c");
+        display
+            .told("the other unit", |state| state["weather"]["unit"] == "C")
+            .await;
+        let twelve = HomeChange {
+            clock: Some(Clock::Twelve),
+            ..HomeChange::default()
+        };
+        assert_eq!(
+            display.api(Call::Home(twelve)).await.unwrap()["home"]["clock"],
+            "12"
+        );
+        display
+            .told("the clock", |state| {
+                state["clock"] == json!({ "hour12": true })
+            })
+            .await;
+        assert_eq!(fake.heard().len(), 2);
+
+        // It is all in the settings file, for the next start.
+        let saved = Store::open(&display.config).unwrap().settings().clone();
+        assert_eq!(saved.place().unwrap().coordinates(), "41.85, -87.65");
+        assert_eq!(
+            (saved.weather.unit, saved.home.clock),
+            (UnitChoice::C, Clock::Twelve)
+        );
+
+        // What is not on the globe, or no country, changes nothing.
+        let nowhere = PlaceChange {
+            lat: Degrees::new(95.0).unwrap(),
+            ..chicago.clone()
+        };
+        let no_country = PlaceChange {
+            country: Some("Illinois".into()),
+            ..chicago
+        };
+        for wrong in [nowhere, no_country] {
+            let refused = display.api(Call::Place(Some(wrong))).await.unwrap_err();
+            assert_eq!(refused.status.as_u16(), 400);
+        }
+
+        // Another home screen is a change the page has to hear of by itself.
+        let board = HomeChange {
+            screen: Some("board".into()),
+            ..HomeChange::default()
+        };
+        display.api(Call::Home(board)).await.unwrap();
+        display
+            .told("the screen", |state| state["screen"] == "board")
+            .await;
+
+        // Forgotten: the page knows no place and no weather, and neither does the file.
+        let status = display.api(Call::Place(None)).await.unwrap();
+        assert!(status["place"].is_null() && status["weather"]["now"].is_null());
+        let state = display
+            .told("to forget", |state| state["place"].is_null())
+            .await;
+        assert!(state["weather"].is_null());
+        assert_eq!(
+            Store::open(&display.config).unwrap().settings().place(),
+            None
+        );
+        display.end().await;
+    }
+
+    #[tokio::test]
+    async fn a_display_that_knows_its_place_asks_at_the_start_and_says_when_nobody_answers() {
+        let fake = Fake::start(Mood::Away).await;
+        let place =
+            "[place]\nname = \"Paris\"\nlatitude = 48.85\nlongitude = 2.35\ncountry = \"FR\"\n";
+        let mut display = Display::start(&format!("{}{place}", services(&fake))).await;
+        let state = display
+            .told("the place", |state| !state["place"].is_null())
+            .await;
+        assert_eq!(state["place"]["name"], "Paris");
+        assert!(state["weather"].is_null());
+        for _ in 0..250 {
+            if !display.api(Call::Status).await.unwrap()["weather"]["problem"].is_null() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let status = display.api(Call::Status).await.unwrap();
+        assert_eq!(
+            status["weather"],
+            json!({ "unit": "auto", "now": null, "problem": "silent" })
+        );
+        assert_eq!(fake.heard().len(), 1);
+        // Another place reaches the page although no weather comes with it.
+        let lyon = PlaceChange {
+            name: "Lyon".into(),
+            lat: Degrees::new(45.75).unwrap(),
+            lon: Degrees::new(4.85).unwrap(),
+            country: None,
+        };
+        display.api(Call::Place(Some(lyon))).await.unwrap();
+        let state = display
+            .told("the new place", |state| state["place"]["name"] == "Lyon")
+            .await;
+        assert!(state["weather"].is_null());
+        // A town cannot be looked up either, and the answer says so.
+        let refused = display.api(Call::Places("Lyon".into())).await.unwrap_err();
+        assert_eq!((refused.status.as_u16(), refused.code), (502, "internal"));
+        display.end().await;
     }
 }

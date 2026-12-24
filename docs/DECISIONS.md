@@ -62,6 +62,16 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A certificate that a relay made itself is accepted when the relay is on a private address**, unless `relay_ca` is set. The relay sees nothing but sealed messages, and asking people to copy a certificate to a Raspberry Pi would cost more than it protects.
 - **Still pictures go through GStreamer too.** One path for everything that covers the display.
 - **`contrail-receiver` drives the core with its own sockets.** It has one loop for the player, the display and the protocol, and the core's `net` driver would be a second one.
+- **A display knows no place until its owner names one.** Guessing it from the network address would mean asking a stranger's server about every display, so without a place there is no weather and nothing is asked of anyone.
+- **The weather comes from Open-Meteo.** It needs no key and no account, so a display works out of the box and nobody's key is in a public repository.
+- **The receiver fetches the weather, not the page.** One place decides what leaves the computer, and the page of a display works without the internet.
+- **Coordinates are rounded to two decimals before they are kept or sent.** A kilometre is as near as a forecast needs, and it is a town, not a house.
+- **The weather is asked for about every 15 minutes, with up to three more at random.** Open-Meteo has new numbers every 15 minutes, and displays that all ask on the hour would be a flood.
+- **After a failure the wait doubles from a minute to half an hour, and an answer is shown for two hours at most.** A service that is down should not be asked 60 times an hour, and old weather is worse than none.
+- **The addresses of the weather service and of the town look-up are settings.** Open-Meteo's free service is for non-commercial use, so an office needs a way to its own copy or to a paid key, and the settings page and the README carry "Weather data by Open-Meteo.com" because the data is CC BY 4.0.
+- **The unit is automatic by the country of the place.** Nine countries read Fahrenheit, and the owner of a display there should not have to find a setting to get a number that means something.
+- **The clock is automatic by the language of the page.** The computer already knows whether its people write 19:05 or 7:05 pm, and `hour12` is left out so that the page asks it.
+- **The receiver tells the page whether the computer is small (`lite`).** The page cannot see how much memory there is, and the receiver already measures it to choose the home screen.
 
 ## Web sender
 

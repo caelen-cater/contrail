@@ -24,6 +24,7 @@ It has three ways to use a display, chosen by itself or with `--display`:
 | `src/director.rs` | What is on the display: home, black, cast, or a page from the local API |
 | `src/stage/` | Puts it there: `desktop.rs`, `kiosk/`, `headless.rs` |
 | `src/web.rs` | The local API, the settings page, and the pages below |
+| `src/weather.rs` | The weather for the home screen, and the towns to choose a place from |
 | `ui/` | [Home screens](ui/README.md), prompt and settings, as plain web pages |
 | `src/trust.rs` | Which certificates to accept from a relay |
 
@@ -40,6 +41,27 @@ cargo build --release -p contrail-receiver
 The program is `target/release/contrail-receiver`, and needs no other files.
 
 What it can decode depends on the machine. It asks GStreamer at the start, tells senders only what works, and logs the result: `can decode video=h264 (vah264dec), vp8 (vp8dec)`.
+
+## The weather and the clock
+
+The home screen shows the time, and the weather once you have said where the display is. A display tells nobody where it is, so until then it knows no place, shows no weather and asks nobody anything.
+
+```
+contrail-receiver set place "Chicago"
+```
+
+This looks the town up, takes the first one the service finds, as a rule the largest of that name, and says which one that was. The settings page shows up to five to choose from. `set place 41.88,-87.63` is for a place without a name, and `set place ""` makes the display forget.
+
+**Weather data by [Open-Meteo.com](https://open-meteo.com/)**, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It needs no key and no account. Their free service is for non-commercial use, as their [terms](https://open-meteo.com/en/terms) say. For anything else they sell a key, and their server is open source and can be run at home. `weather.service` and `weather.lookup` in the settings take either: the address of your own copy, or theirs with `?apikey=...` at its end.
+
+What the display sends, about every 15 minutes: the latitude and the longitude with two decimals, which is about a kilometre, and the unit. Not its name, not its ID. The receiver rounds what it is given, and neither writes nor sends anything finer. The service sees the address the question comes from, as every website does. When no answer comes, the display waits a minute and then twice as long each time, up to half an hour. An answer that is more than two hours old is not shown any more.
+
+| Setting | |
+| --- | --- |
+| `weather.unit` | `auto`, `c` or `f`. Auto is Fahrenheit in the United States, Liberia, Myanmar, the Bahamas, Belize, the Cayman Islands, Palau, Micronesia and the Marshall Islands, going by the country of the place, and Celsius everywhere else. A place that is only numbers has no country: say `set weather.unit f` there |
+| `home.clock` | `auto`, `12` or `24`. Auto writes the time as is usual in the language the computer is set to |
+
+On a computer with 1 GB of memory or less, the home screen is told to draw less (`lite` in its state). The receiver decides that by itself.
 
 ## Your own pages on Ubuntu
 

@@ -68,6 +68,14 @@ contrail-receiver set home.screen board
 contrail-receiver set home.url https://example.org/dashboard
 ```
 
+The home screen shows the weather once the display knows where it is. It asks nobody until you say:
+
+```bash
+contrail-receiver set place "Chicago"
+```
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/), whose free service is for non-commercial use. [What it is told, and how to use your own](apps/receiver-linux/README.md#the-weather-and-the-clock).
+
 There are [three home screens](docs/home-screens). With a page of your own instead, a small code stays in a corner, and a cast covers the page until it ends. Ubuntu needs [one more step](apps/receiver-linux/README.md#your-own-pages-on-ubuntu) for that.
 
 Other programs can use the [local API](spec/openapi/receiver.yaml), for example to show a page for five minutes:

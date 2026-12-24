@@ -9,7 +9,8 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
 
-use crate::config::Store;
+use crate::config::{Place, Store};
+use crate::weather::{self, Found};
 
 pub const HELP: &str = "\
 Contrail receiver: puts screens, videos and files from other devices on this display.
@@ -18,6 +19,8 @@ contrail-receiver [options]            start it
 contrail-receiver status               what it is doing
 contrail-receiver key                  the key for the settings page and the local API
 contrail-receiver set <name> <value>   change a setting, such as: set home.screen board
+contrail-receiver set place <town>     where it is, for the weather: set place \"Chicago\", or
+                                       set place 41.88,-87.63. set place \"\" makes it forget
 contrail-receiver show <url> <seconds> show a page for a while
 contrail-receiver end                  end the cast
 contrail-receiver code                 make a new code
@@ -189,6 +192,7 @@ pub fn carry_out(command: &Command, paths: &Paths) -> anyhow::Result<()> {
                 ))
             })
         }
+        Command::Set { name, value } if name == "place" => set_place(paths, value, &call),
         Command::Set { name, value } => set(paths, name, value, &call),
     }
 }
@@ -199,13 +203,25 @@ type Call<'a> = &'a dyn Fn(&str, &str, Option<Value>) -> anyhow::Result<Value>;
 fn set(paths: &Paths, name: &str, value: &str, call: Call) -> anyhow::Result<()> {
     let is_text = matches!(
         name,
-        "name" | "relay" | "relay_ca" | "home.url" | "home.screen"
+        "name"
+            | "relay"
+            | "relay_ca"
+            | "home.url"
+            | "home.screen"
+            | "place.name"
+            | "place.country"
+            | "weather.service"
+            | "weather.lookup"
     );
+    let is_degrees = matches!(name, "place.latitude" | "place.longitude");
     let parsed: toml_edit::Value = match value {
         text if is_text => text.into(),
         "true" => true.into(),
         "false" => false.into(),
         number if number.parse::<i64>().is_ok() => number.parse::<i64>().unwrap_or_default().into(),
+        number if is_degrees && number.parse::<f64>().is_ok() => {
+            number.parse::<f64>().unwrap_or_default().into()
+        }
         text => text.into(),
     };
     // A dry run first: a mistake is reported the same way whether or not it is running.
@@ -228,6 +244,79 @@ fn set(paths: &Paths, name: &str, value: &str, call: Call) -> anyhow::Result<()>
     say("Changed. It takes effect when the receiver starts again.")
 }
 
+/// Says where the display is: a town to look up, `41.88,-87.63`, or nothing.
+fn set_place(paths: &Paths, value: &str, call: Call) -> anyhow::Result<()> {
+    let later = "It takes effect when the receiver starts again.";
+    let value = value.trim();
+    let settings = Store::open(&paths.config)?.settings().clone();
+    if value.is_empty() {
+        if call("DELETE", "place", None).is_ok() {
+            return say("This display no longer knows where it is.");
+        }
+        Store::open(&paths.config)?.set_place(None)?;
+        return say(&format!(
+            "This display no longer knows where it is. {later}"
+        ));
+    }
+    let (place, mut words) = match weather::coordinates(value) {
+        Some(place) => {
+            let words = format!("This display is now at {}.", place.coordinates());
+            (place, words)
+        }
+        None => {
+            let path = format!("places?q={}", weather::escape(value));
+            let found = match call("GET", &path, None) {
+                Ok(answer) => serde_json::from_value(answer["places"].clone())?,
+                // The receiver is not running, or cannot ask. This program can ask too.
+                Err(_) => look_up(&settings, value)?,
+            };
+            took(value, &found)?
+        }
+    };
+    let body = json!({
+        "name": place.name, "lat": place.lat, "lon": place.lon, "country": place.country,
+    });
+    if call("PUT", "place", Some(body)).is_err() {
+        Store::open(&paths.config)?.set_place(Some(&place))?;
+        words = format!("{words} {later}");
+    }
+    say(&words)
+}
+
+/// The first of the places that were found, and what to tell the owner about it.
+fn took(asked: &str, found: &[Found]) -> anyhow::Result<(Place, String)> {
+    let (first, place) = found
+        .iter()
+        .find_map(|found| Some((found, found.place()?)))
+        .with_context(|| {
+            format!("no place called {asked:?} was found. Try a larger town nearby, or numbers such as 41.88,-87.63")
+        })?;
+    let mut words = format!(
+        "This display is now in {} ({}).",
+        first.full_name(),
+        place.coordinates()
+    );
+    if found.len() > 1 {
+        words.push_str(" There are others of that name: the settings page lets you choose, and numbers such as 41.88,-87.63 work for any place.");
+    }
+    Ok((place, words))
+}
+
+fn look_up(settings: &crate::config::Settings, name: &str) -> anyhow::Result<Vec<Found>> {
+    let tls = weather::Trust::new(settings.relay_ca.as_deref()).config();
+    let search = weather::search(&settings.weather.lookup, name, tls, weather::PATIENCE);
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(search)
+        .map_err(|failure| {
+            anyhow::anyhow!(
+                "towns cannot be looked up now: the service {}",
+                failure.words()
+            )
+        })
+}
+
 /// The local API call for a setting that a running receiver can change.
 fn live_change(name: &str, value: &str) -> Option<(&'static str, Value)> {
     let (table, key) = name.split_once('.')?;
@@ -235,6 +324,7 @@ fn live_change(name: &str, value: &str) -> Option<(&'static str, Value)> {
         "home" => "home",
         "policy" => "policy",
         "overlay" => "overlay",
+        "weather" => "weather",
         _ => return None,
     };
     let camel: String = key
@@ -302,7 +392,39 @@ fn describe(status: &Value) -> String {
     } else {
         String::new()
     };
-    format!("{} is {doing}, {relay}.{code}", text(&status["name"]))
+    format!(
+        "{} is {doing}, {relay}.{code}{}",
+        text(&status["name"]),
+        whereabouts(status)
+    )
+}
+
+/// A line about the place and its weather, for a display that has been told one.
+fn whereabouts(status: &Value) -> String {
+    let place = &status["place"];
+    let (Some(lat), Some(lon)) = (place["lat"].as_f64(), place["lon"].as_f64()) else {
+        return String::new();
+    };
+    let name = match text(&place["name"]) {
+        "" => format!("{lat:.2}, {lon:.2}"),
+        name => format!("{name} ({lat:.2}, {lon:.2})"),
+    };
+    let now = &status["weather"]["now"];
+    let weather = match (now["temp"].as_f64(), text(&status["weather"]["problem"])) {
+        // Rounded as a whole number, or half a degree of frost would be "-0".
+        (Some(degrees), _) => format!(
+            "{} °{} there now",
+            degrees.round() as i64,
+            text(&now["unit"])
+        ),
+        (None, "") => "the weather is on its way".to_owned(),
+        (None, "busy") => "no weather: the service has been asked too often".to_owned(),
+        (None, "unreadable") => {
+            "no weather: the service gave an answer that makes no sense".to_owned()
+        }
+        (None, _) => "no weather: the service does not answer".to_owned(),
+    };
+    format!("\nPlace: {name}, {weather}.")
 }
 
 /// One request to the receiver on this machine.
@@ -402,6 +524,58 @@ mod tests {
             Some(("policy", json!({ "rotateCode": false })))
         );
         assert_eq!(live_change("name", "TV"), None);
+        assert_eq!(
+            live_change("weather.unit", "f"),
+            Some(("weather", json!({ "unit": "f" })))
+        );
+        assert_eq!(
+            live_change("home.clock", "24"),
+            Some(("home", json!({ "clock": 24 })))
+        );
+    }
+
+    #[test]
+    fn a_place_is_a_command_with_an_empty_value_too() {
+        assert_eq!(
+            parse(["set", "place", ""].map(OsString::from)).unwrap().0,
+            Command::Set {
+                name: "place".into(),
+                value: String::new()
+            }
+        );
+    }
+
+    #[test]
+    fn says_which_town_it_took() {
+        let chicago = |region: &str, country: &str, code: &str, lat: f64, lon: f64| Found {
+            name: "Chicago".into(),
+            region: Some(region.into()),
+            country: Some(country.into()),
+            country_code: Some(code.into()),
+            lat: crate::config::Degrees::new(lat).unwrap(),
+            lon: crate::config::Degrees::new(lon).unwrap(),
+        };
+        let illinois = chicago("Illinois", "United States", "US", 41.85003, -87.65005);
+        let (place, words) = took("chicago", std::slice::from_ref(&illinois)).unwrap();
+        assert_eq!(
+            words,
+            "This display is now in Chicago, Illinois, United States (41.85, -87.65)."
+        );
+        assert_eq!(
+            (place.name.as_str(), place.country.as_deref()),
+            ("Chicago", Some("US"))
+        );
+
+        let jalisco = chicago("Jalisco", "Mexico", "MX", 22.33944, -104.15972);
+        let (place, words) = took("chicago", &[illinois, jalisco]).unwrap();
+        assert_eq!(place.coordinates(), "41.85, -87.65");
+        assert!(words.contains("others of that name"), "{words}");
+
+        let nowhere = took("Xyzzyville", &[]).unwrap_err().to_string();
+        assert!(
+            nowhere.starts_with("no place called \"Xyzzyville\" was found"),
+            "{nowhere}"
+        );
     }
 
     #[test]
@@ -416,6 +590,27 @@ mod tests {
         assert_eq!(
             describe(&busy),
             "TV is showing Film from Sam (playing), no relay."
+        );
+
+        let mut placed = idle.clone();
+        placed["place"] =
+            json!({ "name": "Chicago", "lat": 41.85, "lon": -87.65, "country": "US" });
+        placed["weather"] = json!({ "unit": "auto", "problem": null, "now": { "temp": 24.8, "unit": "F", "code": 3 } });
+        assert!(
+            describe(&placed)
+                .ends_with("\nCode: K7 4M9X\nPlace: Chicago (41.85, -87.65), 25 °F there now."),
+            "{}",
+            describe(&placed)
+        );
+        placed["weather"]["now"]["temp"] = json!(-0.4);
+        assert!(describe(&placed).ends_with(", 0 °F there now."));
+        placed["place"]["name"] = json!("");
+        placed["weather"] = json!({ "unit": "auto", "problem": "silent", "now": null });
+        assert!(
+            describe(&placed)
+                .ends_with("\nPlace: 41.85, -87.65, no weather: the service does not answer."),
+            "{}",
+            describe(&placed)
         );
     }
 }

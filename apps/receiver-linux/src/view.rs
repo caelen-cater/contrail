@@ -3,7 +3,8 @@
 use qrcode::{Color, EcLevel, QrCode};
 use serde::Serialize;
 
-use crate::config::{Corner, Settings, Size};
+use crate::config::{self, Corner, Degrees, Settings, Size};
+use crate::weather::Report;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,6 +20,49 @@ pub struct View {
     pub overlay: Corners,
     pub notice: Option<Notice>,
     pub input: bool,
+    pub clock: Clock,
+    pub place: Option<Place>,
+    pub weather: Option<Report>,
+    /// A small computer: the page draws less.
+    pub lite: bool,
+}
+
+/// How the display writes the time. Empty when the page is to go by its language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Clock {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hour12: Option<bool>,
+}
+
+impl From<config::Clock> for Clock {
+    fn from(clock: config::Clock) -> Self {
+        Self {
+            hour12: match clock {
+                config::Clock::Auto => None,
+                config::Clock::Twelve => Some(true),
+                config::Clock::TwentyFour => Some(false),
+            },
+        }
+    }
+}
+
+/// Where the display is: for the sun and the moon, and to say whose weather it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Place {
+    /// Empty when the owner gave only numbers.
+    pub name: String,
+    pub lat: Degrees,
+    pub lon: Degrees,
+}
+
+impl Place {
+    pub fn of(settings: &Settings) -> Option<Self> {
+        settings.place().map(|place| Self {
+            name: place.name,
+            lat: place.lat,
+            lon: place.lon,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -132,6 +176,10 @@ impl View {
             },
             notice: None,
             input: false,
+            clock: settings.home.clock.into(),
+            place: Place::of(settings),
+            weather: None,
+            lite: config::little_memory(),
         }
     }
 }
@@ -166,5 +214,31 @@ mod tests {
         assert_eq!(json["pairing"]["problem"], "connecting");
         assert_eq!(json["overlay"]["corner"], "bottom-right");
         assert!(json["pairing"]["code"].is_null());
+    }
+
+    #[test]
+    fn a_display_that_was_told_nothing_knows_no_place_and_no_weather() {
+        let json = serde_json::to_value(View::new(&Settings::default())).unwrap();
+        assert!(json["place"].is_null() && json["weather"].is_null());
+        assert_eq!(json["clock"], serde_json::json!({}));
+        assert!(json["lite"].is_boolean());
+    }
+
+    #[test]
+    fn the_page_is_told_the_place_and_how_to_write_the_time() {
+        let mut settings = Settings::default();
+        settings.home.clock = config::Clock::TwentyFour;
+        settings.place = config::Whereabouts {
+            name: "Chicago".into(),
+            latitude: Degrees::new(41.8781),
+            longitude: Degrees::new(-87.6298),
+            country: "US".into(),
+        };
+        let json = serde_json::to_value(View::new(&settings)).unwrap();
+        assert_eq!(json["clock"], serde_json::json!({ "hour12": false }));
+        assert_eq!(
+            json["place"],
+            serde_json::json!({ "name": "Chicago", "lat": 41.88, "lon": -87.63 })
+        );
     }
 }

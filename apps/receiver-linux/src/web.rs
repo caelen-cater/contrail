@@ -22,7 +22,7 @@ use subtle::ConstantTimeEq;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_stream::wrappers::WatchStream;
 
-use crate::config::{Approval, ApprovalMethod, Corner, Size};
+use crate::config::{Approval, ApprovalMethod, Clock, Corner, Degrees, Size, UnitChoice};
 
 static UI: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/ui");
 const MAX_BODY: usize = 64 * 1024;
@@ -54,6 +54,11 @@ pub enum Call {
     },
     Devices,
     Forget(String),
+    /// The towns of this name.
+    Places(String),
+    /// Where the display is. `None` when nobody is to know any more.
+    Place(Option<PlaceChange>),
+    Weather(WeatherChange),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -64,6 +69,25 @@ pub struct HomeChange {
     pub url: Option<Option<String>>,
     pub refresh_sec: Option<u32>,
     pub screen: Option<String>,
+    pub clock: Option<Clock>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PlaceChange {
+    /// What the home screen calls the place. Left out for a place without a name.
+    #[serde(default)]
+    pub name: String,
+    pub lat: Degrees,
+    pub lon: Degrees,
+    /// Two letters, such as `US`. Decides between Celsius and Fahrenheit.
+    pub country: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct WeatherChange {
+    pub unit: Option<UnitChoice>,
+    pub service: Option<String>,
+    pub lookup: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -152,6 +176,15 @@ impl ApiError {
         }
     }
 
+    /// A service that the receiver had to ask did not help.
+    pub fn no_answer(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_GATEWAY,
+            code: "internal",
+            message: message.into(),
+        }
+    }
+
     fn unauthorized() -> Self {
         Self {
             status: StatusCode::UNAUTHORIZED,
@@ -233,6 +266,22 @@ pub fn router(web: Web) -> Router {
             "/v1/devices/{id}",
             delete(|State(web): State<Web>, Path(id): Path<String>| ask(web, Call::Forget(id))),
         )
+        .route("/v1/places", get(places))
+        .route(
+            "/v1/place",
+            put(|State(web): State<Web>, Body(place): Body<PlaceChange>| {
+                ask(web, Call::Place(Some(place)))
+            })
+            .delete(|State(web): State<Web>| ask(web, Call::Place(None))),
+        )
+        .route(
+            "/v1/weather",
+            put(
+                |State(web): State<Web>, Body(change): Body<WeatherChange>| {
+                    ask(web, Call::Weather(change))
+                },
+            ),
+        )
         .route_layer(middleware::from_fn_with_state(web.clone(), check_token));
 
     let ui = Router::new()
@@ -297,6 +346,16 @@ async fn approve(
         },
     )
     .await
+}
+
+async fn places(
+    State(web): State<Web>,
+    Query(mut query): Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<Value>, ApiError> {
+    let name = query
+        .remove("q")
+        .ok_or_else(|| ApiError::bad_request("q is missing: the name of a town"))?;
+    ask(web, Call::Places(name)).await
 }
 
 /// A JSON body, whatever its content type, with our kind of error.
@@ -549,6 +608,82 @@ mod tests {
             assert_eq!(change.url, url, "{body}");
         }
         assert_eq!(call(address, head, "{").await.0, 400);
+    }
+
+    #[tokio::test]
+    async fn the_place_can_be_looked_up_said_and_forgotten() {
+        let (address, inbox) = server().await;
+        let mut calls = answer_with(inbox);
+        let token = "Authorization: Bearer secret";
+        let get = format!("GET /v1/places?q=S%C3%A3o%20Paulo HTTP/1.1\r\n{token}");
+        assert_eq!(call(address, &get, "").await.0, 200);
+        assert_eq!(calls.recv().await, Some(Call::Places("São Paulo".into())));
+        let nameless = format!("GET /v1/places HTTP/1.1\r\n{token}");
+        assert_eq!(call(address, &nameless, "").await.0, 400);
+        assert_eq!(
+            call(address, "GET /v1/places?q=Chicago HTTP/1.1", "")
+                .await
+                .0,
+            401
+        );
+
+        let put = format!("PUT /v1/place HTTP/1.1\r\n{token}");
+        let body = "{\"name\":\"Chicago\",\"lat\":41.85003,\"lon\":-87.65005,\"country\":\"US\"}";
+        assert_eq!(call(address, &put, body).await.0, 200);
+        let Some(Call::Place(Some(place))) = calls.recv().await else {
+            panic!("not a place")
+        };
+        // Nothing finer than a kilometre gets past the door.
+        assert_eq!(
+            (
+                place.name.as_str(),
+                place.lat.to_string(),
+                place.lon.to_string()
+            ),
+            ("Chicago", "41.85".to_owned(), "-87.65".to_owned())
+        );
+        assert_eq!(place.country.as_deref(), Some("US"));
+        assert_eq!(call(address, &put, "{\"lat\":41}").await.0, 400);
+        assert_eq!(
+            call(address, &put, "{\"lat\":\"41\",\"lon\":2}").await.0,
+            400
+        );
+        assert_eq!(call(address, &put, "{\"lat\":41,\"lon\":200}").await.0, 400);
+
+        let forget = format!("DELETE /v1/place HTTP/1.1\r\n{token}");
+        assert_eq!(call(address, &forget, "").await.0, 200);
+        assert_eq!(calls.recv().await, Some(Call::Place(None)));
+    }
+
+    #[tokio::test]
+    async fn the_unit_and_the_clock_are_settings() {
+        let (address, inbox) = server().await;
+        let mut calls = answer_with(inbox);
+        let weather = "PUT /v1/weather HTTP/1.1\r\nAuthorization: Bearer secret";
+        assert_eq!(call(address, weather, "{\"unit\":\"f\"}").await.0, 200);
+        assert_eq!(
+            calls.recv().await,
+            Some(Call::Weather(WeatherChange {
+                unit: Some(UnitChoice::F),
+                ..WeatherChange::default()
+            }))
+        );
+        assert_eq!(call(address, weather, "{\"unit\":\"kelvin\"}").await.0, 400);
+
+        let home = "PUT /v1/home HTTP/1.1\r\nAuthorization: Bearer secret";
+        // The command line sends a number, the settings page a word.
+        for (body, clock) in [
+            ("{\"clock\":24}", Clock::TwentyFour),
+            ("{\"clock\":\"12\"}", Clock::Twelve),
+            ("{\"clock\":\"auto\"}", Clock::Auto),
+        ] {
+            assert_eq!(call(address, home, body).await.0, 200);
+            let Some(Call::Home(change)) = calls.recv().await else {
+                panic!("not a home change")
+            };
+            assert_eq!(change.clock, Some(clock), "{body}");
+        }
+        assert_eq!(call(address, home, "{\"clock\":13}").await.0, 400);
     }
 
     #[tokio::test]

@@ -12,5 +12,6 @@ pub mod stage;
 pub mod state;
 pub mod trust;
 pub mod view;
+pub mod weather;
 pub mod web;
 pub mod wire;

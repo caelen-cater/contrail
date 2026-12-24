@@ -28,6 +28,36 @@ volume = 80
 url = ""
 # Load that page again every so many seconds. 0 for never.
 refresh_sec = 0
+# How the home screen writes the time: "auto" (as is usual in the language of the
+# display), 12 or 24.
+clock = "auto"
+
+# Where this display is. With a place, the home screen shows the weather there and
+# has the sun and the moon where they really are. A display tells nobody where it
+# is, so this is empty and nobody is asked anything until you say:
+#   contrail-receiver set place "Chicago"      looks the town up and fills this in
+#   contrail-receiver set place 41.88,-87.63   for a place without a name
+#   contrail-receiver set place ""             empties it again
+# By hand it looks like this, with two decimals at most:
+#   name = "Chicago"
+#   latitude = 41.88
+#   longitude = -87.63
+#   country = "US"
+[place]
+
+[weather]
+# "auto", "c" or "f". Auto is Fahrenheit where people use it, going by the country
+# of the place, and Celsius everywhere else and for a place without a country.
+unit = "auto"
+# Where the weather comes from, about every 15 minutes once there is a place. All
+# that is sent is the latitude and the longitude with two decimals, and the unit.
+# Weather data by Open-Meteo.com (CC BY 4.0). It needs no key and no account, and its
+# free service is for non-commercial use: https://open-meteo.com/en/terms
+# For anything else, put the address of your own copy here, or theirs with your key
+# at its end, such as "https://customer-api.open-meteo.com/v1/forecast?apikey=..."
+service = "https://api.open-meteo.com/v1/forecast"
+# Where towns are looked up when you type a name. Coordinates need no looking up.
+lookup = "https://geocoding-api.open-meteo.com/v1/search"
 
 [policy]
 # Who may cast:

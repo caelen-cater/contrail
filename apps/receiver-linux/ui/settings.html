@@ -43,6 +43,29 @@
     </label>
   </section>
 
+  <section aria-labelledby="place-title">
+    <h2 id="place-title">Weather and clock</h2>
+    <p>With a place, the home screen shows the weather there, and has the sun and the moon where they really are. This display asks nobody anything until you name one.</p>
+    <div id="place" hidden>
+      <p><b id="place-is"></b> <span id="place-where"></span><br><span id="place-weather" role="status"></span></p>
+      <button id="forget-place" type="button">Forget this place</button>
+    </div>
+    <form id="place-form" role="search">
+      <label for="place-name" id="place-label">Where is this display?</label>
+      <div class="line"><input id="place-name" type="search" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="80" placeholder="A town, such as Chicago"><button>Find</button></div>
+    </form>
+    <p id="place-status" role="status"></p>
+    <ul id="places" aria-label="Places with that name"></ul>
+    <label class="row">Temperature in
+      <select id="unit"><option value="auto">the unit of the country</option><option value="c">Celsius</option><option value="f">Fahrenheit</option></select>
+    </label>
+    <p id="unit-hint" hidden>A place without a name has no country, so this is Celsius until you choose.</p>
+    <label class="row">Time with
+      <select id="clock"><option value="auto">12 or 24 hours, by language</option><option value="12">12 hours, as in 7:05 pm</option><option value="24">24 hours, as in 19:05</option></select>
+    </label>
+    <p class="credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a>. It is told the latitude and the longitude of the place, to two decimals, and nothing else about this display.</p>
+  </section>
+
   <section aria-labelledby="who-title">
     <h2 id="who-title">Who can cast</h2>
     <div id="approval" role="radiogroup" aria-labelledby="who-title">

@@ -74,9 +74,34 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
   overlay: { show: false, corner: 'bottom-right', size: 'medium' },   // the small code, over a page or a cast
   notice: null,                        // or { tone: 'info' | 'problem', text: '...' }
   input: true,                         // whether anyone can press a button on this display
+  clock: { hour12: false },            // how this display writes the time. {} when its owner has not said: go by the language of the page
+  place: null,                         // or { name: 'Chicago', lat: 41.88, lon: -87.63 }: where the display is, once its owner has said.
+                                       // The name is '' when they gave only numbers. Two decimals, never more
+  weather: null,                       // or what it is like outside there, see below
+  lite: false,                         // true on a computer with 1 GB of memory or less: draw less
   hour: undefined,                     // forces the time of day in previews, such as 19.5
 }
 ```
+
+`weather` is null until the owner has named a place, for the moment between a new place and the first answer about it, and whenever the last answer is more than two hours old. It changes about every 15 minutes:
+
+```js
+{
+  code: 2,                             // WMO weather code: 0 clear, 1 to 3 more and more cloud, 45 and 48 fog, 51 to 67 drizzle and rain,
+                                       // 71 to 77 snow, 80 to 86 showers, 95 to 99 thunder
+  isDay: true,
+  temp: 18.4, unit: 'C',               // or 'F'. Already in that unit, and so are high and low
+  high: 21.3, low: 12,                 // today. Either may be missing
+  cloud: 55,                           // per cent of the sky that is covered
+  wind: { speed: 14, from: 240 },      // km/h, and the direction it comes from in degrees (270 is from the west)
+  sunrise: '07:14', sunset: '16:23',   // today, by the clocks of the place and with 24 hours. Missing on a day without a sunrise, as in the polar night
+  at: 1798090000000,                   // when it was measured, Unix milliseconds
+}
+```
+
+What is missing has no key. The receiver gets all of it from Open-Meteo (`src/weather.rs`), and the page asks nobody.
+
+A screen that shows the sky uses `place` for where the sun and the moon are. Without one it goes by the time zone, which is rough.
 
 `hour` is an hour of a model day, with the sun up from 6.1 to 18.9, whatever the season or the place.
 

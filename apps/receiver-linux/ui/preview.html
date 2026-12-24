@@ -23,8 +23,31 @@
 <div id="tools" hidden></div>
 <script type="module">
   // Query: ?screen=sky&state=home|offline|locked|connecting|approval|number|casting|live|overlay|local&hour=19.5&site=https://192.168.1.20:8443&tools=0
+  //        &weather=clear|few|partly|overcast|fog|drizzle|rain|snow|storm (or a WMO code) &temp=18 &unit=F &cloud=55 &wind=14 &from=240
+  //        &place=41.88,-87.63 &clock=12 &lite=1 &code=K74-M9X2 (a longer code)
   // From the console or a test: preview.set({...}), preview.cast(), preview.end()
   import { start } from './lib/runtime.js'
+
+  function placeFrom(query) {
+    const [lat, lon] = (query.get('place') ?? '').split(',').map(Number)
+    return Number.isFinite(lat) && Number.isFinite(lon) ? { name: query.get('placename') ?? 'Chicago', lat, lon } : null
+  }
+
+  /** What `weather` is in the state, from a word or a WMO code. Nothing without `weather=`. */
+  function weatherFrom(query) {
+    if (!query.has('weather')) return null
+    const words = { clear: [0, 4], few: [1, 20], partly: [2, 50], overcast: [3, 100], fog: [45, 100], drizzle: [53, 95], rain: [63, 100], snow: [73, 100], storm: [95, 100] }
+    const [code, cloud] = words[query.get('weather')] ?? [Number(query.get('weather')) || 0, 50]
+    const hour = query.has('hour') ? Number(query.get('hour')) : new Date().getHours()
+    const unit = query.get('unit') === 'F' ? 'F' : 'C'
+    const temp = query.has('temp') ? Number(query.get('temp')) : unit === 'F' ? 64 : 18
+    return {
+      code, isDay: hour > 6.1 && hour < 18.9, temp, unit, high: temp + 3, low: temp - 6,
+      cloud: query.has('cloud') ? Number(query.get('cloud')) : cloud,
+      wind: { speed: Number(query.get('wind') ?? 14), from: Number(query.get('from') ?? 240) },
+      sunrise: '06:06', sunset: '18:54', at: Date.now(),
+    }
+  }
   const query = new URLSearchParams(location.search)
   const qr = await (await fetch('lib/sample-qr.json')).json()
   const pairing = {
@@ -35,7 +58,12 @@
     name: query.get('name') ?? 'Kitchen TV', layer: 'full', screen: query.get('screen') ?? 'sky', phase: 'home', pairing,
     cast: null, approval: null, overlay: { show: false, corner: 'bottom-right', size: 'medium' }, notice: null, input: true,
     hour: query.has('hour') ? Number(query.get('hour')) : undefined,
+    clock: { hour12: query.get('clock') === '12' },
+    place: placeFrom(query),
+    weather: weatherFrom(query),
+    lite: query.get('lite') === '1',
   }
+  if (query.has('code')) pairing.code = query.get('code').split('-')
   const cast = { mode: 'mirror', title: null, by: "Sam's laptop", state: 'connecting' }
   const approval = { id: '1', name: "Sam's laptop", kind: 'laptop', method: 'screen', expiresAt: Date.now() + 60_000, waiting: 0 }
   const states = {

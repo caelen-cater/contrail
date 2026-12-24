@@ -77,7 +77,7 @@ impl Wire {
                 .max_message_size(Some(LARGEST_FRAME))
                 .max_frame_size(Some(LARGEST_FRAME));
             let connected = timeout(CONNECT_TIMEOUT, async {
-                let stream = connect(&url, tls).await?;
+                let stream = connect(&url, Some(tls)).await?;
                 Ok::<_, anyhow::Error>(
                     tokio_tungstenite::client_async_with_config(&url, stream, Some(config))
                         .await?
@@ -124,7 +124,7 @@ impl Wire {
         tracing::debug!(method = %request.method, url = %request.url, "request");
         self.tasks.spawn(async move {
             let id = request.id;
-            let response = match timeout(HTTP_TIMEOUT, fetch(request, tls)).await {
+            let response = match timeout(HTTP_TIMEOUT, fetch(request, Some(tls))).await {
                 Ok(Ok(response)) => Some(response),
                 Ok(Err(error)) => {
                     tracing::debug!(%error, "a request to the relay failed");
@@ -159,7 +159,9 @@ impl Wire {
 trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
 
-async fn connect(url: &str, tls: Arc<ClientConfig>) -> anyhow::Result<Box<dyn Io>> {
+/// `tls` is missing on a machine that trusts no certificates, where plain http is
+/// all there is.
+async fn connect(url: &str, tls: Option<Arc<ClientConfig>>) -> anyhow::Result<Box<dyn Io>> {
     let uri: hyper::Uri = url.parse()?;
     let host = uri
         .host()
@@ -171,13 +173,17 @@ async fn connect(url: &str, tls: Arc<ClientConfig>) -> anyhow::Result<Box<dyn Io
     if !secure {
         return Ok(Box::new(stream));
     }
+    let tls = tls.context("this machine trusts no certificates at all")?;
     let name = ServerName::try_from(host.to_owned())?;
     Ok(Box::new(
         TlsConnector::from(tls).connect(name, stream).await?,
     ))
 }
 
-async fn fetch(request: HttpRequest, tls: Arc<ClientConfig>) -> anyhow::Result<HttpResponse> {
+pub(crate) async fn fetch(
+    request: HttpRequest,
+    tls: Option<Arc<ClientConfig>>,
+) -> anyhow::Result<HttpResponse> {
     let stream = connect(&request.url, tls).await?;
     let uri: hyper::Uri = request.url.parse()?;
     let path = uri.path_and_query().map_or("/", |path| path.as_str());

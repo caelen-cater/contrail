@@ -32,7 +32,7 @@ paths:
       summary: Set the home screen
       description: >
         `url` null goes back to Contrail's own screen. `screen` picks one of the
-        built-in designs.
+        built-in designs. `clock` says how they write the time.
       requestBody:
         required: true
         content:
@@ -43,6 +43,7 @@ paths:
                 url: { type: [string, "null"], format: uri, pattern: "^https?://" }
                 refreshSec: { type: integer, minimum: 0, description: 0 never reloads }
                 screen: { type: string, description: "One of the ids in GET /v1/status homeScreens" }
+                clock: { $ref: "#/components/schemas/Clock" }
       responses:
         "200": { $ref: "#/components/responses/Status" }
         "400": { $ref: "#/components/responses/Error" }
@@ -152,6 +153,87 @@ paths:
         "200": { $ref: "#/components/responses/Status" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /v1/places:
+    get:
+      operationId: findPlaces
+      summary: Towns with a name, to choose the place of the display from
+      description: >
+        Asks the look-up service of the settings, which is Open-Meteo's unless the
+        owner runs another, for the towns of this name. It is told the name and
+        nothing else. `41.88,-87.63` is not looked up and comes back as one place
+        without a name.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, maxLength: 80 }, description: "The name, or the start of it. At least two characters" }
+      responses:
+        "200":
+          description: At most five places, the best match first. None when nothing has that name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places]
+                properties:
+                  places: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/FoundPlace" } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "502":
+          description: The look-up service did not answer, or not with places. The code is `internal`
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+  /v1/place:
+    put:
+      operationId: setPlace
+      summary: Say where the display is
+      description: >
+        The home screen then shows the weather there, and has the sun where it
+        really is. From then on the weather service of the settings is asked about
+        every 15 minutes, and is told the latitude and the longitude with two
+        decimals and nothing else about the display. Until a place is set, nobody is
+        asked anything.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Place" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: forgetPlace
+      summary: Forget where the display is, and stop asking for the weather
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/weather:
+    put:
+      operationId: setWeather
+      summary: The unit of the temperature, and where the weather comes from
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                unit: { $ref: "#/components/schemas/Unit" }
+                service:
+                  type: string
+                  format: uri
+                  pattern: "^https?://"
+                  default: "https://api.open-meteo.com/v1/forecast"
+                  description: >
+                    The forecast of Open-Meteo or of a copy of it. May end in a query,
+                    such as `?apikey=...`. It is not part of the status, because of that.
+                lookup:
+                  type: string
+                  format: uri
+                  pattern: "^https?://"
+                  default: "https://geocoding-api.open-meteo.com/v1/search"
+                  description: Where GET /v1/places looks towns up
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     token: { type: http, scheme: bearer }
@@ -161,17 +243,69 @@ components:
       content: { application/json: { schema: { $ref: "#/components/schemas/ReceiverStatus" } } }
     Error:
       description: Something went wrong
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [error]
-            properties:
-              error:
-                type: object
-                required: [code, message]
-                properties: { code: { type: string }, message: { type: string } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
   schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties: { code: { type: string }, message: { type: string } }
+    Clock:
+      description: >
+        How the home screen writes the time. `auto` leaves it to the language of the
+        display. The numbers 12 and 24 are taken as well as the words.
+      type: string
+      enum: [auto, "12", "24"]
+      default: auto
+    Unit:
+      description: >
+        `auto` is Fahrenheit when the country of the place is US, LR, MM, BS, BZ, KY,
+        PW, FM or MH, and Celsius for every other and for a place without a country.
+      type: string
+      enum: [auto, c, f]
+      default: auto
+    Place:
+      type: object
+      required: [lat, lon]
+      properties:
+        name: { type: string, maxLength: 80, description: "What the home screen calls it. Left out or empty for a place that is only numbers" }
+        lat: { type: number, minimum: -90, maximum: 90, description: Rounded to two decimals. Nothing finer is kept or sent anywhere }
+        lon: { type: number, minimum: -180, maximum: 180 }
+        country: { type: string, pattern: "^[A-Za-z]{2}$", description: "ISO 3166-1, such as US. Decides the unit when that is `auto`" }
+    FoundPlace:
+      type: object
+      required: [name, lat, lon]
+      properties:
+        name: { type: string }
+        region: { type: string, description: The state or the province }
+        country: { type: string, description: Its name in English }
+        countryCode: { type: string, description: "Goes into PUT /v1/place as `country`" }
+        lat: { type: number }
+        lon: { type: number }
+    Weather:
+      description: What the home screen is told about the weather. apps/receiver-linux/ui/README.md has the same
+      type: object
+      required: [code, isDay, temp, unit, cloud, wind, at]
+      properties:
+        code: { type: integer, minimum: 0, maximum: 99, description: WMO weather code }
+        isDay: { type: boolean }
+        temp: { type: number, description: In `unit` }
+        unit: { type: string, enum: [C, F] }
+        high: { type: number, description: Today }
+        low: { type: number }
+        cloud: { type: integer, minimum: 0, maximum: 100, description: Per cent of the sky }
+        wind:
+          type: object
+          required: [speed, from]
+          properties:
+            speed: { type: number, description: km/h }
+            from: { type: integer, minimum: 0, maximum: 359, description: "Degrees. 270 is a wind from the west" }
+        sunrise: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$", description: "By the clocks of the place. Missing on a day without one" }
+        sunset: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$" }
+        at: { type: integer, description: "When it was measured, Unix milliseconds" }
     Policy:
       type: object
       properties:
@@ -248,6 +382,29 @@ components:
             url: { type: [string, "null"] }
             refreshSec: { type: integer }
             screen: { type: string }
+            clock: { $ref: "#/components/schemas/Clock" }
         homeScreens: { type: array, items: { type: string } }
+        place:
+          description: Where the display is. Null until its owner has said
+          oneOf: [{ $ref: "#/components/schemas/Place" }, { type: "null" }]
+        weather:
+          type: object
+          required: [unit]
+          properties:
+            unit: { $ref: "#/components/schemas/Unit" }
+            now:
+              description: >
+                Null without a place, until the first answer, and when the last
+                answer is more than two hours old.
+              oneOf: [{ $ref: "#/components/schemas/Weather" }, { type: "null" }]
+            problem:
+              type: [string, "null"]
+              enum: [silent, busy, unreadable, null]
+              description: >
+                Why the last question got no weather: the service did not answer, it
+                has been asked too often from this network, or what it said makes no
+                sense. The receiver asks again by itself, a minute later at first
+                and at most half an hour later.
+        lite: { type: boolean, description: Whether this is a small computer on which the home screen draws less }
         policy: { $ref: "#/components/schemas/Policy" }
         overlay: { $ref: "#/components/schemas/Overlay" }

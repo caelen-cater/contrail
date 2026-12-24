@@ -10,8 +10,14 @@ use toml_edit::{DocumentMut, Item, Table, value};
 pub const DEFAULT_PORT: u16 = 27272;
 pub const HOME_SCREENS: [&str; 3] = ["sky", "board", "chart"];
 
-/// Sky takes about 200 MB more than the others, which a small Raspberry Pi does not have.
-fn default_screen() -> &'static str {
+/// Where the weather comes from and where towns are looked up, unless the owner runs
+/// a copy of their own.
+pub const OPEN_METEO: &str = "https://api.open-meteo.com/v1/forecast";
+pub const OPEN_METEO_PLACES: &str = "https://geocoding-api.open-meteo.com/v1/search";
+
+/// Whether this is a small computer, such as a Raspberry Pi with 1 GB. What is sold
+/// as 1 GB reports a little less, and what is sold as 2 GB a little less than that.
+pub fn little_memory() -> bool {
     const LITTLE: u64 = 1_500_000;
     let memory = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let total = memory.lines().find_map(|line| {
@@ -21,11 +27,12 @@ fn default_screen() -> &'static str {
             .parse::<u64>()
             .ok()
     });
-    if total.is_some_and(|kilobytes| kilobytes < LITTLE) {
-        "board"
-    } else {
-        "sky"
-    }
+    total.is_some_and(|kilobytes| kilobytes < LITTLE)
+}
+
+/// Sky takes about 200 MB more than the others, which a small Raspberry Pi does not have.
+fn default_screen() -> &'static str {
+    if little_memory() { "board" } else { "sky" }
 }
 
 const TEMPLATE: &str = include_str!("../receiver.example.toml");
@@ -41,6 +48,8 @@ pub struct Settings {
     pub port: u16,
     pub volume: u8,
     pub home: Home,
+    pub place: Whereabouts,
+    pub weather: Weather,
     pub policy: Policy,
     pub overlay: Overlay,
 }
@@ -52,6 +61,206 @@ pub struct Home {
     pub url: String,
     pub refresh_sec: u32,
     pub screen: String,
+    pub clock: Clock,
+}
+
+/// How the home screen writes the time.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Clock {
+    /// As is usual in the language of the display.
+    #[default]
+    Auto,
+    Twelve,
+    TwentyFour,
+}
+
+impl Clock {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Twelve => "12",
+            Self::TwentyFour => "24",
+        }
+    }
+}
+
+impl Serialize for Clock {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.word())
+    }
+}
+
+/// `clock = 24` is what most people write, and `set home.clock 24` writes it too.
+impl<'de> Deserialize<'de> for Clock {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Words;
+        impl serde::de::Visitor<'_> for Words {
+            type Value = Clock;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("\"auto\", 12 or 24")
+            }
+
+            fn visit_str<E: serde::de::Error>(self, word: &str) -> Result<Clock, E> {
+                match word {
+                    "auto" => Ok(Clock::Auto),
+                    "12" => Ok(Clock::Twelve),
+                    "24" => Ok(Clock::TwentyFour),
+                    _ => Err(E::invalid_value(serde::de::Unexpected::Str(word), &self)),
+                }
+            }
+
+            fn visit_i64<E: serde::de::Error>(self, hours: i64) -> Result<Clock, E> {
+                match hours {
+                    12 => Ok(Clock::Twelve),
+                    24 => Ok(Clock::TwentyFour),
+                    _ => Err(E::invalid_value(
+                        serde::de::Unexpected::Signed(hours),
+                        &self,
+                    )),
+                }
+            }
+
+            fn visit_u64<E: serde::de::Error>(self, hours: u64) -> Result<Clock, E> {
+                self.visit_i64(i64::try_from(hours).unwrap_or_default())
+            }
+        }
+        deserializer.deserialize_any(Words)
+    }
+}
+
+/// The `[place]` table. Empty until the owner says where the display is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Whereabouts {
+    pub name: String,
+    pub latitude: Option<Degrees>,
+    pub longitude: Option<Degrees>,
+    /// Two letters, such as `US`. Empty when nobody knows.
+    pub country: String,
+}
+
+/// Where a display is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Place {
+    /// Empty when the owner gave only numbers.
+    pub name: String,
+    pub lat: Degrees,
+    pub lon: Degrees,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+}
+
+impl Place {
+    /// Nothing for numbers that are not on the globe. A name that is too long is cut.
+    pub fn new(name: &str, lat: f64, lon: f64, country: Option<&str>) -> Option<Self> {
+        let lat = Degrees::new(lat).filter(|lat| lat.0.abs() <= 9_000)?;
+        let lon = Degrees::new(lon).filter(|lon| lon.0.abs() <= 18_000)?;
+        let name: String = name
+            .trim()
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(LONGEST_PLACE_NAME)
+            .collect();
+        let country = country
+            .map(str::trim)
+            .filter(|country| is_country(country))
+            .map(str::to_ascii_uppercase);
+        Some(Self {
+            name,
+            lat,
+            lon,
+            country,
+        })
+    }
+
+    /// `41.88, -87.63`
+    pub fn coordinates(&self) -> String {
+        format!("{}, {}", self.lat, self.lon)
+    }
+}
+
+const LONGEST_PLACE_NAME: usize = 80;
+
+pub fn is_country(code: &str) -> bool {
+    code.len() == 2 && code.bytes().all(|b| b.is_ascii_alphabetic())
+}
+
+/// A latitude or a longitude in hundredths of a degree. That is about a kilometre,
+/// which is as near as a weather service has to know where a display is, so nothing
+/// finer is ever kept or sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Degrees(i32);
+
+impl Degrees {
+    pub fn new(degrees: f64) -> Option<Self> {
+        (degrees.is_finite() && degrees.abs() <= 180.0)
+            .then(|| Self((degrees * 100.0).round() as i32))
+    }
+
+    pub fn value(self) -> f64 {
+        f64::from(self.0) / 100.0
+    }
+}
+
+impl std::fmt::Display for Degrees {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(formatter, "{:.2}", self.value())
+    }
+}
+
+impl Serialize for Degrees {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f64(self.value())
+    }
+}
+
+impl<'de> Deserialize<'de> for Degrees {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Numbers;
+        impl serde::de::Visitor<'_> for Numbers {
+            type Value = Degrees;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("degrees, such as 41.88")
+            }
+
+            fn visit_f64<E: serde::de::Error>(self, degrees: f64) -> Result<Degrees, E> {
+                Degrees::new(degrees)
+                    .ok_or_else(|| E::invalid_value(serde::de::Unexpected::Float(degrees), &self))
+            }
+
+            fn visit_i64<E: serde::de::Error>(self, degrees: i64) -> Result<Degrees, E> {
+                self.visit_f64(degrees as f64)
+            }
+
+            fn visit_u64<E: serde::de::Error>(self, degrees: u64) -> Result<Degrees, E> {
+                self.visit_f64(degrees as f64)
+            }
+        }
+        deserializer.deserialize_any(Numbers)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Weather {
+    pub unit: UnitChoice,
+    /// Where the forecast is asked for.
+    pub service: String,
+    /// Where towns are looked up.
+    pub lookup: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnitChoice {
+    /// Fahrenheit in the countries that use it, Celsius everywhere else.
+    Auto,
+    #[serde(alias = "C")]
+    C,
+    #[serde(alias = "F")]
+    F,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -114,6 +323,8 @@ impl Default for Settings {
             port: DEFAULT_PORT,
             volume: 80,
             home: Home::default(),
+            place: Whereabouts::default(),
+            weather: Weather::default(),
             policy: Policy::default(),
             overlay: Overlay::default(),
         }
@@ -126,7 +337,36 @@ impl Default for Home {
             url: String::new(),
             refresh_sec: 0,
             screen: default_screen().into(),
+            clock: Clock::Auto,
         }
+    }
+}
+
+impl Default for Weather {
+    fn default() -> Self {
+        Self {
+            unit: UnitChoice::Auto,
+            service: OPEN_METEO.into(),
+            lookup: OPEN_METEO_PLACES.into(),
+        }
+    }
+}
+
+impl Settings {
+    /// Where the display is, once its owner has said.
+    pub fn place(&self) -> Option<Place> {
+        let Whereabouts {
+            name,
+            latitude,
+            longitude,
+            country,
+        } = &self.place;
+        Place::new(
+            name,
+            latitude.as_ref()?.value(),
+            longitude.as_ref()?.value(),
+            Some(country),
+        )
     }
 }
 
@@ -206,6 +446,37 @@ impl Store {
 
     /// Changes one setting, such as `home.url`, and writes the file.
     pub fn set(&mut self, changes: &[(&str, toml_edit::Value)]) -> anyhow::Result<()> {
+        let changes: Vec<_> = changes
+            .iter()
+            .map(|(key, new)| (*key, Some(new.clone())))
+            .collect();
+        self.write(&changes)
+    }
+
+    /// Says where the display is, or with `None` that nobody knows any more.
+    pub fn set_place(&mut self, place: Option<&Place>) -> anyhow::Result<()> {
+        let country = place.and_then(|place| place.country.as_deref());
+        self.write(&[
+            (
+                "place.name",
+                place
+                    .filter(|place| !place.name.is_empty())
+                    .map(|place| place.name.as_str().into()),
+            ),
+            (
+                "place.latitude",
+                place.map(|place| place.lat.value().into()),
+            ),
+            (
+                "place.longitude",
+                place.map(|place| place.lon.value().into()),
+            ),
+            ("place.country", country.map(Into::into)),
+        ])
+    }
+
+    /// `None` takes a setting out of the file, which gives it its default again.
+    fn write(&mut self, changes: &[(&str, Option<toml_edit::Value>)]) -> anyhow::Result<()> {
         // Someone may have edited it since, and expects to find that after a restart.
         let on_disk = std::fs::read_to_string(&self.path).ok();
         let mut document = on_disk
@@ -221,6 +492,10 @@ impl Store {
                     (table.as_table_mut().context("not a table")?, key)
                 }
                 None => (document.as_table_mut(), *key),
+            };
+            let Some(new) = new else {
+                table.remove(key);
+                continue;
             };
             let decor = table
                 .get(key)
@@ -257,6 +532,37 @@ fn parse(document: &DocumentMut) -> anyhow::Result<Settings> {
         "home.url starts with http:// or https://"
     );
     anyhow::ensure!(!settings.name.trim().is_empty(), "name is empty");
+    let Whereabouts {
+        name,
+        latitude,
+        longitude,
+        country,
+    } = &settings.place;
+    anyhow::ensure!(
+        latitude.is_some() == longitude.is_some(),
+        "place has a latitude and a longitude, or neither"
+    );
+    anyhow::ensure!(
+        latitude.is_none_or(|latitude| latitude.0.abs() <= 9_000),
+        "place.latitude goes from -90 to 90"
+    );
+    anyhow::ensure!(
+        name.chars().count() <= LONGEST_PLACE_NAME && !name.contains(char::is_control),
+        "place.name is too long"
+    );
+    anyhow::ensure!(
+        country.is_empty() || is_country(country),
+        "place.country is two letters, such as US"
+    );
+    for (key, address) in [
+        ("weather.service", &settings.weather.service),
+        ("weather.lookup", &settings.weather.lookup),
+    ] {
+        anyhow::ensure!(
+            is_web_address(address) && !address.contains('#'),
+            "{key} starts with http:// or https://"
+        );
+    }
     Ok(settings)
 }
 
@@ -309,7 +615,8 @@ mod tests {
             Home {
                 url: "https://example.org/board".into(),
                 refresh_sec: 60,
-                screen: "sky".into()
+                screen: "sky".into(),
+                clock: Clock::Auto,
             }
         );
         assert_eq!(again.settings().policy.approval, Approval::Open);
@@ -336,6 +643,113 @@ mod tests {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "nmae = \"TV\"\n").unwrap();
         assert!(Store::open(&path).is_err());
+    }
+
+    #[test]
+    fn a_place_is_written_down_and_taken_out_again() {
+        let (_folder, path) = file();
+        let mut store = Store::open(&path).unwrap();
+        assert_eq!(store.settings().place(), None);
+        let before = std::fs::read_to_string(&path).unwrap();
+
+        let chicago = Place::new(" Chicago ", 41.85003, -87.65005, Some("us")).unwrap();
+        store.set_place(Some(&chicago)).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        // Under its explanation, and no finer than a kilometre.
+        assert!(
+            text.contains(
+                "[place]\nname = \"Chicago\"\nlatitude = 41.85\nlongitude = -87.65\ncountry = \"US\"\n"
+            ),
+            "{text}"
+        );
+        assert_eq!(store.settings().place(), Some(chicago.clone()));
+        assert_eq!(
+            Store::open(&path).unwrap().settings().place(),
+            Some(chicago)
+        );
+
+        // Numbers alone leave nothing of the town behind.
+        let nameless = Place::new("", -33.9, 151.2, None).unwrap();
+        store.set_place(Some(&nameless)).unwrap();
+        let again = Store::open(&path).unwrap();
+        assert_eq!(again.settings().place(), Some(nameless));
+        assert_eq!(again.settings().place.country, "");
+
+        store.set_place(None).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        assert_eq!(store.settings().place(), None);
+    }
+
+    #[test]
+    fn a_settings_file_from_before_there_was_a_place_gets_one() {
+        let (_folder, path) = file();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "relay = \"\"\n\n[home]\nscreen = \"board\"\n").unwrap();
+        let mut store = Store::open(&path).unwrap();
+        assert_eq!(store.settings().weather, Weather::default());
+        let oslo = Place::new("Oslo", 59.91, 10.75, Some("NO")).unwrap();
+        store.set_place(Some(&oslo)).unwrap();
+        let after = Store::open(&path).unwrap();
+        assert_eq!(after.settings().place(), Some(oslo));
+        assert_eq!(after.settings().home.screen, "board");
+    }
+
+    #[test]
+    fn a_place_by_hand_is_whole_and_on_the_globe() {
+        let read = |text: &str| parse(&text.parse::<DocumentMut>().unwrap());
+        let place = |text: &str| read(text).map(|settings| settings.place());
+        // Whole numbers are numbers too, and the name can be left out.
+        let whole = place("[place]\nlatitude = 41\nlongitude = -87.6349\n")
+            .unwrap()
+            .unwrap();
+        assert_eq!(whole.coordinates(), "41.00, -87.63");
+        assert_eq!((whole.name.as_str(), whole.country), ("", None));
+        assert_eq!(place("[place]\n").unwrap(), None);
+        for wrong in [
+            "[place]\nlatitude = 41.88\n",
+            "[place]\nlongitude = -87.63\n",
+            "[place]\nlatitude = 95.0\nlongitude = 3.0\n",
+            "[place]\nlatitude = 41.0\nlongitude = 181.0\n",
+            "[place]\nlatitude = \"41\"\nlongitude = 3.0\n",
+            "[place]\nlatitude = nan\nlongitude = 3.0\n",
+            "[place]\nlatitude = 41.0\nlongitude = 3.0\ncountry = \"United States\"\n",
+            "[place]\ntown = \"Chicago\"\n",
+        ] {
+            assert!(read(wrong).is_err(), "{wrong}");
+        }
+        assert!(Place::new("x", 90.01, 0.0, None).is_none());
+        assert!(Place::new("x", 0.0, f64::INFINITY, None).is_none());
+    }
+
+    #[test]
+    fn the_clock_the_unit_and_the_weather_service_are_checked() {
+        let read = |text: &str| parse(&text.parse::<DocumentMut>().unwrap());
+        for (text, clock) in [
+            ("[home]\nclock = 24\n", Clock::TwentyFour),
+            ("[home]\nclock = \"12\"\n", Clock::Twelve),
+            ("[home]\nclock = \"auto\"\n", Clock::Auto),
+            ("", Clock::Auto),
+        ] {
+            assert_eq!(read(text).unwrap().home.clock, clock, "{text}");
+        }
+        assert_eq!(
+            read("[weather]\nunit = \"F\"\n").unwrap().weather.unit,
+            UnitChoice::F
+        );
+        let own = "[weather]\nservice = \"http://192.168.1.5:8080/v1/forecast\"\n";
+        assert_eq!(
+            read(own).unwrap().weather.service,
+            "http://192.168.1.5:8080/v1/forecast"
+        );
+        for wrong in [
+            "[home]\nclock = 13\n",
+            "[home]\nclock = \"noon\"\n",
+            "[weather]\nunit = \"kelvin\"\n",
+            "[weather]\nservice = \"api.open-meteo.com\"\n",
+            "[weather]\nlookup = \"\"\n",
+        ] {
+            assert!(read(wrong).is_err(), "{wrong}");
+        }
     }
 
     #[test]

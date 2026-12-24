@@ -17,6 +17,7 @@ use contrail_receiver::serve;
 use contrail_receiver::stage::{self, Kind, Order, StageEvent, StageOptions, Started};
 use contrail_receiver::state::StateFolder;
 use contrail_receiver::view::View;
+use contrail_receiver::weather;
 use contrail_receiver::web::{self, Web};
 use contrail_receiver::wire::Wire;
 use tokio::net::TcpListener;
@@ -160,6 +161,8 @@ async fn drive(
 
     let (wire_events, wire_inbox) = mpsc::unbounded_channel();
     let wire = Wire::new(wire_events, host.as_deref(), chosen.relay_ca.as_deref())?;
+    let (weather_answers, weather_inbox) = mpsc::unbounded_channel();
+    let forecasts = weather::Service::new(weather_answers, chosen.relay_ca.as_deref());
     let (media_events, media_inbox) = mpsc::unbounded_channel();
     let profile = engine::profile(&chosen.name, &decoders, started.size);
     let player = Player::new(
@@ -206,6 +209,7 @@ async fn drive(
         other_pages: started.other_pages,
         ui,
         wire,
+        forecasts,
         nearby: Nearby::start(address.port()),
         address,
         started: clock,
@@ -215,6 +219,7 @@ async fn drive(
         media: media_inbox,
         stage: stage_events,
         wire: wire_inbox,
+        weather: weather_inbox,
     };
     App::new(parts).run(inbox, stop_signal()).await;
     Ok(())

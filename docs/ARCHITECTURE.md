@@ -82,11 +82,15 @@ Each receiver has one home relay, and senders connect to whichever relay the rec
 
 The home screen is what shows when nothing is casting. It defaults to Contrail's own screen with the pairing code, and can be set to any URL, such as a dashboard, calendar or sign. With a custom URL, a small QR code and typed code sit in a corner. A cast hides the home screen, and it comes back when the cast ends or times out.
 
+Contrail's own screen also shows the time, and the weather once the owner has said where the display is. A display tells nobody where it is: until then there is no place and no weather, and nothing is asked of anyone. The receiver, not the page, fetches the weather and hands it to the page with the rest of its state (`apps/receiver-linux/ui/README.md`), so the page never talks to the internet.
+
+**What a receiver talks to.** Its relay and the TURN server that the relay names, the devices that cast to it, and the media and the pages it is told to show. It announces itself on its own network. It asks nobody else anything, with one exception that its owner has to switch on by naming a place. Then it asks [Open-Meteo](https://open-meteo.com/) for the weather there about every 15 minutes, and tells it the latitude and the longitude with two decimals (about a kilometre) and the unit: not its name and not its ID. Looking a town up for the settings sends the name that was typed to the same service. Both addresses are settings, for a copy of Open-Meteo of one's own. Weather data by Open-Meteo.com, under CC BY 4.0. Their free service is for non-commercial use.
+
 Other software can control a receiver through a local HTTP API, protected by a token set at setup:
 
 ```
 GET  /v1/status
-PUT  /v1/home                   { url, refreshSec }
+PUT  /v1/home                   { url, refreshSec, screen, clock: "auto" | "12" | "24" }
 POST /v1/show                   { url, durationSec }   temporary takeover, then home
 POST /v1/session/end
 PUT  /v1/policy                 { approval: "open" | "onscreen" | "allowlist", rotateCode }
@@ -94,6 +98,9 @@ PUT  /v1/overlay                { qr, corner, size, duringCast }
 POST /v1/approval               { id, allow, remember }   answer the prompt on the display
 POST /v1/code/rotate            a new code now
 GET  /v1/devices                paired senders, and DELETE /v1/devices/:id to forget one
+GET  /v1/places?q=Chicago       up to five towns of that name, to choose from
+PUT  /v1/place                  { name, lat, lon, country }   where the display is, and DELETE /v1/place to forget it
+PUT  /v1/weather                { unit: "auto" | "c" | "f", service, lookup }
 ```
 
 It is on port 27272, together with the socket for apps on the same network and a settings page at `/`.
