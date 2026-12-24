@@ -1,0 +1,5 @@
+# A CEC adapter came up: say who we are and set up the keys.
+ACTION=="add", SUBSYSTEM=="cec", KERNEL=="cec[0-9]*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="contrail-cec@%k.service"
+
+# The kernel says that a remote can move a pointer as well. It has none.
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="001e", ENV{ID_INPUT_MOUSE}="", ENV{ID_INPUT_POINTINGSTICK}="", ENV{ID_INPUT_KEY}="1"

@@ -1,0 +1,8 @@
+[Unit]
+Description=Television remote for Contrail on %I
+Documentation=man:cec-ctl(1) man:ir-keytable(1)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/contrail/cec-setup /dev/%I

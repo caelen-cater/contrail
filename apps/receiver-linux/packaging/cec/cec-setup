@@ -1,0 +1,16 @@
+#!/bin/sh
+# Makes the remote of the television work here, over HDMI. Run by
+# contrail-cec@.service when a CEC adapter appears.
+set -eu
+device=$1
+
+# The television sends its keys to whoever says it is a player.
+cec-ctl --device "$device" --playback --osd-name Contrail
+
+# Two of its keys have no meaning on a keyboard: OK (0x00) and Exit (0x0d).
+for remote in /sys/class/rc/rc*; do
+  [ -e "$remote/uevent" ] || continue
+  if grep -q '^DRV_NAME=cec$' "$remote/uevent"; then
+    ir-keytable --sysdev "$(basename "$remote")" --set-key 0x00=KEY_ENTER,0x0d=KEY_ESC
+  fi
+done

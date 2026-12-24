@@ -1,0 +1,337 @@
+//! The kiosk on a display that is not there: labwc without a screen, real cog,
+//! real GStreamer, screenshots with grim and key presses with wtype.
+//!
+//! It needs those programs, so it is not part of a normal test run. `run.sh` runs
+//! it in a container. Where they are installed:
+//!
+//!     cargo test -p contrail-receiver --no-default-features --features kiosk \
+//!       --test kiosk -- --ignored --nocapture
+#![cfg(feature = "kiosk")]
+
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use contrail_receiver::config::{Corner, Size};
+use contrail_receiver::director::Phase;
+use contrail_receiver::stage::{self, Ask, CornerCode, Kind, Notice, Order, Overlay, Prompt, StageEvent, StageOptions, Started};
+use contrail_receiver::web::Shown;
+use gst::prelude::*;
+use tokio::sync::mpsc::UnboundedReceiver;
+
+const INSIDE: &str = "CONTRAIL_KIOSK_TEST_REPORT";
+const WIDTH: usize = 1280;
+const HEIGHT: usize = 720;
+
+type Colour = [u8; 3];
+const OURS: Colour = [0, 128, 128];
+const THEIRS: Colour = [240, 230, 200];
+const NEWS: Colour = [120, 30, 80];
+const BLACK: Colour = [0, 0, 0];
+const WHITE: Colour = [255, 255, 255];
+const GREEN: Colour = [0, 255, 0];
+const SIGNAL: Colour = [255, 90, 31];
+
+#[test]
+#[ignore = "needs labwc, cog, grim and wtype. See run.sh"]
+fn kiosk() {
+    if let Some(report) = std::env::var_os(INSIDE) {
+        let outcome = std::panic::catch_unwind(inside);
+        std::fs::write(report, if outcome.is_ok() { "passed" } else { "failed" }).unwrap();
+        return;
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let report = folder.path().join("report");
+    let labwc = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/labwc");
+    let again = format!("{} --ignored --exact --nocapture kiosk", std::env::current_exe().unwrap().display());
+    let status = Command::new("dbus-run-session")
+        .args(["labwc", "-C"])
+        .arg(labwc)
+        .args(["-S", &again])
+        .envs([("WLR_BACKENDS", "headless"), ("WLR_RENDERER", "pixman"), ("WLR_LIBINPUT_NO_DEVICES", "1")])
+        .env("XDG_RUNTIME_DIR", folder.path())
+        .env("HOME", folder.path())
+        .env(INSIDE, &report)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(std::fs::read_to_string(&report).unwrap_or_default(), "passed");
+}
+
+fn inside() {
+    gst::init().unwrap();
+    let pages = serve();
+    let (events, inbox) = tokio::sync::mpsc::unbounded_channel();
+    let (ready, started) = mpsc::channel();
+    let ui_url = format!("http://127.0.0.1:{pages}/ours");
+    let options = StageOptions { ui_url, fullscreen: true, events, ready: Box::new(move |started| ready.send(started).unwrap()) };
+    let running = std::thread::spawn(move || stage::run(Kind::Kiosk, options));
+    let started = started.recv_timeout(Duration::from_secs(10)).unwrap();
+
+    let mut kiosk = Kiosk { started, inbox, overlay: Overlay::default(), pages };
+    kiosk.shows_our_page_and_then_theirs();
+    kiosk.puts_the_code_in_every_corner();
+    kiosk.plays_over_their_page_and_asks();
+    kiosk.brings_back_the_browser();
+    kiosk.shows_a_page_over_a_cast();
+
+    let Kiosk { started, .. } = kiosk;
+    (started.control)(Order::Quit);
+    drop(started);
+    running.join().unwrap().unwrap();
+    // They are gone or ending, and someone still has to collect them.
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while processes("cog") + processes("WPEWebProcess") + processes("bwrap") > 0 {
+        assert!(Instant::now() < deadline, "the browser outlived the receiver");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+struct Kiosk {
+    started: Started,
+    inbox: UnboundedReceiver<StageEvent>,
+    overlay: Overlay,
+    pages: u16,
+}
+
+impl Kiosk {
+    fn order(&self, order: Order) {
+        (self.started.control)(order);
+    }
+
+    fn overlay(&mut self, change: impl FnOnce(&mut Overlay)) {
+        change(&mut self.overlay);
+        self.order(Order::Overlay(Box::new(self.overlay.clone())));
+    }
+
+    fn page(&self, name: &str) -> String {
+        format!("http://127.0.0.1:{}/{name}", self.pages)
+    }
+
+    /// The next event that is not just a key press.
+    fn event(&mut self) -> StageEvent {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            match self.inbox.try_recv() {
+                Ok(StageEvent::Input) => {}
+                Ok(event) => return event,
+                Err(_) if Instant::now() > deadline => panic!("the stage said nothing"),
+                Err(_) => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+    }
+
+    fn shows_our_page_and_then_theirs(&mut self) {
+        until("our own page", |screen| screen.is(640, 360, OURS));
+        self.order(Order::Home(Some(self.page("theirs"))));
+        until("their page", |screen| screen.is(640, 360, THEIRS));
+    }
+
+    fn puts_the_code_in_every_corner(&mut self) {
+        let edge = 3 * HEIGHT / 100;
+        for (corner, x, y) in [
+            (Corner::TopLeft, edge, edge),
+            (Corner::TopRight, WIDTH - edge, edge),
+            (Corner::BottomLeft, edge, HEIGHT - edge),
+            (Corner::BottomRight, WIDTH - edge, HEIGHT - edge),
+        ] {
+            let mut widths = Vec::new();
+            for size in [Size::Small, Size::Medium, Size::Large] {
+                let code = CornerCode {
+                    code: Some(["K7".into(), "4M9X".into()]),
+                    site: Some("contrail.sh".into()),
+                    qr: Some((0..37).map(|y| (0..37).map(|x| if (x * y) % 3 == 0 { '1' } else { '0' }).collect()).collect()),
+                    corner,
+                    size,
+                };
+                self.overlay(|overlay| overlay.corner = Some(code));
+                // A little way into the card from its outer corner.
+                let inward = |at: usize, middle: usize| if at < middle { at + 14 } else { at - 14 };
+                let (x, y) = (inward(x, WIDTH / 2), inward(y, HEIGHT / 2));
+                std::thread::sleep(Duration::from_millis(250));
+                let screen = until("the code", |screen| screen.is(x, y, WHITE));
+                assert!(screen.is(640, 360, THEIRS), "the rest of the page is not covered");
+                widths.push((0..WIDTH).filter(|x| screen.is(*x, y, WHITE)).count());
+            }
+            assert!(widths.is_sorted() && widths[0] < widths[2], "{corner:?}: {widths:?}");
+        }
+        self.overlay(|overlay| overlay.corner = None);
+        until("their page without the code", |screen| screen.is(WIDTH - edge - 14, HEIGHT - edge - 14, THEIRS));
+    }
+
+    fn plays_over_their_page_and_asks(&mut self) {
+        let asked = Instant::now();
+        self.overlay(|overlay| (overlay.phase, overlay.by) = (Phase::Starting, Some("Sam's laptop".into())));
+        let screen = until("half a curtain", |screen| screen.is(200, 600, BLACK));
+        if asked.elapsed() < Duration::from_millis(450) {
+            assert!(screen.is(1200, 600, THEIRS), "the curtain comes from the left");
+        }
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Black));
+        assert!(look().is(1200, 200, BLACK));
+
+        let video = self.play();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(look().is(1200, 200, BLACK), "nothing of the video before it is wanted");
+        self.order(Order::Video(true));
+        self.overlay(|overlay| overlay.phase = Phase::Live);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Cast));
+        until("the video", |screen| screen.is(200, 100, GREEN) && screen.is(1200, 600, GREEN));
+
+        self.ask(Ask::Buttons);
+        until("the prompt", |screen| screen.has(SIGNAL) && screen.has(WHITE));
+        std::thread::sleep(Duration::from_millis(600));
+        press(&["Right", "Return"]);
+        assert_eq!(self.event(), StageEvent::Answer { id: "someone".into(), allow: true, remember: false });
+        self.ask(Ask::Number("47".into()));
+        until("the number", |screen| screen.has(SIGNAL));
+        press(&["Return"]);
+        self.overlay(|overlay| {
+            overlay.approval = None;
+            overlay.notice = Some(Notice { problem: true, text: "This display can’t play that format.".into() });
+        });
+        until("the notice", |screen| !screen.has(SIGNAL) && screen.is(640, 47, WHITE));
+        assert!(self.inbox.try_recv().is_ok_and(|event| event == StageEvent::Input), "a number is not answered with a key");
+        while self.inbox.try_recv().is_ok() {}
+        self.overlay(|overlay| overlay.notice = None);
+
+        self.overlay(|overlay| overlay.phase = Phase::Ending);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Black));
+        self.order(Order::Video(false));
+        self.overlay(|overlay| overlay.phase = Phase::Home);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Home));
+        assert!(look().is(1200, 600, THEIRS));
+        video.set_state(gst::State::Null).unwrap();
+    }
+
+    fn brings_back_the_browser(&mut self) {
+        Command::new("pkill").args(["-KILL", "-x", "cog"]).status().unwrap();
+        until("nothing", |screen| screen.is(640, 360, BLACK));
+        until("their page again", |screen| screen.is(640, 360, THEIRS));
+    }
+
+    fn shows_a_page_over_a_cast(&mut self) {
+        let video = self.play();
+        self.overlay(|overlay| overlay.phase = Phase::Starting);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Black));
+        self.order(Order::Video(true));
+        self.overlay(|overlay| overlay.phase = Phase::Live);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Cast));
+        until("the video", |screen| screen.is(1200, 600, GREEN));
+
+        self.order(Order::Show(Some("http://127.0.0.1:9/not-there".into())));
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(look().is(1200, 600, GREEN), "the cast stays while the page does not answer");
+        self.order(Order::Show(Some(self.page("news"))));
+        until("the page over the cast", |screen| screen.is(200, 600, NEWS) && screen.is(1200, 600, NEWS));
+        self.order(Order::Show(None));
+        until("the cast again", |screen| screen.is(1200, 600, GREEN));
+        video.set_state(gst::State::Null).unwrap();
+    }
+
+    fn ask(&mut self, ask: Ask) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+        let id = if ask == Ask::Buttons { "someone" } else { "another" };
+        self.overlay(|overlay| overlay.approval = Some(Prompt { id: id.into(), name: "Kim’s phone".into(), ask, expires_at: now + 60_000, waiting: 0 }));
+    }
+
+    /// A green picture, straight into the sink that the player would get.
+    fn play(&self) -> gst::Element {
+        let pipeline = gst::Pipeline::new();
+        let source = gst::ElementFactory::make("videotestsrc").property_from_str("pattern", "green").property("is-live", true).build().unwrap();
+        let caps = gst::Caps::builder("video/x-raw").field("width", 1920).field("height", 1080).field("framerate", gst::Fraction::new(30, 1)).build();
+        let sink = self.started.output.sink().unwrap();
+        pipeline.add_many([&source, &sink]).unwrap();
+        source.link_filtered(&sink, &caps).unwrap();
+        pipeline.set_state(gst::State::Playing).unwrap();
+        pipeline.upcast()
+    }
+}
+
+struct Screen {
+    width: usize,
+    pixels: Vec<u8>,
+}
+
+impl Screen {
+    fn is(&self, x: usize, y: usize, colour: Colour) -> bool {
+        let at = (y * self.width + x) * 3;
+        near(&self.pixels[at..at + 3], colour)
+    }
+
+    /// Whether there is a fair amount of a colour.
+    fn has(&self, colour: Colour) -> bool {
+        self.pixels.chunks_exact(3).filter(|pixel| near(pixel, colour)).count() > 1000
+    }
+}
+
+fn near(pixel: &[u8], colour: Colour) -> bool {
+    pixel.iter().zip(colour).all(|(a, b)| a.abs_diff(b) < 12)
+}
+
+fn look() -> Screen {
+    let output = Command::new("grim").args(["-t", "ppm", "-"]).output().unwrap();
+    // "P6 1280 720 255", with line breaks, and then the pixels.
+    let mut words = output.stdout.splitn(4, |byte| byte.is_ascii_whitespace());
+    let mut number = || std::str::from_utf8(words.next().unwrap()).unwrap().to_owned();
+    assert_eq!(number(), "P6");
+    let width: usize = number().parse().unwrap();
+    let height: usize = number().parse().unwrap();
+    assert_eq!((width, height), (WIDTH, HEIGHT));
+    let pixels = output.stdout[output.stdout.len() - width * height * 3..].to_vec();
+    Screen { width, pixels }
+}
+
+fn until(what: &str, matches: impl Fn(&Screen) -> bool) -> Screen {
+    let deadline = Instant::now() + Duration::from_secs(12);
+    loop {
+        let screen = look();
+        if matches(&screen) {
+            return screen;
+        }
+        assert!(Instant::now() < deadline, "never saw {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// One run of wtype for all of them. It brings a keyboard of its own, which the
+/// receiver has to notice before the first key.
+fn press(keys: &[&str]) {
+    let mut command = Command::new("wtype");
+    for key in keys {
+        command.args(["-s", "300", "-k", key]);
+    }
+    assert!(command.status().unwrap().success());
+    std::thread::sleep(Duration::from_millis(100));
+}
+
+fn processes(name: &str) -> usize {
+    let output = Command::new("pgrep").args(["-c", "-x", name]).stdout(Stdio::piped()).output().unwrap();
+    String::from_utf8(output.stdout).unwrap().trim().parse().unwrap()
+}
+
+/// Pages of one colour each.
+fn serve() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            std::thread::spawn(move || {
+                let mut request = [0; 2048];
+                let length = stream.read(&mut request).unwrap_or(0);
+                let request = String::from_utf8_lossy(&request[..length]);
+                let [r, g, b] = match request.split(' ').nth(1) {
+                    Some("/ours") => OURS,
+                    Some("/news") => NEWS,
+                    _ => THEIRS,
+                };
+                let body = format!("<!doctype html><title>page</title><body style=\"margin:0;background:rgb({r},{g},{b})\">");
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            });
+        }
+    });
+    port
+}

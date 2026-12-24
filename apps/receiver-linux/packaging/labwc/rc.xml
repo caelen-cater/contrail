@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!--
+  labwc as a kiosk. The receiver puts everything on the display itself: cog full
+  screen, and its own surfaces above it. So there are no title bars, no menus and
+  no window keys that someone at the display could end up in.
+-->
+<labwc_config>
+  <core>
+    <decoration>client</decoration>
+    <gap>0</gap>
+  </core>
+
+  <keyboard>
+    <!-- Without any key here labwc would load its own set, with a terminal on Super+Return. -->
+    <keybind key="C-A-Delete">
+      <action name="None" />
+    </keybind>
+  </keyboard>
+
+  <mouse>
+    <context name="Client">
+      <mousebind button="Left" action="Press">
+        <action name="Focus" />
+      </mousebind>
+    </context>
+  </mouse>
+
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no" skipWindowSwitcher="yes" />
+  </windowRules>
+</labwc_config>

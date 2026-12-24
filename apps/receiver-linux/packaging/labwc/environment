@@ -1,0 +1,8 @@
+# Read by labwc before it starts the receiver.
+
+# No pointer. Remove these two lines to see it again.
+XCURSOR_THEME=contrail-blank
+XCURSOR_PATH=/usr/share/contrail/icons:/usr/share/icons
+
+# Keeps the session alive while the television is off or unplugged.
+LABWC_FALLBACK_OUTPUT=NOOP-fallback

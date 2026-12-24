@@ -1,0 +1,33 @@
+[Unit]
+Description=Contrail receiver on this display
+Documentation=https://github.com/cirrus-technologies/contrail
+After=systemd-user-sessions.service plymouth-quit-wait.service getty@tty1.service
+Conflicts=getty@tty1.service
+# Nobody is there to start it again, so it never gives up.
+StartLimitIntervalSec=0
+
+[Service]
+User=contrail
+WorkingDirectory=~
+# A login session on the first console. It is what gives labwc the display, the
+# keyboard and the sound, and what gives cog a session bus.
+PAMName=contrail
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=contrail
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland NO_COLOR=1
+
+ExecStart=/usr/bin/labwc -C /etc/contrail/labwc -S "/usr/bin/contrail-receiver --display kiosk"
+Restart=always
+RestartSec=2
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
