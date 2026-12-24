@@ -1,0 +1,387 @@
+//! The receiver's own web server: the UI for its display, the local API
+//! (spec/openapi/receiver.yaml) and the socket for apps on the same network.
+
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use axum::extract::ws::{WebSocket, WebSocketUpgrade};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post, put};
+use axum::{Json, Router};
+use futures_util::{Stream, StreamExt};
+use include_dir::{Dir, include_dir};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use subtle::ConstantTimeEq;
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio_stream::wrappers::WatchStream;
+
+use crate::config::{Approval, ApprovalMethod, Corner, Size};
+
+static UI: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/ui");
+const MAX_BODY: usize = 64 * 1024;
+
+/// What the web server asks of the app.
+pub enum Ask {
+    Api(Call, oneshot::Sender<Result<Value, ApiError>>),
+    Ui(UiAction),
+    /// An app on the same network opened a socket.
+    Direct(WebSocket),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Call {
+    Status,
+    Home(HomeChange),
+    Show { url: String, seconds: u64 },
+    EndSession,
+    Policy(PolicyChange),
+    Overlay(OverlayChange),
+    RotateCode,
+    Approve { id: String, allow: bool, remember: Option<bool> },
+    Devices,
+    Forget(String),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeChange {
+    /// `Some(None)` goes back to our own screen.
+    #[serde(default, deserialize_with = "present")]
+    pub url: Option<Option<String>>,
+    pub refresh_sec: Option<u32>,
+    pub screen: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyChange {
+    pub approval: Option<Approval>,
+    pub rotate_code: Option<bool>,
+    pub remember: Option<bool>,
+    pub approval_method: Option<ApprovalMethod>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayChange {
+    pub qr: Option<bool>,
+    pub corner: Option<Corner>,
+    pub size: Option<Size>,
+    pub during_cast: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ShowBody {
+    url: Option<String>,
+    duration_sec: u64,
+}
+
+#[derive(Deserialize)]
+struct ApproveBody {
+    id: String,
+    allow: bool,
+    remember: Option<bool>,
+}
+
+/// What the UI page reports back.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum UiAction {
+    Shown { what: Shown },
+    Approve { id: String, allow: bool, remember: bool },
+    Image { url: String, ok: bool },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Shown {
+    Home,
+    Black,
+    Cast,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApiError {
+    pub status: StatusCode,
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl ApiError {
+    pub fn bad_request(message: impl Into<String>) -> Self {
+        Self { status: StatusCode::BAD_REQUEST, code: "bad_request", message: message.into() }
+    }
+
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self { status: StatusCode::NOT_FOUND, code: "not_found", message: message.into() }
+    }
+
+    fn unauthorized() -> Self {
+        Self { status: StatusCode::UNAUTHORIZED, code: "unauthorized", message: "send the token as \"Authorization: Bearer ...\"".into() }
+    }
+
+    fn internal() -> Self {
+        Self { status: StatusCode::INTERNAL_SERVER_ERROR, code: "internal", message: "the receiver is shutting down".into() }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.status, Json(json!({ "error": { "code": self.code, "message": self.message } }))).into_response()
+    }
+}
+
+#[derive(Clone)]
+pub struct Web {
+    pub asks: mpsc::UnboundedSender<Ask>,
+    /// The state for the UI page, as JSON text.
+    pub ui: watch::Receiver<Arc<str>>,
+    pub api_token: Arc<str>,
+    /// Made anew on each start. Only the receiver's own page gets it.
+    pub ui_key: Arc<str>,
+}
+
+pub fn router(web: Web) -> Router {
+    let api = Router::new()
+        .route("/v1/status", get(|State(web): State<Web>| ask(web, Call::Status)))
+        .route("/v1/home", put(|State(web): State<Web>, Body(change): Body<HomeChange>| ask(web, Call::Home(change))))
+        .route("/v1/show", post(show))
+        .route("/v1/session/end", post(|State(web): State<Web>| ask(web, Call::EndSession)))
+        .route("/v1/policy", put(|State(web): State<Web>, Body(change): Body<PolicyChange>| ask(web, Call::Policy(change))))
+        .route("/v1/overlay", put(|State(web): State<Web>, Body(change): Body<OverlayChange>| ask(web, Call::Overlay(change))))
+        .route("/v1/code/rotate", post(|State(web): State<Web>| ask(web, Call::RotateCode)))
+        .route("/v1/approval", post(approve))
+        .route("/v1/devices", get(|State(web): State<Web>| ask(web, Call::Devices)))
+        .route("/v1/devices/{id}", delete(|State(web): State<Web>, Path(id): Path<String>| ask(web, Call::Forget(id))))
+        .route_layer(middleware::from_fn_with_state(web.clone(), check_token));
+
+    let ui = Router::new()
+        .route("/ui/events", get(events))
+        .route("/ui/action", post(action))
+        .route_layer(middleware::from_fn_with_state(web.clone(), check_ui_key))
+        .route("/ui/", get(|| file("index.html")))
+        .route("/ui/{*path}", get(|Path(path): Path<String>| async move { file(&path).await }));
+
+    Router::new()
+        .merge(api)
+        .merge(ui)
+        .route("/v1/ws", get(direct))
+        .route("/", get(|| file("settings.html")))
+        .fallback(|uri: Uri| async move { ApiError::not_found(format!("nothing at {}", uri.path())) })
+        .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY))
+        .with_state(web)
+}
+
+async fn ask(web: Web, call: Call) -> Result<Json<Value>, ApiError> {
+    let (sender, answer) = oneshot::channel();
+    web.asks.send(Ask::Api(call, sender)).map_err(|_| ApiError::internal())?;
+    answer.await.map_err(|_| ApiError::internal())?.map(Json)
+}
+
+async fn show(State(web): State<Web>, Body(body): Body<ShowBody>) -> Result<Json<Value>, ApiError> {
+    if body.duration_sec > 86_400 {
+        return Err(ApiError::bad_request("durationSec is at most 86400"));
+    }
+    let url = match body.url {
+        Some(url) => url,
+        None if body.duration_sec == 0 => String::new(),
+        None => return Err(ApiError::bad_request("url is missing")),
+    };
+    ask(web, Call::Show { url, seconds: body.duration_sec }).await
+}
+
+async fn approve(State(web): State<Web>, Body(body): Body<ApproveBody>) -> Result<Json<Value>, ApiError> {
+    ask(web, Call::Approve { id: body.id, allow: body.allow, remember: body.remember }).await
+}
+
+/// A JSON body, whatever its content type, with our kind of error.
+struct Body<T>(T);
+
+impl<S: Send + Sync, T: serde::de::DeserializeOwned> axum::extract::FromRequest<S> for Body<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, ApiError> {
+        let bytes = axum::body::Bytes::from_request(request, state).await.map_err(|error| ApiError::bad_request(error.to_string()))?;
+        serde_json::from_slice(&bytes).map(Self).map_err(|error| ApiError::bad_request(error.to_string()))
+    }
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Some)
+}
+
+async fn check_token(State(web): State<Web>, headers: HeaderMap, request: Request, next: Next) -> Response {
+    if let Err(error) = same_origin(&headers) {
+        return error.into_response();
+    }
+    let given = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "));
+    if !given.is_some_and(|given| same(given, &web.api_token)) {
+        return ApiError::unauthorized().into_response();
+    }
+    next.run(request).await
+}
+
+async fn check_ui_key(
+    State(web): State<Web>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let allowed = from.ip().to_canonical().is_loopback() && query.get("k").is_some_and(|key| same(key, &web.ui_key));
+    if allowed { next.run(request).await } else { ApiError::unauthorized().into_response() }
+}
+
+fn same(given: &str, expected: &str) -> bool {
+    given.as_bytes().ct_eq(expected.as_bytes()).into()
+}
+
+/// A page from elsewhere has no business here, even with the token.
+fn same_origin(headers: &HeaderMap) -> Result<(), ApiError> {
+    let text = |name| headers.get(name).and_then(|value| value.to_str().ok());
+    let Some(origin) = text(header::ORIGIN) else { return Ok(()) };
+    let host = origin.split_once("://").map(|(_, host)| host);
+    if host.is_some() && host == text(header::HOST) {
+        return Ok(());
+    }
+    Err(ApiError { status: StatusCode::FORBIDDEN, code: "not_allowed", message: "pages from other sites may not use this".into() })
+}
+
+async fn events(State(web): State<Web>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let states = WatchStream::new(web.ui).map(|state| Ok(Event::default().event("state").data(&*state)));
+    Sse::new(states).keep_alive(KeepAlive::default())
+}
+
+async fn action(State(web): State<Web>, Body(action): Body<UiAction>) -> StatusCode {
+    let _ = web.asks.send(Ask::Ui(action));
+    StatusCode::NO_CONTENT
+}
+
+async fn direct(State(web): State<Web>, upgrade: WebSocketUpgrade) -> Response {
+    // Browsers cannot be stopped from opening a socket here. They get as far as
+    // anyone without a code or a pairing: nowhere.
+    upgrade.max_message_size(65_536).on_upgrade(move |socket| async move {
+        let _ = web.asks.send(Ask::Direct(socket));
+    })
+}
+
+/// A file of the UI. Built into the program, unless CONTRAIL_UI_DIR points to a
+/// folder, which saves a build after every change of a stylesheet.
+async fn file(path: &str) -> Response {
+    let kind = match path.rsplit('.').next() {
+        Some("html") => "text/html; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("js") => "text/javascript; charset=utf-8",
+        Some("json") => "application/json",
+        Some("svg") => "image/svg+xml",
+        Some("woff2") => "font/woff2",
+        _ => return ApiError::not_found("no such file").into_response(),
+    };
+    let bytes = match std::env::var_os("CONTRAIL_UI_DIR") {
+        Some(folder) if !path.split('/').any(|part| part == "..") => std::fs::read(std::path::Path::new(&folder).join(path)).ok(),
+        Some(_) => None,
+        None => UI.get_file(path).map(|file| file.contents().to_vec()),
+    };
+    match bytes {
+        Some(bytes) => ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")], bytes).into_response(),
+        None => ApiError::not_found("no such file").into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    async fn server() -> (SocketAddr, mpsc::UnboundedReceiver<Ask>) {
+        let (asks, inbox) = mpsc::unbounded_channel();
+        let (_, ui) = watch::channel(Arc::from("{\"name\":\"TV\"}"));
+        let web = Web { asks, ui, api_token: "secret".into(), ui_key: "key".into() };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let service = router(web).into_make_service_with_connect_info::<SocketAddr>();
+        tokio::spawn(async move { axum::serve(listener, service).await });
+        (address, inbox)
+    }
+
+    async fn call(address: SocketAddr, head: &str, body: &str) -> (u16, String) {
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let request = format!("{head}\r\nHost: tv.local\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(800), stream.read_to_string(&mut answer)).await;
+        (answer.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0), answer)
+    }
+
+    fn answer_with(mut inbox: mpsc::UnboundedReceiver<Ask>) -> mpsc::UnboundedReceiver<Call> {
+        let (seen, calls) = mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Some(ask) = inbox.recv().await {
+                if let Ask::Api(call, answer) = ask {
+                    let _ = answer.send(Ok(json!({ "ok": true })));
+                    let _ = seen.send(call);
+                }
+            }
+        });
+        calls
+    }
+
+    #[tokio::test]
+    async fn the_api_needs_the_token_and_no_foreign_page() {
+        let (address, inbox) = server().await;
+        let _calls = answer_with(inbox);
+        assert_eq!(call(address, "GET /v1/status HTTP/1.1", "").await.0, 401);
+        assert_eq!(call(address, "GET /v1/status HTTP/1.1\r\nAuthorization: Bearer wrong", "").await.0, 401);
+        assert_eq!(call(address, "GET /v1/status HTTP/1.1\r\nAuthorization: Bearer secret", "").await.0, 200);
+        assert_eq!(call(address, "GET /v1/status HTTP/1.1\r\nAuthorization: Bearer secret\r\nOrigin: https://evil.example", "").await.0, 403);
+        assert_eq!(call(address, "GET /v1/status HTTP/1.1\r\nAuthorization: Bearer secret\r\nOrigin: http://tv.local", "").await.0, 200);
+        assert_eq!(call(address, "GET /v1/nothing HTTP/1.1", "").await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn home_can_be_changed_reset_or_left_alone() {
+        let (address, inbox) = server().await;
+        let mut calls = answer_with(inbox);
+        let head = "PUT /v1/home HTTP/1.1\r\nAuthorization: Bearer secret";
+        for (body, url) in [
+            ("{\"url\":\"https://example.org\"}", Some(Some("https://example.org".to_owned()))),
+            ("{\"url\":null}", Some(None)),
+            ("{\"refreshSec\":5}", None),
+        ] {
+            assert_eq!(call(address, head, body).await.0, 200);
+            let Some(Call::Home(change)) = calls.recv().await else { panic!("not a home change") };
+            assert_eq!(change.url, url, "{body}");
+        }
+        assert_eq!(call(address, head, "{").await.0, 400);
+    }
+
+    #[tokio::test]
+    async fn a_page_is_shown_for_a_while() {
+        let (address, inbox) = server().await;
+        let mut calls = answer_with(inbox);
+        let head = "POST /v1/show HTTP/1.1\r\nAuthorization: Bearer secret";
+        assert_eq!(call(address, head, "{\"url\":\"https://example.org\",\"durationSec\":300}").await.0, 200);
+        assert_eq!(calls.recv().await, Some(Call::Show { url: "https://example.org".into(), seconds: 300 }));
+        assert_eq!(call(address, head, "{\"durationSec\":300}").await.0, 400);
+        assert_eq!(call(address, head, "{\"url\":\"https://example.org\",\"durationSec\":90000}").await.0, 400);
+    }
+
+    #[tokio::test]
+    async fn the_display_gets_its_page_and_its_state_with_its_key() {
+        let (address, mut inbox) = server().await;
+        assert_eq!(call(address, "GET /ui/ HTTP/1.1", "").await.0, 200);
+        assert_eq!(call(address, "GET /ui/design/tokens.css HTTP/1.1", "").await.0, 200);
+        assert_eq!(call(address, "GET /ui/events HTTP/1.1", "").await.0, 401);
+        let (status, stream) = call(address, "GET /ui/events?k=key HTTP/1.1", "").await;
+        assert!(status == 200 && stream.contains("event: state") && stream.contains("{\"name\":\"TV\"}"), "{stream}");
+        assert_eq!(call(address, "POST /ui/action?k=key HTTP/1.1", "{\"type\":\"shown\",\"what\":\"black\"}").await.0, 204);
+        assert!(matches!(inbox.recv().await, Some(Ask::Ui(UiAction::Shown { what: Shown::Black }))));
+    }
+}

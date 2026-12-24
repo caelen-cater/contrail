@@ -46,7 +46,7 @@ export function start(link) {
     if (moving) return
     moving = true
     try {
-      await mountScreen()
+      if ((await mountScreen()) && shown === 'home') await limit(mounted.instance.arrive(state))
       for (;;) {
         const goal = target()
         if (shown === goal) break
@@ -70,17 +70,19 @@ export function start(link) {
     renderImage(link)
   }
 
+  /** Resolves to true when there is a new screen, which still has to arrive. */
   async function mountScreen() {
     const id = state.layer === 'full' ? state.screen : null
-    if (id === (mounted?.id ?? null)) return
+    if (id === (mounted?.id ?? null)) return false
     mounted?.instance.unmount()
     mounted = null
     $('screen').replaceChildren()
-    if (!id) return
+    if (!id) return false
     const [module] = await Promise.all([import(`../screens/${id}/screen.js`), loadStyle(id)])
     const root = el('section', `screen screen-${id}`)
     $('screen').append(root)
     mounted = { id, instance: module.default.mount(root, state) }
+    return true
   }
 
   /** A stuck transition must never hold up a cast. */

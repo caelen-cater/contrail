@@ -22,7 +22,7 @@
 <div id="notice" role="status" hidden></div>
 <div id="tools" hidden></div>
 <script type="module">
-  // Query: ?screen=sky&state=home|offline|locked|connecting|approval|number|casting|overlay&tools=0
+  // Query: ?screen=sky&state=home|offline|locked|connecting|approval|number|casting|live|overlay|local&tools=0
   // From the console or a test: preview.set({...}), preview.cast(), preview.end()
   import { start } from './lib/runtime.js'
   const query = new URLSearchParams(location.search)
@@ -47,6 +47,7 @@
     casting: { ...home, phase: 'starting', cast },
     live: { ...home, phase: 'live', cast: { ...cast, state: 'playing' } },
     overlay: { ...home, layer: 'overlay' },
+    local: { ...home, pairing: { ...pairing, site: null } },
   }
   let push
   let current = states[query.get('state') ?? 'home']

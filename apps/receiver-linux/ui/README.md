@@ -42,6 +42,8 @@ export default {
 }
 ```
 
+A new screen starts black, and `arrive` is always called to bring it in. While a cast is on, the screen is out of the layout (`display: none`) and measures zero, so measure in `arrive` and not in `mount`.
+
 `depart` takes about `--motion-depart` (520 ms) and `arrive` about `--motion-arrive` (620 ms). `depart` must end on solid black, because the video takes over from there. Both must cope with being called in quick succession and while the other is running: jump to the end state.
 
 `screen.css` is loaded with the screen. Prefix every selector with `.screen-<id>`.
@@ -69,8 +71,11 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
   overlay: { qr: true, corner: 'bottom-right', size: 'medium' },
   notice: null,                        // or { tone: 'info' | 'problem', text: '...' }
   input: true,                         // whether anyone can press a button on this display
+  hour: undefined,                     // forces the time of day in previews, such as 19.5
 }
 ```
+
+`code` and `qr` are null when `problem` is `offline` or `connecting`, and `code` is null when it is `locked`. `site` is null on a display that works without the internet: the words are then "Scan this with the Contrail app, on the same network".
 
 A home screen must show, readable from five metres on a 40-inch display: the code in two groups, the QR code (dark on light, with a quiet zone of four modules), the site to open, the receiver's name, and what is wrong when `pairing.problem` is set. The words that explain it are "Scan this, or go to `contrail.sh` and type the code". Words like "pairing", "relay" and "peer" stay out of the UI.
 
