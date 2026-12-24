@@ -1,0 +1,11 @@
+**/node_modules
+**/target
+**/dist
+**/pkg
+**/data
+**/.env
+**/.env.*
+**/*.log
+.git
+prompts
+docs

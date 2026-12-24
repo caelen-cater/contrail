@@ -1,0 +1,5 @@
+# Caddy gets a certificate for the name in PUBLIC_HOST by itself and passes
+# everything on to the relay, WebSockets included.
+{$PUBLIC_HOST} {
+	reverse_proxy 127.0.0.1:{$HTTP_PORT:8080}
+}

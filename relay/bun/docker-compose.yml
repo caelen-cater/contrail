@@ -1,0 +1,87 @@
+# docker compose up -d                    the relay, and coturn once TURN_URLS is set
+# docker compose --profile caddy up -d    the same behind Caddy, for a machine with a domain
+#
+# Settings come from .env next to this file. Start from .env.example.
+
+name: contrail
+
+x-hardened: &hardened
+  # All three use the network of the machine itself. coturn hands out hundreds of
+  # UDP ports, and Docker would start a rule or a process for each of them if they
+  # were published one by one. The relay sees who is really calling, which its rate
+  # limits depend on, and finds the addresses that belong in its certificate.
+  network_mode: host
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  relay:
+    <<: *hardened
+    image: contrail-relay
+    build:
+      context: ../..
+      dockerfile: relay/bun/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /data
+      WEB_DIR: /app/web
+      # Only programs on this machine come from here, Caddy among them.
+      TRUST_PROXY: ${TRUST_PROXY:-loopback}
+      # Made on the first start when TURN_SECRET is empty.
+      TURN_SECRET_FILE: /turn/secret
+    tmpfs: [/tmp]
+    volumes:
+      - data:/data
+      - turn:/turn
+
+  coturn:
+    <<: *hardened
+    image: coturn/coturn:4.19.2-alpine
+    # The same user as the relay, who alone can read the secret.
+    user: "1000:1000"
+    # The program in this image is marked to need it, and does not start without.
+    cap_add: [NET_BIND_SERVICE]
+    depends_on:
+      relay: { condition: service_healthy }
+    entrypoint: [/bin/sh, /etc/contrail/start-coturn.sh]
+    command: []
+    environment:
+      TURN_URLS: ${TURN_URLS:-}
+      TURN_SECRET: ${TURN_SECRET:-}
+      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=0700
+      - /var/lib/coturn
+    volumes:
+      - ./docker/turnserver.conf:/etc/contrail/turnserver.conf:ro
+      - ./docker/start-coturn.sh:/etc/contrail/start-coturn.sh:ro
+      - turn:/turn:ro
+
+  caddy:
+    <<: *hardened
+    profiles: [caddy]
+    image: caddy:2.11.4-alpine
+    cap_add: [NET_BIND_SERVICE]
+    depends_on:
+      relay: { condition: service_healthy }
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-}
+      HTTP_PORT: ${HTTP_PORT:-8080}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  data:
+  # Holds only the TURN secret, so that coturn cannot read the relay's own data.
+  turn:
+  caddy-data:
+  caddy-config:
