@@ -23,6 +23,7 @@
 <div id="tools" hidden></div>
 <script type="module">
   // Query: ?screen=sky&state=home|offline|locked|connecting|approval|number|casting|live|overlay|local&hour=19.5&site=https://192.168.1.20:8443&tools=0
+  //        &t=40 holds the sky's own clock at 40 s, so that the same query gives the same picture; &face=none shows the sky alone
   //        &weather=clear|few|partly|overcast|fog|drizzle|rain|snow|storm (or a WMO code) &temp=18 &unit=F &cloud=55 &wind=14 &from=240
   //        &place=41.88,-87.63 &clock=12 &lite=1 &code=K74-M9X2 (a longer code)
   // From the console or a test: preview.set({...}), preview.cast(), preview.end()
@@ -58,6 +59,7 @@
     name: query.get('name') ?? 'Kitchen TV', layer: 'full', screen: query.get('screen') ?? 'sky', phase: 'home', pairing,
     cast: null, approval: null, overlay: { show: false, corner: 'bottom-right', size: 'medium' }, notice: null, input: true,
     hour: query.has('hour') ? Number(query.get('hour')) : undefined,
+    freeze: query.has('t') ? Number(query.get('t')) : undefined,
     clock: { hour12: query.get('clock') === '12' },
     place: placeFrom(query),
     weather: weatherFrom(query),
@@ -101,6 +103,7 @@
   const page = document.getElementById('page')
   page.hidden = current.layer !== 'overlay' && current.phase !== 'live'
   if (!page.hidden) page.srcdoc = '<body style="margin:0;font:28px system-ui;padding:60px;color:#223"><h1>Team dashboard</h1><p>Someone else’s page.</p>'
+  if (query.get('face') === 'none') document.head.append(Object.assign(document.createElement('style'), { textContent: '.sky-face { display: none }' }))
   if (query.get('tools') !== '0') {
     const tools = document.getElementById('tools')
     tools.hidden = false

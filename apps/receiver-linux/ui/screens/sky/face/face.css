@@ -1,0 +1,147 @@
+/* The face of the sky screen. A light clock stands straight on the sky; everything smaller is on glass: a bar under
+   the clock for the date and the weather, and a card for the way in. One family, Mona Sans: thin for the clock, its
+   wide cut for names, the address and the code. Every size is in vmin and every width is worked out here, so that a
+   display of any shape gets the same face; face.js measures only what depends on the words themselves. */
+
+.sky-face-root {
+  /* Ink and glass follow the sky, from face.js. These are what a black display gets. */
+  --f-ink: rgb(244 248 251);
+  --f-soft: rgb(244 248 251 / .78);
+  --f-glass: rgb(26 37 58 / .9);
+  --f-rim: rgb(255 255 255 / .2);
+  --f-line: rgb(255 255 255 / .09);
+  --f-cast: rgb(2 6 12 / .36);
+  --f-sheen: .08;
+  --f-plate: rgb(216 224 233);
+  --f-halo: rgb(0 0 0 / .34);
+  --f-shade: 0 0 0;
+  --f-shade-by: 0;
+  --f-clock-weight: 220;
+  --f-signal: var(--colour-signal, #ff5a1f);
+  --f-plate-ink: var(--colour-ink, #0c1826);
+
+  --f-edge: 6vmin;
+  /* How far the face stands off the foot of the picture. face.js raises it over a strip of land. */
+  --f-foot: 8vmin;
+  --f-gap: 4vmin;
+  /* How wide the plate of the QR code is, and how wide one module of the code: face.js puts both on whole pixels. */
+  --f-side: 32.64vmin;
+  --f-module: .6944vmin;
+  --f-chrome: calc(var(--f-side) + 9.2vmin);
+  /* What the clock and the words of the card have to share */
+  --f-room: calc(100vw - 2 * var(--f-edge) - var(--f-gap) - var(--f-chrome));
+  --f-clock: 19.2vmin;
+  /* The widest a time gets, in em of the clock */
+  --f-clock-ems: 2.52;
+  --f-spare: calc(var(--f-room) - var(--f-clock) * var(--f-clock-ems));
+  /* The column of words: 45vmin, more for a long code where the clock can keep its size, and less on a narrow
+     display, where the clock gives way before the code does. --f-how-want and --f-how-need come from face.js. */
+  --f-how: max(36vmin, min(var(--f-spare), max(45vmin, min(var(--f-how-want, 0vmin), 58vmin))), min(var(--f-how-need, 0vmin), calc(var(--f-room) - 11vmin * var(--f-clock-ems))));
+  --f-left: calc(var(--f-room) - var(--f-how));
+
+  position: absolute; inset: 0; overflow: hidden;
+  font-family: var(--font-text, "Mona Sans", system-ui, sans-serif);
+  font-weight: 500; font-stretch: 100%; line-height: 1.25; color: var(--f-ink);
+  /* The optical size would follow the size in pixels, and the same face would be set differently on a larger display. */
+  font-optical-sizing: none; font-variation-settings: "opsz" 28;
+  font-kerning: normal; font-synthesis: none; -webkit-font-smoothing: antialiased;
+}
+.sky-face-root[data-twelve] { --f-clock-ems: 2.86; }
+.sky-face-root[data-ready="no"] { visibility: hidden; }
+.sky-face-root *, .sky-face-root *::before, .sky-face-root *::after { box-sizing: border-box; }
+
+.sky-face-still { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: var(--f-gap); padding: var(--f-edge) var(--f-edge) var(--f-foot); }
+
+/* The clock, straight on the sky */
+.sky-face-time { flex: none; width: var(--f-left); min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.sky-face-clock {
+  position: relative; z-index: 0; display: flex; align-items: baseline; white-space: nowrap;
+  font-size: min(var(--f-clock), calc(var(--f-left) / var(--f-clock-ems)));
+  margin: 0 0 .105em -.062em; line-height: .8; font-weight: var(--f-clock-weight); font-variation-settings: "opsz" 100;
+  text-shadow: 0 0 .05em var(--f-halo);
+}
+/* A soft shade behind the digits where the sky is busy or neither dark nor bright. Black darkens by multiplying, so the
+   sky keeps its colour, and it ends well before the middle of the picture. */
+.sky-face-clock::before {
+  content: ""; position: absolute; z-index: -1; inset: -.66em -.6em -.8em -.6em; pointer-events: none; opacity: var(--f-shade-by);
+  background: radial-gradient(closest-side, rgb(var(--f-shade)) 30%, rgb(var(--f-shade) / .9) 44%, rgb(var(--f-shade) / .7) 58%, rgb(var(--f-shade) / .44) 71%, rgb(var(--f-shade) / .2) 83%, rgb(var(--f-shade) / .06) 93%, rgb(var(--f-shade) / 0));
+}
+/* A digit has the room of a nought and a one has its own, so that 11:11 is set and not spaced out. The hours end at
+   the colon and the minutes start there: nothing moves when a minute turns but what is changing anyway. */
+.sky-face-digit { display: inline-block; width: .56em; text-align: center; }
+.sky-face-digit[data-one] { width: .4em; }
+/* The flag of a one is the only thing at its left edge: a time that starts with one stands a little further out. */
+.sky-face-digit[data-one]:first-child { margin-left: -.05em; }
+.sky-face-colon { display: inline-block; width: .27em; text-align: center; transform: translateY(-.085em); }
+.sky-face-half { margin-left: .5em; font-size: .21em; font-weight: 540; font-stretch: 112%; letter-spacing: .02em; font-variation-settings: "opsz" 40; text-shadow: 0 0 .4em var(--f-halo); }
+
+/* Glass. The scene draws its own sky, blurred, behind each pane (README: frost), and this is the tint over it. */
+.sky-face-pane { position: relative; background: var(--f-glass); box-shadow: 0 1.4vmin 4.6vmin var(--f-cast), 0 .2vmin .8vmin var(--f-cast), inset 0 .14vmin 0 var(--f-rim), inset 0 0 0 .1vmin var(--f-line); }
+/* Light falls on it from the upper left */
+.sky-face-pane::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: var(--f-sheen); background: linear-gradient(152deg, rgb(255 255 255 / .9), rgb(255 255 255 / .16) 28%, rgb(255 255 255 / 0) 54%); }
+.sky-face-pane > * { position: relative; }
+
+/* The date and the weather */
+.sky-face-bar { max-width: 100%; display: flex; flex-direction: column; gap: .75vmin; padding: 1.7vmin 3.1vmin 1.8vmin 2.9vmin; border-radius: 3.4vmin; font-size: 3.3vmin; line-height: 1.24; }
+.sky-face-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5vmin 3.2vmin; min-width: 0; }
+.sky-face-row:empty { display: none; }
+.sky-face-date { min-width: 0; overflow: hidden; white-space: nowrap; font-weight: 560; }
+.sky-face-place, .sky-face-range { color: var(--f-soft); }
+.sky-face-place { min-width: 0; overflow-wrap: anywhere; }
+.sky-face-place:empty { display: none; }
+.sky-face-now { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
+.sky-face-now svg { flex: none; width: 6.2vmin; height: 6.2vmin; margin: -1.2vmin 1.1vmin -1.2vmin -.5vmin; overflow: visible; }
+.sky-face-temp { flex: none; font-weight: 680; margin-right: .5em; }
+.sky-face-sky { min-width: 0; }
+.sky-face-range { display: flex; gap: .7em; white-space: nowrap; }
+
+/* The card */
+.sky-face-card { flex: none; display: flex; align-items: center; gap: 3.2vmin; padding: 2.2vmin 3.8vmin 2.2vmin 2.2vmin; border-radius: 4.2vmin; }
+/* The plate holds the QR code and is signed under it: the name, and the line something leaves when it flies off.
+   Around the code's own quiet zone of four modules it keeps one more: over a busy sky a camera far away needs it. */
+.sky-face-plate { flex: none; width: var(--f-side); border-radius: 1.9vmin; background: var(--f-plate); color: var(--f-plate-ink); box-shadow: 0 .3vmin 1.4vmin rgb(8 16 28 / .16), 0 0 0 .1vmin rgb(8 16 28 / .06); }
+.sky-face-qr { position: relative; margin: var(--f-module) var(--f-module) 0; height: calc(var(--f-side) - 2 * var(--f-module)); }
+.sky-face-qr svg { display: block; width: 100%; height: 100%; }
+.sky-face-sign { display: flex; align-items: center; gap: 1.1vmin; font-size: 2.25vmin; line-height: 1; font-weight: 640; font-stretch: 112%; letter-spacing: .012em; }
+.sky-face-sign i { flex: 1; height: .5vmin; background: currentColor; clip-path: polygon(0 50%, 100% 0, 100% 100%); opacity: .85; }
+.sky-face-sign b { flex: none; width: 1.12vmin; height: 1.12vmin; margin-left: -1.4vmin; border-radius: 50%; background: var(--f-signal); }
+.sky-face-plate .sky-face-sign { padding: 0 calc(var(--f-module) * 5) 2.5vmin; margin-top: -.5vmin; }
+.sky-face-how > .sky-face-sign { display: none; margin-top: .6vmin; color: var(--f-soft); }
+
+.sky-face-how { align-self: stretch; width: var(--f-how); min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 2.2vmin; padding: .6vmin 0 .2vmin; }
+/* Who it goes to stands at the top, and how at the foot: the sentence that ends in the code is one block. */
+.sky-face-body { display: flex; flex-direction: column; gap: 1.9vmin; min-width: 0; }
+.sky-face-label { font-size: 2.2vmin; line-height: 1.2; font-weight: 640; font-stretch: 112%; letter-spacing: .1em; text-transform: uppercase; color: var(--f-soft); margin-bottom: .35vmin; }
+.sky-face-name { font-size: 4.2vmin; line-height: 1.12; font-weight: 620; font-stretch: 112%; letter-spacing: -.004em; font-variation-settings: "opsz" 44; white-space: nowrap; overflow: hidden; }
+.sky-face-words { font-size: 3vmin; line-height: 1.26; font-weight: 500; font-stretch: 108%; letter-spacing: .014em; color: var(--f-soft); text-wrap: balance; }
+.sky-face-site { margin: .1vmin 0 .25vmin; font-size: 4.6vmin; line-height: 1.14; font-weight: 660; font-stretch: 112%; letter-spacing: -.004em; font-variation-settings: "opsz" 44; white-space: nowrap; overflow: hidden; }
+.sky-face-title { margin-bottom: 1vmin; font-size: 4.6vmin; line-height: 1.12; font-weight: 660; font-stretch: 112%; letter-spacing: -.004em; font-variation-settings: "opsz" 44; text-wrap: balance; }
+.sky-face-title + .sky-face-words { font-size: 3.2vmin; }
+/* A name or an address that is still too long when it is narrow and small goes on two lines, and breaks where it has to. */
+.sky-face-name[data-wrap], .sky-face-site[data-wrap] { white-space: normal; overflow-wrap: anywhere; }
+.sky-face-name[data-wrap] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* The code, the loudest thing on the card: wide capitals, set the way a registration is painted on a fuselage. */
+.sky-face-code { display: flex; align-items: baseline; width: max-content; white-space: nowrap; font-size: var(--f-code, 8vmin); line-height: .9; font-weight: 640; font-stretch: 112%; letter-spacing: .03em; font-variation-settings: "opsz" 72; font-variant-numeric: tabular-nums; margin: 0 -.03em -.03em; }
+/* Between the groups, where a registration has its dash: a short trail with the aircraft at its head. */
+.sky-face-comet { position: relative; align-self: stretch; flex: none; width: .6em; margin: 0 .16em 0 .1em; }
+.sky-face-comet i { position: absolute; left: 0; right: .13em; top: 50%; height: .105em; margin-top: -.0525em; background: currentColor; clip-path: polygon(0 50%, 100% 0, 100% 100%); transform-origin: 100% 50%; }
+.sky-face-comet b { position: absolute; right: 0; top: 50%; width: .235em; height: .235em; margin-top: -.1175em; border-radius: 50%; background: var(--f-signal); }
+
+/* Nothing to scan: the plate goes, the card closes around the words and is signed itself. */
+.sky-face-card[data-plate="no"] { padding: 2.9vmin 3.8vmin 3vmin; }
+.sky-face-card[data-plate="no"] .sky-face-plate { display: none; }
+.sky-face-card[data-plate="no"] .sky-face-how { gap: 2.2vmin; }
+.sky-face-card[data-plate="no"] .sky-face-how > .sky-face-sign { display: flex; }
+/* Three steps in under two seconds and nothing in between: a display that is waiting should not cost what a film does. */
+.sky-face-card[data-wait] .sky-face-how > .sky-face-sign b { animation: sky-face-wait 1.8s steps(1) infinite; }
+@keyframes sky-face-wait { 0% { opacity: .25; } 33% { opacity: .6; } 66% { opacity: 1; } }
+
+/* A display too narrow for the clock beside the card, or one that stands upright: the clock goes above the card. */
+@media (max-aspect-ratio: 61/50) {
+  .sky-face-root { --f-how: max(36vmin, calc(100vw - 2 * var(--f-edge) - var(--f-chrome))); --f-left: calc(100vw - 2 * var(--f-edge)); }
+  .sky-face-still { flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 3.4vmin; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-face-card[data-wait] .sky-face-how > .sky-face-sign b { animation: none; }
+}
