@@ -72,6 +72,14 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The unit is automatic by the country of the place.** Nine countries read Fahrenheit, and the owner of a display there should not have to find a setting to get a number that means something.
 - **The clock is automatic by the language of the page.** The computer already knows whether its people write 19:05 or 7:05 pm, and `hour12` is left out so that the page asks it.
 - **The receiver tells the page whether the computer is small (`lite`).** The page cannot see how much memory there is, and the receiver already measures it to choose the home screen.
+- **What the home screen shows is five settings, and the page is told them as `show`.** A name that is hidden on the display has to stay hidden after a restart and be the same on the command line, in the file and on the settings page, which a choice kept by the page could not be.
+- **`show.weather` is what the owner wants, and is sent whether or not there is any weather.** A display without a place shows none whatever it says, and the choice is already right on the day the owner names one.
+- **A wrong word for one of them is answered with the right ones, `weather = false` included.** Someone who writes `false` for `off` should read "off, simple or detailed" and not the name of a type.
+- **`set` takes on, off, yes and no for every switch, the older ones too.** Whoever has typed `set home.show_name off` will type `set overlay.qr off` next, and the settings file still holds `true` and `false`, as TOML has them.
+- **`status` has one line for what the home screen shows, in the words `set` takes, and says when the weather is wanted and there is no place.** The line can be read back into commands, and a missing place is the usual reason why a weather that was asked for is not on the display.
+- **A board without its name shares the room out above and below, and a chart moves its code up.** The code and the words under it stay as near to each other as they were, and nothing is left standing where the name was. While a notice is up the board keeps the name's room, because that is where a notice stands.
+- **The small screens on the settings page are told the display's name, its choices and its weather.** A picture that shows another display's name and no weather cannot show what a switch does, and telling the picture is cheaper than loading it again.
+- **The settings page uses the tick boxes and choices it already had.** A row of new switches beside the old tick boxes would be two ways to say on and off on one page.
 
 ## Web sender
 

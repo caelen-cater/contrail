@@ -13,6 +13,7 @@ let key = localStorage.getItem(KEY) ?? ''
 let timer
 let search
 let searches = 0
+let onDisplay = null
 
 async function call(method, path, body) {
   const answer = await fetch(`v1/${path}`, {
@@ -65,7 +66,9 @@ function render(status) {
   $('now').textContent = now(status)
   $('end').hidden = !status.cast.session
 
+  onDisplay = whatIsOn(status)
   if ($('screens').childElementCount !== homeScreens.length) $('screens').replaceChildren(...homeScreens.map(screenChoice))
+  tellPictures()
   for (const input of $('screens').querySelectorAll('input')) input.checked = !home.url && input.value === home.screen
   if (document.activeElement !== $('page-url')) $('page-url').value = home.url ?? ''
   $('page-form').classList.toggle('active', Boolean(home.url))
@@ -80,6 +83,14 @@ function render(status) {
   choose($('unit'), status.weather.unit)
   $('unit-hint').hidden = !(status.place && !status.place.country && status.weather.unit === 'auto')
   choose($('clock'), home.clock)
+
+  $('show-name').checked = home.showName
+  $('show-name-is').textContent = `“${status.name}”`
+  $('show-clock').checked = home.showClock
+  $('show-date').checked = home.showDate
+  for (const input of $('show-weather').querySelectorAll('input')) input.checked = input.value === home.weather
+  $('no-place').hidden = Boolean(status.place)
+  for (const input of $('card').querySelectorAll('input')) input.checked = input.value === home.card
 
   $('qr').checked = overlay.qr
   $('during').checked = overlay.duringCast
@@ -168,13 +179,38 @@ function choose(select, value, label = value) {
   select.value = value
 }
 
+/**
+ * What the small pictures of the screens are told, so that each shows what it would on this display: its name, what
+ * its owner chose to see, and the weather if there is any. `query` is for a picture that is not there yet.
+ */
+function whatIsOn({ name, home, place, weather }) {
+  const show = { name: home.showName, clock: home.showClock, date: home.showDate, weather: home.weather, card: home.card }
+  const query = new URLSearchParams({ name, show_name: Number(show.name), show_clock: Number(show.clock), show_date: Number(show.date), show_weather: show.weather, card: show.card })
+  if (home.clock !== 'auto') query.set('clock', home.clock)
+  const state = {
+    name, show, clock: home.clock === 'auto' ? {} : { hour12: home.clock === '12' },
+    place: place ? { name: place.name, lat: place.lat, lon: place.lon } : null, weather: weather.now ?? null,
+  }
+  return { query, state, told: JSON.stringify(state) }
+}
+
+/** A picture that is still loading has no `preview` yet. It says when it has, and that comes back here. */
+function tellPictures() {
+  for (const frame of $('screens').querySelectorAll('iframe')) {
+    const preview = frame.contentWindow?.preview
+    if (!preview || frame.dataset.told === onDisplay.told) continue
+    frame.dataset.told = onDisplay.told
+    preview.set(onDisplay.state)
+  }
+}
+
 function screenChoice(id) {
   const label = document.createElement('label')
   label.className = 'screen-choice'
   const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'screen', value: id })
   input.onchange = () => change('PUT', 'home', { url: null, screen: id })
   const frame = document.createElement('iframe')
-  Object.assign(frame, { src: `ui/preview.html?screen=${id}&tools=0`, title: '', tabIndex: -1, loading: 'lazy' })
+  Object.assign(frame, { src: `ui/preview.html?screen=${id}&tools=0&${onDisplay.query}`, title: '', tabIndex: -1, loading: 'lazy' })
   const picture = Object.assign(document.createElement('span'), { className: 'screen-picture' })
   picture.append(frame)
   label.append(input, picture, SCREENS[id] ?? id)
@@ -251,6 +287,18 @@ $('place-name').oninput = () => {
 $('forget-place').onclick = () => change('DELETE', 'place')
 $('unit').onchange = event => change('PUT', 'weather', { unit: event.target.value })
 $('clock').onchange = event => change('PUT', 'home', { clock: event.target.value })
+$('show-name').onchange = event => change('PUT', 'home', { showName: event.target.checked })
+$('show-clock').onchange = event => change('PUT', 'home', { showClock: event.target.checked })
+$('show-date').onchange = event => change('PUT', 'home', { showDate: event.target.checked })
+$('show-weather').onchange = event => change('PUT', 'home', { weather: event.target.value })
+$('card').onchange = event => change('PUT', 'home', { card: event.target.value })
+$('to-place').onclick = event => {
+  event.preventDefault()
+  $('place-name').focus()
+}
+addEventListener('message', event => {
+  if (event.origin === location.origin && event.data === 'contrail-preview' && onDisplay) tellPictures()
+})
 
 if (key) open()
 else lock()

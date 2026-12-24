@@ -111,7 +111,10 @@ function mount(root, state) {
     dim()
     renew('row', code?.join(' ') ?? line, () => showRow(code, line, pace))
     renew('foot', [...text, state.pairing.qr?.rows.join(), shape].join('\n'), () => showFoot(text, state.pairing, pace))
-    renew('name', state.name, () => {
+    const named = state.show?.name !== false
+    renew('name', `${named} ${state.name}`, () => {
+      board.classList.toggle('nameless', !named)
+      if (!named) return
       name.textContent = state.name
       fit(name)
       return fade(name, 1, { from: 0, delay: pace?.foot })

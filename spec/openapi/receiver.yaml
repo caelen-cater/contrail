@@ -32,7 +32,11 @@ paths:
       summary: Set the home screen
       description: >
         `url` null goes back to Contrail's own screen. `screen` picks one of the
-        built-in designs. `clock` says how they write the time.
+        built-in designs. `clock` says how they write the time. `showName`,
+        `showClock`, `showDate`, `weather` and `card` say what the home screen
+        shows besides the code. Each key that is left out stays as it is, and the
+        display follows at once. A value that is not one of those listed is
+        answered with 400 and a message that names them.
       requestBody:
         required: true
         content:
@@ -44,6 +48,11 @@ paths:
                 refreshSec: { type: integer, minimum: 0, description: 0 never reloads }
                 screen: { type: string, description: "One of the ids in GET /v1/status homeScreens" }
                 clock: { $ref: "#/components/schemas/Clock" }
+                showName: { type: boolean, description: The name of the display. On every home screen }
+                showClock: { type: boolean, description: The time. On the sky }
+                showDate: { type: boolean, description: The date. On the sky }
+                weather: { $ref: "#/components/schemas/HomeWeather" }
+                card: { $ref: "#/components/schemas/Card" }
       responses:
         "200": { $ref: "#/components/responses/Status" }
         "400": { $ref: "#/components/responses/Error" }
@@ -260,6 +269,22 @@ components:
       type: string
       enum: [auto, "12", "24"]
       default: auto
+    HomeWeather:
+      description: >
+        How much of the weather the sky shows. `simple` is a small picture of the sky
+        and the temperature. `detailed` adds the sky in words, today's high and low,
+        and the place. This is what the owner wants to see, not whether there is
+        any: nothing shows before the display has a place, whatever this says.
+      type: string
+      enum: ["off", simple, detailed]
+      default: simple
+    Card:
+      description: >
+        The shape of the card with the QR code and the code, on the sky. `tall` has
+        the code under the QR code, `wide` has it beside it.
+      type: string
+      enum: [tall, wide]
+      default: tall
     Unit:
       description: >
         `auto` is Fahrenheit when the country of the place is US, LR, MM, BS, BZ, KY,
@@ -383,6 +408,11 @@ components:
             refreshSec: { type: integer }
             screen: { type: string }
             clock: { $ref: "#/components/schemas/Clock" }
+            showName: { type: boolean, default: true }
+            showClock: { type: boolean, default: true }
+            showDate: { type: boolean, default: false }
+            weather: { $ref: "#/components/schemas/HomeWeather" }
+            card: { $ref: "#/components/schemas/Card" }
         homeScreens: { type: array, items: { type: string } }
         place:
           description: Where the display is. Null until its owner has said

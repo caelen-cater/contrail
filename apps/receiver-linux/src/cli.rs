@@ -36,6 +36,13 @@ Options
   --state <folder>                      keys and paired devices (~/.local/state/contrail)
   --version, --help
 
+What the home screen shows: contrail-receiver set <name> <value>
+  home.show_name on|off                 the name of this display (on)
+  home.show_clock on|off                the time (on)
+  home.show_date on|off                 the date (off)
+  home.weather off|simple|detailed      how much of the weather, once it has a place (simple)
+  home.card tall|wide                   the code under the QR code, or beside it (tall)
+
 Settings are explained in the settings file. While the receiver runs there is a
 page for them at http://localhost:27272.
 ";
@@ -199,6 +206,26 @@ pub fn carry_out(command: &Command, paths: &Paths) -> anyhow::Result<()> {
 
 type Call<'a> = &'a dyn Fn(&str, &str, Option<Value>) -> anyhow::Result<Value>;
 
+/// The settings that are on or off.
+const SWITCHES: [&str; 7] = [
+    "home.show_name",
+    "home.show_clock",
+    "home.show_date",
+    "policy.rotate_code",
+    "policy.remember",
+    "overlay.qr",
+    "overlay.during_cast",
+];
+
+/// On or off, as people type it.
+fn switch(word: &str) -> Option<bool> {
+    match word.to_ascii_lowercase().as_str() {
+        "on" | "true" | "yes" => Some(true),
+        "off" | "false" | "no" => Some(false),
+        _ => None,
+    }
+}
+
 /// Tells the running receiver when it can take the change at once, and edits the file otherwise.
 fn set(paths: &Paths, name: &str, value: &str, call: Call) -> anyhow::Result<()> {
     let is_text = matches!(
@@ -208,6 +235,8 @@ fn set(paths: &Paths, name: &str, value: &str, call: Call) -> anyhow::Result<()>
             | "relay_ca"
             | "home.url"
             | "home.screen"
+            | "home.weather"
+            | "home.card"
             | "place.name"
             | "place.country"
             | "weather.service"
@@ -216,6 +245,9 @@ fn set(paths: &Paths, name: &str, value: &str, call: Call) -> anyhow::Result<()>
     let is_degrees = matches!(name, "place.latitude" | "place.longitude");
     let parsed: toml_edit::Value = match value {
         text if is_text => text.into(),
+        word if SWITCHES.contains(&name) => switch(word)
+            .with_context(|| format!("{name} is on or off, not {word}"))?
+            .into(),
         "true" => true.into(),
         "false" => false.into(),
         number if number.parse::<i64>().is_ok() => number.parse::<i64>().unwrap_or_default().into(),
@@ -340,6 +372,7 @@ fn live_change(name: &str, value: &str) -> Option<(&'static str, Value)> {
         .collect();
     let value = match value {
         "" if name == "home.url" => Value::Null,
+        word if SWITCHES.contains(&name) => switch(word)?.into(),
         "true" => true.into(),
         "false" => false.into(),
         text => text
@@ -393,9 +426,34 @@ fn describe(status: &Value) -> String {
         String::new()
     };
     format!(
-        "{} is {doing}, {relay}.{code}{}",
+        "{} is {doing}, {relay}.{code}{}{}",
         text(&status["name"]),
-        whereabouts(status)
+        whereabouts(status),
+        home_screen(status)
+    )
+}
+
+/// A line about what the home screen shows, in the words that `set` takes.
+fn home_screen(status: &Value) -> String {
+    let home = &status["home"];
+    let switches = ["showName", "showClock", "showDate"].map(|key| home[key].as_bool());
+    let [Some(name), Some(clock), Some(date)] = switches else {
+        return String::new();
+    };
+    let on = |on| if on { "on" } else { "off" };
+    let weather = text(&home["weather"]);
+    // Asked for and not there: the owner would look for it on the display.
+    let waits = if weather != "off" && status["place"].is_null() {
+        " (no place yet)"
+    } else {
+        ""
+    };
+    format!(
+        "\nHome screen: name {}, clock {}, date {}, weather {weather}{waits}, card {}.",
+        on(name),
+        on(clock),
+        on(date),
+        text(&home["card"])
     )
 }
 
@@ -535,6 +593,111 @@ mod tests {
     }
 
     #[test]
+    fn the_help_lists_what_the_home_screen_shows() {
+        for setting in [
+            "home.show_name on|off",
+            "home.show_clock on|off",
+            "home.show_date on|off",
+            "home.weather off|simple|detailed",
+            "home.card tall|wide",
+        ] {
+            assert!(HELP.contains(setting), "{setting}");
+        }
+    }
+
+    #[test]
+    fn a_switch_is_typed_as_people_say_it() {
+        for word in ["on", "true", "yes", "ON", "Yes"] {
+            assert_eq!(switch(word), Some(true), "{word}");
+        }
+        for word in ["off", "false", "no", "Off", "NO"] {
+            assert_eq!(switch(word), Some(false), "{word}");
+        }
+        for word in ["", "maybe", "1", "0", "simple", "onn"] {
+            assert_eq!(switch(word), None, "{word}");
+        }
+        for (name, word, body) in [
+            ("home.show_name", "off", json!({ "showName": false })),
+            ("home.show_clock", "no", json!({ "showClock": false })),
+            ("home.show_date", "yes", json!({ "showDate": true })),
+            ("home.show_date", "true", json!({ "showDate": true })),
+            ("policy.rotate_code", "on", json!({ "rotateCode": true })),
+            // The weather has an "off" of its own, which is one of three words.
+            ("home.weather", "off", json!({ "weather": "off" })),
+            ("home.weather", "detailed", json!({ "weather": "detailed" })),
+            ("home.card", "wide", json!({ "card": "wide" })),
+        ] {
+            let (path, _) = name.split_once('.').unwrap();
+            assert_eq!(live_change(name, word), Some((path, body)), "{name}");
+        }
+        assert_eq!(live_change("home.show_name", "maybe"), None);
+    }
+
+    #[test]
+    fn set_writes_what_the_home_screen_shows_and_refuses_other_words() {
+        let folder = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            config: folder.path().join("receiver.toml"),
+            state: folder.path().join("state"),
+        };
+        let nobody = |_: &str, _: &str, _: Option<Value>| -> anyhow::Result<Value> {
+            bail!("the receiver is not running")
+        };
+        let home = || Store::open(&paths.config).unwrap().settings().home.clone();
+        let usual = home();
+        for (name, word) in [
+            ("home.show_name", "off"),
+            ("home.show_clock", "no"),
+            ("home.show_date", "on"),
+            ("home.weather", "detailed"),
+            ("home.card", "wide"),
+        ] {
+            set(&paths, name, word, &nobody).unwrap();
+        }
+        let changed = crate::config::Home {
+            show_name: false,
+            show_clock: false,
+            show_date: true,
+            weather: crate::config::HomeWeather::Detailed,
+            card: crate::config::Card::Wide,
+            ..usual
+        };
+        assert_eq!(home(), changed);
+        set(&paths, "home.weather", "off", &nobody).unwrap();
+        assert_eq!(home().weather, crate::config::HomeWeather::Off);
+
+        let before = std::fs::read_to_string(&paths.config).unwrap();
+        for (name, word, right) in [
+            (
+                "home.show_name",
+                "maybe",
+                "home.show_name is on or off, not maybe",
+            ),
+            ("home.show_date", "2", "home.show_date is on or off, not 2"),
+            (
+                "home.weather",
+                "loud",
+                "expected \"off\", \"simple\" or \"detailed\"",
+            ),
+            (
+                "home.weather",
+                "on",
+                "expected \"off\", \"simple\" or \"detailed\"",
+            ),
+            (
+                "home.weather",
+                "false",
+                "expected \"off\", \"simple\" or \"detailed\"",
+            ),
+            ("home.card", "square", "expected \"tall\" or \"wide\""),
+        ] {
+            let refused = format!("{:#}", set(&paths, name, word, &nobody).unwrap_err());
+            assert!(refused.contains(right), "{name} {word}: {refused}");
+        }
+        assert_eq!(std::fs::read_to_string(&paths.config).unwrap(), before);
+    }
+
+    #[test]
     fn a_place_is_a_command_with_an_empty_value_too() {
         assert_eq!(
             parse(["set", "place", ""].map(OsString::from)).unwrap().0,
@@ -612,5 +775,26 @@ mod tests {
             "{}",
             describe(&placed)
         );
+
+        // What the home screen shows, in the words that `set` takes.
+        placed["home"] = json!({ "showName": true, "showClock": false, "showDate": true, "weather": "detailed", "card": "wide" });
+        assert!(
+            describe(&placed).ends_with(
+                "does not answer.\nHome screen: name on, clock off, date on, weather detailed, card wide."
+            ),
+            "{}",
+            describe(&placed)
+        );
+        let mut nowhere = idle.clone();
+        nowhere["home"] = json!({ "showName": false, "showClock": true, "showDate": false, "weather": "simple", "card": "tall" });
+        assert!(
+            describe(&nowhere).ends_with(
+                "\nCode: K7 4M9X\nHome screen: name off, clock on, date off, weather simple (no place yet), card tall."
+            ),
+            "{}",
+            describe(&nowhere)
+        );
+        nowhere["home"]["weather"] = json!("off");
+        assert!(describe(&nowhere).ends_with(", weather off, card tall."));
     }
 }

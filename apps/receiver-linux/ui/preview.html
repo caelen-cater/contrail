@@ -26,6 +26,8 @@
   //        &t=40 holds the sky's own clock at 40 s, so that the same query gives the same picture; &face=none shows the sky alone
   //        &weather=clear|few|partly|overcast|fog|drizzle|rain|snow|storm (or a WMO code) &temp=18 &unit=F &cloud=55 &wind=14 &from=240
   //        &place=41.88,-87.63 &clock=12 or 24 (left out: the owner has not said) &lite=1 &motion=full, calm or still (left out: the scene decides) &code=K74-M9X2 (a longer code)
+  //        What the owner chose to see, `show` in the state: &show_name=0 &show_clock=0 &show_date=1 &show_weather=off, simple or detailed
+  //        &card=tall or wide. Each one that is left out is left out of the state too, and the screen then goes by its default
   // From the console or a test: preview.set({...}), preview.cast(), preview.end()
   import { start } from './lib/runtime.js'
 
@@ -49,6 +51,14 @@
       sunrise: '06:06', sunset: '18:54', at: Date.now(),
     }
   }
+  /** `show` in the state, as far as the query says. */
+  function showFrom(query) {
+    const show = {}
+    for (const key of ['name', 'clock', 'date']) if (query.has(`show_${key}`)) show[key] = query.get(`show_${key}`) !== '0'
+    if (query.has('show_weather')) show.weather = query.get('show_weather')
+    if (query.has('card')) show.card = query.get('card')
+    return Object.keys(show).length ? show : undefined
+  }
   const query = new URLSearchParams(location.search)
   const qr = await (await fetch('lib/sample-qr.json')).json()
   const pairing = {
@@ -64,6 +74,7 @@
     motion: query.get('motion') ?? undefined,
     place: placeFrom(query),
     weather: weatherFrom(query),
+    show: showFrom(query),
     lite: query.get('lite') === '1',
   }
   if (query.has('code')) pairing.code = query.get('code').split('-')
@@ -101,6 +112,8 @@
       if (action.type === 'approve') set({ approval: null })
     },
   })
+  // The settings page shows this one in frames, and waits for this before it calls `preview.set`.
+  if (parent !== window) parent.postMessage('contrail-preview', location.origin)
   const page = document.getElementById('page')
   page.hidden = current.layer !== 'overlay' && current.phase !== 'live'
   if (!page.hidden) page.srcdoc = '<body style="margin:0;font:28px system-ui;padding:60px;color:#223"><h1>Team dashboard</h1><p>Someone else’s page.</p>'

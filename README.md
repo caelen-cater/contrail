@@ -76,6 +76,18 @@ contrail-receiver set place "Chicago"
 
 Weather data by [Open-Meteo.com](https://open-meteo.com/), whose free service is for non-commercial use. [What it is told, and how to use your own](apps/receiver-linux/README.md#the-weather-and-the-clock).
 
+What the home screen shows besides the code is yours to choose: the display's name, the clock, the date, how much of the weather, and whether the card with the code is tall or wide.
+
+```bash
+contrail-receiver set home.show_name off
+```
+
+```bash
+contrail-receiver set home.weather detailed
+```
+
+[All five](apps/receiver-linux/README.md#the-weather-and-the-clock) are `home.show_name`, `home.show_clock`, `home.show_date`, `home.weather` and `home.card`.
+
 There are [three home screens](docs/home-screens). With a page of your own instead, a small code stays in a corner, and a cast covers the page until it ends. Ubuntu needs [one more step](apps/receiver-linux/README.md#your-own-pages-on-ubuntu) for that.
 
 Other programs can use the [local API](spec/openapi/receiver.yaml), for example to show a page for five minutes:

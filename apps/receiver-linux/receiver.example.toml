@@ -31,6 +31,20 @@ refresh_sec = 0
 # How the home screen writes the time: "auto" (as is usual in the language of the
 # display), 12 or 24.
 clock = "auto"
+# What the home screen shows besides the code. The name of this display, on every
+# screen:
+show_name = true
+# The rest is for the sky. The board and the chart have neither a clock nor the
+# weather, and one shape of card.
+show_clock = true
+show_date = false
+# "off", "simple" (a small picture of the sky and the temperature) or "detailed"
+# (also the sky in words, today's high and low, and the place). None of it shows
+# before there is a place, below.
+weather = "simple"
+# The card with the QR code and the code: "tall" (the code under the QR code) or
+# "wide" (the code beside it).
+card = "tall"
 
 # Where this display is. With a place, the home screen shows the weather there and
 # has the sun and the moon where they really are. A display tells nobody where it

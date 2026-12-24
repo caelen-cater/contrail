@@ -46,9 +46,11 @@ sudo -Hu contrail contrail-receiver set relay 192.168.1.5:8443
 sudo -Hu contrail contrail-receiver set home.url "https://example.org/board"
 sudo -Hu contrail contrail-receiver set home.url ""
 sudo -Hu contrail contrail-receiver set place "Chicago"
+sudo -Hu contrail contrail-receiver set home.weather detailed
+sudo -Hu contrail contrail-receiver set home.show_name off
 ```
 
-The last one is for the weather on the home screen. [The receiver's README](../README.md#the-weather-and-the-clock) says what that tells whom.
+The place is for the weather on the home screen. [The receiver's README](../README.md#the-weather-and-the-clock) says what that tells whom, and lists what else the home screen can show or hide: `home.show_name`, `home.show_clock`, `home.show_date`, `home.weather` and `home.card`.
 
 A new name or relay takes effect after `sudo systemctl restart contrail-kiosk`. The settings file, with every setting explained, is `/var/lib/contrail/.config/contrail/receiver.toml`.
 

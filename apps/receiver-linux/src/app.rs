@@ -672,6 +672,15 @@ impl App {
                         .clock
                         .map(|clock| ("home.clock", word(&clock).into())),
                 );
+                changes.extend(change.show_name.map(|on| ("home.show_name", on.into())));
+                changes.extend(change.show_clock.map(|on| ("home.show_clock", on.into())));
+                changes.extend(change.show_date.map(|on| ("home.show_date", on.into())));
+                changes.extend(
+                    change
+                        .weather
+                        .map(|weather| ("home.weather", word(&weather).into())),
+                );
+                changes.extend(change.card.map(|card| ("home.card", word(&card).into())));
                 self.change(&changes)?;
                 let settings = self.parts.settings.settings();
                 self.director
@@ -839,6 +848,11 @@ impl App {
                 "refreshSec": settings.home.refresh_sec,
                 "screen": settings.home.screen,
                 "clock": settings.home.clock,
+                "showName": settings.home.show_name,
+                "showClock": settings.home.show_clock,
+                "showDate": settings.home.show_date,
+                "weather": settings.home.weather,
+                "card": settings.home.card,
             },
             "homeScreens": HOME_SCREENS,
             "place": settings.place(),
@@ -931,6 +945,7 @@ impl App {
             screen: settings.home.screen.clone(),
             input: self.input,
             clock: settings.home.clock.into(),
+            show: (&settings.home).into(),
             place: view::Place::of(settings),
             weather: self.weather.now(self.now()).cloned(),
             ..self.view.clone()
@@ -1117,7 +1132,7 @@ async fn sleep_until(at: Option<Instant>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Clock, Degrees, UnitChoice};
+    use crate::config::{Card, Clock, Degrees, HomeWeather, UnitChoice};
     use crate::weather::tests::{CHICAGO, Fake, Mood, TOWNS};
     use crate::web::{HomeChange, PlaceChange, WeatherChange};
     use std::path::PathBuf;
@@ -1387,6 +1402,83 @@ mod tests {
         assert_eq!(
             Store::open(&display.config).unwrap().settings().place(),
             None
+        );
+        display.end().await;
+    }
+
+    #[tokio::test]
+    async fn what_the_home_screen_shows_changes_at_once_and_one_thing_at_a_time() {
+        let mut display = Display::start("[home]\nclock = 24\n").await;
+        let state = display
+            .told("anything", |state| state["phase"] == "home")
+            .await;
+        let mut show = json!({
+            "name": true, "clock": true, "date": false, "weather": "simple", "card": "tall",
+        });
+        assert_eq!(state["show"], show);
+        let mut home = display.api(Call::Status).await.unwrap()["home"].clone();
+        assert_eq!(
+            (&home["showName"], &home["showClock"], &home["showDate"]),
+            (&json!(true), &json!(true), &json!(false))
+        );
+        assert_eq!(
+            (&home["weather"], &home["card"], &home["clock"]),
+            (&json!("simple"), &json!("tall"), &json!("24"))
+        );
+
+        let nothing = HomeChange::default;
+        let name = HomeChange {
+            show_name: Some(false),
+            ..nothing()
+        };
+        let clock = HomeChange {
+            show_clock: Some(false),
+            ..nothing()
+        };
+        let date = HomeChange {
+            show_date: Some(true),
+            ..nothing()
+        };
+        let detailed = HomeChange {
+            weather: Some(HomeWeather::Detailed),
+            ..nothing()
+        };
+        let off = HomeChange {
+            weather: Some(HomeWeather::Off),
+            ..nothing()
+        };
+        let wide = HomeChange {
+            card: Some(Card::Wide),
+            ..nothing()
+        };
+        for (change, in_status, in_state, value) in [
+            (name, "showName", "name", json!(false)),
+            (clock, "showClock", "clock", json!(false)),
+            (date, "showDate", "date", json!(true)),
+            (detailed, "weather", "weather", json!("detailed")),
+            (off, "weather", "weather", json!("off")),
+            (wide, "card", "card", json!("wide")),
+        ] {
+            home[in_status] = value.clone();
+            show[in_state] = value;
+            // Every other setting of the home screen is as it was, in the answer and on the page.
+            let status = display.api(Call::Home(change)).await.unwrap();
+            assert_eq!(status["home"], home, "{in_status}");
+            let wanted = show.clone();
+            let state = display
+                .told(in_status, move |state| state["show"] == wanted)
+                .await;
+            // Asking for the weather does not make any: that takes a place.
+            assert!(state["weather"].is_null() && state["place"].is_null());
+            assert_eq!(state["clock"], json!({ "hour12": false }));
+        }
+
+        // It is all in the settings file, for the next start.
+        let saved = Store::open(&display.config).unwrap().settings().clone();
+        assert!(!saved.home.show_name && !saved.home.show_clock && saved.home.show_date);
+        assert_eq!(
+            (saved.home.weather, saved.home.card, saved.home.clock),
+            (HomeWeather::Off, Card::Wide, Clock::TwentyFour)
         );
         display.end().await;
     }

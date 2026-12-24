@@ -43,6 +43,34 @@
     </label>
   </section>
 
+  <section aria-labelledby="shows-title">
+    <h2 id="shows-title">On the home screen</h2>
+    <p>Sky can show all of this. Board and Chart show only the name.</p>
+    <div>
+      <label class="choice"><input type="checkbox" id="show-name"><span><b>Display name</b> <span id="show-name-is"></span></span></label>
+      <label class="choice"><input type="checkbox" id="show-clock"><span><b>Clock</b></span></label>
+      <label class="choice"><input type="checkbox" id="show-date"><span><b>Date</b></span></label>
+    </div>
+    <fieldset id="show-weather">
+      <legend>Weather</legend>
+      <p id="no-place" hidden>This display has no place yet, so there is no weather to show. <a href="#place-name" id="to-place">Name a place below</a>, and it shows as you choose here.</p>
+      <label class="choice"><input type="radio" name="show-weather" value="off"><span><b>Off</b></span></label>
+      <label class="choice"><input type="radio" name="show-weather" value="simple"><span><b>Temperature</b> With a small picture of the sky.</span></label>
+      <label class="choice"><input type="radio" name="show-weather" value="detailed"><span><b>Temperature, sky, high and low</b> The sky in words too, such as “Partly cloudy”, and the place.</span></label>
+    </fieldset>
+    <fieldset id="card">
+      <legend>Code card</legend>
+      <div class="shapes">
+        <label class="shape-choice"><input type="radio" name="card" value="tall">
+          <svg class="shape" viewBox="0 0 60 90" width="72" height="108" aria-hidden="true"><rect class="shape-card" x=".5" y=".5" width="59" height="89" rx="9"/><path class="shape-qr" fill-rule="evenodd" d="M8 8h14v14H8zM11 11v8h8v-8zM13 13h4v4h-4zM38 8h14v14H38zM41 11v8h8v-8zM43 13h4v4h-4zM8 38h14v14H8zM11 41v8h8v-8zM13 43h4v4h-4zM26 8h4v4h-4zM30 14h4v4h-4zM26 20h4v4h-4zM8 26h4v4H8zM16 28h4v4h-4zM24 28h4v4h-4zM32 24h4v4h-4zM40 26h4v4h-4zM48 28h4v4h-4zM28 34h4v4h-4zM36 32h4v4h-4zM44 34h4v4h-4zM26 42h4v4h-4zM32 46h4v4h-4zM38 40h4v4h-4zM46 42h6v4h-6zM40 48h4v4h-4zM48 48h4v4h-4z"/><rect class="shape-words" x="14" y="59" width="32" height="3" rx="1.5"/><rect class="shape-bar" x="8" y="67.5" width="44" height="1"/><path class="shape-code" d="M8 74h13v8H8zM33 74h19v8H33z"/><circle class="shape-dot" cx="27" cy="78" r="2.4"/></svg>
+          Tall</label>
+        <label class="shape-choice"><input type="radio" name="card" value="wide">
+          <svg class="shape" viewBox="0 0 112 60" width="134.4" height="72" aria-hidden="true"><rect class="shape-card" x=".5" y=".5" width="111" height="59" rx="9"/><path class="shape-qr" fill-rule="evenodd" d="M8 8h14v14H8zM11 11v8h8v-8zM13 13h4v4h-4zM38 8h14v14H38zM41 11v8h8v-8zM43 13h4v4h-4zM8 38h14v14H8zM11 41v8h8v-8zM13 43h4v4h-4zM26 8h4v4h-4zM30 14h4v4h-4zM26 20h4v4h-4zM8 26h4v4H8zM16 28h4v4h-4zM24 28h4v4h-4zM32 24h4v4h-4zM40 26h4v4h-4zM48 28h4v4h-4zM28 34h4v4h-4zM36 32h4v4h-4zM44 34h4v4h-4zM26 42h4v4h-4zM32 46h4v4h-4zM38 40h4v4h-4zM46 42h6v4h-6zM40 48h4v4h-4zM48 48h4v4h-4z"/><rect class="shape-words" x="60" y="17" width="32" height="3" rx="1.5"/><rect class="shape-bar" x="60" y="26.5" width="44" height="1"/><path class="shape-code" d="M60 34h13v8H60zM85 34h19v8H85z"/><circle class="shape-dot" cx="79" cy="38" r="2.4"/></svg>
+          Wide</label>
+      </div>
+    </fieldset>
+  </section>
+
   <section aria-labelledby="place-title">
     <h2 id="place-title">Weather and clock</h2>
     <p>With a place, the home screen shows the weather there, and has the sun and the moon where they really are. This display asks nobody anything until you name one.</p>

@@ -92,7 +92,8 @@ Other software can control a receiver through a local HTTP API, protected by a t
 
 ```
 GET  /v1/status
-PUT  /v1/home                   { url, refreshSec, screen, clock: "auto" | "12" | "24" }
+PUT  /v1/home                   { url, refreshSec, screen, clock: "auto" | "12" | "24",
+                                  showName, showClock, showDate, weather: "off" | "simple" | "detailed", card: "tall" | "wide" }
 POST /v1/show                   { url, durationSec }   temporary takeover, then home
 POST /v1/session/end
 PUT  /v1/policy                 { approval: "open" | "onscreen" | "allowlist", rotateCode }

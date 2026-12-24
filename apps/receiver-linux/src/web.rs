@@ -22,7 +22,9 @@ use subtle::ConstantTimeEq;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_stream::wrappers::WatchStream;
 
-use crate::config::{Approval, ApprovalMethod, Clock, Corner, Degrees, Size, UnitChoice};
+use crate::config::{
+    self, Approval, ApprovalMethod, Card, Clock, Corner, Degrees, HomeWeather, Size, UnitChoice,
+};
 
 static UI: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/ui");
 const MAX_BODY: usize = 64 * 1024;
@@ -70,6 +72,14 @@ pub struct HomeChange {
     pub refresh_sec: Option<u32>,
     pub screen: Option<String>,
     pub clock: Option<Clock>,
+    #[serde(default, deserialize_with = "switch")]
+    pub show_name: Option<bool>,
+    #[serde(default, deserialize_with = "switch")]
+    pub show_clock: Option<bool>,
+    #[serde(default, deserialize_with = "switch")]
+    pub show_date: Option<bool>,
+    pub weather: Option<HomeWeather>,
+    pub card: Option<Card>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -380,6 +390,13 @@ fn present<'de, D: serde::Deserializer<'de>>(
     Option::<String>::deserialize(deserializer).map(Some)
 }
 
+/// A switch of the home screen, with the same answer to `"on"` as the settings file gives.
+fn switch<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
+    #[derive(Deserialize)]
+    struct Given(#[serde(deserialize_with = "config::switch")] bool);
+    Ok(Option::<Given>::deserialize(deserializer)?.map(|Given(on)| on))
+}
+
 async fn check_token(
     State(web): State<Web>,
     headers: HeaderMap,
@@ -684,6 +701,99 @@ mod tests {
             assert_eq!(change.clock, Some(clock), "{body}");
         }
         assert_eq!(call(address, home, "{\"clock\":13}").await.0, 400);
+    }
+
+    #[tokio::test]
+    async fn what_the_home_screen_shows_is_changed_one_thing_at_a_time() {
+        let (address, inbox) = server().await;
+        let mut calls = answer_with(inbox);
+        let home = "PUT /v1/home HTTP/1.1\r\nAuthorization: Bearer secret";
+        let nothing = HomeChange::default;
+        for (body, change) in [
+            (
+                "{\"showName\":false}",
+                HomeChange {
+                    show_name: Some(false),
+                    ..nothing()
+                },
+            ),
+            (
+                "{\"showClock\":false}",
+                HomeChange {
+                    show_clock: Some(false),
+                    ..nothing()
+                },
+            ),
+            (
+                "{\"showDate\":true}",
+                HomeChange {
+                    show_date: Some(true),
+                    ..nothing()
+                },
+            ),
+            (
+                "{\"weather\":\"off\"}",
+                HomeChange {
+                    weather: Some(HomeWeather::Off),
+                    ..nothing()
+                },
+            ),
+            (
+                "{\"weather\":\"simple\"}",
+                HomeChange {
+                    weather: Some(HomeWeather::Simple),
+                    ..nothing()
+                },
+            ),
+            (
+                "{\"weather\":\"detailed\"}",
+                HomeChange {
+                    weather: Some(HomeWeather::Detailed),
+                    ..nothing()
+                },
+            ),
+            (
+                "{\"card\":\"tall\"}",
+                HomeChange {
+                    card: Some(Card::Tall),
+                    ..nothing()
+                },
+            ),
+            (
+                "{\"card\":\"wide\"}",
+                HomeChange {
+                    card: Some(Card::Wide),
+                    ..nothing()
+                },
+            ),
+            // Nothing said is nothing changed.
+            ("{\"showName\":null,\"card\":null}", nothing()),
+        ] {
+            assert_eq!(call(address, home, body).await.0, 200, "{body}");
+            assert_eq!(calls.recv().await, Some(Call::Home(change)), "{body}");
+        }
+
+        // Another word is answered with the ones there are, and reaches nobody.
+        for (body, right) in [
+            (
+                "{\"weather\":\"loud\"}",
+                "expected \"off\", \"simple\" or \"detailed\"",
+            ),
+            (
+                "{\"weather\":false}",
+                "expected \"off\", \"simple\" or \"detailed\"",
+            ),
+            ("{\"card\":\"square\"}", "expected \"tall\" or \"wide\""),
+            ("{\"showName\":\"on\"}", "expected true or false"),
+            ("{\"showDate\":1}", "expected true or false"),
+        ] {
+            let (status, answer) = call(address, home, body).await;
+            let said: Value =
+                serde_json::from_str(answer.split("\r\n\r\n").nth(1).unwrap_or_default()).unwrap();
+            let message = said["error"]["message"].as_str().unwrap_or_default();
+            assert!(status == 400 && message.contains(right), "{body}: {answer}");
+        }
+        assert!(calls.try_recv().is_err());
     }
 
     #[tokio::test]

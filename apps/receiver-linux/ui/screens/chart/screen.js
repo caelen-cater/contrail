@@ -56,12 +56,13 @@ function mount(root, first) {
   function render(state) {
     const { name, pairing } = state
     const { problem, qr, code, site } = pairing
+    const named = state.show?.name !== false
     const before = shown
     shown = {
       name,
       code: code?.join('') ?? '',
-      label: JSON.stringify([name, code, problem, Boolean(qr)]),
-      legend: JSON.stringify([qr, Boolean(code), site, problem]),
+      label: JSON.stringify([name, named, code, problem, Boolean(qr)]),
+      legend: JSON.stringify([qr, Boolean(code), site, problem, named]),
     }
     hour = state.hour ?? null
     turnEdition()
@@ -70,13 +71,13 @@ function mount(root, first) {
     const old = [route.leader, route.planned, label, legend].filter(node => !node.hidden).map(node => [node, node.cloneNode(true)])
     const wasEmpty = legend.hidden
     label.replaceChildren(...labelWords(state))
-    renderLegend(pairing)
+    renderLegend(pairing, named)
     layOut()
     if (zoom.still) changeOver(old, { landing: shown.label !== before.label, fresh: wasEmpty })
   }
 
-  function renderLegend(pairing) {
-    const words = legendWords(pairing)
+  function renderLegend(pairing, named) {
+    const words = legendWords(pairing, named)
     legend.hidden = !words.length
     legend.replaceChildren(el('p', '', ...words))
     legend.classList.toggle('with-qr', Boolean(pairing.qr))

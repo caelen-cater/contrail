@@ -62,6 +62,94 @@ pub struct Home {
     pub refresh_sec: u32,
     pub screen: String,
     pub clock: Clock,
+    /// Whether the home screen says what the display is called.
+    #[serde(deserialize_with = "switch")]
+    pub show_name: bool,
+    #[serde(deserialize_with = "switch")]
+    pub show_clock: bool,
+    #[serde(deserialize_with = "switch")]
+    pub show_date: bool,
+    pub weather: HomeWeather,
+    pub card: Card,
+}
+
+/// How much of the weather the home screen shows. Whether there is any to show is
+/// another matter: that takes a place.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HomeWeather {
+    Off,
+    /// A small picture of the sky and the temperature.
+    #[default]
+    Simple,
+    /// Also the sky in words, today's high and low, and the place.
+    Detailed,
+}
+
+impl<'de> Deserialize<'de> for HomeWeather {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(OneOf(&[
+            ("off", Self::Off),
+            ("simple", Self::Simple),
+            ("detailed", Self::Detailed),
+        ]))
+    }
+}
+
+/// The shape of the card that holds the QR code and the code.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Card {
+    /// The code under the QR code.
+    #[default]
+    Tall,
+    /// The code beside it.
+    Wide,
+}
+
+impl<'de> Deserialize<'de> for Card {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(OneOf(&[("tall", Self::Tall), ("wide", Self::Wide)]))
+    }
+}
+
+/// One of a few words. Whoever writes anything else, `weather = false` included, is
+/// told which words there are.
+struct OneOf<T: 'static>(&'static [(&'static str, T)]);
+
+impl<T: Copy> serde::de::Visitor<'_> for OneOf<T> {
+    type Value = T;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let words: Vec<_> = self.0.iter().map(|(word, _)| format!("{word:?}")).collect();
+        let (last, rest) = words.split_last().ok_or(std::fmt::Error)?;
+        write!(formatter, "{} or {last}", rest.join(", "))
+    }
+
+    fn visit_str<E: serde::de::Error>(self, word: &str) -> Result<T, E> {
+        let known = self.0.iter().find(|(known, _)| *known == word);
+        known
+            .map(|(_, value)| *value)
+            .ok_or_else(|| E::invalid_value(serde::de::Unexpected::Str(word), &self))
+    }
+}
+
+/// Something the home screen shows or does not. Whoever writes `"on"` or 1 is told
+/// that it is `true` or `false`.
+pub fn switch<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    struct Switch;
+    impl serde::de::Visitor<'_> for Switch {
+        type Value = bool;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("true or false")
+        }
+
+        fn visit_bool<E: serde::de::Error>(self, on: bool) -> Result<bool, E> {
+            Ok(on)
+        }
+    }
+    deserializer.deserialize_any(Switch)
 }
 
 /// How the home screen writes the time.
@@ -338,6 +426,11 @@ impl Default for Home {
             refresh_sec: 0,
             screen: default_screen().into(),
             clock: Clock::Auto,
+            show_name: true,
+            show_clock: true,
+            show_date: false,
+            weather: HomeWeather::Simple,
+            card: Card::Tall,
         }
     }
 }
@@ -616,7 +709,7 @@ mod tests {
                 url: "https://example.org/board".into(),
                 refresh_sec: 60,
                 screen: "sky".into(),
-                clock: Clock::Auto,
+                ..Home::default()
             }
         );
         assert_eq!(again.settings().policy.approval, Approval::Open);
@@ -750,6 +843,159 @@ mod tests {
         ] {
             assert!(read(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn what_the_home_screen_shows_has_defaults_that_an_old_file_gets() {
+        let home = Home::default();
+        assert!(home.show_name && home.show_clock && !home.show_date);
+        assert_eq!((home.weather, home.card), (HomeWeather::Simple, Card::Tall));
+
+        // As the receiver wrote it before there was any of this.
+        let old = "relay = \"contrail.sh\"\nport = 27272\nvolume = 80\n\n[home]\nurl = \"\"\nrefresh_sec = 0\nclock = 24\n\n[place]\n\n[weather]\nunit = \"auto\"\n";
+        let (_folder, path) = file();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, old).unwrap();
+        let mut store = Store::open(&path).unwrap();
+        let as_before = Home {
+            clock: Clock::TwentyFour,
+            ..Home::default()
+        };
+        assert_eq!(store.settings().home, as_before);
+
+        // And it takes one of them without losing what it had.
+        store.set(&[("home.card", "wide".into())]).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("clock = 24\ncard = \"wide\"\n"), "{text}");
+        assert_eq!(
+            Store::open(&path).unwrap().settings().home,
+            Home {
+                card: Card::Wide,
+                ..as_before
+            }
+        );
+    }
+
+    #[test]
+    fn each_thing_the_home_screen_shows_is_read_kept_and_read_again() {
+        let read = |text: &str| parse(&text.parse::<DocumentMut>().unwrap());
+        let home = Home::default;
+        let each: [(&str, toml_edit::Value, Home); 8] = [
+            (
+                "show_name",
+                false.into(),
+                Home {
+                    show_name: false,
+                    ..home()
+                },
+            ),
+            (
+                "show_clock",
+                false.into(),
+                Home {
+                    show_clock: false,
+                    ..home()
+                },
+            ),
+            (
+                "show_date",
+                true.into(),
+                Home {
+                    show_date: true,
+                    ..home()
+                },
+            ),
+            (
+                "weather",
+                "off".into(),
+                Home {
+                    weather: HomeWeather::Off,
+                    ..home()
+                },
+            ),
+            ("weather", "simple".into(), home()),
+            (
+                "weather",
+                "detailed".into(),
+                Home {
+                    weather: HomeWeather::Detailed,
+                    ..home()
+                },
+            ),
+            ("card", "tall".into(), home()),
+            (
+                "card",
+                "wide".into(),
+                Home {
+                    card: Card::Wide,
+                    ..home()
+                },
+            ),
+        ];
+        for (key, value, expected) in each {
+            // By hand.
+            let by_hand = format!("[home]\n{key} = {value}\n");
+            assert_eq!(read(&by_hand).unwrap().home, expected, "{by_hand}");
+
+            // Through the store: the others stay as they were, and so do the comments.
+            let (_folder, path) = file();
+            let mut store = Store::open(&path).unwrap();
+            let lines = std::fs::read_to_string(&path).unwrap().lines().count();
+            store.set(&[(&format!("home.{key}"), value)]).unwrap();
+            assert_eq!(store.settings().home, expected, "{key}");
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert_eq!(text.lines().count(), lines, "{key}");
+            let again = Store::open(&path).unwrap();
+            assert_eq!(again.settings().home, expected, "{key}");
+            assert_eq!(
+                Settings {
+                    home: home(),
+                    ..again.settings().clone()
+                },
+                Settings::default(),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_wrong_word_for_what_the_home_screen_shows_is_refused_with_the_right_ones() {
+        let read = |text: &str| parse(&text.parse::<DocumentMut>().unwrap());
+        let weathers = "expected \"off\", \"simple\" or \"detailed\"";
+        let cards = "expected \"tall\" or \"wide\"";
+        let switches = "expected true or false";
+        for (wrong, right) in [
+            ("weather = \"loud\"", weathers),
+            ("weather = \"Simple\"", weathers),
+            ("weather = \"on\"", weathers),
+            ("weather = false", weathers),
+            ("weather = 2", weathers),
+            ("card = \"square\"", cards),
+            ("card = \"\"", cards),
+            ("card = true", cards),
+            ("show_name = \"on\"", switches),
+            ("show_clock = 1", switches),
+            ("show_date = \"false\"", switches),
+        ] {
+            let refused = read(&format!("[home]\n{wrong}\n")).unwrap_err();
+            assert!(refused.to_string().contains(right), "{wrong}: {refused}");
+        }
+
+        // A change is refused in the same words, and leaves the file alone.
+        let (_folder, path) = file();
+        let mut store = Store::open(&path).unwrap();
+        let before = std::fs::read_to_string(&path).unwrap();
+        let changes: [(&str, toml_edit::Value, &str); 3] = [
+            ("home.weather", "loud".into(), weathers),
+            ("home.card", "square".into(), cards),
+            ("home.show_name", "on".into(), switches),
+        ];
+        for (key, value, right) in changes {
+            let refused = store.set(&[(key, value)]).unwrap_err();
+            assert!(refused.to_string().contains(right), "{key}: {refused}");
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        assert_eq!(store.settings().home, Home::default());
     }
 
     #[test]

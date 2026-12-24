@@ -79,6 +79,13 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
   notice: null,                        // or { tone: 'info' | 'problem', text: '...' }
   input: true,                         // whether anyone can press a button on this display
   clock: { hour12: false },            // how this display writes the time. {} when its owner has not said: go by the language of the page
+  show: {                              // what the owner wants to see on the home screen. Left out, or with a key left out: as written here
+    name: true,                        // the display's name
+    clock: true,
+    date: false,
+    weather: 'simple',                 // 'off', 'simple' (a picture of the sky and the temperature) or 'detailed' (also the sky in words, today's high and low, and the place)
+    card: 'tall',                      // the card with the QR code and the code: 'tall' (the code under the QR code) or 'wide' (the code beside it)
+  },
   place: null,                         // or { name: 'Chicago', lat: 41.88, lon: -87.63 }: where the display is, once its owner has said.
                                        // The name is '' when they gave only numbers. Two decimals, never more
   weather: null,                       // or what it is like outside there, see below
@@ -110,9 +117,11 @@ A screen that shows the sky uses `place` for where the sun and the moon are. Wit
 
 `hour` is an hour of a model day, with the sun up from 6.1 to 18.9, whatever the season or the place.
 
+`show` is what the owner chose, on the settings page or with `contrail-receiver set home.show_name off`. `show.weather` says how much of the weather they want to see, and not whether there is any: `weather` is null all the same until they name a place. A screen without a clock, without weather and with one shape of card, as the board and the chart are, goes by `show.name` alone. What is hidden leaves no hole: the rest closes up.
+
 `code` and `qr` are null when `problem` is `offline` or `connecting`, and `code` is null when it is `locked`. `site` is null on a display that works without the internet: the words are then "Scan this with the Contrail app, on the same network".
 
-A home screen must show, readable from five metres on a 40-inch display: the code in two groups, the QR code (dark on light, with a quiet zone of four modules), the site to open, the receiver's name, and what is wrong when `pairing.problem` is set. The words that explain it are "Scan this, or go to `contrail.sh` and type the code", or shorter where the code follows straight after: "Scan, or go to `contrail.sh` and type". Words like "pairing", "relay" and "peer" stay out of the UI.
+A home screen must show, readable from five metres on a 40-inch display: the code in two groups, the QR code (dark on light, with a quiet zone of four modules), the site to open, the receiver's name unless its owner has hidden it (`show.name`), and what is wrong when `pairing.problem` is set. The words that explain it are "Scan this, or go to `contrail.sh` and type the code", or shorter where the code follows straight after: "Scan, or go to `contrail.sh` and type". Words like "pairing", "relay" and "peer" stay out of the UI.
 
 The page answers with actions: `{ type: 'shown', what: 'home' | 'black' | 'cast' }` after every transition, and `{ type: 'approve', id, allow, remember }` from the prompt. The receiver puts the video in place only while the page says `black`.
 

@@ -62,6 +62,22 @@ input[type=radio], input[type=checkbox] { width: 1.25rem; height: 1.25rem; margi
 .screen-choice:focus-within .screen-picture { outline-color: var(--colour-sky); }
 .screen-picture iframe { position: absolute; width: 1280px; height: 720px; border: 0; transform-origin: 0 0; scale: calc(100cqw / 1280px); pointer-events: none; }
 
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { padding: 0; font-weight: var(--weight-medium); }
+#no-place { margin: var(--space-1) 0 var(--space-2); color: var(--soft); }
+#no-place a { color: var(--text); text-underline-offset: .18em; }
+/* The two shapes of the card, drawn to one scale and standing on one line, as they do on the display. */
+.shapes { display: flex; align-items: flex-end; gap: var(--space-6); margin-top: var(--space-3); }
+.shape-choice { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-3); font-weight: var(--weight-medium); cursor: pointer; }
+.shape { grid-column: 1 / -1; grid-row: 1; display: block; border-radius: 11px; outline: 3px solid transparent; outline-offset: 3px; }
+.shape-choice:has(:checked) .shape { outline-color: var(--accent); }
+.shape-choice:focus-within .shape { outline-color: var(--colour-sky); }
+.shape-card { fill: var(--raised); stroke: var(--line); }
+.shape-qr, .shape-code { fill: var(--text); }
+.shape-words { fill: var(--soft); }
+.shape-bar { fill: var(--line); }
+.shape-dot { fill: var(--colour-signal); }
+
 #place { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-small); }
 #place p { margin: 0; color: var(--soft); }
 #place b { color: var(--text); font-size: var(--type-lead); font-weight: var(--weight-bold); }

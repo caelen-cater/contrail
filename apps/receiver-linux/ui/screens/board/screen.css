@@ -39,6 +39,15 @@
 }
 
 .screen-board .name { position: relative; top: var(--rise); margin: 0; font-size: 5.6vmin; line-height: var(--capital); font-weight: 600; white-space: nowrap; }
+/* The owner hid the name. Its room goes above and below in equal parts, so that the code and the words under it
+   stay as near to each other as they were. Upright, everything moves up by itself. A notice stands where the name
+   would, so the board keeps that room for as long as one is up. */
+.screen-board .nameless .name { display: none; }
+#screen:has(~ #notice:not([hidden])) .screen-board .nameless::before { content: ""; flex: none; height: calc(5.6vmin * var(--capital)); }
+@media (orientation: landscape) {
+  .screen-board .nameless { justify-content: space-evenly; }
+  #screen:has(~ #notice:not([hidden])) .screen-board .nameless { justify-content: space-between; }
+}
 
 /* The code */
 .screen-board .tiles { position: relative; align-self: start; display: grid; gap: calc(var(--gap) * 2); }

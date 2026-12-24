@@ -23,8 +23,32 @@ pub struct View {
     pub clock: Clock,
     pub place: Option<Place>,
     pub weather: Option<Report>,
+    pub show: Show,
     /// A small computer: the page draws less.
     pub lite: bool,
+}
+
+/// What the owner wants on the home screen. Whether there is any weather to show is
+/// not said here: `weather` is empty until there is a place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Show {
+    pub name: bool,
+    pub clock: bool,
+    pub date: bool,
+    pub weather: config::HomeWeather,
+    pub card: config::Card,
+}
+
+impl From<&config::Home> for Show {
+    fn from(home: &config::Home) -> Self {
+        Self {
+            name: home.show_name,
+            clock: home.show_clock,
+            date: home.show_date,
+            weather: home.weather,
+            card: home.card,
+        }
+    }
 }
 
 /// How the display writes the time. Empty when the page is to go by its language.
@@ -179,6 +203,7 @@ impl View {
             clock: settings.home.clock.into(),
             place: Place::of(settings),
             weather: None,
+            show: (&settings.home).into(),
             lite: config::little_memory(),
         }
     }
@@ -222,6 +247,42 @@ mod tests {
         assert!(json["place"].is_null() && json["weather"].is_null());
         assert_eq!(json["clock"], serde_json::json!({}));
         assert!(json["lite"].is_boolean());
+    }
+
+    #[test]
+    fn the_page_is_told_what_its_owner_wants_to_see() {
+        let mut settings = Settings::default();
+        let json = serde_json::to_value(View::new(&settings)).unwrap();
+        assert_eq!(
+            json["show"],
+            serde_json::json!({
+                "name": true, "clock": true, "date": false, "weather": "simple", "card": "tall",
+            })
+        );
+        // What is wanted is one thing and what there is another: no place, so no weather.
+        assert!(json["weather"].is_null());
+
+        settings.home = config::Home {
+            show_name: false,
+            show_clock: false,
+            show_date: true,
+            weather: config::HomeWeather::Detailed,
+            card: config::Card::Wide,
+            ..config::Home::default()
+        };
+        let json = serde_json::to_value(View::new(&settings)).unwrap();
+        assert_eq!(
+            json["show"],
+            serde_json::json!({
+                "name": false, "clock": false, "date": true, "weather": "detailed", "card": "wide",
+            })
+        );
+        // Hidden is not gone: the chart draws its map from the name.
+        assert_eq!(json["name"], settings.name);
+
+        settings.home.weather = config::HomeWeather::Off;
+        let json = serde_json::to_value(View::new(&settings)).unwrap();
+        assert_eq!(json["show"]["weather"], "off");
     }
 
     #[test]

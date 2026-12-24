@@ -61,6 +61,18 @@ What the display sends, about every 15 minutes: the latitude and the longitude w
 | `weather.unit` | `auto`, `c` or `f`. Auto is Fahrenheit in the United States, Liberia, Myanmar, the Bahamas, Belize, the Cayman Islands, Palau, Micronesia and the Marshall Islands, going by the country of the place, and Celsius everywhere else. A place that is only numbers has no country: say `set weather.unit f` there |
 | `home.clock` | `auto`, `12` or `24`. Auto writes the time as is usual in the language the computer is set to |
 
+What the home screen shows besides the code is up to you. These are on the settings page under "On the home screen", and take effect at once:
+
+| Setting | |
+| --- | --- |
+| `home.show_name` | `on` or `off`. The name of the display. On unless you say |
+| `home.show_clock` | `on` or `off`. On unless you say |
+| `home.show_date` | `on` or `off`. Off unless you say |
+| `home.weather` | `off`, `simple` or `detailed`. Simple is a small picture of the sky and the temperature. Detailed adds the sky in words, today's high and low, and the place. Simple unless you say. None of it shows before the display has a place |
+| `home.card` | `tall` or `wide`: the code under the QR code, or beside it. Tall unless you say |
+
+`contrail-receiver set home.show_name off` takes `on`, `off`, `yes`, `no`, `true` and `false`. In the settings file the three switches are `true` or `false`. The clock, the date, the weather and the shape of the card are for `sky`. `board` and `chart` have the name and nothing else of these. `contrail-receiver status` says what is chosen.
+
 On a computer with 1 GB of memory or less, the home screen is told to draw less (`lite` in its state). The receiver decides that by itself.
 
 ## Your own pages on Ubuntu

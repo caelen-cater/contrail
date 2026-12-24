@@ -13,15 +13,19 @@ function trouble({ problem, qr, site }) {
   }[problem] ?? ['No code right now', 'This screen will show one again as soon as it can.']
 }
 
-/** The label: whose screen this is, and its code or what is in the way of one, over a rule. */
-export function labelWords({ name, pairing }) {
+/**
+ * The label: whose screen this is, and its code or what is in the way of one, over a rule. The owner can hide the
+ * name: the rest then starts where the name would, and a label that had nothing but the name says what the screen is for.
+ */
+export function labelWords({ name, pairing, show }) {
   const { problem, qr, code } = pairing
+  const named = show?.name !== false
   const rule = el('hr')
-  if (qr && !code && !problem) return [headline(name), rule]
-  const title = el('h2', name.length > LONG_NAME ? 'long' : '', name)
-  if (code && !problem) return [title, ident(code), rule]
+  if (qr && !code && !problem) return [headline(named ? name : 'Share your screen'), rule]
+  const title = named ? [el('h2', name.length > LONG_NAME ? 'long' : '', name)] : []
+  if (code && !problem) return [...title, ident(code), rule]
   const [what, help] = trouble(pairing)
-  return [title, headline(what), el('p', '', help), rule]
+  return [...title, headline(what), el('p', '', help), rule]
 }
 
 const headline = text => el('h1', '', text)
@@ -36,12 +40,14 @@ function ident(code) {
   return node
 }
 
-/** The legend: what to do. Empty when there is nothing to do. */
-export function legendWords({ problem, qr, code, site }) {
+/** The legend: what to do. Empty when there is nothing to do. `named` is false when the owner hid the display's name. */
+export function legendWords({ problem, qr, code, site }, named = true) {
   const typed = code && !problem
   const app = el('b', '', 'Contrail app')
   if (qr && !site) return ['Scan this with the ', app, ', on the same network']
   if (qr && typed) return ['Scan this, or go to ', address(site), ' and type the code']
+  // The label says "Share your screen" in place of the name, and once is enough.
+  if (qr && !named && !code && !problem) return ['Scan this to start']
   if (qr) return ['Scan this to share your screen']
   if (typed && site) return ['Go to ', address(site), ' and type the code']
   if (typed) return ['Open the ', app, ' and type the code']
