@@ -26,6 +26,7 @@ export default {
       weather: latest.weather ?? null,
       lite: Boolean(latest.lite),
       freeze: latest.freeze ?? null,
+      motion: latest.motion ?? null,
     })
 
     function shareLook() {
