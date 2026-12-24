@@ -2,7 +2,7 @@
 //! page someone chose, the video, a page from the local API, and our own UI on a
 //! clear background. GTK draws them together, so the UI can fade over live video.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -229,15 +229,32 @@ impl Stage {
 fn page(url: &str) -> webkit::WebView {
     let view = web_view(false);
     view.set_can_focus(false);
-    view.connect_load_failed(|view, _, url, error| {
+    let retry = Rc::new(Cell::new(None::<glib::SourceId>));
+    let waiting = retry.clone();
+    view.connect_load_failed(move |view, _, url, error| {
+        // Something newer took its place.
+        if error.matches(webkit::NetworkError::Cancelled) {
+            return true;
+        }
         tracing::warn!(%error, "a page did not load, trying again in 15 seconds");
-        let (view, url) = (view.downgrade(), url.to_owned());
-        glib::timeout_add_seconds_local_once(15, move || {
+        let (view, url, done) = (view.downgrade(), url.to_owned(), waiting.clone());
+        let next = glib::timeout_add_seconds_local_once(15, move || {
+            done.take();
             if let Some(view) = view.upgrade() {
                 view.load_uri(&url);
             }
         });
+        if let Some(last) = waiting.replace(Some(next)) {
+            last.remove();
+        }
         true
+    });
+    view.connect_load_changed(move |_, event| {
+        if event == webkit::LoadEvent::Committed
+            && let Some(last) = retry.take()
+        {
+            last.remove();
+        }
     });
     view.load_uri(url);
     view

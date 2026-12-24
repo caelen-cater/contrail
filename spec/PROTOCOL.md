@@ -674,7 +674,7 @@ Any approved sender can send `play`, `pause`, `seek`, `volume` and `stop`, as wi
 
 `play` and `pause` set a state. They are not toggles, and get `ok` when it is already so. `seek` does not change whether the media is paused. While `loading` or `buffering`, the receiver keeps the last `play` or `pause` and the last `seek`, and applies them when it can. With no media, or in `ended` or `error`, they get `no_session`.
 
-A still image has no end. Its `state` is `playing`, `position` is 0, `live` and `seekable` are `false`, and `duration` is absent. `pause` is answered with `not_supported`.
+A receiver that gets no `mime` tells an image from the end of the address or file name (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, `.bmp`), and names the type in `status`. A still image has no end. Its `state` is `playing`, `position` is 0, `live` and `seekable` are `false`, and `duration` is absent. `pause` is answered with `not_supported`.
 
 **The end.** `ended` and `error` are still the session. A `media.load` from the owner carries it on under the same `sid`, and a `session.open` from anyone is accepted without `takeover`. A session ends when:
 

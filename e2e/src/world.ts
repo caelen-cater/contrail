@@ -18,7 +18,7 @@ export interface ReceiverStatus {
   cast: {
     state: string
     session?: { sid: string; mode: string; owner: { id: string; name: string } }
-    media?: { title?: string; position: number; duration?: number; seekable: boolean; live: boolean }
+    media?: { title?: string; mime?: string; position: number; duration?: number; seekable: boolean; live: boolean }
     volume: { level: number; muted: boolean }
     hidden?: string
     error?: { code: string; message: string }

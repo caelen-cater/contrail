@@ -3,6 +3,7 @@
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
+use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
 
 use axum::extract::ws::{WebSocket, WebSocketUpgrade};
@@ -346,8 +347,15 @@ async fn check_ui_key(
     request: Request,
     next: Next,
 ) -> Response {
+    // The key is in the browser's command line, which every user of this computer can read.
+    let is_ours = || {
+        let user = crate::serve::user_of(from).ok().flatten();
+        let me = std::fs::metadata("/proc/self").map(|me| me.uid()).ok();
+        user.is_none() || user == me
+    };
     let allowed = from.ip().to_canonical().is_loopback()
-        && query.get("k").is_some_and(|key| same(key, &web.ui_key));
+        && query.get("k").is_some_and(|key| same(key, &web.ui_key))
+        && is_ours();
     if allowed {
         next.run(request).await
     } else {
@@ -445,8 +453,7 @@ mod tests {
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let service = router(web).into_make_service_with_connect_info::<SocketAddr>();
-        tokio::spawn(async move { axum::serve(listener, service).await });
+        tokio::spawn(crate::serve::serve(listener, router(web)));
         (address, inbox)
     }
 

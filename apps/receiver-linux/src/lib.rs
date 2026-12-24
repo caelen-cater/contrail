@@ -7,6 +7,7 @@ pub mod director;
 pub mod engine;
 pub mod media;
 pub mod nearby;
+pub mod serve;
 pub mod stage;
 pub mod state;
 pub mod trust;

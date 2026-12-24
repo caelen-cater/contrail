@@ -147,6 +147,42 @@ const tests: Record<string, Test> = {
     await receiver.waitFor('the end, because its sender left', ({ showing }) => showing === 'home', 30_000)
   },
 
+  async 'a file follows another file, and takes the place of a screen'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Cinema', relay, '[policy]\napproval = "open"\n')
+    const [sam, ana] = await Promise.all([Person.arrive(browser), Person.arrive(browser)])
+    const pick = (person: Person) => person.page.locator('input[type=file]').first().setInputFiles(`${media.folder}/film.mp4`)
+    const plays = (what: string, before?: string) =>
+      receiver.waitFor(what, ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'file' && cast.session.sid !== before && near(cast.media?.duration, 60_000, 500))
+    await ana.scan(receiver)
+    await ana.page.getByRole('button', { name: /file|photo or video/i }).first().waitFor()
+    await pick(ana)
+    const first = await plays('the first file')
+    await pick(ana)
+    const second = await plays('the second file', first.cast.session!.sid)
+
+    await sam.openPattern()
+    await sam.scan(receiver)
+    await sam.click('Share this screen')
+    await sam.click('Replace it')
+    const mirror = await receiver.waitFor('the screen', ({ cast }) => cast.session?.mode === 'mirror' && cast.state === 'playing')
+    expect(mirror.cast.session!.sid !== second.cast.session!.sid, 'the file is still there')
+    // The page names whose screen it is, so picking something else is a yes to replacing it.
+    await ana.reads(/is showing something on Cinema/)
+    await pick(ana)
+    await plays('the file in place of the screen')
+  },
+
+  async 'a picture from a link is known to be a picture'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Hallway', relay, '[policy]\napproval = "open"\n')
+    const sam = await Person.arrive(browser)
+    await sam.scan(receiver)
+    await sam.playLink(`${media.origin}/plan.png`)
+    const { cast } = await receiver.waitFor('the picture', status => status.cast.state === 'playing')
+    // Only then does it end after an hour, as nobody presses stop on a picture.
+    expect(cast.media?.mime === 'image/png' && !cast.media.live && cast.media.position === 0, `it is taken for a film: ${JSON.stringify(cast.media)}`)
+    await sam.reads(/Hallway/)
+  },
+
   async 'media that cannot be played says so'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Attic', relay, '[policy]\napproval = "open"\n')
     const sam = await Person.arrive(browser)

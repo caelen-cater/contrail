@@ -206,7 +206,12 @@ impl Store {
 
     /// Changes one setting, such as `home.url`, and writes the file.
     pub fn set(&mut self, changes: &[(&str, toml_edit::Value)]) -> anyhow::Result<()> {
-        let mut document = self.document.clone();
+        // Someone may have edited it since, and expects to find that after a restart.
+        let on_disk = std::fs::read_to_string(&self.path).ok();
+        let mut document = on_disk
+            .and_then(|text| text.parse::<DocumentMut>().ok())
+            .filter(|document| parse(document).is_ok())
+            .unwrap_or_else(|| self.document.clone());
         for (key, new) in changes {
             let (table, key) = match key.split_once('.') {
                 Some((table, key)) => {
@@ -331,5 +336,25 @@ mod tests {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "nmae = \"TV\"\n").unwrap();
         assert!(Store::open(&path).is_err());
+    }
+
+    #[test]
+    fn an_edit_by_hand_survives_a_change_from_elsewhere() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("receiver.toml");
+        let mut running = Store::open(&path).unwrap();
+        Store::open(&path)
+            .unwrap()
+            .set(&[("name", "Meeting room".into())])
+            .unwrap();
+        running.set(&[("volume", 30.into())]).unwrap();
+        let after = Store::open(&path).unwrap();
+        assert_eq!(after.settings().name, "Meeting room");
+        assert_eq!(after.settings().volume, 30);
+
+        // A file that makes no sense is not taken over.
+        std::fs::write(&path, "volume = 900\n").unwrap();
+        running.set(&[("volume", 40.into())]).unwrap();
+        assert_eq!(Store::open(&path).unwrap().settings().name, "Meeting room");
     }
 }

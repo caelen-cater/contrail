@@ -38,6 +38,7 @@ use crate::wire::{Wire, WireEvent};
 const CODE_AFTER_INPUT: Millis = 15_000;
 /// Someone who drags a slider should not wear out a memory card.
 const SAVE_VOLUME_AFTER: Millis = 3_000;
+const LOOK_EVERY: Millis = 20_000;
 
 pub struct Parts {
     pub engine: Receiver,
@@ -77,6 +78,10 @@ pub struct App {
     input_at: Option<Millis>,
     reload_at: Option<Millis>,
     save_volume: Option<(Millis, u8)>,
+    /// Where apps on the same network find this receiver.
+    addresses: Vec<String>,
+    /// When to see whether that has changed.
+    look_at: Millis,
     overlay: Option<stage::Overlay>,
     quit: bool,
 }
@@ -129,6 +134,8 @@ impl App {
             input_at: None,
             reload_at: None,
             save_volume: None,
+            addresses: engine::addresses(parts.address.port()),
+            look_at: LOOK_EVERY,
             overlay: None,
             quit: false,
             parts,
@@ -173,6 +180,7 @@ impl App {
         [
             self.parts.engine.deadline(),
             self.director.deadline(),
+            Some(self.look_at),
             show,
             code,
             self.reload_at,
@@ -187,6 +195,15 @@ impl App {
         let now = self.now();
         self.parts.engine.tick(now);
         self.director.tick(now);
+        if now >= self.look_at {
+            // The network may come up after the receiver, or give it another address.
+            self.look_at = now + LOOK_EVERY;
+            let addresses = engine::addresses(self.parts.address.port());
+            if addresses != self.addresses {
+                self.addresses.clone_from(&addresses);
+                self.parts.engine.set_addresses(now, addresses);
+            }
+        }
         if self.show.as_ref().is_some_and(|show| now >= show.until) {
             self.end_show();
         }
@@ -219,11 +236,19 @@ impl App {
     /// everyone who shows something.
     fn follow_up(&mut self) {
         self.drain_engine();
+        // Under a page nobody sees what comes and goes, so there is no black to wait for.
+        while self.is_covered() && self.director.deadline().is_some() {
+            let now = self.now();
+            self.director.page_shows(self.director.phase().wants(), now);
+        }
         for order in self.director.take_orders() {
             let off = order == Order::Video(false);
             (self.parts.control)(order);
-            if off && self.cast.is_none() {
-                self.parts.player.stop();
+            if off {
+                self.parts.player.forget_last();
+                if self.cast.is_none() {
+                    self.parts.player.stop();
+                }
             }
         }
         self.publish();
@@ -306,6 +331,10 @@ impl App {
             } => {
                 tracing::info!(by = %owner_name, mode = mode.as_str(), "a cast begins");
                 self.offered = None;
+                player.next();
+                if !self.director.video_on() {
+                    player.forget_last();
+                }
                 self.cast = Some(Cast {
                     by: owner_name,
                     title,
@@ -361,7 +390,7 @@ impl App {
 
     fn load(&mut self, order: LoadOrder, now: Millis) {
         let Some(cast) = &mut self.cast else { return };
-        let still = is_still(&order);
+        let still = order.is_image();
         if cast.load.is_some() {
             self.director.picture_gone(now);
         }
@@ -455,6 +484,10 @@ impl App {
                     FailureKind::Drm => ErrorCode::Drm,
                     FailureKind::Connection => ErrorCode::RtcFailed,
                 };
+                if let Some(cast) = &mut self.cast {
+                    cast.failed = Some(code.clone());
+                }
+                self.director.picture_gone(now);
                 self.report(PlayerState::Error {
                     code,
                     message: plain_reason(failure.kind).to_owned(),
@@ -744,8 +777,19 @@ impl App {
 
     // ---------------------------------------------------------------- what people see
 
+    /// Whether a page from the local API lies over the cast and under our own page.
+    fn is_covered(&self) -> bool {
+        self.show.is_some() && self.parts.layering == Layering::VideoBelowUi
+    }
+
     fn publish(&mut self) {
-        let phase = self.director.phase();
+        // Our page must not draw the black of a cast over the one from the local API, so
+        // it is told that nothing is on. The kiosk has them the other way round.
+        let phase = if self.is_covered() {
+            Phase::Home
+        } else {
+            self.director.phase()
+        };
         let settings = self.parts.settings.settings();
         let over_a_page = self.director.over_a_page();
         let while_casting =
@@ -919,23 +963,6 @@ impl App {
             input: *input,
         }
     }
-}
-
-/// Whether to show one picture and leave it. The address decides when there is no type.
-fn is_still(order: &LoadOrder) -> bool {
-    if let Some(mime) = &order.mime {
-        return mime.starts_with("image/");
-    }
-    let name = match &order.source {
-        MediaSource::Url(url) => url.split(['?', '#']).next().unwrap_or_default(),
-        MediaSource::File { name, .. } => name,
-    };
-    let extension = name
-        .rsplit('.')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    ["jpg", "jpeg", "png", "webp", "gif", "bmp"].contains(&extension.as_str())
 }
 
 /// For the sender's log. The app there has its own words for people.

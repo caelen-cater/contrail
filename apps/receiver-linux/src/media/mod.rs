@@ -147,6 +147,9 @@ struct Inner {
     mirror: Option<Running<Mirror>>,
     /// A file that was asked for before there was a connection to read it from.
     waiting: Option<LoadRequest>,
+    /// The last cast, whose last picture may still be on the display. Nothing that it
+    /// says counts any more.
+    old: (Option<Playback>, Option<Mirror>),
 }
 
 struct Running<T> {
@@ -186,6 +189,7 @@ impl Player {
                 playback: None,
                 mirror: None,
                 waiting: None,
+                old: (None, None),
             }),
         }
     }
@@ -333,11 +337,34 @@ impl Player {
         }
     }
 
+    /// Another cast is about to begin. The last picture stays until `forget_last`.
+    pub fn next(&self) {
+        let mut inner = self.lock();
+        let playback = inner.playback.take().and_then(|playback| playback.what);
+        if let Some(playback) = &playback {
+            playback.set_paused(true);
+        }
+        let mirror = inner.mirror.take().and_then(|mirror| mirror.what);
+        if let Some(mirror) = &mirror {
+            mirror.set_volume(Volume {
+                level: 0,
+                muted: true,
+            });
+        }
+        inner.old = (playback, mirror);
+        inner.waiting = None;
+    }
+
+    pub fn forget_last(&self) {
+        self.lock().old = (None, None);
+    }
+
     /// Stops whatever is playing and lets go of the display.
     pub fn stop(&self) {
         let mut inner = self.lock();
         inner.playback = None;
         inner.mirror = None;
         inner.waiting = None;
+        inner.old = (None, None);
     }
 }

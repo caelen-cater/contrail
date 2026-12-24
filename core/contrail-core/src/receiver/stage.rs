@@ -95,6 +95,13 @@ pub struct LoadOrder {
     pub paused: bool,
 }
 
+impl LoadOrder {
+    /// Whether to show one picture and leave it.
+    pub fn is_image(&self) -> bool {
+        self.mime.as_deref().is_some_and(is_image)
+    }
+}
+
 /// What the media player is doing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlayerState {
@@ -396,9 +403,10 @@ impl Stage {
         &mut self,
         now: Millis,
         from: &DeviceId,
-        request: MediaLoad,
+        mut request: MediaLoad,
         caps: &Caps,
     ) -> Answer {
+        request.mime = request.mime.or_else(|| picture_type(&request.source));
         let covered = self.page_since.is_some();
         let load = self.next_load;
         let session = self.owned(from, &request.sid)?;
@@ -450,10 +458,7 @@ impl Stage {
             load,
             title: title.clone(),
             poster: request.poster.clone(),
-            image: request
-                .mime
-                .as_ref()
-                .is_some_and(|mime| essence(mime).starts_with("image/")),
+            image: request.mime.as_deref().is_some_and(is_image),
             mime: request.mime.clone(),
             duration: None,
             live: false,
@@ -918,6 +923,25 @@ fn is_web_url(url: &str) -> bool {
 }
 
 /// A MIME type without its parameters.
+fn is_image(mime: &str) -> bool {
+    essence(mime).starts_with("image/")
+}
+
+/// The type of a picture, from the end of its address or name. Nobody presses stop on
+/// a picture, so the receiver has to know one when the sender does not say.
+fn picture_type(source: &MediaSource) -> Option<String> {
+    let name = match source {
+        MediaSource::Url(url) => url.split(['?', '#']).next().unwrap_or_default(),
+        MediaSource::File { name, .. } => name,
+    };
+    let (_, extension) = name.rsplit_once('.')?;
+    match extension.to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => Some("image/jpeg".to_owned()),
+        known @ ("png" | "webp" | "gif" | "bmp") => Some(format!("image/{known}")),
+        _ => None,
+    }
+}
+
 fn essence(mime: &str) -> String {
     mime.split(';')
         .next()

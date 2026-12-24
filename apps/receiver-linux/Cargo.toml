@@ -29,8 +29,8 @@ gst-plugin-gtk4 = { version = "0.15", features = ["dmabuf", "gtk_v4_14", "static
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"], optional = true }
 webkit = { package = "webkit6", version = "0.6", optional = true }
 http-body-util = "0.1"
-hyper = { version = "1", features = ["client", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
+hyper = { version = "1", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1", features = ["service", "tokio"] }
 if-addrs = "0.13"
 include_dir = "0.7"
 lexopt = "0.3"

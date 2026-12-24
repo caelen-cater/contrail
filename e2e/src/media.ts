@@ -16,6 +16,8 @@ export async function serveMedia(folder: string): Promise<MediaServer> {
     await $`ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=440:sample_rate=48000 -t 60 -c:v libx264 -preset ultrafast -g 30 -pix_fmt yuv420p -c:a aac -movflags +faststart ${film}`
     await $`ffmpeg -loglevel error -y -i ${film} -c copy -hls_time 4 -hls_list_size 0 -hls_segment_filename ${join(folder, 'hls/s%03d.ts')} ${join(folder, 'hls/index.m3u8')}`
   }
+  const plan = join(folder, 'plan.png')
+  if (!existsSync(plan)) await $`ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1600x900 -frames:v 1 ${plan}`
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',

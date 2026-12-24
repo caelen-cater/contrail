@@ -197,7 +197,12 @@ type Call<'a> = &'a dyn Fn(&str, &str, Option<Value>) -> anyhow::Result<Value>;
 
 /// Tells the running receiver when it can take the change at once, and edits the file otherwise.
 fn set(paths: &Paths, name: &str, value: &str, call: Call) -> anyhow::Result<()> {
+    let is_text = matches!(
+        name,
+        "name" | "relay" | "relay_ca" | "home.url" | "home.screen"
+    );
     let parsed: toml_edit::Value = match value {
+        text if is_text => text.into(),
         "true" => true.into(),
         "false" => false.into(),
         number if number.parse::<i64>().is_ok() => number.parse::<i64>().unwrap_or_default().into(),

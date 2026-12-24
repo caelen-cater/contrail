@@ -210,7 +210,11 @@ function loadStyle(id) {
   })
 }
 
+/** Milliseconds. A key that was on its way to something else must not let anyone in. */
+const TOO_SOON = 700
+
 let promptFor = null
+let promptSince = 0
 let promptTimer = null
 
 function renderApproval(approval, link, state) {
@@ -225,6 +229,7 @@ function renderApproval(approval, link, state) {
   const key = `${approval.id}:${approval.waiting}:${approval.number ?? ''}`
   if (promptFor === key) return
   promptFor = key
+  promptSince = performance.now()
 
   const card = el('div', 'approval-card')
   card.setAttribute('role', 'dialog')
@@ -237,7 +242,9 @@ function renderApproval(approval, link, state) {
     card.append(el('p', 'approval-help', `Type this number on ${approval.name} to let it in.`))
   } else {
     const row = el('div', 'approval-buttons')
-    const answer = (allow, remember) => () => link.act({ type: 'approve', id: approval.id, allow, remember })
+    const answer = (allow, remember) => () => {
+      if (performance.now() - promptSince > TOO_SOON) link.act({ type: 'approve', id: approval.id, allow, remember })
+    }
     const buttons = [
       ['Allow', 'primary', answer(true, true)],
       ['Just this once', '', answer(true, false)],
@@ -271,6 +278,7 @@ function renderApproval(approval, link, state) {
 document.addEventListener('keydown', event => {
   const buttons = [...document.querySelectorAll('#approval:not([hidden]) button')]
   if (!buttons.length) return
+  if (event.repeat || performance.now() - promptSince < TOO_SOON) return event.preventDefault()
   const at = buttons.indexOf(document.activeElement)
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
   if (step) {

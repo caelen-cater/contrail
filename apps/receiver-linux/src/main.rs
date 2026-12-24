@@ -13,6 +13,7 @@ use contrail_receiver::config::Store;
 use contrail_receiver::engine;
 use contrail_receiver::media::{self, Player, Volume};
 use contrail_receiver::nearby::Nearby;
+use contrail_receiver::serve;
 use contrail_receiver::stage::{self, Kind, Order, StageEvent, StageOptions, Started};
 use contrail_receiver::state::StateFolder;
 use contrail_receiver::view::View;
@@ -89,13 +90,7 @@ fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
         api_token,
         ui_key: ui_key.clone(),
     });
-    runtime.spawn(async move {
-        axum::serve(
-            listener,
-            router.into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await
-    });
+    runtime.spawn(serve::serve(listener, router));
 
     let (events, stage_events) = mpsc::unbounded_channel();
     let (ready, started) = oneshot::channel::<Started>();
