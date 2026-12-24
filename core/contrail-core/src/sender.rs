@@ -17,8 +17,8 @@ use crate::{
     identity::{Identity, PeerKeys, check_payload},
     ids::{ChannelId, DeviceId, SessionId},
     message::{
-        Body, ByeReason, Caps, DenyReason, ErrorCode, Hello, PairState, Profile, RawMessage,
-        Refusal, RtcIce, Status,
+        Body, ByeReason, Caps, DenyReason, ErrorCode, Hello, PairState, PlaybackState, Profile,
+        RawMessage, Refusal, RtcIce, Status,
     },
     noise::{Handshake, Local, NoiseError, Pattern, Transport, prologue},
     pairing::{Pairing, Psk, TypedCode},
@@ -46,6 +46,12 @@ const FIRST_CONTACT: Millis = 20_000;
 const FIRST_CONTACT_OFFLINE: Millis = 10_000;
 const RETRY_SOON: Millis = 1_000;
 const HINT_PAUSE: Millis = 1_100;
+/// How long to wait for news while something is playing. It comes every 10 seconds.
+const PLAYING_SILENCE: Millis = 15_000;
+/// The same while waiting for approval. A prompt is answered or over within 60 seconds.
+const WAITING_SILENCE: Millis = 65_000;
+/// How long the relay has to contradict a direct address that turned this device away.
+const SECOND_OPINION: Millis = 10_000;
 /// How long to leave a receiver alone that has just said that it is closing.
 const SHUTDOWN_PAUSE: Millis = 3_000;
 const OPEN_TIMEOUT: Millis = 15_000;
@@ -99,6 +105,9 @@ struct Channel {
     /// When to send `hello` because the relay could not deliver something.
     resync_at: Option<Millis>,
     heard: bool,
+    heard_at: Millis,
+    /// Whether the last `status` said so.
+    playing: bool,
     accepted: bool,
     caps_sent: bool,
     rev: u64,
@@ -149,6 +158,9 @@ pub struct SenderLink {
     code_spent: bool,
     /// Set once `ik` has been tried in place of an approval that was never seen.
     tried_keys: bool,
+    /// What a direct address said, and until when the relay may show that it was not
+    /// the receiver.
+    turned_away: Option<(Hint, Millis)>,
     /// Whether `hello` waits for `proceed`.
     held: bool,
 
@@ -238,6 +250,7 @@ impl SenderLink {
             hold_until: 0,
             code_spent: false,
             tried_keys: false,
+            turned_away: None,
             held: false,
             channel: None,
             accepted: None,
@@ -471,6 +484,9 @@ impl SenderLink {
                 self.close(now);
             }
         }
+        if let Some((hint, _)) = self.turned_away.take_if(|(_, by)| *by <= now) {
+            self.take_hint(now, &hint);
+        }
         if self.first_by.is_some_and(|by| by <= now) && self.phase != Phase::Ended {
             let reached = self.receiver_online.is_some() || self.relay.is_none();
             self.end(if reached {
@@ -499,7 +515,12 @@ impl SenderLink {
                 .socket
                 .is_none()
                 .then_some(channel.lost_at + CHANNEL_KEPT);
-            [lost, channel.probe.map(|(_, by)| by), channel.resync_at]
+            [
+                lost,
+                channel.probe.map(|(_, by)| by),
+                channel.resync_at,
+                self.news_by(channel),
+            ]
         });
         // Only while a handshake is really held back, or the caller would spin.
         let held = (self.hold_until > 0).then_some(self.hold_until);
@@ -511,6 +532,7 @@ impl SenderLink {
             .chain(self.commands.iter().map(|command| command.until))
             .chain(self.first_by)
             .chain(self.direct_at)
+            .chain(self.turned_away.as_ref().map(|(_, by)| *by))
             .chain(held)
             .min()
     }
@@ -1087,6 +1109,7 @@ impl SenderLink {
     ) {
         self.keys = Some(keys);
         self.first_by = None;
+        self.turned_away = None;
         for attempt in &mut self.attempts {
             attempt.lost_race = true;
         }
@@ -1097,6 +1120,8 @@ impl SenderLink {
             probe: None,
             resync_at: None,
             heard: false,
+            heard_at: now,
+            playing: false,
             accepted: false,
             caps_sent: false,
             rev: 0,
@@ -1163,6 +1188,23 @@ impl SenderLink {
             });
             return self.drop_direct(now, attempt.socket, true);
         }
+        let relay_may_know = self.receiver_online != Some(false)
+            && self.relay.as_ref().is_some_and(|relay| !relay.is_stopped());
+        if self.is_direct(attempt.socket)
+            && (self.paired || self.accepted.is_some())
+            && relay_may_know
+        {
+            self.turned_away = Some((hint, now + SECOND_OPINION));
+            self.out.push_back(SenderOutput::Close {
+                socket: attempt.socket,
+                code: close::NORMAL,
+            });
+            return self.drop_direct(now, attempt.socket, true);
+        }
+        self.take_hint(now, &hint);
+    }
+
+    fn take_hint(&mut self, now: Millis, hint: &Hint) {
         match hint.reason {
             HintReason::BadCode => self.end(Failure::BadCode),
             HintReason::RateLimited => self.end(Failure::RateLimited {
@@ -1280,6 +1322,9 @@ impl SenderLink {
     /// The receiver does not have the channel any more. The keys are enough to make
     /// a new one.
     fn give_up_channel(&mut self, now: Millis) {
+        if self.accepted.is_none() && !self.paired && !self.held {
+            self.first_by = Some(now + FIRST_CONTACT);
+        }
         if self.channel.take().is_some_and(|channel| !channel.heard) {
             self.not_answered(now);
         }
@@ -1297,6 +1342,19 @@ impl SenderLink {
         }
     }
 
+    /// When silence means that the receiver may have forgotten the channel.
+    fn news_by(&self, channel: &Channel) -> Option<Millis> {
+        let quiet = channel.socket.is_some() && channel.probe.is_none();
+        let patience = if channel.accepted {
+            channel.playing.then_some(PLAYING_SILENCE)
+        } else {
+            matches!(self.approval, Some(PairState::Pending { .. })).then_some(WAITING_SILENCE)
+        };
+        patience
+            .filter(|_| quiet)
+            .map(|patience| channel.heard_at + patience)
+    }
+
     fn tick_channel(&mut self, now: Millis) {
         let Some(channel) = &self.channel else { return };
         let lost = channel.socket.is_none() && channel.lost_at + CHANNEL_KEPT <= now;
@@ -1308,6 +1366,8 @@ impl SenderLink {
             } else if let Some(channel) = &mut self.channel {
                 channel.resync_at = None;
             }
+        } else if self.news_by(channel).is_some_and(|by| by <= now) {
+            self.probe(now);
         }
     }
 
@@ -1320,6 +1380,7 @@ impl SenderLink {
         };
         channel.socket = Some(socket);
         channel.heard = true;
+        channel.heard_at = now;
         self.unanswered = 0;
         self.direct_backoff = FIRST_BACKOFF;
         let lost_some = received.gap && channel.probe.is_none();
@@ -1489,6 +1550,7 @@ impl SenderLink {
         };
         if status.rev >= channel.rev {
             channel.rev = status.rev;
+            channel.playing = status.state == PlaybackState::Playing;
             self.event(SenderEvent::Status(status));
         }
         self.opening_is_complete();

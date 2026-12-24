@@ -5,12 +5,13 @@ use std::{cell::RefCell, rc::Rc};
 
 use contrail_core::{
     Millis,
+    cbor::Map,
     envelope::{Envelope, kind},
     identity::Identity,
     ids::{ChannelId, DeviceId, SessionId},
-    message::{Body, Mode, PairState, PlaybackState, SessionOpen},
-    receiver::{Policy, ReceiverEvent, RelayState, Settings},
-    sender::{Failure, Path, Phase, SenderEvent, Target},
+    message::{Body, MediaLoad, MediaSource, Mode, PairState, PlaybackState, SessionOpen},
+    receiver::{PlayerState, Policy, ReceiverEvent, RelayState, Settings},
+    sender::{Failure, Frame, Path, Phase, SenderEvent, SocketId, Target},
 };
 use contrail_testkit::{World, settings};
 
@@ -923,4 +924,91 @@ fn nothing_can_be_done_before_approval() {
     allow(&mut world);
     world.run(SECOND);
     assert_eq!(world.senders[sender].answer(id), Some(&Ok(Body::Ok)));
+}
+
+#[test]
+fn a_display_that_restarts_in_an_instant_is_noticed() {
+    let mut world = World::new(301);
+    let sender = world.paired_sender("phone");
+    world.ask(sender, open("aaaaaaaa1")).unwrap();
+    let load = MediaLoad {
+        sid: SessionId::parse("aaaaaaaa1").unwrap(),
+        source: MediaSource::Url("https://a.test/v.mp4".into()),
+        mime: None,
+        title: None,
+        poster: None,
+        start_at: None,
+        paused: false,
+    };
+    world.ask(sender, Body::MediaLoad(load)).unwrap();
+    world.player(PlayerState::Playing);
+    world.run(5 * SECOND);
+    let state = |world: &World| world.senders[sender].status().unwrap().state.clone();
+    assert_eq!(state(&world), PlaybackState::Playing);
+
+    // Too short for the relay to tell anyone.
+    world.restart_receiver(500);
+    world.run(MINUTE);
+    assert_eq!(state(&world), PlaybackState::Idle);
+}
+
+#[test]
+fn nobody_waits_for_a_prompt_that_is_gone() {
+    // The display restarted, and nobody asked it anything since.
+    let mut world = World::new(302);
+    let sender = world.sender("phone", Target::Link(world.link()));
+    world.run(SECOND);
+    assert!(world.receiver.engine.prompt().is_some());
+    world.restart_receiver(500);
+    world.run(3 * MINUTE);
+    assert!(world.senders[sender].failure().is_some());
+
+    // Nothing can be reached any more.
+    let mut world = World::new(303);
+    let sender = world.sender("phone", Target::Link(world.link()));
+    world.run(SECOND);
+    world.set_relay_up(false);
+    world.direct_up = false;
+    world.run(5 * MINUTE);
+    assert!(world.senders[sender].failure().is_some());
+}
+
+/// Someone on the network announces the display's ID with their own address.
+#[test]
+fn a_false_display_nearby_cannot_turn_a_paired_device_away() {
+    for relay_is_there in [true, false] {
+        let mut world = World::new(304);
+        let paired = world.paired_sender("phone");
+        let pairing = world.senders[paired].saved.clone().unwrap();
+        let identity = world.senders[paired].identity.clone();
+        world.senders[paired].engine.close(world.now);
+        world.run(100);
+        world.set_relay_up(relay_is_there);
+        let direct = vec![world.address()];
+        let sender = world.sender_with(identity, "phone", Target::Paired { pairing, direct });
+        world.log.clear();
+        world.run_until(SECOND, |world| {
+            world.log.iter().any(|envelope| envelope.kind == kind::HS_1)
+        });
+        let hello = world.log[0].clone();
+        world.direct_up = false;
+        let bye = Envelope {
+            from: hello.to,
+            to: hello.from,
+            kind: kind::BYE.into(),
+            body: Map::new().with("reason", "unpaired").encode(),
+            ..hello
+        };
+        // Direct sockets have odd numbers, and this one was the first.
+        let frame = Frame::Binary(bye.encode().unwrap());
+        world.senders[sender]
+            .engine
+            .frame(world.now, SocketId(1), frame);
+        world.run(30 * SECOND);
+        if relay_is_there {
+            assert!(world.senders[sender].is_ready());
+        } else {
+            assert_eq!(world.senders[sender].failure(), Some(&Failure::Unpaired));
+        }
+    }
 }
