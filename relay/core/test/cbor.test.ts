@@ -77,6 +77,8 @@ describe("reading", () => {
   const malformed: [string, string][] = [
     ["nothing at all", ""],
     ["bytes after the end", "0000"],
+    ["a key that is a number", "a1 01 00"],
+    ["a key that is a map", "a1 a0 00"],
     ["a cut-off integer", "19 01"],
     ["a cut-off string", "63 6161"],
     ["a cut-off array", "82 01"],

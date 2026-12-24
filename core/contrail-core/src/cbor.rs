@@ -1,8 +1,8 @@
 //! The part of CBOR (RFC 8949) that the protocol uses.
 //!
 //! The writer produces core deterministic encoding. The reader takes any valid
-//! CBOR with definite lengths, because PROTOCOL.md section 2 asks for that, and
-//! refuses duplicate keys, trailing bytes and deep nesting. Values that version 1
+//! CBOR with definite lengths and text for keys, because PROTOCOL.md section 2 asks
+//! for that, and refuses duplicate keys, trailing bytes and deep nesting. Values that version 1
 //! has no use for (floating point numbers, tags, `undefined`) are kept as
 //! [`Value::Foreign`]: harmless in a field nobody knows, and an error in one that
 //! somebody does.
@@ -50,6 +50,9 @@ pub enum CborError {
     /// A map has the same key twice.
     #[error("a map has the same key twice")]
     DuplicateKey,
+    /// A map has a key that is not text.
+    #[error("a map has a key that is not text")]
+    KeyNotText,
     /// An indefinite length, or a head that RFC 8949 reserves.
     #[error("a length is indefinite or reserved")]
     BadLength,
@@ -229,26 +232,27 @@ impl<'a> Reader<'a> {
     }
 
     fn map(&mut self, entries: u64, depth: usize) -> Result<Map, CborError> {
-        let mut map = Map::new();
-        let mut foreign_keys: Vec<Value> = Vec::new();
+        let mut fields = Vec::new();
         for _ in 0..entries {
-            let key = self.value(depth + 1)?;
-            let value = self.value(depth + 1)?;
-            match key {
-                Value::Text(key) => {
-                    let Err(at) = map.find(&key) else {
-                        return Err(CborError::DuplicateKey);
-                    };
-                    map.0.insert(at, (key, value));
-                }
-                // No structure of the protocol has such a key, so its value is
-                // an unknown field.
-                key if foreign_keys.contains(&key) => return Err(CborError::DuplicateKey),
-                key => foreign_keys.push(key),
-            }
+            let Value::Text(key) = self.value(depth + 1)? else {
+                return Err(CborError::KeyNotText);
+            };
+            fields.push((key, self.value(depth + 1)?));
         }
-        Ok(map)
+        // Once, at the end: putting each one in its place would let 64 KB of them in
+        // the wrong order take a tenth of a second.
+        fields.sort_unstable_by(|(a, _), (b, _)| order(a).cmp(&order(b)));
+        if fields.is_sorted_by(|(a, _), (b, _)| a != b) {
+            Ok(Map(fields))
+        } else {
+            Err(CborError::DuplicateKey)
+        }
     }
+}
+
+// Shorter keys come first because their length is what the encoding starts with.
+fn order(key: &str) -> (usize, &str) {
+    (key.len(), key)
 }
 
 /// A map with text keys, in the order the encoding wants.
@@ -274,10 +278,8 @@ impl Map {
         Value::Map(self.clone()).encode()
     }
 
-    // Shorter keys come first because their length is what the encoding starts with.
     fn find(&self, key: &str) -> Result<usize, usize> {
-        self.0
-            .binary_search_by(|(k, _)| (k.len(), k.as_str()).cmp(&(key.len(), key)))
+        self.0.binary_search_by(|(k, _)| order(k).cmp(&order(key)))
     }
 
     /// Sets a field, replacing what was there.
@@ -563,6 +565,21 @@ mod tests {
         assert_eq!(format!("{nested:?}"), r#"{"a": 1, "b": [2, 3]}"#);
     }
 
+    /// 64 KB from a stranger must not cost more than reading 64 KB.
+    #[test]
+    fn many_keys_in_the_worst_order_are_read_quickly() {
+        let mut bytes = vec![0xb9];
+        bytes.extend_from_slice(&13_000u16.to_be_bytes());
+        for n in (0..13_000u32).rev() {
+            bytes.push(0x63);
+            bytes.extend([18, 12, 6].map(|shift| b'0' + (n >> (shift - 6) & 0x3f) as u8));
+            bytes.push(0);
+        }
+        let start = std::time::Instant::now();
+        assert_eq!(Map::decode(&bytes).unwrap().iter().count(), 13_000);
+        assert!(start.elapsed().as_millis() < 500);
+    }
+
     #[test]
     fn keys_are_written_shortest_first_and_read_in_any_order() {
         let map = Map::new()
@@ -580,7 +597,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_what_is_not_definite_or_not_unique() {
+    fn refuses_what_is_not_definite_or_not_unique_or_not_text() {
         for (bytes, error) in [
             ("", CborError::CutShort),
             ("a1", CborError::CutShort),
@@ -588,7 +605,8 @@ mod tests {
             ("0000", CborError::Trailing),
             ("a2616101616102", CborError::DuplicateKey),
             ("a261610178016102", CborError::DuplicateKey),
-            ("a201010102", CborError::DuplicateKey),
+            ("a10101", CborError::KeyNotText),
+            ("a1810100", CborError::KeyNotText),
             ("bf616101ff", CborError::BadLength),
             ("9fff", CborError::BadLength),
             ("5f4101ff", CborError::BadLength),

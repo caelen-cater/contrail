@@ -1,7 +1,8 @@
 /**
  * CBOR as PROTOCOL.md section 2 uses it. The writer is deterministic (RFC 8949,
- * section 4.2.1). The reader takes any well-formed CBOR with definite lengths,
- * because an old reader must be able to skip whatever a newer writer adds.
+ * section 4.2.1). The reader takes any well-formed CBOR with definite lengths and
+ * text for keys, because an old reader must be able to skip whatever a newer
+ * writer adds.
  */
 
 /** Something this protocol never uses but has to be able to skip. */
@@ -24,7 +25,7 @@ export type Cbor =
   | Unused
   | readonly Cbor[]
   | CborMap;
-export type CborMap = ReadonlyMap<Cbor, Cbor>;
+export type CborMap = ReadonlyMap<string, Cbor>;
 
 /** What the writer takes. Object fields that are `undefined` are left out. */
 export type CborInput = Cbor | readonly CborInput[] | { readonly [key: string]: CborInput };
@@ -276,18 +277,11 @@ class Reader {
   }
 
   #map(size: number | bigint, depth: number): CborMap {
-    const map = new Map<Cbor, Cbor>();
-    let composite: Set<string> | undefined;
+    const map = new Map<string, Cbor>();
     for (let i = 0; i < size; i++) {
       const key = this.item(depth + 1);
-      if (typeof key === "object" && key !== null) {
-        const name = encode(key).toString();
-        composite ??= new Set();
-        if (composite.has(name)) throw new CborError("duplicate key");
-        composite.add(name);
-      } else if (map.has(key)) {
-        throw new CborError("duplicate key");
-      }
+      if (typeof key !== "string") throw new CborError("a key is not text");
+      if (map.has(key)) throw new CborError("duplicate key");
       map.set(key, this.item(depth + 1));
     }
     return map;

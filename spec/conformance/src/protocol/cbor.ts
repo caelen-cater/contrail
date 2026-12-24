@@ -106,16 +106,14 @@ class Reader {
         return out;
       }
       case 5: {
-        const out = new Map<unknown, unknown>();
-        const seen = new Set<string>();
+        const out: Record<string, unknown> = Object.create(null);
         for (let i = 0; i < count; i++) {
           const key = this.value(depth + 1);
-          const id = keyIdentity(key);
-          if (seen.has(id)) throw new CborError(`duplicate key ${id}`);
-          seen.add(id);
-          out.set(key, this.value(depth + 1));
+          if (typeof key !== "string") throw new CborError("a key is not text");
+          if (key in out) throw new CborError(`duplicate key ${key}`);
+          out[key] = this.value(depth + 1);
         }
-        return toObject(out);
+        return out;
       }
       case 6:
         return new Foreign("tag", this.value(depth + 1));
@@ -137,19 +135,6 @@ const shrink = (n: bigint): number | bigint => {
   const small = Number(n);
   return Number.isSafeInteger(small) ? small : n;
 };
-
-const keyIdentity = (key: unknown): string => {
-  if (typeof key === "string") return `t${key}`;
-  if (typeof key === "number" || typeof key === "bigint") return `i${key}`;
-  if (key instanceof Uint8Array) return `b${key}`;
-  return `o${JSON.stringify(key, (_, v) => (typeof v === "bigint" ? `${v}n` : v))}`;
-};
-
-function toObject(map: Map<unknown, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = Object.create(null);
-  for (const [k, v] of map) if (typeof k === "string") out[k] = v;
-  return out;
-}
 
 export function decode(bytes: Bytes): unknown {
   const reader = new Reader(bytes);

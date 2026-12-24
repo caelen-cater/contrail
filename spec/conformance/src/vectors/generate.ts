@@ -251,6 +251,8 @@ function envelopeDecode(): VectorFile {
     refuse("a key that is there twice, spelled in different lengths", raw("a8", rawMap(...fields).slice(2), "7803736571", "00"));
     refuse("an unknown key that is there twice", rawMap(...fields, field("zz", h(P.encode(1))), field("zz", h(P.encode(2)))));
     refuse("a key that is there twice inside an unknown field", rawMap(...fields, field("zz", raw("a2", text("a"), "01", text("a"), "01"))));
+    refuse("a key that is a number", rawMap(...fields, ["01", "00"]));
+    refuse("a key that is a map, inside an unknown field", rawMap(...fields, field("zz", raw("a1", "a0", "00"))));
     refuse("an indefinite length map", raw("bf", rawMap(...fields).slice(2), "ff"));
     refuse("an indefinite length body", rawMap(...swap("body", "5f41a0ff")));
     refuse("an indefinite length type", rawMap(...swap("type", "7f636d7367ff")));
@@ -396,6 +398,7 @@ function messageDecode(): VectorFile {
     fails("a byte too many", { bytes: raw(P.encode(play), "f6") });
     fails("a key that is there twice", { bytes: raw("a3", text("body"), "a0", text("type"), text("ping"), text("type"), text("ping")) });
     fails("a key that is there twice in the body", { bytes: rawMap([text("body"), raw("a2", text("sid"), sid, text("sid"), sid)], [text("type"), text("play")]) });
+    fails("a key in the body that is not text", { bytes: rawMap([text("body"), raw("a1", "01", "00")], [text("type"), text("ping")]) });
     fails("an indefinite length body", { bytes: rawMap([text("body"), raw("bf", text("sid"), sid, "ff")], [text("type"), text("play")]) });
   });
 }

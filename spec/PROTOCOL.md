@@ -45,7 +45,7 @@ Companion files:
 
 ## 2. Conventions
 
-**CBOR.** All binary structures are CBOR (RFC 8949) maps with text keys. Writers MUST use core deterministic encoding (RFC 8949, section 4.2.1): shortest integers, definite lengths, map keys sorted by their encoded bytes. Readers MUST accept any valid CBOR with definite lengths and MUST reject duplicate keys. A reader MAY refuse nesting deeper than 64 levels. Version 1 uses no floating point numbers and no tags.
+**CBOR.** All binary structures are CBOR (RFC 8949) maps with text keys. Writers MUST use core deterministic encoding (RFC 8949, section 4.2.1): shortest integers, definite lengths, map keys sorted by their encoded bytes. Readers MUST accept any valid CBOR with definite lengths whose map keys are text, in unknown fields too. They MUST refuse a map with a key that is not text or that is there twice, wherever in the structure it is. Without that rule, looking for duplicates among keys of any kind costs a reader far more than the bytes cost a stranger. A reader MAY refuse nesting deeper than 64 levels. Version 1 uses no floating point numbers and no tags.
 
 **Units.** Times and positions are unsigned integers in milliseconds unless the field name says otherwise. Volume is an integer from 0 to 100.
 

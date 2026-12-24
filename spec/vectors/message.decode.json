@@ -711,6 +711,13 @@
       "error": true
     },
     {
+      "name": "a key in the body that is not text",
+      "in": {
+        "bytes": "a264626f6479a1010064747970656470696e67"
+      },
+      "error": true
+    },
+    {
       "name": "an indefinite length body",
       "in": {
         "bytes": "a264626f6479bf637369646c71375968325f4c6b2d305a78ff647479706564706c6179"
