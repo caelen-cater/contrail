@@ -1,9 +1,26 @@
 [package]
 name = "contrail-testkit"
+description = "An in-memory Contrail relay and network for tests, and the driver for the conformance suite"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["driver"]
+# The program that the conformance suite talks to, over real sockets.
+driver = ["dep:tokio", "contrail-core/net"]
+
 [dependencies]
+contrail-core.workspace = true
+serde_json = "1.0.151"
+tokio = { version = "1.55.0", features = ["io-std", "io-util", "macros", "rt", "sync", "time"], optional = true }
+
+[[bin]]
+name = "contrail-testkit"
+path = "src/main.rs"
+required-features = ["driver"]
+
+[lints.clippy]
+unwrap_used = "deny"
