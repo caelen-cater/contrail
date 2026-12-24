@@ -108,6 +108,10 @@ An engine says goodbye and stops when its last handle is dropped. TLS trusts the
 
 `mdns::Advertiser::show(&rx.advertisement())` at each new `Offer`, and `mdns::Browser` for `Found(Discovered)` and `Lost(DeviceId)`. `discovery` has the TXT record without the sockets, for platforms with a system API of their own.
 
+### In Swift and Kotlin: `contrail-ffi`
+
+`SenderLink` and `Receiver` again, with the same loop and the same names in the style of each language, and typed records for everything that goes in or out. The app opens the sockets with `URLSession` or OkHttp. [`contrail-ffi/README.md`](contrail-ffi/README.md) says how to put it into an Android app and an Xcode project, and has a complete loop for each language.
+
 ## Other casting systems
 
 `backend::Backend` is the one interface for finding devices, asking what they can do and running a cast. `backend::Hub` merges any number of backends into one device list and one set of commands. `backend::contrail` makes the first backend, over `SenderLink`s, and a `ContrailIo` for the program that has the sockets. AirPlay and Google Cast become others. Nothing in the protocol or the engines knows about them.
@@ -126,6 +130,14 @@ cargo test -p contrail-core --all-features
 
 `tests/` runs whole conversations through `contrail_testkit::World`: a relay, a receiver and any number of senders in one thread, with a clock that the test turns and a network that loses, repeats and delays what the test says. `robustness.rs` throws damaged frames and sealed nonsense at both engines, and checks that everyone agrees again after random schedules (`CONTRAIL_SEEDS=5000` for a long run). `vectors.rs` checks `spec/vectors`, which are made by a separate implementation. `mdns.rs` needs a network with multicast.
 
+The bindings have a test program in each language:
+
+```bash
+core/build-bindings.sh
+core/contrail-ffi/tests/run.sh kotlin
+core/contrail-ffi/tests/run.sh swift
+```
+
 The conformance suite drives the crate over real sockets:
 
 ```bash
@@ -140,4 +152,6 @@ bun src/main.ts client -- ../../target/debug/contrail-testkit
 ```bash
 core/build-wasm.sh          # writes core/contrail-wasm/pkg
 core/build-bindings.sh      # writes Swift and Kotlin sources to core/contrail-ffi/generated
+core/build-bindings.sh android    # and the libraries for Android
+core/build-bindings.sh apple      # and a Swift package with an XCFramework, on a Mac
 ```

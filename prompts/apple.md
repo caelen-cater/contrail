@@ -28,7 +28,8 @@ You own `apps/apple/`: one Xcode project (generated, so that it can be reviewed)
 
 How to build it:
 
-- The core comes through UniFFI: `core/build-bindings.sh` writes the Swift sources. Build an XCFramework for iOS, iOS simulator, macOS and tvOS. With Swift 6.2 and later, UniFFI 0.33.0's `RustBuffer(bytes:)` can clash with `Data.bytes`: check whether a newer version has fixed it, and otherwise rename the parameter after generating.
+- The core comes through UniFFI, as the module `ContrailCore`. `core/build-bindings.sh apple` writes the Swift sources and a Swift package around an XCFramework for iOS, the simulators, macOS and tvOS. That part of the script has never been run, because there was no Mac: you are the first. If Xcode reports a clash between `RustBuffer(bytes:)` and `Data.bytes`, rename the parameter after generating: others have seen it, and Swift 6.4 on Linux does not.
+- `core/contrail-ffi/README.md` has a complete example with `URLSession`. It compiles, but has not talked to a real socket yet. UniFFI is under MPL-2.0 and belongs in the app's list of licences.
 - WebRTC: a current prebuilt XCFramework. `stasel/WebRTC` covers iOS and macOS, LiveKit's build also covers tvOS and visionOS. Ship its LICENSE and PATENTS files.
 - Playback: AVPlayer. Port at least one of the receiver's home screens (`apps/receiver-linux/ui/screens`) to SwiftUI, with the start and end of a cast animated the way that is described in `apps/receiver-linux/ui/README.md`. tvOS has no web view, so nothing of the HTML can be reused there.
 

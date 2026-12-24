@@ -26,7 +26,8 @@ You own `apps/android/`: one Gradle project, Kotlin and Compose, with a shared m
 
 How to build it:
 
-- The core comes through UniFFI: `core/build-bindings.sh` writes the Kotlin sources, and `cargo ndk` builds the libraries for `arm64-v8a`, `armeabi-v7a` and `x86_64`. Native libraries need 16 KB pages, and TV apps need arm64.
+- The core comes through UniFFI, as the package `sh.contrail.core`. `core/build-bindings.sh android` writes the Kotlin sources and builds the libraries with `cargo ndk`. That part of the script has never been run, because there was no NDK: you are the first. Check that the libraries have 16 KB pages, and that TV builds have arm64. `core/contrail-ffi/README.md` has a complete example with OkHttp, and the ProGuard rules for JNA.
+- UniFFI is under MPL-2.0 and JNA can be used under Apache-2.0. Both belong in the app's list of licences.
 - WebRTC: a current prebuilt `libwebrtc` such as `io.github.webrtc-sdk:android` (check its licence and version). Playback: Media3.
 - Port at least one of the receiver's home screens (`apps/receiver-linux/ui/screens`) to Compose, with the start and end of a cast animated the way that is described in `apps/receiver-linux/ui/README.md`. Going between home and cast passes through black, and the video is swapped in only while it is black.
 

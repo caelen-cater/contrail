@@ -1,0 +1,10 @@
+[bindings.kotlin]
+package_name = "sh.contrail.core"
+generate_immutable_records = true
+kotlin_target_version = "1.9.0"
+# Otherwise the sources call `Reference.reachabilityFence`, which Android has from API 28 only.
+java_8_compatible = true
+
+[bindings.swift]
+module_name = "ContrailCore"
+generate_immutable_records = true

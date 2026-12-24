@@ -32,6 +32,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 
 - **The engines have no I/O.** The same code runs in a browser tab, on a phone and in a test that skips a week in a millisecond.
 - **`ring`, not `aws-lc-rs`, for TLS.** It builds for a Raspberry Pi without cmake or a C++ compiler.
+- **The Swift and Kotlin bindings leave sockets to the app.** URLSession and OkHttp know the platform's certificates, proxies and permission for the local network. A Rust client would have to learn all of it, badly.
+- **UniFFI, although it is MPL-2.0.** It binds only its own files, and writing two bindings by hand would be the bigger risk. Apps have to name it in their list of licences.
 - **The conformance suite has its own implementation, in TypeScript.** Tests that share code with the thing they test share its mistakes. It found two bugs in the core in its first run.
 
 ## Relay
