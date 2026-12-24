@@ -105,6 +105,10 @@ impl Decoders {
 
 /// Looks at the machine and at which plugins are installed.
 pub fn probe() -> Decoders {
+    // It takes a whole core and never gives a picture. Without it a GIF is refused at once.
+    if let Some(gif) = gst::ElementFactory::find("avdemux_gif") {
+        gif.set_rank(gst::Rank::NONE);
+    }
     let installed = |name: &&&'static str| {
         gst::ElementFactory::find(name).is_some_and(|factory| factory.load().is_ok())
     };

@@ -406,7 +406,6 @@ impl Stage {
         mut request: MediaLoad,
         caps: &Caps,
     ) -> Answer {
-        request.mime = request.mime.or_else(|| picture_type(&request.source));
         let covered = self.page_since.is_some();
         let load = self.next_load;
         let session = self.owned(from, &request.sid)?;
@@ -448,6 +447,8 @@ impl Stage {
                 "this receiver does not play that type",
             ));
         }
+        // Only a guess, so it comes after the check.
+        request.mime = request.mime.or_else(|| picture_type(&request.source));
         let title = request
             .title
             .map(|title| clean(&title, MAX_TITLE))

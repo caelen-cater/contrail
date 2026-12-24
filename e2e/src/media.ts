@@ -18,6 +18,8 @@ export async function serveMedia(folder: string): Promise<MediaServer> {
   }
   const plan = join(folder, 'plan.png')
   if (!existsSync(plan)) await $`ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1600x900 -frames:v 1 ${plan}`
+  const wave = join(folder, 'wave.gif')
+  if (!existsSync(wave)) await $`ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=320x200:rate=10 -t 2 ${wave}`
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',

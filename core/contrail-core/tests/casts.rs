@@ -692,6 +692,26 @@ fn a_cast_ends_by_itself_when_nothing_happens() {
     );
 }
 
+/// The web sender does not know what is behind a link.
+#[test]
+fn a_picture_is_known_by_its_address() {
+    let mut world = stage(15, &["Alice"]);
+    world.ask(0, open("alice-01", Mode::Url, None)).unwrap();
+    let source = MediaSource::Url("https://a.test/plan.PNG?size=large".into());
+    let picture = MediaLoad {
+        source,
+        mime: None,
+        ..film("alice-01")
+    };
+    world.ask(0, Body::MediaLoad(picture)).unwrap();
+    world.run(1_000);
+    let media = world.senders[0].status().unwrap().media.clone().unwrap();
+    assert_eq!(media.mime.as_deref(), Some("image/png"));
+    assert_eq!((media.position, media.live), (0, false));
+    world.run(61 * MINUTE);
+    assert_eq!(state(&world), PlaybackState::Idle);
+}
+
 #[test]
 fn a_still_image_has_no_end_and_no_controls() {
     let mut world = stage(14, &["Alice"]);

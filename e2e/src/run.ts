@@ -181,6 +181,9 @@ const tests: Record<string, Test> = {
     // Only then does it end after an hour, as nobody presses stop on a picture.
     expect(cast.media?.mime === 'image/png' && !cast.media.live && cast.media.position === 0, `it is taken for a film: ${JSON.stringify(cast.media)}`)
     await sam.reads(/Hallway/)
+    // GStreamer has a way to get stuck on these for ever.
+    await sam.playLink(`${media.origin}/wave.gif`)
+    await sam.reads(/cannot play|could not/i, 5000)
   },
 
   async 'media that cannot be played says so'({ world, relay, browser, media }) {
