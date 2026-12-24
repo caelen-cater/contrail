@@ -1,0 +1,104 @@
+{
+  "do": "identity",
+  "cases": [
+    {
+      "name": "a sender",
+      "in": {
+        "idSeed": "09815341963efc5f27f24f5f756b23b7f4aff589c5ed0548cf906fa533cdb447",
+        "staticKey": "b1802961aaa92c9b7c7b228eb367583642d6da5bde7296ae810c11f32f6871a1"
+      },
+      "out": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "deviceId": "z2tzparzrqsauwrcppev",
+        "fingerprint": "9VmMSbBFzJAJkMq16BrMPzIMEvvrLlIooT-6CJUi3y4",
+        "proof": "d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+      }
+    },
+    {
+      "name": "a receiver",
+      "in": {
+        "idSeed": "da41779f0d28e3fb8ff16f8e1c5094f3ef52d50c12973673d406bacd18ec39ec",
+        "staticKey": "e81caa1d2af28ea8e25b4053a829d39d5ee60fdcde4defeac2aa5f7a3c788381"
+      },
+      "out": {
+        "idk": "1e01e5c6035c36e4be4b1b278997a58bc8d477ac9c7c119c857a0031c8b2279a",
+        "xpk": "ee4918ffa1a29ab8c995c1f64e0eb9f1428fa65decdd3303856abbab25470a15",
+        "deviceId": "bpeftl7a5d5t5i6cpoil",
+        "fingerprint": "MU-Hwd9veD5YK9CBb6agRCO1048GK0QrDOfX-sR22e8",
+        "proof": "6c365858b164d96e929789f09dc358a40c6bf68679466929c4ecd4f2c566b258b51bc4a86fe864eff0ae49ba5a20d57b87c0e0c98e7e2b1d432d97aabb71830d"
+      }
+    },
+    {
+      "name": "the first key of RFC 8032, section 7.1, and Alice's key of RFC 7748, section 6.1",
+      "in": {
+        "idSeed": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+        "staticKey": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"
+      },
+      "out": {
+        "idk": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "xpk": "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
+      }
+    },
+    {
+      "name": "all zero private keys",
+      "in": {
+        "idSeed": "0000000000000000000000000000000000000000000000000000000000000000",
+        "staticKey": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "idk": "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
+        "xpk": "2fe57da347cd62431528daac5fbb290730fff684afc4cfc2ed90995f58cb3b74",
+        "deviceId": "hd5ft5iihits2mephkj2",
+        "fingerprint": "E545QOZLVJFyIIjZoNdBYo_IJuCUddNBp4Cs3jxLgHA",
+        "proof": "5b570044f6c8f49160dc367ab577a6097c616b4891ce117e94da9698a40e75ef0ff1297581ea38d733f3d0ea47652f408700bdd1f88401b12c57fee127847b0e"
+      }
+    },
+    {
+      "name": "all one bits in the static key, which X25519 clamps",
+      "in": {
+        "idSeed": "a513121fd7160f3d4b770192b1b5f00284341cc7f3780865dea9152da7ec9139",
+        "staticKey": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "out": {
+        "idk": "702932f670dc8bb3831a23bfa181441f39b4b0101470cec1a95b185ae9f5cd4f",
+        "xpk": "847c0d2c375234f365e660955187a3735a0f7613d1609d3a6a4d8c53aeaa5a22",
+        "deviceId": "bsx5qlmi5j3rtfrba44g",
+        "fingerprint": "ii1gfjvnilaHAgdVRrylspPa-gq_WV6KkQCADnvpTI8",
+        "proof": "498430723a75ff3e3a837b8020d287c51998a75dec129cea0b776e804d0dd492176c276df67056d30313ceb8bece633967f45ed55c1d1f9dfbad63d2162ae20f"
+      }
+    },
+    {
+      "name": "an identity seed of 31 bytes",
+      "in": {
+        "idSeed": "11111111111111111111111111111111111111111111111111111111111111",
+        "staticKey": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "error": true
+    },
+    {
+      "name": "an identity seed of 33 bytes",
+      "in": {
+        "idSeed": "111111111111111111111111111111111111111111111111111111111111111111",
+        "staticKey": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "error": true
+    },
+    {
+      "name": "a static key of 31 bytes",
+      "in": {
+        "idSeed": "1111111111111111111111111111111111111111111111111111111111111111",
+        "staticKey": "22222222222222222222222222222222222222222222222222222222222222"
+      },
+      "error": true
+    },
+    {
+      "name": "an empty static key",
+      "in": {
+        "idSeed": "1111111111111111111111111111111111111111111111111111111111111111",
+        "staticKey": ""
+      },
+      "error": true
+    }
+  ]
+}

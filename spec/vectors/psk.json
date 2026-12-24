@@ -1,0 +1,53 @@
+{
+  "do": "psk",
+  "cases": [
+    {
+      "name": "from a pairing secret",
+      "in": {
+        "kind": "qr",
+        "ikm": "bec97153f2ad43c23732a92412ed35d5"
+      },
+      "out": {
+        "psk": "710fc40a7648eb84efd9e1642ec5efdc4f0fc9ce38b998273fd9d07efe31f5b6"
+      }
+    },
+    {
+      "name": "from a pairing secret of zeros",
+      "in": {
+        "kind": "qr",
+        "ikm": "00000000000000000000000000000000"
+      },
+      "out": {
+        "psk": "9d678e2e6f19caceba8d7ef7f80e740a28b68d47a094f280cae7d17a16df0603"
+      }
+    },
+    {
+      "name": "from a CPace key",
+      "in": {
+        "kind": "code",
+        "ikm": "e3440c9ef24f8d7d0346bde78a539adb1b01c7e82039d502a3c7f36eef439d98e8891f320d531d2c6e1e08835d27d8de3904a22a4957e3dc1163eb58d708ef98"
+      },
+      "out": {
+        "psk": "500dbb8090bf139a3b4adbecacb3d7df12a661717d17eb30dcd0fd5369b7eddb"
+      }
+    },
+    {
+      "name": "the same input for the other kind gives another key",
+      "in": {
+        "kind": "code",
+        "ikm": "bec97153f2ad43c23732a92412ed35d5"
+      },
+      "out": {
+        "psk": "15aae9f13a3d7d08ed12250282748f1c6aa5aad82a486425793b2d103660e1ec"
+      }
+    },
+    {
+      "name": "an unknown kind",
+      "in": {
+        "kind": "nfc",
+        "ikm": "bec97153f2ad43c23732a92412ed35d5"
+      },
+      "error": true
+    }
+  ]
+}

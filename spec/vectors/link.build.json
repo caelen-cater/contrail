@@ -1,0 +1,106 @@
+{
+  "do": "link.build",
+  "cases": [
+    {
+      "name": "the usual link",
+      "in": {
+        "deviceId": "bpeftl7a5d5t5i6cpoil",
+        "relay": "contrail.sh",
+        "direct": [],
+        "secret": "bec97153f2ad43c23732a92412ed35d5"
+      },
+      "out": {
+        "url": "https://contrail.sh/c/bpeftl7a5d5t5i6cpoil?r=contrail.sh#k=vslxU_KtQ8I3MqkkEu011Q"
+      }
+    },
+    {
+      "name": "a relay with a port",
+      "in": {
+        "deviceId": "bpeftl7a5d5t5i6cpoil",
+        "relay": "relay.example.org:8443",
+        "direct": [],
+        "secret": "bec97153f2ad43c23732a92412ed35d5"
+      },
+      "out": {
+        "url": "https://relay.example.org:8443/c/bpeftl7a5d5t5i6cpoil?r=relay.example.org:8443#k=vslxU_KtQ8I3MqkkEu011Q"
+      }
+    },
+    {
+      "name": "a relay on plain http",
+      "in": {
+        "deviceId": "bpeftl7a5d5t5i6cpoil",
+        "relay": "http://192.168.1.5:8080",
+        "direct": [],
+        "secret": "bec97153f2ad43c23732a92412ed35d5"
+      },
+      "out": {
+        "url": "http://192.168.1.5:8080/c/bpeftl7a5d5t5i6cpoil?r=http://192.168.1.5:8080#k=vslxU_KtQ8I3MqkkEu011Q"
+      }
+    },
+    {
+      "name": "a relay on localhost, which is http",
+      "in": {
+        "deviceId": "bpeftl7a5d5t5i6cpoil",
+        "relay": "localhost:8080",
+        "direct": [],
+        "secret": "bec97153f2ad43c23732a92412ed35d5"
+      },
+      "out": {
+        "url": "http://localhost:8080/c/bpeftl7a5d5t5i6cpoil?r=localhost:8080#k=vslxU_KtQ8I3MqkkEu011Q"
+      }
+    },
+    {
+      "name": "direct addresses as well",
+      "in": {
+        "deviceId": "bpeftl7a5d5t5i6cpoil",
+        "relay": "contrail.sh",
+        "direct": [
+          "192.168.1.20:27272",
+          "[fd00::20]:27272"
+        ],
+        "secret": "bec97153f2ad43c23732a92412ed35d5"
+      },
+      "out": {
+        "url": "https://contrail.sh/c/bpeftl7a5d5t5i6cpoil?r=contrail.sh&a=192.168.1.20:27272&a=[fd00::20]:27272#k=vslxU_KtQ8I3MqkkEu011Q"
+      }
+    },
+    {
+      "name": "no relay",
+      "in": {
+        "deviceId": "bpeftl7a5d5t5i6cpoil",
+        "relay": null,
+        "direct": [
+          "192.168.1.20:27272"
+        ],
+        "secret": "bec97153f2ad43c23732a92412ed35d5"
+      },
+      "out": {
+        "url": "https://contrail.sh/c/bpeftl7a5d5t5i6cpoil?r=&a=192.168.1.20:27272#k=vslxU_KtQ8I3MqkkEu011Q"
+      }
+    },
+    {
+      "name": "a secret with both characters that differ from plain base64",
+      "in": {
+        "deviceId": "bpeftl7a5d5t5i6cpoil",
+        "relay": "contrail.sh",
+        "direct": [],
+        "secret": "fbfffefbfffefbfffefbfffefbfffefb"
+      },
+      "out": {
+        "url": "https://contrail.sh/c/bpeftl7a5d5t5i6cpoil?r=contrail.sh#k=-__--__--__--__--__--w"
+      }
+    },
+    {
+      "name": "a secret of zeros",
+      "in": {
+        "deviceId": "bpeftl7a5d5t5i6cpoil",
+        "relay": "contrail.sh",
+        "direct": [],
+        "secret": "00000000000000000000000000000000"
+      },
+      "out": {
+        "url": "https://contrail.sh/c/bpeftl7a5d5t5i6cpoil?r=contrail.sh#k=AAAAAAAAAAAAAAAAAAAAAA"
+      }
+    }
+  ]
+}

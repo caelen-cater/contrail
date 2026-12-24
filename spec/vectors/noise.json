@@ -1,0 +1,273 @@
+{
+  "do": "noise",
+  "cases": [
+    {
+      "name": "first contact by link",
+      "in": {
+        "p": "qr",
+        "sender": "z2tzparzrqsauwrcppev",
+        "receiver": "bpeftl7a5d5t5i6cpoil",
+        "ch": "1c4aadc0932e4166451c52cc96f1d896",
+        "psk": "710fc40a7648eb84efd9e1642ec5efdc4f0fc9ce38b998273fd9d07efe31f5b6",
+        "initiator": {
+          "static": "b1802961aaa92c9b7c7b228eb367583642d6da5bde7296ae810c11f32f6871a1",
+          "ephemeral": "239bacae743acec4150db50b3093a4438058551cc1dbc132938c5461a8436297",
+          "payloads": [
+            "",
+            "a2636b65795820fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd96570726f6f665840d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+          ]
+        },
+        "responder": {
+          "static": "e81caa1d2af28ea8e25b4053a829d39d5ee60fdcde4defeac2aa5f7a3c788381",
+          "ephemeral": "4c5cf2a83d80f4bbaf4e9b48fe941f0003cd4413162478669260200d2408e0b5",
+          "payloads": [
+            "a2636b657958201e01e5c6035c36e4be4b1b278997a58bc8d477ac9c7c119c857a0031c8b2279a6570726f6f6658406c365858b164d96e929789f09dc358a40c6bf68679466929c4ecd4f2c566b258b51bc4a86fe864eff0ae49ba5a20d57b87c0e0c98e7e2b1d432d97aabb71830d"
+          ]
+        }
+      },
+      "out": {
+        "messages": [
+          "ec2d205fd477edab650bdf5d32b199adfba7033841d2a3e30836aeb28c156b401b9aa1a4efe4658fbbc8b692cfb4447d",
+          "558c0104c4aacd8a1e0701130792862cedecce5c9d5f13f07476bf9d07e41716d70544e0d358ff3fa791b484a5e26ac554ca9c43fdd6b4435fc0e23cf7e1a10f291998f024d666b68fa3a0c3c243dc5ada91411038012c07f0a46a931d163177083f736a6cd04d76575bd3712f7fd76c4058821c9d708464c01f6e8d2f0587d521b9aa598d1afde4bcdfa5f8d7c4e240c4a16540de21bb507d5961f1b7a6f47b40afb6f097bb01fce45c196b9396ec029d4d64888b2e932140a897b666b22036dbfe34d0ddb52d341d30d2b06e4921",
+          "01a483a6d419d2df8cf6a6d894ec0b562dfb2dd2cb7cdf8320397dc7685c07f0a88ebf701ad455d486113862d32b8389014a0f7a799474ac4caa41324fee30a266fb785039e4788f1670ffe82e4c2b33980feca3979fd5a781a757402b3a468d96f9512e7b1298b99e24167c613f84e0435e4cb21af4438b2416911864e347a90e0e187fd8c26021aaad1bb45030270833f844b862711d32684f3b61cb363355f8b8963a083d8a5ca8998f4a80c042"
+        ],
+        "hash": "ae22f16b96247aa3726c63b73422f42fcefc1c622e87678c55a1b533a118e923",
+        "transport": [
+          "51b7711ea59b17a5c400205f1f6f3d27efc838f444",
+          "3b24e6c78cc19f7b725dc490f5bf4bc5e08ef36a7b"
+        ]
+      }
+    },
+    {
+      "name": "first contact by typed code",
+      "in": {
+        "p": "code",
+        "sender": "z2tzparzrqsauwrcppev",
+        "receiver": "bpeftl7a5d5t5i6cpoil",
+        "ch": "1c4aadc0932e4166451c52cc96f1d896",
+        "psk": "500dbb8090bf139a3b4adbecacb3d7df12a661717d17eb30dcd0fd5369b7eddb",
+        "initiator": {
+          "static": "b1802961aaa92c9b7c7b228eb367583642d6da5bde7296ae810c11f32f6871a1",
+          "ephemeral": "239bacae743acec4150db50b3093a4438058551cc1dbc132938c5461a8436297",
+          "payloads": [
+            "",
+            "a2636b65795820fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd96570726f6f665840d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+          ]
+        },
+        "responder": {
+          "static": "e81caa1d2af28ea8e25b4053a829d39d5ee60fdcde4defeac2aa5f7a3c788381",
+          "ephemeral": "4c5cf2a83d80f4bbaf4e9b48fe941f0003cd4413162478669260200d2408e0b5",
+          "payloads": [
+            "a2636b657958201e01e5c6035c36e4be4b1b278997a58bc8d477ac9c7c119c857a0031c8b2279a6570726f6f6658406c365858b164d96e929789f09dc358a40c6bf68679466929c4ecd4f2c566b258b51bc4a86fe864eff0ae49ba5a20d57b87c0e0c98e7e2b1d432d97aabb71830d"
+          ]
+        }
+      },
+      "out": {
+        "messages": [
+          "ec2d205fd477edab650bdf5d32b199adfba7033841d2a3e30836aeb28c156b40fbc9356935817faa87f3f0f34b78a804",
+          "558c0104c4aacd8a1e0701130792862cedecce5c9d5f13f07476bf9d07e4171688ee65cec797e3d6a2c3df065ae0e4850c9bc3f8e031e841ce7e4c96d04accfec1b451ffde9bd05d2160cc6abda17628aaf28435ed7fcf640ba7a7e5a59851ee206a92cc01117d8c5c972b4620e767a030e9636550cf5ecfe348cfd9779c0cee3a52f7abfe6a2b931352d88f3517c7491a543f3c6ba6f11e3f2efa9139c5ecba4024b4fa331972ef28530fca26e7f31b10d5c349f0f5fdd8205fc95a68ecb5cdefbea1805d7ccef64a7e0181fd76e9",
+          "c52aad6a8561eb660d4369d5113c6af62615b5a7f36ec00aef58dd100be75fa5b4635ecdf3d461b00c2a5e063bd782f559734dc1f21ca4d695012ff46eb8f5dcaf9c22d77ca0121847c7ebff76d15231a2533821744e3e6fa5b07060b279572f4437ee647f2b60c2d61f61331ce1128620a02fa61c2b90a645cff387d998275aead849a0c752bebd0b8b3023de5df71a3ad7009cc57e1cd325e629412379c93d8638ee67b14c2c0b601ebae8e00639"
+        ],
+        "hash": "de1c59869ba208a038bae82210ee5884314bf99a3bb1f981df3787326c113d9e",
+        "transport": [
+          "c490e86c0c4dea782b5885119c598a28d75a2b9499",
+          "cb71441cf68fa36a11d473e8c592b6690903990995"
+        ]
+      }
+    },
+    {
+      "name": "the kind of handshake is in the prologue, so the same key gives other messages",
+      "in": {
+        "p": "code",
+        "sender": "z2tzparzrqsauwrcppev",
+        "receiver": "bpeftl7a5d5t5i6cpoil",
+        "ch": "1c4aadc0932e4166451c52cc96f1d896",
+        "psk": "710fc40a7648eb84efd9e1642ec5efdc4f0fc9ce38b998273fd9d07efe31f5b6",
+        "initiator": {
+          "static": "b1802961aaa92c9b7c7b228eb367583642d6da5bde7296ae810c11f32f6871a1",
+          "ephemeral": "239bacae743acec4150db50b3093a4438058551cc1dbc132938c5461a8436297",
+          "payloads": [
+            "",
+            "a2636b65795820fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd96570726f6f665840d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+          ]
+        },
+        "responder": {
+          "static": "e81caa1d2af28ea8e25b4053a829d39d5ee60fdcde4defeac2aa5f7a3c788381",
+          "ephemeral": "4c5cf2a83d80f4bbaf4e9b48fe941f0003cd4413162478669260200d2408e0b5",
+          "payloads": [
+            "a2636b657958201e01e5c6035c36e4be4b1b278997a58bc8d477ac9c7c119c857a0031c8b2279a6570726f6f6658406c365858b164d96e929789f09dc358a40c6bf68679466929c4ecd4f2c566b258b51bc4a86fe864eff0ae49ba5a20d57b87c0e0c98e7e2b1d432d97aabb71830d"
+          ]
+        }
+      },
+      "out": {
+        "messages": [
+          "ec2d205fd477edab650bdf5d32b199adfba7033841d2a3e30836aeb28c156b408b4503883c8f26d0e824dd661685758a",
+          "558c0104c4aacd8a1e0701130792862cedecce5c9d5f13f07476bf9d07e41716d70544e0d358ff3fa791b484a5e26ac554ca9c43fdd6b4435fc0e23cf7e1a10f474de577fa786a19b3da4dcc6ab32b85da91411038012c07f0a46a931d163177083f736a6cd04d76575bd3712f7fd76c4058821c9d708464c01f6e8d2f0587d521b9aa598d1afde4bcdfa5f8d7c4e240c4a16540de21bb507d5961f1b7a6f47b40afb6f097bb01fce45c196b9396ec029d4d64888b2e932140a897b666b220f748c2234ba97546b6b1c4bba40e81a4",
+          "01a483a6d419d2df8cf6a6d894ec0b562dfb2dd2cb7cdf8320397dc7685c07f0885179b2c9c7ccb8968bd3ef337f9574014a0f7a799474ac4caa41324fee30a266fb785039e4788f1670ffe82e4c2b33980feca3979fd5a781a757402b3a468d96f9512e7b1298b99e24167c613f84e0435e4cb21af4438b2416911864e347a90e0e187fd8c26021aaad1bb45030270833f844b862711d32684f3b61cb3633e7270ad948358310c18d8952890939b4"
+        ],
+        "hash": "2e2a840c73a2e73bda19216c12576b91c5f0364334d8df5f61a01742aed37b5f",
+        "transport": [
+          "51b7711ea59b17a5c400205f1f6f3d27efc838f444",
+          "3b24e6c78cc19f7b725dc490f5bf4bc5e08ef36a7b"
+        ]
+      }
+    },
+    {
+      "name": "another channel gives other messages",
+      "in": {
+        "p": "qr",
+        "sender": "z2tzparzrqsauwrcppev",
+        "receiver": "bpeftl7a5d5t5i6cpoil",
+        "ch": "5e1fa3e6ab6a5124f9919bbddba678fd",
+        "psk": "710fc40a7648eb84efd9e1642ec5efdc4f0fc9ce38b998273fd9d07efe31f5b6",
+        "initiator": {
+          "static": "b1802961aaa92c9b7c7b228eb367583642d6da5bde7296ae810c11f32f6871a1",
+          "ephemeral": "239bacae743acec4150db50b3093a4438058551cc1dbc132938c5461a8436297",
+          "payloads": [
+            "",
+            "a2636b65795820fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd96570726f6f665840d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+          ]
+        },
+        "responder": {
+          "static": "e81caa1d2af28ea8e25b4053a829d39d5ee60fdcde4defeac2aa5f7a3c788381",
+          "ephemeral": "4c5cf2a83d80f4bbaf4e9b48fe941f0003cd4413162478669260200d2408e0b5",
+          "payloads": [
+            "a2636b657958201e01e5c6035c36e4be4b1b278997a58bc8d477ac9c7c119c857a0031c8b2279a6570726f6f6658406c365858b164d96e929789f09dc358a40c6bf68679466929c4ecd4f2c566b258b51bc4a86fe864eff0ae49ba5a20d57b87c0e0c98e7e2b1d432d97aabb71830d"
+          ]
+        }
+      },
+      "out": {
+        "messages": [
+          "ec2d205fd477edab650bdf5d32b199adfba7033841d2a3e30836aeb28c156b40e27fce15f196bec5ac24cf1f676adc73",
+          "558c0104c4aacd8a1e0701130792862cedecce5c9d5f13f07476bf9d07e41716d70544e0d358ff3fa791b484a5e26ac554ca9c43fdd6b4435fc0e23cf7e1a10f9be41449efe98dd5a596066a5f0e0822da91411038012c07f0a46a931d163177083f736a6cd04d76575bd3712f7fd76c4058821c9d708464c01f6e8d2f0587d521b9aa598d1afde4bcdfa5f8d7c4e240c4a16540de21bb507d5961f1b7a6f47b40afb6f097bb01fce45c196b9396ec029d4d64888b2e932140a897b666b2204b48f35c8911586efc3b6c15bbcb2b75",
+          "01a483a6d419d2df8cf6a6d894ec0b562dfb2dd2cb7cdf8320397dc7685c07f0fc338cd2281f41d22e6cf4e796d50f65014a0f7a799474ac4caa41324fee30a266fb785039e4788f1670ffe82e4c2b33980feca3979fd5a781a757402b3a468d96f9512e7b1298b99e24167c613f84e0435e4cb21af4438b2416911864e347a90e0e187fd8c26021aaad1bb45030270833f844b862711d32684f3b61cb3633f87956cee57e76e42a237716cd428582"
+        ],
+        "hash": "b0f43eb1f722683e7a32af6df3b0a762fa7a2a6de254d4c91e8b883e1c0c2898",
+        "transport": [
+          "51b7711ea59b17a5c400205f1f6f3d27efc838f444",
+          "3b24e6c78cc19f7b725dc490f5bf4bc5e08ef36a7b"
+        ]
+      }
+    },
+    {
+      "name": "a paired device",
+      "in": {
+        "p": "ik",
+        "sender": "z2tzparzrqsauwrcppev",
+        "receiver": "bpeftl7a5d5t5i6cpoil",
+        "ch": "1c4aadc0932e4166451c52cc96f1d896",
+        "initiator": {
+          "static": "b1802961aaa92c9b7c7b228eb367583642d6da5bde7296ae810c11f32f6871a1",
+          "ephemeral": "239bacae743acec4150db50b3093a4438058551cc1dbc132938c5461a8436297",
+          "payloads": [
+            "a2636b65795820fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd96570726f6f665840d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+          ]
+        },
+        "responder": {
+          "static": "e81caa1d2af28ea8e25b4053a829d39d5ee60fdcde4defeac2aa5f7a3c788381",
+          "ephemeral": "4c5cf2a83d80f4bbaf4e9b48fe941f0003cd4413162478669260200d2408e0b5",
+          "payloads": [
+            ""
+          ]
+        }
+      },
+      "out": {
+        "messages": [
+          "ec2d205fd477edab650bdf5d32b199adfba7033841d2a3e30836aeb28c156b406a64edf64590007b06fe4c4dd047931b6268c732b9939223000b9081f3f28b6ca2880f18db5c5d000a2b00e1b41ccafd64ca3a5c8c89064d19bf526fffec360fdfdb417e8c023c6792f947b0f699d90a0ca17edfffaebc51c987544f4fd61728916e20ba627fc1316c90c8f77feeec3d5844ce070b30ca9d851ba6f2e63f8d2b98420a6dabf4509006078decd73022444d105befca5283c34ad33fe1dce7fe04d39a3fc17b875e53bcc21e8cddbba1",
+          "558c0104c4aacd8a1e0701130792862cedecce5c9d5f13f07476bf9d07e41716cc3615774af592eda2ace89e2879d399"
+        ],
+        "hash": "0a95deef2cc6cfa26c3f26ce6ad372ace0d41b71b23bcb6d2f3639f2f37f2719",
+        "transport": [
+          "52aac41096db54e5e5edc22fb13c2fc9d107ed87df",
+          "39b10beda1d0e793b6078a7260797e9f1e1fd37053"
+        ]
+      }
+    },
+    {
+      "name": "empty payloads everywhere",
+      "in": {
+        "p": "ik",
+        "sender": "z2tzparzrqsauwrcppev",
+        "receiver": "bpeftl7a5d5t5i6cpoil",
+        "ch": "1c4aadc0932e4166451c52cc96f1d896",
+        "initiator": {
+          "static": "b1802961aaa92c9b7c7b228eb367583642d6da5bde7296ae810c11f32f6871a1",
+          "ephemeral": "239bacae743acec4150db50b3093a4438058551cc1dbc132938c5461a8436297",
+          "payloads": [
+            ""
+          ]
+        },
+        "responder": {
+          "static": "e81caa1d2af28ea8e25b4053a829d39d5ee60fdcde4defeac2aa5f7a3c788381",
+          "ephemeral": "4c5cf2a83d80f4bbaf4e9b48fe941f0003cd4413162478669260200d2408e0b5",
+          "payloads": [
+            ""
+          ]
+        }
+      },
+      "out": {
+        "messages": [
+          "ec2d205fd477edab650bdf5d32b199adfba7033841d2a3e30836aeb28c156b406a64edf64590007b06fe4c4dd047931b6268c732b9939223000b9081f3f28b6ca2880f18db5c5d000a2b00e1b41ccafd1b7a60aabdcd610f4049b14e53c8591c",
+          "558c0104c4aacd8a1e0701130792862cedecce5c9d5f13f07476bf9d07e417166e183618b653c9667de7e5581f05585b"
+        ],
+        "hash": "d4a2755b79dc08e6f1782fa1a8ae6b38d60094541c3b4ddd6f20da4bb9eb1732",
+        "transport": [
+          "52aac41096db54e5e5edc22fb13c2fc9d107ed87df",
+          "39b10beda1d0e793b6078a7260797e9f1e1fd37053"
+        ]
+      }
+    },
+    {
+      "name": "a psk of 31 bytes",
+      "in": {
+        "p": "qr",
+        "sender": "z2tzparzrqsauwrcppev",
+        "receiver": "bpeftl7a5d5t5i6cpoil",
+        "ch": "1c4aadc0932e4166451c52cc96f1d896",
+        "psk": "00000000000000000000000000000000000000000000000000000000000000",
+        "initiator": {
+          "static": "b1802961aaa92c9b7c7b228eb367583642d6da5bde7296ae810c11f32f6871a1",
+          "ephemeral": "239bacae743acec4150db50b3093a4438058551cc1dbc132938c5461a8436297",
+          "payloads": [
+            "",
+            "a2636b65795820fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd96570726f6f665840d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+          ]
+        },
+        "responder": {
+          "static": "e81caa1d2af28ea8e25b4053a829d39d5ee60fdcde4defeac2aa5f7a3c788381",
+          "ephemeral": "4c5cf2a83d80f4bbaf4e9b48fe941f0003cd4413162478669260200d2408e0b5",
+          "payloads": [
+            "a2636b657958201e01e5c6035c36e4be4b1b278997a58bc8d477ac9c7c119c857a0031c8b2279a6570726f6f6658406c365858b164d96e929789f09dc358a40c6bf68679466929c4ecd4f2c566b258b51bc4a86fe864eff0ae49ba5a20d57b87c0e0c98e7e2b1d432d97aabb71830d"
+          ]
+        }
+      },
+      "error": true
+    },
+    {
+      "name": "an unknown kind of handshake",
+      "in": {
+        "p": "nfc",
+        "sender": "z2tzparzrqsauwrcppev",
+        "receiver": "bpeftl7a5d5t5i6cpoil",
+        "ch": "1c4aadc0932e4166451c52cc96f1d896",
+        "psk": "710fc40a7648eb84efd9e1642ec5efdc4f0fc9ce38b998273fd9d07efe31f5b6",
+        "initiator": {
+          "static": "b1802961aaa92c9b7c7b228eb367583642d6da5bde7296ae810c11f32f6871a1",
+          "ephemeral": "239bacae743acec4150db50b3093a4438058551cc1dbc132938c5461a8436297",
+          "payloads": [
+            "",
+            "a2636b65795820fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd96570726f6f665840d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+          ]
+        },
+        "responder": {
+          "static": "e81caa1d2af28ea8e25b4053a829d39d5ee60fdcde4defeac2aa5f7a3c788381",
+          "ephemeral": "4c5cf2a83d80f4bbaf4e9b48fe941f0003cd4413162478669260200d2408e0b5",
+          "payloads": [
+            "a2636b657958201e01e5c6035c36e4be4b1b278997a58bc8d477ac9c7c119c857a0031c8b2279a6570726f6f6658406c365858b164d96e929789f09dc358a40c6bf68679466929c4ecd4f2c566b258b51bc4a86fe864eff0ae49ba5a20d57b87c0e0c98e7e2b1d432d97aabb71830d"
+          ]
+        }
+      },
+      "error": true
+    }
+  ]
+}

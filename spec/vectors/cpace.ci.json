@@ -1,0 +1,38 @@
+{
+  "do": "cpace.ci",
+  "cases": [
+    {
+      "name": "a public half of 2 characters",
+      "in": {
+        "sender": "z2tzparzrqsauwrcppev",
+        "receiver": "bpeftl7a5d5t5i6cpoil",
+        "public": "K7"
+      },
+      "out": {
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37"
+      }
+    },
+    {
+      "name": "a public half of 3 characters",
+      "in": {
+        "sender": "z2tzparzrqsauwrcppev",
+        "receiver": "bpeftl7a5d5t5i6cpoil",
+        "public": "K7D"
+      },
+      "out": {
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c634b3744"
+      }
+    },
+    {
+      "name": "the devices the other way round",
+      "in": {
+        "sender": "bpeftl7a5d5t5i6cpoil",
+        "receiver": "z2tzparzrqsauwrcppev",
+        "public": "K7"
+      },
+      "out": {
+        "ci": "8471636f6e747261696c2063706163652076317462706566746c37613564357435693663706f696c747a32747a7061727a727173617577726370706576624b37"
+      }
+    }
+  ]
+}

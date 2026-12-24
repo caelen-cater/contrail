@@ -1,0 +1,70 @@
+{
+  "do": "relay_auth",
+  "cases": [
+    {
+      "name": "a sender",
+      "in": {
+        "idSeed": "09815341963efc5f27f24f5f756b23b7f4aff589c5ed0548cf906fa533cdb447",
+        "host": "contrail.sh",
+        "room": "bpeftl7a5d5t5i6cpoil",
+        "role": "sender",
+        "nonce": "61ba73885dc6f7e8a00b52340a3ccca006de81538ed73c485dc9a90b313cb924"
+      },
+      "out": {
+        "sig": "38e87e334e0afaa7cadc92a4f54b2631001f55c6beafa08beb85076465338c589f0e2846a14760f9a182ae24703ea064db352af018939e46d870f6908778f20d"
+      }
+    },
+    {
+      "name": "a receiver, in its own room",
+      "in": {
+        "idSeed": "da41779f0d28e3fb8ff16f8e1c5094f3ef52d50c12973673d406bacd18ec39ec",
+        "host": "contrail.sh",
+        "room": "bpeftl7a5d5t5i6cpoil",
+        "role": "receiver",
+        "nonce": "61ba73885dc6f7e8a00b52340a3ccca006de81538ed73c485dc9a90b313cb924"
+      },
+      "out": {
+        "sig": "ae44eb757a6b3146a510f9b05c9edbcef49cf55b388040b821712616d9283dfb9c2c464118f33d672830106d8ed7def79eaa31da71b619671a8318915b884103"
+      }
+    },
+    {
+      "name": "a host value with a port",
+      "in": {
+        "idSeed": "09815341963efc5f27f24f5f756b23b7f4aff589c5ed0548cf906fa533cdb447",
+        "host": "192.168.1.5:8080",
+        "room": "bpeftl7a5d5t5i6cpoil",
+        "role": "sender",
+        "nonce": "61ba73885dc6f7e8a00b52340a3ccca006de81538ed73c485dc9a90b313cb924"
+      },
+      "out": {
+        "sig": "abcc645a9c84bad67900e30cf09eb2c3110cf6bfe6ca98e0982e06c048a4f040da13df32b2527248e29a9feb3c061cd1f3d88de9d9e8e0066a4cccc72854890d"
+      }
+    },
+    {
+      "name": "an IPv6 host value",
+      "in": {
+        "idSeed": "09815341963efc5f27f24f5f756b23b7f4aff589c5ed0548cf906fa533cdb447",
+        "host": "[::1]:8080",
+        "room": "bpeftl7a5d5t5i6cpoil",
+        "role": "sender",
+        "nonce": "61ba73885dc6f7e8a00b52340a3ccca006de81538ed73c485dc9a90b313cb924"
+      },
+      "out": {
+        "sig": "e3c827cbde9c6e6bcdfe509aa7a12a3d462d9959fe268c3d63c4d8faebe78f6160b3a70ca8ae84729f721daaff37237821ded370b1e2a0b8557fd03d4eb95509"
+      }
+    },
+    {
+      "name": "another nonce",
+      "in": {
+        "idSeed": "09815341963efc5f27f24f5f756b23b7f4aff589c5ed0548cf906fa533cdb447",
+        "host": "contrail.sh",
+        "room": "bpeftl7a5d5t5i6cpoil",
+        "role": "sender",
+        "nonce": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "sig": "fa7ed54fcf417a1cd187c7fe746bfe8e5c348e55c308c59d5d5790cf496fe8da0558d73c4e23c757de7d149f61a577fb05eb2effbc032e6be180a1a7da6fc103"
+      }
+    }
+  ]
+}

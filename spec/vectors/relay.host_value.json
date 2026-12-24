@@ -1,0 +1,225 @@
+{
+  "do": "relay.host_value",
+  "cases": [
+    {
+      "name": "a host",
+      "in": {
+        "relay": "contrail.sh"
+      },
+      "out": {
+        "host": "contrail.sh"
+      }
+    },
+    {
+      "name": "a host with a port",
+      "in": {
+        "relay": "contrail.sh:8443"
+      },
+      "out": {
+        "host": "contrail.sh:8443"
+      }
+    },
+    {
+      "name": "the default port of https is left out",
+      "in": {
+        "relay": "contrail.sh:443"
+      },
+      "out": {
+        "host": "contrail.sh"
+      }
+    },
+    {
+      "name": "port 80 with https is kept",
+      "in": {
+        "relay": "contrail.sh:80"
+      },
+      "out": {
+        "host": "contrail.sh:80"
+      }
+    },
+    {
+      "name": "lower case",
+      "in": {
+        "relay": "Relay.Example.ORG"
+      },
+      "out": {
+        "host": "relay.example.org"
+      }
+    },
+    {
+      "name": "localhost",
+      "in": {
+        "relay": "localhost"
+      },
+      "out": {
+        "host": "localhost"
+      }
+    },
+    {
+      "name": "localhost with a port",
+      "in": {
+        "relay": "localhost:8080"
+      },
+      "out": {
+        "host": "localhost:8080"
+      }
+    },
+    {
+      "name": "localhost uses http, so port 80 is left out",
+      "in": {
+        "relay": "localhost:80"
+      },
+      "out": {
+        "host": "localhost"
+      }
+    },
+    {
+      "name": "localhost uses http, so port 443 is kept",
+      "in": {
+        "relay": "localhost:443"
+      },
+      "out": {
+        "host": "localhost:443"
+      }
+    },
+    {
+      "name": "127.0.0.1 uses http, so port 80 is left out",
+      "in": {
+        "relay": "127.0.0.1:80"
+      },
+      "out": {
+        "host": "127.0.0.1"
+      }
+    },
+    {
+      "name": "[::1] with a port",
+      "in": {
+        "relay": "[::1]:8080"
+      },
+      "out": {
+        "host": "[::1]:8080"
+      }
+    },
+    {
+      "name": "[::1] uses http, so port 80 is left out",
+      "in": {
+        "relay": "[::1]:80"
+      },
+      "out": {
+        "host": "[::1]"
+      }
+    },
+    {
+      "name": "another private address uses https",
+      "in": {
+        "relay": "192.168.1.5:80"
+      },
+      "out": {
+        "host": "192.168.1.5:80"
+      }
+    },
+    {
+      "name": "a full http origin",
+      "in": {
+        "relay": "http://192.168.1.5:8080"
+      },
+      "out": {
+        "host": "192.168.1.5:8080"
+      }
+    },
+    {
+      "name": "a full http origin on port 80",
+      "in": {
+        "relay": "http://relay.example.org:80"
+      },
+      "out": {
+        "host": "relay.example.org"
+      }
+    },
+    {
+      "name": "a full http origin on port 443",
+      "in": {
+        "relay": "http://relay.example.org:443"
+      },
+      "out": {
+        "host": "relay.example.org:443"
+      }
+    },
+    {
+      "name": "a full http origin without a port",
+      "in": {
+        "relay": "http://relay.example.org"
+      },
+      "out": {
+        "host": "relay.example.org"
+      }
+    },
+    {
+      "name": "a full https origin on localhost",
+      "in": {
+        "relay": "https://localhost:8443"
+      },
+      "out": {
+        "host": "localhost:8443"
+      }
+    },
+    {
+      "name": "a full https origin on localhost, default port",
+      "in": {
+        "relay": "https://localhost:443"
+      },
+      "out": {
+        "host": "localhost"
+      }
+    },
+    {
+      "name": "nothing",
+      "in": {
+        "relay": ""
+      },
+      "error": true
+    },
+    {
+      "name": "a path",
+      "in": {
+        "relay": "contrail.sh/c"
+      },
+      "error": true
+    },
+    {
+      "name": "a full origin with a path",
+      "in": {
+        "relay": "http://192.168.1.5:8080/c"
+      },
+      "error": true
+    },
+    {
+      "name": "a user name",
+      "in": {
+        "relay": "someone@contrail.sh"
+      },
+      "error": true
+    },
+    {
+      "name": "another scheme",
+      "in": {
+        "relay": "ftp://contrail.sh"
+      },
+      "error": true
+    },
+    {
+      "name": "a port that is not a number",
+      "in": {
+        "relay": "contrail.sh:port"
+      },
+      "error": true
+    },
+    {
+      "name": "a port that is too large",
+      "in": {
+        "relay": "contrail.sh:65536"
+      },
+      "error": true
+    }
+  ]
+}

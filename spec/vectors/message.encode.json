@@ -1,0 +1,541 @@
+{
+  "do": "message.encode",
+  "cases": [
+    {
+      "name": "hello",
+      "in": {
+        "message": {
+          "type": "hello",
+          "id": 1,
+          "body": {
+            "name": "Ada's phone",
+            "kind": "phone",
+            "app": "contrail-ios/0.1.0",
+            "proto": [
+              1
+            ]
+          }
+        }
+      },
+      "out": {
+        "bytes": "a36269640164626f6479a46361707072636f6e747261696c2d696f732f302e312e30646b696e646570686f6e65646e616d656b41646127732070686f6e656570726f746f810164747970656568656c6c6f"
+      }
+    },
+    {
+      "name": "an answer to hello",
+      "in": {
+        "message": {
+          "type": "hello",
+          "re": 1,
+          "body": {
+            "name": "Küche 📺",
+            "kind": "tv",
+            "app": "contrail-linux/0.1.0",
+            "proto": [
+              1,
+              2
+            ]
+          }
+        }
+      },
+      "out": {
+        "bytes": "a36272650164626f6479a46361707074636f6e747261696c2d6c696e75782f302e312e30646b696e64627476646e616d656b4bc3bc63686520f09f93ba6570726f746f82010264747970656568656c6c6f"
+      }
+    },
+    {
+      "name": "pair.state, waiting for a number",
+      "in": {
+        "message": {
+          "type": "pair.state",
+          "body": {
+            "state": "pending",
+            "method": "number",
+            "timeout": 60
+          }
+        }
+      },
+      "out": {
+        "bytes": "a264626f6479a36573746174656770656e64696e67666d6574686f64666e756d6265726774696d656f7574183c64747970656a706169722e7374617465"
+      }
+    },
+    {
+      "name": "pair.state, accepted as a guest",
+      "in": {
+        "message": {
+          "type": "pair.state",
+          "body": {
+            "state": "accepted",
+            "remember": false
+          }
+        }
+      },
+      "out": {
+        "bytes": "a264626f6479a26573746174656861636365707465646872656d656d626572f464747970656a706169722e7374617465"
+      }
+    },
+    {
+      "name": "pair.answer",
+      "in": {
+        "message": {
+          "type": "pair.answer",
+          "id": 2,
+          "body": {
+            "number": "07"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a36269640264626f6479a1666e756d62657262303764747970656b706169722e616e73776572"
+      }
+    },
+    {
+      "name": "pair.forget, an empty body",
+      "in": {
+        "message": {
+          "type": "pair.forget",
+          "id": 3,
+          "body": {}
+        }
+      },
+      "out": {
+        "bytes": "a36269640364626f6479a064747970656b706169722e666f72676574"
+      }
+    },
+    {
+      "name": "caps with every field",
+      "in": {
+        "message": {
+          "type": "caps",
+          "body": {
+            "modes": [
+              "url",
+              "mirror",
+              "file"
+            ],
+            "video": [
+              {
+                "codec": "h265",
+                "width": 3840,
+                "height": 2160,
+                "fps": 60
+              },
+              {
+                "codec": "h264",
+                "width": 1920,
+                "height": 1080,
+                "fps": 30
+              }
+            ],
+            "audio": [
+              "opus"
+            ],
+            "mime": [
+              "video/mp4",
+              "application/vnd.apple.mpegurl",
+              "image/png"
+            ],
+            "screen": {
+              "width": 3840,
+              "height": 2160
+            },
+            "volume": true,
+            "features": [
+              "later.feature"
+            ]
+          }
+        }
+      },
+      "out": {
+        "bytes": "a264626f6479a7646d696d658369766964656f2f6d7034781d6170706c69636174696f6e2f766e642e6170706c652e6d70656775726c69696d6167652f706e6765617564696f81646f707573656d6f646573836375726c666d6972726f726466696c6565766964656f82a463667073183c65636f6465636468323635657769647468190f0066686569676874190870a463667073181e65636f6465636468323634657769647468190780666865696768741904386673637265656ea2657769647468190f006668656967687419087066766f6c756d65f5686665617475726573816d6c617465722e6665617475726564747970656463617073"
+      }
+    },
+    {
+      "name": "session.open that takes over",
+      "in": {
+        "message": {
+          "type": "session.open",
+          "id": 24,
+          "body": {
+            "sid": "q7Yh2_Lk-0Zx",
+            "mode": "url",
+            "takeover": "b1b1b1b1",
+            "title": "Holiday"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a3626964181864626f6479a4637369646c71375968325f4c6b2d305a78646d6f64656375726c657469746c6567486f6c696461796874616b656f76657268623162316231623164747970656c73657373696f6e2e6f70656e"
+      }
+    },
+    {
+      "name": "session.close",
+      "in": {
+        "message": {
+          "type": "session.close",
+          "body": {
+            "sid": "q7Yh2_Lk-0Zx",
+            "reason": "replaced"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a264626f6479a2637369646c71375968325f4c6b2d305a7866726561736f6e687265706c6163656464747970656d73657373696f6e2e636c6f7365"
+      }
+    },
+    {
+      "name": "media.load of a URL with every field",
+      "in": {
+        "message": {
+          "type": "media.load",
+          "id": 25,
+          "body": {
+            "sid": "q7Yh2_Lk-0Zx",
+            "url": "https://media.example/film.mp4?token=a%20b",
+            "mime": "video/mp4",
+            "title": "Film",
+            "poster": "https://media.example/film.jpg",
+            "startAt": 90000,
+            "paused": false
+          }
+        }
+      },
+      "out": {
+        "bytes": "a3626964181964626f6479a7637369646c71375968325f4c6b2d305a786375726c782a68747470733a2f2f6d656469612e6578616d706c652f66696c6d2e6d70343f746f6b656e3d6125323062646d696d6569766964656f2f6d7034657469746c656446696c6d66706175736564f466706f73746572781e68747470733a2f2f6d656469612e6578616d706c652f66696c6d2e6a706767737461727441741a00015f9064747970656a6d656469612e6c6f6164"
+      }
+    },
+    {
+      "name": "media.load of a file",
+      "in": {
+        "message": {
+          "type": "media.load",
+          "id": 26,
+          "body": {
+            "sid": "q7Yh2_Lk-0Zx",
+            "file": {
+              "id": 1,
+              "name": "clip.mov",
+              "size": 5368709120
+            },
+            "mime": "video/quicktime"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a3626964181a64626f6479a3637369646c71375968325f4c6b2d305a786466696c65a362696401646e616d6568636c69702e6d6f766473697a651b0000000140000000646d696d656f766964656f2f717569636b74696d6564747970656a6d656469612e6c6f6164"
+      }
+    },
+    {
+      "name": "play without a sid",
+      "in": {
+        "message": {
+          "type": "play",
+          "id": 27,
+          "body": {}
+        }
+      },
+      "out": {
+        "bytes": "a3626964181b64626f6479a0647479706564706c6179"
+      }
+    },
+    {
+      "name": "pause with a sid",
+      "in": {
+        "message": {
+          "type": "pause",
+          "id": 28,
+          "body": {
+            "sid": "q7Yh2_Lk-0Zx"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a3626964181c64626f6479a1637369646c71375968325f4c6b2d305a786474797065657061757365"
+      }
+    },
+    {
+      "name": "stop",
+      "in": {
+        "message": {
+          "type": "stop",
+          "id": 29,
+          "body": {}
+        }
+      },
+      "out": {
+        "bytes": "a3626964181d64626f6479a064747970656473746f70"
+      }
+    },
+    {
+      "name": "seek",
+      "in": {
+        "message": {
+          "type": "seek",
+          "id": 256,
+          "body": {
+            "position": 3600000
+          }
+        }
+      },
+      "out": {
+        "bytes": "a362696419010064626f6479a168706f736974696f6e1a0036ee806474797065647365656b"
+      }
+    },
+    {
+      "name": "volume, both fields",
+      "in": {
+        "message": {
+          "type": "volume",
+          "id": 65536,
+          "body": {
+            "level": 100,
+            "muted": false
+          }
+        }
+      },
+      "out": {
+        "bytes": "a36269641a0001000064626f6479a2656c6576656c1864656d75746564f4647479706566766f6c756d65"
+      }
+    },
+    {
+      "name": "volume, only muted",
+      "in": {
+        "message": {
+          "type": "volume",
+          "id": 31,
+          "body": {
+            "muted": true
+          }
+        }
+      },
+      "out": {
+        "bytes": "a3626964181f64626f6479a1656d75746564f5647479706566766f6c756d65"
+      }
+    },
+    {
+      "name": "rtc.offer",
+      "in": {
+        "message": {
+          "type": "rtc.offer",
+          "id": 32,
+          "body": {
+            "sid": "q7Yh2_Lk-0Zx",
+            "gen": 1,
+            "sdp": "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a3626964182064626f6479a36367656e0163736470781f763d300d0a6f3d2d2031203120494e20495034203132372e302e302e310d0a637369646c71375968325f4c6b2d305a786474797065697274632e6f66666572"
+      }
+    },
+    {
+      "name": "rtc.answer",
+      "in": {
+        "message": {
+          "type": "rtc.answer",
+          "re": 32,
+          "body": {
+            "sid": "q7Yh2_Lk-0Zx",
+            "gen": 1,
+            "sdp": "v=0\r\n"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a3627265182064626f6479a36367656e016373647065763d300d0a637369646c71375968325f4c6b2d305a7864747970656a7274632e616e73776572"
+      }
+    },
+    {
+      "name": "rtc.ice",
+      "in": {
+        "message": {
+          "type": "rtc.ice",
+          "body": {
+            "sid": "q7Yh2_Lk-0Zx",
+            "gen": 1,
+            "candidate": "candidate:1 1 udp 2130706431 192.168.1.20 50000 typ host",
+            "mid": "0",
+            "mline": 0
+          }
+        }
+      },
+      "out": {
+        "bytes": "a264626f6479a56367656e01636d69646130637369646c71375968325f4c6b2d305a78656d6c696e65006963616e646964617465783863616e6469646174653a312031207564702032313330373036343331203139322e3136382e312e32302035303030302074797020686f73746474797065677274632e696365"
+      }
+    },
+    {
+      "name": "rtc.ice, no more candidates",
+      "in": {
+        "message": {
+          "type": "rtc.ice",
+          "body": {
+            "sid": "q7Yh2_Lk-0Zx",
+            "gen": 1,
+            "candidate": ""
+          }
+        }
+      },
+      "out": {
+        "bytes": "a264626f6479a36367656e01637369646c71375968325f4c6b2d305a786963616e646964617465606474797065677274632e696365"
+      }
+    },
+    {
+      "name": "status with everything",
+      "in": {
+        "message": {
+          "type": "status",
+          "body": {
+            "rev": 41,
+            "state": "playing",
+            "session": {
+              "sid": "q7Yh2_Lk-0Zx",
+              "mode": "url",
+              "owner": {
+                "id": "z2tzparzrqsauwrcppev",
+                "name": "Ada's phone"
+              }
+            },
+            "media": {
+              "title": "Film",
+              "poster": "https://media.example/film.jpg",
+              "mime": "video/mp4",
+              "duration": 5400000,
+              "position": 90000,
+              "live": false,
+              "seekable": true
+            },
+            "volume": {
+              "level": 40,
+              "muted": false
+            },
+            "hidden": "page"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a264626f6479a6637265761829656d65646961a7646c697665f4646d696d6569766964656f2f6d7034657469746c656446696c6d66706f73746572781e68747470733a2f2f6d656469612e6578616d706c652f66696c6d2e6a7067686475726174696f6e1a005265c068706f736974696f6e1a00015f90687365656b61626c65f565737461746567706c6179696e676668696464656e647061676566766f6c756d65a2656c6576656c1828656d75746564f46773657373696f6ea3637369646c71375968325f4c6b2d305a78646d6f64656375726c656f776e6572a2626964747a32747a7061727a727173617577726370706576646e616d656b41646127732070686f6e65647479706566737461747573"
+      }
+    },
+    {
+      "name": "status, idle",
+      "in": {
+        "message": {
+          "type": "status",
+          "body": {
+            "rev": 0,
+            "state": "idle",
+            "volume": {
+              "level": 0,
+              "muted": true
+            }
+          }
+        }
+      },
+      "out": {
+        "bytes": "a264626f6479a363726576006573746174656469646c6566766f6c756d65a2656c6576656c00656d75746564f5647479706566737461747573"
+      }
+    },
+    {
+      "name": "status with an error",
+      "in": {
+        "message": {
+          "type": "status",
+          "re": 9,
+          "body": {
+            "rev": 300,
+            "state": "error",
+            "session": {
+              "sid": "q7Yh2_Lk-0Zx",
+              "mode": "url",
+              "owner": {
+                "id": "z2tzparzrqsauwrcppev",
+                "name": ""
+              }
+            },
+            "volume": {
+              "level": 40,
+              "muted": false
+            },
+            "error": {
+              "code": "load_failed",
+              "message": "404"
+            }
+          }
+        }
+      },
+      "out": {
+        "bytes": "a36272650964626f6479a56372657619012c656572726f72a264636f64656b6c6f61645f6661696c6564676d65737361676563343034657374617465656572726f7266766f6c756d65a2656c6576656c1828656d75746564f46773657373696f6ea3637369646c71375968325f4c6b2d305a78646d6f64656375726c656f776e6572a2626964747a32747a7061727a727173617577726370706576646e616d6560647479706566737461747573"
+      }
+    },
+    {
+      "name": "status.get",
+      "in": {
+        "message": {
+          "type": "status.get",
+          "id": 33,
+          "body": {}
+        }
+      },
+      "out": {
+        "bytes": "a3626964182164626f6479a064747970656a7374617475732e676574"
+      }
+    },
+    {
+      "name": "ping",
+      "in": {
+        "message": {
+          "type": "ping",
+          "id": 34,
+          "body": {}
+        }
+      },
+      "out": {
+        "bytes": "a3626964182264626f6479a064747970656470696e67"
+      }
+    },
+    {
+      "name": "ok",
+      "in": {
+        "message": {
+          "type": "ok",
+          "re": 34,
+          "body": {}
+        }
+      },
+      "out": {
+        "bytes": "a3627265182264626f6479a06474797065626f6b"
+      }
+    },
+    {
+      "name": "error with an owner",
+      "in": {
+        "message": {
+          "type": "error",
+          "re": 35,
+          "body": {
+            "code": "busy",
+            "message": "Someone else is casting",
+            "owner": "Bo's laptop"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a3627265182364626f6479a364636f64656462757379656f776e65726b426f2773206c6170746f70676d65737361676577536f6d656f6e6520656c73652069732063617374696e676474797065656572726f72"
+      }
+    },
+    {
+      "name": "bye",
+      "in": {
+        "message": {
+          "type": "bye",
+          "body": {
+            "reason": "done"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a264626f6479a166726561736f6e64646f6e65647479706563627965"
+      }
+    }
+  ]
+}

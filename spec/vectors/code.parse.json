@@ -1,0 +1,342 @@
+{
+  "do": "code.parse",
+  "cases": [
+    {
+      "name": "as shown",
+      "in": {
+        "text": "K7 4M9X"
+      },
+      "out": {
+        "public": "K7",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "in lower case",
+      "in": {
+        "text": "k7 4m9x"
+      },
+      "out": {
+        "public": "K7",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "without a space",
+      "in": {
+        "text": "K74M9X"
+      },
+      "out": {
+        "public": "K7",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "with a dash",
+      "in": {
+        "text": "k7-4m9x"
+      },
+      "out": {
+        "public": "K7",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "spaces and dashes everywhere",
+      "in": {
+        "text": "  k - 7 4m-9x  "
+      },
+      "out": {
+        "public": "K7",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "a no-break space, as copied from a page",
+      "in": {
+        "text": "K7 4M9X"
+      },
+      "out": {
+        "public": "K7",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "an en dash, as some keyboards put in",
+      "in": {
+        "text": "K7–4M9X"
+      },
+      "out": {
+        "public": "K7",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "a tab and a line end, as pasted",
+      "in": {
+        "text": "K7\t4M9X\n"
+      },
+      "out": {
+        "public": "K7",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "B, S, Z and U, which people type for 8, 5, 2 and V",
+      "in": {
+        "text": "BS ZUBS"
+      },
+      "out": {
+        "public": "85",
+        "secret": "2V85"
+      }
+    },
+    {
+      "name": "the same in lower case",
+      "in": {
+        "text": "bs zubs"
+      },
+      "out": {
+        "public": "85",
+        "secret": "2V85"
+      }
+    },
+    {
+      "name": "a public half of 3 characters",
+      "in": {
+        "text": "K7D 4M9X"
+      },
+      "out": {
+        "public": "K7D",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "a public half of 4 characters",
+      "in": {
+        "text": "K7DQ 4M9X"
+      },
+      "out": {
+        "public": "K7DQ",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "a public half of 12 characters",
+      "in": {
+        "text": "23456789ACDE 4M9X"
+      },
+      "out": {
+        "public": "23456789ACDE",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "grouped differently, which changes nothing",
+      "in": {
+        "text": "K74 M9X"
+      },
+      "out": {
+        "public": "K7",
+        "secret": "4M9X"
+      }
+    },
+    {
+      "name": "the whole alphabet, first part",
+      "in": {
+        "text": "23 4567"
+      },
+      "out": {
+        "public": "23",
+        "secret": "4567"
+      }
+    },
+    {
+      "name": "the whole alphabet, second part",
+      "in": {
+        "text": "89 ACDE"
+      },
+      "out": {
+        "public": "89",
+        "secret": "ACDE"
+      }
+    },
+    {
+      "name": "the whole alphabet, third part",
+      "in": {
+        "text": "FG HJKM"
+      },
+      "out": {
+        "public": "FG",
+        "secret": "HJKM"
+      }
+    },
+    {
+      "name": "the whole alphabet, fourth part",
+      "in": {
+        "text": "NP QRTV"
+      },
+      "out": {
+        "public": "NP",
+        "secret": "QRTV"
+      }
+    },
+    {
+      "name": "the whole alphabet, last part",
+      "in": {
+        "text": "WX YWXY"
+      },
+      "out": {
+        "public": "WX",
+        "secret": "YWXY"
+      }
+    },
+    {
+      "name": "0, which is never in a code, in the secret half",
+      "in": {
+        "text": "K7 4M90"
+      },
+      "error": true
+    },
+    {
+      "name": "0, which is never in a code, in the public half",
+      "in": {
+        "text": "K0 4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "1, which is never in a code, in the secret half",
+      "in": {
+        "text": "K7 4M91"
+      },
+      "error": true
+    },
+    {
+      "name": "1, which is never in a code, in the public half",
+      "in": {
+        "text": "K1 4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "I, which is never in a code, in the secret half",
+      "in": {
+        "text": "K7 4M9I"
+      },
+      "error": true
+    },
+    {
+      "name": "I, which is never in a code, in the public half",
+      "in": {
+        "text": "KI 4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "L, which is never in a code, in the secret half",
+      "in": {
+        "text": "K7 4M9L"
+      },
+      "error": true
+    },
+    {
+      "name": "L, which is never in a code, in the public half",
+      "in": {
+        "text": "KL 4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "O, which is never in a code, in the secret half",
+      "in": {
+        "text": "K7 4M9O"
+      },
+      "error": true
+    },
+    {
+      "name": "O, which is never in a code, in the public half",
+      "in": {
+        "text": "KO 4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "a lower case l",
+      "in": {
+        "text": "k7 4m9l"
+      },
+      "error": true
+    },
+    {
+      "name": "nothing",
+      "in": {
+        "text": ""
+      },
+      "error": true
+    },
+    {
+      "name": "only spaces",
+      "in": {
+        "text": "   "
+      },
+      "error": true
+    },
+    {
+      "name": "only the secret half",
+      "in": {
+        "text": "4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "one character short",
+      "in": {
+        "text": "K 4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "a public half of 13 characters",
+      "in": {
+        "text": "23456789ACDEF 4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "a full stop",
+      "in": {
+        "text": "K7.4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "an underscore",
+      "in": {
+        "text": "K7_4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "a Cyrillic letter that looks like K",
+      "in": {
+        "text": "К7 4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "a digit of another script",
+      "in": {
+        "text": "K٧ 4M9X"
+      },
+      "error": true
+    },
+    {
+      "name": "a pairing link typed as a code",
+      "in": {
+        "text": "https://contrail.sh/c/mfrggzdfmztwq2lknnwg"
+      },
+      "error": true
+    }
+  ]
+}

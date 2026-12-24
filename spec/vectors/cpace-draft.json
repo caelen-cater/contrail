@@ -1,0 +1,82 @@
+{
+  "do": "cpace",
+  "source": "Test vectors from draft-irtf-cfrg-cpace-21, Copyright (c) 2026 IETF Trust and the persons identified as the document authors; subject to BCP 78 and the IETF Trust Legal Provisions. The draft's example has associated data (ADa, ADb), which Contrail leaves empty, so the cases with its keys check the shares and not the ISK.",
+  "cases": [
+    {
+      "name": "B.3.2, Ya",
+      "in": {
+        "role": "a",
+        "prs": "50617373776f7264",
+        "sid": "7e4b4791d6a8ef019b936c79fb7f2c57",
+        "ci": "0b415f696e69746961746f720b425f726573706f6e646572",
+        "scalar": "da3d23700a9e5699258aef94dc060dfda5ebb61f02a5ea77fad53f4ff0976d08",
+        "peer": "3ea7e0b19560d7c0b0f5734f63b955286dfa8232b5ebe63324e2d9e7433f7258"
+      },
+      "out": {
+        "share": "d6bac480f2c386c394efc7c47adb9925dcd2630b64f240c50f8d0eec482b9157"
+      }
+    },
+    {
+      "name": "B.3.3, Yb",
+      "in": {
+        "role": "b",
+        "prs": "50617373776f7264",
+        "sid": "7e4b4791d6a8ef019b936c79fb7f2c57",
+        "ci": "0b415f696e69746961746f720b425f726573706f6e646572",
+        "scalar": "d2316b454718c35362d83d69df6320f38578ed5984651435e2949762d900b80d",
+        "peer": "d6bac480f2c386c394efc7c47adb9925dcd2630b64f240c50f8d0eec482b9157"
+      },
+      "out": {
+        "share": "3ea7e0b19560d7c0b0f5734f63b955286dfa8232b5ebe63324e2d9e7433f7258"
+      }
+    },
+    {
+      "name": "B.3.11 Y_i1 (does not decode)",
+      "in": {
+        "role": "a",
+        "prs": "50617373776f7264",
+        "sid": "7e4b4791d6a8ef019b936c79fb7f2c57",
+        "ci": "0b415f696e69746961746f720b425f726573706f6e646572",
+        "scalar": "7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05",
+        "peer": "2b3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c"
+      },
+      "error": true
+    },
+    {
+      "name": "B.3.11 Y_i2 (identity, G.I)",
+      "in": {
+        "role": "a",
+        "prs": "50617373776f7264",
+        "sid": "7e4b4791d6a8ef019b936c79fb7f2c57",
+        "ci": "0b415f696e69746961746f720b425f726573706f6e646572",
+        "scalar": "7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05",
+        "peer": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "error": true
+    },
+    {
+      "name": "B.3.11 Y_i1 (does not decode), as the responder",
+      "in": {
+        "role": "b",
+        "prs": "50617373776f7264",
+        "sid": "7e4b4791d6a8ef019b936c79fb7f2c57",
+        "ci": "0b415f696e69746961746f720b425f726573706f6e646572",
+        "scalar": "7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05",
+        "peer": "2b3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c"
+      },
+      "error": true
+    },
+    {
+      "name": "B.3.11 Y_i2 (identity, G.I), as the responder",
+      "in": {
+        "role": "b",
+        "prs": "50617373776f7264",
+        "sid": "7e4b4791d6a8ef019b936c79fb7f2c57",
+        "ci": "0b415f696e69746961746f720b425f726573706f6e646572",
+        "scalar": "7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05",
+        "peer": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "error": true
+    }
+  ]
+}

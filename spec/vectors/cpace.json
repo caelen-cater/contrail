@@ -1,0 +1,578 @@
+{
+  "do": "cpace",
+  "cases": [
+    {
+      "name": "the right code, sender's side",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "241a99bf24c0276eb63bde919ebec81e5a43b1e404debc65fcd4988db6001509"
+      },
+      "out": {
+        "share": "14f8be6aac67249733b1501a16ceb1990f0a3340c24cb37d9613faa4a675b47d",
+        "isk": "2b2fc7117bd0b9af28532cdda76897b3fca02f8fb73aa1ff0b154829fc06a3bf99ad97b7cdddf20e7f9d92986014ff6bd8edcfb11adb5873c1a5dcf1904012bd"
+      }
+    },
+    {
+      "name": "the right code, receiver's side",
+      "in": {
+        "role": "b",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "fcf2b101e85418e11c33836b5f2326e2c58f47dd8da4271c179475e0b4f2be0b",
+        "peer": "14f8be6aac67249733b1501a16ceb1990f0a3340c24cb37d9613faa4a675b47d"
+      },
+      "out": {
+        "share": "241a99bf24c0276eb63bde919ebec81e5a43b1e404debc65fcd4988db6001509",
+        "isk": "2b2fc7117bd0b9af28532cdda76897b3fca02f8fb73aa1ff0b154829fc06a3bf99ad97b7cdddf20e7f9d92986014ff6bd8edcfb11adb5873c1a5dcf1904012bd"
+      }
+    },
+    {
+      "name": "another code, sender's side",
+      "in": {
+        "role": "a",
+        "prs": "344d3959",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "4480a80e5089f606b9ad71cefbe9dc55855b9de3464194778eca83ed12f0281e"
+      },
+      "out": {
+        "share": "92ba6c6f0c7c5a0c7a1e66412d8aae026a700c16bd58739dc98b820b82e1cd6c",
+        "isk": "19916a499f5e814cebc0f84da1c2acf9e6cf8039d5721a470132e4fd61a565b468f7e02dbc19d3f9f5ddbbad6322ca8a6c48b44b91c5c7ba2da77ca65ac4dd4b"
+      }
+    },
+    {
+      "name": "another code, receiver's side",
+      "in": {
+        "role": "b",
+        "prs": "344d3959",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "fcf2b101e85418e11c33836b5f2326e2c58f47dd8da4271c179475e0b4f2be0b",
+        "peer": "92ba6c6f0c7c5a0c7a1e66412d8aae026a700c16bd58739dc98b820b82e1cd6c"
+      },
+      "out": {
+        "share": "4480a80e5089f606b9ad71cefbe9dc55855b9de3464194778eca83ed12f0281e",
+        "isk": "19916a499f5e814cebc0f84da1c2acf9e6cf8039d5721a470132e4fd61a565b468f7e02dbc19d3f9f5ddbbad6322ca8a6c48b44b91c5c7ba2da77ca65ac4dd4b"
+      }
+    },
+    {
+      "name": "another channel, sender's side",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "5e1fa3e6ab6a5124f9919bbddba678fd",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "24d0bc3cc363f207d98232f5a8be81f29b67cc687eb38e2305cb174ed6d5ce2e"
+      },
+      "out": {
+        "share": "606dc6f4515749fef9304c1cc0c1fc9b1f43d264c85c503fee12dddb5aa63130",
+        "isk": "afa598c62bd18ff3f0d437f8bf1f275a144ad9bebf2aac9ba72263d9ade8ca081180ea54b500615b54d72671c531a7fcb120c292839f7d9bffb36255f48263d2"
+      }
+    },
+    {
+      "name": "another channel, receiver's side",
+      "in": {
+        "role": "b",
+        "prs": "344d3958",
+        "sid": "5e1fa3e6ab6a5124f9919bbddba678fd",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "fcf2b101e85418e11c33836b5f2326e2c58f47dd8da4271c179475e0b4f2be0b",
+        "peer": "606dc6f4515749fef9304c1cc0c1fc9b1f43d264c85c503fee12dddb5aa63130"
+      },
+      "out": {
+        "share": "24d0bc3cc363f207d98232f5a8be81f29b67cc687eb38e2305cb174ed6d5ce2e",
+        "isk": "afa598c62bd18ff3f0d437f8bf1f275a144ad9bebf2aac9ba72263d9ade8ca081180ea54b500615b54d72671c531a7fcb120c292839f7d9bffb36255f48263d2"
+      }
+    },
+    {
+      "name": "another public half, sender's side",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c634b3744",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "9a37e8d4ff3b7db1646cbe33154f0a6e4ee3109f2a400c15d08be4f9c63cd464"
+      },
+      "out": {
+        "share": "9644afc2181e066b87dacafae85e091ab9436c54918f7433260da2a27516800d",
+        "isk": "55147dd4b12e8d174a7c879c1c6dbcdf965abbfdf554f845a76ba5e454441a0ab491730af77ebe503499480399c69b2a308b6b1993ce6d2caf26fa05dd4c2527"
+      }
+    },
+    {
+      "name": "another public half, receiver's side",
+      "in": {
+        "role": "b",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c634b3744",
+        "scalar": "fcf2b101e85418e11c33836b5f2326e2c58f47dd8da4271c179475e0b4f2be0b",
+        "peer": "9644afc2181e066b87dacafae85e091ab9436c54918f7433260da2a27516800d"
+      },
+      "out": {
+        "share": "9a37e8d4ff3b7db1646cbe33154f0a6e4ee3109f2a400c15d08be4f9c63cd464",
+        "isk": "55147dd4b12e8d174a7c879c1c6dbcdf965abbfdf554f845a76ba5e454441a0ab491730af77ebe503499480399c69b2a308b6b1993ce6d2caf26fa05dd4c2527"
+      }
+    },
+    {
+      "name": "sender and receiver the other way round, sender's side",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c2063706163652076317462706566746c37613564357435693663706f696c747a32747a7061727a727173617577726370706576624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "821039e7001d984b7fa166ce7cc2114ca52a1774d4653948362715dc3e9ef71e"
+      },
+      "out": {
+        "share": "8cfed4c15a9e34be836021ef2451c478a3219b1e0c4dd7fc06eee040a9c95405",
+        "isk": "f5403848eac8c4a7cee7fbb408b6f23debc2aa5170104b66a740fea69ff1f8384a6ae243e0e928679476dd8a3c11f64ec54afbb2da822945cc95adf372927b13"
+      }
+    },
+    {
+      "name": "sender and receiver the other way round, receiver's side",
+      "in": {
+        "role": "b",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c2063706163652076317462706566746c37613564357435693663706f696c747a32747a7061727a727173617577726370706576624b37",
+        "scalar": "fcf2b101e85418e11c33836b5f2326e2c58f47dd8da4271c179475e0b4f2be0b",
+        "peer": "8cfed4c15a9e34be836021ef2451c478a3219b1e0c4dd7fc06eee040a9c95405"
+      },
+      "out": {
+        "share": "821039e7001d984b7fa166ce7cc2114ca52a1774d4653948362715dc3e9ef71e",
+        "isk": "f5403848eac8c4a7cee7fbb408b6f23debc2aa5170104b66a740fea69ff1f8384a6ae243e0e928679476dd8a3c11f64ec54afbb2da822945cc95adf372927b13"
+      }
+    },
+    {
+      "name": "a wrong code gives the receiver another key and no error",
+      "in": {
+        "role": "b",
+        "prs": "344d3959",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "fcf2b101e85418e11c33836b5f2326e2c58f47dd8da4271c179475e0b4f2be0b",
+        "peer": "14f8be6aac67249733b1501a16ceb1990f0a3340c24cb37d9613faa4a675b47d"
+      },
+      "out": {
+        "share": "4480a80e5089f606b9ad71cefbe9dc55855b9de3464194778eca83ed12f0281e",
+        "isk": "84559efb6acfecddb60dd4bd39173e025e0d799ecb0ec21eb8459630362fc0a7faa3a771cacabc176bf2c288f5c2792a665ce42b9a2f68c302315dff876532a5"
+      }
+    },
+    {
+      "name": "the identity as the receiver's share",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "error": true
+    },
+    {
+      "name": "the identity as the sender's share",
+      "in": {
+        "role": "b",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "error": true
+    },
+    {
+      "name": "a share of 31 bytes",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "f8be6aac67249733b1501a16ceb1990f0a3340c24cb37d9613faa4a675b47d"
+      },
+      "error": true
+    },
+    {
+      "name": "a share of 33 bytes",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "14f8be6aac67249733b1501a16ceb1990f0a3340c24cb37d9613faa4a675b47d00"
+      },
+      "error": true
+    },
+    {
+      "name": "an empty share",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": ""
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-canonical field encodings: 00ffffff",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-canonical field encodings: ffffffff",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-canonical field encodings: f3ffffff",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "f3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-canonical field encodings: edffffff",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative field elements: 01000000",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "0100000000000000000000000000000000000000000000000000000000000000"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative field elements: 01ffffff",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative field elements: ed57ffd8",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "ed57ffd8c914fb201471d1c3d245ce3c746fcbe63a3679d51b6a516ebebe0e20"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative field elements: c34c4e18",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "c34c4e1826e5d403b78e246e88aa051c36ccf0aafebffe137d148a2bf9104562"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative field elements: c940e5a4",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "c940e5a4404157cfb1628b108db051a8d439e1a421394ec4ebccb9ec92a8ac78"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative field elements: 47cfc549",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "47cfc5497c53dc8e61c91d17fd626ffb1c49e2bca94eed052281b510b1117a24"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative field elements: f1c6165d",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "f1c6165d33367351b0da8f6e4511010c68174a03b6581212c71c0e1d026c3c72"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative field elements: 87260f7a",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "87260f7a2f12495118360f02c26a470f450dadf34a413d21042b43b9d93e1309"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-square x^2: 26948d35",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "26948d35ca62e643e26a83177332e6b6afeb9d08e4268b650f1f5bbd8d81d371"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-square x^2: 4eac077a",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "4eac077a713c57b4f4397629a4145982c661f48044dd3f96427d40b147d9742f"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-square x^2: de6a7b00",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "de6a7b00deadc788eb6b6c8d20c0ae96c2f2019078fa604fee5b87d6e989ad7b"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-square x^2: bcab477b",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "bcab477be20861e01e4a0e295284146a510150d9817763caf1a6f4b422d67042"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-square x^2: 2a292df7",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "2a292df7e32cababbd9de088d1d1abec9fc0440f637ed2fba145094dc14bea08"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-square x^2: f4a9e534",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "f4a9e534fc0d216c44b218fa0c42d99635a0127ee2e53c712f70609649fdff22"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-square x^2: 8268436f",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "8268436f8c4126196cf64b3c7ddbda90746a378625f9813dd9b8457077256731"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, non-square x^2: 2810e5cb",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "2810e5cbc2cc4d4eece54f61c6f69758e289aa7ab440b3cbeaa21995c2f4232b"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative x * y value: 3eb858e7",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "3eb858e78f5a7254d8c9731174a94f76755fd3941c0ac93735c07ba14579630e"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative x * y value: a45fdc55",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "a45fdc55c76448c049a1ab33f17023edfb2be3581e9c7aade8a6125215e04220"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative x * y value: d483fe81",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "d483fe813c6ba647ebbfd3ec41adca1c6130c2beeee9d9bf065c8d151c5f396e"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative x * y value: 8a2e1d30",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "8a2e1d30050198c65a54483123960ccc38aef6848e1ec8f5f780e8523769ba32"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative x * y value: 32888462",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "32888462f8b486c68ad7dd9610be5192bbeaf3b443951ac1a8118419d9fa097b"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative x * y value: 22714250",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "227142501b9d4355ccba290404bde41575b037693cef1f438c47f8fbf35d1165"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative x * y value: 5c37cc49",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "5c37cc491da847cfeb9281d407efc41e15144c876e0170b499a96a22ed31e01e"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, negative x * y value: 44542511",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "445425117cb8c90edcbc7c1cc0e74f747f2c1efa5630a967c64f287792a48a4b"
+      },
+      "error": true
+    },
+    {
+      "name": "RFC 9496, appendix A.2, s = -1, which causes y = 0: ecffffff",
+      "in": {
+        "role": "a",
+        "prs": "344d3958",
+        "sid": "1c4aadc0932e4166451c52cc96f1d896",
+        "ci": "8471636f6e747261696c206370616365207631747a32747a7061727a7271736175777263707065767462706566746c37613564357435693663706f696c624b37",
+        "scalar": "6c6b1418358a17a2302176074e36755d680a724a39f2484e396fc890c3482607",
+        "peer": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+      },
+      "error": true
+    }
+  ]
+}

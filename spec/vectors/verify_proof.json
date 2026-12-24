@@ -1,0 +1,291 @@
+{
+  "do": "verify_proof",
+  "cases": [
+    {
+      "name": "a sender's own proof",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+      },
+      "out": {
+        "valid": true
+      }
+    },
+    {
+      "name": "a receiver's own proof",
+      "in": {
+        "idk": "1e01e5c6035c36e4be4b1b278997a58bc8d477ac9c7c119c857a0031c8b2279a",
+        "xpk": "ee4918ffa1a29ab8c995c1f64e0eb9f1428fa65decdd3303856abbab25470a15",
+        "proof": "6c365858b164d96e929789f09dc358a40c6bf68679466929c4ecd4f2c566b258b51bc4a86fe864eff0ae49ba5a20d57b87c0e0c98e7e2b1d432d97aabb71830d"
+      },
+      "out": {
+        "valid": true
+      }
+    },
+    {
+      "name": "someone else's identity key",
+      "in": {
+        "idk": "1e01e5c6035c36e4be4b1b278997a58bc8d477ac9c7c119c857a0031c8b2279a",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "someone else's static key",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "ee4918ffa1a29ab8c995c1f64e0eb9f1428fa65decdd3303856abbab25470a15",
+        "proof": "d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "one bit wrong in the first half",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "f32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "one bit wrong in the second half",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303710131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "one bit wrong in the static key",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f206e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "a proof of zeros",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "a signature over the bare static key",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "aca1fa6896839172604d995d4543a322f794833e06bd990d852fd97de8450540b7677a90b6a2ce24c908f77a15a215acf4a69f8d82465c529e59f9b38c341e01"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "a signature over the label and key without the array",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "52ca20d5cbf915224bd073f99b2d475d6e9ef748b722444ad75ea3ea15ecf5c3ab709a8741d9431613974792d906f75ec704828c0316a48b986a889123a79209"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "a signature under another label",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "b843e78227a9e993ed7ba01cac26ab0bb0f33d647331abb83949deb0d84507d1d42c23d547ac71ef072a7b8efca08bdffa12e4f91a89f8cd9d9190353cb0cc07"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "S with the group order added, which is the same signature not canonically encoded",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f30371de711a6398516f38ecc84a7bb65d1cd9f6c6e469cb6f89b2c23024964f08117"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "R not canonically encoded",
+      "in": {
+        "idk": "fe8e495c6b76d075115a43b0632737634a79897a8b7aa19e1aa6bff4cab0dfd9",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f51a3d719592a275209fe9c76a22c6e257b64e3b4dba992bf6d7f003606769b05"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "the identity as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "0100000000000000000000000000000000000000000000000000000000000000",
+        "xpk": "ef82bb908e76ffa98041e1367e68edf01201fa313aa5758c874e5266a8df52f5",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "the point of order 2 as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "xpk": "7db3e5225599cc5b05311b76ef3848666a814c66916912c0ff98cba0b6615092",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "a point of order 4 as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "0000000000000000000000000000000000000000000000000000000000000000",
+        "xpk": "f3504b035f267f00a2cd40406dbeddea5b4d81d4df9068d4091616a6bca232da",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "the other point of order 4 as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "0000000000000000000000000000000000000000000000000000000000000080",
+        "xpk": "ef82bb908e76ffa98041e1367e68edf01201fa313aa5758c874e5266a8df52f5",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "a point of order 8 as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+        "xpk": "1ee607732afa666cdba5abb94be03b29188c95c5db48a9c4e167f180ab368db6",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "a second point of order 8 as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",
+        "xpk": "fcb54596057fb0de63368d5d3aa8ec953099e03afa75e39353482b403f8643c5",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "a third point of order 8 as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+        "xpk": "f3504b035f267f00a2cd40406dbeddea5b4d81d4df9068d4091616a6bca232da",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "a fourth point of order 8 as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
+        "xpk": "61c3cfac77c3fc71317b86ddf32c8f45f6d62cfab472b3d3cd867415f6293d4e",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "the identity, not canonically encoded as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "xpk": "ca253de0fea628e0ffe60d7ee6e5cc44ac6843e10562bfc3c3de4da6930b6244",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "the identity with the sign bit set as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "0100000000000000000000000000000000000000000000000000000000000080",
+        "xpk": "61c3cfac77c3fc71317b86ddf32c8f45f6d62cfab472b3d3cd867415f6293d4e",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "a point of order 4, not canonically encoded as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "xpk": "f3504b035f267f00a2cd40406dbeddea5b4d81d4df9068d4091616a6bca232da",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "the other point of order 4, not canonically encoded as identity key, with a signature that lenient libraries accept",
+      "in": {
+        "idk": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "xpk": "7db3e5225599cc5b05311b76ef3848666a814c66916912c0ff98cba0b6615092",
+        "proof": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "out": {
+        "valid": false
+      }
+    },
+    {
+      "name": "an identity key that is not on the curve",
+      "in": {
+        "idk": "0200000000000000000000000000000000000000000000000000000000000000",
+        "xpk": "f204e2f879a80d10d6b804f576d85cbaa5e21f5d0332c937899bb05c3001b666",
+        "proof": "d32d11fb227cd272fca861763d043b3ca095a0347b6396c58161a457529f303730131c491f22049bb82f8d04dd6bf2b89f6c6e469cb6f89b2c23024964f08107"
+      },
+      "out": {
+        "valid": false
+      }
+    }
+  ]
+}

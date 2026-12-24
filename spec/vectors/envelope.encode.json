@@ -1,0 +1,380 @@
+{
+  "do": "envelope.encode",
+  "cases": [
+    {
+      "name": "a message",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 0,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365710064626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "the largest seq in one byte",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 23,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365711764626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "the smallest seq that takes two bytes",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 24,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c63736571181864626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "the largest seq that takes two bytes",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 255,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c6373657118ff64626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "the smallest seq that takes three bytes",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 256,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c6373657119010064626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "the largest seq that takes three bytes",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 65535,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c6373657119ffff64626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "the smallest seq that takes five bytes",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 65536,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365711a0001000064626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "the largest seq that takes five bytes",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 4294967295,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365711affffffff64626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "the smallest seq that takes nine bytes",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 4294967296,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365711b000000010000000064626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "the largest seq that JSON holds exactly",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 9007199254740991,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365711b001fffffffffffff64626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "an empty body",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 0,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": ""
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365710064626f6479406466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "a body of 23 bytes",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 0,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "e785e309e236c39ae4a590daf7e1fbdf6151b08fe172fa"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365710064626f647957e785e309e236c39ae4a590daf7e1fbdf6151b08fe172fa6466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "a body of 24 bytes",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 0,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "e785e309e236c39ae4a590daf7e1fbdf6151b08fe172fa7e"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365710064626f64795818e785e309e236c39ae4a590daf7e1fbdf6151b08fe172fa7e6466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "a body of 256 bytes",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 0,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "4457070abd729755b2e4112e91cc5c46c77b633262fcfdb441549ada218f1923be2ae07e4de81bd9cb922bab04a644de017d99f0686619b80daf73eab26905c74cfa47d907a4d62a345dfe8ad3395719916ef589ac71b7efb08115ceb8fbbd26b066d6867950576f130c591c23890ce723742a4ab4680275026a70b20a7fa4c4683665b750c9a45e2988b683491b7aea6880d138caf962f4e70f1d427204a0e57add6545ec016aec653c88a9e71705899430eca24f831cd4e1319186b8423fb954e3c8e838e6ed20547deb2effe1aa3ce8fbc919666b36dd1a6aa48d2a29a2a5941e93a78edba9f1ddec211858edb830d977daca25e85454f157c85a8f9cb356"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365710064626f64795901004457070abd729755b2e4112e91cc5c46c77b633262fcfdb441549ada218f1923be2ae07e4de81bd9cb922bab04a644de017d99f0686619b80daf73eab26905c74cfa47d907a4d62a345dfe8ad3395719916ef589ac71b7efb08115ceb8fbbd26b066d6867950576f130c591c23890ce723742a4ab4680275026a70b20a7fa4c4683665b750c9a45e2988b683491b7aea6880d138caf962f4e70f1d427204a0e57add6545ec016aec653c88a9e71705899430eca24f831cd4e1319186b8423fb954e3c8e838e6ed20547deb2effe1aa3ce8fbc919666b36dd1a6aa48d2a29a2a5941e93a78edba9f1ddec211858edb830d977daca25e85454f157c85a8f9cb3566466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    },
+    {
+      "name": "a handshake message",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "hs.1",
+          "seq": 0,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a2616e583034450b63df9fac183d6fa177887f678d790a15380caa90ddc8e32d82dcc801cd5dfb5d0058bed3c576f715e1a5329c966170627172"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365710064626f6479583aa2616e583034450b63df9fac183d6fa177887f678d790a15380caa90ddc8e32d82dcc801cd5dfb5d0058bed3c576f715e1a5329c9661706271726466726f6d747a32747a7061727a72717361757772637070657664747970656468732e31"
+      }
+    },
+    {
+      "name": "to the relay, without a channel",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "relay",
+          "type": "relay.token",
+          "seq": 7,
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a661760162746f6572656c6179637365710764626f647941a06466726f6d747a32747a7061727a72717361757772637070657664747970656b72656c61792e746f6b656e"
+      }
+    },
+    {
+      "name": "a type that takes a two byte head",
+      "in": {
+        "envelope": {
+          "v": 1,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "a.type.from.a.later.version",
+          "seq": 0,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617601626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365710064626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065781b612e747970652e66726f6d2e612e6c617465722e76657273696f6e"
+      }
+    },
+    {
+      "name": "version 2, which only a bye may answer",
+      "in": {
+        "envelope": {
+          "v": 2,
+          "from": "z2tzparzrqsauwrcppev",
+          "to": "bpeftl7a5d5t5i6cpoil",
+          "type": "msg",
+          "seq": 0,
+          "ch": {
+            "$bytes": "1c4aadc0932e4166451c52cc96f1d896"
+          },
+          "body": {
+            "$bytes": "a0"
+          }
+        }
+      },
+      "out": {
+        "bytes": "a7617602626368501c4aadc0932e4166451c52cc96f1d89662746f7462706566746c37613564357435693663706f696c637365710064626f647941a06466726f6d747a32747a7061727a7271736175777263707065766474797065636d7367"
+      }
+    }
+  ]
+}

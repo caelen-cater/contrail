@@ -1,0 +1,313 @@
+{
+ "meta": {
+  "suite": "CPACE-RISTR255-SHA512",
+  "source": "draft-irtf-cfrg-cpace-21, Appendix A and Appendix B.3",
+  "source_url": "https://www.ietf.org/archive/id/draft-irtf-cfrg-cpace-21.txt",
+  "note": "All binary values are lower-case hex. Scalars are little endian. ISK_OC is called ISK_SY in the draft JSON.",
+  "copyright": "Test vectors from draft-irtf-cfrg-cpace-21, Copyright (c) 2026 IETF Trust and the persons identified as the document authors; subject to BCP 78 and the IETF Trust Legal Provisions."
+ },
+ "constants": {
+  "DSI_ascii": "CPaceRistretto255",
+  "DSI_ISK_ascii": "CPaceRistretto255_ISK",
+  "sid_output_prefix_ascii": "CPaceSidOutput",
+  "mac_key_prefix_ascii": "CPaceMac",
+  "oc_prefix_ascii": "oc",
+  "H": "SHA-512",
+  "s_in_bytes": 128,
+  "field_size_bytes": 32,
+  "group_size_bits": 252,
+  "group_order_le": "edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+  "G_I": "0000000000000000000000000000000000000000000000000000000000000000"
+ },
+ "string_utils": {
+  "prepend_len": [
+   {
+    "in": "",
+    "out": "00"
+   },
+   {
+    "in": "31323334",
+    "out": "0431323334"
+   },
+   {
+    "in": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e",
+    "out": "7f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e"
+   },
+   {
+    "in": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+    "out": "8001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+   }
+  ],
+  "lv_cat": [
+   {
+    "in": [
+     "31323334",
+     "35",
+     "",
+     "363738"
+    ],
+    "out": "043132333401350003363738"
+   }
+  ],
+  "lexicographically_larger": [
+   {
+    "a": "00",
+    "b": "0000",
+    "out": false
+   },
+   {
+    "a": "01",
+    "b": "0000",
+    "out": true
+   },
+   {
+    "a": "0000",
+    "b": "00",
+    "out": true
+   },
+   {
+    "a": "0000",
+    "b": "01",
+    "out": false
+   },
+   {
+    "a": "0001",
+    "b": "01",
+    "out": false
+   },
+   {
+    "a": "41424344",
+    "b": "424344",
+    "out": false
+   }
+  ],
+  "o_cat": [
+   {
+    "a": "41424344",
+    "b": "424344",
+    "out": "6f6342434441424344"
+   },
+   {
+    "a": "424344",
+    "b": "4142434445",
+    "out": "6f634243444142434445"
+   }
+  ],
+  "transcript_ir": [
+   {
+    "Ya": "313233",
+    "ADa": "506172747941",
+    "Yb": "323334",
+    "ADb": "506172747942",
+    "out": "03313233065061727479410332333406506172747942"
+   },
+   {
+    "Ya": "33343536",
+    "ADa": "506172747941",
+    "Yb": "32333435",
+    "ADb": "506172747942",
+    "out": "043334353606506172747941043233343506506172747942"
+   }
+  ],
+  "transcript_oc": [
+   {
+    "Ya": "313233",
+    "ADa": "506172747941",
+    "Yb": "323334",
+    "ADb": "506172747942",
+    "out": "6f6303323334065061727479420331323306506172747941"
+   },
+   {
+    "Ya": "33343536",
+    "ADa": "506172747941",
+    "Yb": "32333435",
+    "ADb": "506172747942",
+    "out": "6f63043334353606506172747941043233343506506172747942"
+   }
+  ]
+ },
+ "protocol": [
+  {
+   "name": "B.3.1-B.3.7",
+   "PRS": "50617373776f7264",
+   "PRS_ascii": "Password",
+   "DSI": "435061636552697374726574746f323535",
+   "CI": "0b415f696e69746961746f720b425f726573706f6e646572",
+   "sid": "7e4b4791d6a8ef019b936c79fb7f2c57",
+   "ADa": "414461",
+   "ADb": "414462",
+   "zpad_length": 100,
+   "generator_string": "11435061636552697374726574746f3235350850617373776f72646400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000180b415f696e69746961746f720b425f726573706f6e646572107e4b4791d6a8ef019b936c79fb7f2c57",
+   "generator_string_hash": "da6d3ddc8802fca9058755ffd3ebde08a9c2c74945901a258482a288b6663af06bf645c93cd1c51512307199c80e84908916d983b34af77205f90851a657ee27",
+   "g": "222b6b195fe84b1652badb6f6a3ae3d24341e7306967f0b8115b40d5698c7e56",
+   "ya": "da3d23700a9e5699258aef94dc060dfda5ebb61f02a5ea77fad53f4ff0976d08",
+   "Ya": "d6bac480f2c386c394efc7c47adb9925dcd2630b64f240c50f8d0eec482b9157",
+   "yb": "d2316b454718c35362d83d69df6320f38578ed5984651435e2949762d900b80d",
+   "Yb": "3ea7e0b19560d7c0b0f5734f63b955286dfa8232b5ebe63324e2d9e7433f7258",
+   "K": "80b69a8a76457ab6a4d7f887a4bf6b55a2f80ac19c333f917a05fc9887c8b40f",
+   "transcript_ir": "20d6bac480f2c386c394efc7c47adb9925dcd2630b64f240c50f8d0eec482b915703414461203ea7e0b19560d7c0b0f5734f63b955286dfa8232b5ebe63324e2d9e7433f725803414462",
+   "isk_input_ir": "15435061636552697374726574746f3235355f49534b107e4b4791d6a8ef019b936c79fb7f2c572080b69a8a76457ab6a4d7f887a4bf6b55a2f80ac19c333f917a05fc9887c8b40f20d6bac480f2c386c394efc7c47adb9925dcd2630b64f240c50f8d0eec482b915703414461203ea7e0b19560d7c0b0f5734f63b955286dfa8232b5ebe63324e2d9e7433f725803414462",
+   "ISK_IR": "b69effbf61b51d56401c0f65601abe428de8206feaaf0e32198896dcae7b35cd2b38950a39dfd5d4a79164614c2984f7daa460b588c1e80c3fa2068af7900447",
+   "transcript_oc": "6f6320d6bac480f2c386c394efc7c47adb9925dcd2630b64f240c50f8d0eec482b915703414461203ea7e0b19560d7c0b0f5734f63b955286dfa8232b5ebe63324e2d9e7433f725803414462",
+   "isk_input_oc": "15435061636552697374726574746f3235355f49534b107e4b4791d6a8ef019b936c79fb7f2c572080b69a8a76457ab6a4d7f887a4bf6b55a2f80ac19c333f917a05fc9887c8b40f6f6320d6bac480f2c386c394efc7c47adb9925dcd2630b64f240c50f8d0eec482b915703414461203ea7e0b19560d7c0b0f5734f63b955286dfa8232b5ebe63324e2d9e7433f725803414462",
+   "ISK_OC": "544199d71f62f8d9a1fee55727e24fe4a45844593c2b6013c4fa3969d0e5debb2244675c0b43397cbb68d342b01fc0f98fc961469a25134de9f0f813c1a57476",
+   "sid_output_ir": "bb1c449b35f0ea79a65c209f329a693d475e0ce2387bed9fe4b78f60b2a27c219813fb2cfe175ef40d2222d9261e66da7d78f7c55a303b1b8611dcdfab880c47",
+   "sid_output_oc": "10d5941d4933497fe31b9188d690b84465e2a2d158332a7267284a071a8d0876fc5c8c329dc735d59a9f8ef6623ee23924704a2f929dd631ca981227ee82fff2"
+  }
+ ],
+ "scalar_mult_valid": [
+  {
+   "name": "B.3.10",
+   "s": "7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05",
+   "X": "2c3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c",
+   "out": "7c13645fe790a468f62c39beb7388e541d8405d1ade69d1778c5fe3e7f6b600e"
+  }
+ ],
+ "scalar_mult_vfy_invalid": [
+  {
+   "name": "B.3.11 Y_i1 (does not decode)",
+   "s": "7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05",
+   "Y": "2b3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c",
+   "out": "0000000000000000000000000000000000000000000000000000000000000000",
+   "must_abort": true
+  },
+  {
+   "name": "B.3.11 Y_i2 (identity, G.I)",
+   "s": "7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05",
+   "Y": "0000000000000000000000000000000000000000000000000000000000000000",
+   "out": "0000000000000000000000000000000000000000000000000000000000000000",
+   "must_abort": true
+  }
+ ],
+ "supplementary_not_from_cpace_draft": {
+  "source": "RFC 9496 Appendix A.2, encodings ristretto255 decode MUST reject",
+  "source_url": "https://www.rfc-editor.org/rfc/rfc9496.txt",
+  "invalid_encodings": [
+   {
+    "category": "Non-canonical field encodings",
+    "encoding": "00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+   },
+   {
+    "category": "Non-canonical field encodings",
+    "encoding": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+   },
+   {
+    "category": "Non-canonical field encodings",
+    "encoding": "f3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+   },
+   {
+    "category": "Non-canonical field encodings",
+    "encoding": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+   },
+   {
+    "category": "Negative field elements",
+    "encoding": "0100000000000000000000000000000000000000000000000000000000000000"
+   },
+   {
+    "category": "Negative field elements",
+    "encoding": "01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+   },
+   {
+    "category": "Negative field elements",
+    "encoding": "ed57ffd8c914fb201471d1c3d245ce3c746fcbe63a3679d51b6a516ebebe0e20"
+   },
+   {
+    "category": "Negative field elements",
+    "encoding": "c34c4e1826e5d403b78e246e88aa051c36ccf0aafebffe137d148a2bf9104562"
+   },
+   {
+    "category": "Negative field elements",
+    "encoding": "c940e5a4404157cfb1628b108db051a8d439e1a421394ec4ebccb9ec92a8ac78"
+   },
+   {
+    "category": "Negative field elements",
+    "encoding": "47cfc5497c53dc8e61c91d17fd626ffb1c49e2bca94eed052281b510b1117a24"
+   },
+   {
+    "category": "Negative field elements",
+    "encoding": "f1c6165d33367351b0da8f6e4511010c68174a03b6581212c71c0e1d026c3c72"
+   },
+   {
+    "category": "Negative field elements",
+    "encoding": "87260f7a2f12495118360f02c26a470f450dadf34a413d21042b43b9d93e1309"
+   },
+   {
+    "category": "Non-square x^2",
+    "encoding": "26948d35ca62e643e26a83177332e6b6afeb9d08e4268b650f1f5bbd8d81d371"
+   },
+   {
+    "category": "Non-square x^2",
+    "encoding": "4eac077a713c57b4f4397629a4145982c661f48044dd3f96427d40b147d9742f"
+   },
+   {
+    "category": "Non-square x^2",
+    "encoding": "de6a7b00deadc788eb6b6c8d20c0ae96c2f2019078fa604fee5b87d6e989ad7b"
+   },
+   {
+    "category": "Non-square x^2",
+    "encoding": "bcab477be20861e01e4a0e295284146a510150d9817763caf1a6f4b422d67042"
+   },
+   {
+    "category": "Non-square x^2",
+    "encoding": "2a292df7e32cababbd9de088d1d1abec9fc0440f637ed2fba145094dc14bea08"
+   },
+   {
+    "category": "Non-square x^2",
+    "encoding": "f4a9e534fc0d216c44b218fa0c42d99635a0127ee2e53c712f70609649fdff22"
+   },
+   {
+    "category": "Non-square x^2",
+    "encoding": "8268436f8c4126196cf64b3c7ddbda90746a378625f9813dd9b8457077256731"
+   },
+   {
+    "category": "Non-square x^2",
+    "encoding": "2810e5cbc2cc4d4eece54f61c6f69758e289aa7ab440b3cbeaa21995c2f4232b"
+   },
+   {
+    "category": "Negative x * y value",
+    "encoding": "3eb858e78f5a7254d8c9731174a94f76755fd3941c0ac93735c07ba14579630e"
+   },
+   {
+    "category": "Negative x * y value",
+    "encoding": "a45fdc55c76448c049a1ab33f17023edfb2be3581e9c7aade8a6125215e04220"
+   },
+   {
+    "category": "Negative x * y value",
+    "encoding": "d483fe813c6ba647ebbfd3ec41adca1c6130c2beeee9d9bf065c8d151c5f396e"
+   },
+   {
+    "category": "Negative x * y value",
+    "encoding": "8a2e1d30050198c65a54483123960ccc38aef6848e1ec8f5f780e8523769ba32"
+   },
+   {
+    "category": "Negative x * y value",
+    "encoding": "32888462f8b486c68ad7dd9610be5192bbeaf3b443951ac1a8118419d9fa097b"
+   },
+   {
+    "category": "Negative x * y value",
+    "encoding": "227142501b9d4355ccba290404bde41575b037693cef1f438c47f8fbf35d1165"
+   },
+   {
+    "category": "Negative x * y value",
+    "encoding": "5c37cc491da847cfeb9281d407efc41e15144c876e0170b499a96a22ed31e01e"
+   },
+   {
+    "category": "Negative x * y value",
+    "encoding": "445425117cb8c90edcbc7c1cc0e74f747f2c1efa5630a967c64f287792a48a4b"
+   },
+   {
+    "category": "s = -1, which causes y = 0",
+    "encoding": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+   }
+  ]
+ },
+ "supplementary_computed_key_confirmation": {
+  "source": "NOT from the draft (it publishes no key-confirmation vectors). Computed here from section 10.4 with MAC = HMAC-SHA512, untruncated",
+  "MAC": "HMAC-SHA512",
+  "formula": "mac_key = SHA512(\"CPaceMac\" || sid || ISK); Ta = MAC(mac_key, lv_cat(Ya,ADa)); Tb = MAC(mac_key, lv_cat(Yb,ADb))",
+  "ISK": "b69effbf61b51d56401c0f65601abe428de8206feaaf0e32198896dcae7b35cd2b38950a39dfd5d4a79164614c2984f7daa460b588c1e80c3fa2068af7900447",
+  "mac_key": "26cef0ae277a6b25bb1ad7e3ca83ce2cd8f4341669dde058314a6a73d5fff55e09872d5546058d1d9374ee0363d4ec9aecb9b1beb2e50d30f122ad8e5056b413",
+  "Ta": "30478d28d83ae3b214295e91f4a3eb62999a8ed94575075db4a7d3bc3e4d26f16c51adba12dc7771372637a46b5134e0937cddd7d820bfdd83be335e339eb57a",
+  "Tb": "e927a7da291676f8878caae9cb70407d2f14117e6f9ff9adcfda797c4bcf2bd2fefd2ca3f2ddcce81b7386996c895b2f359010cc92069d5ff4ad49a977de79a6"
+ }
+}
