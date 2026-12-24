@@ -1,0 +1,378 @@
+// Runs the page in a real browser against the mock: `node test/browser.mjs [filter]`.
+// It builds the page first and serves it with the strict policy a relay should send,
+// so a script or style that needs more than that fails here.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { extname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+
+const POLICY = [
+  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "font-src 'self'", "img-src 'self' blob:", "media-src 'self' blob:",
+  "connect-src 'self' https: wss:", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+].join('; ')
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' }
+const LINK = '/c/mfrggzdfmztwq2lknnwg?r=contrail.sh'
+const SECRET = '#k=3q2-7wAAAAAAAAAAAAAAAA'
+const AT_ONCE = 3
+const JARGON = /relay|pairing|\bpair\b|peer|webrtc|session|undefined|null|NaN/i
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const built = mkdtempSync(join(tmpdir(), 'contrail-web-'))
+const build = (mode, out) => execFileSync(process.execPath, [join(root, 'node_modules/vite/bin/vite.js'), 'build', '--mode', mode, '--outDir', out, '--emptyOutDir', '--logLevel', 'warn'], { cwd: root, stdio: 'inherit' })
+
+const server = createServer((request, response) => {
+  const path = new URL(request.url, 'http://x').pathname
+  const file = extname(path) ? path : '/index.html'
+  try {
+    const body = readFileSync(join(built, 'mock', file))
+    response.writeHead(200, { 'content-type': TYPES[extname(file)], 'content-security-policy': POLICY }).end(body)
+  } catch {
+    response.writeHead(404).end()
+  }
+})
+
+const tests = []
+const test = (name, run, options = {}) => tests.push({ name, run, options })
+const scene = (page, name) => page.waitForSelector(`main[data-scene="${name}"]`, { timeout: 10_000 })
+const link = (mock, pace = 0.2) => `${LINK}&mock=${mock}&pace=${pace}${SECRET}`
+const known = (mock, pace = 0.2) => `/c/mfrggzdfmztwq2lknnwg?mock=${mock}&pace=${pace}`
+const heading = page => page.locator('h1').innerText().then(text => text.replaceAll('\u00a0', ' '))
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+
+test('one tap leads from the link to the display', async ({ page, open }) => {
+  await open(link('first'))
+  await button(page, 'Share this screen').click()
+  await scene(page, 'approve')
+  assert.equal(await heading(page), 'Say yes on Kitchen TV')
+  await scene(page, 'mirror')
+  assert.equal(await heading(page), 'Your window is on Kitchen TV')
+  assert.equal(await page.title(), 'Sharing to Kitchen TV')
+  assert.match(await page.getByRole('status').innerText(), /Keep this page open/)
+  assert.equal(new URL(page.url()).hash, '', 'the secret is still in the address bar')
+  await page.waitForFunction(() => document.querySelector('.tv video')?.videoWidth > 0)
+  await button(page, 'Stop sharing').click()
+  await scene(page, 'ready')
+})
+
+test('works from the keyboard alone, number and all', async ({ page, open }) => {
+  await open(link('number'))
+  for (let at = 0; at < 5 && await page.evaluate(() => document.activeElement?.dataset.source) !== 'screen'; at++) await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await scene(page, 'number')
+  await page.keyboard.type('12')
+  await page.getByText('That is not the number').waitFor()
+  await page.keyboard.type('47')
+  await scene(page, 'mirror')
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H1')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await button(page, 'Resume').waitFor()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await scene(page, 'ready')
+})
+
+test('sends a typed code by itself when it is complete', async ({ page, open }) => {
+  await open('/?mock=empty&pace=0.2')
+  await page.waitForTimeout(150)
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'code')
+  await page.keyboard.type('k74m9')
+  assert.equal(await page.locator('#code').inputValue(), 'K7 4M9')
+  await page.waitForTimeout(400)
+  await scene(page, 'code')
+  await page.keyboard.type('x')
+  await scene(page, 'ready')
+  assert.equal(await page.locator('.tv-code').innerText(), 'K7 4M9X')
+})
+
+test('does not send what may be half a code', async ({ page, open }) => {
+  await open('/?mock=unsure&pace=0.2')
+  await page.waitForTimeout(150)
+  await page.keyboard.type('k74m9x')
+  await page.waitForTimeout(700)
+  await scene(page, 'code')
+  await page.keyboard.press('Enter')
+  await scene(page, 'ready')
+})
+
+test('explains characters that no code has, and mends one in the middle', async ({ page, open }) => {
+  await open('/?mock=unsure&pace=0.2')
+  await page.keyboard.type('kO')
+  await page.getByText('No code has an O or a 0').waitFor()
+  await page.keyboard.type('74m')
+  assert.equal(await page.locator('#code-message').innerText(), '')
+  for (let at = 0; at < 2; at++) await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.type('9')
+  assert.equal(await page.locator('#code').inputValue(), 'K9 4M')
+  assert.equal(await page.evaluate(() => document.querySelector('#code').selectionStart), 3)
+})
+
+test('takes a pasted code and a pasted link', async ({ page, context, open }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const paste = async text => {
+    await page.evaluate(text => navigator.clipboard.writeText(text), text)
+    await page.locator('#code').focus()
+    await page.keyboard.press('Control+V')
+  }
+  await open('/?mock=unsure&pace=0.2')
+  await paste(' k7-4m9x\n')
+  await scene(page, 'ready')
+  await open('/?mock=unsure&pace=0.2')
+  await paste(`https://contrail.sh${LINK}${SECRET}`)
+  await scene(page, 'ready')
+  assert.match(page.url(), /\/c\/mfrggzdfmztwq2lknnwg/)
+})
+
+test('keeps a wrong code selected, and offers another site for an unknown one', async ({ page, open }) => {
+  await open('/?mock=empty&pace=0.2')
+  await page.waitForTimeout(150)
+  await page.keyboard.type('rr4m9x')
+  await page.getByText('contrail.sh does not know this code').waitFor()
+  await button(page, 'The display names another site').click()
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'site')
+  await page.locator('#code').focus()
+  await page.locator('#code').selectText()
+  await page.keyboard.type('k7 4m9q')
+  await page.keyboard.press('Enter')
+  await page.getByText('That code did not work').waitFor()
+  assert.equal(await page.evaluate(() => { const field = document.activeElement; return field.value.slice(field.selectionStart, field.selectionEnd) }), 'K7 4M9Q')
+})
+
+test('is a remote for two people at once', async ({ page, open }) => {
+  await open(known('busy', 0.3))
+  await scene(page, 'remote')
+  assert.equal(await heading(page), 'Sam is showing something on Kitchen TV')
+  await button(page, 'Play').waitFor({ timeout: 6000 }) // Sam paused it.
+  const seek = page.getByRole('slider', { name: 'Position' })
+  await seek.focus()
+  const before = Number(await seek.inputValue())
+  await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(400)
+  assert.equal(Number(await seek.inputValue()), before + 10)
+  await button(page, 'Mute').click()
+  await button(page, 'Switch the sound on').waitFor()
+  await button(page, 'Pause').waitFor({ timeout: 6000 }) // Sam plays it on.
+})
+
+test('leaves a slider alone while a finger is on it', async ({ page, open }) => {
+  await open(known('busy', 0.3))
+  await scene(page, 'remote')
+  const seek = page.getByRole('slider', { name: 'Position' })
+  await button(page, 'Pause').waitFor()
+  const box = await seek.boundingBox()
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2)
+  await page.mouse.down()
+  const held = Number(await seek.inputValue())
+  await button(page, 'Play').waitFor({ timeout: 6000 }) // Sam's change comes in meanwhile.
+  assert.equal(Number(await seek.inputValue()), held)
+  assert.ok(held > 300 && held < 420)
+  await page.mouse.up()
+  await page.waitForTimeout(400)
+  assert.equal(Number(await seek.inputValue()), held)
+})
+
+test('asks before the page closes only while it is the source', async ({ page, open }) => {
+  const asked = []
+  page.on('dialog', dialog => { asked.push(dialog.type()); void dialog.accept() })
+  await open(link('open'))
+  await button(page, 'Share this screen').click()
+  await scene(page, 'mirror')
+  await page.reload()
+  assert.deepEqual(asked, ['beforeunload'])
+  await open(known('playing'))
+  await scene(page, 'remote')
+  await page.mouse.click(5, 5)
+  await page.reload()
+  assert.deepEqual(asked, ['beforeunload'])
+})
+
+test('asks before the back button ends a share', async ({ page, open }) => {
+  await open('/?mock=start&pace=0.2')
+  await button(page, 'Kitchen TV').click()
+  await scene(page, 'ready')
+  await button(page, 'Share this screen').click()
+  await scene(page, 'mirror')
+  page.once('dialog', dialog => dialog.dismiss())
+  await page.goBack()
+  await page.waitForTimeout(200)
+  await scene(page, 'mirror')
+  page.once('dialog', dialog => dialog.accept())
+  await page.goBack()
+  await scene(page, 'code')
+})
+
+test('offers what a phone can do, and says why the screen is missing', async ({ page, open }) => {
+  await open(link('phone'))
+  await page.getByText('This browser does not let a page share the screen').waitFor()
+  assert.equal(await button(page, 'Share this screen').count(), 0)
+  const chooser = page.waitForEvent('filechooser')
+  await button(page, 'Show a photo or video').click()
+  await (await chooser).setFiles({ name: 'Harbour.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') })
+  await scene(page, 'remote')
+  assert.equal(await page.locator('.tv-caption').innerText(), 'Harbour')
+  await page.getByText('Keep this page open').first().waitFor()
+}, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+test('plays a link', async ({ page, open }) => {
+  await open(known('known'))
+  await button(page, 'Play a link').click()
+  await page.keyboard.type('not an address')
+  await page.keyboard.press('Enter')
+  await page.getByText('That is not a web address').waitFor()
+  await page.locator('#address').fill('example.org/Harbour_day.mp4')
+  await page.keyboard.press('Enter')
+  await scene(page, 'remote')
+  assert.equal(await page.locator('.tv-caption').innerText(), 'Harbour day')
+  await page.getByText('Playing on Kitchen TV').first().waitFor()
+})
+
+test('shows no flight to people who asked for less motion', async ({ page, open }) => {
+  await page.addInitScript(() => new MutationObserver(() => { if (document.querySelector('.flight')) window.flew = true }).observe(document, { childList: true, subtree: true }))
+  await open(link('open'))
+  await button(page, 'Share this screen').click()
+  await scene(page, 'mirror')
+  await page.waitForTimeout(200)
+  assert.equal(await page.evaluate(() => window.flew), undefined)
+}, { reducedMotion: 'reduce' })
+
+test('keeps links out of search engines, and the start page in', async ({ page, open }) => {
+  await open(link('first'))
+  assert.equal(await page.locator('meta[name=robots]').getAttribute('content'), 'noindex')
+  await open('/?mock=empty')
+  assert.equal(await page.locator('meta[name=robots]').count(), 0)
+})
+
+const LOOKS = [
+  ['/?mock=empty', []], ['/?mock=start', []], [link('first'), []], [link('phone'), []], [link('http'), []], [known('links-only'), []],
+  [known('busy'), ['remote']], [known('playing'), ['remote']], [link('offline'), ['trouble']], [link('number'), ['tap', 'number']], [link('first', 1), ['tap', 'approve']],
+  [link('busy-late'), ['tap', 'replace']], [link('open'), ['tap', 'mirror']], [link('no_path'), ['tap', 'trouble']], [known('known'), ['link', 'address']],
+  ['/?mock=long-names', []], [known('long-names'), ['remote']],
+]
+for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, 'a small phone': { width: 320, height: 568 }, 'a laptop at 200%': { width: 640, height: 400 }, desk: { width: 1440, height: 900 } })) {
+  for (const colorScheme of ['light', 'dark']) {
+    test(`is readable, reachable and in plain words on ${size}, ${colorScheme}`, async ({ page, open }) => {
+      for (const [address, steps] of LOOKS) {
+        await open(address)
+        await settled(page)
+        for (const step of steps) {
+          if (step === 'tap') await page.locator('[data-source=screen]').click()
+          else if (step === 'link') await page.locator('[data-source=link]').click()
+          else await scene(page, step)
+        }
+        await settled(page)
+        const found = await page.evaluate(inspect)
+        assert.deepEqual(found.problems, [], address)
+        assert.doesNotMatch(found.text, JARGON, address)
+      }
+    }, { viewport, colorScheme })
+  }
+}
+
+/** Waits until fonts are there and everything that moves for a moment has arrived. */
+const settled = page => page.evaluate(async () => {
+  await document.fonts.ready
+  await new Promise(resolve => setTimeout(resolve, 120))
+  const brief = document.getAnimations().filter(({ effect }) => effect.getComputedTiming().endTime < 2000)
+  await Promise.allSettled(brief.map(({ finished }) => finished))
+})
+
+/** Runs in the page. */
+function inspect() {
+  const problems = []
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+  const rgba = colour => {
+    canvas.clearRect(0, 0, 1, 1)
+    canvas.fillStyle = colour
+    canvas.fillRect(0, 0, 1, 1)
+    return [...canvas.getImageData(0, 0, 1, 1).data]
+  }
+  const light = ([r, g, b]) => [r, g, b].map(c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((sum, c, at) => sum + c * [0.2126, 0.7152, 0.0722][at], 0)
+  const behind = node => {
+    for (let at = node; at; at = at.parentElement) {
+      const colour = rgba(getComputedStyle(at).backgroundColor)
+      if (colour[3] > 250) return colour
+    }
+    return [255, 255, 255]
+  }
+  const seen = node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !node.closest('.for-screen-readers')
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const node = walker.currentNode.parentElement
+    if (!walker.currentNode.textContent.trim() || !seen(node) || node.closest('noscript')) continue
+    const style = getComputedStyle(node)
+    const [a, b] = [light(rgba(style.color)), light(behind(node))]
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    const large = parseFloat(style.fontSize) >= 24 || (parseFloat(style.fontSize) >= 18.66 && Number(style.fontWeight) >= 700)
+    if (ratio < (large ? 3 : 4.5)) problems.push(`contrast ${ratio.toFixed(2)}: ${node.textContent}`)
+  }
+  for (const node of document.querySelectorAll('button, a, input')) {
+    if (!seen(node)) continue
+    const box = node.getBoundingClientRect()
+    if (box.height < 43.5 || box.width < 43.5) problems.push(`target ${Math.round(box.width)}x${Math.round(box.height)}: ${node.outerHTML.slice(0, 80)}`)
+    if (box.left < -0.5 || box.right > innerWidth + 0.5) problems.push(`off the side: ${node.outerHTML.slice(0, 80)}`)
+    const name = node.getAttribute('aria-label') || node.textContent.trim() || [...(node.labels ?? [])].map(label => label.textContent).join('')
+    if (!name) problems.push(`no name: ${node.outerHTML.slice(0, 80)}`)
+  }
+  if (document.documentElement.scrollWidth > innerWidth) problems.push(`scrolls sideways by ${document.documentElement.scrollWidth - innerWidth}`)
+  if (document.querySelectorAll('h1').length !== 1) problems.push('needs one h1')
+  return { problems, text: document.body.innerText + document.title }
+}
+
+test('leaves the mock out of the build for people', () => {
+  const out = join(built, 'real')
+  build('production', out)
+  const scripts = readdirSync(join(out, 'assets')).filter(name => name.endsWith('.js'))
+  for (const name of scripts) assert.doesNotMatch(readFileSync(join(out, 'assets', name), 'utf8'), /Big Buck Bunny|createMock/)
+  const html = readFileSync(join(out, 'index.html'), 'utf8')
+  assert.doesNotMatch(html, /(?:src|href)="(?!\/|https)/, 'every address has to be absolute')
+  assert.doesNotMatch(html, /<style|<script(?![^>]*src=)/, 'nothing may be inline')
+})
+
+let failed = 0
+const filter = new RegExp(process.argv[2] ?? '.', 'i')
+try {
+  build('mock', join(built, 'mock'))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const browser = await chromium.launch()
+  const waiting = tests.filter(({ name }) => filter.test(name))
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    for (let next; (next = waiting.shift());) await attempt(browser, origin, next)
+  }))
+  await browser.close()
+} finally {
+  server.close()
+  rmSync(built, { recursive: true, force: true })
+}
+process.exitCode = failed ? 1 : 0
+
+async function attempt(browser, origin, { name, run, options }) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options })
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  const complaints = []
+  page.on('pageerror', error => complaints.push(error.message))
+  page.on('console', message => message.type() === 'error' && complaints.push(message.text()))
+  const open = async path => {
+    await page.goto('about:blank')
+    await page.goto(origin + path)
+    await page.waitForSelector('main[data-scene]')
+  }
+  const started = performance.now()
+  try {
+    await run({ page, context, open })
+    assert.deepEqual(complaints, [])
+    console.log(`ok    ${name} (${Math.round(performance.now() - started)} ms)`)
+  } catch (error) {
+    failed++
+    console.log(`FAIL  ${name}\n${String(error.stack).split('\n').slice(0, 14).join('\n')}`)
+  }
+  await context.close()
+}

@@ -1,0 +1,15 @@
+{
+  "name": "Send to Contrail",
+  "short_name": "Contrail",
+  "description": "Put your screen, a photo, a video or a link on the display in front of you.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c1826",
+  "theme_color": "#0c1826",
+  "icons": [
+    { "src": "/icon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable" }
+  ]
+}

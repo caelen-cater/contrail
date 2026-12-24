@@ -1,0 +1,410 @@
+import type { ContrailError, FailureReason } from './contrail/api.ts'
+import { comeBack } from './format.ts'
+import { isOurs, isPicture, sourcesOf, type Scene, type Source, type State } from './state.ts'
+
+/** What a button under a message can do. */
+export type Remedy =
+  | 'retry'        // reach the display again
+  | 'share_again'  // the same kind of thing as last time
+  | 'share_other'  // back to the choice of what to share
+  | 'type_code'
+  | 'type_address'
+  | 'pick_file'
+  | 'start_over'   // forget the display, then type its code
+  | 'open_app'
+  | 'reload'
+  | 'home'
+
+export interface Message {
+  readonly title: string
+  readonly body: string
+  readonly remedies: readonly { readonly do: Remedy; readonly label: string }[]
+}
+
+export interface Around {
+  /** The display's name, if it has said it. */
+  readonly display: string | null
+  /** The site that codes belong to. */
+  readonly relay: string
+  /** Whether this device has a network at all. */
+  readonly online: boolean
+  readonly mac: boolean
+  readonly now: Date
+}
+
+const TYPE_CODE = { do: 'type_code', label: 'Type the code' } as const
+const TYPE_NEW_CODE = { do: 'type_code', label: 'Type the new code' } as const
+const RETRY = { do: 'retry', label: 'Try again' } as const
+const SHARE_AGAIN = { do: 'share_again', label: 'Try again' } as const
+const SHARE_OTHER = { do: 'share_other', label: 'Show something else' } as const
+const PLAY_LINK = { do: 'type_address', label: 'Play a link instead' } as const
+const RELOAD = { do: 'reload', label: 'Reload the page' } as const
+
+/** What went wrong and what to do next. Every reason has its own words. */
+export function explain(error: ContrailError, around: Around): Message {
+  const tv = around.display ?? 'the display'
+  const Tv = around.display ?? 'The display'
+  const { details } = error
+  const site = details.relay ?? around.relay
+
+  const messages: Record<FailureReason, () => Message> = {
+    bad_link: () => ({
+      title: 'This link is not complete',
+      body: 'Part of it is missing. Scan the QR code on the display again, or type the code next to it.',
+      remedies: [TYPE_CODE],
+    }),
+    link_changed: () => ({
+      title: `The code on ${tv} has changed`,
+      body: 'It changes after each use, and every hour. Scan the new QR code, or type the new code.',
+      remedies: [TYPE_NEW_CODE],
+    }),
+    bad_code: () => ({
+      title: 'That code did not work',
+      body: 'Look at the display again. The code may have changed since you read it.',
+      remedies: [TYPE_CODE],
+    }),
+    code_unknown: () => ({
+      title: `${site} does not know this code`,
+      body: `Look at the code again, and check that the display says ${site} next to it.`,
+      remedies: [TYPE_CODE],
+    }),
+    too_many_codes: () => ({
+      title: 'Too many wrong codes',
+      body: `${Tv} takes typed codes again ${details.retryAfter ? comeBack(details.retryAfter, around.now) : 'in about 15 minutes'}. Scanning its QR code still works.`,
+      remedies: [TYPE_CODE],
+    }),
+    needs_app: () => ({
+      title: 'This display needs the Contrail app',
+      body: 'It only talks to devices on its own network, and a web page cannot do that. Join the same Wi-Fi and open this link in the app.',
+      remedies: [{ do: 'open_app', label: 'Open in the app' }],
+    }),
+    offline: () => ({
+      title: `${Tv} is not online`,
+      body: 'Check that it is switched on and has a network connection.',
+      remedies: [RETRY],
+    }),
+    no_connection: () => around.online
+      ? {
+          title: `No connection to ${site}`,
+          body: 'Check your internet connection. Some work and guest networks block sites like this one.',
+          remedies: [RETRY],
+        }
+      : {
+          title: 'You are offline',
+          body: 'Connect to the internet, then try again.',
+          remedies: [RETRY],
+        },
+    relay_busy: () => ({
+      title: `${site} is busy`,
+      body: `Too many people on your network are connecting at once. Try again ${comeBack(details.retryAfter ?? 30, around.now)}.`,
+      remedies: [RETRY],
+    }),
+    relay_refused: () => ({
+      title: `${site} turned this page away`,
+      body: 'Reloading usually helps. If it does not, tell whoever runs the site.',
+      remedies: [RELOAD],
+    }),
+    timeout: () => ({
+      title: `${Tv} did not answer`,
+      body: 'It may be starting up or have a slow connection. Give it a moment.',
+      remedies: [RETRY],
+    }),
+    forgotten: () => ({
+      title: `${Tv} does not know this browser`,
+      body: 'It was removed there, or the display was reset. Scan the QR code or type the code to get back in.',
+      remedies: [TYPE_CODE],
+    }),
+    wrong_device: () => ({
+      title: `This is not the display you used before`,
+      body: `Something else answers in place of ${tv}, so nothing was shared. If the display was reset, start over with its new code.`,
+      remedies: [{ do: 'start_over', label: 'Start over' }],
+    }),
+    crowded: () => ({
+      title: `Too many people are using ${tv}`,
+      body: 'Someone has to leave before you can join. Try again in a minute.',
+      remedies: [RETRY],
+    }),
+    out_of_date: () => ({
+      title: `This page and ${tv} do not match`,
+      body: 'One of them is out of date. Reload the page first. If that does not help, the display needs an update.',
+      remedies: [RELOAD],
+    }),
+
+    declined: () => ({
+      title: `Someone said no on ${tv}`,
+      body: 'If that was a mistake, scan the QR code again. The code is new after every no.',
+      remedies: [TYPE_NEW_CODE],
+    }),
+    no_answer: () => ({
+      title: `Nobody answered on ${tv}`,
+      body: 'The question goes away after a minute, and the code changes. Go to the display first, then scan its QR code again.',
+      remedies: [TYPE_NEW_CODE],
+    }),
+    not_allowed: () => ({
+      title: `${Tv} does not take new visitors`,
+      body: 'Ask whoever looks after it to let this browser in.',
+      remedies: [{ do: 'home', label: 'Use another display' }],
+    }),
+    wrong_number: () => ({
+      title: 'That is not the number',
+      body: `Look at ${tv} again.`,
+      remedies: [],
+    }),
+    too_many_numbers: () => ({
+      title: 'Three wrong numbers',
+      body: `${Tv} has a new code now. Scan or type it to try again.`,
+      remedies: [TYPE_NEW_CODE],
+    }),
+    code_replaced: () => ({
+      title: `The code on ${tv} has changed`,
+      body: 'Someone else was turned down, and then the code changes for everybody who was waiting. Scan or type the new one.',
+      remedies: [TYPE_NEW_CODE],
+    }),
+    visit_over: () => ({
+      title: `Your visit to ${tv} is over`,
+      body: 'It forgets visitors ten minutes after they last showed something. Scan the QR code or type the code to go on.',
+      remedies: [TYPE_CODE],
+    }),
+    switched_off: () => ({
+      title: `${Tv} was switched off`,
+      body: 'Switch it on, then try again.',
+      remedies: [RETRY],
+    }),
+
+    busy: () => ({
+      title: `${details.owner ?? 'Someone'} is showing something on ${tv}`,
+      body: 'Yours can replace it.',
+      remedies: [SHARE_AGAIN],
+    }),
+    not_supported: () => details.mode === 'url'
+      ? { title: `${Tv} cannot play links`, body: 'It can show something else from here.', remedies: [SHARE_OTHER] }
+      : details.mode === 'file'
+        ? { title: `${Tv} cannot play files from a browser`, body: 'A link to a video or picture may work.', remedies: [PLAY_LINK] }
+        : { title: `${Tv} cannot show a live picture`, body: 'It can play videos and pictures from a link.', remedies: [{ do: 'type_address', label: 'Play a link' }] },
+    nothing_on: () => ({
+      title: `Nothing is on ${tv} any more`,
+      body: 'It ended just before you pressed.',
+      remedies: [SHARE_OTHER],
+    }),
+    bad_address: () => ({
+      title: 'That is not a web address',
+      body: 'It has to look like https://example.org/film.mp4.',
+      remedies: [{ do: 'type_address', label: 'Correct it' }],
+    }),
+    load_failed: () => ({
+      title: `${Tv} could not open that`,
+      body: 'The address may be wrong, or only work where you are signed in. Use one that leads straight to a video, a picture or music.',
+      remedies: [{ do: 'type_address', label: 'Try another link' }, SHARE_OTHER],
+    }),
+    format: () => ({
+      title: `${Tv} cannot play this format`,
+      body: 'MP4 videos, MP3 music and JPEG or PNG pictures nearly always work.',
+      remedies: [SHARE_OTHER],
+    }),
+    protected: () => ({
+      title: 'This video is protected',
+      body: 'Its makers do not let it leave their own apps, so it cannot be shown this way. Try their app on the TV itself.',
+      remedies: [SHARE_OTHER],
+    }),
+    file_gone: () => ({
+      title: 'The file could not be read any more',
+      body: 'It may have been moved, renamed or deleted.',
+      remedies: [{ do: 'pick_file', label: 'Choose a file' }],
+    }),
+    no_path: () => ({
+      title: `This network keeps you and ${tv} apart`,
+      body: 'Guest and office networks often do. Put both on the same home Wi-Fi or on a phone’s hotspot. Links play even so, because the display opens them itself.',
+      remedies: [SHARE_AGAIN, PLAY_LINK],
+    }),
+    connection_lost: () => ({
+      title: `The connection to ${tv} broke`,
+      body: 'Nothing is being shared now. If it happens often, move closer to the Wi-Fi.',
+      remedies: [{ do: 'share_again', label: 'Share again' }],
+    }),
+
+    insecure_page: () => ({
+      title: 'This page cannot share your screen',
+      body: 'Its address starts with http, and browsers only share a screen or camera from https pages. Files and links work.',
+      remedies: [{ do: 'share_other', label: 'Show a file or a link' }],
+    }),
+    no_screen_capture: () => ({
+      title: 'This browser cannot share the screen',
+      body: 'It can show a photo, a video, the camera or a link instead.',
+      remedies: [{ do: 'share_other', label: 'Choose one of those' }],
+    }),
+    cancelled: () => ({
+      title: 'Nothing was shared',
+      body: 'You closed the window before choosing.',
+      remedies: [SHARE_AGAIN],
+    }),
+    screen_blocked_by_system: () => around.mac
+      ? {
+          title: 'Your Mac is blocking screen sharing',
+          body: 'Open System Settings, then Privacy & Security, then Screen & System Audio Recording. Switch on this browser, quit it and open it again.',
+          remedies: [SHARE_AGAIN],
+        }
+      : {
+          title: 'Your computer is blocking screen sharing',
+          body: 'Look for screen recording in its privacy settings and allow this browser. Then open the browser again.',
+          remedies: [SHARE_AGAIN],
+        },
+    screen_blocked: () => ({
+      title: 'This browser may not share the screen',
+      body: 'It is switched off in the browser’s settings, or by your organisation. Another browser may work.',
+      remedies: [SHARE_AGAIN, SHARE_OTHER],
+    }),
+    screen_failed: () => ({
+      title: 'The browser could not start sharing',
+      body: 'Try once more, or choose another window or tab.',
+      remedies: [SHARE_AGAIN, SHARE_OTHER],
+    }),
+    camera_blocked: () => ({
+      title: 'The camera is blocked',
+      body: 'Allow it for this page. The setting is next to the address at the top or bottom of the browser.',
+      remedies: [SHARE_AGAIN, SHARE_OTHER],
+    }),
+    camera_missing: () => ({
+      title: 'There is no camera here',
+      body: 'Connect one and try again, or show something else.',
+      remedies: [SHARE_OTHER],
+    }),
+    camera_in_use: () => ({
+      title: 'Another app is using the camera',
+      body: 'Close that app, then try again.',
+      remedies: [SHARE_AGAIN, SHARE_OTHER],
+    }),
+    network_blocked: () => ({
+      title: `This browser may not reach ${tv}`,
+      body: 'Allow this page to use devices on your network. The setting is next to the address at the top of the browser.',
+      remedies: [SHARE_AGAIN],
+    }),
+    browser_too_old: () => ({
+      title: 'This browser is too old',
+      body: 'Update it, or open this page in a current Chrome, Edge, Firefox or Safari.',
+      remedies: [RELOAD],
+    }),
+    page_broken: () => ({
+      title: 'Part of this page did not load',
+      body: 'Check your internet connection and reload it.',
+      remedies: [RELOAD],
+    }),
+    unexpected: () => ({
+      title: `Something went wrong with ${tv}`,
+      body: 'Try again. If it keeps happening, switch the display off and on.',
+      remedies: [RETRY],
+    }),
+  }
+  return messages[error.reason]()
+}
+
+/** The heading of a page and the sentence under it. */
+export function heading(scene: Scene, state: State): { title: string; body: string } {
+  const tv = state.device?.name ?? 'the display'
+  const Tv = state.device?.name ?? 'The display'
+  switch (scene) {
+    case 'code':
+      return state.known.length
+        ? { title: 'Your displays', body: '' }
+        : { title: 'Type the code on the display', body: `It is next to ${state.relay}, in two groups.` }
+    case 'ready':
+      return {
+        title: `Share to ${state.device?.name ?? 'this display'}`,
+        body: state.found ? 'Nothing is shown until you choose something.' : 'Connecting.',
+      }
+    case 'choosing':
+      return state.wish?.source === 'camera'
+        ? { title: 'Allow the camera', body: 'Your browser is asking.' }
+        : { title: 'Choose what to share', body: 'A screen, a window or a tab. Your browser is asking.' }
+    case 'address':
+      return { title: `Play a link on ${tv}`, body: 'One that leads straight to a video, a picture or music, such as an address ending in .mp4. Pages with a video in them do not work.' }
+    case 'queue':
+      return { title: `Waiting for ${tv}`, body: 'It asks about one person at a time. Yours comes up by itself.' }
+    case 'approve':
+      return { title: `Say yes on ${tv}`, body: `It is asking about ${state.me}. Use its remote or touch the screen.${meanwhile(state)}` }
+    case 'number':
+      return { title: `Type the number on ${tv}`, body: `It shows two digits for ${state.me}.${meanwhile(state)}` }
+    case 'replace':
+      return { title: `${state.replace!.owner} is showing something on ${tv}. Replace it?`, body: '' }
+    case 'sending':
+      return { title: state.approval ? `Putting it on ${tv}` : `Finding ${tv}`, body: 'This takes a moment.' }
+    case 'mirror':
+      return mirrorHeading(state, tv, Tv)
+    case 'remote':
+      return remoteHeading(state, tv)
+    case 'trouble':
+      return { title: '', body: '' }
+  }
+}
+
+function meanwhile({ wish }: State): string {
+  if (!wish?.content) return ''
+  const what = { screen: 'Your screen', camera: 'Your camera', file: 'Your file', link: 'Your link' }[wish.source]
+  return ` ${what} comes up right after.`
+}
+
+function mirrorHeading(state: State, tv: string, Tv: string): { title: string; body: string } {
+  if (state.mine?.held) return { title: `Paused on ${tv}`, body: 'It keeps the last picture. Nobody sees what you do now.' }
+  const showing = state.showing
+  if (showing?.source === 'camera') return { title: `${Tv} shows your camera`, body: 'Keep this page open.' }
+  const surface = showing?.source === 'screen' ? showing.capture.surface : 'unknown'
+  const what = { monitor: 'Your screen', window: 'Your window', browser: 'Your tab', camera: 'Your camera', unknown: 'Your screen' }[surface]
+  return { title: `${what} is on ${tv}`, body: 'Keep this page open. You can use other windows.' }
+}
+
+function remoteHeading(state: State, tv: string): { title: string; body: string } {
+  const { status } = state
+  const owner = status?.session?.owner.name
+  if (!isOurs(state)) {
+    return {
+      title: `${owner} is showing something on ${tv}`,
+      body: status?.session?.mode === 'mirror' ? '' : 'You can control it from here too.',
+    }
+  }
+  const title = {
+    idle: `Loading on ${tv}`,
+    connecting: `Loading on ${tv}`,
+    loading: `Loading on ${tv}`,
+    buffering: `Loading on ${tv}`,
+    playing: isPicture(status) ? `Showing on ${tv}` : `Playing on ${tv}`,
+    paused: `Paused on ${tv}`,
+    ended: `Finished on ${tv}`,
+    error: `Stopped on ${tv}`,
+  }[status?.state ?? 'loading'] ?? `Loading on ${tv}`
+  const fromHere = state.mine?.mode === 'file' || status?.session?.mode === 'file'
+  return { title, body: fromHere ? 'Keep this page open. The file comes from here.' : 'You can close this page. It goes on without it.' }
+}
+
+/** Why the big button is not "Share this screen", or `null` when it is. */
+export function whyNoScreen(state: State): string | null {
+  if (sourcesOf(state).includes('screen')) return null
+  if (state.caps && !state.caps.modes.includes('mirror')) return `${state.device?.name ?? 'This display'} cannot show a live screen, only videos, pictures and music.`
+  if (!state.can.secure) return 'Browsers only share a screen or camera from https pages, and the address of this one starts with http.'
+  return 'This browser does not let a page share the screen. No phone browser does.'
+}
+
+/** Short facts for while a mirror runs, before anybody wonders. */
+export function mirrorHints(state: State): string[] {
+  if (state.showing?.source !== 'screen') return []
+  const hints = ['Netflix, Disney+ and other protected video stays black.']
+  if (!state.showing.capture.stream.getAudioTracks().length) hints.push('Sound stays on this computer. To send it too, share a tab and switch on its sound.')
+  return hints
+}
+
+/** What covers the cast, when something does. */
+export function coveredBy(state: State): string | null {
+  const tv = state.device?.name ?? 'The display'
+  if (state.connection === 'down') return `The connection to ${tv} dropped. Getting it back.`
+  if (!state.status?.hidden) return null
+  if (state.status.hidden === 'display_off') return `${tv} seems to be switched off.`
+  return `${tv} is showing something else for a moment. This comes back by itself.`
+}
+
+export const SOURCES: Readonly<Record<Source, { big: string; small: string }>> = {
+  screen: { big: 'Share this screen', small: 'Screen' },
+  file: { big: 'Show a photo or video', small: 'File' },
+  camera: { big: 'Show the camera', small: 'Camera' },
+  link: { big: 'Play a link', small: 'Link' },
+}
+
+/** Names come from other people's devices: plain text, without characters that change the text around them. */
+export const plainName = (name: string): string => name.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').trim()

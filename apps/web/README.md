@@ -1,0 +1,46 @@
+# Web sender
+
+The page people get when they scan the QR code on a display (`/c/<deviceId>?r=...#k=...`) or open a relay's address and type the code. TypeScript and Vite, with no framework and no runtime dependencies.
+
+```bash
+bun run dev           # http://127.0.0.1:5273
+bun run test          # code entry, wording, state
+bun run test:browser  # the whole page in Chromium, against the mock, under a strict policy
+bun run build         # dist/, with addresses from the root and hashed names
+```
+
+`core/build-wasm.sh` makes the WebAssembly package that the real client needs. Until it has run, `dev` uses the mock, and a build runs but tells people that part of the page did not load. `tsc` needs the package for its types.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `src/contrail/api.ts`, `error.ts` | The client interface. Everything else only knows this |
+| `src/contrail/client.ts` and what it imports | The real client |
+| `src/contrail/mock.ts` | A make-believe display, for development and tests |
+| `src/contrail/capture.ts` | Screen and camera, and why they failed |
+| `src/app.ts` | Everything the page can do, without a page |
+| `src/state.ts` | The state, and which scene it means |
+| `src/words.ts` | Every sentence, with one entry for each reason that something can fail |
+| `src/code.ts` | Reading a typed code, and knowing when it is complete |
+| `src/ui/` | The page: `view.ts` puts it together, `tv.ts` is the picture of the display, `panels.ts` the controls for each scene |
+
+## Working on it
+
+`?mock=<scenario>` picks what the make-believe display does, and `&pace=0.2` makes it five times as fast. `SCENARIOS` in `src/contrail/mock.ts` lists them. Every failure reason is a scenario too: `/c/mfrggzdfmztwq2lknnwg?mock=declined#k=3q2-7wAAAAAAAAAAAAAAAA`. The make-believe code is `K7 4M9X` and the number is `47`. Builds for people leave the mock out. `vite build --mode mock` keeps it in.
+
+- The picture of the display is always there and shows what the real one shows, so that the two can be matched at a glance.
+- Words like "relay", "pairing", "peer", "session" and "WebRTC" never appear on the page. A test looks for them.
+- The big button is the only orange thing, and Stop is the only red one.
+- Animate only `transform` and `opacity`, and nothing for people who asked for less motion.
+- Look for features. The user agent only gives this browser its name on displays.
+
+## Headers
+
+The page works under this policy, which the relay should send:
+
+```
+default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' https: wss:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+```
+
+A relay on plain HTTP has to add `http: ws:` to `connect-src`. Links to `/c/` should also get `X-Robots-Tag: noindex` and `Referrer-Policy: no-referrer`. If the relay sends a `Permissions-Policy`, it has to leave `display-capture`, `camera` and `screen-wake-lock` to `self`.

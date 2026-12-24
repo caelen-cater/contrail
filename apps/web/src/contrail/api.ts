@@ -1,0 +1,267 @@
+/**
+ * The Contrail sender interface: find a display, connect to it, show something on it.
+ *
+ * ```ts
+ * const device = await contrail.pair(link)          // or contrail.pairCode('K7 4M9X')
+ * const session = await contrail.connect(device)
+ * session.on('status', status => remote.update(status))
+ * await session.mirror(stream)                      // or cast({ url }), or castFile(file)
+ * ```
+ *
+ * Nothing in here touches a page. Everything that can fail rejects with a
+ * {@link ContrailError}, whose `reason` is one of a closed set.
+ */
+
+import type { ContrailError } from './error.ts'
+
+export { ContrailError, type FailureDetails, type FailureReason } from './error.ts'
+
+/** What can be put on a display. */
+export type Mode = 'url' | 'mirror' | 'file'
+
+/** A display this sender can connect to. Two of them are the same display when their `id` is. */
+export interface Device {
+  readonly id: string
+  /**
+   * What the display calls itself. `null` until it has said so, which on first
+   * contact is when {@link Contrail.connect} resolves.
+   */
+  readonly name: string | null
+  /** Whether the two know each other already, so that the display lets this sender in without asking anyone. */
+  readonly known: boolean
+}
+
+export interface ContrailEvents {
+  /** The list of known displays changed. */
+  devices: readonly Device[]
+}
+
+/** Stops the subscription it came from. */
+export type Unsubscribe = () => void
+
+export interface Contrail {
+  /** This sender's own device ID. It is `owner.id` in the status of its own casts. */
+  readonly id: string
+  /** The host that typed codes are looked up on when none is named. */
+  readonly relay: string
+  /** What displays call this sender, such as "Chrome on Mac". At most 64 bytes. Setting it is remembered. */
+  name: string
+  /** Displays this sender can come back to without a code, the last one used first. */
+  readonly devices: readonly Device[]
+
+  /**
+   * Reaches the display behind a scanned link and proves that the link is right.
+   *
+   * Nothing appears on the display yet. It asks to let this sender in only once
+   * {@link connect} is called, so an app can call `pair` as soon as a link opens
+   * and `connect` when the person decides to share.
+   */
+  pair(link: string): Promise<Device>
+
+  /**
+   * The same for a typed code. Spaces, dashes, case and look-alike letters do not matter.
+   *
+   * Every call uses up one of the display's few guesses when the code is wrong,
+   * so call it once for each time a person types a code, and never retry by yourself.
+   */
+  pairCode(code: string, relay?: string): Promise<Device>
+
+  /**
+   * How many characters the longest code has that `relay` gives out now, so that a form
+   * can tell when a code is complete. `null` when the relay does not say.
+   */
+  codeLength(relay?: string): Promise<number | null>
+
+  /**
+   * Opens a session. Resolves once the display has answered and said its name, which
+   * is before anyone has let this sender in: watch {@link Session.approval}.
+   */
+  connect(device: Device): Promise<Session>
+
+  /** Removes a display from {@link devices}, and asks it to forget this sender too. */
+  forget(device: Device): Promise<void>
+
+  on<E extends keyof ContrailEvents>(event: E, handler: (value: ContrailEvents[E]) => void): Unsubscribe
+}
+
+/** Where the display is with letting this sender in. */
+export type Approval =
+  /** It is asking about someone else first, or has not said yet. */
+  | { readonly state: 'waiting' }
+  /**
+   * It is asking now. With `screen`, someone at the display presses a button. With
+   * `number`, it shows two digits for {@link Session.answer}. `until` is on the clock
+   * of `performance.now()`.
+   */
+  | { readonly state: 'asking'; readonly method: 'screen' | 'number'; readonly until: number }
+  /** `remembered` says whether the display will know this sender next time. */
+  | { readonly state: 'accepted'; readonly remembered: boolean }
+  | { readonly state: 'denied'; readonly error: ContrailError }
+
+/** What a display can do: the `caps` message, PROTOCOL.md section 10.4. */
+export interface Caps {
+  readonly modes: readonly string[]
+  readonly video?: readonly { codec: string; width: number; height: number; fps: number }[]
+  readonly audio?: readonly string[]
+  readonly mime?: readonly string[]
+  readonly screen?: { width: number; height: number }
+  readonly volume?: boolean
+  readonly features?: readonly string[]
+}
+
+export type PlayState = 'idle' | 'connecting' | 'loading' | 'playing' | 'paused' | 'buffering' | 'ended' | 'error'
+
+/** What is on the display: the `status` message, PROTOCOL.md section 10.5. Times are in milliseconds. */
+export interface Status {
+  readonly rev: number
+  readonly state: PlayState
+  /** Absent when idle. */
+  readonly session?: {
+    readonly sid: string
+    readonly mode: string
+    readonly owner: { readonly id: string; readonly name: string }
+  }
+  readonly media?: {
+    readonly title?: string
+    /** Only the owner of the cast gets this. */
+    readonly poster?: string
+    readonly mime?: string
+    readonly duration?: number
+    /** Where it was when the message was sent. {@link Session.position} counts on from there. */
+    readonly position: number
+    readonly live: boolean
+    readonly seekable: boolean
+  }
+  readonly volume: { readonly level: number; readonly muted: boolean }
+  /** Present while nobody can see the cast. A value other than these two counts as hidden as well. */
+  readonly hidden?: 'page' | 'display_off' | (string & {})
+  /** Present when `state` is `error`. */
+  readonly error?: { readonly code: string; readonly message: string }
+}
+
+/** Something to play from an address. The display fetches it by itself. */
+export interface Media {
+  /** `http` or `https`. */
+  url: string
+  title?: string
+  poster?: string
+  mime?: string
+  /** Where to start, in milliseconds. */
+  startAt?: number
+  /** Load without playing. */
+  paused?: boolean
+}
+
+export interface ShowOptions {
+  /** Shown on the display and to its other senders. */
+  title?: string
+  /**
+   * The `sid` of someone else's cast that the person agreed to replace. Without it,
+   * showing something while someone else is rejects with `busy`, which carries the
+   * `owner` to name and the `sid` to pass here.
+   */
+  takeover?: string
+}
+
+export interface MirrorOptions extends ShowOptions {
+  /** `sharp` keeps text readable and drops frames first. `smooth` does it the other way round. */
+  prefer?: 'sharp' | 'smooth'
+}
+
+/** This sender's own cast. */
+export interface Mine {
+  readonly sid: string
+  readonly mode: Mode
+  /** A mirror that is paused: the display keeps the last picture. Always `false` for the other modes. */
+  readonly held: boolean
+}
+
+/** How this sender's own cast ended. */
+export interface CastEnd {
+  readonly mode: Mode
+  /**
+   * `done`: this sender ended it, or the stream it was mirroring stopped.
+   * `ended`: the media was over. `replaced`: `by` shows something now.
+   * `stopped`: another sender pressed stop. `receiver`: someone ended it at the display.
+   * `timeout`: it was paused or unchanged for an hour. `error`: it failed, see `error`.
+   * That one comes as soon as `status` says so, although the display keeps the
+   * session for another ten seconds.
+   */
+  readonly reason: 'done' | 'ended' | 'replaced' | 'stopped' | 'receiver' | 'timeout' | 'error'
+  readonly by?: string
+  readonly error?: ContrailError
+}
+
+export interface SessionEvents {
+  approval: Approval
+  caps: Caps
+  status: Status
+  /** This sender's own cast started, was held or continued, or is gone (`null`). */
+  mine: Mine | null
+  /** This sender's own cast ended. Comes after the `mine` that is `null`. */
+  end: CastEnd
+  /** `down` while the connection is being made again. It comes back by itself, or the session closes. */
+  connection: 'up' | 'down'
+  /** The session is over. `null` when {@link Session.end} was called. */
+  closed: ContrailError | null
+}
+
+/**
+ * A connection to one display.
+ *
+ * `cast`, `mirror` and `castFile` may be called at once. They wait until the
+ * display has let this sender in, and reject if it does not.
+ */
+export interface Session {
+  /** The display, with its name. */
+  readonly device: Device
+  readonly approval: Approval
+  /** `null` until the display has let this sender in. So is {@link status}. */
+  readonly caps: Caps | null
+  readonly status: Status | null
+  readonly mine: Mine | null
+  readonly connection: 'up' | 'down'
+  /** The position of what is on the display at this moment, in milliseconds. */
+  readonly position: number
+
+  /** Gives the two digits that the display shows. Rejects with `wrong_number` when there is another try. */
+  answer(number: string): Promise<void>
+
+  /** Plays something from an address. It goes on when this sender leaves. */
+  cast(media: Media, options?: ShowOptions): Promise<void>
+  /** Shows a live stream until its video track ends. Resolves when it is on the display. */
+  mirror(stream: MediaStream, options?: MirrorOptions): Promise<void>
+  /** Plays a file from this device. It stops when this sender leaves. */
+  castFile(file: File, options?: ShowOptions): Promise<void>
+
+  /**
+   * These act on whatever is on the display, whoever put it there, like a remote
+   * control. On this sender's own mirror, `pause` and `play` are done here: the
+   * display keeps the last picture, and nothing more is sent until `play`.
+   */
+  play(): Promise<void>
+  pause(): Promise<void>
+  /** To a position in milliseconds. */
+  seek(position: number): Promise<void>
+  /** `level` is from 0 to 100. */
+  volume(change: { level?: number; muted?: boolean }): Promise<void>
+  /** Takes whatever is on the display off it, whoever put it there. */
+  stop(): Promise<void>
+
+  /**
+   * Leaves. Ends this sender's own mirror or file, withdraws a question that is still
+   * up, and lets a cast from an address play on. Whatever is still under way rejects
+   * with `cancelled`.
+   */
+  end(): void
+
+  on<E extends keyof SessionEvents>(event: E, handler: (value: SessionEvents[E]) => void): Unsubscribe
+}
+
+export interface ContrailOptions {
+  /** The relay to use. In a page, the one that served it. */
+  relay?: string
+}
+
+/** What a module that implements this interface exports as `createContrail`. */
+export type CreateContrail = (options?: ContrailOptions) => Promise<Contrail>

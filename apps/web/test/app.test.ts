@@ -1,0 +1,421 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { App, type Tools } from '../src/app.ts'
+import { ContrailError, type FailureReason } from '../src/contrail/api.ts'
+import { cameraFailure, captureSupport, screenFailure, type Capture } from '../src/contrail/capture.ts'
+import { MockContrail, NUMBER, scenario, type Scenario } from '../src/contrail/mock.ts'
+import { positionAt } from '../src/contrail/position.ts'
+import { holdsThePicture, sceneOf, sourcesOf } from '../src/state.ts'
+import { Store } from '../src/store.ts'
+
+const LINK = 'https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=contrail.sh#k=3q2-7wAAAAAAAAAAAAAAAA'
+const SECONDS = 1000
+
+/** A stream that can only be stopped, which is all that the app does with one. */
+class FakeTrack extends EventTarget {
+  kind = 'video'
+  stopped = false
+  stop() { this.stopped = true }
+}
+class FakeStream {
+  readonly track = new FakeTrack()
+  getTracks() { return [this.track] }
+  getVideoTracks() { return [this.track] }
+  getAudioTracks() { return [] }
+}
+
+function start(name: string | Scenario, { picks = () => Promise.resolve() as Promise<void>, address = LINK } = {}) {
+  const client = new MockContrail(typeof name === 'string' ? scenario(name) : name)
+  const streams: FakeStream[] = []
+  const visits: string[] = []
+  const capture = async (surface: Capture['surface']): Promise<Capture> => {
+    await picks()
+    const stream = new FakeStream()
+    streams.push(stream)
+    return { stream: stream as unknown as MediaStream, surface }
+  }
+  const tools: Tools = {
+    can: { secure: true, screen: true, camera: true },
+    captureScreen: () => capture('window'),
+    captureCamera: () => capture('camera'),
+    visit: path => visits.push(path),
+  }
+  const app = new App(() => Promise.resolve(client), tools, 'contrail.sh')
+  app.open(new URL(address))
+  return { app, client, streams, visits, scene: () => sceneOf(app.store.value), state: () => app.store.value }
+}
+
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
+
+describe('from a scanned link to a shared screen', () => {
+  it('connects in the background, and asks the display nothing before the tap', async () => {
+    const { client, scene, state } = start('first')
+    const connect = vi.spyOn(client, 'connect')
+    await pass(30 * SECONDS)
+    expect(scene()).toBe('ready')
+    expect(state().found).toBe(true)
+    expect(connect).not.toHaveBeenCalled()
+  })
+
+  it('needs one tap: the approval and the picture follow by themselves', async () => {
+    const { app, scene, state, streams, visits } = start('first')
+    void app.shareScreen()
+    await pass(0)
+    expect(scene()).toBe('sending')
+    await pass(2 * SECONDS)
+    expect(scene()).toBe('approve')
+    expect(state().device?.name).toBe('Kitchen TV')
+    expect(streams[0]!.track.stopped).toBe(false)
+    await pass(10 * SECONDS)
+    expect(scene()).toBe('mirror')
+    expect(state().approval).toEqual({ state: 'accepted', remembered: true })
+    // The secret in the link is gone from the address bar.
+    expect(visits.at(-1)).toBe('/c/mfrggzdfmztwq2lknnwg')
+  })
+
+  it('takes the number, after a wrong one too', async () => {
+    const { app, scene, state } = start('number')
+    void app.shareScreen()
+    await pass(2 * SECONDS)
+    expect(scene()).toBe('number')
+    void app.answer('12')
+    await pass(1 * SECONDS)
+    expect([scene(), state().numberWrong]).toEqual(['number', true])
+    void app.answer(NUMBER)
+    await pass(3 * SECONDS)
+    expect(scene()).toBe('mirror')
+  })
+
+  it('waits for its turn when the display asks about someone else', async () => {
+    const { app, scene } = start('queue')
+    void app.shareScreen()
+    await pass(2 * SECONDS)
+    expect(scene()).toBe('queue')
+    await pass(3 * SECONDS)
+    expect(scene()).toBe('approve')
+  })
+
+  it('is not a failure when the picker is closed', async () => {
+    const { app, scene, state } = start('open', { picks: () => Promise.reject(new ContrailError('cancelled')) })
+    void app.shareScreen()
+    await pass(5 * SECONDS)
+    expect([scene(), state().trouble]).toEqual(['ready', null])
+  })
+
+  it('lets go of the screen when the display says no', async () => {
+    const { app, scene, state, streams } = start('declined')
+    void app.shareScreen()
+    await pass(10 * SECONDS)
+    expect([scene(), state().trouble?.reason]).toEqual(['trouble', 'declined'])
+    expect(streams[0]!.track.stopped).toBe(true)
+  })
+
+  it('withdraws the question and lets go of the screen on cancel', async () => {
+    const { app, scene, streams } = start('first')
+    void app.shareScreen()
+    await pass(2 * SECONDS)
+    app.cancel()
+    await pass(10 * SECONDS)
+    expect(scene()).toBe('ready')
+    expect(streams[0]!.track.stopped).toBe(true)
+  })
+
+  it('stops a capture that arrives after the person went elsewhere', async () => {
+    const { app, scene, streams } = start('open', { picks: () => new Promise(resolve => setTimeout(resolve, 5000)) })
+    void app.shareScreen()
+    await pass(1 * SECONDS)
+    app.goHome()
+    await pass(10 * SECONDS)
+    expect(scene()).toBe('code')
+    expect(streams[0]!.track.stopped).toBe(true)
+  })
+})
+
+describe('someone else is showing something', () => {
+  it('asks once it turns out, and keeps the screen ready meanwhile', async () => {
+    const { app, scene, state, streams } = start('busy-late')
+    void app.shareScreen()
+    await pass(3 * SECONDS)
+    expect(scene()).toBe('replace')
+    expect(state().replace?.owner).toBe('Sam')
+    expect(streams[0]!.track.stopped).toBe(false)
+    void app.takeOver()
+    await pass(3 * SECONDS)
+    expect(scene()).toBe('mirror')
+  })
+
+  it('leaves it on when the person says so', async () => {
+    const { app, scene, state, streams } = start('busy-late')
+    void app.shareScreen()
+    await pass(3 * SECONDS)
+    app.cancel()
+    await pass(1 * SECONDS)
+    expect(scene()).toBe('remote')
+    expect(state().status?.session?.owner.name).toBe('Sam')
+    expect(streams[0]!.track.stopped).toBe(true)
+  })
+
+  it('does not ask again when the page already said whose it is', async () => {
+    const { app, scene } = start('busy')
+    await pass(3 * SECONDS)
+    expect(scene()).toBe('remote')
+    void app.shareScreen()
+    await pass(3 * SECONDS)
+    expect(scene()).toBe('mirror')
+  })
+
+  it('is a remote control for both, and follows what the other one does', async () => {
+    const { app, state } = start('busy')
+    await pass(2 * SECONDS)
+    expect(state().status?.state).toBe('playing')
+    await pass(8 * SECONDS)
+    expect(state().status?.state).toBe('paused')
+    app.play()
+    app.seek(300_000)
+    app.volume({ level: 70 })
+    await pass(1 * SECONDS)
+    expect(state().status).toMatchObject({ state: 'playing', volume: { level: 70 } })
+    expect(app.session!.position).toBeGreaterThanOrEqual(300_000)
+  })
+})
+
+describe('while something of ours is up', () => {
+  it('stops the capture at once on stop', async () => {
+    const { app, scene, streams } = start('open')
+    void app.shareScreen()
+    await pass(3 * SECONDS)
+    app.stop()
+    expect(streams[0]!.track.stopped).toBe(true)
+    await pass(1 * SECONDS)
+    expect(scene()).toBe('ready')
+  })
+
+  it('pauses a mirror here, without the display changing anything', async () => {
+    const { app, state } = start('open')
+    void app.shareScreen()
+    await pass(3 * SECONDS)
+    app.pause()
+    expect(state().mine?.held).toBe(true)
+    expect(state().status?.state).toBe('playing')
+    app.play()
+    expect(state().mine?.held).toBe(false)
+  })
+
+  it('goes back when the browser’s own stop button ends the capture', async () => {
+    const { app, scene, streams } = start('open')
+    void app.shareScreen()
+    await pass(3 * SECONDS)
+    streams[0]!.track.dispatchEvent(new Event('ended'))
+    await pass(1 * SECONDS)
+    expect(scene()).toBe('ready')
+  })
+
+  for (const [name, note] of [['stopped', /Someone else/], ['receiver', /on Kitchen TV/], ['unchanged', /hour/]] as const) {
+    it(`says why it is gone: ${name}`, async () => {
+      const { app, scene, state, streams } = start(name)
+      void app.shareScreen()
+      await pass(10 * SECONDS)
+      expect(scene()).toBe('ready')
+      expect(state().note).toMatch(note)
+      expect(streams[0]!.track.stopped).toBe(true)
+    })
+  }
+
+  it('turns into a remote for whoever replaced it', async () => {
+    const { app, scene, state } = start('replaced')
+    void app.shareScreen()
+    await pass(10 * SECONDS)
+    expect(scene()).toBe('remote')
+    expect(state().note).toMatch(/replaced/)
+  })
+
+  it('only holds on to the page for what cannot go on without it', async () => {
+    const { app, state } = start('open')
+    void app.shareScreen()
+    await pass(3 * SECONDS)
+    expect(holdsThePicture(state())).toBe(true)
+    void app.playAddress('example.org/film.mp4')
+    await pass(3 * SECONDS)
+    expect(state().showing?.source).toBe('link')
+    expect(holdsThePicture(state())).toBe(false)
+  })
+})
+
+describe('typed codes', () => {
+  const home = { address: 'https://contrail.sh/' }
+
+  it('lead to the display', async () => {
+    const { app, scene, state, visits } = start('first', home)
+    await pass(1 * SECONDS)
+    expect(state().codeLength).toBe(6)
+    void app.submitCode('K74M9X')
+    await pass(2 * SECONDS)
+    expect([scene(), state().code]).toEqual(['ready', 'K74M9X'])
+    expect(visits.at(-1)).toMatch(/^\/c\/[a-z2-7]{20}$/)
+  })
+
+  it('are tried once per typing, whatever happens after', async () => {
+    const { app, client, scene } = start('timeout', home)
+    const tried = vi.spyOn(client, 'pairCode')
+    vi.spyOn(client, 'connect').mockRejectedValue(new ContrailError('timeout'))
+    void app.submitCode('K74M9X')
+    void app.submitCode('K74M9X')
+    await pass(2 * SECONDS)
+    void app.shareScreen()
+    await pass(3 * SECONDS)
+    expect(scene()).toBe('trouble')
+    app.retry()
+    await pass(3 * SECONDS)
+    expect(tried).toHaveBeenCalledTimes(1)
+  })
+
+  for (const [code, reason] of [['K74M9Q', 'bad_code'], ['RR4M9Q', 'code_unknown']] as const) {
+    it(`stay on the page with ${reason}`, async () => {
+      const { app, scene, state } = start('empty', home)
+      void app.submitCode(code)
+      await pass(2 * SECONDS)
+      expect([scene(), state().codeTrouble?.reason]).toEqual(['code', reason])
+    })
+  }
+
+  it('go back to the field after cancel, because they cannot be used twice', async () => {
+    const { app, scene } = start('first', home)
+    void app.submitCode('K74M9X')
+    await pass(2 * SECONDS)
+    void app.shareScreen()
+    await pass(2 * SECONDS)
+    app.cancel()
+    await pass(1 * SECONDS)
+    expect(scene()).toBe('code')
+  })
+})
+
+describe('known displays', () => {
+  it('are one tap from the start, and forgotten on request', async () => {
+    const { app, client, scene, state } = start('start', { address: 'https://contrail.sh/' })
+    await pass(1 * SECONDS)
+    expect(state().known.map(({ name }) => name)).toEqual(['Kitchen TV', 'Meeting room 2', 'Door display'])
+    app.openDevice(state().known[1]!)
+    await pass(2 * SECONDS)
+    expect([scene(), state().device?.name, state().status?.state]).toEqual(['ready', 'Meeting room 2', 'idle'])
+    await app.forgetDevice()
+    expect(client.devices.map(({ name }) => name)).toEqual(['Kitchen TV', 'Door display'])
+    expect(scene()).toBe('code')
+  })
+
+  it('open from their address without the secret, others do not', async () => {
+    const address = 'https://contrail.sh/c/mfrggzdfmztwq2lknnwg'
+    const known = start('known', { address })
+    const stranger = start('first', { address })
+    await pass(2 * SECONDS)
+    expect(known.scene()).toBe('ready')
+    expect(stranger.state().trouble?.reason).toBe('bad_link')
+  })
+})
+
+describe('failures', () => {
+  const BEFORE_THE_TAP: FailureReason[] = ['link_changed', 'needs_app', 'offline', 'no_connection', 'relay_busy', 'timeout', 'wrong_device', 'out_of_date']
+  const AFTER_THE_TAP: FailureReason[] = ['forgotten', 'crowded', 'declined', 'no_answer', 'not_allowed', 'code_replaced', 'not_supported', 'no_path', 'protected', 'connection_lost', 'visit_over', 'switched_off']
+
+  it.each(BEFORE_THE_TAP)('%s shows before anything is asked', async reason => {
+    const { scene, state } = start(reason)
+    await pass(2 * SECONDS)
+    expect([scene(), state().trouble?.reason]).toEqual(['trouble', reason])
+  })
+
+  it.each(AFTER_THE_TAP)('%s ends the capture', async reason => {
+    const { app, scene, state, streams } = start(reason)
+    void app.shareScreen()
+    await pass(15 * SECONDS)
+    expect([scene(), state().trouble?.reason]).toEqual(['trouble', reason])
+    expect(streams[0]!.track.stopped).toBe(true)
+    expect(holdsThePicture(state())).toBe(false)
+  })
+
+  it('goes on from a failure that the display recovered from', async () => {
+    const { app, scene } = start('connection_lost')
+    void app.shareScreen()
+    await pass(6 * SECONDS)
+    expect(scene()).toBe('trouble')
+    app.shareOther()
+    expect(scene()).toBe('ready')
+  })
+
+  it('reports a link that a display could not load', async () => {
+    const { app, state } = start('load_failed')
+    await app.playAddress('nonsense')
+    expect(state().addressWrong).toBe(true)
+    void app.playAddress('example.org/film.mp4')
+    await pass(6 * SECONDS)
+    expect(state().trouble?.reason).toBe('load_failed')
+  })
+})
+
+describe('what this browser can do', () => {
+  const caps = { modes: ['url', 'mirror', 'file'] }
+  const can = { secure: true, screen: true, camera: true }
+  it('decides what the big button is', () => {
+    expect(sourcesOf({ can, caps: null })).toEqual(['screen', 'file', 'camera', 'link'])
+    expect(sourcesOf({ can: { ...can, screen: false }, caps })).toEqual(['file', 'camera', 'link'])
+    expect(sourcesOf({ can: { secure: false, screen: false, camera: false }, caps })).toEqual(['file', 'link'])
+    expect(sourcesOf({ can, caps: { modes: ['url'] } })).toEqual(['link'])
+  })
+
+  it('is found by looking for the features', () => {
+    const scope = (isSecureContext: boolean, mediaDevices?: object) => ({ isSecureContext, navigator: { mediaDevices } }) as never
+    expect(captureSupport(scope(true, { getDisplayMedia() {}, getUserMedia() {} }))).toEqual(can)
+    expect(captureSupport(scope(true, { getUserMedia() {} }))).toEqual({ ...can, screen: false })
+    expect(captureSupport(scope(false))).toEqual({ secure: false, screen: false, camera: false })
+  })
+
+  it('tells a closed picker from a blocked one', () => {
+    const error = (name: string, message = '') => new DOMException(message, name)
+    expect(screenFailure(error('NotAllowedError', 'Permission denied'), 3000).reason).toBe('cancelled')
+    expect(screenFailure(error('NotAllowedError', 'Permission denied by system'), 3000).reason).toBe('screen_blocked_by_system')
+    expect(screenFailure(error('NotAllowedError', 'Permission denied'), 20).reason).toBe('screen_blocked')
+    expect(screenFailure(error('NotReadableError'), 3000).reason).toBe('screen_blocked_by_system')
+    expect(screenFailure(new TypeError('x'), 3000).reason).toBe('screen_failed')
+    expect(cameraFailure(error('NotAllowedError')).reason).toBe('camera_blocked')
+    expect(cameraFailure(error('NotFoundError')).reason).toBe('camera_missing')
+    expect(cameraFailure(error('NotReadableError')).reason).toBe('camera_in_use')
+  })
+})
+
+describe('the store', () => {
+  it('tells listeners once about several changes, and not at all about none', async () => {
+    const store = new Store({ a: 1, b: 1 })
+    const seen: object[] = []
+    const stop = store.watch(value => seen.push(value))
+    store.set({ a: 2 })
+    store.set({ b: 2 })
+    expect(store.value).toEqual({ a: 2, b: 2 })
+    await Promise.resolve()
+    store.set({ a: 2 })
+    await Promise.resolve()
+    expect(seen).toEqual([{ a: 1, b: 1 }, { a: 2, b: 2 }])
+    stop()
+    store.set({ a: 3 })
+    await Promise.resolve()
+    expect(seen).toHaveLength(2)
+  })
+
+  it('keeps a change that a listener makes', async () => {
+    const store = new Store({ n: 0 })
+    store.watch(({ n }) => n > 0 && n < 3 && store.set({ n: n + 1 }))
+    store.set({ n: 1 })
+    await new Promise(resolve => queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => resolve(null)))))
+    expect(store.value.n).toBe(3)
+  })
+})
+
+describe('the position', () => {
+  const status = { rev: 1, state: 'playing', volume: { level: 1, muted: false }, media: { position: 10_000, duration: 12_000, live: false, seekable: true } } as const
+  it('goes on while playing, and stops at the end', () => {
+    expect(positionAt(status, 0, 1500)).toBe(11_500)
+    expect(positionAt(status, 0, 60_000)).toBe(12_000)
+    expect(positionAt({ ...status, state: 'paused' }, 0, 1500)).toBe(10_000)
+    expect(positionAt(null, 0, 1500)).toBe(0)
+  })
+})

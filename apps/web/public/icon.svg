@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <style>path{fill:#0c1826}@media (prefers-color-scheme:dark){path{fill:#f2f7fa}}</style>
+  <path d="M1.2 21.6C7.900 20.400 14.200 15 17.600 8.300l1.900 1.100C15.600 16.300 8.600 21.500 1.200 21.600Z" opacity=".55"/>
+  <path d="M1.200 21.600C5.600 18.200 11.300 12.700 15 6.700l1.500.900C12.900 13.700 7.200 18.900 1.200 21.600Z"/>
+  <circle cx="19.100" cy="5" r="2.900" fill="#ff5a1f"/>
+</svg>
