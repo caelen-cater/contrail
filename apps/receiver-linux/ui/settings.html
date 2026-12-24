@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Contrail display settings</title>
+<link rel="icon" href="ui/design/icons/contrail-mark.svg">
+<link rel="stylesheet" href="ui/design/fonts/fonts.css">
+<link rel="stylesheet" href="ui/design/tokens.css">
+<link rel="stylesheet" href="ui/settings.css">
+</head>
+<body>
+<form id="unlock" hidden>
+  <h1>Display settings</h1>
+  <p>Paste the key that was shown when this display was set up. To see it again, run <code>contrail-receiver key</code> on the machine.</p>
+  <label for="key">Key</label>
+  <div class="line"><input id="key" type="password" autocomplete="current-password" required><button class="primary">Open settings</button></div>
+  <p id="unlock-error" class="error" role="alert"></p>
+</form>
+
+<main id="settings" hidden>
+  <header>
+    <h1 id="name"></h1>
+    <p id="now" role="status"></p>
+    <button id="end" type="button" hidden>End the cast</button>
+  </header>
+
+  <section aria-labelledby="home-title">
+    <h2 id="home-title">Home screen</h2>
+    <p>What this display shows when nothing is being cast.</p>
+    <div id="screens" role="radiogroup" aria-labelledby="home-title"></div>
+    <form id="page-form">
+      <label for="page-url">Or show a web page instead, such as a dashboard</label>
+      <div class="line"><input id="page-url" type="url" inputmode="url" placeholder="https://"><button>Use this page</button></div>
+    </form>
+    <label class="row">Load the page again
+      <select id="refresh">
+        <option value="0">never</option><option value="60">every minute</option><option value="300">every 5 minutes</option>
+        <option value="900">every 15 minutes</option><option value="3600">every hour</option>
+      </select>
+    </label>
+  </section>
+
+  <section aria-labelledby="who-title">
+    <h2 id="who-title">Who can cast</h2>
+    <div id="approval" role="radiogroup" aria-labelledby="who-title">
+      <label class="choice"><input type="radio" name="approval" value="onscreen"><span><b>Ask on the display</b> New devices wait until someone here says yes.</span></label>
+      <label class="choice"><input type="radio" name="approval" value="open"><span><b>Anyone with the code</b> Good for guests. They are forgotten afterwards.</span></label>
+      <label class="choice"><input type="radio" name="approval" value="allowlist"><span><b>Only the devices below</b> Nobody new gets in.</span></label>
+    </div>
+    <label class="row"><input type="checkbox" id="rotate">Change the code after every cast and every hour</label>
+    <label class="row"><input type="checkbox" id="remember">Remember devices that were let in</label>
+    <div class="code-line"><span>Code right now</span> <output id="code"></output> <button id="new-code" type="button">New code</button></div>
+  </section>
+
+  <section aria-labelledby="corner-title">
+    <h2 id="corner-title">Code over your own page</h2>
+    <label class="row"><input type="checkbox" id="qr">Show it</label>
+    <label class="row">In the
+      <select id="corner"><option value="bottom-right">bottom right</option><option value="bottom-left">bottom left</option><option value="top-right">top right</option><option value="top-left">top left</option></select>
+    </label>
+    <label class="row">Size
+      <select id="size"><option>small</option><option>medium</option><option>large</option></select>
+    </label>
+    <label class="row"><input type="checkbox" id="during">Keep it there during a cast</label>
+  </section>
+
+  <section aria-labelledby="devices-title">
+    <h2 id="devices-title">Remembered devices</h2>
+    <ul id="devices"></ul>
+  </section>
+  <p id="problem" class="error" role="alert"></p>
+</main>
+<script type="module" src="ui/settings.js"></script>
+</body>
+</html>
