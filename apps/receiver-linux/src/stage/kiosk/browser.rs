@@ -9,7 +9,9 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use rustix::process::{Pid, PidfdFlags, Signal, kill_process_group, pidfd_open, set_parent_process_death_signal};
+use rustix::process::{
+    Pid, PidfdFlags, Signal, kill_process_group, pidfd_open, set_parent_process_death_signal,
+};
 use smithay_client_toolkit::reexports::calloop::channel::Sender;
 use smithay_client_toolkit::reexports::calloop::generic::Generic;
 use smithay_client_toolkit::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
@@ -72,7 +74,11 @@ pub(super) enum Act {
 }
 
 impl Browser {
-    pub fn new(handle: LoopHandle<'static, Kiosk>, messages: Sender<Message>, size: (u32, u32)) -> Self {
+    pub fn new(
+        handle: LoopHandle<'static, Kiosk>,
+        messages: Sender<Message>,
+        size: (u32, u32),
+    ) -> Self {
         Self {
             handle,
             messages,
@@ -100,7 +106,11 @@ impl Browser {
 
     /// The host that the wanted page is on, while it does not answer.
     pub fn waits_for(&self) -> Option<String> {
-        self.want.as_ref().filter(|page| self.waiting && page.from != From::Us).and_then(|page| host(&page.url)).map(|(host, _)| host)
+        self.want
+            .as_ref()
+            .filter(|page| self.waiting && page.from != From::Us)
+            .and_then(|page| host(&page.url))
+            .map(|(host, _)| host)
     }
 
     pub fn open(&mut self, page: Page) {
@@ -152,9 +162,15 @@ impl Browser {
             return;
         };
         let (messages, question) = (self.messages.clone(), self.question);
-        let asked = std::thread::Builder::new().name("page-check".into()).spawn(move || {
-            let _ = messages.send(Message::PageIsThere { question, act, there: answers(&address) });
-        });
+        let asked = std::thread::Builder::new()
+            .name("page-check".into())
+            .spawn(move || {
+                let _ = messages.send(Message::PageIsThere {
+                    question,
+                    act,
+                    there: answers(&address),
+                });
+            });
         if asked.is_err() {
             self.carry_out(act);
         }
@@ -173,14 +189,24 @@ impl Browser {
             if from == Some(From::Home) {
                 self.stop();
             }
-            self.next = Some((Instant::now() + if from == Some(From::Us) { ASK_OURS_AGAIN } else { ASK_AGAIN }, act));
+            self.next = Some((
+                Instant::now()
+                    + if from == Some(From::Us) {
+                        ASK_OURS_AGAIN
+                    } else {
+                        ASK_AGAIN
+                    },
+                act,
+            ));
         } else {
             tracing::info!("the page's server does not answer, so the page is left as it is");
         }
     }
 
     fn carry_out(&mut self, act: Act) {
-        let Some(page) = self.want.clone() else { return };
+        let Some(page) = self.want.clone() else {
+            return;
+        };
         let done = if self.cog.is_none() {
             self.start(&page.url)
         } else {
@@ -202,7 +228,12 @@ impl Browser {
         let mut command = Command::new("cog");
         command
             // Nobody goes back to the last page, so it need not be kept.
-            .args(["--platform=wl", "--bg-color=black", "--webprocess-failure=exit", "--enable-page-cache=false"])
+            .args([
+                "--platform=wl",
+                "--bg-color=black",
+                "--webprocess-failure=exit",
+                "--enable-page-cache=false",
+            ])
             .env("COG_PLATFORM_WL_VIEW_FULLSCREEN", "1")
             .env("COG_PLATFORM_WL_VIEW_WIDTH", self.size.0.to_string())
             .env("COG_PLATFORM_WL_VIEW_HEIGHT", self.size.1.to_string());
@@ -210,13 +241,18 @@ impl Browser {
             command.arg(format!("--cookie-jar=sqlite:{}", jar.display()));
         }
         if let Some(memory) = memory() {
-            command.args([format!("--web-mem-limit={memory}"), format!("--web-kill-threshold={RUNAWAY}")]);
+            command.args([
+                format!("--web-mem-limit={memory}"),
+                format!("--web-kill-threshold={RUNAWAY}"),
+            ]);
         }
         if let Ok(more) = std::env::var(MORE_OPTIONS) {
             command.args(more.split_whitespace());
         }
         command.arg("--").arg(url);
-        let cog = self.spawn(command).context("could not start cog. It is in the package of the same name")?;
+        let cog = self
+            .spawn(command)
+            .context("could not start cog. It is in the package of the same name")?;
         // When the machine runs out of memory, the page goes and not the receiver.
         let _ = std::fs::write(format!("/proc/{}/oom_score_adj", cog.id()), "500");
         self.cog = Some((cog, Instant::now()));
@@ -274,7 +310,8 @@ impl Browser {
             self.cog = None;
             self.shown = None;
             self.crashes = if ran > SETTLED { 0 } else { self.crashes + 1 };
-            let wait = LAST_RETRY.min(FIRST_RETRY * 2u32.saturating_pow(self.crashes.saturating_sub(1).min(10)));
+            let wait = LAST_RETRY
+                .min(FIRST_RETRY * 2u32.saturating_pow(self.crashes.saturating_sub(1).min(10)));
             tracing::warn!(%status, ran = ?ran, wait = ?wait, "cog has ended, starting it again");
             self.next = Some((Instant::now() + wait, Act::Open));
         }
@@ -327,7 +364,9 @@ fn end(child: &mut Child) {
 fn cookie_jar() -> Option<PathBuf> {
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))?;
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
+        })?;
     let folder = data.join("contrail");
     std::fs::create_dir_all(&folder).ok()?;
     Some(folder.join("cookies.sqlite"))
@@ -337,27 +376,43 @@ fn cookie_jar() -> Option<PathBuf> {
 /// Saying them is what lets it end a page that keeps growing, see `RUNAWAY`.
 fn memory() -> Option<u64> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let total: u64 = info.lines().find_map(|line| line.strip_prefix("MemTotal:"))?.split_whitespace().next()?.parse().ok()?;
+    let total: u64 = info
+        .lines()
+        .find_map(|line| line.strip_prefix("MemTotal:"))?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
     Some((total / 1024).min(3072))
 }
 
 /// The host and port of a web address.
 fn host(url: &str) -> Option<(String, u16)> {
     let (scheme, rest) = url.split_once("://")?;
-    let port = if scheme.eq_ignore_ascii_case("https") { 443 } else { 80 };
+    let port = if scheme.eq_ignore_ascii_case("https") {
+        443
+    } else {
+        80
+    };
     let authority = rest.split(['/', '?', '#']).next()?;
     let address = authority.rsplit('@').next()?;
     let (host, given) = match address.strip_prefix('[') {
         Some(six) => six.split_once(']')?,
-        None => address.split_once(':').map_or((address, ""), |(host, port)| (host, port)),
+        None => address
+            .split_once(':')
+            .map_or((address, ""), |(host, port)| (host, port)),
     };
     let port = given.trim_start_matches(':').parse().unwrap_or(port);
     (!host.is_empty()).then(|| (host.to_owned(), port))
 }
 
 fn answers((host, port): &(String, u16)) -> bool {
-    let Ok(addresses) = (host.as_str(), *port).to_socket_addrs() else { return false };
-    addresses.take(4).any(|address| TcpStream::connect_timeout(&address, Duration::from_secs(3)).is_ok())
+    let Ok(addresses) = (host.as_str(), *port).to_socket_addrs() else {
+        return false;
+    };
+    addresses
+        .take(4)
+        .any(|address| TcpStream::connect_timeout(&address, Duration::from_secs(3)).is_ok())
 }
 
 #[cfg(test)]
@@ -370,13 +425,20 @@ mod tests {
             ("https://example.org/board?x=1", Some(("example.org", 443))),
             ("http://example.org", Some(("example.org", 80))),
             ("HTTP://10.0.0.7:3000/d/abc", Some(("10.0.0.7", 3000))),
-            ("https://me:pass@example.org:8443#top", Some(("example.org", 8443))),
+            (
+                "https://me:pass@example.org:8443#top",
+                Some(("example.org", 8443)),
+            ),
             ("http://[fe80::1]:8080/", Some(("fe80::1", 8080))),
             ("http://[fe80::1]/", Some(("fe80::1", 80))),
             ("https://", None),
             ("nonsense", None),
         ] {
-            assert_eq!(host(url), expected.map(|(host, port): (&str, u16)| (host.to_owned(), port)), "{url}");
+            assert_eq!(
+                host(url),
+                expected.map(|(host, port): (&str, u16)| (host.to_owned(), port)),
+                "{url}"
+            );
         }
     }
 

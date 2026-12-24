@@ -17,7 +17,11 @@ pub struct StateFolder(PathBuf);
 
 impl StateFolder {
     pub fn open(path: &Path) -> anyhow::Result<Self> {
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path).with_context(|| format!("could not make {}", path.display()))?;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(path)
+            .with_context(|| format!("could not make {}", path.display()))?;
         Ok(Self(path.to_owned()))
     }
 
@@ -33,7 +37,12 @@ impl StateFolder {
         let alphabet = *b"23456789ACDEFGHJKMNPQRTVWXY";
         let mut rng = Rng::system();
         let key: String = (0..24).map(|_| char::from(rng.pick(&alphabet))).collect();
-        let key = key.as_bytes().chunks(6).map(|part| String::from_utf8_lossy(part)).collect::<Vec<_>>().join("-");
+        let key = key
+            .as_bytes()
+            .chunks(6)
+            .map(|part| String::from_utf8_lossy(part))
+            .collect::<Vec<_>>()
+            .join("-");
         self.write(API_KEY, format!("{key}\n").as_bytes())?;
         Ok(key)
     }
@@ -68,7 +77,12 @@ impl StateFolder {
         let path = self.0.join(name);
         let temporary = self.0.join(format!("{name}.new"));
         let write = || -> std::io::Result<()> {
-            let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary)?;
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&temporary)?;
             file.write_all(bytes)?;
             file.sync_all()?;
             std::fs::rename(&temporary, &path)

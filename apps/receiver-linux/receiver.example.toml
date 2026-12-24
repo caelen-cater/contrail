@@ -21,8 +21,9 @@ port = 27272
 volume = 80
 
 [home]
-# "sky", "board" or "chart"
-screen = "sky"
+# "sky", "board" or "chart". Left out, it is "sky", or "board" on a computer with
+# 1 GB of memory or less.
+# screen = "sky"
 # Any web page instead, such as a dashboard. A small code stays in a corner.
 url = ""
 # Load that page again every so many seconds. 0 for never.

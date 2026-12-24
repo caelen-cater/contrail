@@ -10,6 +10,7 @@ use contrail_core::rng::Rng;
 use contrail_receiver::app::{App, Inbox, Parts};
 use contrail_receiver::cli::{self, Command, Display, Options, Paths};
 use contrail_receiver::config::Store;
+use contrail_receiver::engine;
 use contrail_receiver::media::{self, Player, Volume};
 use contrail_receiver::nearby::Nearby;
 use contrail_receiver::stage::{self, Kind, Order, StageEvent, StageOptions, Started};
@@ -17,17 +18,17 @@ use contrail_receiver::state::StateFolder;
 use contrail_receiver::view::View;
 use contrail_receiver::web::{self, Web};
 use contrail_receiver::wire::Wire;
-use contrail_receiver::engine;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, oneshot, watch};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> ExitCode {
-    let result = cli::parse(std::env::args_os().skip(1)).and_then(|(command, paths)| match command {
-        Command::Run(options) => run(options, &paths),
-        other => cli::carry_out(&other, &paths),
-    });
+    let result =
+        cli::parse(std::env::args_os().skip(1)).and_then(|(command, paths)| match command {
+            Command::Run(options) => run(options, &paths),
+            other => cli::carry_out(&other, &paths),
+        });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -38,39 +39,80 @@ fn main() -> ExitCode {
 }
 
 fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,mdns_sd=warn"));
-    tracing_subscriber::fmt().with_env_filter(filter).with_target(false).with_writer(std::io::stderr).init();
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,mdns_sd=warn"));
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(false)
+        .with_writer(std::io::stderr)
+        .init();
     let kind = choose(options.display)?;
     gst::init().context("GStreamer did not start")?;
     gstrsrtp::plugin_register_static().context("GStreamer did not take the RTP plugin")?;
 
     let mut settings = Store::open(&paths.config)?;
     let given = [("relay", options.relay), ("name", options.name)];
-    let given: Vec<(&str, toml_edit::Value)> = given.into_iter().filter_map(|(key, value)| Some((key, value?.into()))).collect();
+    let given: Vec<(&str, toml_edit::Value)> = given
+        .into_iter()
+        .filter_map(|(key, value)| Some((key, value?.into())))
+        .collect();
     if !given.is_empty() {
         settings.set(&given)?;
     }
     let state = StateFolder::open(&paths.state)?;
     let api_token: Arc<str> = state.api_key()?.into();
-    let ui_key: Arc<str> = Rng::system().bytes::<16>().iter().map(|byte| format!("{byte:02x}")).collect::<String>().into();
+    let ui_key: Arc<str> = Rng::system()
+        .bytes::<16>()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>()
+        .into();
 
-    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?;
     let (listener, address) = runtime.block_on(listen(settings.settings().port))?;
-    tracing::info!("settings: http://localhost:{} (key: contrail-receiver key)", address.port());
+    tracing::info!(
+        "settings: http://localhost:{} (key: contrail-receiver key)",
+        address.port()
+    );
 
     // The UI page loads before the engine is up, so there is something to show from the start.
     let (asks, asks_inbox) = mpsc::unbounded_channel();
     let first = serde_json::to_string(&View::new(settings.settings()))?;
     let (ui, ui_state) = watch::channel(Arc::from(first));
-    let router = web::router(Web { asks, ui: ui_state, api_token, ui_key: ui_key.clone() });
-    runtime.spawn(async move { axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await });
+    let router = web::router(Web {
+        asks,
+        ui: ui_state,
+        api_token,
+        ui_key: ui_key.clone(),
+    });
+    runtime.spawn(async move {
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+    });
 
     let (events, stage_events) = mpsc::unbounded_channel();
     let (ready, started) = oneshot::channel::<Started>();
     let app = runtime.spawn(async move {
-        let Ok(started) = started.await else { return Ok(()) };
+        let Ok(started) = started.await else {
+            return Ok(());
+        };
         let control = started.control.clone();
-        let result = drive(started, settings, state, ui, address, asks_inbox, stage_events).await;
+        let result = drive(
+            started,
+            settings,
+            state,
+            ui,
+            address,
+            asks_inbox,
+            stage_events,
+        )
+        .await;
         control(Order::Quit);
         result
     });
@@ -112,19 +154,44 @@ async fn drive(
             identity
         }
     };
-    let relay = (!chosen.relay.is_empty()).then(|| contrail_core::address::RelayAddress::parse(&chosen.relay)).transpose().context("the relay setting is not an address")?;
-    let host = relay.as_ref().map(contrail_core::address::RelayAddress::host_value);
+    let relay = (!chosen.relay.is_empty())
+        .then(|| contrail_core::address::RelayAddress::parse(&chosen.relay))
+        .transpose()
+        .context("the relay setting is not an address")?;
+    let host = relay
+        .as_ref()
+        .map(contrail_core::address::RelayAddress::host_value);
 
     let (wire_events, wire_inbox) = mpsc::unbounded_channel();
     let wire = Wire::new(wire_events, host.as_deref(), chosen.relay_ca.as_deref())?;
     let (media_events, media_inbox) = mpsc::unbounded_channel();
     let profile = engine::profile(&chosen.name, &decoders, started.size);
-    let player = Player::new(started.output.clone(), decoders, Volume { level: chosen.volume, muted: false }, media_events);
+    let player = Player::new(
+        started.output.clone(),
+        decoders,
+        Volume {
+            level: chosen.volume,
+            muted: false,
+        },
+        media_events,
+    );
 
     let clock = Instant::now();
-    let unix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
+    let unix = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
     let engine_settings = engine::settings(&chosen, engine::addresses(address.port()))?;
-    let build = |stored: Option<&[u8]>| Receiver::new(identity.clone(), profile.clone(), engine_settings.clone(), stored, 0, unix);
+    let build = |stored: Option<&[u8]>| {
+        Receiver::new(
+            identity.clone(),
+            profile.clone(),
+            engine_settings.clone(),
+            stored,
+            0,
+            unix,
+        )
+    };
     let engine = match build(state.engine()?.as_deref()) {
         Ok(engine) => engine,
         Err(error) => {
@@ -146,7 +213,12 @@ async fn drive(
         address,
         started: clock,
     };
-    let inbox = Inbox { asks, media: media_inbox, stage: stage_events, wire: wire_inbox };
+    let inbox = Inbox {
+        asks,
+        media: media_inbox,
+        stage: stage_events,
+        wire: wire_inbox,
+    };
     App::new(parts).run(inbox, stop_signal()).await;
     Ok(())
 }
@@ -166,12 +238,15 @@ async fn stop_signal() {
 }
 
 fn choose(display: Display) -> anyhow::Result<Kind> {
-    let has_desktop = std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
+    let has_desktop =
+        std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
     match display {
         Display::Window => Ok(Kind::Desktop),
         Display::Kiosk => Ok(Kind::Kiosk),
         Display::Headless => Ok(Kind::Headless),
-        Display::Auto if !has_desktop => anyhow::bail!("there is no display here. On a small computer without a desktop, see packaging/README.md"),
+        Display::Auto if !has_desktop => anyhow::bail!(
+            "there is no display here. On a small computer without a desktop, see packaging/README.md"
+        ),
         Display::Auto if cfg!(feature = "desktop") => Ok(Kind::Desktop),
         Display::Auto => Ok(Kind::Kiosk),
     }
@@ -187,7 +262,9 @@ async fn listen(port: u16) -> anyhow::Result<(TcpListener, SocketAddr)> {
                     return Ok((listener, address));
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
-                    tracing::warn!("another program uses port {port}, so this display takes another one");
+                    tracing::warn!(
+                        "another program uses port {port}, so this display takes another one"
+                    );
                     break;
                 }
                 // A machine without IPv6.

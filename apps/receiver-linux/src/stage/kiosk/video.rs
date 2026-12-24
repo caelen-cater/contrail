@@ -42,7 +42,9 @@ impl KioskOutput {
     pub fn new(connection: &Connection, target: SharedTarget) -> anyhow::Result<Self> {
         let _ = CONNECTION.set(connection.clone());
         if gst::ElementFactory::find("waylandsink").is_none() {
-            anyhow::bail!("the GStreamer element waylandsink is missing. It is in gstreamer1.0-plugins-bad");
+            anyhow::bail!(
+                "the GStreamer element waylandsink is missing. It is in gstreamer1.0-plugins-bad"
+            );
         }
         Ok(Self { target })
     }
@@ -50,12 +52,21 @@ impl KioskOutput {
 
 impl VideoOutput for KioskOutput {
     fn sink(&self) -> anyhow::Result<gst::Element> {
-        let display = CONNECTION.get().context("there is no display")?.backend().display_ptr();
+        let display = CONNECTION
+            .get()
+            .context("there is no display")?
+            .backend()
+            .display_ptr();
         let sink = gst::ElementFactory::make("waylandsink").build()?;
         sink.set_context(&display_context(display.cast()));
 
-        let mut target = self.target.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let overlay = sink.dynamic_cast_ref::<gst_video::VideoOverlay>().context("waylandsink cannot draw into a window")?;
+        let mut target = self
+            .target
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let overlay = sink
+            .dynamic_cast_ref::<gst_video::VideoOverlay>()
+            .context("waylandsink cannot draw into a window")?;
         // SAFETY: the surface is never destroyed while the stage runs, and it belongs to
         // the connection given above.
         unsafe { overlay.set_window_handle(target.surface.id().as_ptr() as usize) };
@@ -66,7 +77,9 @@ impl VideoOutput for KioskOutput {
         // Compositors take the pictures of hardware decoders as they are, but none of
         // them takes the planar pictures of a software decoder from ordinary memory.
         let convert = gst::ElementFactory::make("videoconvert").build()?;
-        let threads = std::thread::available_parallelism().map_or(1, usize::from).min(4) as u32;
+        let threads = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(4) as u32;
         convert.set_property("n-threads", threads);
         let bin = glib::Object::new::<sink_bin::SinkBin>();
         bin.set_up(&convert, &sink)?;
@@ -75,8 +88,13 @@ impl VideoOutput for KioskOutput {
 }
 
 pub(super) fn resize(target: &Target) {
-    if let Some(overlay) = target.sink.upgrade().and_then(|sink| sink.dynamic_cast::<gst_video::VideoOverlay>().ok()) {
-        let _ = overlay.set_render_rectangle(0, 0, target.view.width as i32, target.view.height as i32);
+    if let Some(overlay) = target
+        .sink
+        .upgrade()
+        .and_then(|sink| sink.dynamic_cast::<gst_video::VideoOverlay>().ok())
+    {
+        let _ =
+            overlay.set_render_rectangle(0, 0, target.view.width as i32, target.view.height as i32);
     }
 }
 
@@ -122,7 +140,13 @@ mod sink_bin {
         impl ObjectImpl for SinkBin {
             fn properties() -> &'static [glib::ParamSpec] {
                 static PROPERTIES: LazyLock<Vec<glib::ParamSpec>> = LazyLock::new(|| {
-                    ["sync", "async"].map(|name| glib::ParamSpecBoolean::builder(name).default_value(true).build()).into()
+                    ["sync", "async"]
+                        .map(|name| {
+                            glib::ParamSpecBoolean::builder(name)
+                                .default_value(true)
+                                .build()
+                        })
+                        .into()
                 });
                 &PROPERTIES
             }
@@ -134,7 +158,10 @@ mod sink_bin {
             }
 
             fn property(&self, _: usize, property: &glib::ParamSpec) -> glib::Value {
-                self.sink.get().map_or_else(|| true.to_value(), |sink| sink.property_value(property.name()))
+                self.sink.get().map_or_else(
+                    || true.to_value(),
+                    |sink| sink.property_value(property.name()),
+                )
             }
         }
 
@@ -151,7 +178,9 @@ mod sink_bin {
         pub fn set_up(&self, convert: &gst::Element, sink: &gst::Element) -> anyhow::Result<()> {
             self.add_many([convert, sink])?;
             convert.link(sink)?;
-            let pad = convert.static_pad("sink").context("videoconvert has no input")?;
+            let pad = convert
+                .static_pad("sink")
+                .context("videoconvert has no input")?;
             self.add_pad(&gst::GhostPad::with_target(&pad)?)?;
             let _ = self.imp().sink.set(sink.clone());
             Ok(())

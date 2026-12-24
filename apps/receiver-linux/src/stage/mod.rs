@@ -37,7 +37,11 @@ pub enum StageEvent {
     /// A key press or a touch.
     Input,
     /// Someone answered the prompt that the stage drew.
-    Answer { id: String, allow: bool, remember: bool },
+    Answer {
+        id: String,
+        allow: bool,
+        remember: bool,
+    },
     /// The same as the UI page's `shown`, while someone else's page is up and the
     /// stage does the transitions.
     Shown(Shown),
@@ -62,7 +66,14 @@ pub struct Overlay {
 
 impl Default for Overlay {
     fn default() -> Self {
-        Self { phase: Phase::Home, corner: None, approval: None, notice: None, by: None, input: false }
+        Self {
+            phase: Phase::Home,
+            corner: None,
+            approval: None,
+            notice: None,
+            by: None,
+            input: false,
+        }
     }
 }
 
@@ -142,7 +153,9 @@ pub fn run(kind: Kind, options: StageOptions) -> anyhow::Result<()> {
         #[cfg(feature = "desktop")]
         Kind::Desktop => desktop::run(options),
         #[cfg(not(feature = "desktop"))]
-        Kind::Desktop => anyhow::bail!("this build has no desktop window. Build it with the `desktop` feature"),
+        Kind::Desktop => {
+            anyhow::bail!("this build has no desktop window. Build it with the `desktop` feature")
+        }
         #[cfg(feature = "kiosk")]
         Kind::Kiosk => kiosk::run(options),
         #[cfg(not(feature = "kiosk"))]

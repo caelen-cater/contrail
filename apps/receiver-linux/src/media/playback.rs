@@ -6,7 +6,10 @@ use std::time::Duration;
 
 use gst::prelude::*;
 
-use super::{Failure, FailureKind, LoadRequest, MediaEvent, PlayState, Progress, Reporter, VideoOutput, Volume};
+use super::{
+    Failure, FailureKind, LoadRequest, MediaEvent, PlayState, Progress, Reporter, VideoOutput,
+    Volume,
+};
 
 const PROGRESS_EVERY: Duration = Duration::from_millis(500);
 const USER_AGENT: &str = concat!("Contrail/", env!("CARGO_PKG_VERSION"));
@@ -34,12 +37,20 @@ struct Want {
 
 impl Shared {
     fn want(&self) -> std::sync::MutexGuard<'_, Want> {
-        self.want.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.want
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
 impl Playback {
-    pub(super) fn start(uri: &str, request: &LoadRequest, volume: Volume, output: &dyn VideoOutput, report: Reporter) -> anyhow::Result<Self> {
+    pub(super) fn start(
+        uri: &str,
+        request: &LoadRequest,
+        volume: Volume,
+        output: &dyn VideoOutput,
+        report: Reporter,
+    ) -> anyhow::Result<Self> {
         let playbin = gst::ElementFactory::make("playbin3")
             .property("uri", uri)
             .property("video-sink", output.sink()?)
@@ -47,7 +58,9 @@ impl Playback {
             .build()?;
         if request.still {
             // Phones store photographs on their side and say so in the file.
-            let turn = gst::ElementFactory::make("videoflip").property_from_str("video-direction", "auto").build()?;
+            let turn = gst::ElementFactory::make("videoflip")
+                .property_from_str("video-direction", "auto")
+                .build()?;
             playbin.set_property("video-filter", &turn);
         }
         let traffic = Arc::new(AtomicBool::new(false));
@@ -58,10 +71,12 @@ impl Playback {
                 source.set_property("user-agent", USER_AGENT);
             }
             let seen = seen.clone();
-            source.static_pad("src")?.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
-                seen.store(true, Ordering::Relaxed);
-                gst::PadProbeReturn::Ok
-            });
+            source
+                .static_pad("src")?
+                .add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                    seen.store(true, Ordering::Relaxed);
+                    gst::PadProbeReturn::Ok
+                });
             None
         });
 
@@ -79,9 +94,21 @@ impl Playback {
         watch_first_frame(&playbin, &report);
         report.send(MediaEvent::State(PlayState::Loading));
 
-        let worker = Worker { playbin: playbin.clone(), shared: shared.clone(), report, traffic, still: request.still };
-        let worker = std::thread::Builder::new().name("playback".into()).spawn(move || worker.run())?;
-        Ok(Self { playbin, shared, worker: Some(worker) })
+        let worker = Worker {
+            playbin: playbin.clone(),
+            shared: shared.clone(),
+            report,
+            traffic,
+            still: request.still,
+        };
+        let worker = std::thread::Builder::new()
+            .name("playback".into())
+            .spawn(move || worker.run())?;
+        Ok(Self {
+            playbin,
+            shared,
+            worker: Some(worker),
+        })
     }
 
     pub(super) fn set_volume(&self, volume: Volume) {
@@ -92,7 +119,11 @@ impl Playback {
         let mut want = self.shared.want();
         want.paused = paused;
         if want.prerolled && !want.buffering {
-            let target = if paused { gst::State::Paused } else { gst::State::Playing };
+            let target = if paused {
+                gst::State::Paused
+            } else {
+                gst::State::Playing
+            };
             let _ = self.playbin.set_state(target);
         }
     }
@@ -111,7 +142,9 @@ impl Drop for Playback {
     fn drop(&mut self) {
         // The worker goes first, so that it cannot start what is being stopped.
         if let Some(bus) = self.playbin.bus() {
-            let _ = bus.post(gst::message::Application::new(gst::Structure::new_empty("contrail-stop")));
+            let _ = bus.post(gst::message::Application::new(gst::Structure::new_empty(
+                "contrail-stop",
+            )));
         }
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
@@ -126,7 +159,12 @@ fn set_volume(playbin: &gst::Element, volume: Volume) {
 }
 
 fn watch_first_frame(playbin: &gst::Element, report: &Reporter) {
-    let Some(pad) = playbin.property::<gst::Element>("video-sink").static_pad("sink") else { return };
+    let Some(pad) = playbin
+        .property::<gst::Element>("video-sink")
+        .static_pad("sink")
+    else {
+        return;
+    };
     let report = report.clone();
     pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
         report.send(MediaEvent::FirstFrame);
@@ -155,16 +193,22 @@ struct Worker {
 
 impl Worker {
     fn run(self) {
-        let Some(bus) = self.playbin.bus() else { return };
+        let Some(bus) = self.playbin.bus() else {
+            return;
+        };
         match self.playbin.set_state(gst::State::Paused) {
             Ok(gst::StateChangeSuccess::NoPreroll) => self.shared.want().live = true,
             Ok(_) => {}
             Err(_) => {
                 // The bus has the reason. If it does not, say something anyway.
-                if let Some(message) = bus.timed_pop_filtered(gst::ClockTime::from_mseconds(200), &[gst::MessageType::Error]) {
+                if let Some(message) = bus.timed_pop_filtered(
+                    gst::ClockTime::from_mseconds(200),
+                    &[gst::MessageType::Error],
+                ) {
                     self.handle(&message);
                 } else {
-                    self.report.fail(FailureKind::Load, "the pipeline did not start");
+                    self.report
+                        .fail(FailureKind::Load, "the pipeline did not start");
                 }
                 return;
             }
@@ -202,10 +246,14 @@ impl Worker {
     fn handle(&self, message: &gst::Message) -> bool {
         use gst::MessageView;
         match message.view() {
-            MessageView::Application(message) => message.structure().is_some_and(|s| s.name() == "contrail-stop"),
+            MessageView::Application(message) => message
+                .structure()
+                .is_some_and(|s| s.name() == "contrail-stop"),
             MessageView::Eos(_) if self.still => false,
             MessageView::StreamsSelected(selected) => {
-                self.shared.want().picture = selected.streams().any(|stream| stream.stream_type().contains(gst::StreamType::VIDEO));
+                self.shared.want().picture = selected
+                    .streams()
+                    .any(|stream| stream.stream_type().contains(gst::StreamType::VIDEO));
                 false
             }
             MessageView::Eos(_) => {
@@ -235,7 +283,9 @@ impl Worker {
                 }
                 false
             }
-            MessageView::StateChanged(change) if message.src() == Some(self.playbin.upcast_ref()) => {
+            MessageView::StateChanged(change)
+                if message.src() == Some(self.playbin.upcast_ref()) =>
+            {
                 self.state_changed(change.current(), change.pending());
                 false
             }
@@ -311,18 +361,28 @@ impl Worker {
         let want = *self.shared.want();
         match current {
             gst::State::Playing => self.report.send(MediaEvent::State(PlayState::Playing)),
-            gst::State::Paused if want.prerolled && want.paused => self.report.send(MediaEvent::State(PlayState::Paused)),
+            gst::State::Paused if want.prerolled && want.paused => {
+                self.report.send(MediaEvent::State(PlayState::Paused))
+            }
             _ => {}
         }
     }
 
     fn progress(&self) -> Option<Progress> {
         let position = self.playbin.query_position::<gst::ClockTime>()?;
-        let duration = self.playbin.query_duration::<gst::ClockTime>().filter(|d| !d.is_zero());
+        let duration = self
+            .playbin
+            .query_duration::<gst::ClockTime>()
+            .filter(|d| !d.is_zero());
         let mut query = gst::query::Seeking::new(gst::Format::Time);
         let seekable = self.playbin.query(&mut query) && query.result().0;
         let live = self.shared.want().live || duration.is_none() && !seekable;
-        Some(Progress { position: position.mseconds(), duration: duration.map(gst::ClockTime::mseconds), live, seekable })
+        Some(Progress {
+            position: position.mseconds(),
+            duration: duration.map(gst::ClockTime::mseconds),
+            live,
+            seekable,
+        })
     }
 }
 
@@ -342,6 +402,11 @@ fn classify(error: &gst::glib::Error, debug: Option<&str>) -> Failure {
         None => error.message().to_owned(),
     };
     // Encrypted HLS and DASH fail in the demuxer with an ordinary error.
-    let encrypted = ["SAMPLE-AES", "ContentProtection", "encrypted", "decrypt"].iter().any(|word| detail.contains(word));
-    Failure { kind: if encrypted { FailureKind::Drm } else { kind }, detail }
+    let encrypted = ["SAMPLE-AES", "ContentProtection", "encrypted", "decrypt"]
+        .iter()
+        .any(|word| detail.contains(word));
+    Failure {
+        kind: if encrypted { FailureKind::Drm } else { kind },
+        detail,
+    }
 }

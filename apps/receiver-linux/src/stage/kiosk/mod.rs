@@ -61,18 +61,38 @@ const DRIFT: [(i32, i32); 7] = [(0, 0), (6, 3), (3, 8), (-5, 5), (-7, -2), (-2, 
 
 enum Message {
     Order(Order),
-    PageIsThere { question: u64, act: Act, there: bool },
+    PageIsThere {
+        question: u64,
+        act: Act,
+        there: bool,
+    },
 }
 
 pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
-    let StageOptions { ui_url, events, ready, .. } = options;
-    let connection = Connection::connect_to_env().context("no Wayland display. The kiosk is started by labwc")?;
+    let StageOptions {
+        ui_url,
+        events,
+        ready,
+        ..
+    } = options;
+    let connection = Connection::connect_to_env()
+        .context("no Wayland display. The kiosk is started by labwc")?;
     let (registry, mut queue) = registry_queue_init::<Kiosk>(&connection)?;
     let mut main = EventLoop::<Kiosk>::try_new()?;
     let (messages, inbox) = channel::channel();
     let globals = Globals::bind(&registry, &queue.handle())?;
 
-    let mut kiosk = Kiosk::new(&connection, globals, RegistryState::new(&registry), &registry, queue.handle(), main.handle(), messages.clone(), ui_url, events.clone());
+    let mut kiosk = Kiosk::new(
+        &connection,
+        globals,
+        RegistryState::new(&registry),
+        &registry,
+        queue.handle(),
+        main.handle(),
+        messages.clone(),
+        ui_url,
+        events.clone(),
+    );
     // The display describes itself, and then the surfaces on it get their first configure.
     queue.roundtrip(&mut kiosk)?;
     kiosk.find_output();
@@ -80,16 +100,29 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
 
     let output = Arc::new(KioskOutput::new(&connection, kiosk.target.clone())?);
     receive(&main.handle(), inbox)?;
-    WaylandSource::new(connection, queue).insert(main.handle()).map_err(|error| anyhow::anyhow!("{error}"))?;
+    WaylandSource::new(connection, queue)
+        .insert(main.handle())
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
     let control = Arc::new(move |order| {
         let _ = messages.send(Message::Order(order));
     });
-    let View { width, height, scale } = kiosk.view;
-    (ready)(Started { control, output, layering: Layering::VideoAboveUi, size: (width * scale, height * scale) });
+    let View {
+        width,
+        height,
+        scale,
+    } = kiosk.view;
+    (ready)(Started {
+        control,
+        output,
+        layering: Layering::VideoAboveUi,
+        size: (width * scale, height * scale),
+    });
     kiosk.show_page();
 
     while !kiosk.quit {
-        let timeout = kiosk.deadline().map(|at| at.saturating_duration_since(Instant::now()));
+        let timeout = kiosk
+            .deadline()
+            .map(|at| at.saturating_duration_since(Instant::now()));
         if let Err(error) = main.dispatch(timeout, &mut kiosk) {
             let _ = events.send(StageEvent::Closed);
             return Err(error).context("lost the display");
@@ -139,7 +172,11 @@ impl<T: PartialEq> Panel<T> {
     }
 
     fn is_current(&self, wanted: &T, view: View) -> bool {
-        self.layer.is_mapped() && self.drawn.as_ref().is_some_and(|(drawn, seen)| drawn == wanted && *seen == view)
+        self.layer.is_mapped()
+            && self
+                .drawn
+                .as_ref()
+                .is_some_and(|(drawn, seen)| drawn == wanted && *seen == view)
     }
 }
 
@@ -207,7 +244,11 @@ impl Kiosk {
         events: tokio::sync::mpsc::UnboundedSender<StageEvent>,
     ) -> Self {
         let layer = |role| Layer::new(role, &globals.compositor, connection, &queue);
-        let view = View { width: 1920, height: 1080, scale: 1 };
+        let view = View {
+            width: 1920,
+            height: 1080,
+            scale: 1,
+        };
         // The order here is the order they are stacked in.
         let video = layer(Role::Video);
         let corner = Panel::new(layer(Role::Corner));
@@ -215,7 +256,11 @@ impl Kiosk {
         let label = Panel::new(layer(Role::Label));
         let approval = layer(Role::Approval);
         let notice = Panel::new(layer(Role::Notice));
-        let target = Target { surface: video.surface.clone(), view, sink: glib::WeakRef::new() };
+        let target = Target {
+            surface: video.surface.clone(),
+            view,
+            sink: glib::WeakRef::new(),
+        };
         let kiosk = Self {
             outputs: OutputState::new(list, &queue),
             seats: SeatState::new(list, &queue),
@@ -241,7 +286,11 @@ impl Kiosk {
             video_on: false,
             overlay: Overlay::default(),
             shown: Shown::Home,
-            drift: Drift { step: 0, at: DRIFT[0], next: Instant::now() + DRIFT_EVERY },
+            drift: Drift {
+                step: 0,
+                at: DRIFT[0],
+                next: Instant::now() + DRIFT_EVERY,
+            },
             frame: true,
             stepped: Instant::now(),
             quit: false,
@@ -249,7 +298,13 @@ impl Kiosk {
             queue,
             events,
         };
-        for surface in [&kiosk.corner.layer, &kiosk.curtain.layer, &kiosk.label.layer, &kiosk.approval, &kiosk.notice.layer] {
+        for surface in [
+            &kiosk.corner.layer,
+            &kiosk.curtain.layer,
+            &kiosk.label.layer,
+            &kiosk.approval,
+            &kiosk.notice.layer,
+        ] {
             kiosk.set_touchable(&surface.surface, None);
         }
         kiosk
@@ -261,7 +316,11 @@ impl Kiosk {
 
     fn receive(&mut self, message: Message) {
         match message {
-            Message::PageIsThere { question, act, there } => self.browser.page_is_there(question, act, there),
+            Message::PageIsThere {
+                question,
+                act,
+                there,
+            } => self.browser.page_is_there(question, act, there),
             Message::Order(order) => self.follow(order),
         }
         self.settle();
@@ -314,7 +373,11 @@ impl Kiosk {
     /// After a change of page the stage may have to go on where our own page was.
     fn take_charge(&mut self, was_ours: bool) {
         if was_ours && !self.page_is_ours() {
-            self.shown = if self.video_on { Shown::Cast } else { Shown::Home };
+            self.shown = if self.video_on {
+                Shown::Cast
+            } else {
+                Shown::Home
+            };
         }
     }
 
@@ -324,7 +387,10 @@ impl Kiosk {
             (None, Some(url)) => (url, From::Home),
             (None, None) => (&self.ui_url, From::Us),
         };
-        self.browser.open(Page { url: url.clone(), from });
+        self.browser.open(Page {
+            url: url.clone(),
+            from,
+        });
     }
 
     /// Puts the video on the display, or takes it off.
@@ -338,9 +404,11 @@ impl Kiosk {
             video::resize(&target);
         }
         if on {
-            self.video.set_place(Place::whole(self.view.width, self.view.height));
+            self.video
+                .set_place(Place::whole(self.view.width, self.view.height));
             self.video.set_keys(true);
-            self.video.show_solid(self.globals.black.pixel(), &self.globals.viewporter);
+            self.video
+                .show_solid(self.globals.black.pixel(), &self.globals.viewporter);
         } else {
             self.video.hide();
         }
@@ -357,8 +425,17 @@ impl Kiosk {
     /// Goes on with putting a page from the local API over a cast.
     fn take_over(&mut self, now: Instant) {
         let Some(url) = &self.show else { return };
-        if self.takeover == Takeover::Waiting && self.browser.shows(&Page { url: url.clone(), from: From::Show }) {
-            self.takeover = if self.video.is_mapped() { Takeover::Loading(now + HEAD_START) } else { Takeover::Done };
+        if self.takeover == Takeover::Waiting
+            && self.browser.shows(&Page {
+                url: url.clone(),
+                from: From::Show,
+            })
+        {
+            self.takeover = if self.video.is_mapped() {
+                Takeover::Loading(now + HEAD_START)
+            } else {
+                Takeover::Done
+            };
         }
         if matches!(self.takeover, Takeover::Loading(at) if at <= now) {
             self.takeover = Takeover::Closing;
@@ -431,32 +508,51 @@ impl Kiosk {
         let phase = self.overlay.phase;
         // It lies under the curtain, which uncovers it with the page and covers it again.
         if !self.curtain.is_closing() {
-            let free = !self.curtain.is_closed() && (matches!(phase, Phase::Home | Phase::Live) || self.takeover == Takeover::Done);
+            let free = !self.curtain.is_closed()
+                && (matches!(phase, Phase::Home | Phase::Live) || self.takeover == Takeover::Done);
             let corner = self.overlay.corner.clone().filter(|_| theirs && free);
             self.refresh_corner(corner);
         }
 
-        let by = self.overlay.by.clone().filter(|_| self.curtain.is_closed() && phase == Phase::Starting);
+        let by = self
+            .overlay
+            .by
+            .clone()
+            .filter(|_| self.curtain.is_closed() && phase == Phase::Starting);
         self.refresh_label(by, now);
 
         // Of no interest while a cast covers the page.
         let waiting = || self.browser.waits_for().filter(|_| !self.video.is_mapped());
         let notice = self.overlay.notice.clone().filter(|_| theirs);
-        let notice = notice.or_else(|| Some(Notice { problem: false, text: format!("Waiting for {}", waiting()?) }));
+        let notice = notice.or_else(|| {
+            Some(Notice {
+                problem: false,
+                text: format!("Waiting for {}", waiting()?),
+            })
+        });
         self.refresh_notice(notice);
         self.refresh_prompt(theirs, now);
     }
 
     fn refresh_corner(&mut self, wanted: Option<CornerCode>) {
         let view = self.view;
-        let Some(code) = wanted else { return self.corner.hide() };
+        let Some(code) = wanted else {
+            return self.corner.hide();
+        };
         if self.corner.is_current(&code, view) || !self.corner.layer.can_show() {
             return;
         }
         match panels::corner(&mut self.painter, &code, view) {
             Ok(panel) => {
-                self.corner.layer.set_place(drifted(panel.place, self.drift.at));
-                draw_on(&mut self.corner.layer, &self.globals.shm, &panel.picture, view);
+                self.corner
+                    .layer
+                    .set_place(drifted(panel.place, self.drift.at));
+                draw_on(
+                    &mut self.corner.layer,
+                    &self.globals.shm,
+                    &panel.picture,
+                    view,
+                );
                 self.corner.drawn = Some((code, view));
             }
             Err(error) => tracing::error!(%error, "could not draw the code"),
@@ -465,14 +561,21 @@ impl Kiosk {
 
     fn refresh_notice(&mut self, wanted: Option<Notice>) {
         let view = self.view;
-        let Some(notice) = wanted else { return self.notice.hide() };
+        let Some(notice) = wanted else {
+            return self.notice.hide();
+        };
         if self.notice.is_current(&notice, view) || !self.notice.layer.can_show() {
             return;
         }
         match panels::notice(&mut self.painter, &notice, view) {
             Ok(panel) => {
                 self.notice.layer.set_place(panel.place);
-                draw_on(&mut self.notice.layer, &self.globals.shm, &panel.picture, view);
+                draw_on(
+                    &mut self.notice.layer,
+                    &self.globals.shm,
+                    &panel.picture,
+                    view,
+                );
                 self.notice.drawn = Some((notice, view));
             }
             Err(error) => tracing::error!(%error, "could not draw the notice"),
@@ -492,15 +595,30 @@ impl Kiosk {
             Ok(panel) => {
                 self.label.layer.set_place(panel.place);
                 self.label.drawn = Some((by, view));
-                self.label_in = Some(Label { picture: panel.picture, since: now + LABEL_DELAY, opacity: 0.0 });
+                self.label_in = Some(Label {
+                    picture: panel.picture,
+                    since: now + LABEL_DELAY,
+                    opacity: 0.0,
+                });
             }
             Err(error) => tracing::error!(%error, "could not draw the label"),
         }
     }
 
     fn animate(&mut self, now: Instant) {
-        if self.curtain.is_moving() && self.curtain.step(now, self.view, &mut self.painter, &self.globals, &self.queue) {
-            self.shown = match (self.show.is_some() || self.page_is_ours(), self.curtain.is_closed()) {
+        if self.curtain.is_moving()
+            && self.curtain.step(
+                now,
+                self.view,
+                &mut self.painter,
+                &self.globals,
+                &self.queue,
+            )
+        {
+            self.shown = match (
+                self.show.is_some() || self.page_is_ours(),
+                self.curtain.is_closed(),
+            ) {
                 (true, _) => self.shown,
                 (false, true) => Shown::Black,
                 (false, false) => Shown::Home,
@@ -516,7 +634,13 @@ impl Kiosk {
             label.opacity = (now - label.since).as_secs_f32() / LABEL_FADE.as_secs_f32();
             let opacity = ease_out(label.opacity.min(1.0));
             self.label.layer.ask_for_frame();
-            if let Err(error) = self.label.layer.show(&self.globals.shm, &label.picture, self.view.scale, opacity, None) {
+            if let Err(error) = self.label.layer.show(
+                &self.globals.shm,
+                &label.picture,
+                self.view.scale,
+                opacity,
+                None,
+            ) {
                 tracing::error!(%error, "could not show the label");
             }
             if label.opacity >= 1.0 {
@@ -527,7 +651,12 @@ impl Kiosk {
     }
 
     fn is_animated(&self, now: Instant) -> bool {
-        self.curtain.is_moving() || self.label_in.as_ref().is_some_and(|label| label.since <= now) || self.prompt.as_ref().is_some_and(OpenPrompt::is_moving)
+        self.curtain.is_moving()
+            || self
+                .label_in
+                .as_ref()
+                .is_some_and(|label| label.since <= now)
+            || self.prompt.as_ref().is_some_and(OpenPrompt::is_moving)
     }
 
     fn advance(&mut self, now: Instant) {
@@ -548,14 +677,30 @@ impl Kiosk {
 
     fn deadline(&self) -> Option<Instant> {
         let now = Instant::now();
-        let animation = self.is_animated(now).then(|| if self.frame { now } else { self.stepped + PACE });
-        let label = self.label_in.as_ref().map(|label| label.since).filter(|since| *since > now);
+        let animation = self
+            .is_animated(now)
+            .then(|| if self.frame { now } else { self.stepped + PACE });
+        let label = self
+            .label_in
+            .as_ref()
+            .map(|label| label.since)
+            .filter(|since| *since > now);
         let page = match self.takeover {
             Takeover::Loading(at) => Some(at),
             _ => None,
         };
         let prompt = self.prompt.as_ref().map(OpenPrompt::next_tick);
-        [animation, label, page, prompt, self.browser.deadline(), Some(self.drift.next)].into_iter().flatten().min()
+        [
+            animation,
+            label,
+            page,
+            prompt,
+            self.browser.deadline(),
+            Some(self.drift.next),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     /// One pixel at a time, which nobody sees.
@@ -571,7 +716,10 @@ impl Kiosk {
         self.drift.at = (nearer(old.0, goal.0), nearer(old.1, goal.1));
         self.drift.next = now + DRIFT_STEP;
         if self.corner.layer.is_mapped() {
-            let place = drifted(self.corner.layer.place(), (self.drift.at.0 - old.0, self.drift.at.1 - old.1));
+            let place = drifted(
+                self.corner.layer.place(),
+                (self.drift.at.0 - old.0, self.drift.at.1 - old.1),
+            );
             self.corner.layer.set_place(place);
             self.corner.layer.surface.commit();
         }
@@ -579,9 +727,16 @@ impl Kiosk {
 
     /// Where touches and clicks are for us and not for what is below.
     fn set_touchable(&self, surface: &WlSurface, area: Option<draw::Rect>) {
-        let Ok(region) = Region::new(&self.globals.compositor) else { return };
+        let Ok(region) = Region::new(&self.globals.compositor) else {
+            return;
+        };
         if let Some(area) = area {
-            region.add(area.x as i32, area.y as i32, area.width as i32, area.height as i32);
+            region.add(
+                area.x as i32,
+                area.y as i32,
+                area.width as i32,
+                area.height as i32,
+            );
         }
         surface.set_input_region(Some(region.wl_region()));
     }
@@ -602,12 +757,26 @@ impl Kiosk {
         if self.output.is_none() {
             self.output = self.outputs.outputs().next();
         }
-        let Some(output) = self.output.clone() else { return };
+        let Some(output) = self.output.clone() else {
+            return;
+        };
         if let Some(info) = self.outputs.info(&output) {
-            let mode = info.modes.iter().find(|mode| mode.current).map(|mode| mode.dimensions);
+            let mode = info
+                .modes
+                .iter()
+                .find(|mode| mode.current)
+                .map(|mode| mode.dimensions);
             let scale = info.scale_factor.max(1);
-            if let Some((width, height)) = info.logical_size.or(mode.map(|(w, h)| (w / scale, h / scale))).filter(|(w, h)| *w > 0 && *h > 0) {
-                let view = View { width: width as u32, height: height as u32, scale: scale as u32 };
+            if let Some((width, height)) = info
+                .logical_size
+                .or(mode.map(|(w, h)| (w / scale, h / scale)))
+                .filter(|(w, h)| *w > 0 && *h > 0)
+            {
+                let view = View {
+                    width: width as u32,
+                    height: height as u32,
+                    scale: scale as u32,
+                };
                 self.browser.set_size((view.width, view.height));
                 if view.scale != self.view.scale {
                     // cog 0.18 does not survive this.
@@ -653,7 +822,9 @@ impl Kiosk {
 }
 
 fn lock(target: &Mutex<Target>) -> MutexGuard<'_, Target> {
-    target.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    target
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn draw_on(layer: &mut Layer, shm: &Shm, picture: &Pixmap, view: View) {
@@ -664,19 +835,58 @@ fn draw_on(layer: &mut Layer, shm: &Shm, picture: &Pixmap, view: View) {
 
 fn drifted(place: Place, (x, y): (i32, i32)) -> Place {
     let [mut top, mut right, mut bottom, mut left] = place.margin;
-    if place.edges[0] == Edge::Top { top += y } else { bottom -= y }
-    if place.edges[1] == Edge::Left { left += x } else { right -= x }
-    Place { margin: [top, right, bottom, left], ..place }
+    if place.edges[0] == Edge::Top {
+        top += y
+    } else {
+        bottom -= y
+    }
+    if place.edges[1] == Edge::Left {
+        left += x
+    } else {
+        right -= x
+    }
+    Place {
+        margin: [top, right, bottom, left],
+        ..place
+    }
 }
 
 impl CompositorHandler for Kiosk {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: wl_output::Transform) {}
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: u32) {
         self.frame = true;
     }
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for Kiosk {
@@ -686,12 +896,22 @@ impl OutputHandler for Kiosk {
     fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
         self.find_output();
     }
-    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, output: wl_output::WlOutput) {
+    fn update_output(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        output: wl_output::WlOutput,
+    ) {
         if self.output.as_ref() == Some(&output) {
             self.find_output();
         }
     }
-    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: wl_output::WlOutput) {
+    fn output_destroyed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        output: wl_output::WlOutput,
+    ) {
         if self.output.as_ref() == Some(&output) {
             tracing::info!("the display is gone");
             self.output = None;
@@ -724,8 +944,19 @@ mod tests {
 
     #[test]
     fn the_code_wanders_the_same_way_from_every_corner() {
-        let place = |edges| Place { edges, width: 10, height: 10, margin: [30; 4] };
-        assert_eq!(drifted(place([Edge::Top, Edge::Left]), (6, 3)).margin, [33, 30, 30, 36]);
-        assert_eq!(drifted(place([Edge::Bottom, Edge::Right]), (6, 3)).margin, [30, 24, 27, 30]);
+        let place = |edges| Place {
+            edges,
+            width: 10,
+            height: 10,
+            margin: [30; 4],
+        };
+        assert_eq!(
+            drifted(place([Edge::Top, Edge::Left]), (6, 3)).margin,
+            [33, 30, 30, 36]
+        );
+        assert_eq!(
+            drifted(place([Edge::Bottom, Edge::Right]), (6, 3)).margin,
+            [30, 24, 27, 30]
+        );
     }
 }

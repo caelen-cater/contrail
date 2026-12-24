@@ -12,11 +12,24 @@ use crate::media::Decoders;
 
 /// Elements that have to be there, and the types that then play.
 const TYPES: [(&[&str], &[&str]); 10] = [
-    (&["qtdemux", "avdec_aac"], &["video/mp4", "video/quicktime", "audio/mp4", "audio/aac"]),
-    (&["hlsdemux2"], &["application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl"]),
+    (
+        &["qtdemux", "avdec_aac"],
+        &["video/mp4", "video/quicktime", "audio/mp4", "audio/aac"],
+    ),
+    (
+        &["hlsdemux2"],
+        &[
+            "application/vnd.apple.mpegurl",
+            "application/x-mpegurl",
+            "audio/mpegurl",
+        ],
+    ),
     (&["dashdemux2"], &["application/dash+xml"]),
     (&["tsdemux"], &["video/mp2t"]),
-    (&["matroskademux"], &["video/webm", "video/x-matroska", "audio/webm"]),
+    (
+        &["matroskademux"],
+        &["video/webm", "video/x-matroska", "audio/webm"],
+    ),
     (&["mpegaudioparse"], &["audio/mpeg"]),
     (&["oggdemux"], &["audio/ogg", "video/ogg"]),
     (&["wavparse"], &["audio/wav", "audio/x-wav"]),
@@ -44,13 +57,19 @@ pub fn policy(policy: &config::Policy) -> Policy {
 pub fn settings(settings: &config::Settings, addresses: Vec<String>) -> anyhow::Result<Settings> {
     let relay = match settings.relay.trim() {
         "" => None,
-        relay => Some(RelayAddress::parse(relay).with_context(|| format!("the relay setting {relay:?} is not an address"))?),
+        relay => Some(
+            RelayAddress::parse(relay)
+                .with_context(|| format!("the relay setting {relay:?} is not an address"))?,
+        ),
     };
     Ok(Settings {
         relay,
         policy: policy(&settings.policy),
         addresses,
-        volume: Volume { level: settings.volume, muted: false },
+        volume: Volume {
+            level: settings.volume,
+            muted: false,
+        },
         ..Settings::default()
     })
 }
@@ -63,7 +82,10 @@ pub fn profile(name: &str, decoders: &Decoders, size: (u32, u32)) -> Profile {
         height: decoder.height.into(),
         fps: decoder.fps.into(),
     });
-    let mime = TYPES.iter().filter(|(needs, _)| needs.iter().all(installed)).flat_map(|(_, types)| *types);
+    let mime = TYPES
+        .iter()
+        .filter(|(needs, _)| needs.iter().all(installed))
+        .flat_map(|(_, types)| *types);
     Profile {
         name: name.to_owned(),
         kind: DeviceKind::Display,
@@ -84,7 +106,9 @@ pub fn profile(name: &str, decoders: &Decoders, size: (u32, u32)) -> Profile {
 pub fn addresses(port: u16) -> Vec<String> {
     let interfaces = if_addrs::get_if_addrs().unwrap_or_default();
     let usable = interfaces.iter().filter(|interface| {
-        let virtual_one = ["docker", "br-", "veth", "virbr"].iter().any(|prefix| interface.name.starts_with(prefix));
+        let virtual_one = ["docker", "br-", "veth", "virbr"]
+            .iter()
+            .any(|prefix| interface.name.starts_with(prefix));
         !interface.is_loopback() && !virtual_one
     });
     usable

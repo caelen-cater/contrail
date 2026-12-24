@@ -10,15 +10,23 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use contrail_core::Millis;
 use contrail_core::cbor::{Map, Value as Cbor};
 use contrail_core::ids::DeviceId;
-use contrail_core::message::{ApprovalMethod, Body, ErrorCode, MediaSource, RtcDescription, RtcIce, Status};
-use contrail_core::receiver::{LoadOrder, Offer, OfferProblem, PlayerOrder, PlayerState, PlayerUpdate, Prompt, Receiver, ReceiverEvent, ReceiverOutput, RelayState};
+use contrail_core::message::{
+    ApprovalMethod, Body, ErrorCode, MediaSource, RtcDescription, RtcIce, Status,
+};
+use contrail_core::receiver::{
+    LoadOrder, Offer, OfferProblem, PlayerOrder, PlayerState, PlayerUpdate, Prompt, Receiver,
+    ReceiverEvent, ReceiverOutput, RelayState,
+};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::config::{self, HOME_SCREENS, Store};
 use crate::director::{Director, Phase};
 use crate::engine;
-use crate::media::{self, FailureKind, LoadRequest, MediaEvent, PlayState, Player, Progress, RunEvent, Source, Volume};
+use crate::media::{
+    self, FailureKind, LoadRequest, MediaEvent, PlayState, Player, Progress, RunEvent, Source,
+    Volume,
+};
 use crate::nearby::Nearby;
 use crate::stage::{self, Control, Layering, Order, StageEvent};
 use crate::state::StateFolder;
@@ -128,7 +136,9 @@ impl App {
         self.plan_reload();
         self.follow_up();
         while !self.quit {
-            let wake = self.deadline().map(|at| self.parts.started + Duration::from_millis(at));
+            let wake = self
+                .deadline()
+                .map(|at| self.parts.started + Duration::from_millis(at));
             tokio::select! {
                 () = &mut stop => break,
                 Some(event) = inbox.wire.recv() => self.wire(event),
@@ -151,7 +161,17 @@ impl App {
         let show = self.show.as_ref().map(|show| show.until);
         let code = self.input_at.map(|at| at + CODE_AFTER_INPUT);
         let volume = self.save_volume.map(|(at, _)| at);
-        [self.parts.engine.deadline(), self.director.deadline(), show, code, self.reload_at, volume].into_iter().flatten().min()
+        [
+            self.parts.engine.deadline(),
+            self.director.deadline(),
+            show,
+            code,
+            self.reload_at,
+            volume,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     fn tick(&mut self) {
@@ -165,7 +185,10 @@ impl App {
             self.input_at = None;
         }
         if let Some((_, level)) = self.save_volume.take_if(|(at, _)| now >= *at)
-            && let Err(error) = self.parts.settings.set(&[("volume", i64::from(level).into())])
+            && let Err(error) = self
+                .parts
+                .settings
+                .set(&[("volume", i64::from(level).into())])
         {
             tracing::warn!(%error, "the volume could not be saved");
         }
@@ -251,7 +274,9 @@ impl App {
                         username: server.username,
                         credential: server.credential,
                     });
-                    self.parts.player.offer(offer.generation, &offer.sdp, servers.collect());
+                    self.parts
+                        .player
+                        .offer(offer.generation, &offer.sdp, servers.collect());
                     for candidate in candidates {
                         self.remote_candidate(&candidate);
                     }
@@ -264,7 +289,12 @@ impl App {
     fn play(&mut self, order: PlayerOrder, now: Millis) {
         let player = self.parts.player.clone();
         match order {
-            PlayerOrder::Open { mode, owner_name, title, .. } => {
+            PlayerOrder::Open {
+                mode,
+                owner_name,
+                title,
+                ..
+            } => {
                 tracing::info!(by = %owner_name, mode = mode.as_str(), "a cast begins");
                 self.offered = None;
                 self.cast = Some(Cast {
@@ -283,7 +313,10 @@ impl App {
             PlayerOrder::Pause => player.pause(),
             PlayerOrder::Seek { position } => player.seek(position),
             PlayerOrder::Volume(volume) => {
-                player.set_volume(Volume { level: volume.level, muted: volume.muted });
+                player.set_volume(Volume {
+                    level: volume.level,
+                    muted: volume.muted,
+                });
                 self.save_volume = Some((now + SAVE_VOLUME_AFTER, volume.level));
             }
             PlayerOrder::RtcOffer(offer) => {
@@ -308,7 +341,11 @@ impl App {
                 self.offered = None;
                 self.director.cast_ended(now);
                 // The last picture stays until the page covers it. The sound does not.
-                if self.director.video_on() { player.pause() } else { player.stop() }
+                if self.director.video_on() {
+                    player.pause()
+                } else {
+                    player.stop()
+                }
             }
         }
     }
@@ -324,17 +361,36 @@ impl App {
         cast.sound_only = false;
         cast.failed = None;
         cast.state = PlayState::Loading;
-        cast.progress = Progress { live: false, seekable: !still, ..Progress::default() };
+        cast.progress = Progress {
+            live: false,
+            seekable: !still,
+            ..Progress::default()
+        };
         let source = match order.source {
             MediaSource::Url(url) => Source::Url(url),
-            MediaSource::File { id, name, size } => Source::File { id, name, size, mime: order.mime },
+            MediaSource::File { id, name, size } => Source::File {
+                id,
+                name,
+                size,
+                mime: order.mime,
+            },
         };
-        self.parts.player.load(LoadRequest { source, start_at: order.start_at, paused: order.paused, still });
+        self.parts.player.load(LoadRequest {
+            source,
+            start_at: order.start_at,
+            paused: order.paused,
+            still,
+        });
     }
 
     fn remote_candidate(&self, candidate: &RtcIce) {
-        let mline = candidate.mline.and_then(|mline| u32::try_from(mline).ok()).unwrap_or_default();
-        self.parts.player.remote_candidate(candidate.generation, &candidate.candidate, mline);
+        let mline = candidate
+            .mline
+            .and_then(|mline| u32::try_from(mline).ok())
+            .unwrap_or_default();
+        self.parts
+            .player
+            .remote_candidate(candidate.generation, &candidate.candidate, mline);
     }
 
     // ---------------------------------------------------------------- the player
@@ -347,7 +403,11 @@ impl App {
         let engine = &mut self.parts.engine;
         match event {
             MediaEvent::Answer { generation, sdp } => engine.rtc_answer(now, generation, sdp),
-            MediaEvent::Candidate { generation, candidate, mline } => engine.rtc_ice(now, generation, candidate, None, Some(u64::from(mline))),
+            MediaEvent::Candidate {
+                generation,
+                candidate,
+                mline,
+            } => engine.rtc_ice(now, generation, candidate, None, Some(u64::from(mline))),
             MediaEvent::Connected(up) => engine.rtc_connected(now, up),
             MediaEvent::Data => engine.player_data(now),
             MediaEvent::FirstFrame => self.director.picture_ready(now),
@@ -386,14 +446,22 @@ impl App {
                     FailureKind::Drm => ErrorCode::Drm,
                     FailureKind::Connection => ErrorCode::RtcFailed,
                 };
-                self.report(PlayerState::Error { code, message: plain_reason(failure.kind).to_owned() });
+                self.report(PlayerState::Error {
+                    code,
+                    message: plain_reason(failure.kind).to_owned(),
+                });
             }
         }
     }
 
     fn report(&mut self, state: PlayerState) {
         let Some(cast) = &self.cast else { return };
-        let Progress { position, duration, live, seekable } = cast.progress;
+        let Progress {
+            position,
+            duration,
+            live,
+            seekable,
+        } = cast.progress;
         let update = PlayerUpdate {
             load: cast.load,
             state,
@@ -416,7 +484,11 @@ impl App {
                 self.view.input = true;
                 self.input_at = Some(now);
             }
-            StageEvent::Answer { id, allow, remember } => {
+            StageEvent::Answer {
+                id,
+                allow,
+                remember,
+            } => {
                 self.answer(&id, allow, Some(remember));
             }
             StageEvent::Shown(what) => self.director.page_shows(what, now),
@@ -426,7 +498,8 @@ impl App {
 
     fn answer(&mut self, id: &str, allow: bool, remember: Option<bool>) -> bool {
         let now = self.now();
-        id.parse().is_ok_and(|id| self.parts.engine.answer(now, id, allow, remember))
+        id.parse()
+            .is_ok_and(|id| self.parts.engine.answer(now, id, allow, remember))
     }
 
     fn end_show(&mut self) {
@@ -458,7 +531,11 @@ impl App {
                 self.parts.wire.adopt(id, *socket);
             }
             Ask::Ui(UiAction::Shown { what }) => self.director.page_shows(what, now),
-            Ask::Ui(UiAction::Approve { id, allow, remember }) => {
+            Ask::Ui(UiAction::Approve {
+                id,
+                allow,
+                remember,
+            }) => {
                 self.answer(&id, allow, Some(remember));
             }
             // The relay has a say in the new code, so the answer comes with the offer.
@@ -487,12 +564,17 @@ impl App {
                 if let Some(url) = change.url {
                     changes.push(("home.url", url.unwrap_or_default().into()));
                 }
-                changes.extend(change.refresh_sec.map(|seconds| ("home.refresh_sec", i64::from(seconds).into())));
+                changes.extend(
+                    change
+                        .refresh_sec
+                        .map(|seconds| ("home.refresh_sec", i64::from(seconds).into())),
+                );
                 changes.extend(change.screen.map(|screen| ("home.screen", screen.into())));
                 self.change(&changes)?;
                 let home = &self.parts.settings.settings().home;
                 self.view.screen = home.screen.clone();
-                self.director.set_home((!home.url.is_empty()).then(|| home.url.clone()));
+                self.director
+                    .set_home((!home.url.is_empty()).then(|| home.url.clone()));
                 self.plan_reload();
             }
             Call::Show { seconds: 0, .. } => self.end_show(),
@@ -501,17 +583,33 @@ impl App {
                     return Err(ApiError::bad_request("url starts with http:// or https://"));
                 }
                 let length = seconds * 1000;
-                self.show = Some(Shown { url: url.clone(), until: now + length, until_time: unix_time() + length });
+                self.show = Some(Shown {
+                    url: url.clone(),
+                    until: now + length,
+                    until_time: unix_time() + length,
+                });
                 self.parts.engine.cover(now, true);
                 self.director.set_show(Some(url));
             }
             Call::EndSession => self.parts.engine.end_session(now),
             Call::Policy(change) => {
                 let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
-                changes.extend(change.approval.map(|approval| ("policy.approval", word(&approval).into())));
-                changes.extend(change.rotate_code.map(|on| ("policy.rotate_code", on.into())));
+                changes.extend(
+                    change
+                        .approval
+                        .map(|approval| ("policy.approval", word(&approval).into())),
+                );
+                changes.extend(
+                    change
+                        .rotate_code
+                        .map(|on| ("policy.rotate_code", on.into())),
+                );
                 changes.extend(change.remember.map(|on| ("policy.remember", on.into())));
-                changes.extend(change.approval_method.map(|method| ("policy.approval_method", word(&method).into())));
+                changes.extend(
+                    change
+                        .approval_method
+                        .map(|method| ("policy.approval_method", word(&method).into())),
+                );
                 self.change(&changes)?;
                 let policy = engine::policy(&self.parts.settings.settings().policy);
                 self.parts.engine.set_policy(now, policy);
@@ -519,12 +617,24 @@ impl App {
             Call::Overlay(change) => {
                 let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
                 changes.extend(change.qr.map(|on| ("overlay.qr", on.into())));
-                changes.extend(change.corner.map(|corner| ("overlay.corner", word(&corner).into())));
+                changes.extend(
+                    change
+                        .corner
+                        .map(|corner| ("overlay.corner", word(&corner).into())),
+                );
                 changes.extend(change.size.map(|size| ("overlay.size", word(&size).into())));
-                changes.extend(change.during_cast.map(|on| ("overlay.during_cast", on.into())));
+                changes.extend(
+                    change
+                        .during_cast
+                        .map(|on| ("overlay.during_cast", on.into())),
+                );
                 self.change(&changes)?;
             }
-            Call::Approve { id, allow, remember } => {
+            Call::Approve {
+                id,
+                allow,
+                remember,
+            } => {
                 if !self.answer(&id, allow, remember) {
                     return Err(ApiError::not_found("nobody is asking under this id"));
                 }
@@ -543,9 +653,12 @@ impl App {
                 return Ok(Some(json!({ "devices": devices.collect::<Vec<_>>() })));
             }
             Call::Forget(id) => {
-                let known = DeviceId::parse(&id).is_ok_and(|id| self.parts.engine.forget_device(now, &id));
+                let known =
+                    DeviceId::parse(&id).is_ok_and(|id| self.parts.engine.forget_device(now, &id));
                 if !known {
-                    return Err(ApiError::not_found("this display does not know that device"));
+                    return Err(ApiError::not_found(
+                        "this display does not know that device",
+                    ));
                 }
             }
         }
@@ -553,7 +666,10 @@ impl App {
     }
 
     fn change(&mut self, changes: &[(&str, toml_edit::Value)]) -> Result<(), ApiError> {
-        self.parts.settings.set(changes).map_err(|error| ApiError::bad_request(error.to_string()))
+        self.parts
+            .settings
+            .set(changes)
+            .map_err(|error| ApiError::bad_request(error.to_string()))
     }
 
     /// The status of `spec/openapi/receiver.yaml`.
@@ -620,7 +736,8 @@ impl App {
         let phase = self.director.phase();
         let settings = self.parts.settings.settings();
         let over_a_page = self.director.over_a_page();
-        let while_casting = phase == Phase::Live && (settings.overlay.during_cast || self.input_at.is_some());
+        let while_casting =
+            phase == Phase::Live && (settings.overlay.during_cast || self.input_at.is_some());
         let overlay = view::Corners {
             show: settings.overlay.qr && (over_a_page && phase == Phase::Home || while_casting),
             corner: settings.overlay.corner,
@@ -628,11 +745,20 @@ impl App {
         };
         let view = View {
             phase: phase.name(),
-            layer: if over_a_page { Layer::Overlay } else { Layer::Full },
+            layer: if over_a_page {
+                Layer::Overlay
+            } else {
+                Layer::Full
+            },
             pairing: self.pairing(),
             overlay,
             cast: self.cast.as_ref().map(|cast| view::Cast {
-                mode: self.status.session.as_ref().map(|session| session.mode.as_str().to_owned()).unwrap_or_default(),
+                mode: self
+                    .status
+                    .session
+                    .as_ref()
+                    .map(|session| session.mode.as_str().to_owned())
+                    .unwrap_or_default(),
                 title: cast.title.clone(),
                 by: cast.by.clone(),
                 state: self.status.state.as_str().to_owned(),
@@ -665,7 +791,12 @@ impl App {
     }
 
     fn pairing(&self) -> view::Pairing {
-        let Offer { code, site, url, problem } = &self.offer;
+        let Offer {
+            code,
+            site,
+            url,
+            problem,
+        } = &self.offer;
         let problem = problem.map(|problem| match problem {
             OfferProblem::Connecting => Problem::Connecting,
             OfferProblem::Offline => Problem::Offline,
@@ -676,16 +807,30 @@ impl App {
         let usable = !matches!(problem, Some(Problem::Connecting | Problem::Offline));
         let same = self.view.pairing.url == *url && self.view.pairing.qr.is_some();
         view::Pairing {
-            code: code.as_ref().filter(|_| usable).map(|code| [code.public_half().to_owned(), code.secret_half().to_owned()]),
+            code: code
+                .as_ref()
+                .filter(|_| usable)
+                .map(|code| [code.public_half().to_owned(), code.secret_half().to_owned()]),
             site: site.clone(),
             url: url.clone().filter(|_| usable),
-            qr: if !usable { None } else if same { self.view.pairing.qr.clone() } else { url.as_deref().and_then(Qr::new) },
+            qr: if !usable {
+                None
+            } else if same {
+                self.view.pairing.qr.clone()
+            } else {
+                url.as_deref().and_then(Qr::new)
+            },
             problem,
         }
     }
 
     fn notice(&self) -> Option<view::Notice> {
-        let problem = |text: &str| Some(view::Notice { tone: "problem", text: text.to_owned() });
+        let problem = |text: &str| {
+            Some(view::Notice {
+                tone: "problem",
+                text: text.to_owned(),
+            })
+        };
         if let Some(code) = self.cast.as_ref().and_then(|cast| cast.failed.as_ref()) {
             return problem(match code {
                 ErrorCode::Drm => "This video is protected and can’t be cast.",
@@ -695,17 +840,33 @@ impl App {
             });
         }
         match self.relay {
-            RelayState::Replaced => problem("Another display uses the same identity. Give this one its own by deleting its state folder."),
-            RelayState::Refused(_) => problem("The server refused this display. Check the relay setting."),
+            RelayState::Replaced => problem(
+                "Another display uses the same identity. Give this one its own by deleting its state folder.",
+            ),
+            RelayState::Refused(_) => {
+                problem("The server refused this display. Check the relay setting.")
+            }
             _ => None,
         }
     }
 
     fn stage_overlay(&self, phase: Phase) -> stage::Overlay {
-        let View { pairing, overlay, approval, notice, cast, input, .. } = &self.view;
+        let View {
+            pairing,
+            overlay,
+            approval,
+            notice,
+            cast,
+            input,
+            ..
+        } = &self.view;
         stage::Overlay {
             phase,
-            corner: (overlay.show && (pairing.qr.is_some() || pairing.code.is_some())).then(|| stage::CornerCode {
+            // The prompt would lie over half of it.
+            corner: (overlay.show
+                && approval.is_none()
+                && (pairing.qr.is_some() || pairing.code.is_some()))
+            .then(|| stage::CornerCode {
                 code: pairing.code.clone(),
                 site: pairing.site.clone(),
                 qr: pairing.qr.as_ref().map(|qr| qr.rows.clone()),
@@ -715,15 +876,29 @@ impl App {
             approval: approval.as_ref().map(|approval| stage::Prompt {
                 id: approval.id.clone(),
                 name: approval.name.clone(),
-                ask: match (&approval.number, self.prompt.as_ref().map(|prompt| prompt.method)) {
-                    (Some(number), Some(ApprovalMethod::Number)) => stage::Ask::Number(number.clone()),
+                ask: match (
+                    &approval.number,
+                    self.prompt.as_ref().map(|prompt| prompt.method),
+                ) {
+                    (Some(number), Some(ApprovalMethod::Number)) => {
+                        stage::Ask::Number(number.clone())
+                    }
                     _ => stage::Ask::Buttons,
                 },
                 expires_at: approval.expires_at,
                 waiting: u32::try_from(approval.waiting).unwrap_or(u32::MAX),
             }),
-            notice: notice.as_ref().map(|notice| stage::Notice { problem: notice.tone == "problem", text: notice.text.clone() }),
-            by: cast.as_ref().map(|cast| if cast.sound { cast.title.clone().unwrap_or_else(|| cast.by.clone()) } else { cast.by.clone() }),
+            notice: notice.as_ref().map(|notice| stage::Notice {
+                problem: notice.tone == "problem",
+                text: notice.text.clone(),
+            }),
+            by: cast.as_ref().map(|cast| {
+                if cast.sound {
+                    cast.title.clone().unwrap_or_else(|| cast.by.clone())
+                } else {
+                    cast.by.clone()
+                }
+            }),
             input: *input,
         }
     }
@@ -738,7 +913,11 @@ fn is_still(order: &LoadOrder) -> bool {
         MediaSource::Url(url) => url.split(['?', '#']).next().unwrap_or_default(),
         MediaSource::File { name, .. } => name,
     };
-    let extension = name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+    let extension = name
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     ["jpg", "jpeg", "png", "webp", "gif", "bmp"].contains(&extension.as_str())
 }
 
@@ -754,7 +933,10 @@ fn plain_reason(kind: FailureKind) -> &'static str {
 
 /// A setting's name in the settings file.
 fn word(value: &impl serde::Serialize) -> String {
-    serde_json::to_value(value).ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default()
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 fn to_json(map: &Map) -> Value {
@@ -773,7 +955,10 @@ fn to_json(map: &Map) -> Value {
 }
 
 fn unix_time() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
 }
 
 async fn sleep_until(at: Option<Instant>) {

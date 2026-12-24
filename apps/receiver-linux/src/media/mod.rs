@@ -36,9 +36,16 @@ pub enum MediaEvent {
     Ended,
     Failed(Failure),
     /// The local answer to the offer with this generation.
-    Answer { generation: u64, sdp: String },
+    Answer {
+        generation: u64,
+        sdp: String,
+    },
     /// A local candidate. Empty when there are no more.
-    Candidate { generation: u64, candidate: String, mline: u32 },
+    Candidate {
+        generation: u64,
+        candidate: String,
+        mline: u32,
+    },
     /// The media connection came up or went down.
     Connected(bool),
 }
@@ -90,11 +97,17 @@ pub(crate) struct Reporter {
 
 impl Reporter {
     fn send(&self, event: MediaEvent) {
-        let _ = self.sender.send(RunEvent { run: self.run, event });
+        let _ = self.sender.send(RunEvent {
+            run: self.run,
+            event,
+        });
     }
 
     fn fail(&self, kind: FailureKind, detail: impl Into<String>) {
-        self.send(MediaEvent::Failed(Failure { kind, detail: detail.into() }));
+        self.send(MediaEvent::Failed(Failure {
+            kind,
+            detail: detail.into(),
+        }));
     }
 }
 
@@ -111,7 +124,12 @@ pub struct LoadRequest {
 pub enum Source {
     Url(String),
     /// A file on the sender, read over the data channel of the current connection.
-    File { id: u64, name: String, size: u64, mime: Option<String> },
+    File {
+        id: u64,
+        name: String,
+        size: u64,
+        mime: Option<String>,
+    },
 }
 
 /// Plays one thing at a time.
@@ -152,23 +170,51 @@ impl Volume {
 }
 
 impl Player {
-    pub fn new(output: Arc<dyn VideoOutput>, decoders: Decoders, volume: Volume, events: UnboundedSender<RunEvent>) -> Self {
-        Self { output, decoders, events, inner: Mutex::new(Inner { last_run: 0, volume, playback: None, mirror: None, waiting: None }) }
+    pub fn new(
+        output: Arc<dyn VideoOutput>,
+        decoders: Decoders,
+        volume: Volume,
+        events: UnboundedSender<RunEvent>,
+    ) -> Self {
+        Self {
+            output,
+            decoders,
+            events,
+            inner: Mutex::new(Inner {
+                last_run: 0,
+                volume,
+                playback: None,
+                mirror: None,
+                waiting: None,
+            }),
+        }
     }
 
     /// Whether an event is about something that is still there.
     pub fn is_current(&self, run: u64) -> bool {
         let inner = self.lock();
-        inner.playback.as_ref().is_some_and(|playback| playback.run == run) || inner.mirror.as_ref().is_some_and(|mirror| mirror.run == run)
+        inner
+            .playback
+            .as_ref()
+            .is_some_and(|playback| playback.run == run)
+            || inner
+                .mirror
+                .as_ref()
+                .is_some_and(|mirror| mirror.run == run)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn reporter(&self, inner: &mut Inner) -> Reporter {
         inner.last_run += 1;
-        Reporter { run: inner.last_run, sender: self.events.clone() }
+        Reporter {
+            run: inner.last_run,
+            sender: self.events.clone(),
+        }
     }
 
     /// Loads a URL, or a file over the data channel that `offer` sets up. A file
@@ -182,7 +228,16 @@ impl Player {
                 inner.mirror = None;
                 url.clone()
             }
-            Source::File { id, name, size, mime } => match inner.mirror.as_ref().and_then(|mirror| mirror.what.as_ref()) {
+            Source::File {
+                id,
+                name,
+                size,
+                mime,
+            } => match inner
+                .mirror
+                .as_ref()
+                .and_then(|mirror| mirror.what.as_ref())
+            {
                 Some(mirror) => mirror.serve_file(*id, name, *size, mime.as_deref()),
                 None => {
                     inner.waiting = Some(request);
@@ -191,13 +246,28 @@ impl Player {
             },
         };
         let reporter = self.reporter(&mut inner);
-        let started = Playback::start(&uri, &request, inner.volume, self.output.as_ref(), reporter.clone());
-        let started = started.inspect_err(|error| reporter.fail(FailureKind::Load, error.to_string()));
-        inner.playback = Some(Running { run: reporter.run, what: started.ok() });
+        let started = Playback::start(
+            &uri,
+            &request,
+            inner.volume,
+            self.output.as_ref(),
+            reporter.clone(),
+        );
+        let started =
+            started.inspect_err(|error| reporter.fail(FailureKind::Load, error.to_string()));
+        inner.playback = Some(Running {
+            run: reporter.run,
+            what: started.ok(),
+        });
     }
 
     fn playing(&self, act: impl FnOnce(&Playback)) {
-        if let Some(playback) = self.lock().playback.as_ref().and_then(|playback| playback.what.as_ref()) {
+        if let Some(playback) = self
+            .lock()
+            .playback
+            .as_ref()
+            .and_then(|playback| playback.what.as_ref())
+        {
             act(playback);
         }
     }
@@ -217,7 +287,12 @@ impl Player {
     pub fn set_volume(&self, volume: Volume) {
         self.lock().volume = volume;
         self.playing(|playback| playback.set_volume(volume));
-        if let Some(mirror) = self.lock().mirror.as_ref().and_then(|mirror| mirror.what.as_ref()) {
+        if let Some(mirror) = self
+            .lock()
+            .mirror
+            .as_ref()
+            .and_then(|mirror| mirror.what.as_ref())
+        {
             mirror.set_volume(volume);
         }
     }
@@ -227,10 +302,19 @@ impl Player {
         let mut inner = self.lock();
         inner.mirror = None;
         let reporter = self.reporter(&mut inner);
-        let options = MirrorOptions { generation, ice_servers, decoders: self.decoders.clone(), volume: inner.volume };
+        let options = MirrorOptions {
+            generation,
+            ice_servers,
+            decoders: self.decoders.clone(),
+            volume: inner.volume,
+        };
         let started = Mirror::start(options, sdp, self.output.clone(), reporter.clone());
-        let started = started.inspect_err(|error| reporter.fail(FailureKind::Connection, error.to_string()));
-        inner.mirror = Some(Running { run: reporter.run, what: started.ok() });
+        let started =
+            started.inspect_err(|error| reporter.fail(FailureKind::Connection, error.to_string()));
+        inner.mirror = Some(Running {
+            run: reporter.run,
+            what: started.ok(),
+        });
         let waiting = inner.waiting.take();
         drop(inner);
         if let Some(request) = waiting {
@@ -239,7 +323,12 @@ impl Player {
     }
 
     pub fn remote_candidate(&self, generation: u64, candidate: &str, mline: u32) {
-        if let Some(mirror) = self.lock().mirror.as_ref().and_then(|mirror| mirror.what.as_ref()) {
+        if let Some(mirror) = self
+            .lock()
+            .mirror
+            .as_ref()
+            .and_then(|mirror| mirror.what.as_ref())
+        {
             mirror.remote_candidate(generation, candidate, mline);
         }
     }

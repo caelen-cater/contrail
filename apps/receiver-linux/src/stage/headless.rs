@@ -18,8 +18,12 @@ const HEIGHT: i32 = 360;
 
 pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
     let (orders, inbox) = channel::<Order>();
-    let frames = std::env::var_os(FRAMES_TO).map(std::fs::File::create).transpose()?;
-    let output = Arc::new(HeadlessOutput { frames: frames.map(|file| Arc::new(Mutex::new(file))) });
+    let frames = std::env::var_os(FRAMES_TO)
+        .map(std::fs::File::create)
+        .transpose()?;
+    let output = Arc::new(HeadlessOutput {
+        frames: frames.map(|file| Arc::new(Mutex::new(file))),
+    });
     let orders = Mutex::new(orders);
     let control = Arc::new(move |order| {
         if let Ok(orders) = orders.lock() {
@@ -27,7 +31,12 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
         }
     });
     let StageOptions { ready, events, .. } = options;
-    ready(Started { control, output, layering: Layering::VideoBelowUi, size: (1920, 1080) });
+    ready(Started {
+        control,
+        output,
+        layering: Layering::VideoBelowUi,
+        size: (1920, 1080),
+    });
     // There is no page here to say what it shows, so it always shows what it should.
     while let Ok(order) = inbox.recv() {
         match order {
@@ -48,7 +57,9 @@ struct HeadlessOutput {
 impl VideoOutput for HeadlessOutput {
     fn sink(&self) -> anyhow::Result<gst::Element> {
         let Some(frames) = self.frames.clone() else {
-            return Ok(gst::ElementFactory::make("fakesink").property("sync", true).build()?);
+            return Ok(gst::ElementFactory::make("fakesink")
+                .property("sync", true)
+                .build()?);
         };
         let arrived = Arc::new(Mutex::new(std::collections::VecDeque::new()));
         let bin = gst::parse::bin_from_description(
@@ -59,44 +70,68 @@ impl VideoOutput for HeadlessOutput {
             true,
         )?;
         let size = Arc::new(Mutex::new((0, 0)));
-        let entry = bin.by_name("arrival").and_then(|e| e.static_pad("sink")).ok_or_else(|| anyhow::anyhow!("no pad"))?;
+        let entry = bin
+            .by_name("arrival")
+            .and_then(|e| e.static_pad("sink"))
+            .ok_or_else(|| anyhow::anyhow!("no pad"))?;
         // The time is taken when the decoder hands the picture over, before scaling it for the test.
         let (times, dimensions) = (arrived.clone(), size.clone());
-        entry.add_probe(gst::PadProbeType::BUFFER | gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
-            match &info.data {
-                Some(gst::PadProbeData::Buffer(_)) => {
-                    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-                    if let Ok(mut times) = times.lock() {
-                        times.push_back(now.as_micros() as u64);
+        entry.add_probe(
+            gst::PadProbeType::BUFFER | gst::PadProbeType::EVENT_DOWNSTREAM,
+            move |_, info| {
+                match &info.data {
+                    Some(gst::PadProbeData::Buffer(_)) => {
+                        let now = SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .unwrap_or_default();
+                        if let Ok(mut times) = times.lock() {
+                            times.push_back(now.as_micros() as u64);
+                        }
                     }
-                }
-                Some(gst::PadProbeData::Event(event)) => {
-                    if let gst::EventView::Caps(caps) = event.view()
-                        && let Ok(video) = gst_video::VideoInfo::from_caps(caps.caps())
-                        && let Ok(mut size) = dimensions.lock()
-                    {
-                        *size = (video.width(), video.height());
+                    Some(gst::PadProbeData::Event(event)) => {
+                        if let gst::EventView::Caps(caps) = event.view()
+                            && let Ok(video) = gst_video::VideoInfo::from_caps(caps.caps())
+                            && let Ok(mut size) = dimensions.lock()
+                        {
+                            *size = (video.width(), video.height());
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
-            }
-            gst::PadProbeReturn::Ok
-        });
+                gst::PadProbeReturn::Ok
+            },
+        );
 
-        let sink = bin.by_name("out").and_downcast::<gst_app::AppSink>().ok_or_else(|| anyhow::anyhow!("no appsink"))?;
+        let sink = bin
+            .by_name("out")
+            .and_downcast::<gst_app::AppSink>()
+            .ok_or_else(|| anyhow::anyhow!("no appsink"))?;
         sink.set_property("sync", false);
         let write = move |sink: &gst_app::AppSink| {
             let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
-            let at = arrived.lock().ok().and_then(|mut times| times.pop_front()).unwrap_or_default();
+            let at = arrived
+                .lock()
+                .ok()
+                .and_then(|mut times| times.pop_front())
+                .unwrap_or_default();
             let (width, height) = size.lock().map(|size| *size).unwrap_or_default();
             let buffer = sample.buffer().ok_or(gst::FlowError::Error)?;
             let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
             let mut file = frames.lock().map_err(|_| gst::FlowError::Error)?;
-            let head = format!("{{\"at\":{at},\"width\":{width},\"height\":{height},\"bytes\":{}}}\n", map.len());
-            file.write_all(head.as_bytes()).and_then(|()| file.write_all(&map)).map_err(|_| gst::FlowError::Error)?;
+            let head = format!(
+                "{{\"at\":{at},\"width\":{width},\"height\":{height},\"bytes\":{}}}\n",
+                map.len()
+            );
+            file.write_all(head.as_bytes())
+                .and_then(|()| file.write_all(&map))
+                .map_err(|_| gst::FlowError::Error)?;
             Ok(gst::FlowSuccess::Ok)
         };
-        sink.set_callbacks(gst_app::AppSinkCallbacks::builder().new_sample(write).build());
+        sink.set_callbacks(
+            gst_app::AppSinkCallbacks::builder()
+                .new_sample(write)
+                .build(),
+        );
         Ok(bin.upcast())
     }
 }

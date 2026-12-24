@@ -1,6 +1,6 @@
 # Home screens
 
-What a display shows when nothing is being cast. There are three, and `sky` is the default. Change it on the settings page, or with `contrail-receiver set home.screen board`.
+What a display shows when nothing is being cast. There are three. `sky` is the default, except on a computer with 1 GB of memory or less, where `board` is: it needs about 200 MB less. Change it on the settings page, or with `contrail-receiver set home.screen board`.
 
 ## Sky
 

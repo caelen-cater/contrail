@@ -64,8 +64,20 @@ pub struct Director {
 
 impl Director {
     pub fn new(home_url: Option<String>) -> Self {
-        let orders = home_url.iter().map(|url| Order::Home(Some(url.clone()))).collect();
-        Self { cast: Cast::None, video_on: false, page: Shown::Home, phase: Phase::Home, asked_at: None, home_url, show_url: None, orders }
+        let orders = home_url
+            .iter()
+            .map(|url| Order::Home(Some(url.clone())))
+            .collect();
+        Self {
+            cast: Cast::None,
+            video_on: false,
+            page: Shown::Home,
+            phase: Phase::Home,
+            asked_at: None,
+            home_url,
+            show_url: None,
+            orders,
+        }
     }
 
     pub fn phase(&self) -> Phase {
@@ -140,7 +152,10 @@ impl Director {
     /// A page that crashed or hangs must not keep a cast off the display.
     pub fn tick(&mut self, now: u64) {
         if self.deadline().is_some_and(|deadline| now >= deadline) {
-            tracing::warn!(phase = self.phase.name(), "the page did not answer, going on without it");
+            tracing::warn!(
+                phase = self.phase.name(),
+                "the page did not answer, going on without it"
+            );
             self.page_shows(self.phase.wants(), now);
         }
     }
@@ -195,15 +210,29 @@ mod tests {
         d.cast_started(0);
         assert_eq!((d.phase(), d.take_orders()), (Phase::Starting, vec![]));
         d.page_shows(Shown::Black, 520);
-        assert_eq!((d.phase(), d.take_orders()), (Phase::Starting, vec![]), "no picture yet");
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Starting, vec![]),
+            "no picture yet"
+        );
         d.picture_ready(900);
-        assert_eq!((d.phase(), d.take_orders()), (Phase::Live, vec![Order::Video(true)]));
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Live, vec![Order::Video(true)])
+        );
         d.page_shows(Shown::Cast, 1200);
 
         d.cast_ended(5000);
-        assert_eq!((d.phase(), d.take_orders()), (Phase::Ending, vec![]), "the video stays until the page is black");
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Ending, vec![]),
+            "the video stays until the page is black"
+        );
         d.page_shows(Shown::Black, 5200);
-        assert_eq!((d.phase(), d.take_orders()), (Phase::Home, vec![Order::Video(false)]));
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Home, vec![Order::Video(false)])
+        );
         d.page_shows(Shown::Home, 5900);
         assert_eq!(d.deadline(), None);
     }
@@ -215,7 +244,10 @@ mod tests {
         d.picture_ready(50);
         assert_eq!((d.phase(), d.take_orders()), (Phase::Starting, vec![]));
         d.page_shows(Shown::Black, 520);
-        assert_eq!((d.phase(), d.take_orders()), (Phase::Live, vec![Order::Video(true)]));
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Live, vec![Order::Video(true)])
+        );
     }
 
     #[test]
@@ -225,15 +257,25 @@ mod tests {
         d.cast_started(1000);
         assert_eq!(d.phase(), Phase::Ending);
         d.picture_ready(1100);
-        assert_eq!((d.phase(), d.take_orders()), (Phase::Live, vec![]), "the new picture came before the page moved");
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Live, vec![]),
+            "the new picture came before the page moved"
+        );
 
         let mut d = live();
         d.cast_ended(1000);
         d.cast_started(1000);
         d.page_shows(Shown::Black, 1200);
-        assert_eq!((d.phase(), d.take_orders()), (Phase::Starting, vec![Order::Video(false)]));
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Starting, vec![Order::Video(false)])
+        );
         d.picture_ready(1300);
-        assert_eq!((d.phase(), d.take_orders()), (Phase::Live, vec![Order::Video(true)]));
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Live, vec![Order::Video(true)])
+        );
     }
 
     #[test]
@@ -253,7 +295,10 @@ mod tests {
         d.tick(1599);
         assert_eq!(d.take_orders(), vec![]);
         d.tick(1600);
-        assert_eq!((d.phase(), d.take_orders()), (Phase::Live, vec![Order::Video(true)]));
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Live, vec![Order::Video(true)])
+        );
         d.tick(3200);
         assert_eq!(d.deadline(), None);
     }
@@ -273,7 +318,10 @@ mod tests {
     fn pages_are_changed_once() {
         let mut d = Director::new(Some("https://a.example".into()));
         assert!(d.over_a_page());
-        assert_eq!(d.take_orders(), vec![Order::Home(Some("https://a.example".into()))]);
+        assert_eq!(
+            d.take_orders(),
+            vec![Order::Home(Some("https://a.example".into()))]
+        );
         d.set_home(Some("https://a.example".into()));
         assert_eq!(d.take_orders(), vec![]);
         d.set_home(None);
@@ -281,6 +329,13 @@ mod tests {
         assert!(d.over_a_page());
         d.set_show(None);
         assert!(!d.over_a_page());
-        assert_eq!(d.take_orders(), vec![Order::Home(None), Order::Show(Some("https://b.example".into())), Order::Show(None)]);
+        assert_eq!(
+            d.take_orders(),
+            vec![
+                Order::Home(None),
+                Order::Show(Some("https://b.example".into())),
+                Order::Show(None)
+            ]
+        );
     }
 }

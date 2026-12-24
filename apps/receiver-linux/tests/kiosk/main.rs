@@ -17,7 +17,9 @@ use std::time::{Duration, Instant};
 
 use contrail_receiver::config::{Corner, Size};
 use contrail_receiver::director::Phase;
-use contrail_receiver::stage::{self, Ask, CornerCode, Kind, Notice, Order, Overlay, Prompt, StageEvent, StageOptions, Started};
+use contrail_receiver::stage::{
+    self, Ask, CornerCode, Kind, Notice, Order, Overlay, Prompt, StageEvent, StageOptions, Started,
+};
 use contrail_receiver::web::Shown;
 use gst::prelude::*;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -46,19 +48,29 @@ fn kiosk() {
     let folder = tempfile::tempdir().unwrap();
     let report = folder.path().join("report");
     let labwc = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/labwc");
-    let again = format!("{} --ignored --exact --nocapture kiosk", std::env::current_exe().unwrap().display());
+    let again = format!(
+        "{} --ignored --exact --nocapture kiosk",
+        std::env::current_exe().unwrap().display()
+    );
     let status = Command::new("dbus-run-session")
         .args(["labwc", "-C"])
         .arg(labwc)
         .args(["-S", &again])
-        .envs([("WLR_BACKENDS", "headless"), ("WLR_RENDERER", "pixman"), ("WLR_LIBINPUT_NO_DEVICES", "1")])
+        .envs([
+            ("WLR_BACKENDS", "headless"),
+            ("WLR_RENDERER", "pixman"),
+            ("WLR_LIBINPUT_NO_DEVICES", "1"),
+        ])
         .env("XDG_RUNTIME_DIR", folder.path())
         .env("HOME", folder.path())
         .env(INSIDE, &report)
         .status()
         .unwrap();
     assert!(status.success());
-    assert_eq!(std::fs::read_to_string(&report).unwrap_or_default(), "passed");
+    assert_eq!(
+        std::fs::read_to_string(&report).unwrap_or_default(),
+        "passed"
+    );
 }
 
 fn inside() {
@@ -67,11 +79,21 @@ fn inside() {
     let (events, inbox) = tokio::sync::mpsc::unbounded_channel();
     let (ready, started) = mpsc::channel();
     let ui_url = format!("http://127.0.0.1:{pages}/ours");
-    let options = StageOptions { ui_url, fullscreen: true, events, ready: Box::new(move |started| ready.send(started).unwrap()) };
+    let options = StageOptions {
+        ui_url,
+        fullscreen: true,
+        events,
+        ready: Box::new(move |started| ready.send(started).unwrap()),
+    };
     let running = std::thread::spawn(move || stage::run(Kind::Kiosk, options));
     let started = started.recv_timeout(Duration::from_secs(10)).unwrap();
 
-    let mut kiosk = Kiosk { started, inbox, overlay: Overlay::default(), pages };
+    let mut kiosk = Kiosk {
+        started,
+        inbox,
+        overlay: Overlay::default(),
+        pages,
+    };
     kiosk.shows_our_page_and_then_theirs();
     kiosk.puts_the_code_in_every_corner();
     kiosk.plays_over_their_page_and_asks();
@@ -85,7 +107,10 @@ fn inside() {
     // They are gone or ending, and someone still has to collect them.
     let deadline = Instant::now() + Duration::from_secs(1);
     while processes("cog") + processes("WPEWebProcess") + processes("bwrap") > 0 {
-        assert!(Instant::now() < deadline, "the browser outlived the receiver");
+        assert!(
+            Instant::now() < deadline,
+            "the browser outlived the receiver"
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -143,7 +168,15 @@ impl Kiosk {
                 let code = CornerCode {
                     code: Some(["K7".into(), "4M9X".into()]),
                     site: Some("contrail.sh".into()),
-                    qr: Some((0..37).map(|y| (0..37).map(|x| if (x * y) % 3 == 0 { '1' } else { '0' }).collect()).collect()),
+                    qr: Some(
+                        (0..37)
+                            .map(|y| {
+                                (0..37)
+                                    .map(|x| if (x * y) % 3 == 0 { '1' } else { '0' })
+                                    .collect()
+                            })
+                            .collect(),
+                    ),
                     corner,
                     size,
                 };
@@ -153,47 +186,84 @@ impl Kiosk {
                 let (x, y) = (inward(x, WIDTH / 2), inward(y, HEIGHT / 2));
                 std::thread::sleep(Duration::from_millis(250));
                 let screen = until("the code", |screen| screen.is(x, y, WHITE));
-                assert!(screen.is(640, 360, THEIRS), "the rest of the page is not covered");
+                assert!(
+                    screen.is(640, 360, THEIRS),
+                    "the rest of the page is not covered"
+                );
                 widths.push((0..WIDTH).filter(|x| screen.is(*x, y, WHITE)).count());
             }
-            assert!(widths.is_sorted() && widths[0] < widths[2], "{corner:?}: {widths:?}");
+            assert!(
+                widths.is_sorted() && widths[0] < widths[2],
+                "{corner:?}: {widths:?}"
+            );
         }
         self.overlay(|overlay| overlay.corner = None);
-        until("their page without the code", |screen| screen.is(WIDTH - edge - 14, HEIGHT - edge - 14, THEIRS));
+        until("their page without the code", |screen| {
+            screen.is(WIDTH - edge - 14, HEIGHT - edge - 14, THEIRS)
+        });
     }
 
     fn plays_over_their_page_and_asks(&mut self) {
         let asked = Instant::now();
-        self.overlay(|overlay| (overlay.phase, overlay.by) = (Phase::Starting, Some("Sam's laptop".into())));
+        self.overlay(|overlay| {
+            (overlay.phase, overlay.by) = (Phase::Starting, Some("Sam's laptop".into()))
+        });
         let screen = until("half a curtain", |screen| screen.is(200, 600, BLACK));
         if asked.elapsed() < Duration::from_millis(450) {
-            assert!(screen.is(1200, 600, THEIRS), "the curtain comes from the left");
+            assert!(
+                screen.is(1200, 600, THEIRS),
+                "the curtain comes from the left"
+            );
         }
         assert_eq!(self.event(), StageEvent::Shown(Shown::Black));
         assert!(look().is(1200, 200, BLACK));
 
         let video = self.play();
         std::thread::sleep(Duration::from_millis(300));
-        assert!(look().is(1200, 200, BLACK), "nothing of the video before it is wanted");
+        assert!(
+            look().is(1200, 200, BLACK),
+            "nothing of the video before it is wanted"
+        );
         self.order(Order::Video(true));
         self.overlay(|overlay| overlay.phase = Phase::Live);
         assert_eq!(self.event(), StageEvent::Shown(Shown::Cast));
-        until("the video", |screen| screen.is(200, 100, GREEN) && screen.is(1200, 600, GREEN));
+        until("the video", |screen| {
+            screen.is(200, 100, GREEN) && screen.is(1200, 600, GREEN)
+        });
 
         self.ask(Ask::Buttons);
-        until("the prompt", |screen| screen.has(SIGNAL) && screen.has(WHITE));
+        until("the prompt", |screen| {
+            screen.has(SIGNAL) && screen.has(WHITE)
+        });
         std::thread::sleep(Duration::from_millis(600));
         press(&["Right", "Return"]);
-        assert_eq!(self.event(), StageEvent::Answer { id: "someone".into(), allow: true, remember: false });
+        assert_eq!(
+            self.event(),
+            StageEvent::Answer {
+                id: "someone".into(),
+                allow: true,
+                remember: false
+            }
+        );
         self.ask(Ask::Number("47".into()));
         until("the number", |screen| screen.has(SIGNAL));
         press(&["Return"]);
         self.overlay(|overlay| {
             overlay.approval = None;
-            overlay.notice = Some(Notice { problem: true, text: "This display can’t play that format.".into() });
+            overlay.notice = Some(Notice {
+                problem: true,
+                text: "This display can’t play that format.".into(),
+            });
         });
-        until("the notice", |screen| !screen.has(SIGNAL) && screen.is(640, 47, WHITE));
-        assert!(self.inbox.try_recv().is_ok_and(|event| event == StageEvent::Input), "a number is not answered with a key");
+        until("the notice", |screen| {
+            !screen.has(SIGNAL) && screen.is(640, 47, WHITE)
+        });
+        assert!(
+            self.inbox
+                .try_recv()
+                .is_ok_and(|event| event == StageEvent::Input),
+            "a number is not answered with a key"
+        );
         while self.inbox.try_recv().is_ok() {}
         self.overlay(|overlay| overlay.notice = None);
 
@@ -207,7 +277,10 @@ impl Kiosk {
     }
 
     fn brings_back_the_browser(&mut self) {
-        Command::new("pkill").args(["-KILL", "-x", "cog"]).status().unwrap();
+        Command::new("pkill")
+            .args(["-KILL", "-x", "cog"])
+            .status()
+            .unwrap();
         until("nothing", |screen| screen.is(640, 360, BLACK));
         until("their page again", |screen| screen.is(640, 360, THEIRS));
     }
@@ -223,25 +296,53 @@ impl Kiosk {
 
         self.order(Order::Show(Some("http://127.0.0.1:9/not-there".into())));
         std::thread::sleep(Duration::from_millis(1500));
-        assert!(look().is(1200, 600, GREEN), "the cast stays while the page does not answer");
+        assert!(
+            look().is(1200, 600, GREEN),
+            "the cast stays while the page does not answer"
+        );
         self.order(Order::Show(Some(self.page("news"))));
-        until("the page over the cast", |screen| screen.is(200, 600, NEWS) && screen.is(1200, 600, NEWS));
+        until("the page over the cast", |screen| {
+            screen.is(200, 600, NEWS) && screen.is(1200, 600, NEWS)
+        });
         self.order(Order::Show(None));
         until("the cast again", |screen| screen.is(1200, 600, GREEN));
         video.set_state(gst::State::Null).unwrap();
     }
 
     fn ask(&mut self, ask: Ask) {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
-        let id = if ask == Ask::Buttons { "someone" } else { "another" };
-        self.overlay(|overlay| overlay.approval = Some(Prompt { id: id.into(), name: "Kim’s phone".into(), ask, expires_at: now + 60_000, waiting: 0 }));
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        let id = if ask == Ask::Buttons {
+            "someone"
+        } else {
+            "another"
+        };
+        self.overlay(|overlay| {
+            overlay.approval = Some(Prompt {
+                id: id.into(),
+                name: "Kim’s phone".into(),
+                ask,
+                expires_at: now + 60_000,
+                waiting: 0,
+            })
+        });
     }
 
     /// A green picture, straight into the sink that the player would get.
     fn play(&self) -> gst::Element {
         let pipeline = gst::Pipeline::new();
-        let source = gst::ElementFactory::make("videotestsrc").property_from_str("pattern", "green").property("is-live", true).build().unwrap();
-        let caps = gst::Caps::builder("video/x-raw").field("width", 1920).field("height", 1080).field("framerate", gst::Fraction::new(30, 1)).build();
+        let source = gst::ElementFactory::make("videotestsrc")
+            .property_from_str("pattern", "green")
+            .property("is-live", true)
+            .build()
+            .unwrap();
+        let caps = gst::Caps::builder("video/x-raw")
+            .field("width", 1920)
+            .field("height", 1080)
+            .field("framerate", gst::Fraction::new(30, 1))
+            .build();
         let sink = self.started.output.sink().unwrap();
         pipeline.add_many([&source, &sink]).unwrap();
         source.link_filtered(&sink, &caps).unwrap();
@@ -263,7 +364,11 @@ impl Screen {
 
     /// Whether there is a fair amount of a colour.
     fn has(&self, colour: Colour) -> bool {
-        self.pixels.chunks_exact(3).filter(|pixel| near(pixel, colour)).count() > 1000
+        self.pixels
+            .chunks_exact(3)
+            .filter(|pixel| near(pixel, colour))
+            .count()
+            > 1000
     }
 }
 
@@ -272,10 +377,17 @@ fn near(pixel: &[u8], colour: Colour) -> bool {
 }
 
 fn look() -> Screen {
-    let output = Command::new("grim").args(["-t", "ppm", "-"]).output().unwrap();
+    let output = Command::new("grim")
+        .args(["-t", "ppm", "-"])
+        .output()
+        .unwrap();
     // "P6 1280 720 255", with line breaks, and then the pixels.
     let mut words = output.stdout.splitn(4, |byte| byte.is_ascii_whitespace());
-    let mut number = || std::str::from_utf8(words.next().unwrap()).unwrap().to_owned();
+    let mut number = || {
+        std::str::from_utf8(words.next().unwrap())
+            .unwrap()
+            .to_owned()
+    };
     assert_eq!(number(), "P6");
     let width: usize = number().parse().unwrap();
     let height: usize = number().parse().unwrap();
@@ -308,8 +420,16 @@ fn press(keys: &[&str]) {
 }
 
 fn processes(name: &str) -> usize {
-    let output = Command::new("pgrep").args(["-c", "-x", name]).stdout(Stdio::piped()).output().unwrap();
-    String::from_utf8(output.stdout).unwrap().trim().parse().unwrap()
+    let output = Command::new("pgrep")
+        .args(["-c", "-x", name])
+        .stdout(Stdio::piped())
+        .output()
+        .unwrap();
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
 }
 
 /// Pages of one colour each.
@@ -328,8 +448,14 @@ fn serve() -> u16 {
                     Some("/news") => NEWS,
                     _ => THEIRS,
                 };
-                let body = format!("<!doctype html><title>page</title><body style=\"margin:0;background:rgb({r},{g},{b})\">");
-                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let body = format!(
+                    "<!doctype html><title>page</title><body style=\"margin:0;background:rgb({r},{g},{b})\">"
+                );
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
             });
         }
     });

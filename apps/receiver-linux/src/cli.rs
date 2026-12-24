@@ -77,7 +77,12 @@ pub struct Paths {
 pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Result<(Command, Paths)> {
     use lexopt::prelude::*;
     let mut parser = lexopt::Parser::from_args(arguments);
-    let mut options = Options { display: Display::Auto, windowed: false, relay: None, name: None };
+    let mut options = Options {
+        display: Display::Auto,
+        windowed: false,
+        relay: None,
+        name: None,
+    };
     let (mut config, mut state) = (None, None);
     let mut words: Vec<String> = Vec::new();
     while let Some(argument) = parser.next()? {
@@ -107,8 +112,14 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Result<(C
         [] => Command::Run(options),
         ["status"] => Command::Status,
         ["key"] => Command::Key,
-        ["set", name, value] => Command::Set { name: name.into(), value: value.into() },
-        ["show", url, seconds] => Command::Show { url: url.into(), seconds: seconds.parse().context("the time is in seconds")? },
+        ["set", name, value] => Command::Set {
+            name: name.into(),
+            value: value.into(),
+        },
+        ["show", url, seconds] => Command::Show {
+            url: url.into(),
+            seconds: seconds.parse().context("the time is in seconds")?,
+        },
         ["end"] => Command::End,
         ["code"] => Command::Code,
         ["devices"] => Command::Devices,
@@ -120,12 +131,21 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Result<(C
 
 fn paths(config: Option<PathBuf>, state: Option<PathBuf>) -> anyhow::Result<Paths> {
     let folder = |variable: &str, fallback: &str| {
-        let set = std::env::var_os(variable).map(PathBuf::from).filter(|path| path.is_absolute());
-        set.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(fallback))).context("there is no home folder. Use --config and --state")
+        let set = std::env::var_os(variable)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute());
+        set.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(fallback)))
+            .context("there is no home folder. Use --config and --state")
     };
     Ok(Paths {
-        config: config.map_or_else(|| folder("XDG_CONFIG_HOME", ".config").map(|path| path.join("contrail/receiver.toml")), Ok)?,
-        state: state.map_or_else(|| folder("XDG_STATE_HOME", ".local/state").map(|path| path.join("contrail")), Ok)?,
+        config: config.map_or_else(
+            || folder("XDG_CONFIG_HOME", ".config").map(|path| path.join("contrail/receiver.toml")),
+            Ok,
+        )?,
+        state: state.map_or_else(
+            || folder("XDG_STATE_HOME", ".local/state").map(|path| path.join("contrail")),
+            Ok,
+        )?,
     })
 }
 
@@ -137,7 +157,9 @@ pub fn carry_out(command: &Command, paths: &Paths) -> anyhow::Result<()> {
             .context("this display has not been set up yet. Start contrail-receiver once")
     };
     let settings = || Ok::<_, anyhow::Error>(Store::open(&paths.config)?.settings().clone());
-    let call = |method: &str, path: &str, body: Option<Value>| request(settings()?.port, &key()?, method, path, body);
+    let call = |method: &str, path: &str, body: Option<Value>| {
+        request(settings()?.port, &key()?, method, path, body)
+    };
     match command {
         Command::Run(_) => Ok(()),
         Command::Help => say(HELP.trim_end()),
@@ -146,7 +168,12 @@ pub fn carry_out(command: &Command, paths: &Paths) -> anyhow::Result<()> {
         Command::Status => say(&describe(&call("GET", "status", None)?)),
         Command::End => call("POST", "session/end", Some(json!({}))).map(drop),
         Command::Code => say(&describe(&call("POST", "code/rotate", Some(json!({})))?)),
-        Command::Show { url, seconds } => call("POST", "show", Some(json!({ "url": url, "durationSec": seconds }))).map(drop),
+        Command::Show { url, seconds } => call(
+            "POST",
+            "show",
+            Some(json!({ "url": url, "durationSec": seconds })),
+        )
+        .map(drop),
         Command::Forget(id) => call("DELETE", &format!("devices/{id}"), None).map(drop),
         Command::Devices => {
             let answer = call("GET", "devices", None)?;
@@ -154,7 +181,13 @@ pub fn carry_out(command: &Command, paths: &Paths) -> anyhow::Result<()> {
             if devices.is_empty() {
                 return say("No devices yet.");
             }
-            devices.iter().try_for_each(|device| say(&format!("{}  {}", text(&device["id"]), text(&device["name"]))))
+            devices.iter().try_for_each(|device| {
+                say(&format!(
+                    "{}  {}",
+                    text(&device["id"]),
+                    text(&device["name"])
+                ))
+            })
         }
         Command::Set { name, value } => set(paths, name, value, &call),
     }
@@ -199,12 +232,24 @@ fn live_change(name: &str, value: &str) -> Option<(&'static str, Value)> {
         "overlay" => "overlay",
         _ => return None,
     };
-    let camel: String = key.split('_').enumerate().map(|(at, part)| if at == 0 { part.to_owned() } else { part[..1].to_uppercase() + &part[1..] }).collect();
+    let camel: String = key
+        .split('_')
+        .enumerate()
+        .map(|(at, part)| {
+            if at == 0 {
+                part.to_owned()
+            } else {
+                part[..1].to_uppercase() + &part[1..]
+            }
+        })
+        .collect();
     let value = match value {
         "" if name == "home.url" => Value::Null,
         "true" => true.into(),
         "false" => false.into(),
-        text => text.parse::<u64>().map_or_else(|_| Value::from(text), Value::from),
+        text => text
+            .parse::<u64>()
+            .map_or_else(|_| Value::from(text), Value::from),
     };
     Some((path, json!({ camel: value })))
 }
@@ -221,24 +266,50 @@ fn text(value: &Value) -> &str {
 
 fn describe(status: &Value) -> String {
     let cast = &status["cast"];
-    let doing = match (text(&status["showing"]), text(&cast["session"]["owner"]["name"])) {
+    let doing = match (
+        text(&status["showing"]),
+        text(&cast["session"]["owner"]["name"]),
+    ) {
         ("show", _) => format!("showing {}", text(&status["show"]["url"])),
         (_, "") => "showing the home screen".to_owned(),
-        (_, owner) => format!("showing {} from {owner} ({})", text(&cast["media"]["title"]), text(&cast["state"])).replace("  ", " a screen "),
+        (_, owner) => format!(
+            "showing {} from {owner} ({})",
+            text(&cast["media"]["title"]),
+            text(&cast["state"])
+        )
+        .replace("  ", " a screen "),
     };
-    let relay = match (status["relay"]["host"].as_str(), status["relay"]["online"].as_bool()) {
+    let relay = match (
+        status["relay"]["host"].as_str(),
+        status["relay"]["online"].as_bool(),
+    ) {
         (None, _) => "no relay".to_owned(),
         (Some(host), Some(true)) => format!("connected to {host}"),
         (Some(host), _) => format!("cannot reach {host}"),
     };
     let code = text(&status["pairing"]["code"]);
-    let code = if code.len() > 4 { format!("\nCode: {} {}", &code[..code.len() - 4], &code[code.len() - 4..]) } else { String::new() };
+    let code = if code.len() > 4 {
+        format!(
+            "\nCode: {} {}",
+            &code[..code.len() - 4],
+            &code[code.len() - 4..]
+        )
+    } else {
+        String::new()
+    };
     format!("{} is {doing}, {relay}.{code}", text(&status["name"]))
 }
 
 /// One request to the receiver on this machine.
-fn request(port: u16, key: &str, method: &str, path: &str, body: Option<Value>) -> anyhow::Result<Value> {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).with_context(|| format!("the receiver is not running (nothing answers on port {port})"))?;
+fn request(
+    port: u16,
+    key: &str,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+) -> anyhow::Result<Value> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))
+        .with_context(|| format!("the receiver is not running (nothing answers on port {port})"))?;
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     let body = body.map(|body| body.to_string()).unwrap_or_default();
     write!(
@@ -248,11 +319,18 @@ fn request(port: u16, key: &str, method: &str, path: &str, body: Option<Value>) 
     )?;
     let mut answer = String::new();
     stream.read_to_string(&mut answer)?;
-    let (head, body) = answer.split_once("\r\n\r\n").context("the receiver gave no answer")?;
+    let (head, body) = answer
+        .split_once("\r\n\r\n")
+        .context("the receiver gave no answer")?;
     let json: Value = serde_json::from_str(body).unwrap_or_default();
     match head.split(' ').nth(1) {
         Some(status) if status.starts_with('2') => Ok(json),
-        _ => bail!("{}", json["error"]["message"].as_str().unwrap_or("the receiver refused")),
+        _ => bail!(
+            "{}",
+            json["error"]["message"]
+                .as_str()
+                .unwrap_or("the receiver refused")
+        ),
     }
 }
 
@@ -266,11 +344,39 @@ mod tests {
 
     #[test]
     fn reads_commands_and_options() {
-        assert_eq!(command("").unwrap(), Command::Run(Options { display: Display::Auto, windowed: false, relay: None, name: None }));
-        let chosen = Options { display: Display::Headless, windowed: true, relay: Some("box.lan:8443".into()), name: Some("Den".into()) };
-        assert_eq!(command("--display headless --windowed --relay box.lan:8443 --name Den").unwrap(), Command::Run(chosen));
-        assert_eq!(command("set home.screen board").unwrap(), Command::Set { name: "home.screen".into(), value: "board".into() });
-        assert_eq!(command("show https://example.org 300").unwrap(), Command::Show { url: "https://example.org".into(), seconds: 300 });
+        assert_eq!(
+            command("").unwrap(),
+            Command::Run(Options {
+                display: Display::Auto,
+                windowed: false,
+                relay: None,
+                name: None
+            })
+        );
+        let chosen = Options {
+            display: Display::Headless,
+            windowed: true,
+            relay: Some("box.lan:8443".into()),
+            name: Some("Den".into()),
+        };
+        assert_eq!(
+            command("--display headless --windowed --relay box.lan:8443 --name Den").unwrap(),
+            Command::Run(chosen)
+        );
+        assert_eq!(
+            command("set home.screen board").unwrap(),
+            Command::Set {
+                name: "home.screen".into(),
+                value: "board".into()
+            }
+        );
+        assert_eq!(
+            command("show https://example.org 300").unwrap(),
+            Command::Show {
+                url: "https://example.org".into(),
+                seconds: 300
+            }
+        );
         assert!(command("show https://example.org soon").is_err());
         assert!(command("dance").is_err());
         assert!(command("--display tv").is_err());
@@ -278,18 +384,33 @@ mod tests {
 
     #[test]
     fn settings_map_onto_the_local_api() {
-        assert_eq!(live_change("home.refresh_sec", "60"), Some(("home", json!({ "refreshSec": 60 }))));
-        assert_eq!(live_change("home.url", ""), Some(("home", json!({ "url": null }))));
-        assert_eq!(live_change("policy.rotate_code", "false"), Some(("policy", json!({ "rotateCode": false }))));
+        assert_eq!(
+            live_change("home.refresh_sec", "60"),
+            Some(("home", json!({ "refreshSec": 60 })))
+        );
+        assert_eq!(
+            live_change("home.url", ""),
+            Some(("home", json!({ "url": null })))
+        );
+        assert_eq!(
+            live_change("policy.rotate_code", "false"),
+            Some(("policy", json!({ "rotateCode": false })))
+        );
         assert_eq!(live_change("name", "TV"), None);
     }
 
     #[test]
     fn describes_what_is_going_on() {
         let idle = json!({ "name": "TV", "showing": "home", "relay": { "host": "contrail.sh", "online": true }, "pairing": { "code": "K74M9X" }, "cast": { "state": "idle" } });
-        assert_eq!(describe(&idle), "TV is showing the home screen, connected to contrail.sh.\nCode: K7 4M9X");
+        assert_eq!(
+            describe(&idle),
+            "TV is showing the home screen, connected to contrail.sh.\nCode: K7 4M9X"
+        );
         let busy = json!({ "name": "TV", "showing": "cast", "relay": { "host": null, "online": false }, "pairing": { "code": null },
             "cast": { "state": "playing", "session": { "owner": { "name": "Sam" } }, "media": { "title": "Film" } } });
-        assert_eq!(describe(&busy), "TV is showing Film from Sam (playing), no relay.");
+        assert_eq!(
+            describe(&busy),
+            "TV is showing Film from Sam (playing), no relay."
+        );
     }
 }

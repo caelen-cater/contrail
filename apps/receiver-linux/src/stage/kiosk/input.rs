@@ -42,23 +42,80 @@ fn meaning(event: &KeyEvent) -> Option<Key> {
 
 impl KeyboardHandler for Kiosk {
     // Keys that were down already are not for us.
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: &WlSurface, _: u32, _: &[u32], _: &[Keysym]) {}
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: &WlSurface, _: u32) {}
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: &WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+    }
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: &WlSurface,
+        _: u32,
+    ) {
+    }
 
-    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, event: KeyEvent) {
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
         self.send(StageEvent::Input);
         if let Some(key) = meaning(&event) {
             self.prompt_key(key);
         }
     }
 
-    fn repeat_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, _: KeyEvent) {}
-    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, _: KeyEvent) {}
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, _: Modifiers, _: RawModifiers, _: u32) {}
+    fn repeat_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: u32,
+        _: Modifiers,
+        _: RawModifiers,
+        _: u32,
+    ) {
+    }
 }
 
 impl PointerHandler for Kiosk {
-    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, pointer: &WlPointer, events: &[PointerEvent]) {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        pointer: &WlPointer,
+        events: &[PointerEvent],
+    ) {
         for event in events {
             let on_prompt = event.surface == self.approval.surface;
             match event.kind {
@@ -68,7 +125,9 @@ impl PointerHandler for Kiosk {
                         self.prompt_pointed_at(event.position);
                     }
                 }
-                PointerEventKind::Motion { .. } if on_prompt => self.prompt_pointed_at(event.position),
+                PointerEventKind::Motion { .. } if on_prompt => {
+                    self.prompt_pointed_at(event.position)
+                }
                 PointerEventKind::Press { .. } => {
                     self.send(StageEvent::Input);
                     if on_prompt {
@@ -82,7 +141,17 @@ impl PointerHandler for Kiosk {
 }
 
 impl TouchHandler for Kiosk {
-    fn down(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: u32, _: u32, surface: WlSurface, _: i32, position: (f64, f64)) {
+    fn down(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlTouch,
+        _: u32,
+        _: u32,
+        surface: WlSurface,
+        _: i32,
+        position: (f64, f64),
+    ) {
         self.send(StageEvent::Input);
         if surface == self.approval.surface {
             self.prompt_touched(position);
@@ -90,8 +159,26 @@ impl TouchHandler for Kiosk {
     }
 
     fn up(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: u32, _: u32, _: i32) {}
-    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: u32, _: i32, _: (f64, f64)) {}
-    fn shape(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: i32, _: f64, _: f64) {}
+    fn motion(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlTouch,
+        _: u32,
+        _: i32,
+        _: (f64, f64),
+    ) {
+    }
+    fn shape(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlTouch,
+        _: i32,
+        _: f64,
+        _: f64,
+    ) {
+    }
     fn orientation(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: i32, _: f64) {}
     fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch) {}
 }
@@ -103,21 +190,40 @@ impl SeatHandler for Kiosk {
 
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {}
 
-    fn new_capability(&mut self, _: &Connection, queue: &QueueHandle<Self>, seat: WlSeat, capability: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        queue: &QueueHandle<Self>,
+        seat: WlSeat,
+        capability: Capability,
+    ) {
         match capability {
-            Capability::Keyboard if self.inputs.keyboard.is_none() => self.inputs.keyboard = self.seats.get_keyboard(queue, &seat, None).ok(),
-            Capability::Pointer if self.inputs.pointer.is_none() => self.inputs.pointer = self.seats.get_pointer(queue, &seat).ok(),
-            Capability::Touch if self.inputs.touch.is_none() => self.inputs.touch = self.seats.get_touch(queue, &seat).ok(),
+            Capability::Keyboard if self.inputs.keyboard.is_none() => {
+                self.inputs.keyboard = self.seats.get_keyboard(queue, &seat, None).ok()
+            }
+            Capability::Pointer if self.inputs.pointer.is_none() => {
+                self.inputs.pointer = self.seats.get_pointer(queue, &seat).ok()
+            }
+            Capability::Touch if self.inputs.touch.is_none() => {
+                self.inputs.touch = self.seats.get_touch(queue, &seat).ok()
+            }
             _ => {}
         }
         if self.inputs.activity.is_none()
             && let Some(idle) = &self.globals.idle
         {
-            self.inputs.activity = Some(idle.get_idle_notification(PAUSE_MS, &seat, queue, Activity));
+            self.inputs.activity =
+                Some(idle.get_idle_notification(PAUSE_MS, &seat, queue, Activity));
         }
     }
 
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat, capability: Capability) {
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: WlSeat,
+        capability: Capability,
+    ) {
         match capability {
             Capability::Keyboard => {
                 if let Some(keyboard) = self.inputs.keyboard.take() {
@@ -146,7 +252,14 @@ impl SeatHandler for Kiosk {
 struct Activity;
 
 impl Dispatch2<ExtIdleNotificationV1, Kiosk> for Activity {
-    fn event(&self, kiosk: &mut Kiosk, _: &ExtIdleNotificationV1, event: <ExtIdleNotificationV1 as Proxy>::Event, _: &Connection, _: &QueueHandle<Kiosk>) {
+    fn event(
+        &self,
+        kiosk: &mut Kiosk,
+        _: &ExtIdleNotificationV1,
+        event: <ExtIdleNotificationV1 as Proxy>::Event,
+        _: &Connection,
+        _: &QueueHandle<Kiosk>,
+    ) {
         if matches!(event, ext_idle_notification_v1::Event::Resumed) {
             kiosk.send(StageEvent::Input);
         }
@@ -159,7 +272,14 @@ mod tests {
 
     #[test]
     fn a_remote_and_a_keyboard_mean_the_same() {
-        let key = |keysym, raw_code| meaning(&KeyEvent { time: 0, raw_code, keysym, utf8: None });
+        let key = |keysym, raw_code| {
+            meaning(&KeyEvent {
+                time: 0,
+                raw_code,
+                keysym,
+                utf8: None,
+            })
+        };
         assert_eq!(key(Keysym::Right, 106), Some(Key::Next));
         assert_eq!(key(Keysym::Up, 103), Some(Key::Back));
         assert_eq!(key(Keysym::Return, 28), Some(Key::Choose));

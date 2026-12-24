@@ -5,10 +5,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use resvg::tiny_skia::Pixmap;
 
+use super::Kiosk;
 use super::curtain::ease_out;
 use super::draw::Rect;
 use super::panels::{ANSWERS, Approval, View};
-use super::Kiosk;
 use crate::stage::{Ask, Prompt, StageEvent};
 
 const RISE: Duration = Duration::from_millis(260);
@@ -61,7 +61,9 @@ impl OpenPrompt {
 }
 
 fn unix_now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
 }
 
 impl Kiosk {
@@ -72,8 +74,17 @@ impl Kiosk {
             return;
         };
         let input = self.overlay.input;
-        let same = self.prompt.as_ref().filter(|open| open.prompt.id == wanted.id);
-        if same.is_some_and(|open| open.prompt == wanted && open.input == input && open.view == self.view && self.approval.is_mapped()) || !self.approval.can_show() {
+        let same = self
+            .prompt
+            .as_ref()
+            .filter(|open| open.prompt.id == wanted.id);
+        if same.is_some_and(|open| {
+            open.prompt == wanted
+                && open.input == input
+                && open.view == self.view
+                && self.approval.is_mapped()
+        }) || !self.approval.can_show()
+        {
             return;
         }
         let card = match Approval::new(&mut self.painter, &wanted, input, self.view) {
@@ -81,10 +92,23 @@ impl Kiosk {
             Err(error) => return tracing::error!(%error, "could not draw the prompt"),
         };
         // The same person again: only the words changed, so it stays where it is.
-        let (focus, since, total, moving, answered) = match same.filter(|open| open.prompt.ask == wanted.ask) {
-            Some(open) => (open.focus, open.since, open.total, open.moving, open.answered),
-            None => (0, now, wanted.expires_at.saturating_sub(unix_now()).max(1), true, false),
-        };
+        let (focus, since, total, moving, answered) =
+            match same.filter(|open| open.prompt.ask == wanted.ask) {
+                Some(open) => (
+                    open.focus,
+                    open.since,
+                    open.total,
+                    open.moving,
+                    open.answered,
+                ),
+                None => (
+                    0,
+                    now,
+                    wanted.expires_at.saturating_sub(unix_now()).max(1),
+                    true,
+                    false,
+                ),
+            };
         let left = wanted.expires_at.saturating_sub(unix_now()) as f32 / total as f32;
         let picture = match card.picture(&mut self.painter, focus, left) {
             Ok(picture) => picture,
@@ -95,7 +119,20 @@ impl Kiosk {
         self.set_touchable(&self.approval.surface, area);
         self.approval.set_keys(buttons);
         self.approval.set_place(card.place);
-        self.prompt = Some(OpenPrompt { prompt: wanted, input, view: self.view, card, picture, focus, since, total, moving, opaque: false, next_tick: now + TICK, answered });
+        self.prompt = Some(OpenPrompt {
+            prompt: wanted,
+            input,
+            view: self.view,
+            card,
+            picture,
+            focus,
+            since,
+            total,
+            moving,
+            opaque: false,
+            next_tick: now + TICK,
+            answered,
+        });
         self.frame = true;
         if moving {
             self.animate_prompt(now);
@@ -106,15 +143,24 @@ impl Kiosk {
 
     fn show_prompt(&mut self, opacity: f32, changed: Option<(i32, i32, i32, i32)>) {
         let Some(open) = &self.prompt else { return };
-        if let Err(error) = self.approval.show(&self.globals.shm, &open.picture, open.view.scale, opacity, changed) {
+        if let Err(error) = self.approval.show(
+            &self.globals.shm,
+            &open.picture,
+            open.view.scale,
+            opacity,
+            changed,
+        ) {
             tracing::error!(%error, "could not show the prompt");
         }
     }
 
     /// Rises from below while it fades in.
     pub(super) fn animate_prompt(&mut self, now: Instant) {
-        let Some(open) = self.prompt.as_mut().filter(|open| open.moving) else { return };
-        let along = |length: Duration| ((now - open.since).as_secs_f32() / length.as_secs_f32()).min(1.0);
+        let Some(open) = self.prompt.as_mut().filter(|open| open.moving) else {
+            return;
+        };
+        let along =
+            |length: Duration| ((now - open.since).as_secs_f32() / length.as_secs_f32()).min(1.0);
         let (risen, opacity) = (ease_out(along(RISE)), along(FADE));
         open.moving = along(RISE) < 1.0;
         let mut margin = open.card.place.margin;
@@ -131,7 +177,9 @@ impl Kiosk {
     }
 
     pub(super) fn tick_prompt(&mut self, now: Instant) {
-        let Some(open) = self.prompt.as_mut().filter(|open| open.next_tick <= now) else { return };
+        let Some(open) = self.prompt.as_mut().filter(|open| open.next_tick <= now) else {
+            return;
+        };
         open.next_tick = now + TICK;
         if open.moving {
             return;
@@ -142,7 +190,9 @@ impl Kiosk {
     }
 
     pub(super) fn prompt_key(&mut self, key: Key) {
-        let Some(open) = self.prompt.as_ref().filter(|open| open.has_buttons()) else { return };
+        let Some(open) = self.prompt.as_ref().filter(|open| open.has_buttons()) else {
+            return;
+        };
         let count = ANSWERS.len();
         match key {
             Key::Next => self.focus_on((open.focus + 1) % count),
@@ -153,7 +203,11 @@ impl Kiosk {
     }
 
     pub(super) fn prompt_touched(&mut self, at: (f64, f64)) {
-        if let Some(button) = self.prompt.as_ref().and_then(|open| open.card.button_at(at)) {
+        if let Some(button) = self
+            .prompt
+            .as_ref()
+            .and_then(|open| open.card.button_at(at))
+        {
             self.focus_on(button);
             self.answer(button);
         }
@@ -161,13 +215,19 @@ impl Kiosk {
 
     /// The pointer is hidden, so the button under it shows where it is.
     pub(super) fn prompt_pointed_at(&mut self, at: (f64, f64)) {
-        if let Some(button) = self.prompt.as_ref().and_then(|open| open.card.button_at(at)) {
+        if let Some(button) = self
+            .prompt
+            .as_ref()
+            .and_then(|open| open.card.button_at(at))
+        {
             self.focus_on(button);
         }
     }
 
     fn focus_on(&mut self, button: usize) {
-        let Some(open) = self.prompt.as_mut().filter(|open| open.focus != button) else { return };
+        let Some(open) = self.prompt.as_mut().filter(|open| open.focus != button) else {
+            return;
+        };
         open.focus = button;
         let left = open.left();
         match open.card.picture(&mut self.painter, button, left) {
@@ -188,6 +248,10 @@ impl Kiosk {
         open.answered = true;
         let (_, allow, remember) = ANSWERS[button];
         let id = open.prompt.id.clone();
-        self.send(StageEvent::Answer { id, allow, remember });
+        self.send(StageEvent::Answer {
+            id,
+            allow,
+            remember,
+        });
     }
 }

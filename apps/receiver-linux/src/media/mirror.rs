@@ -7,15 +7,22 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, anyhow, bail};
 use gst::glib;
 use gst::prelude::*;
-use gst_webrtc::{WebRTCDataChannel, WebRTCRTPTransceiver, WebRTCRTPTransceiverDirection, WebRTCSDPType, WebRTCSessionDescription};
+use gst_webrtc::{
+    WebRTCDataChannel, WebRTCRTPTransceiver, WebRTCRTPTransceiverDirection, WebRTCSDPType,
+    WebRTCSessionDescription,
+};
 
 use super::channel_file::ChannelFiles;
 use super::playback::audio_sink;
 use super::resolve::resolve_candidate;
-use super::{Decoder, Decoders, FailureKind, MediaEvent, PlayState, Reporter, VideoCodec, VideoOutput, Volume};
+use super::{
+    Decoder, Decoders, FailureKind, MediaEvent, PlayState, Reporter, VideoCodec, VideoOutput,
+    Volume,
+};
 
 const FILE_CHANNEL: &str = "contrail.file.1";
-const CONGESTION_CONTROL: &str = "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01";
+const CONGESTION_CONTROL: &str =
+    "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01";
 
 /// How long to wait for a packet that is late. In-order packets go straight
 /// through, so this costs nothing on a good network.
@@ -59,8 +66,14 @@ struct Line {
 }
 
 impl Mirror {
-    pub(super) fn start(options: MirrorOptions, offer: &str, output: Arc<dyn VideoOutput>, report: Reporter) -> anyhow::Result<Self> {
-        let offer = gst_sdp::SDPMessage::parse_buffer(offer.as_bytes()).context("the offer is not SDP")?;
+    pub(super) fn start(
+        options: MirrorOptions,
+        offer: &str,
+        output: Arc<dyn VideoOutput>,
+        report: Reporter,
+    ) -> anyhow::Result<Self> {
+        let offer =
+            gst_sdp::SDPMessage::parse_buffer(offer.as_bytes()).context("the offer is not SDP")?;
         let lines = choose_formats(&offer, &options.decoders)?;
 
         let pipeline = gst::Pipeline::new();
@@ -94,12 +107,16 @@ impl Mirror {
         // The transceivers come before the offer is applied: that is the only way
         // to say which format and which header extensions the answer should have.
         for line in &lines {
-            let transceiver = mirror
-                .webrtc
-                .emit_by_name::<WebRTCRTPTransceiver>("add-transceiver", &[&WebRTCRTPTransceiverDirection::Recvonly, &line.caps]);
+            let transceiver = mirror.webrtc.emit_by_name::<WebRTCRTPTransceiver>(
+                "add-transceiver",
+                &[&WebRTCRTPTransceiverDirection::Recvonly, &line.caps],
+            );
             transceiver.set_property("do-nack", true);
         }
-        let h264 = lines.iter().find(|line| line.codec == Some(VideoCodec::H264)).map(|line| line.payload);
+        let h264 = lines
+            .iter()
+            .find(|line| line.codec == Some(VideoCodec::H264))
+            .map(|line| line.payload);
         mirror.negotiate(offer, h264, report);
         Ok(mirror)
     }
@@ -110,7 +127,10 @@ impl Mirror {
         let offer = WebRTCSessionDescription::new(WebRTCSDPType::Offer, offer);
         let applied = gst::Promise::with_change_func(move |reply| {
             if let Err(error) = check(reply) {
-                return report.fail(FailureKind::Connection, format!("the offer was refused: {error}"));
+                return report.fail(
+                    FailureKind::Connection,
+                    format!("the offer was refused: {error}"),
+                );
             }
             let element = webrtc.clone();
             let answered = gst::Promise::with_change_func(move |reply| {
@@ -120,9 +140,13 @@ impl Mirror {
                 });
                 match answer {
                     Ok(answer) => {
-                        element.emit_by_name::<()>("set-local-description", &[&answer, &None::<gst::Promise>]);
+                        element.emit_by_name::<()>(
+                            "set-local-description",
+                            &[&answer, &None::<gst::Promise>],
+                        );
                         let sdp = answer.sdp().to_string();
-                        let sdp = h264.map_or(sdp.clone(), |payload| raise_h264_level(&sdp, payload));
+                        let sdp =
+                            h264.map_or(sdp.clone(), |payload| raise_h264_level(&sdp, payload));
                         report.send(MediaEvent::Answer { generation, sdp });
                     }
                     Err(error) => report.fail(FailureKind::Connection, error.to_string()),
@@ -130,63 +154,89 @@ impl Mirror {
             });
             webrtc.emit_by_name::<()>("create-answer", &[&None::<gst::Structure>, &answered]);
         });
-        self.webrtc.emit_by_name::<()>("set-remote-description", &[&offer, &applied]);
+        self.webrtc
+            .emit_by_name::<()>("set-remote-description", &[&offer, &applied]);
     }
 
     fn connect_signals(&self, report: &Reporter) {
         let generation = self.generation;
 
         let out = report.clone();
-        self.webrtc.connect("on-ice-candidate", false, move |values| {
-            let mline = values.get(1)?.get::<u32>().ok()?;
-            let candidate = values.get(2)?.get::<String>().ok()?;
-            out.send(MediaEvent::Candidate { generation, candidate, mline });
-            None
-        });
+        self.webrtc
+            .connect("on-ice-candidate", false, move |values| {
+                let mline = values.get(1)?.get::<u32>().ok()?;
+                let candidate = values.get(2)?.get::<String>().ok()?;
+                out.send(MediaEvent::Candidate {
+                    generation,
+                    candidate,
+                    mline,
+                });
+                None
+            });
 
         let out = report.clone();
-        self.webrtc.connect_notify(Some("ice-gathering-state"), move |webrtc, _| {
-            if webrtc.property::<gst_webrtc::WebRTCICEGatheringState>("ice-gathering-state") == gst_webrtc::WebRTCICEGatheringState::Complete {
-                out.send(MediaEvent::Candidate { generation, candidate: String::new(), mline: 0 });
-            }
-        });
+        self.webrtc
+            .connect_notify(Some("ice-gathering-state"), move |webrtc, _| {
+                if webrtc.property::<gst_webrtc::WebRTCICEGatheringState>("ice-gathering-state")
+                    == gst_webrtc::WebRTCICEGatheringState::Complete
+                {
+                    out.send(MediaEvent::Candidate {
+                        generation,
+                        candidate: String::new(),
+                        mline: 0,
+                    });
+                }
+            });
 
         let out = report.clone();
-        self.webrtc.connect_notify(Some("connection-state"), move |webrtc, _| {
-            use gst_webrtc::WebRTCPeerConnectionState as State;
-            match webrtc.property::<State>("connection-state") {
-                State::Connected => out.send(MediaEvent::Connected(true)),
-                State::Disconnected => out.send(MediaEvent::Connected(false)),
-                State::Failed => out.fail(FailureKind::Connection, "no path between the devices"),
-                _ => {}
-            }
-        });
+        self.webrtc
+            .connect_notify(Some("connection-state"), move |webrtc, _| {
+                use gst_webrtc::WebRTCPeerConnectionState as State;
+                match webrtc.property::<State>("connection-state") {
+                    State::Connected => out.send(MediaEvent::Connected(true)),
+                    State::Disconnected => out.send(MediaEvent::Connected(false)),
+                    State::Failed => {
+                        out.fail(FailureKind::Connection, "no path between the devices")
+                    }
+                    _ => {}
+                }
+            });
 
         let files = self.files.clone();
-        self.webrtc.connect("on-data-channel", false, move |values| {
-            let channel = values.get(1)?.get::<WebRTCDataChannel>().ok()?;
-            if channel.property::<Option<String>>("label").as_deref() == Some(FILE_CHANNEL) {
-                connect_file_channel(&channel, &files);
-            }
-            None
-        });
+        self.webrtc
+            .connect("on-data-channel", false, move |values| {
+                let channel = values.get(1)?.get::<WebRTCDataChannel>().ok()?;
+                if channel.property::<Option<String>>("label").as_deref() == Some(FILE_CHANNEL) {
+                    connect_file_channel(&channel, &files);
+                }
+                None
+            });
     }
 
     fn watch_silence(&self, report: &Reporter) {
         let started = Instant::now();
         let last = Arc::new(AtomicU64::new(0));
         let heard = last.clone();
-        self.pipeline.connect_deep_element_added(move |_, _, element| {
-            if element.factory().is_none_or(|factory| factory.name() != "nicesrc") {
-                return;
-            }
-            let Some(pad) = element.static_pad("src") else { return };
-            let heard = heard.clone();
-            pad.add_probe(gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST, move |_, _| {
-                heard.store(started.elapsed().as_millis() as u64, Ordering::Relaxed);
-                gst::PadProbeReturn::Ok
+        self.pipeline
+            .connect_deep_element_added(move |_, _, element| {
+                if element
+                    .factory()
+                    .is_none_or(|factory| factory.name() != "nicesrc")
+                {
+                    return;
+                }
+                let Some(pad) = element.static_pad("src") else {
+                    return;
+                };
+                let heard = heard.clone();
+                pad.add_probe(
+                    gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
+                    move |_, _| {
+                        heard.store(started.elapsed().as_millis() as u64, Ordering::Relaxed);
+                        gst::PadProbeReturn::Ok
+                    },
+                );
             });
-        });
 
         let (stopped, report) = (self.stopped.clone(), report.clone());
         let watch = move || {
@@ -197,14 +247,19 @@ impl Mirror {
                 if heard == 0 {
                     continue;
                 }
-                let quiet = started.elapsed().saturating_sub(Duration::from_millis(heard)) > SILENCE;
+                let quiet = started
+                    .elapsed()
+                    .saturating_sub(Duration::from_millis(heard))
+                    > SILENCE;
                 if quiet != silent {
                     silent = quiet;
                     report.send(MediaEvent::Connected(!quiet));
                 }
             }
         };
-        let _ = std::thread::Builder::new().name("mirror-watch".into()).spawn(watch);
+        let _ = std::thread::Builder::new()
+            .name("mirror-watch".into())
+            .spawn(watch);
     }
 
     fn connect_media(&self, decoders: Decoders, output: Arc<dyn VideoOutput>, report: &Reporter) {
@@ -212,7 +267,9 @@ impl Mirror {
         let volume = self.volume.clone();
         let report = report.clone();
         self.webrtc.connect_pad_added(move |_, pad| {
-            let Some(pipeline) = pipeline.upgrade() else { return };
+            let Some(pipeline) = pipeline.upgrade() else {
+                return;
+            };
             if pad.direction() != gst::PadDirection::Src {
                 return;
             }
@@ -235,7 +292,9 @@ impl Mirror {
     }
 
     fn watch_bus(&self, report: &Reporter) {
-        let Some(bus) = self.pipeline.bus() else { return };
+        let Some(bus) = self.pipeline.bus() else {
+            return;
+        };
         let report = report.clone();
         bus.set_sync_handler(move |_, message| {
             if let gst::MessageView::Error(error) = message.view() {
@@ -252,11 +311,16 @@ impl Mirror {
             return;
         }
         if !candidate.contains(".local ") {
-            self.webrtc.emit_by_name::<()>("add-ice-candidate", &[&mline, &candidate]);
+            self.webrtc
+                .emit_by_name::<()>("add-ice-candidate", &[&mline, &candidate]);
             return;
         }
         // Looking a name up can take seconds, and the caller has other things to do.
-        let (webrtc, candidate, stopped) = (self.webrtc.downgrade(), candidate.to_owned(), self.stopped.clone());
+        let (webrtc, candidate, stopped) = (
+            self.webrtc.downgrade(),
+            candidate.to_owned(),
+            self.stopped.clone(),
+        );
         let look_up = move || {
             if let Some(candidate) = resolve_candidate(&candidate)
                 && !stopped.load(Ordering::Relaxed)
@@ -265,7 +329,9 @@ impl Mirror {
                 webrtc.emit_by_name::<()>("add-ice-candidate", &[&mline, &candidate]);
             }
         };
-        let _ = std::thread::Builder::new().name("candidate".into()).spawn(look_up);
+        let _ = std::thread::Builder::new()
+            .name("candidate".into())
+            .spawn(look_up);
     }
 
     /// The address that the player reads a file of the sender from.
@@ -274,7 +340,10 @@ impl Mirror {
     }
 
     pub(super) fn set_volume(&self, volume: Volume) {
-        let mut state = self.volume.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = self
+            .volume
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         state.0 = volume;
         if let Some(element) = &state.1 {
             apply_volume(element, volume);
@@ -290,7 +359,9 @@ impl Drop for Mirror {
     }
 }
 
-fn check(reply: Result<Option<&gst::StructureRef>, gst::PromiseError>) -> anyhow::Result<Option<&gst::StructureRef>> {
+fn check(
+    reply: Result<Option<&gst::StructureRef>, gst::PromiseError>,
+) -> anyhow::Result<Option<&gst::StructureRef>> {
     let reply = reply.map_err(|error| anyhow!("{error:?}"))?;
     if let Some(error) = reply.and_then(|reply| reply.get::<glib::Error>("error").ok()) {
         bail!("{error}");
@@ -300,7 +371,10 @@ fn check(reply: Result<Option<&gst::StructureRef>, gst::PromiseError>) -> anyhow
 
 /// One payload type for each audio and video line of the offer. For video that is
 /// the first codec in the offer that this machine decodes.
-fn choose_formats(offer: &gst_sdp::SDPMessageRef, decoders: &Decoders) -> anyhow::Result<Vec<Line>> {
+fn choose_formats(
+    offer: &gst_sdp::SDPMessageRef,
+    decoders: &Decoders,
+) -> anyhow::Result<Vec<Line>> {
     let mut lines = Vec::new();
     for media in offer.medias() {
         let kind = media.media().unwrap_or_default();
@@ -316,7 +390,10 @@ fn choose_formats(offer: &gst_sdp::SDPMessageRef, decoders: &Decoders) -> anyhow
             let codec = if kind == "audio" {
                 (name == "OPUS").then_some(None)?
             } else {
-                let decoder = decoders.0.iter().find(|decoder| decoder.codec.rtp_name() == name)?;
+                let decoder = decoders
+                    .0
+                    .iter()
+                    .find(|decoder| decoder.codec.rtp_name() == name)?;
                 if decoder.codec == VideoCodec::H264 && !suits_h264(media, payload) {
                     return None;
                 }
@@ -325,7 +402,8 @@ fn choose_formats(offer: &gst_sdp::SDPMessageRef, decoders: &Decoders) -> anyhow
             Some((payload, name, rate, codec))
         });
         let chosen = formats.into_iter().next();
-        let (payload, name, rate, codec) = chosen.with_context(|| format!("no {kind} format in common"))?;
+        let (payload, name, rate, codec) =
+            chosen.with_context(|| format!("no {kind} format in common"))?;
         let mut caps = gst::Caps::builder("application/x-rtp")
             .field("media", kind)
             .field("payload", payload)
@@ -336,7 +414,11 @@ fn choose_formats(offer: &gst_sdp::SDPMessageRef, decoders: &Decoders) -> anyhow
         if let Some(id) = extension_id(media, CONGESTION_CONTROL) {
             caps = caps.field(format!("extmap-{id}"), CONGESTION_CONTROL);
         }
-        lines.push(Line { payload, codec, caps: caps.build() });
+        lines.push(Line {
+            payload,
+            codec,
+            caps: caps.build(),
+        });
     }
     Ok(lines)
 }
@@ -344,20 +426,32 @@ fn choose_formats(offer: &gst_sdp::SDPMessageRef, decoders: &Decoders) -> anyhow
 /// Constrained baseline in packetisation mode 1. Read from the SDP itself, because
 /// GStreamer leaves some profiles out of the caps it makes.
 fn suits_h264(media: &gst_sdp::SDPMediaRef, payload: i32) -> bool {
-    let format = media.attributes().filter(|attribute| attribute.key() == "fmtp").find_map(|attribute| {
-        let (id, parameters) = attribute.value()?.split_once(' ')?;
-        (id == payload.to_string()).then(|| parameters.to_lowercase())
-    });
+    let format = media
+        .attributes()
+        .filter(|attribute| attribute.key() == "fmtp")
+        .find_map(|attribute| {
+            let (id, parameters) = attribute.value()?.split_once(' ')?;
+            (id == payload.to_string()).then(|| parameters.to_lowercase())
+        });
     let format = format.unwrap_or_default();
-    let get = |key: &str| format.split(';').find_map(|part| part.trim().strip_prefix(key)?.strip_prefix('='));
-    get("packetization-mode") == Some("1") && get("profile-level-id").is_none_or(|profile| profile.starts_with("42e0"))
+    let get = |key: &str| {
+        format
+            .split(';')
+            .find_map(|part| part.trim().strip_prefix(key)?.strip_prefix('='))
+    };
+    get("packetization-mode") == Some("1")
+        && get("profile-level-id").is_none_or(|profile| profile.starts_with("42e0"))
 }
 
 fn extension_id(media: &gst_sdp::SDPMediaRef, uri: &str) -> Option<String> {
-    media.attributes().filter(|attribute| attribute.key() == "extmap").find_map(|attribute| {
-        let (id, rest) = attribute.value()?.split_once(' ')?;
-        (rest.split(' ').next() == Some(uri)).then(|| id.split('/').next().unwrap_or(id).to_owned())
-    })
+    media
+        .attributes()
+        .filter(|attribute| attribute.key() == "extmap")
+        .find_map(|attribute| {
+            let (id, rest) = attribute.value()?.split_once(' ')?;
+            (rest.split(' ').next() == Some(uri))
+                .then(|| id.split('/').next().unwrap_or(id).to_owned())
+        })
 }
 
 fn raise_h264_level(sdp: &str, payload: i32) -> String {
@@ -367,13 +461,21 @@ fn raise_h264_level(sdp: &str, payload: i32) -> String {
     for line in sdp.lines() {
         if line.starts_with(&prefix) {
             found = true;
-            let kept = line.split(';').filter(|part| !part.contains("profile-level-id")).collect::<Vec<_>>().join(";");
+            let kept = line
+                .split(';')
+                .filter(|part| !part.contains("profile-level-id"))
+                .collect::<Vec<_>>()
+                .join(";");
             lines.push(format!("{kept};profile-level-id={H264_PROFILE_LEVEL}"));
         } else {
             lines.push(line.to_owned());
         }
     }
-    if !found && let Some(at) = lines.iter().position(|line| line.starts_with(&format!("a=rtpmap:{payload} "))) {
+    if !found
+        && let Some(at) = lines
+            .iter()
+            .position(|line| line.starts_with(&format!("a=rtpmap:{payload} ")))
+    {
         lines.insert(at + 1, format!("{prefix}packetization-mode=1;level-asymmetry-allowed=1;profile-level-id={H264_PROFILE_LEVEL}"));
     }
     lines.join("\r\n") + "\r\n"
@@ -383,14 +485,17 @@ fn raise_h264_level(sdp: &str, payload: i32) -> String {
 /// TURN user names contain colons.
 fn ice_uris(server: &IceServer) -> Vec<String> {
     let encode = |text: &Option<String>| {
-        text.as_deref().unwrap_or_default().bytes().fold(String::new(), |mut out, byte| {
-            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-                out.push(byte as char);
-            } else {
-                out += &format!("%{byte:02X}");
-            }
-            out
-        })
+        text.as_deref()
+            .unwrap_or_default()
+            .bytes()
+            .fold(String::new(), |mut out, byte| {
+                if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                    out.push(byte as char);
+                } else {
+                    out += &format!("%{byte:02X}");
+                }
+                out
+            })
     };
     let uris = server.urls.iter().filter_map(|url| {
         let (scheme, rest) = url.split_once(':')?;
@@ -398,8 +503,16 @@ fn ice_uris(server: &IceServer) -> Vec<String> {
             "stun" => Some(format!("stun://{}", rest.split('?').next()?)),
             "turn" | "turns" => {
                 let (host, query) = rest.split_once('?').unwrap_or((rest, ""));
-                let transport = query.split('&').find(|part| part.starts_with("transport=")).map(|t| format!("?{t}")).unwrap_or_default();
-                Some(format!("{scheme}://{}:{}@{host}{transport}", encode(&server.username), encode(&server.credential)))
+                let transport = query
+                    .split('&')
+                    .find(|part| part.starts_with("transport="))
+                    .map(|t| format!("?{t}"))
+                    .unwrap_or_default();
+                Some(format!(
+                    "{scheme}://{}:{}@{host}{transport}",
+                    encode(&server.username),
+                    encode(&server.credential)
+                ))
             }
             _ => None,
         }
@@ -428,7 +541,9 @@ fn connect_file_channel(channel: &WebRTCDataChannel, files: &Arc<ChannelFiles>) 
 }
 
 fn make(name: &str) -> anyhow::Result<gst::Element> {
-    gst::ElementFactory::make(name).build().with_context(|| format!("the GStreamer element {name} is missing"))
+    gst::ElementFactory::make(name)
+        .build()
+        .with_context(|| format!("the GStreamer element {name} is missing"))
 }
 
 /// Adds a chain of elements behind a pad and starts it.
@@ -438,12 +553,21 @@ fn attach(pipeline: &gst::Pipeline, pad: &gst::Pad, chain: &[gst::Element]) -> a
     for element in chain {
         element.sync_state_with_parent()?;
     }
-    let first = chain.first().and_then(|element| element.static_pad("sink")).context("nothing to link to")?;
+    let first = chain
+        .first()
+        .and_then(|element| element.static_pad("sink"))
+        .context("nothing to link to")?;
     pad.link(&first)?;
     Ok(())
 }
 
-fn show_video(pipeline: &gst::Pipeline, pad: &gst::Pad, decoder: &Decoder, output: &dyn VideoOutput, report: &Reporter) -> anyhow::Result<()> {
+fn show_video(
+    pipeline: &gst::Pipeline,
+    pad: &gst::Pad,
+    decoder: &Decoder,
+    output: &dyn VideoOutput,
+    report: &Reporter,
+) -> anyhow::Result<()> {
     let set = |element: &gst::Element, name: &str, value: bool| {
         if element.has_property(name) {
             element.set_property(name, value);
@@ -484,8 +608,15 @@ fn show_video(pipeline: &gst::Pipeline, pad: &gst::Pad, decoder: &Decoder, outpu
     attach(pipeline, pad, &chain)
 }
 
-fn play_audio(pipeline: &gst::Pipeline, pad: &gst::Pad, volume: &Mutex<(Volume, Option<gst::Element>)>) -> anyhow::Result<()> {
-    let decode = gst::ElementFactory::make("opusdec").property("plc", true).property("use-inband-fec", true).build()?;
+fn play_audio(
+    pipeline: &gst::Pipeline,
+    pad: &gst::Pad,
+    volume: &Mutex<(Volume, Option<gst::Element>)>,
+) -> anyhow::Result<()> {
+    let decode = gst::ElementFactory::make("opusdec")
+        .property("plc", true)
+        .property("use-inband-fec", true)
+        .build()?;
     let level = make("volume")?;
     let sink = audio_sink()?;
     if let Some(sink) = sink.dynamic_cast_ref::<gst::ChildProxy>() {
@@ -498,11 +629,24 @@ fn play_audio(pipeline: &gst::Pipeline, pad: &gst::Pad, volume: &Mutex<(Volume, 
         });
     }
     {
-        let mut state = volume.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = volume
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         apply_volume(&level, state.0);
         state.1 = Some(level.clone());
     }
-    attach(pipeline, pad, &[make("rtpopusdepay")?, decode, make("audioconvert")?, make("audioresample")?, level, sink])
+    attach(
+        pipeline,
+        pad,
+        &[
+            make("rtpopusdepay")?,
+            decode,
+            make("audioconvert")?,
+            make("audioresample")?,
+            level,
+            sink,
+        ],
+    )
 }
 
 fn apply_volume(element: &gst::Element, volume: Volume) {
@@ -517,7 +661,14 @@ mod tests {
     const CHROME: &str = include_str!("../../tests/fixtures/chrome-offer.sdp");
 
     fn decoder(codec: VideoCodec) -> Decoder {
-        Decoder { codec, element: "fakesink", hardware: false, width: 1920, height: 1080, fps: 60 }
+        Decoder {
+            codec,
+            element: "fakesink",
+            hardware: false,
+            width: 1920,
+            height: 1080,
+            fps: 60,
+        }
     }
 
     #[test]
@@ -527,10 +678,21 @@ mod tests {
         let lines = choose_formats(&offer, &Decoders(vec![decoder(VideoCodec::H264)])).unwrap();
         let video = lines.iter().find(|line| line.codec.is_some()).unwrap();
         assert_eq!(video.codec, Some(VideoCodec::H264));
-        let expected = format!("a=fmtp:{} level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f", video.payload);
-        assert!(CHROME.contains(&expected), "chose payload {}", video.payload);
+        let expected = format!(
+            "a=fmtp:{} level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+            video.payload
+        );
+        assert!(
+            CHROME.contains(&expected),
+            "chose payload {}",
+            video.payload
+        );
         for line in &lines {
-            assert!(line.caps.to_string().contains("transport-wide-cc"), "{}", line.caps);
+            assert!(
+                line.caps.to_string().contains("transport-wide-cc"),
+                "{}",
+                line.caps
+            );
         }
     }
 
@@ -543,22 +705,36 @@ mod tests {
 
     #[test]
     fn raises_the_level_whether_or_not_there_is_an_fmtp_line() {
-        let with = raise_h264_level("v=0\r\na=rtpmap:102 H264/90000\r\na=fmtp:102 packetization-mode=1;profile-level-id=42e01f\r\n", 102);
-        assert!(with.contains("a=fmtp:102 packetization-mode=1;profile-level-id=42e02a\r\n"), "{with}");
+        let with = raise_h264_level(
+            "v=0\r\na=rtpmap:102 H264/90000\r\na=fmtp:102 packetization-mode=1;profile-level-id=42e01f\r\n",
+            102,
+        );
+        assert!(
+            with.contains("a=fmtp:102 packetization-mode=1;profile-level-id=42e02a\r\n"),
+            "{with}"
+        );
         let without = raise_h264_level("v=0\r\na=rtpmap:102 H264/90000\r\n", 102);
-        assert!(without.contains("a=fmtp:102 packetization-mode=1;level-asymmetry-allowed=1;profile-level-id=42e02a"));
+        assert!(without.contains(
+            "a=fmtp:102 packetization-mode=1;level-asymmetry-allowed=1;profile-level-id=42e02a"
+        ));
     }
 
     #[test]
     fn writes_turn_addresses_the_way_webrtcbin_reads_them() {
         let server = IceServer {
-            urls: vec!["turn:turn.example.org:3478?transport=udp".into(), "stun:stun.example.org:3478".into()],
+            urls: vec![
+                "turn:turn.example.org:3478?transport=udp".into(),
+                "stun:stun.example.org:3478".into(),
+            ],
             username: Some("1735000000:abc".into()),
             credential: Some("a/b=".into()),
         };
-        assert_eq!(ice_uris(&server), [
-            "turn://1735000000%3Aabc:a%2Fb%3D@turn.example.org:3478?transport=udp",
-            "stun://stun.example.org:3478"
-        ]);
+        assert_eq!(
+            ice_uris(&server),
+            [
+                "turn://1735000000%3Aabc:a%2Fb%3D@turn.example.org:3478?transport=udp",
+                "stun://stun.example.org:3478"
+            ]
+        );
     }
 }

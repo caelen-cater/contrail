@@ -99,8 +99,15 @@ impl Qr {
         let code = QrCode::with_error_correction_level(text, EcLevel::M).ok()?;
         let size = code.width();
         let colours = code.to_colors();
-        let rows = colours.chunks(size).map(|row| row.iter().map(|c| if *c == Color::Dark { '1' } else { '0' }).collect());
-        Some(Self { size, rows: rows.collect() })
+        let rows = colours.chunks(size).map(|row| {
+            row.iter()
+                .map(|c| if *c == Color::Dark { '1' } else { '0' })
+                .collect()
+        });
+        Some(Self {
+            size,
+            rows: rows.collect(),
+        })
     }
 }
 
@@ -112,10 +119,17 @@ impl View {
             screen: settings.home.screen.clone(),
             phase: "home",
             video: "below",
-            pairing: Pairing { problem: Some(Problem::Connecting), ..Pairing::default() },
+            pairing: Pairing {
+                problem: Some(Problem::Connecting),
+                ..Pairing::default()
+            },
             cast: None,
             approval: None,
-            overlay: Corners { show: false, corner: settings.overlay.corner, size: settings.overlay.size },
+            overlay: Corners {
+                show: false,
+                corner: settings.overlay.corner,
+                size: settings.overlay.size,
+            },
             notice: None,
             input: false,
         }
@@ -128,15 +142,26 @@ mod tests {
 
     #[test]
     fn a_pairing_link_makes_a_code_of_readable_size() {
-        let qr = Qr::new("https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=contrail.sh#k=3q2-7wAAAAAAAAAAAAAAAA").unwrap();
+        let qr = Qr::new(
+            "https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=contrail.sh#k=3q2-7wAAAAAAAAAAAAAAAA",
+        )
+        .unwrap();
         assert_eq!((qr.size, qr.rows.len()), (37, 37));
-        assert!(qr.rows.iter().all(|row| row.len() == 37 && row.bytes().all(|b| b == b'0' || b == b'1')));
+        assert!(
+            qr.rows
+                .iter()
+                .all(|row| row.len() == 37 && row.bytes().all(|b| b == b'0' || b == b'1'))
+        );
         assert!(qr.rows[0].starts_with("1111111"), "no finder pattern");
     }
 
     #[test]
     fn the_page_gets_the_names_it_knows() {
-        let json = serde_json::to_value(View::new(&Settings { name: "TV".into(), ..Settings::default() })).unwrap();
+        let json = serde_json::to_value(View::new(&Settings {
+            name: "TV".into(),
+            ..Settings::default()
+        }))
+        .unwrap();
         assert_eq!(json["layer"], "full");
         assert_eq!(json["pairing"]["problem"], "connecting");
         assert_eq!(json["overlay"]["corner"], "bottom-right");

@@ -72,7 +72,7 @@ If the page on the display crashes, it comes back within a few seconds, and a ca
 
 A Pi Zero 2 W has 512 MB, and the web page takes most of it. In this order:
 
-- Choose the lightest home screen: `set home.screen board`.
+- Keep the home screen on `board`, which is the default there. `sky` takes about 200 MB more.
 - With a page of your own, prefer a simple one. A heavy dashboard may not fit.
 - Set the display to 720p, see below. Pages then take a good part less.
 - See how much is set aside for video: `grep Cma /proc/meminfo`. If `CmaTotal` is 256 MB or more, change `dtoverlay=vc4-kms-v3d` in `/boot/firmware/config.txt` to `dtoverlay=vc4-kms-v3d,cma-128` and restart.

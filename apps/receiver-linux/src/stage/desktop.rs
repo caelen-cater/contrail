@@ -18,7 +18,10 @@ const APP_ID: &str = "sh.contrail.Receiver";
 
 pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
     gstgtk4::plugin_register_static().context("could not register the video sink")?;
-    let app = gtk::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::NON_UNIQUE).build();
+    let app = gtk::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
     let options = RefCell::new(Some(options));
     app.connect_activate(move |app| {
         if let Some(options) = options.take() {
@@ -49,7 +52,11 @@ fn build(app: &gtk::Application, options: StageOptions) {
         .build();
     let css = gtk::CssProvider::new();
     css.load_from_string("window, .contrail-stage { background: #000; }");
-    gtk::style_context_add_provider_for_display(&gtk::prelude::WidgetExt::display(&window), &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    gtk::style_context_add_provider_for_display(
+        &gtk::prelude::WidgetExt::display(&window),
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
     window.set_cursor_from_name(Some("none"));
 
     watch_input(&window, &options);
@@ -59,7 +66,13 @@ fn build(app: &gtk::Application, options: StageOptions) {
     window.present();
 
     let (orders, mut inbox) = tokio::sync::mpsc::unbounded_channel::<Order>();
-    let stage = Stage { layers, video: video.clone(), ui, home: None, show: None };
+    let stage = Stage {
+        layers,
+        video: video.clone(),
+        ui,
+        home: None,
+        show: None,
+    };
     glib::spawn_future_local(glib::clone!(
         #[weak]
         app,
@@ -76,11 +89,18 @@ fn build(app: &gtk::Application, options: StageOptions) {
     ));
 
     let size = monitor_size(&window).unwrap_or((1920, 1080));
-    let output = Arc::new(PaintableOutput { layer: glib::SendWeakRef::from(video.downgrade()) });
+    let output = Arc::new(PaintableOutput {
+        layer: glib::SendWeakRef::from(video.downgrade()),
+    });
     let control = Arc::new(move |order| {
         let _ = orders.send(order);
     });
-    (options.ready)(Started { control, output, layering: Layering::VideoBelowUi, size });
+    (options.ready)(Started {
+        control,
+        output,
+        layering: Layering::VideoBelowUi,
+        size,
+    });
 }
 
 fn watch_input(window: &gtk::ApplicationWindow, options: &StageOptions) {
@@ -89,7 +109,9 @@ fn watch_input(window: &gtk::ApplicationWindow, options: &StageOptions) {
     let events = options.events.clone();
     keys.connect_key_pressed(move |controller, key, _, modifiers| {
         let _ = events.send(StageEvent::Input);
-        let Some(window) = controller.widget().and_downcast::<gtk::Window>() else { return glib::Propagation::Proceed };
+        let Some(window) = controller.widget().and_downcast::<gtk::Window>() else {
+            return glib::Propagation::Proceed;
+        };
         match key {
             gdk::Key::F11 => {
                 window.set_fullscreened(!window.is_fullscreen());
@@ -104,7 +126,10 @@ fn watch_input(window: &gtk::ApplicationWindow, options: &StageOptions) {
     });
     window.add_controller(keys);
 
-    let presses = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
+    let presses = gtk::GestureClick::builder()
+        .button(0)
+        .propagation_phase(gtk::PropagationPhase::Capture)
+        .build();
     let events = options.events.clone();
     presses.connect_pressed(move |_, _, _, _| {
         let _ = events.send(StageEvent::Input);
@@ -119,7 +144,10 @@ fn watch_input(window: &gtk::ApplicationWindow, options: &StageOptions) {
 }
 
 fn monitor_size(window: &gtk::ApplicationWindow) -> Option<(u32, u32)> {
-    let monitor = gtk::prelude::WidgetExt::display(window).monitors().item(0).and_downcast::<gdk::Monitor>()?;
+    let monitor = gtk::prelude::WidgetExt::display(window)
+        .monitors()
+        .item(0)
+        .and_downcast::<gdk::Monitor>()?;
     let area = monitor.geometry();
     let scale = monitor.scale();
     let pixels = |length: i32| (f64::from(length) * scale).round() as u32;
@@ -224,11 +252,19 @@ impl VideoOutput for PaintableOutput {
         let make = move || -> anyhow::Result<gst::Element> {
             let sink = gst::ElementFactory::make("gtk4paintablesink").build()?;
             let paintable = sink.property::<gdk::Paintable>("paintable");
-            let has_gl = paintable.property::<Option<gdk::GLContext>>("gl-context").is_some();
+            let has_gl = paintable
+                .property::<Option<gdk::GLContext>>("gl-context")
+                .is_some();
             if let Some(layer) = layer.upgrade() {
                 layer.set_paintable(Some(paintable));
             }
-            let wrapper = if has_gl { gst::ElementFactory::make("glsinkbin").property("sink", &sink).build()? } else { with_converter(&sink)? };
+            let wrapper = if has_gl {
+                gst::ElementFactory::make("glsinkbin")
+                    .property("sink", &sink)
+                    .build()?
+            } else {
+                with_converter(&sink)?
+            };
             Ok(wrapper)
         };
         on_main_thread(make)
@@ -247,7 +283,9 @@ fn with_converter(sink: &gst::Element) -> anyhow::Result<gst::Element> {
 }
 
 /// GTK objects may only be touched on the main thread. Pipelines are built elsewhere.
-fn on_main_thread<T: Send + 'static>(run: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> anyhow::Result<T> {
+fn on_main_thread<T: Send + 'static>(
+    run: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> anyhow::Result<T> {
     let context = glib::MainContext::default();
     if context.is_owner() {
         return run();
@@ -298,7 +336,11 @@ mod video_layer {
                     let start = imp.shown_at.get().unwrap_or(clock.frame_time());
                     imp.shown_at.set(Some(start));
                     widget.queue_draw();
-                    if clock.frame_time() - start < ZOOM_TIME { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+                    if clock.frame_time() - start < ZOOM_TIME {
+                        glib::ControlFlow::Continue
+                    } else {
+                        glib::ControlFlow::Break
+                    }
                 });
             }
 
@@ -308,7 +350,9 @@ mod video_layer {
                 let bounds = gtk::graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
                 snapshot.append_color(&gdk::RGBA::BLACK, &bounds);
                 let paintable = self.paintable.borrow();
-                let Some(paintable) = paintable.as_ref() else { return };
+                let Some(paintable) = paintable.as_ref() else {
+                    return;
+                };
 
                 let ratio = paintable.intrinsic_aspect_ratio();
                 let ratio = if ratio > 0.0 { ratio } else { 16.0 / 9.0 };
@@ -316,7 +360,10 @@ mod video_layer {
                 let fit = (width / ratio).min(height) * zoom;
                 let (w, h) = (fit * ratio, fit);
                 snapshot.save();
-                snapshot.translate(&gtk::graphene::Point::new(((width - w) / 2.0) as f32, ((height - h) / 2.0) as f32));
+                snapshot.translate(&gtk::graphene::Point::new(
+                    ((width - w) / 2.0) as f32,
+                    ((height - h) / 2.0) as f32,
+                ));
                 paintable.snapshot(snapshot, w, h);
                 snapshot.restore();
             }
@@ -324,8 +371,11 @@ mod video_layer {
 
         impl VideoLayer {
             fn zoom(&self, widget: &super::VideoLayer) -> f64 {
-                let (Some(start), Some(clock)) = (self.shown_at.get(), widget.frame_clock()) else { return 1.0 };
-                let along = ((clock.frame_time() - start) as f64 / ZOOM_TIME as f64).clamp(0.0, 1.0);
+                let (Some(start), Some(clock)) = (self.shown_at.get(), widget.frame_clock()) else {
+                    return 1.0;
+                };
+                let along =
+                    ((clock.frame_time() - start) as f64 / ZOOM_TIME as f64).clamp(0.0, 1.0);
                 let eased = 1.0 - (1.0 - along).powi(4);
                 ZOOM_FROM + (1.0 - ZOOM_FROM) * eased
             }
@@ -340,7 +390,11 @@ mod video_layer {
 
     impl Default for VideoLayer {
         fn default() -> Self {
-            glib::Object::builder().property("hexpand", true).property("vexpand", true).property("can-target", false).build()
+            glib::Object::builder()
+                .property("hexpand", true)
+                .property("vexpand", true)
+                .property("can-target", false)
+                .build()
         }
     }
 

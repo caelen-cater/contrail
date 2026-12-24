@@ -28,7 +28,14 @@ macro_rules! no_events {
         }
     )*};
 }
-no_events!(ZwlrLayerShellV1, WpViewporter, WpViewport, WpSinglePixelBufferManagerV1, WlBuffer, ExtIdleNotifierV1);
+no_events!(
+    ZwlrLayerShellV1,
+    WpViewporter,
+    WpViewport,
+    WpSinglePixelBufferManagerV1,
+    WlBuffer,
+    ExtIdleNotifierV1
+);
 
 pub(super) struct Globals {
     pub compositor: CompositorState,
@@ -43,23 +50,40 @@ pub(super) struct Globals {
 impl Globals {
     pub fn bind(globals: &GlobalList, queue: &QueueHandle<Kiosk>) -> anyhow::Result<Self> {
         let compositor = CompositorState::bind(globals, queue)?;
-        let subcompositor = SubcompositorState::bind(compositor.wl_compositor().clone(), globals, queue)?;
+        let subcompositor =
+            SubcompositorState::bind(compositor.wl_compositor().clone(), globals, queue)?;
         let shm = Shm::bind(globals, queue)?;
         let shell = globals
             .bind(queue, 1..=4, NoEvents)
             .context("this compositor has no wlr-layer-shell. The kiosk is made for labwc")?;
-        let viewporter = globals.bind(queue, 1..=1, NoEvents).context("this compositor has no wp-viewporter")?;
+        let viewporter = globals
+            .bind(queue, 1..=1, NoEvents)
+            .context("this compositor has no wp-viewporter")?;
         let idle = globals.bind(queue, 1..=1, NoEvents).ok();
-        let black = match globals.bind::<WpSinglePixelBufferManagerV1, _, _>(queue, 1..=1, NoEvents) {
-            Ok(manager) => Black::Single(manager.create_u32_rgba_buffer(0, 0, 0, u32::MAX, queue, NoEvents)),
+        let black = match globals.bind::<WpSinglePixelBufferManagerV1, _, _>(queue, 1..=1, NoEvents)
+        {
+            Ok(manager) => {
+                Black::Single(manager.create_u32_rgba_buffer(0, 0, 0, u32::MAX, queue, NoEvents))
+            }
             Err(_) => {
                 let mut pool = SlotPool::new(4, &shm)?;
                 let (buffer, pixel) = pool.create_buffer(1, 1, 4, wl_shm::Format::Xrgb8888)?;
                 pixel.fill(0);
-                Black::Memory { buffer, _pool: pool }
+                Black::Memory {
+                    buffer,
+                    _pool: pool,
+                }
             }
         };
-        Ok(Self { compositor, subcompositor, shm, shell, viewporter, idle, black })
+        Ok(Self {
+            compositor,
+            subcompositor,
+            shm,
+            shell,
+            viewporter,
+            idle,
+            black,
+        })
     }
 }
 

@@ -10,7 +10,11 @@ use resvg::usvg::{self, fontdb};
 use serde_json::Value;
 
 static TOKENS: LazyLock<Value> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/ui/design/tokens.json"))).unwrap_or_default()
+    serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/ui/design/tokens.json"
+    )))
+    .unwrap_or_default()
 });
 
 const FONTS: [&[u8]; 4] = [
@@ -27,11 +31,19 @@ pub(super) fn colour(name: &str) -> &'static str {
 
 /// A length of the design that depends on the display, in hundredths of its short side.
 pub(super) fn share(group: &str, name: &str) -> f32 {
-    TOKENS[group][name].as_str().and_then(|text| text.strip_suffix("vmin")).and_then(|text| text.parse().ok()).unwrap_or(0.0)
+    TOKENS[group][name]
+        .as_str()
+        .and_then(|text| text.strip_suffix("vmin"))
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(0.0)
 }
 
 pub(super) fn radius(name: &str) -> f32 {
-    TOKENS["radius"][name].as_str().and_then(|text| text.strip_suffix("px")).and_then(|text| text.parse().ok()).unwrap_or(0.0)
+    TOKENS["radius"][name]
+        .as_str()
+        .and_then(|text| text.strip_suffix("px"))
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(0.0)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,11 +89,21 @@ pub(super) struct Rect {
 
 impl Rect {
     pub fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
-        Self { x, y, width, height }
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     pub fn grown(self, by: f32) -> Self {
-        Self::new(self.x - by, self.y - by, self.width + 2.0 * by, self.height + 2.0 * by)
+        Self::new(
+            self.x - by,
+            self.y - by,
+            self.width + 2.0 * by,
+            self.height + 2.0 * by,
+        )
     }
 
     pub fn contains(self, (x, y): (f64, f64)) -> bool {
@@ -103,13 +125,26 @@ pub(super) struct Shadow {
 
 impl Sheet {
     pub fn rect(&mut self, area: Rect, radius: f32, fill: &str, opacity: f32) {
-        let Rect { x, y, width, height } = area;
+        let Rect {
+            x,
+            y,
+            width,
+            height,
+        } = area;
         let radius = radius.min(height / 2.0).min(width / 2.0);
-        let _ = write!(self.0, r#"<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="{radius}" fill="{fill}" fill-opacity="{opacity}"/>"#);
+        let _ = write!(
+            self.0,
+            r#"<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="{radius}" fill="{fill}" fill-opacity="{opacity}"/>"#
+        );
     }
 
     pub fn outline(&mut self, area: Rect, radius: f32, thickness: f32, colour: &str) {
-        let Rect { x, y, width, height } = area;
+        let Rect {
+            x,
+            y,
+            width,
+            height,
+        } = area;
         let radius = radius.min(height / 2.0);
         let _ = write!(
             self.0,
@@ -118,8 +153,21 @@ impl Sheet {
     }
 
     /// A panel as CSS draws one with `box-shadow: 0 0 0 1px ..., 0 drop blur ...`.
-    pub fn card(&mut self, area: Rect, radius: f32, fill: &str, ring: (&str, f32), shadow: Option<&Shadow>) {
-        if let Some(Shadow { drop, blur, colour, opacity }) = shadow {
+    pub fn card(
+        &mut self,
+        area: Rect,
+        radius: f32,
+        fill: &str,
+        ring: (&str, f32),
+        shadow: Option<&Shadow>,
+    ) {
+        if let Some(Shadow {
+            drop,
+            blur,
+            colour,
+            opacity,
+        }) = shadow
+        {
             let reach = area.grown(blur * 1.5);
             let _ = write!(
                 self.0,
@@ -130,7 +178,15 @@ impl Sheet {
                 reach.height,
                 blur / 2.0
             );
-            self.rect(Rect { y: area.y + drop, ..area }, radius, colour, *opacity);
+            self.rect(
+                Rect {
+                    y: area.y + drop,
+                    ..area
+                },
+                radius,
+                colour,
+                *opacity,
+            );
             self.0.push_str("</g>");
         }
         self.rect(area.grown(1.0), radius + 1.0, ring.0, ring.1);
@@ -139,7 +195,16 @@ impl Sheet {
 
     /// One line of text. `top` is the top of its line box, which is `line` high.
     #[allow(clippy::too_many_arguments)]
-    pub fn text(&mut self, text: &str, font: Font, size: f32, (x, top): (f32, f32), line: f32, colour: &str, spacing: f32) {
+    pub fn text(
+        &mut self,
+        text: &str,
+        font: Font,
+        size: f32,
+        (x, top): (f32, f32),
+        line: f32,
+        colour: &str,
+        spacing: f32,
+    ) {
         let (above, _) = font.extent();
         let baseline = top + (line - font.line() * size) / 2.0 + above * size;
         let _ = write!(
@@ -158,13 +223,20 @@ impl Sheet {
     pub fn qr(&mut self, rows: &[String], quiet: usize, area: Rect, colour: &str) {
         let side = rows.len() + 2 * quiet;
         let module = area.width / side as f32;
-        let _ = write!(self.0, r#"<g transform="translate({} {}) scale({module})" shape-rendering="crispEdges">"#, area.x, area.y);
+        let _ = write!(
+            self.0,
+            r#"<g transform="translate({} {}) scale({module})" shape-rendering="crispEdges">"#,
+            area.x, area.y
+        );
         let mut data = String::new();
         for (y, row) in rows.iter().enumerate() {
             let row = row.as_bytes();
             let mut x = 0;
             while x < row.len() {
-                let run = row[x..].iter().take_while(|module| **module == b'1').count();
+                let run = row[x..]
+                    .iter()
+                    .take_while(|module| **module == b'1')
+                    .count();
                 if run > 0 {
                     let _ = write!(data, "M{} {}h{run}v1h-{run}z", x + quiet, y + quiet);
                 }
@@ -197,7 +269,10 @@ pub(super) struct Painter {
 
 impl Painter {
     pub fn new() -> Self {
-        Self { fonts: fonts(false), all_fonts: false }
+        Self {
+            fonts: fonts(false),
+            all_fonts: false,
+        }
     }
 
     /// Someone's name may need letters that our own fonts do not have. Looking
@@ -211,9 +286,15 @@ impl Painter {
     }
 
     fn parse(&self, body: &str, width: f32, height: f32) -> anyhow::Result<usvg::Tree> {
-        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">{body}</svg>"#);
-        let resolvers = usvg::Resolvers { font: &self.fonts, ..Default::default() };
-        usvg::Tree::from_str(&svg, &usvg::Options::default(), &resolvers).context("the overlay's drawing is not valid")
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">{body}</svg>"#
+        );
+        let resolvers = usvg::Resolvers {
+            font: &self.fonts,
+            ..Default::default()
+        };
+        usvg::Tree::from_str(&svg, &usvg::Options::default(), &resolvers)
+            .context("the overlay's drawing is not valid")
     }
 
     /// How wide a line of text is.
@@ -223,22 +304,43 @@ impl Painter {
         // Measured large, because positions inside are rounded.
         let scale = 200.0 / size;
         sheet.text(text, font, 200.0, (0.0, 0.0), 200.0, "#000", 0.0);
-        let Ok(tree) = self.parse(&sheet.0, 100.0, 100.0) else { return 0.0 };
-        tree.root().abs_bounding_box().map_or(0.0, |area| area.width() / scale)
+        let Ok(tree) = self.parse(&sheet.0, 100.0, 100.0) else {
+            return 0.0;
+        };
+        tree.root()
+            .abs_bounding_box()
+            .map_or(0.0, |area| area.width() / scale)
     }
 
     /// A new picture of `width` by `height` logical pixels.
-    pub fn draw(&mut self, sheet: &Sheet, width: u32, height: u32, scale: u32) -> anyhow::Result<Pixmap> {
-        let mut picture = Pixmap::new(width * scale, height * scale).context("the overlay is empty or far too large")?;
+    pub fn draw(
+        &mut self,
+        sheet: &Sheet,
+        width: u32,
+        height: u32,
+        scale: u32,
+    ) -> anyhow::Result<Pixmap> {
+        let mut picture = Pixmap::new(width * scale, height * scale)
+            .context("the overlay is empty or far too large")?;
         self.draw_onto(sheet, &mut picture.as_mut(), (0.0, 0.0), scale)?;
         Ok(picture)
     }
 
     /// Draws on top of a picture that is there, with `from` at its top left.
-    pub fn draw_onto(&mut self, sheet: &Sheet, picture: &mut PixmapMut<'_>, from: (f32, f32), scale: u32) -> anyhow::Result<()> {
+    pub fn draw_onto(
+        &mut self,
+        sheet: &Sheet,
+        picture: &mut PixmapMut<'_>,
+        from: (f32, f32),
+        scale: u32,
+    ) -> anyhow::Result<()> {
         let tree = self.parse(&sheet.0, picture.width() as f32, picture.height() as f32)?;
         let scale = scale as f32;
-        resvg::render(&tree, Transform::from_translate(-from.0, -from.1).post_scale(scale, scale), picture);
+        resvg::render(
+            &tree,
+            Transform::from_translate(-from.0, -from.1).post_scale(scale, scale),
+            picture,
+        );
         Ok(())
     }
 
@@ -260,7 +362,8 @@ impl Painter {
         let (mut low, mut high) = (0.0, width);
         while lines.len() > 1 && high - low > 2.0 {
             let middle = (low + high) / 2.0;
-            let fits = words.iter().all(|word| word.1 <= middle) && fill(&words, space, middle).len() <= lines.len();
+            let fits = words.iter().all(|word| word.1 <= middle)
+                && fill(&words, space, middle).len() <= lines.len();
             if fits { high = middle } else { low = middle }
         }
         fill(&words, space, high)
@@ -326,7 +429,21 @@ mod tests {
 
     #[test]
     fn the_design_has_what_the_overlay_uses() {
-        for name in ["ink", "ink-line", "haze", "haze-raised", "text-on-ink", "text-on-ink-soft", "text-on-haze", "text-on-haze-soft", "signal", "text-on-signal", "bad", "black", "white"] {
+        for name in [
+            "ink",
+            "ink-line",
+            "haze",
+            "haze-raised",
+            "text-on-ink",
+            "text-on-ink-soft",
+            "text-on-haze",
+            "text-on-haze-soft",
+            "signal",
+            "text-on-signal",
+            "bad",
+            "black",
+            "white",
+        ] {
             assert!(TOKENS["colour"][name].is_string(), "{name}");
         }
         for name in ["tv-small", "tv-body", "tv-lead"] {
@@ -339,9 +456,18 @@ mod tests {
     fn text_is_measured_with_our_own_fonts() {
         let mut painter = Painter::new();
         let code = painter.measure("K7", Font::Code, 20.0);
-        assert!((code - painter.measure("4M", Font::Code, 20.0)).abs() < 0.01, "a monospaced font");
-        assert!(painter.measure("Share", Font::Bold, 20.0) > painter.measure("Share", Font::Regular, 20.0));
-        assert!(painter.measure("Ağ Łódź", Font::Medium, 20.0) > 50.0, "Latin letters beyond English");
+        assert!(
+            (code - painter.measure("4M", Font::Code, 20.0)).abs() < 0.01,
+            "a monospaced font"
+        );
+        assert!(
+            painter.measure("Share", Font::Bold, 20.0)
+                > painter.measure("Share", Font::Regular, 20.0)
+        );
+        assert!(
+            painter.measure("Ağ Łódź", Font::Medium, 20.0) > 50.0,
+            "Latin letters beyond English"
+        );
         assert!(!painter.all_fonts);
         painter.measure("客厅", Font::Medium, 20.0);
         assert!(painter.all_fonts);
@@ -351,7 +477,15 @@ mod tests {
     fn names_cannot_change_the_drawing() {
         let mut painter = Painter::new();
         let mut sheet = Sheet::default();
-        sheet.text("</text><rect width=\"9\"/>&\u{1b}\u{0}", Font::Bold, 20.0, (0.0, 0.0), 24.0, "#000", 0.0);
+        sheet.text(
+            "</text><rect width=\"9\"/>&\u{1b}\u{0}",
+            Font::Bold,
+            20.0,
+            (0.0, 0.0),
+            24.0,
+            "#000",
+            0.0,
+        );
         assert!(painter.draw(&sheet, 200, 40, 1).is_ok());
         assert_eq!(sheet.0.matches('<').count(), 2);
     }
@@ -361,10 +495,21 @@ mod tests {
         let mut painter = Painter::new();
         let one = painter.balance("Sam wants to share here", Font::Bold, 20.0, 400.0);
         assert_eq!(one, ["Sam wants to share here"]);
-        let two = painter.balance("The Rather Long Name Of A Laptop wants to share here", Font::Bold, 20.0, 400.0);
+        let two = painter.balance(
+            "The Rather Long Name Of A Laptop wants to share here",
+            Font::Bold,
+            20.0,
+            400.0,
+        );
         assert_eq!(two.len(), 2);
-        let lengths: Vec<_> = two.iter().map(|line| painter.measure(line, Font::Bold, 20.0)).collect();
-        assert!(lengths[0] <= 400.0 && lengths[0] - lengths[1] < 120.0, "{two:?}");
+        let lengths: Vec<_> = two
+            .iter()
+            .map(|line| painter.measure(line, Font::Bold, 20.0))
+            .collect();
+        assert!(
+            lengths[0] <= 400.0 && lengths[0] - lengths[1] < 120.0,
+            "{two:?}"
+        );
         let cut = painter.wrap(&"m".repeat(80), Font::Bold, 20.0, 400.0);
         assert!(cut.len() > 1 && cut.concat() == "m".repeat(80));
     }

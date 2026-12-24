@@ -23,13 +23,28 @@ pub(super) fn resolve_candidate(candidate: &str) -> Option<String> {
 
 fn lookup(name: &str) -> Option<IpAddr> {
     static DAEMON: OnceLock<Option<ServiceDaemon>> = OnceLock::new();
-    let daemon = DAEMON.get_or_init(|| ServiceDaemon::new().inspect_err(|error| tracing::warn!(%error, "no multicast DNS")).ok()).as_ref()?;
-    let events = daemon.resolve_hostname(&format!("{name}."), Some(PATIENCE.as_millis() as u64)).ok()?;
+    let daemon = DAEMON
+        .get_or_init(|| {
+            ServiceDaemon::new()
+                .inspect_err(|error| tracing::warn!(%error, "no multicast DNS"))
+                .ok()
+        })
+        .as_ref()?;
+    let events = daemon
+        .resolve_hostname(&format!("{name}."), Some(PATIENCE.as_millis() as u64))
+        .ok()?;
     let deadline = Instant::now() + PATIENCE;
     while let Ok(event) = events.recv_deadline(deadline) {
         if let HostnameResolutionEvent::AddressesFound(_, addresses) = event {
-            let addresses: Vec<IpAddr> = addresses.iter().map(|address| address.to_ip_addr()).collect();
-            return addresses.iter().find(|a| a.is_ipv4()).or(addresses.first()).copied();
+            let addresses: Vec<IpAddr> = addresses
+                .iter()
+                .map(|address| address.to_ip_addr())
+                .collect();
+            return addresses
+                .iter()
+                .find(|a| a.is_ipv4())
+                .or(addresses.first())
+                .copied();
         }
     }
     None

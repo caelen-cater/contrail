@@ -16,13 +16,23 @@ impl Nearby {
     /// codes and QR codes work without.
     pub fn start(port: u16) -> Option<Self> {
         let started = ServiceDaemon::new().and_then(|daemon| {
-            let inside = |name: &str| ["docker", "br-", "veth", "virbr"].iter().any(|prefix| name.starts_with(prefix));
+            let inside = |name: &str| {
+                ["docker", "br-", "veth", "virbr"]
+                    .iter()
+                    .any(|prefix| name.starts_with(prefix))
+            };
             daemon.disable_interface(vec![IfKind::LoopbackV4, IfKind::LoopbackV6])?;
-            daemon.disable_interface(IfKind::Predicate(IfPredicate::new(move |interface| inside(&interface.name))))?;
+            daemon.disable_interface(IfKind::Predicate(IfPredicate::new(move |interface| {
+                inside(&interface.name)
+            })))?;
             Ok(daemon)
         });
         match started {
-            Ok(daemon) => Some(Self { daemon, port, shown: None }),
+            Ok(daemon) => Some(Self {
+                daemon,
+                port,
+                shown: None,
+            }),
             Err(error) => {
                 tracing::warn!(%error, "apps on this network will not find this display by themselves");
                 None
@@ -38,8 +48,18 @@ impl Nearby {
         }
         // Not the name of the machine, which its own system may be announcing.
         let host = format!("contrail-{}.local.", &advertisement.id.as_str()[..8]);
-        let properties: Vec<(&str, &str)> = txt.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
-        let service = ServiceInfo::new(SERVICE, advertisement.instance(), &host, "", self.port, &properties[..]);
+        let properties: Vec<(&str, &str)> = txt
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        let service = ServiceInfo::new(
+            SERVICE,
+            advertisement.instance(),
+            &host,
+            "",
+            self.port,
+            &properties[..],
+        );
         match service.and_then(|service| self.daemon.register(service.enable_addr_auto())) {
             Ok(()) => self.shown = Some(txt),
             Err(error) => tracing::warn!(%error, "could not announce this display"),

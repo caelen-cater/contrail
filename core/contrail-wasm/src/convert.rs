@@ -42,7 +42,11 @@ pub fn get(object: &JsValue, key: &str) -> JsValue {
 }
 
 pub fn to_js(map: &Map) -> JsValue {
-    map.iter().fold(Object::new(), |object, (key, value)| object.set(key, value_to_js(value))).into()
+    map.iter()
+        .fold(Object::new(), |object, (key, value)| {
+            object.set(key, value_to_js(value))
+        })
+        .into()
 }
 
 fn value_to_js(value: &Value) -> JsValue {
@@ -92,13 +96,21 @@ fn value_from_js(value: &JsValue, key: &str, depth: usize) -> Result<Value, Stri
     }
     if let Some(number) = value.as_f64() {
         let whole = number.fract() == 0.0 && (0.0..=MAX_SAFE).contains(&number);
-        return if whole { Ok(Value::Uint(number as u64)) } else { Err(format!("{key} has to be a whole number from 0 up")) };
+        return if whole {
+            Ok(Value::Uint(number as u64))
+        } else {
+            Err(format!("{key} has to be a whole number from 0 up"))
+        };
     }
     if let Some(bytes) = value.dyn_ref::<Uint8Array>() {
         return Ok(Value::Bytes(bytes.to_vec()));
     }
     if let Some(items) = value.dyn_ref::<Array>() {
-        return items.iter().map(|item| value_from_js(&item, key, depth + 1)).collect::<Result<_, _>>().map(Value::Array);
+        return items
+            .iter()
+            .map(|item| value_from_js(&item, key, depth + 1))
+            .collect::<Result<_, _>>()
+            .map(Value::Array);
     }
     if value.is_object() {
         return map_from_js(value, depth + 1).map(Value::Map);

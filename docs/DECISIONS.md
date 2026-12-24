@@ -49,6 +49,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Our UI is a web page on every stage.** Three home screens with this much typography would be three times the work in GTK, and the settings page shares its parts.
 - **Everything passes through black.** Video can be put in place or taken away behind it without a flash, on hardware that can't fade video.
 - **labwc for the kiosk, not cage.** The small code and the prompt lie over the owner's page, which takes layer-shell, and cage does not have it.
+- **The kiosk's video is a layer-shell surface, not a window.** A browser that restarts would come up on top of a window for a moment.
+- **The kiosk draws the prompt and the small code itself, in Rust.** A second web view for them would take another 150 MB.
 - **A certificate that a relay made itself is accepted when the relay is on a private address**, unless `relay_ca` is set. The relay sees nothing but sealed messages, and asking people to copy a certificate to a Raspberry Pi would cost more than it protects.
 - **Still pictures go through GStreamer too.** One path for everything that covers the display.
 - **`contrail-receiver` drives the core with its own sockets.** It has one loop for the player, the display and the protocol, and the core's `net` driver would be a second one.
@@ -60,7 +62,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 
 ## Design
 
-- **Sky is the default home screen.** It is the only one of the three that shows what the name means, and the time of day changes it. Board reads best from far away, and chart has the most to look at.
+- **Sky is the default home screen, and board on machines with 1 GB of memory or less.** Sky is the only one of the three that shows what the name means, and the time of day changes it. But it takes 200 MB more than board, which a Raspberry Pi Zero 2 W does not have.
 
 - **Archivo for text and B612 Mono for codes.** B612 was drawn for cockpit displays, so it reads well from far away and keeps its characters apart. Both are under the Open Font License.
 - **`design/tokens.json` is the one tokens file**, and `design/tokens.css` is made from it, so that native apps can read the same source.

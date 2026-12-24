@@ -9,21 +9,21 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use axum::extract::ws;
 use contrail_core::api::{HttpRequest, HttpResponse};
+use contrail_core::net::dial;
 use contrail_core::receiver::{Frame, SocketId};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
-use contrail_core::net::dial;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::rustls::{ClientConfig, pki_types::ServerName};
+use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, WebSocketConfig};
-use tokio_tungstenite::tungstenite::Message;
 
 use crate::trust;
 
@@ -55,19 +55,34 @@ pub struct Wire {
 impl Wire {
     /// `ca` is a certificate to trust besides the usual ones. A relay on a private
     /// address may have any certificate, because nobody could give it a real one.
-    pub fn new(events: mpsc::UnboundedSender<WireEvent>, relay_host: Option<&str>, ca: Option<&Path>) -> anyhow::Result<Self> {
+    pub fn new(
+        events: mpsc::UnboundedSender<WireEvent>,
+        relay_host: Option<&str>,
+        ca: Option<&Path>,
+    ) -> anyhow::Result<Self> {
         let tls = Arc::new(trust::client_config(relay_host, ca)?);
-        Ok(Self { events, sockets: HashMap::new(), tasks: JoinSet::new(), tls })
+        Ok(Self {
+            events,
+            sockets: HashMap::new(),
+            tasks: JoinSet::new(),
+            tls,
+        })
     }
 
     /// Connects to a relay.
     pub fn open(&mut self, socket: SocketId, url: String) {
         let (events, inbox, tls) = (self.events.clone(), self.register(socket), self.tls.clone());
         self.tasks.spawn(async move {
-            let config = WebSocketConfig::default().max_message_size(Some(LARGEST_FRAME)).max_frame_size(Some(LARGEST_FRAME));
+            let config = WebSocketConfig::default()
+                .max_message_size(Some(LARGEST_FRAME))
+                .max_frame_size(Some(LARGEST_FRAME));
             let connected = timeout(CONNECT_TIMEOUT, async {
                 let stream = connect(&url, tls).await?;
-                Ok::<_, anyhow::Error>(tokio_tungstenite::client_async_with_config(&url, stream, Some(config)).await?.0)
+                Ok::<_, anyhow::Error>(
+                    tokio_tungstenite::client_async_with_config(&url, stream, Some(config))
+                        .await?
+                        .0,
+                )
             });
             match connected.await {
                 Ok(Ok(stream)) => {
@@ -88,7 +103,8 @@ impl Wire {
     /// Takes over a socket that an app on the same network opened.
     pub fn adopt(&mut self, socket: SocketId, stream: ws::WebSocket) {
         let (events, inbox) = (self.events.clone(), self.register(socket));
-        self.tasks.spawn(async move { direct_frames(socket, stream, inbox, &events).await });
+        self.tasks
+            .spawn(async move { direct_frames(socket, stream, inbox, &events).await });
     }
 
     pub fn send(&mut self, socket: SocketId, frame: Frame) {
@@ -123,7 +139,10 @@ impl Wire {
     /// Lets goodbyes go out before the program ends.
     pub async fn finish(&mut self) {
         self.sockets.clear();
-        let _ = timeout(Duration::from_secs(1), async { while self.tasks.join_next().await.is_some() {} }).await;
+        let _ = timeout(Duration::from_secs(1), async {
+            while self.tasks.join_next().await.is_some() {}
+        })
+        .await;
         self.tasks.abort_all();
     }
 
@@ -142,7 +161,10 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
 
 async fn connect(url: &str, tls: Arc<ClientConfig>) -> anyhow::Result<Box<dyn Io>> {
     let uri: hyper::Uri = url.parse()?;
-    let host = uri.host().context("the address has no host")?.trim_matches(['[', ']']);
+    let host = uri
+        .host()
+        .context("the address has no host")?
+        .trim_matches(['[', ']']);
     let secure = matches!(uri.scheme_str(), Some("wss" | "https"));
     let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
     let stream = dial(host, port).await?;
@@ -150,7 +172,9 @@ async fn connect(url: &str, tls: Arc<ClientConfig>) -> anyhow::Result<Box<dyn Io
         return Ok(Box::new(stream));
     }
     let name = ServerName::try_from(host.to_owned())?;
-    Ok(Box::new(TlsConnector::from(tls).connect(name, stream).await?))
+    Ok(Box::new(
+        TlsConnector::from(tls).connect(name, stream).await?,
+    ))
 }
 
 async fn fetch(request: HttpRequest, tls: Arc<ClientConfig>) -> anyhow::Result<HttpResponse> {
@@ -162,7 +186,10 @@ async fn fetch(request: HttpRequest, tls: Arc<ClientConfig>) -> anyhow::Result<H
         .method(request.method.as_str())
         .uri(path)
         .header("host", host)
-        .header("user-agent", concat!("contrail-receiver/", env!("CARGO_PKG_VERSION")));
+        .header(
+            "user-agent",
+            concat!("contrail-receiver/", env!("CARGO_PKG_VERSION")),
+        );
     if let Some(token) = &request.bearer {
         builder = builder.header("authorization", format!("Bearer {token}"));
     }
@@ -171,20 +198,39 @@ async fn fetch(request: HttpRequest, tls: Arc<ClientConfig>) -> anyhow::Result<H
     }
     let message = builder.body(Full::new(Bytes::from(request.body.unwrap_or_default())))?;
 
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
+    let (mut sender, connection) =
+        hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
     let connection = tokio::spawn(connection);
     let answer = sender.send_request(message).await?;
     let status = answer.status().as_u16();
-    let retry_after = answer.headers().get("retry-after").and_then(|value| value.to_str().ok()?.parse().ok());
-    let Ok(body) = Limited::new(answer.into_body(), LARGEST_ANSWER).collect().await else { bail!("the answer broke off or is too long") };
+    let retry_after = answer
+        .headers()
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok()?.parse().ok());
+    let Ok(body) = Limited::new(answer.into_body(), LARGEST_ANSWER)
+        .collect()
+        .await
+    else {
+        bail!("the answer broke off or is too long")
+    };
     connection.abort();
-    Ok(HttpResponse { status, retry_after, body: body.to_bytes().to_vec() })
+    Ok(HttpResponse {
+        status,
+        retry_after,
+        body: body.to_bytes().to_vec(),
+    })
 }
 
 /// Moves frames between a socket and the engine until either side closes.
-async fn relay_frames<S>(socket: SocketId, mut stream: S, mut inbox: mpsc::UnboundedReceiver<Out>, events: &mpsc::UnboundedSender<WireEvent>)
-where
-    S: Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Sink<Message> + Unpin,
+async fn relay_frames<S>(
+    socket: SocketId,
+    mut stream: S,
+    mut inbox: mpsc::UnboundedReceiver<Out>,
+    events: &mpsc::UnboundedSender<WireEvent>,
+) where
+    S: Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
+        + Sink<Message>
+        + Unpin,
 {
     let code = loop {
         tokio::select! {
@@ -217,7 +263,12 @@ where
 }
 
 /// The same for a socket that came in through the web server, which has types of its own.
-async fn direct_frames(socket: SocketId, mut stream: ws::WebSocket, mut inbox: mpsc::UnboundedReceiver<Out>, events: &mpsc::UnboundedSender<WireEvent>) {
+async fn direct_frames(
+    socket: SocketId,
+    mut stream: ws::WebSocket,
+    mut inbox: mpsc::UnboundedReceiver<Out>,
+    events: &mpsc::UnboundedSender<WireEvent>,
+) {
     let code = loop {
         tokio::select! {
             out = inbox.recv() => {

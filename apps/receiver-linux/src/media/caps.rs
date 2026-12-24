@@ -63,10 +63,22 @@ impl VideoCodec {
                 &["v4l2h264dec", "v4l2slh264dec", "vah264dec", "nvh264dec"],
                 &["avdec_h264", "openh264dec"],
             ),
-            Self::H265 => (&["v4l2h265dec", "v4l2slh265dec", "vah265dec", "nvh265dec"], &[]),
-            Self::Vp8 => (&["v4l2vp8dec", "v4l2slvp8dec", "vavp8dec", "nvvp8dec"], &["vp8dec"]),
-            Self::Vp9 => (&["v4l2vp9dec", "v4l2slvp9dec", "vavp9dec", "nvvp9dec"], &["vp9dec"]),
-            Self::Av1 => (&["v4l2slav1dec", "vaav1dec", "nvav1dec"], &["dav1ddec", "av1dec"]),
+            Self::H265 => (
+                &["v4l2h265dec", "v4l2slh265dec", "vah265dec", "nvh265dec"],
+                &[],
+            ),
+            Self::Vp8 => (
+                &["v4l2vp8dec", "v4l2slvp8dec", "vavp8dec", "nvvp8dec"],
+                &["vp8dec"],
+            ),
+            Self::Vp9 => (
+                &["v4l2vp9dec", "v4l2slvp9dec", "vavp9dec", "nvvp9dec"],
+                &["vp9dec"],
+            ),
+            Self::Av1 => (
+                &["v4l2slav1dec", "vaav1dec", "nvav1dec"],
+                &["dav1ddec", "av1dec"],
+            ),
         }
     }
 }
@@ -93,7 +105,9 @@ impl Decoders {
 
 /// Looks at the machine and at which plugins are installed.
 pub fn probe() -> Decoders {
-    let installed = |name: &&&'static str| gst::ElementFactory::find(name).is_some_and(|factory| factory.load().is_ok());
+    let installed = |name: &&&'static str| {
+        gst::ElementFactory::find(name).is_some_and(|factory| factory.load().is_ok())
+    };
     let machine = Machine::detect();
     let found = VideoCodec::ALL.into_iter().filter_map(|codec| {
         let (hardware, software) = codec.decoders();
@@ -121,7 +135,12 @@ impl Machine {
 
     /// Software decoding is only offered where it keeps up. A device that says it
     /// can play something and then stutters is worse than one that says no.
-    fn choose(&self, codec: VideoCodec, hardware: Option<&'static str>, software: Option<&'static str>) -> Option<Decoder> {
+    fn choose(
+        &self,
+        codec: VideoCodec,
+        hardware: Option<&'static str>,
+        software: Option<&'static str>,
+    ) -> Option<Decoder> {
         if self.model.contains("Raspberry Pi Zero 2") || self.model.contains("Raspberry Pi 3") {
             // The VideoCore IV decodes H.264 up to 1080p30, and the CPU is too slow for the rest.
             return (codec == VideoCodec::H264).then_some(Decoder {
@@ -134,8 +153,19 @@ impl Machine {
             });
         }
         if let Some(element) = hardware {
-            let (width, height, fps) = if self.x86 { (3840, 2160, 60) } else { (1920, 1080, 60) };
-            return Some(Decoder { codec, element, hardware: true, width, height, fps });
+            let (width, height, fps) = if self.x86 {
+                (3840, 2160, 60)
+            } else {
+                (1920, 1080, 60)
+            };
+            return Some(Decoder {
+                codec,
+                element,
+                hardware: true,
+                width,
+                height,
+                fps,
+            });
         }
         let element = software?;
         let strong = self.x86 && self.cores >= 4;
@@ -145,7 +175,14 @@ impl Machine {
             VideoCodec::Vp9 | VideoCodec::Av1 if strong && self.cores >= 8 => (1920, 1080, 60),
             _ => return None,
         };
-        Some(Decoder { codec, element, hardware: false, width, height, fps })
+        Some(Decoder {
+            codec,
+            element,
+            hardware: false,
+            width,
+            height,
+            fps,
+        })
     }
 }
 
@@ -154,15 +191,29 @@ mod tests {
     use super::*;
 
     fn machine(model: &str, cores: usize, x86: bool) -> Machine {
-        Machine { cores, model: model.into(), x86 }
+        Machine {
+            cores,
+            model: model.into(),
+            x86,
+        }
     }
 
     #[test]
     fn a_pi_zero_2_offers_h264_at_1080p30_and_nothing_else() {
         let pi = machine("Raspberry Pi Zero 2 W Rev 1.0", 4, false);
-        let h264 = pi.choose(VideoCodec::H264, Some("v4l2h264dec"), Some("avdec_h264")).unwrap();
-        assert_eq!((h264.width, h264.height, h264.fps, h264.hardware), (1920, 1080, 30, true));
-        for codec in [VideoCodec::H265, VideoCodec::Vp8, VideoCodec::Vp9, VideoCodec::Av1] {
+        let h264 = pi
+            .choose(VideoCodec::H264, Some("v4l2h264dec"), Some("avdec_h264"))
+            .unwrap();
+        assert_eq!(
+            (h264.width, h264.height, h264.fps, h264.hardware),
+            (1920, 1080, 30, true)
+        );
+        for codec in [
+            VideoCodec::H265,
+            VideoCodec::Vp8,
+            VideoCodec::Vp9,
+            VideoCodec::Av1,
+        ] {
             assert_eq!(pi.choose(codec, Some("anything"), Some("vp9dec")), None);
         }
     }
@@ -170,8 +221,16 @@ mod tests {
     #[test]
     fn a_small_laptop_does_not_offer_av1_in_software() {
         let laptop = machine("", 4, true);
-        assert!(laptop.choose(VideoCodec::H264, None, Some("avdec_h264")).is_some());
+        assert!(
+            laptop
+                .choose(VideoCodec::H264, None, Some("avdec_h264"))
+                .is_some()
+        );
         assert_eq!(laptop.choose(VideoCodec::Av1, None, Some("av1dec")), None);
-        assert!(laptop.choose(VideoCodec::Av1, Some("vaav1dec"), None).is_some());
+        assert!(
+            laptop
+                .choose(VideoCodec::Av1, Some("vaav1dec"), None)
+                .is_some()
+        );
     }
 }

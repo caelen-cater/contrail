@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 use resvg::tiny_skia::Pixmap;
 use smithay_client_toolkit::compositor::FrameCallbackData;
 use smithay_client_toolkit::reexports::client::QueueHandle;
-use smithay_client_toolkit::reexports::client::protocol::{wl_shm, wl_subsurface::WlSubsurface, wl_surface::WlSurface};
+use smithay_client_toolkit::reexports::client::protocol::{
+    wl_shm, wl_subsurface::WlSubsurface, wl_surface::WlSurface,
+};
 use smithay_client_toolkit::shm::slot::SlotPool;
 
 use super::Kiosk;
@@ -57,7 +59,12 @@ impl Drop for Edges {
 
 impl Curtain {
     pub fn new(layer: Layer) -> Self {
-        Self { layer, state: State::Open, edges: None, size: (0, 0) }
+        Self {
+            layer,
+            state: State::Open,
+            edges: None,
+            size: (0, 0),
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -106,7 +113,14 @@ impl Curtain {
     }
 
     /// Moves it to where it should be now. Returns true when it has arrived.
-    pub fn step(&mut self, now: Instant, view: View, painter: &mut Painter, globals: &Globals, queue: &QueueHandle<Kiosk>) -> bool {
+    pub fn step(
+        &mut self,
+        now: Instant,
+        view: View,
+        painter: &mut Painter,
+        globals: &Globals,
+        queue: &QueueHandle<Kiosk>,
+    ) -> bool {
         let (since, length, closing) = match self.state {
             State::Closing(since) => (since, CLOSING, true),
             State::Opening(since) => (since, OPENING, false),
@@ -114,7 +128,11 @@ impl Curtain {
         };
         let along = now.saturating_duration_since(since).as_secs_f32() / length.as_secs_f32();
         if along >= 1.0 {
-            if closing { self.cut(view, globals) } else { self.clear() }
+            if closing {
+                self.cut(view, globals)
+            } else {
+                self.clear()
+            }
             return true;
         }
         self.size = (view.width, view.height);
@@ -138,11 +156,15 @@ impl Curtain {
 
     fn place(&mut self, x: i32, globals: &Globals) {
         let (width, height) = self.size;
-        self.layer.set_place(Place { margin: [0, 0, 0, x], ..Place::whole(width, height) });
+        self.layer.set_place(Place {
+            margin: [0, 0, 0, x],
+            ..Place::whole(width, height)
+        });
         if self.layer.is_mapped() {
             self.layer.surface.commit();
         } else {
-            self.layer.show_solid(globals.black.pixel(), &globals.viewporter);
+            self.layer
+                .show_solid(globals.black.pixel(), &globals.viewporter);
         }
     }
 
@@ -156,7 +178,13 @@ impl Curtain {
 }
 
 impl Edges {
-    fn new(parent: &WlSurface, view: View, painter: &mut Painter, globals: &Globals, queue: &QueueHandle<Kiosk>) -> anyhow::Result<Self> {
+    fn new(
+        parent: &WlSurface,
+        view: View,
+        painter: &mut Painter,
+        globals: &Globals,
+        queue: &QueueHandle<Kiosk>,
+    ) -> anyhow::Result<Self> {
         let height = view.height as f32;
         let slant = height * SLANT;
         let line = 0.8 * view.width.min(view.height) as f32 / 100.0;
@@ -169,13 +197,22 @@ impl Edges {
         let mut back = Sheet::default();
         back.path(&format!("M{width} 0V{height}H0L{slant} 0z"), black);
 
-        let pictures = [painter.draw(&front, width as u32, view.height, view.scale)?, painter.draw(&back, width as u32, view.height, view.scale)?];
-        let mut pool = SlotPool::new(pictures.iter().map(|picture| picture.data().len()).sum(), &globals.shm)?;
+        let pictures = [
+            painter.draw(&front, width as u32, view.height, view.scale)?,
+            painter.draw(&back, width as u32, view.height, view.scale)?,
+        ];
+        let mut pool = SlotPool::new(
+            pictures.iter().map(|picture| picture.data().len()).sum(),
+            &globals.shm,
+        )?;
         let mut make = |picture: &Pixmap, x: i32| -> anyhow::Result<(WlSubsurface, WlSurface)> {
-            let (part, surface) = globals.subcompositor.create_subsurface(parent.clone(), queue);
+            let (part, surface) = globals
+                .subcompositor
+                .create_subsurface(parent.clone(), queue);
             part.set_position(x, 0);
             let (width, height) = (picture.width() as i32, picture.height() as i32);
-            let (buffer, canvas) = pool.create_buffer(width, height, width * 4, wl_shm::Format::Argb8888)?;
+            let (buffer, canvas) =
+                pool.create_buffer(width, height, width * 4, wl_shm::Format::Argb8888)?;
             super::layer::copy(picture.data(), canvas, 1.0);
             surface.set_buffer_scale(view.scale as i32);
             buffer.attach_to(&surface)?;
@@ -186,7 +223,13 @@ impl Edges {
         };
         let (front_part, front) = make(&pictures[0], view.width as i32)?;
         let (back_part, back) = make(&pictures[1], -(width as i32))?;
-        Ok(Self { width: width as i32, front, back, parts: [front_part, back_part], _pool: pool })
+        Ok(Self {
+            width: width as i32,
+            front,
+            back,
+            parts: [front_part, back_part],
+            _pool: pool,
+        })
     }
 }
 
@@ -201,11 +244,17 @@ pub(super) fn ease_out(along: f32) -> f32 {
 }
 
 fn bezier(along: f32, first: (f32, f32), second: (f32, f32)) -> f32 {
-    let at = |t: f32, a: f32, b: f32| 3.0 * (1.0 - t).powi(2) * t * a + 3.0 * (1.0 - t) * t * t * b + t.powi(3);
+    let at = |t: f32, a: f32, b: f32| {
+        3.0 * (1.0 - t).powi(2) * t * a + 3.0 * (1.0 - t) * t * t * b + t.powi(3)
+    };
     let (mut low, mut high) = (0.0, 1.0);
     for _ in 0..16 {
         let middle = (low + high) / 2.0;
-        if at(middle, first.0, second.0) < along { low = middle } else { high = middle }
+        if at(middle, first.0, second.0) < along {
+            low = middle
+        } else {
+            high = middle
+        }
     }
     at((low + high) / 2.0, first.1, second.1)
 }
@@ -216,16 +265,35 @@ mod tests {
 
     #[test]
     fn the_curves_are_those_of_the_design() {
-        for (curve, name) in [(ease_both as fn(f32) -> f32, "ease-both"), (ease_out, "ease-out")] {
+        for (curve, name) in [
+            (ease_both as fn(f32) -> f32, "ease-both"),
+            (ease_out, "ease-out"),
+        ] {
             assert!(curve(0.0) < 0.001 && curve(1.0) > 0.999, "{name}");
         }
         assert!((ease_both(0.5) - 0.5).abs() < 0.001);
         assert!(ease_both(0.2) < 0.1);
         assert!(ease_out(0.3) > 0.8);
-        let tokens: serde_json::Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/ui/design/tokens.json"))).unwrap();
-        assert_eq!(tokens["motion"]["ease-both"], "cubic-bezier(0.65, 0, 0.35, 1)");
-        assert_eq!(tokens["motion"]["ease-out"], "cubic-bezier(0.16, 1, 0.3, 1)");
-        assert_eq!(tokens["motion"]["depart"], format!("{}ms", CLOSING.as_millis()));
-        assert_eq!(tokens["motion"]["arrive"], format!("{}ms", OPENING.as_millis()));
+        let tokens: serde_json::Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/ui/design/tokens.json"
+        )))
+        .unwrap();
+        assert_eq!(
+            tokens["motion"]["ease-both"],
+            "cubic-bezier(0.65, 0, 0.35, 1)"
+        );
+        assert_eq!(
+            tokens["motion"]["ease-out"],
+            "cubic-bezier(0.16, 1, 0.3, 1)"
+        );
+        assert_eq!(
+            tokens["motion"]["depart"],
+            format!("{}ms", CLOSING.as_millis())
+        );
+        assert_eq!(
+            tokens["motion"]["arrive"],
+            format!("{}ms", OPENING.as_millis())
+        );
     }
 }

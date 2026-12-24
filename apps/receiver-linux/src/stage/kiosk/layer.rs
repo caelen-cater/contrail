@@ -30,7 +30,14 @@ pub(super) enum Role {
 }
 
 impl Role {
-    pub const ALL: [Self; 6] = [Self::Video, Self::Corner, Self::Curtain, Self::Label, Self::Approval, Self::Notice];
+    pub const ALL: [Self; 6] = [
+        Self::Video,
+        Self::Corner,
+        Self::Curtain,
+        Self::Label,
+        Self::Approval,
+        Self::Notice,
+    ];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +72,12 @@ pub(super) struct Place {
 
 impl Place {
     pub fn whole(width: u32, height: u32) -> Self {
-        Self { edges: [Edge::Top, Edge::Left], width, height, margin: [0; 4] }
+        Self {
+            edges: [Edge::Top, Edge::Left],
+            width,
+            height,
+            margin: [0; 4],
+        }
     }
 }
 
@@ -97,7 +109,12 @@ pub(super) struct Layer {
 }
 
 impl Layer {
-    pub fn new(role: Role, compositor: &CompositorState, connection: &Connection, queue: &QueueHandle<Kiosk>) -> Self {
+    pub fn new(
+        role: Role,
+        compositor: &CompositorState,
+        connection: &Connection,
+        queue: &QueueHandle<Kiosk>,
+    ) -> Self {
         Self {
             role,
             surface: compositor.create_surface(queue),
@@ -118,7 +135,14 @@ impl Layer {
             return;
         }
         let name = format!("contrail-{:?}", self.role).to_lowercase();
-        let layer = shell.get_layer_surface(&self.surface, Some(output), zwlr_layer_shell_v1::Layer::Overlay, name, &self.queue, self.role);
+        let layer = shell.get_layer_surface(
+            &self.surface,
+            Some(output),
+            zwlr_layer_shell_v1::Layer::Overlay,
+            name,
+            &self.queue,
+            self.role,
+        );
         // Over the whole display, whatever others have reserved.
         layer.set_exclusive_zone(-1);
         self.shell = Some(layer);
@@ -145,7 +169,9 @@ impl Layer {
     }
 
     fn configured(&mut self, serial: u32) {
-        let Some(shell) = self.shell.as_ref().filter(|_| self.state != State::Leaving) else { return };
+        let Some(shell) = self.shell.as_ref().filter(|_| self.state != State::Leaving) else {
+            return;
+        };
         shell.ack_configure(serial);
         if self.state == State::Asked {
             self.state = State::Ready;
@@ -181,7 +207,10 @@ impl Layer {
     }
 
     pub fn set_margin(&mut self, margin: [i32; 4]) {
-        self.set_place(Place { margin, ..self.place });
+        self.set_place(Place {
+            margin,
+            ..self.place
+        });
     }
 
     /// Whether every key press comes here while it is up.
@@ -202,7 +231,11 @@ impl Layer {
 
     fn send_keys(&self) {
         if let Some(shell) = &self.shell {
-            shell.set_keyboard_interactivity(if self.keys { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::None });
+            shell.set_keyboard_interactivity(if self.keys {
+                KeyboardInteractivity::Exclusive
+            } else {
+                KeyboardInteractivity::None
+            });
         }
     }
 
@@ -211,7 +244,9 @@ impl Layer {
         if !self.can_show() {
             return;
         }
-        let viewport = self.viewport.get_or_insert_with(|| viewporter.get_viewport(&self.surface, &self.queue, NoEvents));
+        let viewport = self
+            .viewport
+            .get_or_insert_with(|| viewporter.get_viewport(&self.surface, &self.queue, NoEvents));
         viewport.set_destination(self.place.width as i32, self.place.height as i32);
         self.surface.attach(Some(pixel), 0, 0);
         self.surface.damage_buffer(0, 0, 1, 1);
@@ -220,7 +255,14 @@ impl Layer {
     }
 
     /// `opacity` goes from 0 to 1. `changed` is the part that differs from the last picture.
-    pub fn show(&mut self, shm: &Shm, picture: &Pixmap, scale: u32, opacity: f32, changed: Option<(i32, i32, i32, i32)>) -> anyhow::Result<()> {
+    pub fn show(
+        &mut self,
+        shm: &Shm,
+        picture: &Pixmap,
+        scale: u32,
+        opacity: f32,
+        changed: Option<(i32, i32, i32, i32)>,
+    ) -> anyhow::Result<()> {
         if !self.can_show() {
             return Ok(());
         }
@@ -229,7 +271,8 @@ impl Layer {
             Some(pool) => pool,
             None => self.pool.insert(SlotPool::new(picture.data().len(), shm)?),
         };
-        let (buffer, canvas) = pool.create_buffer(width, height, width * 4, wl_shm::Format::Argb8888)?;
+        let (buffer, canvas) =
+            pool.create_buffer(width, height, width * 4, wl_shm::Format::Argb8888)?;
         copy(picture.data(), canvas, opacity);
         self.surface.set_buffer_scale(scale as i32);
         buffer.attach_to(&self.surface)?;
@@ -254,7 +297,8 @@ impl Layer {
     /// The next step of an animation is due when the display has shown this one.
     /// Goes with the next picture or `commit`.
     pub fn ask_for_frame(&self) {
-        self.surface.frame(&self.queue, FrameCallbackData(self.surface.clone()));
+        self.surface
+            .frame(&self.queue, FrameCallbackData(self.surface.clone()));
     }
 }
 
@@ -264,12 +308,24 @@ pub(super) fn copy(from: &[u8], to: &mut [u8], opacity: f32) {
     let opacity = (opacity.clamp(0.0, 1.0) * 256.0) as u16;
     for (from, to) in from.chunks_exact(4).zip(to.chunks_exact_mut(4)) {
         let scaled = |channel: u8| ((u16::from(channel) * opacity) >> 8) as u8;
-        to.copy_from_slice(&[scaled(from[2]), scaled(from[1]), scaled(from[0]), scaled(from[3])]);
+        to.copy_from_slice(&[
+            scaled(from[2]),
+            scaled(from[1]),
+            scaled(from[0]),
+            scaled(from[3]),
+        ]);
     }
 }
 
 impl Dispatch2<ZwlrLayerSurfaceV1, Kiosk> for Role {
-    fn event(&self, kiosk: &mut Kiosk, _: &ZwlrLayerSurfaceV1, event: <ZwlrLayerSurfaceV1 as Proxy>::Event, _: &Connection, _: &QueueHandle<Kiosk>) {
+    fn event(
+        &self,
+        kiosk: &mut Kiosk,
+        _: &ZwlrLayerSurfaceV1,
+        event: <ZwlrLayerSurfaceV1 as Proxy>::Event,
+        _: &Connection,
+        _: &QueueHandle<Kiosk>,
+    ) {
         match event {
             zwlr_layer_surface_v1::Event::Configure { serial, .. } => {
                 kiosk.change_layer(*self, |layer| layer.configured(serial));
@@ -285,7 +341,14 @@ impl Dispatch2<ZwlrLayerSurfaceV1, Kiosk> for Role {
 struct Left(Role);
 
 impl Dispatch2<WlCallback, Kiosk> for Left {
-    fn event(&self, kiosk: &mut Kiosk, _: &WlCallback, _: <WlCallback as Proxy>::Event, _: &Connection, _: &QueueHandle<Kiosk>) {
+    fn event(
+        &self,
+        kiosk: &mut Kiosk,
+        _: &WlCallback,
+        _: <WlCallback as Proxy>::Event,
+        _: &Connection,
+        _: &QueueHandle<Kiosk>,
+    ) {
         kiosk.change_layer(self.0, Layer::left);
     }
 }

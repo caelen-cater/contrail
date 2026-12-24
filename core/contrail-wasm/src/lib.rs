@@ -15,7 +15,10 @@ use contrail_core::identity::Identity;
 use contrail_core::ids::DeviceId;
 use contrail_core::message::{Body, Caps, DeviceKind, Mode, Profile, VideoCap};
 use contrail_core::pairing::{Pairing, PairingLink, TypedCode};
-use contrail_core::sender::{CommandError, Failure, Frame, Path, Phase, SenderEvent, SenderLink, SenderOutput, SocketId, Target};
+use contrail_core::sender::{
+    CommandError, Failure, Frame, Path, Phase, SenderEvent, SenderLink, SenderOutput, SocketId,
+    Target,
+};
 use js_sys::{Array, Uint8Array};
 use wasm_bindgen::prelude::*;
 
@@ -34,7 +37,11 @@ pub fn new_identity() -> Vec<u8> {
 /// The device ID that belongs to stored keys.
 #[wasm_bindgen(js_name = deviceId)]
 pub fn device_id(identity: &[u8]) -> Result<String, JsError> {
-    Ok(Identity::from_bytes(identity).map_err(fail)?.id().as_str().to_owned())
+    Ok(Identity::from_bytes(identity)
+        .map_err(fail)?
+        .id()
+        .as_str()
+        .to_owned())
 }
 
 /// Reads a scanned link: `{ receiver, relay, direct }`. `relay` is `null` when the
@@ -45,7 +52,11 @@ pub fn read_link(link: &str) -> Result<JsValue, JsError> {
     let direct: Array = link.direct.iter().map(JsValue::from).collect();
     Ok(Object::new()
         .set("receiver", link.receiver.as_str())
-        .set("relay", link.relay.map_or(JsValue::NULL, |relay| relay.to_string().into()))
+        .set(
+            "relay",
+            link.relay
+                .map_or(JsValue::NULL, |relay| relay.to_string().into()),
+        )
         .set("direct", direct)
         .into())
 }
@@ -69,12 +80,18 @@ pub fn code_lookup(code: &str, relay: &str) -> Result<String, JsError> {
 /// `rate-limited` (and maybe `retryAfter`) or `relay`.
 #[wasm_bindgen(js_name = codeLookupResult)]
 pub fn code_lookup_result(status: u16, retry_after: Option<u32>, body: Vec<u8>) -> JsValue {
-    let response = HttpResponse { status, retry_after: retry_after.map(u64::from), body };
+    let response = HttpResponse {
+        status,
+        retry_after: retry_after.map(u64::from),
+        body,
+    };
     let result = Object::new();
     match api::resolved_code(&response) {
         Ok(receiver) => result.set("receiver", receiver.as_str()),
         Err(ResolveError::NoSuchCode) => result.set("error", "no-such-code"),
-        Err(ResolveError::RateLimited { retry_after }) => result.set("error", "rate-limited").set_some("retryAfter", retry_after.map(|s| s as f64)),
+        Err(ResolveError::RateLimited { retry_after }) => result
+            .set("error", "rate-limited")
+            .set_some("retryAfter", retry_after.map(|s| s as f64)),
         Err(ResolveError::Failed) => result.set("error", "relay"),
     }
     .into()
@@ -96,7 +113,13 @@ impl Link {
     /// with the bytes of a `save` output. `now` is from the clock that every later
     /// call uses, such as `performance.now()`.
     #[wasm_bindgen(constructor)]
-    pub fn new(identity: &[u8], name: &str, app: &str, target: &JsValue, now: f64) -> Result<Link, JsError> {
+    pub fn new(
+        identity: &[u8],
+        name: &str,
+        app: &str,
+        target: &JsValue,
+        now: f64,
+    ) -> Result<Link, JsError> {
         let identity = Identity::from_bytes(identity).map_err(fail)?;
         let text = |key: &str| convert::get(target, key).as_string();
         let target = if let Some(link) = text("link") {
@@ -110,7 +133,10 @@ impl Link {
             }
         } else {
             let bytes = Uint8Array::new(&convert::get(target, "pairing")).to_vec();
-            Target::Paired { pairing: Pairing::from_bytes(&bytes).map_err(fail)?, direct: Vec::new() }
+            Target::Paired {
+                pairing: Pairing::from_bytes(&bytes).map_err(fail)?,
+                direct: Vec::new(),
+            }
         };
         let mut link = SenderLink::new(identity, profile(name, app), target, millis(now));
         link.hold();
@@ -124,12 +150,14 @@ impl Link {
 
     /// A socket has delivered a binary frame.
     pub fn binary(&mut self, now: f64, socket: u32, bytes: Vec<u8>) {
-        self.0.frame(millis(now), SocketId(socket), Frame::Binary(bytes));
+        self.0
+            .frame(millis(now), SocketId(socket), Frame::Binary(bytes));
     }
 
     /// A socket has delivered a text frame.
     pub fn text(&mut self, now: f64, socket: u32, text: String) {
-        self.0.frame(millis(now), SocketId(socket), Frame::Text(text));
+        self.0
+            .frame(millis(now), SocketId(socket), Frame::Text(text));
     }
 
     /// A socket has closed, or could not be opened.
@@ -139,8 +167,19 @@ impl Link {
 
     /// An HTTP request has its answer. `status` is absent when it failed without one.
     #[wasm_bindgen(js_name = httpDone)]
-    pub fn http_done(&mut self, now: f64, id: f64, status: Option<u16>, retry_after: Option<u32>, body: Option<Vec<u8>>) {
-        let response = status.map(|status| HttpResponse { status, retry_after: retry_after.map(u64::from), body: body.unwrap_or_default() });
+    pub fn http_done(
+        &mut self,
+        now: f64,
+        id: f64,
+        status: Option<u16>,
+        retry_after: Option<u32>,
+        body: Option<Vec<u8>>,
+    ) {
+        let response = status.map(|status| HttpResponse {
+            status,
+            retry_after: retry_after.map(u64::from),
+            body: body.unwrap_or_default(),
+        });
         self.0.http_done(millis(now), id as u64, response);
     }
 
@@ -200,7 +239,12 @@ fn millis(now: f64) -> Millis {
 }
 
 fn profile(name: &str, app: &str) -> Profile {
-    let video = |codec: &str| VideoCap { codec: codec.to_owned(), width: 3840, height: 2160, fps: 60 };
+    let video = |codec: &str| VideoCap {
+        codec: codec.to_owned(),
+        width: 3840,
+        height: 2160,
+        fps: 60,
+    };
     Profile {
         name: name.to_owned(),
         kind: DeviceKind::Browser,
@@ -220,7 +264,9 @@ fn profile(name: &str, app: &str) -> Profile {
 fn output(output: SenderOutput) -> JsValue {
     let object = |kind: &str| Object::new().set("do", kind);
     match output {
-        SenderOutput::Open { socket, url } => object("open").set("socket", socket.0).set("url", url),
+        SenderOutput::Open { socket, url } => {
+            object("open").set("socket", socket.0).set("url", url)
+        }
         SenderOutput::Send { socket, frame } => {
             let data = match frame {
                 Frame::Binary(bytes) => Uint8Array::from(&bytes[..]).into(),
@@ -228,7 +274,9 @@ fn output(output: SenderOutput) -> JsValue {
             };
             object("send").set("socket", socket.0).set("data", data)
         }
-        SenderOutput::Close { socket, code } => object("close").set("socket", socket.0).set("code", code),
+        SenderOutput::Close { socket, code } => {
+            object("close").set("socket", socket.0).set("code", code)
+        }
         SenderOutput::Http(request) => object("http")
             .set("id", request.id as f64)
             .set("method", request.method)
@@ -250,33 +298,51 @@ fn event(event: SenderEvent) -> Object {
     let object = |kind: &str| Object::new().set("do", "event").set("event", kind);
     let message = |kind: &str, body: Body| object(kind).set("body", to_js(&body.to_map()));
     match event {
-        SenderEvent::Phase(phase) => object("phase").set("phase", match phase {
-            Phase::Connecting => "connecting",
-            Phase::Reached => "reached",
-            Phase::WaitingForApproval => "waiting",
-            Phase::Ready => "ready",
-            Phase::Reconnecting => "reconnecting",
-            Phase::Ended => "ended",
-        }),
+        SenderEvent::Phase(phase) => object("phase").set(
+            "phase",
+            match phase {
+                Phase::Connecting => "connecting",
+                Phase::Reached => "reached",
+                Phase::WaitingForApproval => "waiting",
+                Phase::Ready => "ready",
+                Phase::Reconnecting => "reconnecting",
+                Phase::Ended => "ended",
+            },
+        ),
         SenderEvent::Presence { online } => object("presence").set("online", online),
-        SenderEvent::Path(path) => object("path").set("path", if path == Path::Direct { "direct" } else { "relay" }),
+        SenderEvent::Path(path) => object("path").set(
+            "path",
+            if path == Path::Direct {
+                "direct"
+            } else {
+                "relay"
+            },
+        ),
         SenderEvent::Hello(hello) => message("hello", Body::Hello(hello)),
         SenderEvent::Approval(state) => message("approval", Body::PairState(state)),
         SenderEvent::Caps(caps) => message("caps", Body::Caps(caps)),
         SenderEvent::Status(status) => message("status", Body::Status(status)),
-        SenderEvent::SessionClosed { sid, reason } => message("session-closed", Body::SessionClose { sid, reason }),
+        SenderEvent::SessionClosed { sid, reason } => {
+            message("session-closed", Body::SessionClose { sid, reason })
+        }
         SenderEvent::RtcIce(candidate) => message("rtc-ice", Body::RtcIce(candidate)),
         SenderEvent::Answer { id, result } => {
             let answer = object("answer").set("id", id as f64);
             match result {
-                Ok(body) => answer.set("type", body.kind()).set("body", to_js(&body.to_map())),
-                Err(CommandError::Refused(refusal)) => answer.set("error", "refused").set("body", to_js(&Body::Error(refusal).to_map())),
+                Ok(body) => answer
+                    .set("type", body.kind())
+                    .set("body", to_js(&body.to_map())),
+                Err(CommandError::Refused(refusal)) => answer
+                    .set("error", "refused")
+                    .set("body", to_js(&Body::Error(refusal).to_map())),
                 Err(CommandError::NoAnswer) => answer.set("error", "no-answer"),
                 Err(CommandError::TooLong) => answer.set("error", "too-long"),
                 Err(CommandError::Ended) => answer.set("error", "ended"),
             }
         }
-        SenderEvent::Token(token) => object("token").set("token", token.value).set("expiresAt", token.expires_at as f64),
+        SenderEvent::Token(token) => object("token")
+            .set("token", token.value)
+            .set("expiresAt", token.expires_at as f64),
         SenderEvent::IceServers(servers) => ice_servers(object("ice-servers"), &servers),
         SenderEvent::Ended(failure) => ended(object("ended"), &failure),
     }
@@ -288,7 +354,11 @@ fn ice_servers(object: Object, servers: &IceServers) -> Object {
         .iter()
         .map(|server| {
             let urls: Array = server.urls.iter().map(JsValue::from).collect();
-            Object::new().set("urls", urls).set_some("username", server.username.clone()).set_some("credential", server.credential.clone()).into()
+            Object::new()
+                .set("urls", urls)
+                .set_some("username", server.username.clone())
+                .set_some("credential", server.credential.clone())
+                .into()
         })
         .collect::<Vec<JsValue>>()
         .into_iter()
@@ -312,7 +382,9 @@ fn ended(object: Object, failure: &Failure) -> Object {
     };
     let object = object.set("reason", reason);
     match failure {
-        Failure::RateLimited { retry_after } => object.set_some("retryAfter", retry_after.map(|s| s as f64)),
+        Failure::RateLimited { retry_after } => {
+            object.set_some("retryAfter", retry_after.map(|s| s as f64))
+        }
         Failure::Denied(why) => object.set("why", why.as_str()),
         Failure::Closed(why) => object.set("why", why.as_str()),
         _ => object,
@@ -322,5 +394,7 @@ fn ended(object: Object, failure: &Failure) -> Object {
 /// Reads one CBOR map, such as a request on the file channel.
 #[wasm_bindgen]
 pub fn decode(bytes: &[u8]) -> Result<JsValue, JsError> {
-    Ok(to_js(&contrail_core::cbor::Map::decode(bytes).map_err(fail)?))
+    Ok(to_js(
+        &contrail_core::cbor::Map::decode(bytes).map_err(fail)?,
+    ))
 }
