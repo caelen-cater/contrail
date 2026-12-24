@@ -314,7 +314,7 @@ A browser page served over HTTPS cannot open these sockets, so web senders alway
 
 ## 7. Discovery
 
-Receivers advertise the DNS-SD service type `_contrail._tcp` in `local.` over multicast DNS. The port is the direct WebSocket port. The instance name is the display name. The TXT record holds:
+Receivers advertise the DNS-SD service type `_contrail._tcp` in `local.` over multicast DNS. The port is the direct WebSocket port. The instance name is the display name, cut at a character boundary to 63 bytes, the longest DNS label. The TXT record holds:
 
 | Key | Example | Meaning |
 | --- | --- | --- |
@@ -352,6 +352,8 @@ It replaces only the typed code, and keeps the pairing secret:
 
 - after 5 wrong guesses at the typed code
 - when the relay gives it a different public half
+
+Replacing the typed code replaces both halves. The receiver asks the relay for a new public half with `{}`, and shows no typed code until the answer is there. Otherwise someone who still has the old code in mind would find this receiver and spend one of its guesses.
 
 A pairing is under way from its first `pake.a` or `hs.1` until its handshake is done. One that started from the previous offer MAY still finish for 30 seconds, unless the offer was replaced because of wrong guesses or because a sender was turned down. A finished handshake no longer depends on the offer: a change of offer does not end a channel that is waiting for approval or has been accepted, except as section 8.4 says.
 
@@ -442,7 +444,7 @@ A handshake proves that the sender saw the code. Whether it may cast is the rece
 The receiver tells the sender with `pair.state` (section 10.3). There are two ways to ask:
 
 - `screen`: the receiver shows a prompt that someone answers with a remote, keyboard, touch or the local API. It offers "always", "once" and "no".
-- `number`: for displays that nobody can press a button on. The receiver shows a random 2-digit number, the person types it on the sender, and the sender sends it in `pair.answer`. The prompt can also be answered as if it were `screen`.
+- `number`: for displays that nobody can press a button on. The receiver shows a random 2-digit number, the person types it on the sender, and the sender sends it in `pair.answer`. The prompt can also be answered as if it were `screen`. A `pair.answer` that comes when no number is being asked for is answered with `ok` if the sender has been accepted, and with `not_supported` otherwise.
 
 A receiver uses `screen` only once a key press or touch has reached it since it started, and `number` until then, unless it is set to one of them. That a remote or adapter is attached does not mean that its keys arrive. The receiver MAY send `pending` again with another `method` while the prompt is up, and the sender shows the latest one.
 
@@ -516,15 +518,15 @@ A channel belongs to two devices, not to a socket. It may move between sockets, 
 
 **Messages may have been lost** in either direction. When the sender's socket is back, when `relay.peer` says the receiver is online again, or when the sender sees a gap in `seq`, the sender sends `hello` again on the same channel. The receiver answers it and repeats the opening of section 10.2 as things now stand. If there is no answer within 5 seconds, or the answer is a `bye` envelope with `unknown_channel`, the sender starts a new channel with `ik`. When the receiver's own socket is back, it sends its current `pair.state`, and `status` if accepted, on every channel it keeps.
 
-A sender holds the receiver's `idk` and `xpk` from the moment the first handshake finishes, so it can try `ik` even if it never saw `accepted`. An answer of `unpaired` then means that it was not approved.
+A sender holds the receiver's `idk` and `xpk` from the moment the first handshake finishes, so it can try `ik` even if it never saw `accepted`. An answer of `unpaired` then means that it was not approved. If the sender has had no message from the receiver since that handshake, `unpaired` may also mean that `hs.3` was lost. A sender with a link MAY then start again with `qr`. One with a typed code reports an error.
 
-**Several channels.** A receiver keeps at most 4 channels for each sender. When a fifth has decrypted its first `msg`, it closes the one it has not heard from for the longest time, leaving out one that carries a running mirror or file cast. While a device waits for approval, a newer channel from it takes over its place in the queue or its prompt. When the receiver is at its own limit, it drops the channel it has not heard from for the longest time, those not yet approved first, before it refuses anyone.
+**Several channels.** A receiver keeps at most 4 channels for each sender. When a fifth has decrypted its first `msg`, it closes the one it has not heard from for the longest time, leaving out one that carries a running mirror or file cast. While a device waits for approval, a newer channel from it takes over its place in the queue or its prompt. When the receiver is at its own limit, it drops the channel it has not heard from for the longest time, those not yet approved first, before it refuses anyone. A channel that is closed to make room gets the message `bye` with reason `done`, and its sender does not reconnect by itself.
 
 ### 9.6 Closing
 
 The proper way to close a channel is the encrypted message `bye` (section 10).
 
-An envelope of type `bye` has a CBOR map with `reason`, and sometimes `retryAfter` in seconds. It is not authenticated, so it is only a hint. A device MAY use it to stop waiting and to choose what to tell the user. It MUST NOT delete a pairing because of one. A device that has an open channel and gets a `bye` envelope for it sends `hello` or `ping` once, and gives the channel up if there is no answer within 5 seconds. A `bye` envelope is never answered with another.
+An envelope of type `bye` has a CBOR map with `reason`, and sometimes `retryAfter` in seconds. It is not authenticated, so it is only a hint. A device MAY use it to stop waiting and to choose what to tell the user. It MUST NOT delete a pairing because of one. A device that has an open channel and gets a `bye` envelope for it sends `hello` or `ping` once, and gives the channel up if there is no answer within 5 seconds. After `unknown_channel` it first waits 1 second, because a receiver answers at most once a second. A `bye` envelope is never answered with another.
 
 | `reason` | Meaning |
 | --- | --- |
@@ -656,7 +658,7 @@ A session belongs to the device that opened it, its **owner**, not to a channel.
 
 Any approved sender can send `play`, `pause`, `seek`, `volume` and `stop`, as with a remote control. `sid`, when given, protects against acting on a session that has just been replaced: the answer is `no_session` when it is not the current one. `play`, `pause` and `seek` on a mirror are answered with `not_supported`.
 
-**Loading.** The receiver answers `media.load` with `ok` as soon as it has accepted the request, without waiting for the network. `error` reports only what it knows without fetching. Everything found later is in `status`. `url` and `poster` MUST be `http` or `https`. A receiver MUST refuse other schemes with `bad_request`, and MUST NOT follow a redirect to one. `startAt` is a position in milliseconds, and `paused` loads without playing.
+**Loading.** The receiver answers `media.load` with `ok` as soon as it has accepted the request, without waiting for the network. `error` reports only what it knows without fetching. Everything found later is in `status`. `url` and `poster` MUST be `http` or `https`. A receiver MUST refuse other schemes with `bad_request`, and MUST NOT follow a redirect to one. `startAt` is a position in milliseconds, and `paused` loads without playing. A source that does not fit the session's mode is `bad_request`, and any `media.load` on a mirror is `not_supported`.
 
 **States:**
 
@@ -672,7 +674,7 @@ Any approved sender can send `play`, `pause`, `seek`, `volume` and `stop`, as wi
 
 `play` and `pause` set a state. They are not toggles, and get `ok` when it is already so. `seek` does not change whether the media is paused. While `loading` or `buffering`, the receiver keeps the last `play` or `pause` and the last `seek`, and applies them when it can. With no media, or in `ended` or `error`, they get `no_session`.
 
-A still image has no end. Its `state` is `playing`, `position` is 0, `live` and `seekable` are `false`, and `duration` is absent.
+A still image has no end. Its `state` is `playing`, `position` is 0, `live` and `seekable` are `false`, and `duration` is absent. `pause` is answered with `not_supported`.
 
 **The end.** `ended` and `error` are still the session. A `media.load` from the owner carries it on under the same `sid`, and a `session.open` from anyone is accepted without `takeover`. A session ends when:
 
@@ -682,13 +684,13 @@ A still image has no end. Its `state` is `playing`, `position` is 0, `live` and 
 - it times out: no `media.load` or `rtc.offer` came within 30 seconds of `session.open`, the media has been paused for 60 minutes, or one still image has been shown for 60 minutes
 - another session replaces it, or someone ends it on the receiver or through the local API
 
-A session fails, and goes to `error`, when the media cannot be fetched or decoded, when a `url` session has been `loading` or `buffering` for 30 seconds without receiving data (`load_failed`), or when the WebRTC connection of a mirror or file cast is not up 30 seconds after the `rtc.offer` or has been down for 15 seconds (`rtc_failed`). The WebRTC connection counts here, not the channel.
+A session fails, and goes to `error`, when the media cannot be fetched or decoded, when a `url` session has been `loading` or `buffering` for 30 seconds without receiving data (`load_failed`), or when the WebRTC connection of a mirror or file cast is not up 30 seconds after the `rtc.offer` or has been down for 15 seconds (`rtc_failed`). In a file cast the 30 seconds also start at `media.load`, in case no offer comes. The WebRTC connection counts here, not the channel.
 
 When a session ends for any reason other than its owner's own request, the receiver sends `session.close` on every open channel of the owner, with `reason`: `ended`, `replaced`, `stopped`, `timeout`, `error` or `receiver`. Then `status` goes to `idle`, or to the new session. A sender whose `sid` is not in `status` treats its session as ended.
 
 A URL cast goes on when the sender that started it leaves. Mirrors and file casts cannot.
 
-**Pages from the local API** (`POST /v1/show`) cover a cast without ending it. `status` has `hidden` `page`. The receiver pauses media that is playing, and `status` says `paused`. Requests are answered as usual, and what they start is shown when the page goes. Then the receiver plays the media on if it was playing before the page or if someone sent `play` since. Time under a page does not count towards the 60 minutes.
+**Pages from the local API** (`POST /v1/show`) cover a cast without ending it. `status` has `hidden` `page`. The receiver pauses media that is playing, and `status` says `paused`. Requests are answered as usual, and what they start is shown when the page goes. Then the receiver plays the media on if it was playing before the page, unless a `play` or `pause` came in the meantime. The last of those decides. Time under a page does not count towards the 60 minutes.
 
 A receiver that can turn its display on does so for an approval prompt and for a new cast.
 

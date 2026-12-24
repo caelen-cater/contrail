@@ -46,7 +46,7 @@ The driver runs a real sender over real sockets. The suite plays the relay and t
 | `do` | In | Out |
 | --- | --- | --- |
 | `sender.start` | `target`, `identity`?, `name`? | `handle` |
-| `sender.send` | `handle`, `type`, `body` | `answer`: the `type` and `body` that came back. An error if nothing did |
+| `sender.send` | `handle`, `type`, `body` | `answer`: the `type` and `body` that came back, or null at once for a type that has no answer. An error if nothing came |
 | `sender.stop` | `handle` | |
 
 `target` is `{"link": "<url>"}`, `{"code": "K7 4M9X", "relay": "<relay host>"}` or `{"pairing": ...}`, where the last is the `pairing` from an earlier `paired` event, passed back unchanged. `identity` is `{"idSeed","staticKey"}`. Without it the driver makes one.
@@ -56,7 +56,7 @@ Events, all with `handle`:
 | `event` | Fields |
 | --- | --- |
 | `pair.state` | `body` |
-| `paired` | `pairing`: whatever the client would store |
+| `paired` | `pairing`: whatever the client would store, for a guest too |
 | `forgotten` | |
 | `caps`, `status`, `session.close`, `rtc.answer`, `rtc.ice` | `body` |
 | `presence` | `online` |
