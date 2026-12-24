@@ -27,7 +27,7 @@ async function receiver(world: World): Promise<number> {
   const tv: Receiver = await world.receiver('Suite', await world.relay())
   const { pairing } = await tv.status()
   const code = await suite(['receiver', pairing.url!, '--media', `${media.origin}/film.mp4`], line => {
-    if (line.includes('should ask about')) void tv.approve()
+    if (/should ask about|shows a two-digit number/.test(line)) void tv.approve()
   })
   media.close()
   return code

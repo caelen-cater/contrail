@@ -347,11 +347,12 @@ async fn check_ui_key(
     request: Request,
     next: Next,
 ) -> Response {
-    // The key is in the browser's command line, which every user of this computer can read.
+    // The key is in the browser's command line, which every user of this computer can
+    // read. Our page comes over IPv4, so a connection without a known user is not ours.
     let is_ours = || {
         let user = crate::serve::user_of(from).ok().flatten();
         let me = std::fs::metadata("/proc/self").map(|me| me.uid()).ok();
-        user.is_none() || user == me
+        user.is_some() && user == me
     };
     let allowed = from.ip().to_canonical().is_loopback()
         && query.get("k").is_some_and(|key| same(key, &web.ui_key))
@@ -442,7 +443,7 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    async fn server() -> (SocketAddr, mpsc::UnboundedReceiver<Ask>) {
+    fn web() -> (Web, mpsc::UnboundedReceiver<Ask>) {
         let (asks, inbox) = mpsc::unbounded_channel();
         let (_, ui) = watch::channel(Arc::from("{\"name\":\"TV\"}"));
         let web = Web {
@@ -451,6 +452,11 @@ mod tests {
             api_token: "secret".into(),
             ui_key: "key".into(),
         };
+        (web, inbox)
+    }
+
+    async fn server() -> (SocketAddr, mpsc::UnboundedReceiver<Ask>) {
+        let (web, inbox) = web();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(crate::serve::serve(listener, router(web)));
@@ -612,5 +618,23 @@ mod tests {
             inbox.recv().await,
             Some(Ask::Ui(UiAction::Shown { what: Shown::Black }))
         ));
+    }
+
+    /// Every user of this computer can read the key in the browser's command line.
+    #[tokio::test]
+    async fn the_right_key_from_an_unknown_user_is_not_enough() {
+        use tower_service::Service;
+        for from in ["[::1]:50000", "127.0.0.1:1"] {
+            let (web, _inbox) = web();
+            let from: SocketAddr = from.parse().unwrap();
+            let mut router = router(web).layer(axum::Extension(ConnectInfo(from)));
+            let request = axum::http::Request::post("/ui/action?k=key")
+                .body(axum::body::Body::from(
+                    "{\"type\":\"shown\",\"what\":\"black\"}",
+                ))
+                .unwrap();
+            let answer = router.call(request).await.unwrap();
+            assert_eq!(answer.status(), StatusCode::UNAUTHORIZED, "{from}");
+        }
     }
 }
