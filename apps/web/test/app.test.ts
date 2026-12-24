@@ -14,7 +14,13 @@ const SECONDS = 1000
 class FakeTrack extends EventTarget {
   kind = 'video'
   stopped = false
+  readyState = 'live'
   stop() { this.stopped = true }
+  /** What the browser does when its own stop button is pressed. */
+  end() {
+    this.readyState = 'ended'
+    this.dispatchEvent(new Event('ended'))
+  }
 }
 class FakeStream {
   readonly track = new FakeTrack()
@@ -122,6 +128,45 @@ describe('from a scanned link to a shared screen', () => {
     expect(streams[0]!.track.stopped).toBe(true)
   })
 
+  it('cancels before the display has answered at all', async () => {
+    const { app, client, scene } = start('first')
+    const connect = vi.spyOn(client, 'connect')
+    await pass(1 * SECONDS)
+    void app.shareScreen()
+    await pass(50)
+    app.cancel()
+    await pass(10 * SECONDS)
+    expect(scene()).toBe('ready')
+    expect(connect.mock.calls[0]![1]!.signal!.aborted).toBe(true)
+    // And the link is still good for another try.
+    void app.shareScreen()
+    await pass(2 * SECONDS)
+    expect(scene()).toBe('approve')
+  })
+
+  it('cancels while the picture is on its way', async () => {
+    const { app, scene, state, streams } = start({ ask: 'nobody' })
+    void app.shareScreen()
+    await pass(1400)
+    expect(scene()).toBe('sending')
+    app.cancel()
+    await pass(10 * SECONDS)
+    expect(scene()).toBe('ready')
+    expect(state().mine).toBe(null)
+    expect(state().status?.state).toBe('idle')
+    expect(streams[0]!.track.stopped).toBe(true)
+  })
+
+  it('takes the browser’s own stop button for a cancel while the display is asking', async () => {
+    const { app, scene, streams } = start('first')
+    void app.shareScreen()
+    await pass(2 * SECONDS)
+    expect(scene()).toBe('approve')
+    streams[0]!.track.end()
+    await pass(10 * SECONDS)
+    expect(scene()).toBe('ready')
+  })
+
   it('stops a capture that arrives after the person went elsewhere', async () => {
     const { app, scene, streams } = start('open', { picks: () => new Promise(resolve => setTimeout(resolve, 5000)) })
     void app.shareScreen()
@@ -164,6 +209,19 @@ describe('someone else is showing something', () => {
     void app.shareScreen()
     await pass(3 * SECONDS)
     expect(scene()).toBe('mirror')
+  })
+
+  it('asks when the cast began after the person had last looked', async () => {
+    const { app, client, scene, state } = start({ known: true })
+    await pass(3 * SECONDS)
+    app.openAddressForm()
+    client.sam('screen')
+    await pass(1 * SECONDS)
+    expect(scene()).toBe('address')
+    void app.playAddress('https://example.org/two.mp4')
+    await pass(1 * SECONDS)
+    expect(scene()).toBe('replace')
+    expect(state().replace?.owner).toBe('Sam')
   })
 
   it('is a remote control for both, and follows what the other one does', async () => {

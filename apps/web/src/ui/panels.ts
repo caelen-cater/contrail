@@ -78,10 +78,15 @@ function sourceRow(app: App, sources: Source[], openFiles: () => void): HTMLElem
 function knownDisplays(app: App): Panel {
   const list = h('ul', { class: 'known' })
   const el = h('div', { class: 'panel' }, list)
+  let drawn = ''
   return {
     el,
     update() {
       const { known } = app.store.value
+      // Only when something has changed: whoever is on a button with the keyboard would fall off.
+      const next = JSON.stringify(known)
+      if (next === drawn) return
+      drawn = next
       show(el, known.length > 0)
       list.replaceChildren(...known.map(device => h('li', {},
         h('button', { type: 'button', onclick: () => app.openDevice(device) }, h('span', {}, device.name ?? 'A display without a name'), icon('next')))))
@@ -207,6 +212,7 @@ function remoteControl(app: App): Panel {
 function remedies(app: App, around: () => Around): Panel {
   const files = filePicker(app)
   const buttons = h('div', { class: 'choice' })
+  let drawn = ''
   const { relay, link } = app.store.value
   const act: Record<Remedy, () => void> = {
     retry: () => app.retry(),
@@ -229,6 +235,9 @@ function remedies(app: App, around: () => Around): Panel {
       const { trouble } = app.store.value
       if (!trouble) return
       const { remedies } = explain(trouble, around())
+      const next = JSON.stringify(remedies)
+      if (next === drawn) return
+      drawn = next
       buttons.replaceChildren(...remedies.map(({ do: remedy, label }, at) => h('button', {
         type: 'button', class: at === 0 ? 'big' : 'second', onclick: act[remedy],
       }, h('span', {}, label))))

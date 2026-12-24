@@ -30,8 +30,7 @@ abstract class MediaLink {
   #generation = 0
   #answered = false
   #held: Body[] = []
-  #ice: IceServers = { servers: [], ttl: 0 }
-  #iceAt = 0
+  #ice: IceServers = { servers: [], ttl: 0, at: 0 }
   #offering = false
   #again = false
   #timer: ReturnType<typeof setTimeout> | undefined
@@ -56,8 +55,8 @@ abstract class MediaLink {
 
   async start(ice: Promise<IceServers>): Promise<void> {
     this.#ice = await ice
-    this.#iceAt = performance.now()
     await this.#offer()
+    if (this.#over) return
     this.#checks = setInterval(() => this.#watch(), CHECK_EVERY)
   }
 
@@ -142,7 +141,6 @@ abstract class MediaLink {
   async #renew(): Promise<void> {
     if (this.#over) return
     this.#ice = await this.driver.iceServers()
-    this.#iceAt = performance.now()
     await this.#offer()
   }
 
@@ -150,9 +148,9 @@ abstract class MediaLink {
     const peer = this.#peer
     if (!peer || peer.connectionState !== 'connected') return
     this.check(peer)
-    const age = (performance.now() - this.#iceAt) / 1000
+    const age = (performance.now() - this.#ice.at) / 1000
     if (this.#ice.ttl > 0 && age > this.#ice.ttl * 0.75) {
-      this.#iceAt = performance.now()
+      this.#ice.at = performance.now() // Asked once, whatever the answer.
       void usesTurn(peer).then(relayed => (relayed ? this.#renew() : undefined))
     }
   }

@@ -104,6 +104,13 @@ export class World {
     return { TURN_URLS: `turn:${address}:${port}?transport=udp`, TURN_SECRET: secret }
   }
 
+  /** Pulls the plug of a display. */
+  async unplug(name: string): Promise<void> {
+    const [found] = this.#processes.filter(running => running.name === name).toReversed()
+    found?.process.kill('SIGKILL')
+    await found?.process.exited
+  }
+
   async receiver(name: string, relay: Relay, settings = ''): Promise<Receiver> {
     const folder = join(this.folder, name)
     const port = await freePort()
@@ -166,6 +173,10 @@ export class Receiver {
   /** Covers the display with a web page for a while. 0 seconds takes it down. */
   show(url: string, durationSec: number): Promise<ReceiverStatus> {
     return this.call('POST', 'show', { url, durationSec })
+  }
+
+  end(): Promise<ReceiverStatus> {
+    return this.call('POST', 'session/end')
   }
 
   /** Says yes to whoever is asking. */

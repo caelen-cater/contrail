@@ -2,7 +2,7 @@ import { ContrailError, type CastEnd, type Contrail, type Device, type Session }
 import { release, type Capture, type CaptureSupport } from './contrail/capture.ts'
 import { deviceInPath, findLink, mediaAddress, titleFromAddress, withoutEnding } from './link.ts'
 import { Store } from './store.ts'
-import { theirs, type Content, type Source, type State } from './state.ts'
+import { sceneOf, theirs, type Content, type Source, type State } from './state.ts'
 import { plainName } from './words.ts'
 
 /** What the app needs from the browser, so that a test or the mock can stand in for it. */
@@ -35,11 +35,15 @@ export class App {
   #finding: Promise<Device> | null = null
   #joining: Promise<Session> | null = null
   #session: Session | null = null
+  /** Takes back the question to the display while it has not answered yet. */
+  #abort: AbortController | null = null
   #visit = 0
   #wishes = 0
   /** Finds the current display again. `null` for a typed code, which must not be tried twice. */
   #again: (() => void) | null = null
   #lastSource: Source = 'screen'
+  /** The cast of someone else that the person knew about when they opened the form for an address. */
+  #agreed: string | undefined
 
   /** `known` is what can be listed before the client is there. */
   constructor(load: () => Promise<Contrail>, tools: Tools, relay: string, known: readonly Device[] = []) {
@@ -131,6 +135,10 @@ export class App {
       const learn = () => this.store.set({ known: client.devices, me: client.name, myId: client.id })
       learn()
       client.on('devices', learn)
+      client.on('lost', ({ device, error }) => {
+        const { place, device: here } = this.#state
+        if (place === 'display' && here?.id === device && !this.#session && !this.#joining) this.#fail(error)
+      })
       return client
     })
     this.#loading.catch(() => (this.#loading = null))
@@ -160,10 +168,12 @@ export class App {
   /** Asks the display to let this browser in, once. */
   #join(): Promise<Session> {
     const visit = this.#visit
-    this.#joining ??= (async () => {
+    if (this.#joining) return this.#joining
+    const abort = (this.#abort = new AbortController())
+    this.#joining = (async () => {
       const [client, device] = await Promise.all([this.#client(), this.#finding!])
-      const session = await client.connect(device)
-      if (visit !== this.#visit) {
+      const session = await client.connect(device, { signal: abort.signal })
+      if (visit !== this.#visit || abort.signal.aborted) {
         session.end()
         throw new ContrailError('cancelled')
       }
@@ -236,6 +246,7 @@ export class App {
   }
 
   openAddressForm(): void {
+    this.#agreed = this.#sawTheirs()
     this.store.set({ addressing: true, addressWrong: false, trouble: null, note: null })
   }
 
@@ -253,8 +264,8 @@ export class App {
     const visit = this.#visit
     const wish = ++this.#wishes
     const stale = () => visit !== this.#visit || wish !== this.#wishes
-    // Whoever saw the other person's name next to the button has agreed to replace that cast.
-    const takeover = theirs(this.#state)?.sid
+    const current = theirs(this.#state)?.sid
+    const takeover = current !== undefined && current === (this.#state.addressing ? this.#agreed : this.#sawTheirs()) ? current : undefined
     this.#lastSource = source
     this.#dropWish()
     this.store.set({ wish: { source, content: null }, addressing: false, addressWrong: false, trouble: null, note: null, replace: null })
@@ -273,7 +284,19 @@ export class App {
     }
     if (stale() || this.#state.trouble) return letGo(content)
     this.store.set({ wish: { source, content } })
+    // The browser has a button of its own that stops sharing. Until the picture is up, it means the same as ours.
+    if ('capture' in content) {
+      const [track] = content.capture.stream.getVideoTracks()
+      track?.addEventListener('ended', () => {
+        if (!stale() && this.#state.wish) this.cancel()
+      })
+    }
     await this.#send(content, takeover, stale)
+  }
+
+  /** Whoever saw the other person's name next to the button has agreed to replace that cast. */
+  #sawTheirs(): string | undefined {
+    return sceneOf(this.#state) === 'remote' ? theirs(this.#state)?.sid : undefined
   }
 
   async #send(content: Content, takeover: string | undefined, stale: () => boolean): Promise<void> {
@@ -317,7 +340,8 @@ export class App {
     this.#wishes++
     this.#dropWish()
     this.store.set({ wish: null, replace: null })
-    if (approval?.state === 'accepted') return
+    if (approval?.state === 'accepted') return this.#session?.cancel()
+    this.#abort?.abort()
     this.#session?.end()
     this.#forgetSession()
     // A typed code worked once. Coming back takes typing it again.
@@ -363,7 +387,10 @@ export class App {
   // ---------------------------------------------------------------- after trouble
 
   retry(): void {
-    if (this.#state.found && !this.#joining) {
+    const { code, device, found, known } = this.#state
+    if (code && !this.#session && !known.some(({ id }) => id === device?.id)) {
+      this.goHome() // A typed code cannot be used twice.
+    } else if (found && !this.#joining) {
       this.store.set({ trouble: null, note: null })
       void this.#join().catch(() => {})
     } else if (this.#again) {
@@ -418,7 +445,10 @@ export class App {
     this.#wishes++
     this.#dropWish()
     this.#letGo()
+    this.#abort?.abort()
     this.#session?.end()
+    const { device } = this.#state
+    if (device && !this.#session) void this.#loading?.then(client => client.release(device), () => {})
     this.#session = null
     this.#joining = null
     this.#finding = null

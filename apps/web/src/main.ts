@@ -2,9 +2,13 @@ import './styles/main.css'
 import { App, type Tools } from './app.ts'
 import { ContrailError, type Contrail, type Device } from './contrail/api.ts'
 import { captureCamera, captureScreen, captureSupport } from './contrail/capture.ts'
+import { within } from './contrail/wait.ts'
 import { holdsThePicture } from './state.ts'
 import { plainName } from './words.ts'
 import { mountPage, STOPS_SHARING } from './ui/view.ts'
+
+/** Slow phones on slow networks still make it. A network that swallows everything does not. */
+const LOAD_LIMIT = 45_000
 
 const query = new URLSearchParams(location.search)
 /**
@@ -21,8 +25,8 @@ async function load(): Promise<Contrail> {
   }
   try {
     // A file of its own, so that the page is there before WebAssembly is.
-    const { createContrail } = await import('./contrail/client.ts')
-    return await createContrail({ relay: location.host })
+    const loading = import('./contrail/client.ts').then(({ createContrail }) => createContrail({ relay: location.host }))
+    return await within(loading, LOAD_LIMIT, () => new ContrailError('page_broken', { message: 'it takes too long to load' }))
   } catch (thrown) {
     throw thrown instanceof ContrailError ? thrown : new ContrailError('page_broken', { cause: thrown })
   }

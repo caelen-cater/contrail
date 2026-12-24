@@ -252,6 +252,90 @@ const tests: Record<string, Test> = {
     await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
   },
 
+  async 'a display that is off is said to be off, and so is a relay'({ world, relay, browser }) {
+    const receiver = await world.receiver('Lounge', relay)
+    const sam = await Person.arrive(browser)
+    await sam.openPattern()
+    await sam.scan(receiver)
+    await sam.click('Share this screen')
+    await receiver.approve()
+    await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+    await sam.click('Stop sharing')
+    await sam.reads(/Share to/)
+
+    await world.unplug('Lounge')
+    await sam.page.goto(relay.origin)
+    await sam.click('Lounge')
+    await sam.reads(/Lounge is (off|not)|not connected|offline|switched off/i, 14_000)
+    const second = await sam.anotherTab()
+    await second.page.goto(relay.origin)
+    await second.page.getByRole('button', { name: 'Lounge' }).waitFor()
+    await relay.stop()
+    await second.click('Lounge')
+    await second.reads(/internet|connect|reach/i, 26_000)
+  },
+
+  async 'cancelling works at any moment, and the link is good for another try'({ world, relay, browser }) {
+    const receiver = await world.receiver('Nook', relay)
+    const sam = await Person.arrive(browser)
+    await sam.openPattern()
+    await sam.scan(receiver)
+    await sam.click('Share this screen')
+    await receiver.waitFor('the question', ({ approval }) => approval !== null)
+    await sam.click('Cancel')
+    await receiver.waitFor('the question to go away', ({ approval }) => approval === null)
+    // The browser's own stop button does the same, here by closing the shared tab.
+    await sam.reads(/Share to/)
+    await sam.click('Share this screen')
+    await receiver.waitFor('the question again', ({ approval }) => approval !== null)
+    await sam.page.context().pages()[1]!.close()
+    await receiver.waitFor('the question to go away again', ({ approval }) => approval === null)
+    await sam.reads(/Share to/)
+    await sam.openPattern()
+    await sam.click('Share this screen')
+    await receiver.approve()
+    await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+
+    // Once accepted, a cancelled link never starts playing.
+    await sam.click('Stop sharing')
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+    await sam.page.evaluate(() => {
+      const send = WebSocket.prototype.send
+      WebSocket.prototype.send = function (data) { setTimeout(() => send.call(this, data), 250) }
+    })
+    await sam.playLink('http://127.0.0.1:9/film.mp4')
+    await sam.click('Cancel')
+    await Bun.sleep(3000)
+    const { cast } = await receiver.status()
+    expect(cast.state === 'idle', `the display went on with a cancelled cast: ${JSON.stringify(cast)}`)
+    await sam.reads(/Share to/)
+  },
+
+  async 'a cast that ended while nobody was looking is not shown as running'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Library', relay)
+    const sam = await Person.arrive(browser)
+    await sam.scan(receiver)
+    await sam.playLink(`${media.origin}/film.mp4`)
+    await receiver.approve()
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+
+    // The same person stops it from another tab.
+    const other = await sam.anotherTab()
+    await other.page.goto(relay.origin)
+    await other.click('Library')
+    await other.click(/^Stop/)
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+    await sam.reads(/Share to/, 3000)
+
+    // Someone ends it on the display while this browser has no connection.
+    await sam.playLink(`${media.origin}/film.mp4`)
+    await receiver.waitFor('the film again', ({ cast }) => cast.state === 'playing')
+    await relay.stop()
+    await receiver.end()
+    await relay.start()
+    await sam.reads(/Share to/, 45_000)
+  },
+
   async 'a page from the local API covers a film and gives it back'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Canteen', relay, '[policy]\napproval = "open"\n')
     const sam = await Person.arrive(browser)

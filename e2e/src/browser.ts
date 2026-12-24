@@ -40,10 +40,30 @@ export class Person {
   }
 
   /** Opens another tab with the test pattern, for sharing. */
-  async openPattern(): Promise<void> {
+  async openPattern(): Promise<Page> {
     const pattern = await this.#context.newPage()
     await pattern.goto(PATTERN)
     await this.page.bringToFront()
+    return pattern
+  }
+
+  /** The same person with a second tab of the web sender. */
+  async anotherTab(): Promise<Person> {
+    const page = await this.#context.newPage()
+    return new Person(this.#context, page)
+  }
+
+  /** The heading, which says what is going on. */
+  title(): Promise<string> {
+    return this.page.getByRole('heading', { level: 1 }).innerText()
+  }
+
+  async reads(text: RegExp, timeout?: number): Promise<void> {
+    try {
+      await until(`"${text.source}"`, async () => text.test(await this.title()), timeout)
+    } catch (error) {
+      throw new Error(`${(error as Error).message}. The page says: ${await this.title()}`)
+    }
   }
 
   /** Goes to the relay's address and types the code from the display. */

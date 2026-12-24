@@ -34,6 +34,11 @@ export interface Device {
 export interface ContrailEvents {
   /** The list of known displays changed. */
   devices: readonly Device[]
+  /**
+   * A display that was reached cannot be used any more, although nobody has called
+   * {@link Contrail.connect} yet. Most often its code has changed.
+   */
+  lost: { readonly device: string; readonly error: ContrailError }
 }
 
 /** Stops the subscription it came from. */
@@ -74,9 +79,13 @@ export interface Contrail {
 
   /**
    * Opens a session. Resolves once the display has answered and said its name, which
-   * is before anyone has let this sender in: watch {@link Session.approval}.
+   * is before anyone has let this sender in: watch {@link Session.approval}. Aborting
+   * `signal` rejects with `cancelled` and takes the question off the display.
    */
-  connect(device: Device): Promise<Session>
+  connect(device: Device, options?: { signal?: AbortSignal }): Promise<Session>
+
+  /** Lets go of a display that `pair` or `pairCode` has reached, when nobody is going to `connect`. */
+  release(device: Device): void
 
   /** Removes a display from {@link devices}, and asks it to forget this sender too. */
   forget(device: Device): Promise<void>
@@ -226,6 +235,9 @@ export interface Session {
 
   /** Gives the two digits that the display shows. Rejects with `wrong_number` when there is another try. */
   answer(number: string): Promise<void>
+
+  /** Gives up what `cast`, `mirror` or `castFile` has not finished starting. That rejects with `cancelled`. */
+  cancel(): void
 
   /** Plays something from an address. It goes on when this sender leaves. */
   cast(media: Media, options?: ShowOptions): Promise<void>

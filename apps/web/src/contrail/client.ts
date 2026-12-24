@@ -10,12 +10,18 @@ import { ContrailError, type FailureDetails, type FailureReason } from './error.
 import { positionAt } from './position.ts'
 import { FileLink, MirrorLink } from './rtc.ts'
 import { identity, KnownDisplays, ownName, setOwnName, toBytes, toText } from './storage.ts'
+import { deferred } from './wait.ts'
 
 /** The shortest public half and the secret half of a typed code. */
 const SECRET_HALF = 4
 /** How long to wait for the status that says who replaced a cast. */
 const NAME_WAIT = 800
 const URL_LIMIT = 8192
+/** How long to look for a display before saying what is in the way. */
+const FIND_LIMIT = 20_000
+/** The same once the relay has said that the display is not there. It may be restarting. */
+const OFFLINE_LIMIT = 8_000
+const LOOK_UP_LIMIT = 10_000
 
 type Ended = Extract<LinkEvent, { event: 'ended' }>
 
@@ -48,14 +54,19 @@ interface Opening {
   scanned: boolean
 }
 
+/** A way to a display that does not need it to know us. A link can be used again, a typed code only once. */
+interface Way {
+  target: Target
+  scanned: boolean
+}
+
 class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
   readonly id: string
   readonly relay: string
   readonly #identity: Uint8Array
   readonly #known = new KnownDisplays()
   readonly #openings = new Map<string, Opening>()
-  /** Links and codes for displays that are known already, in case they have forgotten us. */
-  readonly #spare = new Map<string, { target: Target; scanned: boolean }>()
+  readonly #ways = new Map<string, Way>()
   #name = ownName()
 
   constructor(relay: string) {
@@ -87,30 +98,30 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
       throw new ContrailError('bad_link', { cause })
     }
     if (read.relay === null) throw new ContrailError('needs_app')
+    const way = { target: { link }, scanned: true }
+    this.#ways.set(read.receiver, way)
     const known = this.#known.get(read.receiver)
-    if (known) {
-      this.#spare.set(read.receiver, { target: { link }, scanned: true })
-      return { id: known.id, name: known.name, known: true }
-    }
-    await this.#reach(read.receiver, { link }, true)
+    if (known) return { id: known.id, name: known.name, known: true }
+    await this.#reach(read.receiver, way)
     return { id: read.receiver, name: null, known: false }
   }
 
   async pairCode(code: string, relay = this.relay): Promise<Device> {
     const receiver = await this.#lookUp(code, relay)
-    const target = { code, receiver, relay: relayAddress(relay) }
+    const way = { target: { code, receiver, relay: relayAddress(relay) }, scanned: false }
     const known = this.#known.get(receiver)
     if (known) {
-      this.#spare.set(receiver, { target, scanned: false })
+      // Kept in case the display has forgotten us.
+      this.#ways.set(receiver, way)
       return { id: known.id, name: known.name, known: true }
     }
-    await this.#reach(receiver, target, false)
+    await this.#reach(receiver, way)
     return { id: receiver, name: null, known: false }
   }
 
   async codeLength(relay = this.relay): Promise<number | null> {
     try {
-      const answer = await fetch(new URL('/.well-known/contrail', originOf(relay)), { credentials: 'omit' })
+      const answer = await fetch(new URL('/.well-known/contrail', originOf(relay)), { credentials: 'omit', signal: AbortSignal.timeout(LOOK_UP_LIMIT) })
       const { codeLength } = (await answer.json()) as { codeLength?: unknown }
       return typeof codeLength === 'number' && codeLength > SECRET_HALF ? codeLength : null
     } catch {
@@ -118,27 +129,35 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
     }
   }
 
-  async connect(device: Device): Promise<Session> {
-    const waiting = this.#openings.get(device.id)
-    if (waiting) {
+  async connect(device: Device, { signal }: { signal?: AbortSignal } = {}): Promise<Session> {
+    const opening = this.#openings.get(device.id)
+    if (opening) {
       this.#openings.delete(device.id)
-      return this.#open(device, waiting)
+      return this.#open(device, opening, signal)
     }
+    const way = this.#ways.get(device.id)
     const known = this.#known.get(device.id)
-    if (!known) throw new ContrailError('forgotten')
-    this.#known.used(device.id)
-    try {
-      return await this.#open(device, { driver: this.#drive({ pairing: toBytes(known.pairing) }), scanned: false })
-    } catch (thrown) {
-      const spare = this.#spare.get(device.id)
-      if (!(thrown instanceof ContrailError) || thrown.reason !== 'forgotten' || !spare) throw thrown
-      // The display does not know us any more, but its code has just been read.
-      this.#spare.delete(device.id)
-      this.#known.remove(device.id)
-      this.#changed()
-      await this.#reach(device.id, spare.target, spare.scanned)
-      return this.connect({ ...device, known: false })
+    if (known) {
+      this.#known.used(device.id)
+      try {
+        return await this.#open(device, { driver: this.#drive({ pairing: toBytes(known.pairing) }), scanned: false }, signal)
+      } catch (thrown) {
+        if (!(thrown instanceof ContrailError) || thrown.reason !== 'forgotten' || !way) throw thrown
+        // The display does not know us any more, but its code has just been read.
+        this.#known.remove(device.id)
+        this.#changed()
+      }
     }
+    if (!way) throw new ContrailError(device.known ? 'forgotten' : 'link_changed')
+    if (!way.scanned) this.#ways.delete(device.id)
+    await this.#reach(device.id, way, signal)
+    return this.connect({ ...device, known: false }, signal && { signal })
+  }
+
+  release({ id }: Device): void {
+    const opening = this.#openings.get(id)
+    this.#openings.delete(id)
+    opening?.driver.close()
   }
 
   async forget(device: Device): Promise<void> {
@@ -173,33 +192,75 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
   }
 
   /** Connects and proves that the code is right, without the display asking anyone yet. */
-  #reach(id: string, target: Target, scanned: boolean): Promise<void> {
+  #reach(id: string, { target, scanned }: Way, signal?: AbortSignal): Promise<void> {
     this.#openings.get(id)?.driver.close()
     const driver = this.#drive(target)
     const opening = { driver, scanned }
     this.#openings.set(id, opening)
+    const unused = () => this.#openings.get(id) === opening && this.#openings.delete(id)
     return new Promise((resolve, reject) => {
-      driver.on('phase', ({ phase }) => phase === 'reached' && resolve())
+      let reached = false
+      driver.on('phase', ({ phase }) => {
+        if (phase !== 'reached') return
+        reached = true
+        resolve()
+      })
       driver.on('ended', ended => {
-        if (this.#openings.get(id) === opening) this.#openings.delete(id)
-        reject(endingOf(ended, scanned))
+        const error = endingOf(ended, scanned)
+        // A link that still works is simply used again. One that has changed never will.
+        const useless = !scanned || ['link_changed', 'code_replaced'].includes(error.reason)
+        if (useless) this.#ways.delete(id)
+        if (!reached) {
+          unused()
+          reject(error)
+        } else if (unused() && useless) {
+          this.emit('lost', { device: id, error })
+        }
+      })
+      signal?.addEventListener('abort', () => {
+        if (unused()) driver.close()
+        reject(new ContrailError('cancelled'))
       })
     })
   }
 
-  #open(device: Device, { driver, scanned }: Opening): Promise<Session> {
+  #open(device: Device, { driver, scanned }: Opening, signal?: AbortSignal): Promise<Session> {
     return new Promise((resolve, reject) => {
       let session: ClientSession | undefined
+      let away: ReturnType<typeof setTimeout> | undefined
+      const give = (error: ContrailError) => {
+        clearTimeout(away)
+        clearTimeout(late)
+        if (session) return
+        driver.close()
+        reject(error)
+      }
+      // The engine looks for a display that it knows for as long as it takes.
+      let online: boolean | undefined
+      const late = setTimeout(() => give(new ContrailError(online === undefined ? 'no_connection' : online ? 'timeout' : 'offline')), FIND_LIMIT)
+      driver.on('presence', presence => {
+        online = presence.online
+        clearTimeout(away)
+        if (!online && !session) away = setTimeout(() => give(new ContrailError('offline')), OFFLINE_LIMIT)
+      })
       driver.on('hello', ({ body }) => {
         if (session) return
-        session = new ClientSession({ ...device, name: String(body['name'] ?? '') || 'The display' }, driver, this.id)
+        try {
+          session = new ClientSession({ ...device, name: String(body['name'] ?? '') || 'The display' }, driver, this.id)
+        } catch (cause) {
+          return give(new ContrailError('browser_too_old', { cause }))
+        }
+        clearTimeout(away)
+        clearTimeout(late)
         resolve(session)
       })
       driver.on('ended', ended => {
         const error = endingOf(ended, scanned)
         if (session) session.over(error)
-        else reject(error)
+        else give(error)
       })
+      signal?.addEventListener('abort', () => give(new ContrailError('cancelled')))
+      if (signal?.aborted) return give(new ContrailError('cancelled'))
       driver.proceed()
     })
   }
@@ -212,12 +273,13 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
       throw new ContrailError('bad_code', { cause })
     }
     let answer: Response
+    let body: Uint8Array
     try {
-      answer = await fetch(url, { cache: 'no-store', credentials: 'omit' })
+      answer = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(LOOK_UP_LIMIT) })
+      body = new Uint8Array(await answer.arrayBuffer())
     } catch (cause) {
       throw new ContrailError('no_connection', { relay, cause })
     }
-    const body = new Uint8Array(await answer.arrayBuffer())
     const result = core.codeLookupResult(answer.status, seconds(answer.headers.get('retry-after')), body) as
       { receiver?: string; error?: string; retryAfter?: number }
     if (result.receiver) return result.receiver
@@ -237,7 +299,8 @@ function originOf(relay: string): string {
   return `${/^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(address) ? 'http' : 'https'}://${address}`
 }
 
-type Showing = { sid: string; mode: Mode; link?: MirrorLink | FileLink; up: boolean }
+/** Our own cast. `open` is when the display has agreed to it, and `up` when it can be seen. */
+type Showing = { sid: string; mode: Mode; link?: MirrorLink | FileLink; open: boolean; up: boolean }
 
 class ClientSession extends Emitter<SessionEvents> implements Session {
   readonly device: Device
@@ -248,8 +311,8 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   connection: 'up' | 'down' = 'up'
   readonly #driver: LinkDriver
   readonly #me: string
-  readonly #let = Promise.withResolvers<Caps>()
-  readonly #gone = Promise.withResolvers<never>()
+  readonly #let = deferred<Caps>()
+  readonly #gone = deferred<never>()
   #receivedAt = 0
   #showing: Showing | null = null
   #ice: Promise<IceServers> | undefined
@@ -302,12 +365,22 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   }
 
   async mirror(stream: MediaStream, options: MirrorOptions = {}): Promise<void> {
+    const track = stream.getVideoTracks()[0]
+    const isOver = () => !track || track.readyState === 'ended'
+    // The browser has a button of its own that stops sharing, and it can be pressed at any moment.
+    if (isOver()) throw new ContrailError('cancelled')
     const caps = await Promise.race([this.#let.promise, this.#gone.promise])
     const showing = await this.#begin('mirror', options)
+    if (isOver()) {
+      this.#close(showing)
+      throw new ContrailError('cancelled')
+    }
     const link = new MirrorLink(this.#driver, showing.sid, { failed: error => this.#broke(showing, error) }, stream, caps, options.prefer ?? 'sharp')
     showing.link = link
-    stream.getVideoTracks()[0]?.addEventListener('ended', () => {
-      if (this.#showing === showing) this.#leave(showing)
+    track!.addEventListener('ended', () => {
+      const waiting = this.#failing.get(showing)
+      if (waiting) waiting(new ContrailError('cancelled'))
+      else if (this.#showing === showing) this.#leave(showing)
     })
     const visible = new Promise<void>(resolve => {
       const stop = this.on('status', status => {
@@ -345,6 +418,14 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     await this.#driver.request('stop')
   }
 
+  cancel(): void {
+    const showing = this.#showing
+    if (!showing || showing.up) return
+    const waiting = this.#failing.get(showing)
+    if (waiting) waiting(new ContrailError('cancelled'))
+    else this.#drop(showing) // `#begin` closes it once the display has answered.
+  }
+
   end(): void {
     if (this.#over) return
     this.#over = true
@@ -372,7 +453,7 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     const caps = await Promise.race([this.#let.promise, this.#gone.promise])
     if (!caps.modes.includes(mode)) throw new ContrailError('not_supported', { mode })
     if (this.#showing) this.#drop(this.#showing)
-    const showing: Showing = { sid: newSid(), mode, up: false }
+    const showing: Showing = { sid: newSid(), mode, open: false, up: false }
     this.#showing = showing
     try {
       await this.#driver.request('session.open', { sid: showing.sid, mode, title, takeover })
@@ -380,8 +461,12 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
       if (this.#showing === showing) this.#showing = null
       throw this.#busy(ContrailError.from(thrown), mode)
     }
-    // Something newer was started while the display was thinking.
-    if (this.#showing !== showing) throw new ContrailError('cancelled')
+    // Cancelled, or something newer was started, while the display was thinking.
+    if (this.#showing !== showing) {
+      this.#close(showing)
+      throw new ContrailError('cancelled')
+    }
+    showing.open = true
     return showing
   }
 
@@ -394,10 +479,7 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
       return await Promise.race([work, failed, this.#gone.promise])
     } catch (thrown) {
       const error = ContrailError.from(thrown)
-      if (this.#showing === showing) {
-        this.#drop(showing)
-        this.#driver.request('session.close', { sid: showing.sid, reason: 'done' }).catch(() => {})
-      }
+      if (this.#showing === showing) this.#close(showing)
       throw this.#busy(error, showing.mode)
     } finally {
       this.#failing.delete(showing)
@@ -424,16 +506,20 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     const waiting = this.#failing.get(showing)
     if (waiting) return waiting(error)
     if (this.#showing !== showing) return
-    this.#drop(showing)
-    this.#driver.request('session.close', { sid: showing.sid, reason: 'done' }).catch(() => {})
+    this.#close(showing)
     this.#finish({ mode: showing.mode, reason: 'error', error })
   }
 
   /** Ends our own cast because the person, or the end of the stream, says so. */
   #leave(showing: Showing): void {
+    this.#close(showing)
+    this.#finish({ mode: showing.mode, reason: 'done' })
+  }
+
+  /** Takes a cast of ours off the display. */
+  #close(showing: Showing): void {
     this.#drop(showing)
     this.#driver.request('session.close', { sid: showing.sid, reason: 'done' }).catch(() => {})
-    this.#finish({ mode: showing.mode, reason: 'done' })
   }
 
   #drop(showing: Showing): void {
@@ -456,10 +542,12 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     return true
   }
 
-  #iceServers(): Promise<IceServers> {
-    const servers = this.#ice ?? this.#driver.iceServers()
+  async #iceServers(): Promise<IceServers> {
+    const kept = await this.#ice
     this.#ice = undefined
-    return servers
+    // They were fetched ahead of time, and that can be hours ago.
+    const isFresh = kept && performance.now() - kept.at < (kept.ttl * 1000) / 2
+    return isFresh ? kept : this.#driver.iceServers()
   }
 
   // ---------------------------------------------------------------- what the display says
@@ -484,6 +572,7 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   #hasStatus(status: Status): void {
     this.status = status
     this.#receivedAt = performance.now()
+    if (this.#showing?.open && status.session?.sid !== this.#showing.sid) this.#missed(this.#showing, status)
     this.#adopt(status)
     this.emit('status', status)
     const showing = this.#showing
@@ -496,10 +585,19 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     else this.#finish({ mode: showing.mode, reason: 'error', error: reason })
   }
 
+  /** Our cast is over, and we were away or in another tab when it ended (PROTOCOL.md, section 11). */
+  #missed(showing: Showing, { session }: Status): void {
+    const waiting = this.#failing.get(showing)
+    this.#drop(showing)
+    if (waiting) return waiting(new ContrailError('nothing_on', { message: 'the session is not in status' }))
+    const by = session && session.owner.id !== this.#me ? session.owner.name : undefined
+    this.#finish({ mode: showing.mode, reason: by ? 'replaced' : 'ended', ...(by && { by }) })
+  }
+
   /** A cast from an address goes on without us, so it may be ours from before this page was loaded. */
   #adopt({ session, state }: Status): void {
     if (this.#showing || !session || session.owner.id !== this.#me || session.mode !== 'url' || state === 'ended' || state === 'error') return
-    this.#showing = { sid: session.sid, mode: 'url', up: true }
+    this.#showing = { sid: session.sid, mode: 'url', open: true, up: true }
     this.#own({ sid: session.sid, mode: 'url', held: false })
   }
 

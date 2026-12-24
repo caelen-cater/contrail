@@ -5,6 +5,8 @@ import { ContrailError, type FailureReason } from './error.ts'
 
 export const APP = `contrail-web/${__APP_VERSION__}`
 
+const HTTP_LIMIT = 15_000
+
 type Named<E extends LinkEvent['event']> = Extract<LinkEvent, { event: E }>
 
 export type LinkEvents = { [E in LinkEvent['event']]: Named<E> } & { save: Extract<Output, { do: 'save' }>; forget: { receiver: string } }
@@ -20,6 +22,7 @@ export class LinkDriver extends Emitter<LinkEvents> {
   readonly #waiting = new Map<number, Waiting>()
   #timer: ReturnType<typeof setTimeout> | undefined
   #pumping = false
+  #ending = false
   #over = false
   readonly #wake = () => document.visibilityState === 'visible' && this.#do(now => this.#link.hurry(now))
 
@@ -51,7 +54,7 @@ export class LinkDriver extends Emitter<LinkEvents> {
     return new Promise(resolve => {
       const stop = this.on('ice-servers', ({ servers, ttl }) => {
         stop()
-        resolve({ servers, ttl })
+        resolve({ servers, ttl, at: performance.now() })
       })
       this.#do(now => this.#link.fetchIceServers(now))
     })
@@ -84,7 +87,7 @@ export class LinkDriver extends Emitter<LinkEvents> {
     } finally {
       this.#pumping = false
     }
-    if (this.#over) return
+    if (this.#ending) return this.#finish()
     clearTimeout(this.#timer)
     const deadline = this.#link.deadline()
     if (deadline !== undefined) this.#timer = setTimeout(() => this.#do(now => this.#link.tick(now)), Math.max(0, deadline - performance.now()) + 1)
@@ -111,7 +114,8 @@ export class LinkDriver extends Emitter<LinkEvents> {
       case 'event':
         if (output.event === 'answer') this.#answer(output)
         this.emit(output.event, output as never)
-        if (output.event === 'ended') this.#finish()
+        // What comes after this, such as a goodbye, still has to go out.
+        if (output.event === 'ended' || (output.event === 'phase' && output.phase === 'ended')) this.#ending = true
     }
   }
 
@@ -148,7 +152,7 @@ export class LinkDriver extends Emitter<LinkEvents> {
     if (bearer) headers['authorization'] = `Bearer ${bearer}`
     if (body) headers['content-type'] = 'application/json'
     try {
-      const answer = await fetch(url, { method, headers, body: body ?? null, cache: 'no-store', credentials: 'omit' })
+      const answer = await fetch(url, { method, headers, body: body ?? null, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(HTTP_LIMIT) })
       const bytes = new Uint8Array(await answer.arrayBuffer())
       this.#do(now => this.#link.httpDone(now, id, answer.status, seconds(answer.headers.get('retry-after')), bytes))
     } catch {

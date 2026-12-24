@@ -12,6 +12,7 @@ import type { Capture, CaptureSupport } from './capture.ts'
 import { Emitter } from './emitter.ts'
 import { ContrailError, type FailureReason } from './error.ts'
 import { positionAt } from './position.ts'
+import { deferred } from './wait.ts'
 
 export interface Scenario {
   /** The display knows this browser. */
@@ -189,12 +190,20 @@ export class MockContrail extends Emitter<ContrailEvents> implements Contrail {
     return this.#scenario.codeLength === undefined ? CODE.length : this.#scenario.codeLength
   }
 
-  async connect(device: Device): Promise<Session> {
+  async connect(device: Device, { signal }: { signal?: AbortSignal } = {}): Promise<Session> {
     await this.#clock.wait(350)
+    if (signal?.aborted) throw new ContrailError('cancelled')
     this.#failAt('join')
     const session = new MockSession({ ...device, name: device.name ?? 'Kitchen TV' }, this, this.#scenario, this.#clock, this.#display)
     void session.askIn()
     return session
+  }
+
+  release(): void {}
+
+  /** Someone else shares something, whatever is on. */
+  sam(what: 'screen' | 'film'): void {
+    this.#display.set({ state: 'playing', session: { sid: `sams-${what}`, mode: what === 'screen' ? 'mirror' : 'url', owner: SAM }, media: what === 'film' ? FILM : undefined })
   }
 
   async forget(device: Device): Promise<void> {
@@ -246,8 +255,9 @@ class MockSession extends Emitter<SessionEvents> implements Session {
   readonly #scenario: Scenario
   readonly #clock: Clock
   readonly #display: FakeDisplay
-  readonly #let: PromiseWithResolvers<void> = Promise.withResolvers()
-  readonly #gone: PromiseWithResolvers<never> = Promise.withResolvers()
+  readonly #let = deferred<void>()
+  readonly #gone = deferred<never>()
+  #cancelled = deferred<never>()
   #over = false
   #wrongNumbers = 0
   #forgetStatus = () => {}
@@ -261,6 +271,7 @@ class MockSession extends Emitter<SessionEvents> implements Session {
     this.#display = display
     this.#let.promise.catch(() => {})
     this.#gone.promise.catch(() => {})
+    this.#cancelled.promise.catch(() => {})
   }
 
   get position(): number {
@@ -301,7 +312,7 @@ class MockSession extends Emitter<SessionEvents> implements Session {
     stream.getVideoTracks()[0]?.addEventListener('ended', () => this.mine?.mode === 'mirror' && this.#finish({ mode: 'mirror', reason: 'done' }))
     return this.#show('mirror', options, async () => {
       await this.#clock.wait(500)
-      this.#display.go('playing')
+      if (this.#display.status.session) this.#display.go('playing')
     })
   }
 
@@ -329,6 +340,12 @@ class MockSession extends Emitter<SessionEvents> implements Session {
     this.#display.clear()
   }
 
+  cancel(): void {
+    this.#cancelled.reject(new ContrailError('cancelled'))
+    this.#cancelled = deferred()
+    this.#cancelled.promise.catch(() => {})
+  }
+
   end(): void {
     if (this.#over) return
     this.#over = true
@@ -352,7 +369,12 @@ class MockSession extends Emitter<SessionEvents> implements Session {
     if (running && options.takeover !== session.sid) throw new ContrailError('busy', { owner: session.owner.name, sid: session.sid })
     const sid = `mock-${Math.random().toString(36).slice(2, 12)}`
     this.#display.set({ state: 'connecting', session: { sid, mode, owner: ME }, media: undefined, error: undefined, hidden: undefined })
-    await Promise.race([start(), this.#gone.promise])
+    try {
+      await Promise.race([start(), this.#gone.promise, this.#cancelled.promise])
+    } catch (thrown) {
+      if (this.#display.status.session?.sid === sid) this.#display.clear()
+      throw thrown
+    }
     this.#own({ sid, mode, held: false })
     void this.#whatNext(sid)
   }

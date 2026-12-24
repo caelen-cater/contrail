@@ -19,6 +19,8 @@ export interface IceServers {
   servers: RTCIceServer[]
   /** Seconds. */
   ttl: number
+  /** When they came, on the clock of `performance.now()`. */
+  at: number
 }
 
 export type EndReason =
