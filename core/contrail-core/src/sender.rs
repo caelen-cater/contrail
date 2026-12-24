@@ -52,6 +52,8 @@ const PLAYING_SILENCE: Millis = 15_000;
 const WAITING_SILENCE: Millis = 65_000;
 /// How long the relay has to contradict a direct address that turned this device away.
 const SECOND_OPINION: Millis = 10_000;
+/// How long a socket has to show that it is alive after the device woke up.
+const WAKING_PATIENCE: Millis = 3_000;
 /// How long to leave a receiver alone that has just said that it is closing.
 const SHUTDOWN_PAUSE: Millis = 3_000;
 const OPEN_TIMEOUT: Millis = 15_000;
@@ -378,12 +380,16 @@ impl SenderLink {
     }
 
     /// The network is back, or the app has come to the front: try again now instead
-    /// of when the back-off says.
+    /// of when the back-off says, and find out whether what looks connected still is.
     pub fn hurry(&mut self, now: Millis) {
-        if self.phase != Phase::Ended && !self.has_way() {
-            self.race(now);
-            if let Some(relay) = &mut self.relay {
-                relay.connect(now, now);
+        if self.phase != Phase::Ended {
+            if self.has_way() {
+                self.check_ways(now);
+            } else {
+                self.race(now);
+                if let Some(relay) = &mut self.relay {
+                    relay.connect(now, now);
+                }
             }
         }
         self.after(now);
@@ -655,6 +661,21 @@ impl SenderLink {
             channel.lost_at = now;
             channel.probe = None;
             channel.resync_at = None;
+        }
+    }
+
+    /// A socket can die without a word while a device sleeps.
+    fn check_ways(&mut self, now: Millis) {
+        if let Some(relay) = &mut self.relay {
+            relay.check(now, WAKING_PATIENCE);
+        }
+        for direct in self.direct.iter_mut().filter(|direct| direct.open) {
+            direct.at = now + PING_EVERY;
+            direct.pong_by = Some(now + WAKING_PATIENCE);
+            self.out.push_back(SenderOutput::Send {
+                socket: direct.socket,
+                frame: Frame::ping(),
+            });
         }
     }
 

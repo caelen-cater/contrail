@@ -295,6 +295,26 @@ fn a_silent_relay_is_left() {
     assert!(rig.client.online().is_none(), "ten seconds without a pong");
 }
 
+/// After sleep a socket may be dead without having said so.
+#[test]
+fn a_device_that_wakes_up_finds_out_soon() {
+    let mut rig = Rig::new(8);
+    rig.run(500);
+    rig.sign_in(3_600_000);
+    rig.client.check(rig.now, 3_000);
+    rig.client
+        .frame(rig.now, rig.socket(), Frame::Text("pong".to_owned()));
+    rig.run(5_000);
+    assert!(rig.client.online().is_some());
+
+    rig.client.check(rig.now, 3_000);
+    rig.run(2_900);
+    assert!(rig.client.online().is_some());
+    rig.run(200);
+    assert!(rig.client.online().is_none());
+    assert!(rig.reopens().0 <= 1_000);
+}
+
 #[test]
 fn a_token_lasts_as_long_as_the_relays_clock_says() {
     let mut rig = Rig::new(6);

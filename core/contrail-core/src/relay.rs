@@ -363,6 +363,17 @@ impl RelayClient {
         self.tick(now);
     }
 
+    /// Wants a sign of life now, and gives the socket up if there is none in time.
+    /// For a device that has just woken up, whose socket may have died in its sleep.
+    pub fn check(&mut self, now: Millis, patience: Millis) {
+        if let State::Online(online) = &mut self.state {
+            let by = now + patience;
+            online.pong_by = Some(online.pong_by.map_or(by, |planned| planned.min(by)));
+            online.ping_at = now;
+        }
+        self.tick(now);
+    }
+
     /// Closes the socket and stays away until [`RelayClient::connect`].
     pub fn disconnect(&mut self) {
         if let Some(socket) = self.socket() {

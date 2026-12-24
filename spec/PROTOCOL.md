@@ -197,7 +197,7 @@ A sender shows presence from `relay.ready` and `relay.peer` only, not from `peer
 
 #### Keepalive
 
-A device sends the text frame `ping` at least as often as `relay.ready` says. It MAY send it more often, but not more than once every 15 seconds unless `relay.ready` asks for that. The relay answers with the text frame `pong`. `ping` is allowed at any time, before sign-in too, and does not extend the 10 seconds.
+A device sends the text frame `ping` at least as often as `relay.ready` says. It MAY send it more often, but not more than once every 15 seconds unless `relay.ready` asks for that or it has a reason to doubt the socket, such as waking from sleep. The relay answers with the text frame `pong`. `ping` is allowed at any time, before sign-in too, and does not extend the 10 seconds.
 
 A device that gets no `pong` within 10 seconds reconnects. A signed-in socket that has sent no `ping` for three intervals is closed with 4002, before a fourth has passed. Envelopes do not count as a `ping`.
 
