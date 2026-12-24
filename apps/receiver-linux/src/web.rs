@@ -31,7 +31,7 @@ pub enum Ask {
     Api(Call, oneshot::Sender<Result<Value, ApiError>>),
     Ui(UiAction),
     /// An app on the same network opened a socket.
-    Direct(WebSocket),
+    Direct(Box<WebSocket>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -267,7 +267,7 @@ async fn direct(State(web): State<Web>, upgrade: WebSocketUpgrade) -> Response {
     // Browsers cannot be stopped from opening a socket here. They get as far as
     // anyone without a code or a pairing: nowhere.
     upgrade.max_message_size(65_536).on_upgrade(move |socket| async move {
-        let _ = web.asks.send(Ask::Direct(socket));
+        let _ = web.asks.send(Ask::Direct(Box::new(socket)));
     })
 }
 

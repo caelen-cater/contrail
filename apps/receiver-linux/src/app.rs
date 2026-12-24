@@ -455,7 +455,7 @@ impl App {
         match ask {
             Ask::Direct(socket) => {
                 let id = self.parts.engine.accept_direct(now);
-                self.parts.wire.adopt(id, socket);
+                self.parts.wire.adopt(id, *socket);
             }
             Ask::Ui(UiAction::Shown { what }) => self.director.page_shows(what, now),
             Ask::Ui(UiAction::Approve { id, allow, remember }) => {
