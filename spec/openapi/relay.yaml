@@ -44,7 +44,12 @@ paths:
             schema:
               type: object
               properties:
-                renew: { $ref: "#/components/schemas/PublicHalf" }
+                renew:
+                  description: >
+                    Keep this code. Only works for the code this device has, or had
+                    until less than 10 minutes ago. Anything else is treated like an
+                    empty body when the device has no code.
+                  $ref: "#/components/schemas/PublicHalf"
       responses:
         "200":
           description: The code this receiver now has
@@ -54,6 +59,7 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/TooMany" }
   /v1/pair/code/{code}:
     get:
@@ -103,6 +109,35 @@ paths:
         "200":
           description: The page
           content: { text/html: { schema: { type: string } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /:
+    get:
+      operationId: webSenderHome
+      summary: The web sender, ready for a typed code
+      responses:
+        "200":
+          description: The page
+          content: { text/html: { schema: { type: string } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /.well-known/apple-app-site-association:
+    get:
+      operationId: appleAppLinks
+      summary: Lets the installed Apple app open links to this relay. Set by the operator
+      responses:
+        "200":
+          description: The association file
+          content: { application/json: { schema: { type: object } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /.well-known/assetlinks.json:
+    get:
+      operationId: androidAppLinks
+      summary: Lets the installed Android app open links to this relay. Set by the operator
+      responses:
+        "200":
+          description: The association file
+          content: { application/json: { schema: { type: array, items: { type: object } } } }
+        "404": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     deviceToken:

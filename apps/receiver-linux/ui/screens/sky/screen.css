@@ -1,0 +1,70 @@
+.screen-sky {
+  --edge: var(--space-tv-edge);
+  --qr: 46vmin;
+  --gap: 6vmin;
+  --text: var(--colour-ink);
+  --sky-paper: var(--colour-white);
+  color: var(--text);
+  background: var(--colour-black);
+}
+.screen-sky[data-tone="night"] { --text: var(--colour-text-on-ink); }
+
+.screen-sky .sky-air, .screen-sky .sky-stars, .screen-sky .sky-dark { position: absolute; inset: 0; }
+.screen-sky .sky-stars i { position: absolute; border-radius: 50%; background: #f4f1e8; }
+.screen-sky .sky-dark { background: var(--colour-black); opacity: 0; }
+.screen-sky[data-dark] .sky-dark { opacity: 1; }
+
+/* The line, and what lies on it */
+.screen-sky .sky-line {
+  position: absolute; left: var(--line-x); top: var(--line-y); width: var(--line-length); height: 0;
+  transform: rotate(var(--line-angle)); transform-origin: 0 0;
+}
+.screen-sky .sky-trail { height: 15vmin; margin-top: -7.5vmin; transform-origin: 0 50%; overflow: hidden; }
+.screen-sky .sky-trail > div { height: 100%; }
+.screen-sky .sky-trail canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Words, code and QR code */
+.screen-sky .sky-sign {
+  position: absolute; inset: auto var(--edge) var(--edge); display: grid; grid-template-columns: 1fr auto; gap: var(--gap); align-items: end;
+}
+.screen-sky p { margin: 0; }
+.screen-sky .sky-name { font-size: 4vmin; font-weight: 700; font-stretch: 112%; line-height: 1.15; text-wrap: balance; margin-bottom: 1.6vmin; }
+.screen-sky .sky-lead { font-size: 5.6vmin; font-weight: 480; line-height: 1.16; text-wrap: balance; }
+.screen-sky .sky-lead b { font-weight: 760; }
+.screen-sky .sky-more { font-size: 5vmin; line-height: 1.24; text-wrap: balance; }
+.screen-sky .sky-more:empty { display: none; }
+
+.screen-sky .sky-code {
+  /* B612 Mono is .636em a letter; the groups stand .4em apart. */
+  --room: calc(100vw - 2 * var(--edge) - var(--qr) - var(--gap));
+  font-size: min(26vmin, calc(var(--room) / (var(--letters) * .636 + .4)));
+  position: relative; height: .74em; margin-top: .22em;
+}
+.screen-sky .sky-code:empty { display: none; }
+.screen-sky .code { position: absolute; left: -.04em; bottom: 0; line-height: .74; gap: .4em; }
+.screen-sky .code span { display: inline-block; }
+
+.screen-sky .sky-qr svg { display: block; width: var(--qr); height: var(--qr); background: var(--sky-paper); color: var(--colour-ink); }
+
+/* Taking off and landing. Every box turns about the point of light. */
+.screen-sky .sky-gate .glow {
+  position: absolute; left: -10%; width: 120%; height: 60vmin; top: -30vmin; opacity: 0;
+  background: radial-gradient(closest-side, #ffe9cc, #ffcf9a88 40%, #ffb87000);
+}
+.screen-sky .sky-gate .slit { position: absolute; width: 300%; height: calc(2 * var(--line-length)); left: -300%; overflow: hidden; }
+.screen-sky .sky-gate .slit.up { bottom: -1px; }
+.screen-sky .sky-gate .slit.down { top: -1px; }
+.screen-sky .sky-gate .slit div { position: absolute; inset: 0; background: var(--colour-black); }
+.screen-sky .sky-gate .slit.up div { top: 100%; bottom: -100%; transform-origin: 100% 0; }
+.screen-sky .sky-gate .slit.down div { top: -100%; bottom: 100%; transform-origin: 100% 100%; }
+.screen-sky .sky-gate .half { position: absolute; width: 550%; left: -100%; height: calc(2 * var(--line-length)); background: var(--colour-black); }
+.screen-sky .sky-gate .half.up { bottom: 0; transform-origin: 36.36% 100%; }
+.screen-sky .sky-gate .half.down { top: 0; transform-origin: 36.36% 0; }
+.screen-sky .sky-gate i { position: absolute; height: .5vmin; background: #fff; }
+.screen-sky .sky-gate .slit i { right: 0; width: 60%; background: linear-gradient(to left, #fff, #fff0); }
+.screen-sky .sky-gate .slit.up i { top: -.5vmin; }
+.screen-sky .sky-gate .slit.down i { bottom: -.5vmin; }
+.screen-sky .sky-gate .half i { left: 36.36%; width: 40%; background: linear-gradient(to right, #fff, #fff0); }
+.screen-sky .sky-gate .half.up i { bottom: 0; }
+.screen-sky .sky-gate .half.down i { top: 0; }
+.screen-sky .sky-gate[data-direction="depart"] .half, .screen-sky .sky-gate[data-direction="arrive"] .slit, .screen-sky .sky-gate[data-direction="none"] { display: none; }

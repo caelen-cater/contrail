@@ -25,28 +25,28 @@ extra = (* text => any)
 
 ; ---------------------------------------------------------------- envelopes (section 4)
 
-envelope = peer-envelope / relay-envelope
+envelope = peer-envelope / from-relay-envelope / to-relay-envelope
 
+; Between devices. `v` and `type` are open here on purpose: a relay forwards
+; versions and types it does not know. Version 1 defines "pake.a", "pake.b",
+; "hs.1", "hs.2", "hs.3", "msg" and "bye".
 peer-envelope = {
-  v: 1,
+  v: uint,
   from: device-id,
   to: device-id,
-  type: "pake.a" / "pake.b" / "hs.1" / "hs.2" / "hs.3" / "msg" / "bye",
+  type: text,
   seq: uint,
   ch: channel-id,
   body: bytes,
   extra,
 }
 
-relay-envelope = {
-  v: 1,
-  from: device-id / relay-id,
-  to: device-id / relay-id,
-  type: "relay.challenge" / "relay.auth" / "relay.ready" / "relay.peer" / "relay.token" / "relay.error",
-  seq: uint,
-  body: bytes,
-  extra,
-}
+; "relay.challenge", "relay.ready", "relay.peer", "relay.token", "relay.error".
+; `to` in a "relay.challenge" is the room.
+from-relay-envelope = { v: uint, from: relay-id, to: device-id, type: text, seq: uint, body: bytes, extra }
+
+; "relay.auth" and "relay.token".
+to-relay-envelope = { v: uint, from: device-id, to: relay-id, type: text, seq: uint, body: bytes, extra }
 
 ; ---------------------------------------------------------------- relay bodies (section 5)
 
@@ -61,7 +61,15 @@ relay-auth = {
   extra,
 }
 
-relay-ready = { id: device-id, online: bool, token: text, expires: ms, ping: uint, extra }
+relay-ready = {
+  id: device-id,
+  online: bool,
+  ? peers: [* device-id],         ; for a receiver
+  token: text,
+  expires: ms,
+  ping: uint,                     ; seconds
+  extra,
+}
 relay-peer = { id: device-id, online: bool, extra }
 relay-token-request = { extra }
 relay-token = { token: text, expires: ms, extra }
@@ -129,13 +137,14 @@ caps-body = {
 }
 video-cap = { codec: text, width: uint, height: uint, fps: uint, extra }
 
-session-open = msg<"session.open", { sid: sid, mode: text, ? takeover: bool, ? title: title, extra }>
+session-open = msg<"session.open", { sid: sid, mode: text, ? takeover: sid, ? title: title, extra }>
 session-close = msg<"session.close", { sid: sid, reason: text, extra }>
 
 media-load = msg<"media.load", media-load-body>
+; Exactly one of `url` and `file`. CDDL cannot say "not both" in an open map.
 media-load-body = {
   sid: sid,
-  (url: url // file: { name: text, size: uint, extra }),
+  (url: url // file: file-ref),
   ? mime: text,
   ? title: title,
   ? poster: url,
@@ -143,6 +152,8 @@ media-load-body = {
   ? paused: bool,
   extra,
 }
+
+file-ref = { id: uint, name: text, size: uint, extra }
 
 play = msg<"play", { ? sid: sid, extra }>
 pause = msg<"pause", { ? sid: sid, extra }>
@@ -161,6 +172,7 @@ status-body = {
   ? session: { sid: sid, mode: text, owner: { id: device-id, name: name, extra }, extra },
   ? media: media-state,
   volume: { level: percent, muted: bool, extra },
+  ? hidden: text,                 ; "page" or "display_off"
   ? error: { code: text, message: text, extra },
   extra,
 }
@@ -184,5 +196,5 @@ bye = msg<"bye", { reason: text, extra }>
 ; ---------------------------------------------------------------- file data channel (section 13)
 
 file-request = file-read / file-cancel
-file-read = { op: "read", id: 0..4294967295, off: uint, len: 1..4194304, extra }
+file-read = { op: "read", id: 0..4294967295, file: uint, off: uint, len: 1..4194304, extra }
 file-cancel = { op: "cancel", id: 0..4294967295, extra }
