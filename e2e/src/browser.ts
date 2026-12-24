@@ -61,7 +61,7 @@ export class Person {
    */
   async scan(receiver: Receiver, { via = 'relay', extra = '' }: { via?: 'relay' | 'network'; extra?: string } = {}): Promise<void> {
     const link = await until('a link', async () => (await receiver.status()).pairing.url)
-    const url = via === 'network' ? link : link.replace(/&a=[^&#]*/, '')
+    const url = via === 'network' ? link : link.replace(/&a=[^&#]*/g, '')
     await this.page.goto(url.replace('#', `${extra}#`))
   }
 

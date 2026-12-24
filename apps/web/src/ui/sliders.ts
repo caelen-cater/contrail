@@ -56,10 +56,15 @@ export function seekBar(app: App): Part & { update(): void } {
       const by = { ArrowLeft: -KEY_STEP, ArrowDown: -KEY_STEP, ArrowRight: KEY_STEP, ArrowUp: KEY_STEP }[event.key]
       if (!by) return
       event.preventDefault()
-      go(Math.min(Math.max(0, input.valueAsNumber + by), Number(input.max)))
+      go(Math.min(Math.max(0, current() + by), Number(input.max)))
     },
   })
   const el = h('div', { class: 'seek' }, input, h('div', { class: 'times', 'aria-hidden': 'true' }, now, total))
+
+  /** Seconds. The slider itself only knows whole ones. */
+  function current(): number {
+    return wanted.or((app.session?.position ?? 0) / 1000, 1.5)
+  }
 
   function go(seconds: number): void {
     wanted.letGo(seconds)
@@ -73,7 +78,7 @@ export function seekBar(app: App): Part & { update(): void } {
     const duration = media?.duration
     show(el, Boolean(duration))
     if (!duration) return
-    const seconds = Math.min(wanted.or((app.session?.position ?? 0) / 1000, 1.5), duration / 1000)
+    const seconds = Math.min(current(), duration / 1000)
     input.max = String(Math.floor(duration / 1000))
     input.disabled = !media.seekable
     if (!wanted.held) input.value = String(Math.floor(seconds))

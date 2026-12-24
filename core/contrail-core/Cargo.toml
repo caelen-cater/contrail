@@ -24,9 +24,9 @@ net = [
 mdns = ["dep:mdns-sd"]
 
 [dependencies]
-curve25519-dalek = { version = "5.1.0", default-features = false, features = ["alloc", "digest", "precomputed-tables", "zeroize"] }
+curve25519-dalek = { version = "5.1.0", default-features = false, features = ["alloc", "digest", "zeroize"] }
 data-encoding = { version = "2.11.1", default-features = false, features = ["alloc"] }
-ed25519-dalek = { version = "3.0.0", default-features = false, features = ["alloc", "fast", "zeroize"] }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["alloc", "zeroize"] }
 getrandom = { version = "0.4.4", default-features = false }
 hkdf = "0.13.0"
 serde_json = { version = "1.0.151", default-features = false, features = ["alloc"] }
@@ -44,6 +44,11 @@ rustls-native-certs = { version = "0.8.4", optional = true }
 tokio = { version = "1.55.0", features = ["macros", "net", "rt", "sync", "time"], optional = true }
 tokio-rustls = { version = "0.26.5", default-features = false, features = ["ring", "tls12"], optional = true }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"], optional = true }
+
+# The tables double the speed of a handshake. In a browser their size costs more time than they save.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+curve25519-dalek = { version = "5.1.0", default-features = false, features = ["precomputed-tables"] }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast"] }
 
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
 getrandom = { version = "0.4.4", default-features = false, features = ["wasm_js"] }
