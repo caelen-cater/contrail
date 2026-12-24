@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gst::prelude::*;
 
-use super::{Layering, Order, StageOptions, Started};
+use super::{Layering, Order, StageEvent, StageOptions, Started};
 use crate::media::VideoOutput;
 
 /// Set to a path, every decoded picture is written there as it would have
@@ -26,8 +26,18 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
             let _ = orders.send(order);
         }
     });
-    (options.ready)(Started { control, output, layering: Layering::VideoBelowUi, size: (1920, 1080) });
-    while inbox.recv().is_ok_and(|order| order != Order::Quit) {}
+    let StageOptions { ready, events, .. } = options;
+    ready(Started { control, output, layering: Layering::VideoBelowUi, size: (1920, 1080) });
+    // There is no page here to say what it shows, so it always shows what it should.
+    while let Ok(order) = inbox.recv() {
+        match order {
+            Order::Overlay(overlay) => {
+                let _ = events.send(StageEvent::Shown(overlay.phase.wants()));
+            }
+            Order::Quit => break,
+            _ => {}
+        }
+    }
     Ok(())
 }
 

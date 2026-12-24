@@ -1,1 +1,199 @@
-fn main() {}
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use anyhow::Context;
+use contrail_core::identity::Identity;
+use contrail_core::receiver::Receiver;
+use contrail_core::rng::Rng;
+use contrail_receiver::app::{App, Inbox, Parts};
+use contrail_receiver::cli::{self, Command, Display, Options, Paths};
+use contrail_receiver::config::Store;
+use contrail_receiver::media::{self, Player, Volume};
+use contrail_receiver::nearby::Nearby;
+use contrail_receiver::stage::{self, Kind, Order, StageEvent, StageOptions, Started};
+use contrail_receiver::state::StateFolder;
+use contrail_receiver::view::View;
+use contrail_receiver::web::{self, Web};
+use contrail_receiver::wire::Wire;
+use contrail_receiver::engine;
+use tokio::net::TcpListener;
+use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::{mpsc, oneshot, watch};
+use tracing_subscriber::EnvFilter;
+
+fn main() -> ExitCode {
+    let result = cli::parse(std::env::args_os().skip(1)).and_then(|(command, paths)| match command {
+        Command::Run(options) => run(options, &paths),
+        other => cli::carry_out(&other, &paths),
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("contrail-receiver: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,mdns_sd=warn"));
+    tracing_subscriber::fmt().with_env_filter(filter).with_target(false).with_writer(std::io::stderr).init();
+    let kind = choose(options.display)?;
+    gst::init().context("GStreamer did not start")?;
+    gstrsrtp::plugin_register_static().context("GStreamer did not take the RTP plugin")?;
+
+    let mut settings = Store::open(&paths.config)?;
+    let given = [("relay", options.relay), ("name", options.name)];
+    let given: Vec<(&str, toml_edit::Value)> = given.into_iter().filter_map(|(key, value)| Some((key, value?.into()))).collect();
+    if !given.is_empty() {
+        settings.set(&given)?;
+    }
+    let state = StateFolder::open(&paths.state)?;
+    let api_token: Arc<str> = state.api_key()?.into();
+    let ui_key: Arc<str> = Rng::system().bytes::<16>().iter().map(|byte| format!("{byte:02x}")).collect::<String>().into();
+
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
+    let (listener, address) = runtime.block_on(listen(settings.settings().port))?;
+    tracing::info!("settings: http://localhost:{} (key: contrail-receiver key)", address.port());
+
+    // The UI page loads before the engine is up, so there is something to show from the start.
+    let (asks, asks_inbox) = mpsc::unbounded_channel();
+    let first = serde_json::to_string(&View::new(settings.settings()))?;
+    let (ui, ui_state) = watch::channel(Arc::from(first));
+    let router = web::router(Web { asks, ui: ui_state, api_token, ui_key: ui_key.clone() });
+    runtime.spawn(async move { axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await });
+
+    let (events, stage_events) = mpsc::unbounded_channel();
+    let (ready, started) = oneshot::channel::<Started>();
+    let app = runtime.spawn(async move {
+        let Ok(started) = started.await else { return Ok(()) };
+        let control = started.control.clone();
+        let result = drive(started, settings, state, ui, address, asks_inbox, stage_events).await;
+        control(Order::Quit);
+        result
+    });
+
+    let shown = stage::run(
+        kind,
+        StageOptions {
+            ui_url: format!("http://127.0.0.1:{}/ui/?k={ui_key}", address.port()),
+            fullscreen: !options.windowed,
+            events,
+            ready: Box::new(move |started| {
+                let _ = ready.send(started);
+            }),
+        },
+    );
+    let driven = runtime.block_on(app)?;
+    shown.and(driven)
+}
+
+/// Builds the engine and the player, and runs them until someone says stop.
+async fn drive(
+    started: Started,
+    settings: Store,
+    state: StateFolder,
+    ui: watch::Sender<Arc<str>>,
+    address: SocketAddr,
+    asks: mpsc::UnboundedReceiver<web::Ask>,
+    stage_events: mpsc::UnboundedReceiver<StageEvent>,
+) -> anyhow::Result<()> {
+    let chosen = settings.settings().clone();
+    let decoders = media::probe();
+    tracing::info!(video = %decoders.0.iter().map(|d| format!("{} ({})", d.codec.name(), d.element)).collect::<Vec<_>>().join(", "), "can decode");
+
+    let identity = match state.identity()? {
+        Some(bytes) => Identity::from_bytes(&bytes).context("the identity file is damaged. Without it this display is a new one: delete the state folder to start over")?,
+        None => {
+            let identity = Identity::generate();
+            state.save_identity(&identity.to_bytes())?;
+            identity
+        }
+    };
+    let relay = (!chosen.relay.is_empty()).then(|| contrail_core::address::RelayAddress::parse(&chosen.relay)).transpose().context("the relay setting is not an address")?;
+    let host = relay.as_ref().map(contrail_core::address::RelayAddress::host_value);
+
+    let (wire_events, wire_inbox) = mpsc::unbounded_channel();
+    let wire = Wire::new(wire_events, host.as_deref(), chosen.relay_ca.as_deref())?;
+    let (media_events, media_inbox) = mpsc::unbounded_channel();
+    let profile = engine::profile(&chosen.name, &decoders, started.size);
+    let player = Player::new(started.output.clone(), decoders, Volume { level: chosen.volume, muted: false }, media_events);
+
+    let clock = Instant::now();
+    let unix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
+    let engine_settings = engine::settings(&chosen, engine::addresses(address.port()))?;
+    let build = |stored: Option<&[u8]>| Receiver::new(identity.clone(), profile.clone(), engine_settings.clone(), stored, 0, unix);
+    let engine = match build(state.engine()?.as_deref()) {
+        Ok(engine) => engine,
+        Err(error) => {
+            tracing::error!(%error, "remembered devices are lost and have to use the code again");
+            build(None).context("the engine did not start")?
+        }
+    };
+
+    let parts = Parts {
+        engine,
+        settings,
+        state,
+        player: Arc::new(player),
+        control: started.control,
+        layering: started.layering,
+        ui,
+        wire,
+        nearby: Nearby::start(address.port()),
+        address,
+        started: clock,
+    };
+    let inbox = Inbox { asks, media: media_inbox, stage: stage_events, wire: wire_inbox };
+    App::new(parts).run(inbox, stop_signal()).await;
+    Ok(())
+}
+
+async fn stop_signal() {
+    let wait = |kind| async move {
+        match signal(kind) {
+            Ok(mut signal) => signal.recv().await,
+            Err(_) => std::future::pending().await,
+        }
+    };
+    tokio::select! {
+        _ = wait(SignalKind::terminate()) => {}
+        _ = wait(SignalKind::interrupt()) => {}
+        _ = wait(SignalKind::hangup()) => {}
+    }
+}
+
+fn choose(display: Display) -> anyhow::Result<Kind> {
+    let has_desktop = std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
+    match display {
+        Display::Window => Ok(Kind::Desktop),
+        Display::Kiosk => Ok(Kind::Kiosk),
+        Display::Headless => Ok(Kind::Headless),
+        Display::Auto if !has_desktop => anyhow::bail!("there is no display here. On a small computer without a desktop, see packaging/README.md"),
+        Display::Auto if cfg!(feature = "desktop") => Ok(Kind::Desktop),
+        Display::Auto => Ok(Kind::Kiosk),
+    }
+}
+
+/// The port from the settings, or any other when something else has it.
+async fn listen(port: u16) -> anyhow::Result<(TcpListener, SocketAddr)> {
+    for port in [port, 0] {
+        for ip in [Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()] {
+            match TcpListener::bind(SocketAddr::new(ip, port)).await {
+                Ok(listener) => {
+                    let address = listener.local_addr()?;
+                    return Ok((listener, address));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
+                    tracing::warn!("another program uses port {port}, so this display takes another one");
+                    break;
+                }
+                // A machine without IPv6.
+                Err(_) => {}
+            }
+        }
+    }
+    anyhow::bail!("could not listen on port {port}")
+}

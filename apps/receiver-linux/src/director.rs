@@ -29,7 +29,8 @@ impl Phase {
         }
     }
 
-    fn wants(self) -> Shown {
+    /// What the page has to show in this phase.
+    pub fn wants(self) -> Shown {
         match self {
             Self::Home => Shown::Home,
             Self::Live => Shown::Cast,

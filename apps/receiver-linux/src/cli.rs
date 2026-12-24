@@ -25,6 +25,8 @@ contrail-receiver devices              the devices it remembers
 contrail-receiver forget <id>          forget one of them
 
 Options
+  --relay <host>                        the relay to use, such as 192.168.1.5:8443. Remembered
+  --name <name>                         what people see when they pick this display. Remembered
   --display auto|window|kiosk|headless  where to show things (auto)
   --windowed                            a window instead of the full screen
   --config <file>                       settings (~/.config/contrail/receiver.toml)
@@ -62,6 +64,8 @@ pub enum Display {
 pub struct Options {
     pub display: Display,
     pub windowed: bool,
+    pub relay: Option<String>,
+    pub name: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -73,7 +77,7 @@ pub struct Paths {
 pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Result<(Command, Paths)> {
     use lexopt::prelude::*;
     let mut parser = lexopt::Parser::from_args(arguments);
-    let mut options = Options { display: Display::Auto, windowed: false };
+    let mut options = Options { display: Display::Auto, windowed: false, relay: None, name: None };
     let (mut config, mut state) = (None, None);
     let mut words: Vec<String> = Vec::new();
     while let Some(argument) = parser.next()? {
@@ -81,6 +85,8 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Result<(C
             Long("help") | Short('h') => return Ok((Command::Help, paths(config, state)?)),
             Long("version") | Short('V') => return Ok((Command::Version, paths(config, state)?)),
             Long("windowed") => options.windowed = true,
+            Long("relay") => options.relay = Some(parser.value()?.string()?),
+            Long("name") => options.name = Some(parser.value()?.string()?),
             Long("config") => config = Some(PathBuf::from(parser.value()?)),
             Long("state") => state = Some(PathBuf::from(parser.value()?)),
             Long("display") => {
@@ -260,8 +266,9 @@ mod tests {
 
     #[test]
     fn reads_commands_and_options() {
-        assert_eq!(command("").unwrap(), Command::Run(Options { display: Display::Auto, windowed: false }));
-        assert_eq!(command("--display headless --windowed").unwrap(), Command::Run(Options { display: Display::Headless, windowed: true }));
+        assert_eq!(command("").unwrap(), Command::Run(Options { display: Display::Auto, windowed: false, relay: None, name: None }));
+        let chosen = Options { display: Display::Headless, windowed: true, relay: Some("box.lan:8443".into()), name: Some("Den".into()) };
+        assert_eq!(command("--display headless --windowed --relay box.lan:8443 --name Den").unwrap(), Command::Run(chosen));
         assert_eq!(command("set home.screen board").unwrap(), Command::Set { name: "home.screen".into(), value: "board".into() });
         assert_eq!(command("show https://example.org 300").unwrap(), Command::Show { url: "https://example.org".into(), seconds: 300 });
         assert!(command("show https://example.org soon").is_err());

@@ -332,7 +332,7 @@ impl App {
     // ---------------------------------------------------------------- the player
 
     fn media(&mut self, RunEvent { run, event }: RunEvent) {
-        if run != self.parts.player.run() {
+        if !self.parts.player.is_current(run) {
             return;
         }
         let now = self.now();

@@ -268,8 +268,9 @@ impl Mirror {
         let _ = std::thread::Builder::new().name("candidate".into()).spawn(look_up);
     }
 
-    pub(super) fn serve_file(&self, id: u64, name: &str, size: u64, mime: Option<&str>) -> anyhow::Result<String> {
-        Ok(self.files.serve(id, name, size, mime))
+    /// The address that the player reads a file of the sender from.
+    pub(super) fn serve_file(&self, id: u64, name: &str, size: u64, mime: Option<&str>) -> String {
+        self.files.serve(id, name, size, mime)
     }
 
     pub(super) fn set_volume(&self, volume: Volume) {

@@ -73,8 +73,9 @@ pub enum FailureKind {
     Connection,
 }
 
-/// An event with the run it belongs to, so that the last words of a player that
-/// was just replaced are not taken for the new one's.
+/// An event with the run it belongs to, so that the last words of something that
+/// was just replaced are not taken for its successor's. What plays and the
+/// connection it may come over are runs of their own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunEvent {
     pub run: u64,
@@ -122,10 +123,18 @@ pub struct Player {
 }
 
 struct Inner {
-    run: u64,
+    last_run: u64,
     volume: Volume,
-    playback: Option<Playback>,
-    mirror: Option<Mirror>,
+    playback: Option<Running<Playback>>,
+    mirror: Option<Running<Mirror>>,
+    /// A file that was asked for before there was a connection to read it from.
+    waiting: Option<LoadRequest>,
+}
+
+struct Running<T> {
+    run: u64,
+    /// Absent when it failed to start. Its last words still count.
+    what: Option<T>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,12 +153,13 @@ impl Volume {
 
 impl Player {
     pub fn new(output: Arc<dyn VideoOutput>, decoders: Decoders, volume: Volume, events: UnboundedSender<RunEvent>) -> Self {
-        Self { output, decoders, events, inner: Mutex::new(Inner { run: 0, volume, playback: None, mirror: None }) }
+        Self { output, decoders, events, inner: Mutex::new(Inner { last_run: 0, volume, playback: None, mirror: None, waiting: None }) }
     }
 
-    /// The run that events must carry to be about what is playing now.
-    pub fn run(&self) -> u64 {
-        self.lock().run
+    /// Whether an event is about something that is still there.
+    pub fn is_current(&self, run: u64) -> bool {
+        let inner = self.lock();
+        inner.playback.as_ref().is_some_and(|playback| playback.run == run) || inner.mirror.as_ref().is_some_and(|mirror| mirror.run == run)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -157,57 +167,57 @@ impl Player {
     }
 
     fn reporter(&self, inner: &mut Inner) -> Reporter {
-        inner.run += 1;
-        Reporter { run: inner.run, sender: self.events.clone() }
+        inner.last_run += 1;
+        Reporter { run: inner.last_run, sender: self.events.clone() }
     }
 
-    /// Loads a URL, or a file over the data channel that `offer` set up.
+    /// Loads a URL, or a file over the data channel that `offer` sets up. A file
+    /// may be asked for before the offer has come.
     pub fn load(&self, request: LoadRequest) {
         let mut inner = self.lock();
         inner.playback = None;
-        let reporter = self.reporter(&mut inner);
-        if matches!(request.source, Source::Url(_)) {
-            inner.mirror = None;
-        }
+        inner.waiting = None;
         let uri = match &request.source {
-            Source::Url(url) => Ok(url.clone()),
-            Source::File { id, name, size, mime } => match &inner.mirror {
+            Source::Url(url) => {
+                inner.mirror = None;
+                url.clone()
+            }
+            Source::File { id, name, size, mime } => match inner.mirror.as_ref().and_then(|mirror| mirror.what.as_ref()) {
                 Some(mirror) => mirror.serve_file(*id, name, *size, mime.as_deref()),
-                None => Err(anyhow::anyhow!("there is no connection to read the file from")),
+                None => {
+                    inner.waiting = Some(request);
+                    return;
+                }
             },
         };
-        let started = uri.and_then(|uri| Playback::start(&uri, &request, inner.volume, self.output.as_ref(), reporter.clone()));
-        match started {
-            Ok(playback) => inner.playback = Some(playback),
-            Err(error) => reporter.fail(FailureKind::Load, error.to_string()),
+        let reporter = self.reporter(&mut inner);
+        let started = Playback::start(&uri, &request, inner.volume, self.output.as_ref(), reporter.clone());
+        let started = started.inspect_err(|error| reporter.fail(FailureKind::Load, error.to_string()));
+        inner.playback = Some(Running { run: reporter.run, what: started.ok() });
+    }
+
+    fn playing(&self, act: impl FnOnce(&Playback)) {
+        if let Some(playback) = self.lock().playback.as_ref().and_then(|playback| playback.what.as_ref()) {
+            act(playback);
         }
     }
 
     pub fn play(&self) {
-        if let Some(playback) = &self.lock().playback {
-            playback.set_paused(false);
-        }
+        self.playing(|playback| playback.set_paused(false));
     }
 
     pub fn pause(&self) {
-        if let Some(playback) = &self.lock().playback {
-            playback.set_paused(true);
-        }
+        self.playing(|playback| playback.set_paused(true));
     }
 
     pub fn seek(&self, position: u64) {
-        if let Some(playback) = &self.lock().playback {
-            playback.seek(position);
-        }
+        self.playing(|playback| playback.seek(position));
     }
 
     pub fn set_volume(&self, volume: Volume) {
-        let mut inner = self.lock();
-        inner.volume = volume;
-        if let Some(playback) = &inner.playback {
-            playback.set_volume(volume);
-        }
-        if let Some(mirror) = &inner.mirror {
+        self.lock().volume = volume;
+        self.playing(|playback| playback.set_volume(volume));
+        if let Some(mirror) = self.lock().mirror.as_ref().and_then(|mirror| mirror.what.as_ref()) {
             mirror.set_volume(volume);
         }
     }
@@ -215,17 +225,21 @@ impl Player {
     /// Answers an offer, for a mirror or for the data channel of a file cast.
     pub fn offer(&self, generation: u64, sdp: &str, ice_servers: Vec<IceServer>) {
         let mut inner = self.lock();
+        inner.mirror = None;
         let reporter = self.reporter(&mut inner);
         let options = MirrorOptions { generation, ice_servers, decoders: self.decoders.clone(), volume: inner.volume };
-        inner.mirror = None;
-        match Mirror::start(options, sdp, self.output.clone(), reporter.clone()) {
-            Ok(mirror) => inner.mirror = Some(mirror),
-            Err(error) => reporter.fail(FailureKind::Connection, error.to_string()),
+        let started = Mirror::start(options, sdp, self.output.clone(), reporter.clone());
+        let started = started.inspect_err(|error| reporter.fail(FailureKind::Connection, error.to_string()));
+        inner.mirror = Some(Running { run: reporter.run, what: started.ok() });
+        let waiting = inner.waiting.take();
+        drop(inner);
+        if let Some(request) = waiting {
+            self.load(request);
         }
     }
 
     pub fn remote_candidate(&self, generation: u64, candidate: &str, mline: u32) {
-        if let Some(mirror) = &self.lock().mirror {
+        if let Some(mirror) = self.lock().mirror.as_ref().and_then(|mirror| mirror.what.as_ref()) {
             mirror.remote_candidate(generation, candidate, mline);
         }
     }
@@ -233,8 +247,8 @@ impl Player {
     /// Stops whatever is playing and lets go of the display.
     pub fn stop(&self) {
         let mut inner = self.lock();
-        inner.run += 1;
         inner.playback = None;
         inner.mirror = None;
+        inner.waiting = None;
     }
 }

@@ -112,7 +112,9 @@ impl Link {
             let bytes = Uint8Array::new(&convert::get(target, "pairing")).to_vec();
             Target::Paired { pairing: Pairing::from_bytes(&bytes).map_err(fail)?, direct: Vec::new() }
         };
-        Ok(Self(SenderLink::new(identity, profile(name, app), target, millis(now))))
+        let mut link = SenderLink::new(identity, profile(name, app), target, millis(now));
+        link.hold();
+        Ok(Self(link))
     }
 
     /// A socket is open.
@@ -250,6 +252,7 @@ fn event(event: SenderEvent) -> Object {
     match event {
         SenderEvent::Phase(phase) => object("phase").set("phase", match phase {
             Phase::Connecting => "connecting",
+            Phase::Reached => "reached",
             Phase::WaitingForApproval => "waiting",
             Phase::Ready => "ready",
             Phase::Reconnecting => "reconnecting",

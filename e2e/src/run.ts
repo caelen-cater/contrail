@@ -77,7 +77,7 @@ const tests: Record<string, Test> = {
   async 'a wrong code is an error that says so, and does not ask on the display'({ world, relay, browser }) {
     const receiver = await world.receiver('Office', relay)
     const sam = await Person.arrive(browser)
-    await sam.typeCode(relay, receiver, code => code.slice(0, -1) + (code.endsWith('A') ? 'C' : 'A'))
+    await sam.typeCode(relay, receiver, code => `${code.slice(0, -4)} ${code.slice(-4, -1)}${code.endsWith('A') ? 'C' : 'A'}`)
     await until('a message about the code', () => sam.page.locator('.is-problem:visible').count())
     const status = await receiver.status()
     expect(status.approval === null && status.showing === 'home', 'the display reacted to a wrong code')
@@ -90,16 +90,12 @@ const tests: Record<string, Test> = {
     await sam.playLink(`${media.origin}/film.mp4`)
     await receiver.approve()
     await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing' && near(cast.media?.duration, 60_000, 500))
+    // Someone new taps Share, hears that a film is on, leaves it and gets its remote control.
+    await ana.openPattern()
     await ana.scan(receiver)
-    await ana.page.getByRole('button').first().waitFor()
-    await until('a second person to be asked about', async () => {
-      const { approval } = await receiver.status()
-      if (approval) return true
-      const next = ana.page.getByRole('button', { name: /remote|control|see|continue|join|share this screen/i }).first()
-      if (await next.isVisible()) await next.click()
-      return false
-    })
+    await ana.click('Share this screen')
     await receiver.approve()
+    await ana.click('Leave it on')
 
     const both = (label: string) => Promise.all([sam, ana].map(person => person.page.getByRole('button', { name: label, exact: true }).first().waitFor({ timeout: 5000 })))
     await both('Pause')

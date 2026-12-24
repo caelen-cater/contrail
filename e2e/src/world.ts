@@ -55,7 +55,7 @@ export class World {
     const port = await freePort()
     const env = {
       HTTP_PORT: String(port), HTTPS_PORT: 'off', PUBLIC_HOST: `http://localhost:${port}`, DATA_DIR: join(this.folder, 'relay'),
-      WEB_DIR: join(ROOT, 'apps/web/dist'), NODE_ENV: 'production', ...extra,
+      WEB_DIR: process.env['WEB_DIR'] ?? join(ROOT, 'apps/web/dist'), NODE_ENV: 'production', ...extra,
     }
     this.run('relay', ['bun', 'relay/bun/src/main.ts'], env)
     const origin = `http://localhost:${port}`
@@ -114,11 +114,13 @@ export class Receiver {
     await this.call('POST', 'approval', { id: approval.id, allow: true })
   }
 
-  waitFor(what: string, test: (status: ReceiverStatus) => boolean, timeout?: number): Promise<ReceiverStatus> {
-    return until(what, async () => {
-      const status = await this.status()
-      return test(status) && status
-    }, timeout)
+  async waitFor(what: string, test: (status: ReceiverStatus) => boolean, timeout?: number): Promise<ReceiverStatus> {
+    let last: ReceiverStatus | undefined
+    try {
+      return await until(what, async () => test((last = await this.status())) && last, timeout)
+    } catch (error) {
+      throw new Error(`${(error as Error).message}. The receiver says: ${JSON.stringify(last)}`)
+    }
   }
 }
 
