@@ -552,7 +552,7 @@ The plaintext of a `msg` is one CBOR map:
 | `re` | uint, optional | The `id` this message answers |
 | `body` | map | Fields of the message. Always present, may be empty |
 
-A message with `id` is a **request**. The reader answers it exactly once: with the message named in the table below, with `ok`, or with `error`. The answer has `re` and is sent before the `status` that shows its effect. A request that gets no answer in 10 seconds has failed as far as the writer knows. It may still have worked, and `status` tells.
+A message with `id` is a **request**. The reader answers it exactly once: with the message named in the table below, with `ok`, or with `error`. The answer has `re` and is sent before the `status` that shows its effect. A request that gets no answer in 10 seconds has failed as far as the writer knows. It may still have worked, and `status` tells. When a socket is lost before the answer, a sender MAY send `play`, `pause`, `seek`, `volume`, `session.open`, `session.close`, and a `stop` that has a `sid`, once more on the next one: doing them twice is the same as once.
 
 A reader MUST handle messages in the order of `seq`. Handling a message means starting it: a reader does not hold back later messages while a load or an `rtc.offer` is under way.
 

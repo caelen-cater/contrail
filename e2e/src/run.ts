@@ -336,6 +336,19 @@ const tests: Record<string, Test> = {
     await sam.reads(/Share to/, 45_000)
   },
 
+  async 'a laptop that wakes up finds its way back within seconds'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Loft', relay, '[policy]\napproval = "open"\n')
+    const ana = await Person.arrive(browser)
+    await ana.scan(receiver)
+    await ana.playLink(`${media.origin}/film.mp4`)
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+    await ana.page.getByRole('button', { name: 'Pause', exact: true }).waitFor()
+    const before = await ana.sleepAndWake()
+    await ana.click(/^Pause$/)
+    await until('another socket', async () => (await ana.sockets()) > before, 5000)
+    await receiver.waitFor('the pause', ({ cast }) => cast.state === 'paused', 10_000)
+  },
+
   async 'a page from the local API covers a film and gives it back'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Canteen', relay, '[policy]\napproval = "open"\n')
     const sam = await Person.arrive(browser)

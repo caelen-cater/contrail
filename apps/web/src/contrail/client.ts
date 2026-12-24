@@ -317,6 +317,7 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   #showing: Showing | null = null
   #ice: Promise<IceServers> | undefined
   #nextFile = 1
+  #cancels = 0
   #over = false
 
   constructor(device: Device, driver: LinkDriver, me: string) {
@@ -369,13 +370,12 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     const isOver = () => !track || track.readyState === 'ended'
     // The browser has a button of its own that stops sharing, and it can be pressed at any moment.
     if (isOver()) throw new ContrailError('cancelled')
-    const caps = await Promise.race([this.#let.promise, this.#gone.promise])
     const showing = await this.#begin('mirror', options)
     if (isOver()) {
       this.#close(showing)
       throw new ContrailError('cancelled')
     }
-    const link = new MirrorLink(this.#driver, showing.sid, { failed: error => this.#broke(showing, error) }, stream, caps, options.prefer ?? 'sharp')
+    const link = new MirrorLink(this.#driver, showing.sid, { failed: error => this.#broke(showing, error) }, stream, this.caps!, options.prefer ?? 'sharp')
     showing.link = link
     track!.addEventListener('ended', () => {
       const waiting = this.#failing.get(showing)
@@ -419,6 +419,7 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   }
 
   cancel(): void {
+    this.#cancels++
     const showing = this.#showing
     if (!showing || showing.up) return
     const waiting = this.#failing.get(showing)
@@ -450,7 +451,9 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   // ---------------------------------------------------------------- showing something
 
   async #begin(mode: Mode, { title, takeover }: ShowOptions): Promise<Showing> {
+    const cancels = this.#cancels
     const caps = await Promise.race([this.#let.promise, this.#gone.promise])
+    if (cancels !== this.#cancels) throw new ContrailError('cancelled')
     if (!caps.modes.includes(mode)) throw new ContrailError('not_supported', { mode })
     if (this.#showing) this.#drop(this.#showing)
     const showing: Showing = { sid: newSid(), mode, open: false, up: false }

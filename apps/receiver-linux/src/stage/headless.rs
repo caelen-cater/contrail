@@ -107,7 +107,6 @@ impl VideoOutput for HeadlessOutput {
             .by_name("out")
             .and_downcast::<gst_app::AppSink>()
             .ok_or_else(|| anyhow::anyhow!("no appsink"))?;
-        sink.set_property("sync", false);
         let write = move |sink: &gst_app::AppSink| {
             let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
             let at = arrived

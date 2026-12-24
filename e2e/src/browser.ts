@@ -33,7 +33,10 @@ export class Person {
     await context.addInitScript(() => {
       const connections: RTCPeerConnection[] = []
       const Real = RTCPeerConnection
-      Object.assign(window, { connections, RTCPeerConnection: class extends Real { constructor(...given: [RTCConfiguration?]) { super(...given); connections.push(this) } } })
+      const sockets: WebSocket[] = []
+      const Socket = WebSocket
+      window.WebSocket = class extends Socket { constructor(url: string | URL) { super(url); sockets.push(this) } }
+      Object.assign(window, { sockets, connections, RTCPeerConnection: class extends Real { constructor(...given: [RTCConfiguration?]) { super(...given); connections.push(this) } } })
     })
     const page = await context.newPage()
     return new Person(context, page)
@@ -98,6 +101,26 @@ export class Person {
       last.dispatchEvent(new Event('connectionstatechange'))
       return connections.length
     })
+  }
+
+  /**
+   * Leaves the page with sockets that look open and are dead, as after a laptop's sleep, and tells it that the
+   * network is back. Returns how many sockets it has made so far.
+   */
+  sleepAndWake(): Promise<number> {
+    return this.page.evaluate(() => {
+      const { sockets } = window as unknown as { sockets: WebSocket[] }
+      for (const socket of sockets) {
+        socket.onmessage = null
+        socket.send = () => {}
+      }
+      dispatchEvent(new Event('online'))
+      return sockets.length
+    })
+  }
+
+  sockets(): Promise<number> {
+    return this.page.evaluate(() => (window as unknown as { sockets: WebSocket[] }).sockets.length)
   }
 
   see(text: string | RegExp): Promise<void> {

@@ -590,6 +590,13 @@ fn show_video(
     let sink = output.sink()?;
     set(&sink, "sync", false);
     set(&sink, "async", false);
+    // Some outputs are a bin around the element that shows the picture.
+    if let Some(bin) = sink.downcast_ref::<gst::Bin>() {
+        for inside in bin.iterate_recurse().into_iter().flatten() {
+            set(&inside, "sync", false);
+            set(&inside, "async", false);
+        }
+    }
 
     if let Some(pad) = sink.static_pad("sink") {
         let report = report.clone();

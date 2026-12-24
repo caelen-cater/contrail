@@ -1012,3 +1012,35 @@ fn a_false_display_nearby_cannot_turn_a_paired_device_away() {
         }
     }
 }
+
+/// Someone presses Pause on a connection that is already dead.
+#[test]
+fn what_was_asked_on_a_dead_socket_is_asked_again() {
+    let mut world = World::new(305);
+    let sender = world.paired_sender("phone");
+    world.ask(sender, open("aaaaaaaa1")).unwrap();
+    world.meddler = Some(Box::new(|_, _| Vec::new()));
+    let volume = Body::Volume {
+        level: Some(12),
+        muted: None,
+    };
+    let harmless = world.senders[sender].engine.send(world.now, volume);
+    let stop = world.senders[sender]
+        .engine
+        .send(world.now, Body::Stop { sid: None });
+    world.run(3 * SECOND);
+    world.meddler = None;
+    world.cut_sender(sender, None);
+    world.run(20 * SECOND);
+    assert!(matches!(
+        world.senders[sender].answer(harmless),
+        Some(Ok(Body::Ok))
+    ));
+    assert_eq!(world.senders[sender].status().unwrap().volume.level, 12);
+    // This one could hit someone else's cast by now.
+    assert!(matches!(world.senders[sender].answer(stop), Some(Err(_))));
+    assert_eq!(
+        world.senders[sender].status().unwrap().state,
+        PlaybackState::Connecting
+    );
+}

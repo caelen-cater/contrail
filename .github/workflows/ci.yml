@@ -83,6 +83,8 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: core }
       - run: chmod +x target/debug/contrail-testkit && bun install --frozen-lockfile
+      # Reads the schema the way its RFC does. Without it that one test is skipped.
+      - run: sudo gem install cddl -v 0.12.14
       - name: The suite itself
         run: bun test
         working-directory: spec/conformance
@@ -103,7 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg coturn bubblewrap
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked -p contrail-receiver --all-targets -- -D warnings
       - run: cargo test --locked -p contrail-receiver

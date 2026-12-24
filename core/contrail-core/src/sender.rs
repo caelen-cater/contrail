@@ -123,6 +123,27 @@ struct Command {
     sent: Option<u64>,
 }
 
+impl Command {
+    /// Sends it again when there is a way, if doing it twice is the same as once.
+    fn repeat(&mut self) {
+        let is_harmless = match &self.body {
+            Body::Play { .. }
+            | Body::Pause { .. }
+            | Body::Seek { .. }
+            | Body::Volume { .. }
+            | Body::SessionOpen(_)
+            | Body::SessionClose { .. }
+            | Body::StatusGet => true,
+            // Without a name it might hit whatever came on in the meantime.
+            Body::Stop { sid } => sid.is_some(),
+            _ => false,
+        };
+        if is_harmless {
+            self.sent = None;
+        }
+    }
+}
+
 struct Offer {
     sid: SessionId,
     generation: u64,
@@ -661,6 +682,10 @@ impl SenderLink {
             channel.lost_at = now;
             channel.probe = None;
             channel.resync_at = None;
+            // Whether they arrived is anyone's guess.
+            for command in &mut self.commands {
+                command.repeat();
+            }
         }
     }
 
@@ -1149,6 +1174,7 @@ impl SenderLink {
         });
         // Requests on an older channel will get no answer on this one.
         for command in &mut self.commands {
+            command.repeat();
             if command.sent.is_some() {
                 command.until = now;
             }
