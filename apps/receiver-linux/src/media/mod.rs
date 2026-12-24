@@ -27,6 +27,10 @@ pub trait VideoOutput: Send + Sync {
 pub enum MediaEvent {
     /// The first picture is on its way to the display.
     FirstFrame,
+    /// It plays, but there is only sound.
+    NoPicture,
+    /// Data is coming in. Said about once a second while there is nothing to see.
+    Data,
     State(PlayState),
     Progress(Progress),
     Ended,
@@ -98,6 +102,8 @@ pub struct LoadRequest {
     pub source: Source,
     pub start_at: u64,
     pub paused: bool,
+    /// A picture that does not move. It stays until something else comes.
+    pub still: bool,
 }
 
 #[derive(Debug, Clone)]

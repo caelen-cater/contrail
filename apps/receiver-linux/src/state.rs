@@ -1,0 +1,105 @@
+//! The folder with what has to survive a restart and is nobody else's business.
+
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+
+use anyhow::Context;
+use contrail_core::rng::Rng;
+
+/// The key for the local API and the settings page.
+pub const API_KEY: &str = "api-key";
+const IDENTITY: &str = "identity";
+const ENGINE: &str = "engine";
+
+#[derive(Debug, Clone)]
+pub struct StateFolder(PathBuf);
+
+impl StateFolder {
+    pub fn open(path: &Path) -> anyhow::Result<Self> {
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path).with_context(|| format!("could not make {}", path.display()))?;
+        Ok(Self(path.to_owned()))
+    }
+
+    /// Makes the key on first use.
+    pub fn api_key(&self) -> anyhow::Result<String> {
+        if let Some(bytes) = self.read(API_KEY)?
+            && let Ok(key) = String::from_utf8(bytes)
+            && key.trim().len() >= 16
+        {
+            return Ok(key.trim().to_owned());
+        }
+        // The characters of a typed code: easy to read out and to copy by hand.
+        let alphabet = *b"23456789ACDEFGHJKMNPQRTVWXY";
+        let mut rng = Rng::system();
+        let key: String = (0..24).map(|_| char::from(rng.pick(&alphabet))).collect();
+        let key = key.as_bytes().chunks(6).map(|part| String::from_utf8_lossy(part)).collect::<Vec<_>>().join("-");
+        self.write(API_KEY, format!("{key}\n").as_bytes())?;
+        Ok(key)
+    }
+
+    pub fn identity(&self) -> anyhow::Result<Option<Vec<u8>>> {
+        self.read(IDENTITY)
+    }
+
+    pub fn save_identity(&self, bytes: &[u8]) -> anyhow::Result<()> {
+        self.write(IDENTITY, bytes)
+    }
+
+    pub fn engine(&self) -> anyhow::Result<Option<Vec<u8>>> {
+        self.read(ENGINE)
+    }
+
+    pub fn save_engine(&self, bytes: &[u8]) -> anyhow::Result<()> {
+        self.write(ENGINE, bytes)
+    }
+
+    fn read(&self, name: &str) -> anyhow::Result<Option<Vec<u8>>> {
+        let path = self.0.join(name);
+        match std::fs::read(&path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error).with_context(|| format!("could not read {}", path.display())),
+        }
+    }
+
+    /// Whole or not at all, even if the power goes: this holds the count of wrong codes.
+    fn write(&self, name: &str, bytes: &[u8]) -> anyhow::Result<()> {
+        let path = self.0.join(name);
+        let temporary = self.0.join(format!("{name}.new"));
+        let write = || -> std::io::Result<()> {
+            let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            std::fs::rename(&temporary, &path)
+        };
+        write().with_context(|| format!("could not write {}", path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn keeps_one_key_that_only_the_owner_can_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a/b");
+        let key = StateFolder::open(&path).unwrap().api_key().unwrap();
+        assert_eq!(key.len(), 27);
+        assert_eq!(StateFolder::open(&path).unwrap().api_key().unwrap(), key);
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!((mode(&path), mode(&path.join(API_KEY))), (0o700, 0o600));
+    }
+
+    #[test]
+    fn what_is_saved_comes_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let state = StateFolder::open(folder.path()).unwrap();
+        assert_eq!(state.engine().unwrap(), None);
+        state.save_engine(&[1, 2, 3]).unwrap();
+        state.save_engine(&[4]).unwrap();
+        assert_eq!(state.engine().unwrap(), Some(vec![4]));
+    }
+}

@@ -95,6 +95,19 @@ impl Director {
         }
     }
 
+    /// The cast failed or starts over. Its last picture goes, and it is still a cast.
+    pub fn picture_gone(&mut self, now: u64) {
+        if self.cast != Cast::None {
+            self.cast = Cast::Waiting;
+            self.settle(now);
+        }
+    }
+
+    /// Whether video is on the display, or was left there until the page covers it.
+    pub fn video_on(&self) -> bool {
+        self.video_on
+    }
+
     pub fn cast_ended(&mut self, now: u64) {
         self.cast = Cast::None;
         self.settle(now);

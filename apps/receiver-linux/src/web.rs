@@ -96,7 +96,6 @@ struct ApproveBody {
 pub enum UiAction {
     Shown { what: Shown },
     Approve { id: String, allow: bool, remember: bool },
-    Image { url: String, ok: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

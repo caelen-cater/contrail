@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<title>Contrail test pattern</title>
+<style>body { margin: 0; background: #808080 } canvas { display: block; width: 100vw; height: 100vh }</style>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+  // The time in milliseconds, 24 bits, as black and white blocks with 8 check bits.
+  // src/frames.ts reads it back.
+  const canvas = document.getElementById('c')
+  const ctx = canvas.getContext('2d', { alpha: false })
+  let count = 0
+  function draw() {
+    const time = Math.round(performance.timeOrigin + performance.now()) % 0x1000000
+    ctx.fillStyle = '#808080'
+    ctx.fillRect(0, 0, 1280, 720)
+    let check = 0
+    for (let bit = 0; bit < 24; bit++) check ^= ((time >> bit) & 1) << (bit % 8)
+    for (let block = 0; block < 32; block++) {
+      const on = block < 24 ? (time >> block) & 1 : (check >> (block - 24)) & 1
+      ctx.fillStyle = on ? '#ffffff' : '#000000'
+      ctx.fillRect(80 + (block % 16) * 70, 80 + Math.floor(block / 16) * 90, 70, 90)
+    }
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect((count * 8) % 1280, 420, 60, 240)
+    count++
+    requestAnimationFrame(draw)
+  }
+  draw()
+</script>

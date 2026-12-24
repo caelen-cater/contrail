@@ -67,7 +67,6 @@ export function start(link) {
     }
     mounted?.instance.update(state)
     renderCurtainLabel()
-    renderImage(link)
   }
 
   /** Resolves to true when there is a new screen, which still has to arrive. */
@@ -113,7 +112,6 @@ export function start(link) {
 
   async function cover() {
     if (state.video !== 'above') await limit(fade('closed'))
-    renderImage(link, true)
   }
 
   function showCurtain() {
@@ -151,32 +149,15 @@ export function start(link) {
 
   function renderCurtainLabel(clear = false) {
     const label = $('curtain').querySelector('.curtain-label')
-    const show = !clear && shown === 'black' && state.phase === 'starting' && state.cast?.by
-    label.hidden = !show
-    if (show) label.textContent = state.cast.by
-  }
-
-  /** Still pictures are shown by the page itself. */
-  function renderImage(link, remove = false) {
-    const url = remove ? null : state.cast?.image
-    let image = document.getElementById('image')
-    if (!url) return image?.remove()
-    if (image?.dataset.url === url) return
-    image?.remove()
-    image = el('img')
-    image.id = 'image'
-    image.alt = ''
-    image.dataset.url = url
-    image.onload = () => link.act({ type: 'image', url, ok: true })
-    image.onerror = () => link.act({ type: 'image', url, ok: false })
-    image.src = url
-    document.body.prepend(image)
+    const text = !clear && shown === 'black' && state.phase === 'starting' && !state.notice && (state.cast?.sound ? state.cast.title : state.cast?.by)
+    label.hidden = !text
+    if (text) label.textContent = text
   }
 
   function renderCorner() {
     const corner = $('corner')
-    const { overlay, pairing, layer, phase } = state
-    const show = layer === 'overlay' && phase === 'home' && overlay.qr && (pairing.qr || pairing.code)
+    const { overlay, pairing } = state
+    const show = overlay.show && (pairing.qr || pairing.code)
     corner.hidden = !show
     if (!show) return
     corner.className = `${overlay.corner} ${overlay.size}`

@@ -1,0 +1,204 @@
+/**
+ * The whole product at once: a relay, a receiver and real browsers.
+ *
+ *   bun src/run.ts            everything
+ *   bun src/run.ts mirror     only the tests with "mirror" in their name
+ *   KEEP=1 bun src/run.ts     leaves the logs and the recorded frames behind
+ */
+import type { Browser } from 'playwright'
+import { Person, startBrowser } from './browser.ts'
+import { measure, readFrames } from './frames.ts'
+import { serveMedia, type MediaServer } from './media.ts'
+import { type Relay, until, World } from './world.ts'
+
+/** Milliseconds from drawing to decoding. The LAN target in ARCHITECTURE.md is 100 to the display. */
+const LATENCY_LIMIT = Number(process.env['LATENCY_LIMIT'] ?? 100)
+
+interface Stage {
+  world: World
+  relay: Relay
+  browser: Browser
+  media: MediaServer
+}
+
+type Test = (stage: Stage) => Promise<string | void>
+
+function expect(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message)
+}
+
+const near = (value: number | undefined, wanted: number, by: number) => value !== undefined && Math.abs(value - wanted) <= by
+
+const tests: Record<string, Test> = {
+  async 'mirror by typed code, and back to the home screen'({ world, relay, browser }) {
+    const receiver = await world.receiver('Kitchen TV', relay)
+    const sam = await Person.arrive(browser)
+    await sam.openPattern()
+    await sam.typeCode(relay, receiver, code => `${code.slice(0, -4)}-${code.slice(-4)}`.toLowerCase())
+    const share = sam.page.getByRole('button', { name: 'Share this screen' })
+    await share.waitFor()
+    expect((await receiver.status()).approval === null, 'the display asked before anyone pressed Share')
+    const tapped = performance.now()
+    await share.click()
+    await receiver.approve()
+    await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+    const took = Math.round(performance.now() - tapped)
+    expect((await receiver.status()).cast.session?.mode === 'mirror', 'the cast is not a mirror')
+    await Bun.sleep(6000)
+
+    const seen = measure(readFrames(receiver.frames))
+    expect(seen.frames > 100, `only ${seen.frames} pictures came out of the decoder`)
+    expect(seen.unreadable <= seen.frames * 0.01, `${seen.unreadable} of ${seen.frames} pictures were damaged`)
+    expect(seen.width >= 1280, `the picture is only ${seen.width} wide`)
+    expect(seen.median < LATENCY_LIMIT, `the picture is ${seen.median} ms late`)
+
+    await sam.click('Stop sharing')
+    await receiver.waitFor('the home screen', ({ showing, cast }) => showing === 'home' && cast.state === 'idle')
+    const after = readFrames(receiver.frames).length
+    await Bun.sleep(500)
+    expect(readFrames(receiver.frames).length === after, 'pictures still arrive after the end')
+    expect(sam.problems.length === 0, `the page had problems: ${sam.problems.join('; ')}`)
+    return `picture up ${took} ms after the tap, ${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn to decoded (95%: ${seen.p95} ms)`
+  },
+
+  async 'a scanned link connects by itself and shares with one tap'({ world, relay, browser }) {
+    const receiver = await world.receiver('Lobby', relay, '[policy]\napproval = "open"\n')
+    const ana = await Person.arrive(browser)
+    await ana.openPattern()
+    await ana.scan(receiver)
+    await ana.click('Share this screen')
+    await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+    await until('pictures', () => readFrames(receiver.frames).length > 20)
+    const code = (await receiver.status()).pairing.code
+    await ana.click('Stop sharing')
+    await receiver.waitFor('a new code after the cast', ({ showing, pairing }) => showing === 'home' && Boolean(pairing.code) && pairing.code !== code)
+  },
+
+  async 'a wrong code is an error that says so, and does not ask on the display'({ world, relay, browser }) {
+    const receiver = await world.receiver('Office', relay)
+    const sam = await Person.arrive(browser)
+    await sam.typeCode(relay, receiver, code => code.slice(0, -1) + (code.endsWith('A') ? 'C' : 'A'))
+    await until('a message about the code', () => sam.page.locator('.is-problem:visible').count())
+    const status = await receiver.status()
+    expect(status.approval === null && status.showing === 'home', 'the display reacted to a wrong code')
+  },
+
+  async 'MP4 and HLS with play, pause, seek and volume, and two senders in sync'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Den', relay)
+    const [sam, ana] = await Promise.all([Person.arrive(browser), Person.arrive(browser)])
+    await sam.scan(receiver)
+    await sam.playLink(`${media.origin}/film.mp4`)
+    await receiver.approve()
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing' && near(cast.media?.duration, 60_000, 500))
+    await ana.scan(receiver)
+    await ana.page.getByRole('button').first().waitFor()
+    await until('a second person to be asked about', async () => {
+      const { approval } = await receiver.status()
+      if (approval) return true
+      const next = ana.page.getByRole('button', { name: /remote|control|see|continue|join|share this screen/i }).first()
+      if (await next.isVisible()) await next.click()
+      return false
+    })
+    await receiver.approve()
+
+    const both = (label: string) => Promise.all([sam, ana].map(person => person.page.getByRole('button', { name: label, exact: true }).first().waitFor({ timeout: 5000 })))
+    await both('Pause')
+    await ana.click(/^Pause$/)
+    await receiver.waitFor('a pause', ({ cast }) => cast.state === 'paused', 3000)
+    await both('Play')
+
+    const slider = sam.page.getByRole('slider', { name: 'Position' })
+    await slider.focus()
+    const before = (await receiver.status()).cast.media!.position
+    await sam.page.keyboard.press('ArrowRight')
+    await receiver.waitFor('a jump of ten seconds', ({ cast }) => near(cast.media?.position, before + 10_000, 1100), 3000)
+    await until('the other sender to follow', async () => near(await ana.page.getByRole('slider', { name: 'Position' }).evaluate(input => (input as HTMLInputElement).valueAsNumber * 1000), before + 10_000, 1500), 3000)
+
+    await sam.click(/^Play$/)
+    await receiver.waitFor('playing again', ({ cast }) => cast.state === 'playing', 3000)
+    const loud = ana.page.getByRole('slider', { name: /volume/i })
+    const old = (await receiver.status()).cast.volume.level
+    await loud.focus()
+    await ana.page.keyboard.press('ArrowDown')
+    const { cast } = await receiver.waitFor('a lower volume', status => status.cast.volume.level < old, 3000)
+    await until('the first sender to follow', async () => near(await sam.page.getByRole('slider', { name: /volume/i }).evaluate(input => (input as HTMLInputElement).valueAsNumber), cast.volume.level, 1), 3000)
+
+    await sam.playLink(`${media.origin}/hls/index.m3u8`)
+    await receiver.waitFor('the stream', ({ cast }) => cast.state === 'playing' && near(cast.media?.duration, 60_000, 1500) && cast.media!.position < 10_000)
+    await sam.click(/^Stop/)
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+  },
+
+  async 'a file goes over the data channel and can be moved through'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Studio', relay, '[policy]\napproval = "open"\n')
+    const ana = await Person.arrive(browser)
+    await ana.scan(receiver)
+    await ana.page.getByRole('button', { name: /file|photo or video/i }).first().waitFor()
+    await ana.page.locator('input[type=file]').first().setInputFiles(`${media.folder}/film.mp4`)
+    await receiver.waitFor('the file', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'file' && near(cast.media?.duration, 60_000, 500))
+    await ana.page.getByRole('slider', { name: 'Position' }).focus()
+    for (let press = 0; press < 3; press++) await ana.page.keyboard.press('ArrowRight')
+    await receiver.waitFor('a jump into the file', ({ cast }) => (cast.media?.position ?? 0) > 20_000 && cast.state === 'playing', 8000)
+    await ana.leave()
+    await receiver.waitFor('the end, because its sender left', ({ showing }) => showing === 'home', 30_000)
+  },
+
+  async 'media that cannot be played says so'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Attic', relay, '[policy]\napproval = "open"\n')
+    const sam = await Person.arrive(browser)
+    await sam.scan(receiver)
+    await sam.playLink(`${media.origin}/missing.mp4`)
+    await receiver.waitFor('the failure', ({ cast }) => cast.error?.code === 'load_failed')
+    await until('words about it', async () => /could not|cannot|can’t|can't/i.test(await sam.page.locator('body').innerText()))
+    await receiver.waitFor('the home screen again', ({ showing }) => showing === 'home')
+  },
+
+  async 'someone else is asked before a cast is replaced'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Hall', relay, '[policy]\napproval = "open"\n')
+    const [sam, ana] = await Promise.all([Person.arrive(browser), Person.arrive(browser)])
+    await sam.scan(receiver)
+    await sam.playLink(`${media.origin}/film.mp4`)
+    const first = await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+    await ana.openPattern()
+    await ana.scan(receiver)
+    await ana.click('Share this screen')
+    await ana.page.getByRole('button', { name: 'Replace it' }).waitFor()
+    expect((await receiver.status()).cast.session?.sid === first.cast.session?.sid, 'the film was replaced without asking')
+    await ana.click('Replace it')
+    await receiver.waitFor('the new cast', ({ cast }) => cast.session?.mode === 'mirror' && cast.state === 'playing')
+    await until('the first sender to be told', async () => /replaced|instead|showing/i.test(await sam.page.locator('body').innerText()))
+  },
+}
+
+const wanted = process.argv[2]?.toLowerCase()
+const chosen = Object.entries(tests).filter(([name]) => !wanted || name.toLowerCase().includes(wanted))
+if (!chosen.length) throw new Error(`No test has "${wanted}" in its name`)
+
+const shared = new World()
+const media = await serveMedia(`${shared.folder}/media`)
+const browser = await startBrowser()
+let failures = 0
+for (const [name, test] of chosen) {
+  const world = new World()
+  const started = performance.now()
+  let failed = false
+  try {
+    const relay = await world.relay()
+    const note = await test({ world, relay, browser, media })
+    console.log(`ok    ${name} (${Math.round(performance.now() - started)} ms)${note ? `\n      ${note}` : ''}`)
+  } catch (error) {
+    failed = true
+    failures++
+    console.log(`FAIL  ${name}\n      ${error instanceof Error ? error.message : error}\n${world.logs()}`)
+    for (const [at, page] of browser.contexts().flatMap(context => context.pages()).entries()) {
+      if (process.env['KEEP']) await page.screenshot({ path: `${world.folder}/page-${at}.png` }).catch(() => {})
+    }
+  }
+  for (const context of browser.contexts()) await context.close()
+  await world.close(failed || Boolean(process.env['KEEP']))
+}
+await browser.close()
+media.close()
+await shared.close(false)
+console.log(failures ? `${failures} of ${chosen.length} failed` : `All ${chosen.length} passed`)
+process.exit(failures ? 1 : 0)

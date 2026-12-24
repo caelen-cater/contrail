@@ -33,7 +33,7 @@
   }
   const home = {
     name: query.get('name') ?? 'Kitchen TV', layer: 'full', screen: query.get('screen') ?? 'sky', phase: 'home', pairing,
-    cast: null, approval: null, overlay: { qr: true, corner: 'bottom-right', size: 'medium' }, notice: null, input: true,
+    cast: null, approval: null, overlay: { show: false, corner: 'bottom-right', size: 'medium' }, notice: null, input: true,
   }
   const cast = { mode: 'mirror', title: null, by: "Sam's laptop", state: 'connecting' }
   const approval = { id: '1', name: "Sam's laptop", kind: 'laptop', method: 'screen', expiresAt: Date.now() + 60_000, waiting: 0 }
@@ -46,7 +46,7 @@
     number: { ...home, approval: { ...approval, method: 'number', number: '47' }, input: false },
     casting: { ...home, phase: 'starting', cast },
     live: { ...home, phase: 'live', cast: { ...cast, state: 'playing' } },
-    overlay: { ...home, layer: 'overlay' },
+    overlay: { ...home, layer: 'overlay', overlay: { ...home.overlay, show: true } },
     local: { ...home, pairing: { ...pairing, site: null } },
   }
   let push

@@ -1,5 +1,6 @@
 //! URL and file casts: playbin3 and its state.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -28,6 +29,7 @@ struct Want {
     prerolled: bool,
     buffering: bool,
     live: bool,
+    picture: bool,
 }
 
 impl Shared {
@@ -43,11 +45,23 @@ impl Playback {
             .property("video-sink", output.sink()?)
             .property("audio-sink", audio_sink()?)
             .build()?;
-        playbin.connect("source-setup", false, |values| {
+        if request.still {
+            // Phones store photographs on their side and say so in the file.
+            let turn = gst::ElementFactory::make("videoflip").property_from_str("video-direction", "auto").build()?;
+            playbin.set_property("video-filter", &turn);
+        }
+        let traffic = Arc::new(AtomicBool::new(false));
+        let seen = traffic.clone();
+        playbin.connect("source-setup", false, move |values| {
             let source = values.get(1)?.get::<gst::Element>().ok()?;
             if source.has_property("user-agent") {
                 source.set_property("user-agent", USER_AGENT);
             }
+            let seen = seen.clone();
+            source.static_pad("src")?.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                seen.store(true, Ordering::Relaxed);
+                gst::PadProbeReturn::Ok
+            });
             None
         });
 
@@ -58,13 +72,14 @@ impl Playback {
                 prerolled: false,
                 buffering: false,
                 live: false,
+                picture: true,
             }),
         });
         set_volume(&playbin, volume);
         watch_first_frame(&playbin, &report);
         report.send(MediaEvent::State(PlayState::Loading));
 
-        let worker = Worker { playbin: playbin.clone(), shared: shared.clone(), report };
+        let worker = Worker { playbin: playbin.clone(), shared: shared.clone(), report, traffic, still: request.still };
         let worker = std::thread::Builder::new().name("playback".into()).spawn(move || worker.run())?;
         Ok(Self { playbin, shared, worker: Some(worker) })
     }
@@ -134,6 +149,8 @@ struct Worker {
     playbin: gst::Element,
     shared: Arc<Shared>,
     report: Reporter,
+    traffic: Arc<AtomicBool>,
+    still: bool,
 }
 
 impl Worker {
@@ -166,6 +183,9 @@ impl Worker {
                     }
                 }
                 None => {
+                    if self.traffic.swap(false, Ordering::Relaxed) && self.waiting() {
+                        self.report.send(MediaEvent::Data);
+                    }
                     let progress = self.progress();
                     if progress != last {
                         if let Some(progress) = progress {
@@ -183,6 +203,11 @@ impl Worker {
         use gst::MessageView;
         match message.view() {
             MessageView::Application(message) => message.structure().is_some_and(|s| s.name() == "contrail-stop"),
+            MessageView::Eos(_) if self.still => false,
+            MessageView::StreamsSelected(selected) => {
+                self.shared.want().picture = selected.streams().any(|stream| stream.stream_type().contains(gst::StreamType::VIDEO));
+                false
+            }
             MessageView::Eos(_) => {
                 if let Some(progress) = self.progress() {
                     self.report.send(MediaEvent::Progress(progress));
@@ -197,6 +222,7 @@ impl Worker {
                 true
             }
             MessageView::Buffering(buffering) => {
+                self.traffic.store(true, Ordering::Relaxed);
                 self.buffering(buffering.percent());
                 false
             }
@@ -236,9 +262,17 @@ impl Worker {
         }
     }
 
+    fn waiting(&self) -> bool {
+        let want = self.shared.want();
+        !want.prerolled || want.buffering
+    }
+
     fn prerolled(&self) {
         let mut want = self.shared.want();
         want.prerolled = true;
+        if !want.picture {
+            self.report.send(MediaEvent::NoPicture);
+        }
         if let Some(position) = want.seek.take()
             && !want.live
         {
