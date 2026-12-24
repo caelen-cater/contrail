@@ -24,6 +24,9 @@ export interface ChannelOptions {
 
 const NONE = new Uint8Array(0);
 
+/** Milliseconds that a message on another socket may be ahead of the ones before it. */
+const OVERTAKING = 250;
+
 /** The suite's end of one Noise channel. */
 export class Channel {
   readonly inbox = new Inbox<Message>("the device on this channel", describeMessage);
@@ -97,7 +100,27 @@ export class Channel {
     return this.inbox.next((m) => m.type === "status" && fits(m.body), `a status with ${what}`, timeout);
   }
 
-  deliver({ envelope, socket }: Arrival): void {
+  /**
+   * Two sockets have no order between them. When a channel has just moved, the first
+   * message on the new one can overtake the last on the old one, so it waits a moment.
+   */
+  deliver(arrival: Arrival): void {
+    const { seq } = arrival.envelope;
+    if (seq > this.highest + 1 && arrival.socket !== this.lastSocket) {
+      this.#early.set(seq, arrival);
+      setTimeout(() => this.#early.delete(seq) && this.#take(arrival), OVERTAKING);
+      return;
+    }
+    this.#take(arrival);
+    for (let next = this.#early.get(this.highest + 1); next; next = this.#early.get(this.highest + 1)) {
+      this.#early.delete(this.highest + 1);
+      this.#take(next);
+    }
+  }
+
+  readonly #early = new Map<number, Arrival>();
+
+  #take({ envelope, socket }: Arrival): void {
     let plaintext: P.Bytes;
     try {
       plaintext = P.open(this.o.keys.receive, envelope.seq, NONE, envelope.body);

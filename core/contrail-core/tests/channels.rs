@@ -943,7 +943,7 @@ fn a_display_that_restarts_in_an_instant_is_noticed() {
     world.ask(sender, Body::MediaLoad(load)).unwrap();
     world.player(PlayerState::Playing);
     world.run(5 * SECOND);
-    let state = |world: &World| world.senders[sender].status().unwrap().state.clone();
+    let state = |world: &World| world.senders[sender].status().unwrap().state;
     assert_eq!(state(&world), PlaybackState::Playing);
 
     // Too short for the relay to tell anyone.
