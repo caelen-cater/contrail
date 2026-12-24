@@ -3,7 +3,7 @@
 
 use contrail_core::{
     Millis,
-    message::PairState,
+    message::{Body, DenyReason, PairState},
     pairing::TypedCode,
     sender::{Failure, Phase, Target},
 };
@@ -109,4 +109,70 @@ fn a_person_may_take_their_time_after_typing_a_code() {
         world.senders[sender].approval(),
         Some(PairState::Pending { .. })
     ));
+}
+
+#[test]
+fn an_old_code_does_not_outlive_its_offer_for_long() {
+    let mut world = World::new(75);
+    let target = Target::Link(world.link());
+    let early = held(&mut world, target.clone());
+    let late = held(&mut world, target);
+    world.run(60 * MINUTE);
+
+    // The offer has just been replaced. This is what the grace is for.
+    proceed(&mut world, early);
+    assert!(matches!(
+        world.senders[early].approval(),
+        Some(PairState::Pending { .. })
+    ));
+    world.run(11 * MINUTE);
+    assert_eq!(
+        world.senders[late].failure(),
+        Some(&Failure::Denied(DenyReason::Expired))
+    );
+}
+
+#[test]
+fn a_new_code_on_request_shuts_out_who_used_the_old_one() {
+    let mut world = World::new(76);
+    let target = Target::Link(world.link());
+    let sender = held(&mut world, target);
+    world.receiver.engine.rotate(world.now);
+    world.run(1_000);
+    assert_eq!(
+        world.senders[sender].failure(),
+        Some(&Failure::Denied(DenyReason::Expired))
+    );
+}
+
+/// Someone photographs the QR code once, connects many times, and tries two numbers
+/// around every change of the code, because the third wrong one would end it.
+#[test]
+fn one_photo_is_good_for_three_numbers() {
+    let mut world = World::new(77);
+    let target = Target::Link(world.link());
+    let strangers: Vec<_> = (0..4).map(|_| held(&mut world, target.clone())).collect();
+    let mut wrong = 0;
+    for stranger in strangers {
+        proceed(&mut world, stranger);
+        for _ in 0..2 {
+            let pending = matches!(
+                world.senders[stranger].approval(),
+                Some(PairState::Pending { .. })
+            );
+            if !pending || world.senders[stranger].failure().is_some() {
+                break;
+            }
+            let shown = world.receiver.prompt().number.unwrap();
+            let number = if shown == "00" { "11" } else { "00" }.to_owned();
+            assert!(world.ask(stranger, Body::PairAnswer { number }).is_err());
+            wrong += 1;
+        }
+        world.senders[stranger].engine.close(world.now);
+        world.run(2_000);
+        if wrong == 2 {
+            world.run(60 * MINUTE);
+        }
+    }
+    assert_eq!(wrong, 3);
 }

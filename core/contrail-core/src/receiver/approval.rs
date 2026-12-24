@@ -4,15 +4,30 @@ use super::*;
 
 impl Receiver {
     pub(super) fn replace_offer(&mut self, now: Millis) {
-        let waiting = self
-            .prompt
-            .iter()
-            .map(|prompt| &prompt.waiting)
-            .chain(&self.queue);
-        let serials: Vec<u64> = waiting.map(|waiting| waiting.serial).collect();
-        self.wrong_numbers
-            .retain(|serial, _| serials.contains(serial));
         self.offers.replace(now, self.is_online());
+        for channel in &mut self.channels {
+            if channel.standing == Standing::Silent && channel.serial.is_some() {
+                channel.silent_until.get_or_insert(now + SILENCE_KEPT);
+            }
+        }
+    }
+
+    /// Tells those who came in on an old offer, and waited too long, that it is over.
+    pub(super) fn expire_silent(&mut self, now: Millis) {
+        while let Some(at) = self
+            .channels
+            .iter()
+            .position(|channel| channel.silent_until.is_some_and(|until| until <= now))
+        {
+            let reason = DenyReason::Expired;
+            self.say(
+                at,
+                None,
+                None,
+                &Body::PairState(PairState::Denied { reason }),
+            );
+            self.close_channel(at, ByeReason::Done);
+        }
     }
 
     pub(super) fn hello(
@@ -25,6 +40,7 @@ impl Receiver {
         let Some(at) = self.find(key) else { return };
         let name = clean(&hello.name, MAX_NAME);
         self.channels[at].greeted = true;
+        self.channels[at].silent_until = None;
         self.channels[at].name.clone_from(&name);
         self.channels[at].kind = hello.kind.clone();
         if let Some(device) = self
@@ -306,7 +322,6 @@ impl Receiver {
         }
         self.exchanges.clear();
         self.handshakes.clear();
-        self.wrong_numbers.clear();
         self.replace_offer(now);
         self.valid_from = self.offers.serial;
     }
@@ -338,6 +353,11 @@ impl Receiver {
         if prompt.number == number {
             self.reply(key, message, Body::Ok);
             return self.accept(now, &key.0, self.settings.policy.remember);
+        }
+        // Kept when the offer is replaced. Otherwise one photo of the QR code would be
+        // good for two tries on every offer after it.
+        if self.wrong_numbers.len() >= COUNTED_OFFERS {
+            self.wrong_numbers.pop_first();
         }
         let tries = self.wrong_numbers.entry(prompt.waiting.serial).or_default();
         *tries += 1;

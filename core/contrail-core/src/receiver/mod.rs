@@ -55,6 +55,11 @@ const MAX_HANDSHAKES: usize = 8;
 const MAX_HALF_OPEN: usize = 8;
 const HALF_OPEN_KEPT: Millis = 10_000;
 const CHANNEL_KEPT: Millis = 60_000;
+/// How long someone who has not asked for anything yet may still do so after the code
+/// they came in with has changed.
+const SILENCE_KEPT: Millis = 10 * 60 * 1000;
+/// Offers whose wrong numbers are remembered.
+const COUNTED_OFFERS: usize = 1024;
 const CHANNELS_PER_SENDER: usize = 4;
 /// The fewest channels a receiver may be limited to.
 const LEAST_CHANNELS: usize = 16;
@@ -115,6 +120,8 @@ struct Channel {
     half_open_until: Option<Millis>,
     /// The offer that a first contact came in on.
     serial: Option<u64>,
+    /// When it is too late to say `hello`. Set once that offer has been replaced.
+    silent_until: Option<Millis>,
     standing: Standing,
     /// Whether it has said `hello`.
     greeted: bool,
@@ -545,9 +552,17 @@ impl Receiver {
         self.input_seen = true;
     }
 
-    /// Replaces the code and the link now.
+    /// Replaces the code and the link now. Whoever has used the old ones and has not
+    /// asked for anything yet needs the new ones too.
     pub fn rotate(&mut self, now: Millis) {
         self.replace_offer(now);
+        self.valid_from = self.offers.serial;
+        for channel in &mut self.channels {
+            if channel.silent_until.is_some() {
+                channel.silent_until = Some(now);
+            }
+        }
+        self.expire_silent(now);
         self.after(now);
     }
 
@@ -833,6 +848,7 @@ impl Receiver {
         for socket in silent.map(|direct| direct.socket).collect::<Vec<_>>() {
             self.close_direct(now, socket, close::TIMED_OUT);
         }
+        self.expire_silent(now);
         while let Some(at) = self
             .channels
             .iter()
@@ -885,6 +901,7 @@ impl Receiver {
         let channels = self.channels.iter().flat_map(|channel| {
             [
                 channel.half_open_until,
+                channel.silent_until,
                 channel.probe_by,
                 channel.lost_at.map(|at| at + CHANNEL_KEPT),
             ]
@@ -1353,6 +1370,7 @@ impl Channel {
     fn is_dead(&self, now: Millis) -> bool {
         let due = |at: Option<Millis>| at.is_some_and(|at| at <= now);
         due(self.half_open_until)
+            || due(self.silent_until)
             || due(self.probe_by)
             || due(self.lost_at.map(|at| at + CHANNEL_KEPT))
     }

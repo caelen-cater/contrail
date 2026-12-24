@@ -355,7 +355,7 @@ It replaces only the typed code, and keeps the pairing secret:
 
 Replacing the typed code replaces both halves. The receiver asks the relay for a new public half with `{}`, and shows no typed code until the answer is there. Otherwise someone who still has the old code in mind would find this receiver and spend one of its guesses.
 
-A pairing is under way from its first `pake.a` or `hs.1` until its handshake is done. One that started from the previous offer MAY still finish for 30 seconds, unless the offer was replaced because of wrong guesses or because a sender was turned down. A finished handshake no longer depends on the offer: a change of offer does not end a channel that is waiting for approval or has been accepted, except as section 8.4 says.
+A pairing is under way from its first `pake.a` or `hs.1` until its handshake is done. One that started from the previous offer MAY still finish for 30 seconds, unless the offer was replaced because of wrong guesses or because a sender was turned down. A finished handshake no longer depends on the offer: a change of offer does not end a channel that is waiting for approval or has been accepted, except as section 8.4 says. A channel that has not said `hello` ends 10 minutes after its offer (section 10.2), or at once when the offer was replaced through the local API or after a sender was turned down.
 
 A receiver that has no relay, or cannot reach it, still holds an offer. It makes a 2-character public half itself, at random. That code works only for senders that find it in `pc` through local discovery. When the receiver signs in to a relay again, it replaces the typed code.
 
@@ -448,7 +448,7 @@ The receiver tells the sender with `pair.state` (section 10.3). There are two wa
 
 A receiver uses `screen` only once a key press or touch has reached it since it started, and `number` until then, unless it is set to one of them. That a remote or adapter is attached does not mean that its keys arrive. The receiver MAY send `pending` again with another `method` while the prompt is up, and the sender shows the latest one.
 
-A sender is **turned down** when someone says no, when the prompt gets no answer for 60 seconds, or when the third wrong number is given. Wrong numbers are counted per pairing offer, across all prompts, channels and senders. When a sender is turned down, the receiver replaces the whole offer, and sends `pair.state` `denied`, reason `expired`, to every other sender that came in on the old offer and is still waiting. Without this, one photograph of the QR code would be good for any number of prompts.
+A sender is **turned down** when someone says no, when the prompt gets no answer for 60 seconds, or when the third wrong number is given. Wrong numbers are counted per pairing offer, across all prompts, channels and senders, and the count stays when the offer is replaced. When a sender is turned down, the receiver replaces the whole offer, and sends `pair.state` `denied`, reason `expired`, to every other sender that came in on the old offer and is still waiting. Without this, one photograph of the QR code would be good for any number of prompts.
 
 The receiver shows one prompt at a time and answers other new senders with `pair.state` `pending`, without `method`, until it is their turn. A device with several channels gets one prompt, and the answer holds for all of them. When one prompt closes, the receiver ignores input for 1 second before it shows the next.
 
@@ -563,7 +563,7 @@ A reader MUST handle messages in the order of `seq`. Handling a message means st
 3. After `accepted`, the receiver sends `caps` and `status`. The sender sends `caps`.
 4. The sender may now send requests.
 
-A sender MAY finish the handshake and send `hello` later, when the person decides to cast. A web page that was opened from a link does that, so that the display asks nobody before anyone has pressed a button. The receiver keeps such a channel for at least 10 minutes. Until `hello` it shows nothing for it, and does not send `pair.state`.
+A sender MAY finish the handshake and send `hello` later, when the person decides to cast. A web page that was opened from a link does that, so that the display asks nobody before anyone has pressed a button. The receiver keeps such a channel for as long as the pairing offer it came in on is current, and for 10 minutes after that. Then it sends `pair.state` `denied`, reason `expired`. Until `hello` it shows nothing for it.
 
 Before `accepted` the receiver answers every request except `hello`, `pair.answer`, `ping` and `bye` with `error` code `not_approved`.
 
