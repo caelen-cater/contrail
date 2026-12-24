@@ -316,7 +316,7 @@ fn choose_formats(offer: &gst_sdp::SDPMessageRef, decoders: &Decoders) -> anyhow
                 (name == "OPUS").then_some(None)?
             } else {
                 let decoder = decoders.0.iter().find(|decoder| decoder.codec.rtp_name() == name)?;
-                if decoder.codec == VideoCodec::H264 && !suits_h264(rtp) {
+                if decoder.codec == VideoCodec::H264 && !suits_h264(media, payload) {
                     return None;
                 }
                 Some(decoder.codec)
@@ -340,10 +340,16 @@ fn choose_formats(offer: &gst_sdp::SDPMessageRef, decoders: &Decoders) -> anyhow
     Ok(lines)
 }
 
-fn suits_h264(rtp: &gst::StructureRef) -> bool {
-    let get = |key| rtp.get::<String>(key).unwrap_or_default();
-    let profile = get("profile-level-id").to_lowercase();
-    get("packetization-mode") == "1" && (profile.is_empty() || profile.starts_with("42e0"))
+/// Constrained baseline in packetisation mode 1. Read from the SDP itself, because
+/// GStreamer leaves some profiles out of the caps it makes.
+fn suits_h264(media: &gst_sdp::SDPMediaRef, payload: i32) -> bool {
+    let format = media.attributes().filter(|attribute| attribute.key() == "fmtp").find_map(|attribute| {
+        let (id, parameters) = attribute.value()?.split_once(' ')?;
+        (id == payload.to_string()).then(|| parameters.to_lowercase())
+    });
+    let format = format.unwrap_or_default();
+    let get = |key: &str| format.split(';').find_map(|part| part.trim().strip_prefix(key)?.strip_prefix('='));
+    get("packetization-mode") == Some("1") && get("profile-level-id").is_none_or(|profile| profile.starts_with("42e0"))
 }
 
 fn extension_id(media: &gst_sdp::SDPMediaRef, uri: &str) -> Option<String> {

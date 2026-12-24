@@ -1,0 +1,52 @@
+# Settings of this Contrail receiver.
+# Changes made here take effect when the receiver restarts. Changes made with
+# `contrail-receiver set` or the local API take effect at once and end up here.
+
+# What people see when they pick a display. Leave it out to use the machine's name.
+# name = "Kitchen TV"
+
+# The relay that finds this display when someone types its code, and that serves
+# the page people share from. A host, or a full http:// address for a test set-up.
+# "" for none: then only apps on the same network can cast.
+relay = "contrail.sh"
+
+# The certificate of a relay that made its own.
+# relay_ca = "/etc/contrail/relay-ca.pem"
+
+# Port for apps on the same network and for the local API.
+port = 27272
+
+# 0 to 100
+volume = 80
+
+[home]
+# "sky", "board" or "chart"
+screen = "sky"
+# Any web page instead, such as a dashboard. A small code stays in a corner.
+url = ""
+# Load that page again every so many seconds. 0 for never.
+refresh_sec = 0
+
+[policy]
+# Who may cast:
+#   "onscreen"   ask on this display before letting a new device in
+#   "open"       let in anyone who has the current code
+#   "allowlist"  only devices that are already paired
+approval = "onscreen"
+# A new code after every cast, and every hour, so that nobody can use an old one from home.
+rotate_code = true
+# Remember the devices that were let in, so that they need no code next time.
+remember = true
+# How to ask. "screen" shows buttons, "number" shows a number to type on the other
+# device, "auto" picks buttons once a key press has reached this display.
+approval_method = "auto"
+
+# The code shown over your own page.
+[overlay]
+qr = true
+# "top-left", "top-right", "bottom-left" or "bottom-right"
+corner = "bottom-right"
+# "small", "medium" or "large"
+size = "medium"
+# Keep it there while something is being cast.
+during_cast = false
