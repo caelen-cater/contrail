@@ -61,6 +61,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Without WebKit's sandbox, only our own screens are shown.** Ubuntu blocks the sandbox for programs without a profile. Failing to start would lose people in the first minute, and showing other pages without it would be careless.
 - **A certificate that a relay made itself is accepted when the relay is on a private address**, unless `relay_ca` is set. The relay sees nothing but sealed messages, and asking people to copy a certificate to a Raspberry Pi would cost more than it protects.
 - **Still pictures go through GStreamer too.** One path for everything that covers the display.
+- **The display asks for a fresh picture again every half second for as long as video arrives and none comes out.** GStreamer asks once for each loss, and Chrome ignores a request that comes within 0.3 seconds of the last one it answered. Two losses close together froze a mirror for good.
 - **`contrail-receiver` drives the core with its own sockets.** It has one loop for the player, the display and the protocol, and the core's `net` driver would be a second one.
 - **A display knows no place until its owner names one.** Guessing it from the network address would mean asking a stranger's server about every display, so without a place there is no weather and nothing is asked of anyone.
 - **The weather comes from Open-Meteo.** It needs no key and no account, so a display works out of the box and nobody's key is in a public repository.

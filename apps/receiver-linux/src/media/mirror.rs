@@ -31,6 +31,10 @@ const JITTER_BUFFER: u32 = 40;
 /// webrtcbin does not notice that the other side is gone. A live peer sends
 /// something at least every second, so silence says it instead.
 const SILENCE: Duration = Duration::from_secs(4);
+/// How long video may arrive without a picture coming out before a fresh one is asked
+/// for, and asked for again. Browsers ignore a request that comes less than 300 ms
+/// after the last picture of that kind.
+const STARVED: Duration = Duration::from_millis(500);
 
 /// Constrained baseline, level 4.2: enough for 1080p60. webrtcbin leaves the
 /// level out, and browsers then assume 3.1, which stops at 720p30.
@@ -561,6 +565,64 @@ fn attach(pipeline: &gst::Pipeline, pad: &gst::Pad, chain: &[gst::Element]) -> a
     Ok(())
 }
 
+/// Knows when to ask the sender for a picture that stands on its own.
+///
+/// The depayloader and the decoder ask too, but once for every loss, and then throw
+/// everything away until such a picture comes. When two packets are lost shortly after
+/// each other the second request reaches the browser too soon and is ignored, and the
+/// display would keep the picture it has for as long as nothing else is lost.
+#[derive(Default)]
+struct Hunger {
+    /// When the first packet came that no picture has followed yet.
+    since: Option<Duration>,
+    asked: Option<Duration>,
+}
+
+impl Hunger {
+    /// A packet has come in. True when it is time to ask.
+    fn packet(&mut self, now: Duration) -> bool {
+        let since = *self.since.get_or_insert(now);
+        let from = self.asked.map_or(since, |asked| asked.max(since));
+        let ask = now.saturating_sub(from) >= STARVED;
+        if ask {
+            self.asked = Some(now);
+        }
+        ask
+    }
+
+    fn picture(&mut self) {
+        *self = Self::default();
+    }
+}
+
+/// Asks for a fresh picture for as long as packets go into `packets` and nothing comes
+/// out of `pictures`. It goes by the packets, so a screen on which nothing moves, and
+/// for which nothing is sent, asks for nothing.
+fn keep_fed(packets: &gst::Pad, pictures: &gst::Pad) {
+    let hunger = Arc::new(Mutex::new(Hunger::default()));
+    let fed = hunger.clone();
+    pictures.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+        if let Ok(mut hunger) = fed.lock() {
+            hunger.picture();
+        }
+        gst::PadProbeReturn::Ok
+    });
+    let started = Instant::now();
+    packets.add_probe(
+        gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
+        move |pad, _| {
+            let ask = hunger
+                .lock()
+                .is_ok_and(|mut hunger| hunger.packet(started.elapsed()));
+            if ask {
+                tracing::debug!("no picture from what arrives, asking for a fresh one");
+                pad.push_event(gst_video::UpstreamForceKeyUnitEvent::builder().build());
+            }
+            gst::PadProbeReturn::Ok
+        },
+    );
+}
+
 fn show_video(
     pipeline: &gst::Pipeline,
     pad: &gst::Pad,
@@ -605,6 +667,10 @@ fn show_video(
             report.send(MediaEvent::State(PlayState::Playing));
             gst::PadProbeReturn::Remove
         });
+    }
+
+    if let (Some(packets), Some(pictures)) = (depay.static_pad("sink"), decode.static_pad("src")) {
+        keep_fed(&packets, &pictures);
     }
 
     let mut chain = vec![depay];
@@ -676,6 +742,74 @@ mod tests {
             height: 1080,
             fps: 60,
         }
+    }
+
+    #[test]
+    fn asks_again_for_as_long_as_no_picture_comes() {
+        let at = Duration::from_millis;
+        let mut hunger = Hunger::default();
+        // Thirty packets a second and none of them makes a picture: asked every half second.
+        let asked: Vec<u64> = (0..60)
+            .map(|n| n * 33)
+            .filter(|&now| hunger.packet(at(now)))
+            .collect();
+        assert_eq!(asked, [528, 1056, 1584]);
+
+        // A picture, and it is well again.
+        hunger.picture();
+        assert!((2000..12_000).step_by(33).all(|now| {
+            let ask = hunger.packet(at(now));
+            hunger.picture();
+            !ask
+        }));
+
+        // Nothing arrives while nothing moves on the screen. The first packet after that is no reason to ask.
+        assert!(!hunger.packet(at(60_000)));
+        assert!(!hunger.packet(at(60_400)));
+        assert!(hunger.packet(at(60_500)));
+    }
+
+    #[test]
+    fn the_request_goes_back_to_where_the_packets_come_from() {
+        gst::init().unwrap();
+        // The valve stands for a decoder that waits for a picture it can begin with.
+        let pipeline = gst::parse::launch(
+            "fakesrc name=network is-live=true do-timestamp=true sizetype=fixed sizemax=100 datarate=5000 \
+             ! valve name=decoder drop=true ! fakesink sync=false async=false",
+        )
+        .unwrap()
+        .downcast::<gst::Pipeline>()
+        .unwrap();
+        let (network, decoder) = (
+            pipeline.by_name("network").unwrap(),
+            pipeline.by_name("decoder").unwrap(),
+        );
+        keep_fed(
+            &decoder.static_pad("sink").unwrap(),
+            &decoder.static_pad("src").unwrap(),
+        );
+        let asked = Arc::new(AtomicU64::new(0));
+        let count = asked.clone();
+        network.static_pad("src").unwrap().add_probe(
+            gst::PadProbeType::EVENT_UPSTREAM,
+            move |_, info| {
+                if let Some(gst::PadProbeData::Event(event)) = &info.data
+                    && gst_video::ForceKeyUnitEvent::is(event)
+                {
+                    count.fetch_add(1, Ordering::Relaxed);
+                }
+                gst::PadProbeReturn::Ok
+            },
+        );
+        pipeline.set_state(gst::State::Playing).unwrap();
+        std::thread::sleep(Duration::from_millis(1800));
+        let starved = asked.load(Ordering::Relaxed);
+        assert!((2..=3).contains(&starved), "{starved} requests in 1.8 s");
+
+        decoder.set_property("drop", false);
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_eq!(asked.load(Ordering::Relaxed), starved);
+        pipeline.set_state(gst::State::Null).unwrap();
     }
 
     #[test]
