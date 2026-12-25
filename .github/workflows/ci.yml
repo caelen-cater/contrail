@@ -112,7 +112,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy && rustup default $RUST_VERSION
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg coturn bubblewrap
+      - uses: actions/cache@v6
+        with:
+          path: ~/debs
+          key: debs-receiver-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg coturn bubblewrap
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked -p contrail-receiver --all-targets -- -D warnings
       - run: cargo test --locked -p contrail-receiver
@@ -141,7 +145,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy && rustup default $RUST_VERSION
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev
+      - uses: actions/cache@v6
+        with:
+          path: ~/debs
+          key: debs-kiosk-${{ hashFiles('.github/install.sh') }}
+      - run: .github/install.sh libwayland-dev libxkbcommon-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked -p contrail-receiver --no-default-features --features kiosk --all-targets -- -D warnings
       # Built on Ubuntu, run on Debian 13 with its labwc, cog and GStreamer.
