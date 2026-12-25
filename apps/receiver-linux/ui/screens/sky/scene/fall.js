@@ -56,14 +56,14 @@ export function tile(kind) {
 
 /**
  * What the display's shader needs to let it fall.
- * @param amounts { rain, snow: 0 to 1, lean: how far the wind tips it over, in radians, moving: false for a still sky, t: the scene's clock, W, H: the display in pixels }
+ * @param amounts { kind: 'rain', 'drizzle', 'snow' or '', rain, snow: 0 to 1, lean: how far the wind tips it over, in radians, moving: false for a still sky, t: the scene's clock, W, H: the display in pixels }
  * @returns null when nothing falls, or { kind, lean, ink, sheets }
  */
-export function falling({ rain, snow, lean, moving, t, W, H }) {
-  const kind = snow > 0.02 ? 'snow' : rain > 0.4 ? 'rain' : rain > 0.02 ? 'drizzle' : ''
+export function falling({ kind, rain, snow, lean, moving, t, W, H }) {
   if (!kind) return null
   const amount = kind === 'snow' ? snow : rain, unit = H / 720, [w, h] = TILE[kind]
-  const strength = Math.min(1, (kind === 'rain' ? 0.35 + amount * 0.65 : kind === 'drizzle' ? 0.45 + amount : 0.4 + amount * 0.6) * (moving ? 1 : 0.8))
+  // it sets in and lets up, and is never there at a stroke
+  const strength = Math.min(1, amount / 0.18) * Math.min(1, (kind === 'rain' ? 0.35 + amount * 0.65 : kind === 'drizzle' ? 0.45 + amount : 0.4 + amount * 0.6) * (moving ? 1 : 0.8))
   const sheets = new Float32Array(8)
   // a still sky has one sheet of rain, or it would look like scratches
   SHEETS[kind].forEach(([size, speed, strong], i) => {

@@ -273,7 +273,9 @@ export function skyOf(world, aspect = 16 / 9, hold = gapOf(aspect)) {
   const speed = report?.wind?.speed ?? fair.wind, from = report?.wind?.from ?? fair.from
   // wind is named for where it comes from, and goes the other way
   const blow = angle => [-sin(angle), -cos(angle)]
-  const low = blow(from), high = blow(from + fair.veer)
+  // The air up where aircraft fly goes by the day and not by the report: a trail is laid out along that wind from its
+  // aircraft to its far end, and a report that turned it would swing every trail in the sky at once.
+  const low = blow(from), high = blow(fair.from + fair.veer)
   const drift = 0.0016 + Math.min(60, speed) * 0.00013, stream = 0.0011 * fair.jet
 
   return {
@@ -292,7 +294,7 @@ export function skyOf(world, aspect = 16 / 9, hold = gapOf(aspect)) {
     ...falls,
     wind: [low[0] * drift, low[1] * drift],             // what the low clouds move by, east and north, in layer units a second
     stream: [high[0] * stream, high[1] * stream],       // and the air at the height where aircraft fly
-    damp: clamp(0.35 + total * 0.5 + fair.high * 0.3),  // how long a trail lasts up there
+    damp: clamp(0.35 + fair.cover * 0.5 + fair.high * 0.3),    // how long a trail lasts up there, for the same reason
   }
 }
 

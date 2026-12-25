@@ -13,6 +13,8 @@ const DUSK = -2.5
 const CODE_WIDE = 112, CODE_NARROW = 75
 /** The paper of the card by moonlight and by day */
 const DIM = [198, 207, 221], WHITE = [255, 255, 255]
+/** Milliseconds the sky behind the name has to ask for the other ink before it gets it. */
+const HOLD = 55_000
 /** As the board and the chart have it: with a scheme, a port or numbers it is an address, without them a name. */
 const isAddress = site => /[:/]|\d\.\d/.test(site)
 
@@ -31,7 +33,11 @@ function colourFrom(text) {
 const h = (tag, className, ...children) => { const node = document.createElement(tag); if (className) node.className = className; node.append(...children); return node }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const wait = ms => new Promise(done => setTimeout(done, ms))
-const tongue = () => document.documentElement.lang || undefined
+/**
+ * How people here write a date. The words on the page are English, and a weekday in another language beside them would
+ * be a stranger: a display that is not set to a kind of English gets the day before the month, as most of the world has it.
+ */
+const dates = () => /^en\b/i.test(navigator.language) ? navigator.language : 'en-GB'
 
 function loadStyle() {
   const href = new URL('./face.css', import.meta.url).href
@@ -87,7 +93,9 @@ export default function face(host, first, { frost } = {}) {
   let seen = null        // the last look() from the scene
   let dark = null        // light ink on smoked glass, or not. Null until the sky has been seen
   let storm = false      // a day so dark that it wears the night's ink
-  let deep = true        // the sky behind the name is dark enough for light ink
+  let deep = null        // the sky behind the name is dark enough for light ink. Null until it has been seen
+  let turns = null       // since when it has asked for the other ink
+  let heading = null     // the ink a change under way ends in
   let frosted = false    // whether the scene draws frost behind the glass
   let live = false       // the stylesheet and the fonts are there, and the face has been fitted
   let slow = false       // the display takes frames too slowly for the face to be moved about on it
@@ -116,10 +124,10 @@ export default function face(host, first, { frost } = {}) {
     return at
   }
 
-  /** Twelve hours or 24: what the owner chose, or else what the language of the page is used to. */
+  /** Twelve hours or 24: what the owner chose, or else what the computer is set to. The page itself is English everywhere. */
   function twelveHours() {
     if (typeof state.clock?.hour12 === 'boolean') return state.clock.hour12
-    try { return Boolean(new Intl.DateTimeFormat(tongue(), { hour: 'numeric' }).resolvedOptions().hour12) } catch { return false }
+    try { return Boolean(new Intl.DateTimeFormat(navigator.language, { hour: 'numeric' }).resolvedOptions().hour12) } catch { return false }
   }
 
   /** Whether the layout has to be looked at again: another day, or a clock of another shape. */
@@ -133,14 +141,15 @@ export default function face(host, first, { frost } = {}) {
     if (key !== shown.time) {
       const fresh = shape !== shown.shape
       shown.shape = shape
-      if (fresh) clock.replaceChildren(...cells.map(([kind]) => h('span', `sky-face-${kind}`)))
+      if (fresh) clock.replaceChildren(h('span', 'sky-face-digits', ...cells.filter(([kind]) => kind !== 'half').map(([kind]) => h('span', `sky-face-${kind}`))), ...(half ? [h('span', 'sky-face-half')] : []))
+      const figures = clock.firstElementChild, drawn = [...figures.children, ...(half ? [clock.lastElementChild] : [])]
       cells.forEach(([kind, value], i) => {
-        const cell = clock.children[i]
-        if (cell.textContent === value) return
-        cell.textContent = value
-        if (kind === 'digit') cell.toggleAttribute('data-one', value === '1')
-        if (!fresh && running && !calmed()) cell.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' })
+        if (drawn[i].textContent === value) return
+        drawn[i].textContent = value
+        if (kind === 'digit') drawn[i].toggleAttribute('data-one', value === '1')
       })
+      // A one is narrower than the other figures. What stands after the time must not hop when a minute ends in one.
+      figures.style.minWidth = `${([...hours].reduce((sum, digit) => sum + (digit === '1' ? 0.37 : 0.58), 0.22 + 2 * 0.58)).toFixed(2)}em`
       clock.setAttribute('aria-label', `${hours}:${minutes}${half ? ` ${half}` : ''}`)
       shown.time = key
     }
@@ -176,7 +185,7 @@ export default function face(host, first, { frost } = {}) {
     weather.innerHTML = kind?.svg ?? ''
     if (temp) weather.append(h('span', '', temp))
     if (kind) weather.setAttribute('aria-label', [kind.words, temp].filter(Boolean).join(', '))
-    more.replaceChildren(...lines.map((words, i) => words && h('span', i === 1 ? 'sky-face-range' : '', words)).filter(Boolean))
+    more.replaceChildren(...lines.map((words, i) => words && h('span', ['', 'sky-face-range', 'sky-face-place'][i], words)).filter(Boolean))
     more.hidden = !more.childElementCount
     return true
   }
@@ -207,6 +216,8 @@ export default function face(host, first, { frost } = {}) {
     if (says.title) top.append(h('div', 'sky-face-title', says.title))
     top.append(h('div', 'sky-face-words', ...says.words.flatMap((parts, i) => i ? [' ', phrase(parts)] : [phrase(parts)])))
     how.replaceChildren(top, ...(says.code ? [codeElement(says.code, 'sky-face-code')] : []))
+    // WebKit does not say when the fixed-width cut has come in, but it keeps this promise.
+    if (how.querySelector('[data-address]')) document.fonts?.load?.('560 20px "Mona Sans Mono"', 'https://0').then(refit, () => {})
     return true
   }
 
@@ -255,9 +266,15 @@ export default function face(host, first, { frost } = {}) {
     set(now, '--shade', shade.map(v => step(v, 6)).join(' '))
     set(now, '--shade-by', step(by, 0.04).toFixed(2))
     // The top of a sky is deeper than its foot, and a cloud drifts in now and then: the name goes by its own corner.
-    deep = top.mean < (deep ? 0.54 : 0.46)
+    // Its ink turns once that corner has asked for the other for a minute, or a mid-grey sky would have it to and fro.
+    const wants = top.mean < 0.5 + (deep == null ? 0 : deep ? 0.02 : -0.02), clear = Math.abs(top.mean - 0.5) > 0.12
+    if (wants === deep) turns = null
+    else if (deep == null || clear || performance.now() - (turns ??= performance.now()) > HOLD) { deep = wants; turns = null }
     name.dataset.ink = deep ? 'light' : 'dark'
-    set(name, '--halo-by', step(clamp((deep ? 0.36 : 0.5) + (top.max - top.min) * 0.7, 0, 0.85), 0.05).toFixed(2))
+    const over = colourFrom(seen?.top) ?? ground, cloudy = top.max - top.min
+    set(name, '--shade', mix(over, deep ? [4, 10, 22] : WHITE, 0.45).map(v => step(v, 6)).join(' '))
+    set(name, '--shade-by', step(clamp(deep ? 1 - 0.5 / Math.max(top.max, 0.01) : (0.56 - top.min) * 1.6, 0, 0.55), 0.05).toFixed(2))
+    set(name, '--halo-by', step(clamp((deep ? 0.36 : 0.5) + cloudy * 0.4, 0, 0.7), 0.05).toFixed(2))
     // Paper by day, and the same paper by moonlight: never the brightest thing in a dark room.
     set(card, '--paper', mix(DIM, WHITE, smooth(0.2, 0.7, seen?.light ?? 1)).map(v => step(v, 3)).join(' '))
     set(card, '--glass', frosted ? '.78' : '.9')
@@ -268,14 +285,21 @@ export default function face(host, first, { frost } = {}) {
     seen = next ?? null
     if (drawWeather()) fit()
     const wanted = inkFor()
-    if (dark == null || wanted === dark || !running || calmed()) { dark = wanted; return tint() }
+    if (heading === wanted) return
+    if (dark == null || wanted === dark || !running || calmed()) {
+      // back to the ink it still wears, while it was on its way to the other
+      if (heading != null) { turn++; heading = null; settle() }
+      dark = wanted
+      return tint()
+    }
     // The face changes ink twice a day. It goes out and comes back, so that nobody sees it flip.
     const mine = ++turn, turned = [now, card]
+    heading = wanted
     settle()
     follow(500)
     Promise.all(turned.map(node => play(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-in' }))).then(async () => {
       if (mine !== turn) return
-      dark = wanted
+      dark = wanted; heading = null
       tint()
       // A slow display takes most of a second to draw the new ink: the face comes back after that, not during it.
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
@@ -293,7 +317,14 @@ export default function face(host, first, { frost } = {}) {
 
   /** An address is never broken inside a part while the type can still be read, and a long name breaks where it has to. */
   function fitWords() {
-    const room = roomIn(how)
+    const room = roomIn(how), sentence = how.querySelector('.sky-face-words')
+    // "Go to contrail.sh" on one line: where a module has lost part of a pixel the card is a little narrower than its
+    // words, and they give way before the sentence takes a line more.
+    how.style.removeProperty('--words')
+    if (says.code && !how.querySelector('[data-address]')) {
+      const broken = () => sentence.firstElementChild.offsetHeight > 1.7 * parseFloat(getComputedStyle(sentence).fontSize)
+      if (broken() && !['.96', '.92', '.88', '.84'].some(size => { how.style.setProperty('--words', size); return !broken() })) how.style.removeProperty('--words')
+    }
     for (const node of how.querySelectorAll('.sky-face-words b')) {
       node.removeAttribute('data-long')
       if (!node.hasAttribute('data-address')) { node.toggleAttribute('data-long', node.getBoundingClientRect().width > room); continue }
@@ -374,7 +405,7 @@ export default function face(host, first, { frost } = {}) {
     const at = moment()
     for (const [weekday, month] of [['long', 'long'], ['long', 'short'], ['short', 'short']]) {
       let words
-      try { words = new Intl.DateTimeFormat(tongue(), { weekday, day: 'numeric', month }).format(at) } catch { words = at.toDateString() }
+      try { words = new Intl.DateTimeFormat(dates(), { weekday, day: 'numeric', month }).format(at) } catch { words = at.toDateString() }
       if (date.textContent !== words) date.textContent = words
       if (date.scrollWidth <= date.clientWidth + 1) break
     }
@@ -392,7 +423,7 @@ export default function face(host, first, { frost } = {}) {
     row.hidden = clock.hidden && weather.hidden
     now.hidden = date.hidden && row.hidden && more.hidden
     fitPlate(vmin, dot)
-    how.style.height = ''
+    how.style.height = card.style.height = ''
     now.style.maxWidth = ''
     if (!date.hidden) fitDate()
     // A display too narrow for the time beside a wide card gets the tall one.
@@ -404,15 +435,17 @@ export default function face(host, first, { frost } = {}) {
     fitCode()
     // The card is as tall as its words make it, which is seldom a whole number of pixels. Rounded up, the QR code
     // above the words stands on whole pixels, with exactly four modules of paper on every side.
-    if (card.dataset.shape !== 'wide' || !says.qr) how.style.height = `${Math.ceil(how.getBoundingClientRect().height / dot - 0.01) * dot}px`
-    // A font's own rounding leaves a baseline a fraction of a pixel off. The code stands four modules above the foot
-    // of the card, and the lowest line on the left stands on the foot of the card.
-    const code = how.querySelector('.sky-face-code'), foot = still.getBoundingClientRect().bottom - edge
-    if (code) code.style.top = `${(foot - parseFloat(getComputedStyle(root).getPropertyValue('--m')) * 4 - baseline(code.lastElementChild)).toFixed(2)}px`
+    const wide = card.dataset.shape === 'wide' && Boolean(says.qr), grown = wide ? card : how
+    grown.style.height = `${Math.ceil(grown.getBoundingClientRect().height / dot - 0.01) * dot}px`
+    // A font's own rounding leaves a baseline a fraction of a pixel off. The code of the tall card stands four modules
+    // above its foot, and the lowest line on the left stands on the foot of the card. Each is measured against the
+    // block it is in: both may be on their way in, and not where they will stand.
+    const code = how.querySelector('.sky-face-code')
+    if (code && !wide) code.style.top = `${(card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(root).getPropertyValue('--m')) * 4 - baseline(code.lastElementChild)).toFixed(2)}px`
     now.style.bottom = ''
     if (!now.hidden) {
-      const lowest = !more.hidden ? more.firstElementChild : row.hidden ? date : clock.hidden ? weather.querySelector('span') ?? weather : clock.firstElementChild
-      now.style.bottom = `${(edge + baseline(lowest) - foot).toFixed(2)}px`
+      const lowest = !more.hidden ? more.lastElementChild : row.hidden ? date : clock.hidden ? weather.querySelector('span') ?? weather : clock.firstElementChild.firstElementChild
+      now.style.bottom = `${(edge + baseline(lowest) - now.getBoundingClientRect().bottom).toFixed(2)}px`
     }
     shown.radius = parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0
     frostSoon()
@@ -456,7 +489,7 @@ export default function face(host, first, { frost } = {}) {
   }
   const frostSoon = () => follow(0)
   // The page moves what is marked data-drift by a few pixels every minute or so, over four seconds.
-  still.addEventListener('transitionrun', event => { if (event.target === still && running) follow(4400) })
+  still.addEventListener('transitionrun', event => { if (event.target === still && running) follow(calmed() ? 0 : 4400) })
   still.addEventListener('transitionend', event => { if (event.target === still) frostSoon() })
 
   function update(next) {
@@ -484,6 +517,7 @@ export default function face(host, first, { frost } = {}) {
 
   async function enter() {
     const mine = ++turn, late = !live
+    heading = null
     await ready
     if (mine !== turn) return
     running = true
@@ -504,6 +538,7 @@ export default function face(host, first, { frost } = {}) {
 
   async function leave() {
     turn++
+    if (heading != null) { dark = heading; heading = null; tint() }
     running = false
     clearTimeout(timer)
     settle()
@@ -516,7 +551,7 @@ export default function face(host, first, { frost } = {}) {
   return {
     update, look, fit, enter, leave, ready,
     destroy() {
-      gone = true; running = false
+      gone = true; running = false; turn++
       clearTimeout(timer); settle()
       document.fonts?.removeEventListener?.('loadingdone', refit)
       try { frost?.([]) } catch { /* the scene may be gone already */ }

@@ -25,7 +25,7 @@ import { trafficAt } from './traffic.js'
 
 const RAD = Math.PI / 180
 /** Where a face has words, as shares of the picture: left, right, top, bottom. look() says how dark and how bright each is. */
-const WORDS = { name: [0, 0.3, 0, 0.14], left: [0, 0.36, 0.77, 0.95], right: [0.66, 1, 0.5, 0.95] }
+const WORDS = { name: [0.03, 0.2, 0.02, 0.12], left: [0, 0.36, 0.77, 0.95], right: [0.66, 1, 0.5, 0.95] }
 const EPOCH = Date.UTC(2026, 0, 1) / 1000          // the scene's clock counts from here, to keep its numbers small
 // The clocks the shaders are given start again from nought, each on a period after which every noise that reads it is
 // back where it was (painted.js says how to keep that true): the stars' twinkle, the slow change of the heaps' shape
@@ -248,9 +248,31 @@ export default function scene(host, { lite: small = false, onLook = null } = {})
     return hold.x
   }
 
+  /**
+   * A new report comes every quarter of an hour, and a sky that took it over at once would change from one second to
+   * the next: every cloud a third larger, or a blue sky shut. A sky that moves goes there over a minute and a half.
+   * Two reports closer together than that are no change of the weather but of what is asked for, such as the place.
+   */
+  let given = null, until = 0
+  function eased(at, t) {
+    const said = world.weather?.at
+    at.falls = at.snow > 0.02 ? 'snow' : at.rain > 0.4 ? 'rain' : at.rain > 0.02 ? 'drizzle' : ''
+    if (given && moves() && t > given.t && t - given.t < 120) {
+      if (said !== given.said) until = Number.isFinite(said) && Number.isFinite(given.said) && said - given.said > 240_000 ? given.t + 90 : 0
+      if (t < until) {
+        const part = (t - given.t) / (until - given.t), to = (was, is) => was + (is - was) * part
+        for (const key of ['cover', 'closed', 'high', 'rain', 'snow', 'fog', 'storm']) at[key] = to(given.at[key], at[key])
+        at.wind = at.wind.map((v, i) => to(given.at.wind[i], v))
+        at.falls ||= given.at.falls
+      }
+    }
+    given = { t, said, at }
+    return at
+  }
+
   /** Everything the sky's shader needs for one moment of the scene's clock (painted.js says what each number is), and the sky it was worked out from. */
   function valuesFor(t) {
-    const at = skyOf({ ...world, now: frozen() || !Number.isFinite(t) ? world.now ?? new Date() : new Date((t + EPOCH) * 1000) }, W / H || 16 / 9, held(t))
+    const at = eased(skyOf({ ...world, now: frozen() || !Number.isFinite(t) ? world.now ?? new Date() : new Date((t + EPOCH) * 1000) }, W / H || 16 / 9, held(t)), t)
     at.at = t
     const c = coloursOf(at), aspect = W / H || 16 / 9, sun = at.sun, moon = at.moon, turn = at.camera.turn
     const open = 1 - c.closed
@@ -382,7 +404,7 @@ export default function scene(host, { lite: small = false, onLook = null } = {})
     let fall = null
     if (wet && lent['./fall.js']) {
       const across = toCamera(b.sky.wind, b.sky.camera.turn)[0]
-      fall = lent['./fall.js'].falling({ rain: b.sky.rain, snow: b.sky.snow, lean: -clamp(Math.hypot(...b.sky.wind) / 0.008) * 0.36 * Math.sign(across || 1), moving, t: clock(), W: cw, H: ch })
+      fall = lent['./fall.js'].falling({ kind: b.sky.falls, rain: b.sky.rain, snow: b.sky.snow, lean: -clamp(across / 0.008, -1, 1) * 0.36, moving, t: clock(), W: cw, H: ch })
       if (fall) gl.fall(fall.kind, lent['./fall.js'].tile)
     } else if (wet) fetched('./fall.js', () => { dirty = true; arrange(true) })
     const k = cw / W
@@ -475,6 +497,7 @@ export default function scene(host, { lite: small = false, onLook = null } = {})
     // the first whole sky is the first true measure: the small one before it mostly measured the graphics card's reply
     skyCost = first ? spent / (size[0] * size[1]) : skyCost + (spent / (size[0] * size[1]) - skyCost) * 0.5
     note('cost', Math.round(skyCost * 1e6))
+    const other = seen?.stamp !== look.stamp
     old = fresh; fresh = slot; shown[slot] = values; seen = look; whole = true
     fade = span > 0 ? { began: now, span } : null
     if (!fade) dirty = true
@@ -489,7 +512,7 @@ export default function scene(host, { lite: small = false, onLook = null } = {})
     // A sky that needs most of its turn to paint is too much for this computer: the next ones serve for longer, or
     // are coarser. When three skies in a row say that a finer rung would fit, it is tried, but after each step down
     // the scene waits longer before it tries again, so that it does not go up and down all day.
-    if (first) tell()
+    if (first || other) tell()
     const turn = RUNGS[rung][1] * 1000, took = done - began, fits = fitting(0)
     heavy = took > turn * 0.85 || fits > rung ? heavy + 1 : 0
     light = fits < rung && took < turn * 0.5 ? light + 1 : 0
@@ -829,8 +852,9 @@ export default function scene(host, { lite: small = false, onLook = null } = {})
     resize() { if (running) restart() },
     look() {
       const round = v => Math.round(v * 100) / 100
-      // the picture as it was painted, while that is still the sky of this world; before that, as the colours of the hour would have it
-      const known = seen && seen.stamp === stamp(world) && Math.abs(clock() - seen.t) < 240 ? seen : guessed()
+      // The picture as it was painted, also while the first sky of a new report is still being made: what stands on the
+      // display is the old one. Before there is any, as the colours of the hour would have it.
+      const known = seen && Math.abs(clock() - seen.t) < 240 ? seen : guessed()
       // A sky that does not move is described as it was painted, its sun and its colours too: what the face is told
       // then changes only when the picture does, and nothing touches the display in between.
       const from = known === seen && !moves() ? seen : { sky, colours }
@@ -864,9 +888,12 @@ export default function scene(host, { lite: small = false, onLook = null } = {})
         const was = faced[i]
         return pane.width === was.width && pane.height === was.height && pane.radius === was.radius && pane.opacity === was.opacity && Math.abs(pane.x - was.x) <= 2 && Math.abs(pane.y - was.y) <= 2
       })
+      const clear = !glass.length
       faced = next; glass = next.filter(pane => pane.opacity > 0).slice(0, 4)
-      rested = performance.now()
       const shifted = regap()
+      // by day the face has no glass, and a card that has crept a few pixels changes nothing in the picture
+      if (clear && !glass.length && !shifted) return true
+      rested = performance.now()
       if (!shader()) return true
       if (shifted && running && frozen() && measure()) { paintNow(0); return true }
       // The face moves its glass on its own frames, and a moving sky follows on its very next one. Where the sky

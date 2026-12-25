@@ -6,11 +6,15 @@ What a screen shows besides the code can be changed in the same two places. `hom
 
 ## Sky
 
-An aeroplane crosses the sky every few minutes, and its trail spreads out and fades. The colours follow the real sunrise and sunset, worked out from the time zone.
+Aircraft cross the sky every few minutes, and their trails spread out and fade. The sun, the moon and the stars stand where they are over the place you named, or by the time zone if you named none, and the clouds are those of the weather there.
 
 | Evening | Day | Night |
 | --- | --- | --- |
 | ![Sky in the evening](sky.webp) | ![Sky by day](sky-day.webp) | ![Sky at night](sky-night.webp) |
+
+| Wide card, date and detailed weather | Fog | Rain |
+| --- | --- | --- |
+| ![Dusk, with the wide card, the date and more of the weather](sky-wide.webp) | ![A foggy morning over hills](sky-fog.webp) | ![Rain in the afternoon](sky-rain.webp) |
 
 ## Board
 

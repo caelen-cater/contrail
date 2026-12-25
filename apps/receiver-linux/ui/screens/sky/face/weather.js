@@ -57,9 +57,13 @@ function before(behind, x, y, k) {
   return `<mask id="${id}" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff"/>`
     + `<path d="${path}" fill="#000" stroke="#000" stroke-width="${LINE + 2.7}" stroke-linejoin="round"/></mask><g mask="url(#${id})">${behind}</g>${cloud(x, y, k)}`
 }
-/** What falls: slanted strokes, or dots for snow. */
+/** What falls: slanted strokes for rain, dots for drizzle and hail, and flakes for snow. */
 const fall = (xs, y, length) => line(xs.map(x => `M${x} ${y}l${n(-length * 0.34)} ${length}`).join(''))
 const dots = points => points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.05" fill="currentColor"/>`).join('')
+const flakes = points => line(points.map(([x, y]) => [0, 1, 2].map(i => {
+  const dx = n(Math.sin(i * Math.PI / 3) * 2.3), dy = n(Math.cos(i * Math.PI / 3) * 2.3)
+  return `M${n(x - dx)} ${n(y - dy)}L${n(x + dx)} ${n(y + dy)}`
+}).join('')).join(''), 1.15)
 const bolt = (x = 0) => line(`M${12.9 + x} 16.4l-2.5 3.5h3.3l-2 3.3`)
 
 /** The sun or the moon, high on the left, behind a cloud that stands lower on the right. */
@@ -75,10 +79,10 @@ const ART = {
   drizzle: () => cloud(...RAISED) + dots([[8.6, 18.6], [12.2, 18.6], [15.8, 18.6], [10.2, 21.8], [13.8, 21.8]]),
   rain: () => cloud(...RAISED) + fall([8.9, 12.7, 16.5], 18.2, 3.6),
   downpour: () => cloud(...RAISED) + fall([7.6, 10.9, 14.2, 17.5], 17.9, 4.6),
-  sleet: () => cloud(...RAISED) + fall([8.9, 16.5], 18.2, 3.6) + dots([[12.1, 20]]),
-  snow: () => cloud(...RAISED) + dots([[8.4, 18.9], [15.8, 18.9], [12.1, 21.9]]),
+  sleet: () => cloud(...RAISED) + fall([8.4, 17.6], 18.2, 3.6) + flakes([[12.4, 20.4]]),
+  snow: () => cloud(...RAISED) + flakes([[8.7, 20.4], [15.6, 20.4]]),
   showers: day => lit(day, true) + fall([10.4, 14.2, 18], 18.2, 3.6),
-  flurries: day => lit(day, true) + dots([[10, 18.9], [17.4, 18.9], [13.7, 21.9]]),
+  flurries: day => lit(day, true) + flakes([[10.6, 20.6], [17.2, 20.6]]),
   thunder: () => cloud(...RAISED) + bolt(),
   hail: () => cloud(...RAISED) + bolt(-2.4) + dots([[16, 18.8], [14.6, 22]]),
 }

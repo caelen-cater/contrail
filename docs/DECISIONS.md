@@ -107,6 +107,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The card is one sheet of paper whose margin is the QR code's quiet zone.** A plate on a card would need a margin of its own, and without it the QR code has larger modules in a smaller card.
 - **From dusk only the QR code stands on paper, and that paper is dimmed.** In a dark room a white card would be the brightest thing in it, and a QR code has to stay dark on light.
 - **The display's name takes its ink from its own corner of the sky.** At noon the top of the sky is deep blue and its foot is nearly white, so one ink for both would be wrong for one of them.
+- **New weather drifts in over a minute and a half.** A report comes every quarter of an hour, and a sky that changed at once would draw every eye in the room to a wall that should be calm.
+- **The minute changes in one frame.** A digit that fades out and in is gone for a quarter of a second, in the one thing people look at.
 - **The weather is drawn in thin lines.** Beside thin digits, a solid cloud was the heaviest thing on the display.
 - **The prompt's bar counts down in steps of a second on the page.** A bar that glided for a minute kept two cores busy on a display without a graphics card. The kiosk draws its own bar and can afford ten steps a second.
 - **`design/tokens.json` is the one tokens file**, and `design/tokens.css` is made from it, so that native apps can read the same source.

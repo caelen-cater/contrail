@@ -49,7 +49,7 @@ look = {
   horizon: 0.08,          // how far up from the foot the horizon line is, as a share of the height. 0 when there is none
   corners: {              // the darkest, the brightest and the middle luminance, on the same scale as `light`, behind the
     name: { min: 0.3, max: 0.5, mean: 0.36 },    // three places where words stand, as shares of the picture:
-    left: { min: 0.55, max: 0.8, mean: 0.7 },    // the name x 0 to 0.30, y 0 to 0.14; the time x 0 to 0.36, y 0.77 to 0.95;
+    left: { min: 0.55, max: 0.8, mean: 0.7 },    // the name x 0.03 to 0.20, y 0.02 to 0.12; the time x 0 to 0.36, y 0.77 to 0.95;
     right: { min: 0.5, max: 0.9, mean: 0.7 },    // the card x 0.66 to 1, y 0.50 to 0.95
   },
   top: 'rgb(28 92 190)',  // the colour at the top of the picture
@@ -86,6 +86,10 @@ fades from each finished sky to the next. `ribbons.js` and `traffic.js` make the
 drawn as geometry on every frame: which flights there are follows from the time alone. The painted sky hands on in
 its alpha how much low cloud hides what is far up, and the trails are hidden by it. `flat.js` is the same sky on a
 plain canvas for a display without WebGL.
+
+A sky that moves goes over to a new weather report in a minute and a half, so that nobody in the room looks up. Two
+reports less than four minutes apart are taken over at once: that is an owner naming another place. The aircraft and
+their trails go by the wind of the day, not of the report, which would swing every trail in the sky when it turns.
 
 The scene writes what it is doing to `.sky-scene-box`, for whoever debugs it: `data-mode` (`arriving`, then `full`,
 `calm`, `still`, `frozen` for a held clock, `flat` without WebGL), `data-judged` (why it is calm), `data-canvas`,

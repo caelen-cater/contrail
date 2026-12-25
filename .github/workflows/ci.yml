@@ -22,6 +22,7 @@ jobs:
   core:
     name: Core
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown && rustup default $RUST_VERSION
@@ -42,6 +43,7 @@ jobs:
   bindings:
     name: Swift and Kotlin bindings
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
@@ -54,6 +56,7 @@ jobs:
     name: Relay and web sender
     needs: core
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -78,6 +81,7 @@ jobs:
     name: Conformance
     needs: core
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -104,6 +108,7 @@ jobs:
     name: Linux receiver and end to end
     needs: [core, web]
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy && rustup default $RUST_VERSION
@@ -132,6 +137,7 @@ jobs:
   kiosk:
     name: Raspberry Pi display, in a container
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy && rustup default $RUST_VERSION
@@ -145,6 +151,7 @@ jobs:
     name: Relay image
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4

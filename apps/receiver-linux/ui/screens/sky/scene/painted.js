@@ -554,8 +554,16 @@ void main() {
   if (uWet.z > 0.01) {
     float bank = fbm3(vec2(s.x * 1.1, s.y * 2.4) + uDrift2.zw + 6.0);
     vec3 mist = mix(uLowShade, uLowLit, 0.5 + 0.3 * smoothstep(-0.1, 0.75, d.y) * uNight.z + 0.3 * smoothstep(0.5, -0.05, d.y) * uNight.w + (bank - 0.5) * 0.45);
-    float thickness = uWet.z * clamp(0.82 + 0.14 * bank - 0.1 * max(d.y, 0.0), 0.0, 0.96);
+    float thickness = uWet.z * clamp(0.94 + 0.12 * bank - 0.5 * smoothstep(0.06, 0.7, d.y), 0.0, 0.96);
+    mist = mix(mist, dot(mist, vec3(0.3, 0.6, 0.1)) * mix(vec3(0.84, 0.99, 1.3), vec3(0.93, 1.0, 1.1), uNight.z), 0.75) * (1.0 + 0.1 * smoothstep(0.35, 0.02, d.y) * uNight.z);
     col = mix(col, mist, thickness); cover = max(cover, thickness);
+    // Hills stand in it, one line behind the other: each shows at its top and sinks into the mist of the valley before
+    // it, the far ones hardly there. Without them fog is an empty wall.
+    for (int i = 0; i < 3; i++) {
+      float k = float(i), top = 0.19 - 0.068 * k + (fbm5(compass * (2.6 + 1.5 * k) + 17.0 * k + 5.0) - 0.5) * (0.26 - 0.06 * k) + (n2(compass * (90.0 + 70.0 * k)) - 0.5) * 0.0012 * (k + 1.0);
+      float under = top - d.y, there = smoothstep(-0.002, 0.018 - 0.006 * k, under) * exp(-max(under, 0.0) * (9.0 - k));
+      col *= 1.0 - uWet.z * there * (0.075 + 0.065 * k) * vec3(1.2, 1.0, 0.76);
+    }
     float sunAway = sqrt(max(0.0, 2.0 - 2.0 * dot(d, uSun.xyz))), moonAway = sqrt(max(0.0, 2.0 - 2.0 * dot(d, uMoon.xyz)));
     float sunUp = uSunLook.w / (1.0 - 0.96 * uCloud.y), moonUp = uMoonLook.y / ((1.0 - 0.96 * uCloud.y) * (1.0 - 0.45 * uNight.z)) * (0.5 - 0.5 * cos(6.2832 * uMoon.w)) * uNight.w;
     col += uWet.z * (vec3(1.0, 0.98, 0.94) * sunUp * (smoothstep(uSunLook.x * 2.2, uSunLook.x * 0.6, sunAway) * 0.55 + exp(-sunAway * 9.0) * 0.3 + exp(-sunAway * 2.2) * 0.22 + exp(-sunAway * 1.1) * 0.3)

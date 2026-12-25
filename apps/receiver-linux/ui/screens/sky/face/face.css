@@ -42,11 +42,16 @@
   margin-left: -.065em;
   font-size: var(--f-small); font-weight: 560; font-stretch: 106%; letter-spacing: .012em;
 }
-.sky-face-name span { display: block; overflow: hidden; text-overflow: ellipsis; padding: .3em .1em; margin: -.3em -.1em; }
+/* Cut at its box so that a long name can end in dots, and the box is wider than the shadow, which would end in a line. */
+.sky-face-name span { display: block; overflow: hidden; text-overflow: ellipsis; padding: .8em; margin: -.8em; }
+/* A shared notice stands where the name does. */
+body:has(> #notice:not([hidden])) .sky-face-name { visibility: hidden; }
 /* A cloud's edge can run right through these small letters, half on white and half on blue: a second shade, close in. */
-.sky-face-name[data-ink="light"] { text-shadow: 0 0 .5em rgb(var(--halo) / var(--halo-by)), 0 0 .16em rgb(var(--halo) / calc(var(--halo-by) * .7)); }
+.sky-face-name[data-ink="light"] { text-shadow: 0 0 .5em rgb(var(--halo) / var(--halo-by)), 0 0 .16em rgb(var(--halo) / calc(var(--halo-by) * .5)); }
+.sky-face-name::before { inset: -3.5vmin -8vmin; }
 /* A cloud drifts in under the name now and then, and its ink turns with it. */
 :root:not([data-dear]) .sky-face-name { transition: color 1.4s linear, text-shadow 1.4s linear; }
+:root:not([data-dear]) .sky-face-on::before { transition: opacity 1.4s linear; }
 
 /* The time, and the weather next to it. Its last line stands on the line the card stands on. */
 .sky-face-now { position: absolute; left: var(--f-edge); bottom: var(--f-edge); max-width: calc(100vw - 2 * var(--f-edge)); display: flex; flex-direction: column; align-items: flex-start; }
@@ -56,6 +61,7 @@
 .sky-face-on[data-ink="light"] .sky-face-clock { font-weight: 300; }
 /* The family's own figures, each in the room of a nought and a one in its own: 11:11 is set, not spaced out. Its
    figures of equal width are another drawing, with a slashed nought, which is not this clock. */
+.sky-face-digits { display: flex; align-items: baseline; }
 .sky-face-digit { display: inline-block; width: .58em; text-align: center; }
 .sky-face-digit[data-one] { width: .37em; }
 /* A figure starts a little inside its room: the first is moved out to the edge the name starts at. */
@@ -67,15 +73,17 @@
 .sky-face-weather { display: flex; align-items: center; margin-left: 2.9vmin; font-size: 3.8vmin; font-weight: 430; font-variation-settings: var(--cut-text, "opsz" 44); }
 .sky-face-weather svg { flex: none; width: 4.8vmin; height: 4.8vmin; margin: -1.4vmin .8vmin -1.4vmin -.5vmin; overflow: visible; }
 .sky-face-weather span { align-self: baseline; letter-spacing: -.005em; }
-.sky-face-weather:first-child { margin-left: 0; }
-.sky-face-weather:first-child svg { margin-left: -.25vmin; }
+.sky-face-clock[hidden] + .sky-face-weather { margin-left: 0; }
+.sky-face-clock[hidden] + .sky-face-weather svg { margin-left: -.25vmin; }
 
 /* What an owner can ask for besides: the date over the time, and more of the weather under it. */
 .sky-face-date, .sky-face-more { max-width: 100%; font-size: var(--f-small); font-weight: 500; font-stretch: 104%; letter-spacing: .012em; }
 .sky-face-date { margin-bottom: 2.5vmin; }
-.sky-face-more { margin-top: 2.6vmin; display: flex; gap: 1.5vmin; }
+/* One line where there is room beside the card, and two on an upright display. */
+.sky-face-more { margin-top: 2.6vmin; display: flex; flex-wrap: wrap; gap: 1.1vmin 1.5vmin; }
 .sky-face-more span + span { opacity: .82; }
 .sky-face-range { word-spacing: .35em; }
+.sky-face-place { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: .3em 0; margin: -.3em 0; }
 
 /* The card. A QR code needs light around it, so it stands on paper, and its four modules of quiet are the card's own
    margin. Under it, or beside it, the card wears the ink of the face: the same paper under dark ink while the sun is
@@ -87,10 +95,10 @@
   --line: rgb(var(--f-dark) / .17);
   --pad: calc(var(--m) * 4);
   position: absolute; right: var(--f-edge); bottom: var(--f-edge); overflow: hidden;
-  width: calc(var(--m) * var(--n)); border-radius: 2.8vmin; color: rgb(var(--ink));
+  width: calc(var(--m) * var(--n)); border-radius: 2.8vmin; color: rgb(var(--ink)); background: var(--sheet, rgb(var(--paper)));
   box-shadow: 0 .15vmin .5vmin rgb(8 18 34 / .1), 0 1.2vmin 3.6vmin rgb(8 18 34 / .16);
 }
-.sky-face-card[data-ink="light"] { --ink: var(--f-light); --ground: rgb(18 27 45 / var(--glass, .9)); --line: transparent; box-shadow: 0 1.2vmin 3.6vmin rgb(2 6 12 / .3); }
+.sky-face-card[data-ink="light"] { --ink: var(--f-light); --ground: rgb(18 27 45 / var(--glass, .9)); --sheet: none; --line: transparent; box-shadow: 0 1.2vmin 3.6vmin rgb(2 6 12 / .3); }
 .sky-face-stub { padding: var(--pad); background: rgb(var(--paper)); color: rgb(var(--f-dark)); }
 .sky-face-qr { width: calc(var(--m) * (var(--n) - 8)); height: calc(var(--m) * (var(--n) - 8)); }
 .sky-face-qr svg { display: block; width: 100%; height: 100%; }
@@ -98,7 +106,7 @@
 /* The dividing bar: a hairline as wide as the QR code. Where paper meets glass, that edge is the bar. */
 .sky-face-how::before { content: ""; position: absolute; left: var(--pad); right: var(--pad); top: 0; height: max(1px, .1vmin); background: var(--line); }
 
-.sky-face-words, .sky-face-title { font-size: var(--f-small); line-height: 1.32; margin: -.316em 0 -.275em; }
+.sky-face-words, .sky-face-title { font-size: calc(var(--f-small) * var(--words, 1)); line-height: 1.32; margin: -.316em 0 -.275em; }
 .sky-face-words { font-weight: 460; font-stretch: 102%; letter-spacing: .008em; color: rgb(var(--ink) / .76); text-wrap: pretty; }
 /* A phrase stays on one line for as long as it fits there. */
 .sky-face-words > span { display: inline-block; max-width: 100%; }
@@ -115,21 +123,21 @@
 
 /* 4.67vmin gives capitals of 3.4, which is read across a room: the code gets narrower before it would get smaller. */
 .sky-face-code {
-  position: relative; flex-wrap: wrap; margin: calc(2.1vmin - .156em) 0 -.115em; row-gap: calc(1.7vmin - .271em);
+  position: relative; flex-wrap: nowrap; margin: calc(2.1vmin - .156em) 0 -.115em; row-gap: calc(1.7vmin - .271em);
   font-size: 4.67vmin; font-stretch: var(--code-width, 112%); letter-spacing: var(--code-space, .03em); font-variant-numeric: normal;
 }
 .sky-face-code .code-group { margin-right: calc(-1 * var(--code-space, .03em)); }
 .sky-face-code .code-dash { margin: 0 .17em 0 .13em; }
 /* A code too long for one line: group over group, and the trail leads on from the first. */
+.sky-face-code[data-rows="2"] { flex-wrap: wrap; }
 .sky-face-code[data-rows="2"] .code-group:last-child { flex-basis: 100%; }
 .sky-face-code[data-rows="2"] .code-dash { margin-right: 0; }
 
-/* Wide: the same card turned. The QR code, the bar, and beside it the words hanging from the line the QR code starts
-   on and the code standing on the line it ends on, which is where it stands in the tall card too. */
+/* Wide: the same card turned. The QR code, the bar, and beside it the words and the code, as far from each other as in
+   the tall card: hung from the top and stood on the foot, they were two things with a hole between them. */
 .sky-face-card[data-shape="wide"] { width: auto; display: flex; }
-.sky-face-card[data-shape="wide"] .sky-face-how { width: calc(var(--m) * 53); padding: var(--pad); display: flex; flex-direction: column; justify-content: space-between; }
+.sky-face-card[data-shape="wide"] .sky-face-how { width: calc(var(--m) * 53); padding: var(--pad); display: flex; flex-direction: column; justify-content: center; }
 .sky-face-card[data-shape="wide"] .sky-face-how::before { left: 0; right: auto; top: var(--pad); bottom: var(--pad); width: max(1px, .1vmin); height: auto; }
-.sky-face-card[data-shape="wide"][data-plate="yes"] .sky-face-how:not(:has(.sky-face-code)) { justify-content: center; }
 
 /* Nothing to scan: a slip of the same card, with the words alone under the product's trail. */
 .sky-face-card[data-plate="no"] .sky-face-stub, .sky-face-card[data-plate="no"] .sky-face-how::before { display: none; }
