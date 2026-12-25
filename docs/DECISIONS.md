@@ -111,6 +111,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The minute changes in one frame.** A digit that fades out and in is gone for a quarter of a second, in the one thing people look at.
 - **The weather is drawn in thin lines.** Beside thin digits, a solid cloud was the heaviest thing on the display.
 - **The prompt's bar counts down in steps of a second on the page.** A bar that glided for a minute kept two cores busy on a display without a graphics card. The kiosk draws its own bar and can afford ten steps a second.
+- **The mark is three streaks, and the word beside it is drawn as outlines.** Both are the owner's design. The word is Geist, which nothing else here uses, and a font for one word would be 29 KB on every page.
 - **`design/tokens.json` is the one tokens file**, and `design/tokens.css` is made from it, so that native apps can read the same source.
 - **The receiver UI is plain modules with no framework or build step.** It has to start fast on a Raspberry Pi Zero 2 W.
 

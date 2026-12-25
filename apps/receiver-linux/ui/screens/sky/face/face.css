@@ -139,16 +139,17 @@ body:has(> #notice:not([hidden])) .sky-face-name { visibility: hidden; }
 .sky-face-card[data-shape="wide"] .sky-face-how { width: calc(var(--m) * 53); padding: var(--pad); display: flex; flex-direction: column; justify-content: center; }
 .sky-face-card[data-shape="wide"] .sky-face-how::before { left: 0; right: auto; top: var(--pad); bottom: var(--pad); width: max(1px, .1vmin); height: auto; }
 
-/* Nothing to scan: a slip of the same card, with the words alone under the product's trail. */
+/* Nothing to scan: a slip of the same card, with the words alone under the product's mark. */
 .sky-face-card[data-plate="no"] .sky-face-stub, .sky-face-card[data-plate="no"] .sky-face-how::before { display: none; }
 .sky-face-card[data-plate="no"] .sky-face-how { padding-top: var(--pad); }
-.sky-face-sign { display: flex; align-items: center; width: 6.2vmin; height: 1.2vmin; margin-bottom: 1.9vmin; }
-.sky-face-sign i { flex: 1; height: .42vmin; background: rgb(var(--ink) / .8); clip-path: polygon(0 50%, 100% 0, 100% 100%); }
-.sky-face-sign b { flex: none; width: 1.1vmin; height: 1.1vmin; margin-left: -.3vmin; border-radius: 50%; background: var(--f-signal); }
-/* No connection: the trail has nothing at its head. */
-.sky-face-sign[data-off] b { background: none; box-shadow: inset 0 0 0 .22vmin rgb(var(--ink) / .55); }
-.sky-face-sign[data-off] i { opacity: .45; }
-/* Three steps in under two seconds and nothing in between: a display that waits should not cost what a film does. */
-:root:not([data-dear]) .sky-face-sign[data-wait] b { animation: sky-face-wait 1.8s steps(1) infinite; }
-@keyframes sky-face-wait { 0% { opacity: .25; } 33% { opacity: .6; } 66% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { :root .sky-face-sign[data-wait] b { animation: none; } }
+.sky-face-sign { margin-bottom: 1.7vmin; }
+.sky-face-sign svg { display: block; width: 3.6vmin; height: 3.6vmin; }
+/* No connection: the mark is there, and faint. */
+.sky-face-sign[data-off] { opacity: .38; }
+/* Its three streaks light up one after the other, in steps and with nothing in between: a display that waits should
+   not cost what a film does. */
+:root:not([data-dear]) .sky-face-sign[data-wait] rect { animation: sky-face-wait 1.8s steps(1) infinite; }
+:root:not([data-dear]) .sky-face-sign[data-wait] rect:nth-child(2) { animation-delay: .3s; }
+:root:not([data-dear]) .sky-face-sign[data-wait] rect:nth-child(3) { animation-delay: .6s; }
+@keyframes sky-face-wait { 0% { opacity: .3; } 16% { opacity: 1; } 84% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { :root .sky-face-sign[data-wait] rect { animation: none; } }

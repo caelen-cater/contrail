@@ -1,3 +1,4 @@
+import logo from '../../../../design/icons/contrail-logo.svg?raw'
 import mark from '../../../../design/icons/contrail-mark.svg?raw'
 import send from '../../../../design/icons/send-to-contrail.svg?raw'
 
@@ -7,7 +8,7 @@ const solid = (shapes: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewB
 const SPEAKER = '<path d="M4 9.500h3L11.500 5.500v13L7 14.500H4z"/>'
 
 const ICONS = {
-  mark, send,
+  logo, mark, send,
   screen: send,
   file: drawn('<rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="m4 17 5-5.500 4 4.500 2.500-2.500 4.500 4"/><path d="M15.500 9h.01" stroke-width="2.800"/>'),
   camera: drawn('<rect x="2.500" y="6.500" width="13" height="11" rx="2"/><path d="m15.500 10.800 6-3.300v9l-6-3.300"/>'),

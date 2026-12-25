@@ -1,4 +1,4 @@
-# Contrail
+# <picture><source media="(prefers-color-scheme: dark)" srcset="design/icons/contrail-logo-on-dark.svg"><img src="design/icons/contrail-logo-on-light.svg" alt="Contrail" width="252" height="64"></picture>
 
 Put a screen, a video or a file on any display, on the same network or over the internet. Open source, self-hosted if you like, and nobody needs an account.
 

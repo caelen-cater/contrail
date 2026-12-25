@@ -21,6 +21,8 @@ h2 { margin: 0; font-size: var(--type-lead); line-height: 1.25; font-weight: 640
 p { margin: var(--space-2) 0; max-width: 60ch; }
 section > p, #now, .none { color: var(--soft); }
 section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding: var(--space-6) 0; border-top: 1px solid var(--line); }
+.logo { display: block; margin: 0 0 var(--space-6) -4px; }
+.logo img { display: block; }
 header { padding-bottom: var(--space-6); }
 @media (min-width: 46rem) {
   section { grid-template-columns: 14rem minmax(0, 1fr); column-gap: var(--space-7); }

@@ -20,6 +20,13 @@
   --colour-bad: #d6332a;
   --colour-black: #000000;
   --colour-white: #ffffff;
+  --mark-1-on-haze: #2dd4bf;
+  --mark-2-on-haze: #0d9488;
+  --mark-3-on-haze: #115e59;
+  --mark-1-on-ink: #a7f3ea;
+  --mark-2-on-ink: #2dd4bf;
+  --mark-3-on-ink: #0ea5a0;
+  --mark-ground: #0b2026;
   --font-text: "Mona Sans", system-ui, sans-serif;
   --font-code: "Mona Sans", system-ui, sans-serif;
   --font-mono: "Mona Sans Mono", ui-monospace, monospace;

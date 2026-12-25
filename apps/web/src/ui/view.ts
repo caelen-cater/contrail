@@ -37,7 +37,7 @@ export function mountPage(root: HTMLElement, app: App): void {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return
     event.preventDefault()
     if (!holdsThePicture(app.store.value) || confirm(STOPS_SHARING)) app.goHome()
-  } }, icon('send'), h('span', {}, 'Send to Contrail'))
+  } }, icon('logo'), h('span', { class: 'for-screen-readers' }, 'Send to Contrail'))
   const said = h('p', { class: 'for-screen-readers', role: 'status' })
   const foot = footer(app)
   root.replaceChildren(h('header', {}, brand), main, foot.el, said)

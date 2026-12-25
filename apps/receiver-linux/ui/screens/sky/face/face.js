@@ -11,6 +11,8 @@ const USUAL = { name: true, clock: true, date: false, weather: 'simple', card: '
 const DUSK = -2.5
 /** How wide and how narrow the family may set the code, in per cent. */
 const CODE_WIDE = 112, CODE_NARROW = 75
+/** The mark of the product (design/icons/contrail-mark.svg), cut to its edges */
+const MARK = '<svg viewBox="31 31 138 138" fill="currentColor" aria-hidden="true"><g transform="rotate(-45 100 100)"><rect x="72" y="47" width="80" height="26" rx="13"/><rect x="28" y="87" width="144" height="26" rx="13"/><rect x="72" y="127" width="80" height="26" rx="13"/></g></svg>'
 /** The paper of the card by moonlight and by day */
 const DIM = [198, 207, 221], WHITE = [255, 255, 255]
 /** Milliseconds the sky behind the name has to ask for the other ink before it gets it. */
@@ -212,7 +214,7 @@ export default function face(host, first, { frost } = {}) {
     card.dataset.plate = says.qr ? 'yes' : 'no'
     if (!says.qr) { art.replaceChildren(); shown.art = '' }
     const top = h('div')
-    if (says.sign) { const sign = h('div', 'sky-face-sign', h('i'), h('b')); sign.dataset[says.sign] = ''; top.append(sign) }
+    if (says.sign) { const sign = h('div', 'sky-face-sign'); sign.innerHTML = MARK; sign.dataset[says.sign] = ''; top.append(sign) }
     if (says.title) top.append(h('div', 'sky-face-title', says.title))
     top.append(h('div', 'sky-face-words', ...says.words.flatMap((parts, i) => i ? [' ', phrase(parts)] : [phrase(parts)])))
     how.replaceChildren(top, ...(says.code ? [codeElement(says.code, 'sky-face-code')] : []))

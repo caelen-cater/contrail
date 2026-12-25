@@ -2,6 +2,7 @@
 @import "./fonts.css";
 
 :root {
+  --mark-1: var(--mark-1-on-haze); --mark-2: var(--mark-2-on-haze); --mark-3: var(--mark-3-on-haze);
   color-scheme: light dark;
   --page: var(--colour-haze);
   --raised: var(--colour-haze-raised);
@@ -28,6 +29,7 @@
     --soft: var(--colour-text-on-ink-soft);
     --problem: color-mix(in srgb, var(--colour-bad) 45%, var(--colour-white));
     --track: var(--colour-ink-line);
+    --mark-1: var(--mark-1-on-ink); --mark-2: var(--mark-2-on-ink); --mark-3: var(--mark-3-on-ink);
   }
 }
 
@@ -54,10 +56,11 @@ h1:focus-visible { outline: none; }
 
 #app { min-height: 100dvh; display: flex; flex-direction: column; }
 header { padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--edge) var(--space-2); }
-.brand {
-  display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; color: inherit; text-decoration: none;
-  font-weight: 600; font-stretch: var(--wide); letter-spacing: .004em;
-}
+.brand { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
+.brand .icon { width: auto; height: 2rem; margin-left: -.25rem; }
+.brand .mark-1 { fill: var(--mark-1); }
+.brand .mark-2 { fill: var(--mark-2); }
+.brand .mark-3 { fill: var(--mark-3); }
 
 main {
   flex: 1; display: grid; align-content: start; column-gap: clamp(3rem, 6vw, 6rem);
