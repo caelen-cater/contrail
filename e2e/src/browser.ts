@@ -12,6 +12,13 @@ export async function startBrowser(): Promise<Browser> {
   })
 }
 
+const people = new WeakMap<Browser, Person[]>()
+
+/** What the pages of this browser complained about, for the log of a test that failed. */
+export function complaints(browser: Browser): string {
+  return (people.get(browser) ?? []).flatMap(({ problems }) => problems.map(problem => `--- a page said\n${problem}\n`)).join('')
+}
+
 /** One person: a browser of their own, with its own keys. */
 export class Person {
   readonly page: Page
@@ -38,8 +45,9 @@ export class Person {
       window.WebSocket = class extends Socket { constructor(url: string | URL) { super(url); sockets.push(this) } }
       Object.assign(window, { sockets, connections, RTCPeerConnection: class extends Real { constructor(...given: [RTCConfiguration?]) { super(...given); connections.push(this) } } })
     })
-    const page = await context.newPage()
-    return new Person(context, page)
+    const person = new Person(context, await context.newPage())
+    people.set(browser, [...(people.get(browser) ?? []), person])
+    return person
   }
 
   /** Opens another tab with the test pattern, for sharing. */

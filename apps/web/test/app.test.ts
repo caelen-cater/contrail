@@ -392,6 +392,23 @@ describe('failures', () => {
     expect(holdsThePicture(state())).toBe(false)
   })
 
+  it('leaves the cause of an unexpected failure in the console, and of no other', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const cause = new TypeError('the browser said no')
+    const { app, state } = start('open', { picks: () => Promise.reject(cause) })
+    void app.shareScreen()
+    await pass(2 * SECONDS)
+    expect(state().trouble?.reason).toBe('unexpected')
+    expect(log.mock.calls).toEqual([['Contrail:', 'the browser said no', cause]])
+
+    const declined = start('declined')
+    void declined.app.shareScreen()
+    await pass(15 * SECONDS)
+    expect(declined.state().trouble?.reason).toBe('declined')
+    expect(log).toHaveBeenCalledTimes(1)
+    log.mockRestore()
+  })
+
   it('goes on from a failure that the display recovered from', async () => {
     const { app, scene } = start('connection_lost')
     void app.shareScreen()

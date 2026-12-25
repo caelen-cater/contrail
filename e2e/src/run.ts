@@ -8,7 +8,7 @@
  *   KEEP=1 bun src/run.ts     leaves the logs and the recorded frames behind
  */
 import type { Browser } from 'playwright'
-import { Person, startBrowser } from './browser.ts'
+import { complaints, Person, startBrowser } from './browser.ts'
 import { measure, readFrames } from './frames.ts'
 import { serveMedia, type MediaServer } from './media.ts'
 import { NotRun, type Relay, until, World } from './world.ts'
@@ -454,7 +454,7 @@ async function run([name, test]: [string, Test]): Promise<void> {
     } else {
       failed = true
       failures++
-      console.log(`FAIL  ${name}\n      ${error instanceof Error ? error.message : error}\n${world.logs()}`)
+      console.log(`FAIL  ${name}\n      ${error instanceof Error ? error.message : error}\n${complaints(browser)}${world.logs()}`)
       for (const [at, page] of browser.contexts().flatMap(context => context.pages()).entries()) {
         await page.screenshot({ path: `${world.folder}/page-${at}.png` }).catch(() => {})
       }

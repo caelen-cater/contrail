@@ -435,6 +435,8 @@ export class App {
   #fail(thrown: unknown): void {
     const trouble = ContrailError.from(thrown)
     if (trouble.reason === 'cancelled') return
+    // The page can only say that something went wrong. Whoever looks into it needs more.
+    if (trouble.reason === 'unexpected') console.error('Contrail:', trouble.message, trouble.details.cause ?? '')
     this.#dropWish()
     this.store.set({ trouble, wish: null, replace: null, addressing: false })
   }
