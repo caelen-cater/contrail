@@ -121,7 +121,7 @@ A screen that shows the sky uses `place` for where the sun and the moon are. Wit
 
 `code` and `qr` are null when `problem` is `offline` or `connecting`, and `code` is null when it is `locked`. `site` is null on a display that works without the internet: the words are then "Scan this with the Contrail app, on the same network".
 
-A home screen must show, readable from five metres on a 40-inch display: the code in two groups, the QR code (dark on light, with a quiet zone of four modules), the site to open, the receiver's name unless its owner has hidden it (`show.name`), and what is wrong when `pairing.problem` is set. The words that explain it are "Scan this, or go to `contrail.sh` and type the code", or shorter where the code follows straight after: "Scan, or go to `contrail.sh` and type". Words like "pairing", "relay" and "peer" stay out of the UI.
+A home screen must show, readable from five metres on a 40-inch display: the code in two groups, the QR code (dark on light, with a quiet zone of four modules), the site to open, the receiver's name unless its owner has hidden it (`show.name`), and what is wrong when `pairing.problem` is set. The words that explain it are "Scan this, or go to `contrail.sh` and type the code", or shorter where the code follows straight after: "Go to `contrail.sh` and enter". Words like "pairing", "relay" and "peer" stay out of the UI.
 
 The page answers with actions: `{ type: 'shown', what: 'home' | 'black' | 'cast' }` after every transition, and `{ type: 'approve', id, allow, remember }` from the prompt. The receiver puts the video in place only while the page says `black`.
 

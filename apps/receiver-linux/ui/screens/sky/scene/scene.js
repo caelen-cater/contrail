@@ -24,6 +24,8 @@ import { SOFT, TINY, stage as makeStage } from './stage.js'
 import { trafficAt } from './traffic.js'
 
 const RAD = Math.PI / 180
+/** Where a face has words, as shares of the picture: left, right, top, bottom. look() says how dark and how bright each is. */
+const WORDS = { name: [0, 0.3, 0, 0.14], left: [0, 0.36, 0.77, 0.95], right: [0.66, 1, 0.5, 0.95] }
 const EPOCH = Date.UTC(2026, 0, 1) / 1000          // the scene's clock counts from here, to keep its numbers small
 // The clocks the shaders are given start again from nought, each on a period after which every noise that reads it is
 // back where it was (painted.js says how to keep that true): the stars' twinkle, the slow change of the heaps' shape
@@ -337,19 +339,23 @@ export default function scene(host, { lite: small = false, onLook = null } = {})
   /** How far the glass blurs, in pixels of a sky's blurred copy. */
   const spread = () => GLASS / 100 * Math.min(W, H) / H * SOFT[1]
 
-  /** What the tiny copy of a finished sky says about the picture: the lower third, and the two corners where words stand. */
+  /** What the tiny copy of a finished sky says about the picture: the lower third, and the three places where words stand. */
   function read(tiny, from) {
     const [tw, th] = TINY, sum = [0, 0, 0]
-    const corners = { left: { min: 1, max: 0 }, right: { min: 1, max: 0 } }
+    const places = Object.fromEntries(Object.keys(WORDS).map(name => [name, { min: 1, max: 0, sum: 0, count: 0 }]))
     for (let row = 0; row < th; row++) for (let col = 0; col < tw; col++) {
       const i = (row * tw + col) * 4, r = tiny[i] / 255, g = tiny[i + 1] / 255, b = tiny[i + 2] / 255
       const x = (col + 0.5) / tw, y = 1 - (row + 0.5) / th          // the copy's first row is the foot of the picture
       if (y > 2 / 3) { sum[0] += r; sum[1] += g; sum[2] += b }
-      if (y < 0.6 || y > 0.95) continue
-      const side = x < 0.4 ? corners.left : x > 0.54 ? corners.right : null
-      if (side) { const l = luma(r, g, b); side.min = Math.min(side.min, l); side.max = Math.max(side.max, l) }
+      for (const name in WORDS) {
+        const [x0, x1, y0, y1] = WORDS[name]
+        if (x < x0 || x > x1 || y < y0 || y > y1) continue
+        const l = luma(r, g, b), place = places[name]
+        place.min = Math.min(place.min, l); place.max = Math.max(place.max, l); place.sum += l; place.count++
+      }
     }
     const ground = sum.map(v => v / (tw * th / 3))
+    const corners = Object.fromEntries(Object.entries(places).map(([name, { min, max, sum: all, count }]) => [name, { min, max, mean: all / count }]))
     return { ground, light: luma(...ground), corners, t: from.t, stamp: from.stamp, sky: from.sky, colours: from.colours }
   }
   // what a change of the world says about how the scene runs, and what it says about what the scene shows
@@ -796,7 +802,8 @@ export default function scene(host, { lite: small = false, onLook = null } = {})
     const c = colours, low = c.sky.slice(0, 3).map(v => luma(...v)), cloud = sky.cover > 0.05 && c.closed < 0.5 ? luma(...c.lowLit) : 0
     const near = smooth(22, 8, Math.abs(sky.sun.height - 6)) * smooth(-1.2, 2.5, sky.sun.height) * (1 - c.closed)
     const min = Math.min(...low, luma(...c.ground3)) * 0.92, max = Math.min(1, Math.max(...low, cloud, luma(...c.glow) * c.glowAmount) + 0.35 * near)
-    return { ground: c.ground3, light: c.light, corners: { left: { min, max }, right: { min, max } } }
+    const foot = { min, max, mean: (min + max) / 2 }, top = luma(...c.sky[4]), high = Math.min(1, top + (cloud ? 0.3 * (cloud - top) : 0))
+    return { ground: c.ground3, light: c.light, corners: { name: { min: top, max: high, mean: (top + high) / 2 }, left: foot, right: foot } }
   }
 
   return {
@@ -827,14 +834,14 @@ export default function scene(host, { lite: small = false, onLook = null } = {})
       // A sky that does not move is described as it was painted, its sun and its colours too: what the face is told
       // then changes only when the picture does, and nothing touches the display in between.
       const from = known === seen && !moves() ? seen : { sky, colours }
-      const side = ({ min, max }) => ({ min: round(Math.min(min, max)), max: round(Math.max(min, max)) })
+      const side = ({ min, max, mean }) => ({ min: round(Math.min(min, max)), max: round(Math.max(min, max)), mean: round(mean) })
       return {
         tone: known.light > 0.55 ? 'day' : known.light > 0.2 ? 'dusk' : 'night',
         light: round(known.light),
         ground: css(known.ground),
         sunHeight: Math.round(from.sky.sun.height * 10) / 10,
         horizon: Math.round(HORIZON * 1000) / 1000,
-        corners: { left: side(known.corners.left), right: side(known.corners.right) },
+        corners: Object.fromEntries(Object.entries(known.corners).map(([name, place]) => [name, side(place)])),
         falling: Boolean(shader() && lent['./fall.js'] && gl.able('wet') && (sky.rain > 0.02 || sky.snow > 0.02)),
         // two more colours a face may want to pick up: the top of the picture, and the light on the trails
         top: css(from.colours.sky[4]),

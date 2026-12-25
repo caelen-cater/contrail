@@ -101,12 +101,16 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A display whose processor draws every frame gets one sky a minute.** A moving sky kept more than one core busy there at five frames a second, and the still one costs about four per cent of a core.
 - **The scene finds that out by measuring its own frames.** WebKit gives every graphics card the same name, so the name says nothing there.
 - **The glass of the card is drawn by the scene, not with `backdrop-filter`.** The scene has the sky as a texture already, where a filter over a canvas costs a blur on every frame.
-- **The QR code is short trails on a white plate, with a quiet zone of four modules.** It is ours at a glance, and it read as far as squares did when we tried, because a reader looks at the middle of each module.
-- **The card is two fifths of the width of the display.** It belongs in a corner, and the sky is the picture. The price is 6 pixels to a module at 1080p where the larger card had 8, so the code reads less far.
+- **The QR code is short trails on paper, with a quiet zone of four modules.** It is ours at a glance, and it read as far as squares did when we tried, because a reader looks at the middle of each module.
+- **The home screen says as little as it can.** The name, the time, the temperature and the way in: whatever else there is, an owner can ask for. The sky is the picture.
+- **The time is a fourteenth of the height of the display, and the card a seventh of its width.** The first version was three times as large, and what is read across a room is the code, whose capitals keep 3.4 per cent of the height.
+- **The card is one sheet of paper whose margin is the QR code's quiet zone.** A plate on a card would need a margin of its own, and without it the QR code has larger modules in a smaller card.
+- **From dusk only the QR code stands on paper, and that paper is dimmed.** In a dark room a white card would be the brightest thing in it, and a QR code has to stay dark on light.
+- **The display's name takes its ink from its own corner of the sky.** At noon the top of the sky is deep blue and its foot is nearly white, so one ink for both would be wrong for one of them.
+- **The weather is drawn in thin lines.** Beside thin digits, a solid cloud was the heaviest thing on the display.
 - **The prompt's bar counts down in steps of a second on the page.** A bar that glided for a minute kept two cores busy on a display without a graphics card. The kiosk draws its own bar and can afford ten steps a second.
 - **`design/tokens.json` is the one tokens file**, and `design/tokens.css` is made from it, so that native apps can read the same source.
 - **The receiver UI is plain modules with no framework or build step.** It has to start fast on a Raspberry Pi Zero 2 W.
 
 ## Project
 
-- **Vault and repository name `contrail`, owner not decided.** There was no repository to push to, and creating one is the owner's call.

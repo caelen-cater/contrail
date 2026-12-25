@@ -1,36 +1,34 @@
-// The face of the sky screen: the clock, the date and the weather in one corner, the way in (QR code, address and
-// code) on a card in the other. The clock stands straight on the sky; everything smaller is on glass. One ink at a
-// time: dark on pale glass while the sun is up, light on smoked glass from dusk to dawn.
+// The face of the sky screen: the display's name at the top left, the time and the weather low on the left, and the
+// way in (QR code, address and code) on a small card low on the right. The words on the left stand straight on the sky.
 // The layout is in face.css, in vmin. Only what depends on the words themselves is measured here.
 import { qrTrails } from '../../../lib/qr.js'
+import { codeElement } from '../../../lib/runtime.js'
 import { weatherKind } from './weather.js'
 
-const INK = [12, 24, 38], PALE = [240, 245, 251], SMOKE = [26, 37, 58]
-/** The sun's height, in degrees, under which the face wears light ink: the middle of civil twilight. */
+/** What an owner can choose to see, and what they get who never chose. */
+const USUAL = { name: true, clock: true, date: false, weather: 'simple', card: 'tall' }
+/** The sun's height, in degrees, under which the time and the card wear light ink: the middle of civil twilight. */
 const DUSK = -2.5
-/** How wide the family may set the code: it gets narrower before it gets smaller. */
-const CODE_WIDE = 112, CODE_NARROW = 84
-/** The least the code and the clock may be, in vmin, beside each other. Under either, the clock goes above the card. */
-const CODE_SIZE = 7.41, CLOCK_LEAST = 14
-/** [width of the family, size in vmin]: what a line too long goes through before it wraps. */
-const NAME_STEPS = [[112, 4.2], [100, 4.2], [90, 4.2], [90, 3.8], [84, 3.5]]
-const SITE_STEPS = [[112, 4.6], [100, 4.6], [90, 4.6], [80, 4.6], [80, 4.1], [78, 3.7]]
-const ADDRESS_STEPS = [[100, 4.2], [100, 3.8], [100, 3.4], [100, 3.1]]
+/** How wide and how narrow the family may set the code, in per cent. */
+const CODE_WIDE = 112, CODE_NARROW = 75
+/** The paper of the card by moonlight and by day */
+const DIM = [198, 207, 221], WHITE = [255, 255, 255]
 /** As the board and the chart have it: with a scheme, a port or numbers it is an address, without them a name. */
 const isAddress = site => /[:/]|\d\.\d/.test(site)
 
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v))
+const smooth = (low, high, v) => { const t = clamp((v - low) / (high - low), 0, 1); return t * t * (3 - 2 * t) }
 /** Rounded to steps: a sky that changes a little every 20 seconds must not repaint the face each time. */
 const step = (v, size) => Math.round(v / size) * size
-const rgb = (c, alpha = 1) => `rgb(${c.map(v => Math.round(v)).join(' ')}${alpha < 1 ? ` / ${alpha.toFixed(2)}` : ''})`
+const luma = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
 /** A colour as the scene writes one: 'rgb(140 192 242)'. */
 function colourFrom(text) {
   const parts = /^rgba?\(/.test(text) && text.match(/[\d.]+/g)
   return parts?.length >= 3 ? parts.slice(0, 3).map(Number) : null
 }
 
-const h = (tag, className, ...children) => { const node = document.createElement(tag); node.className = className; node.append(...children); return node }
+const h = (tag, className, ...children) => { const node = document.createElement(tag); if (className) node.className = className; node.append(...children); return node }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const wait = ms => new Promise(done => setTimeout(done, ms))
 const tongue = () => document.documentElement.lang || undefined
@@ -45,33 +43,36 @@ function loadStyle() {
   })
 }
 
-const SIGN = () => h('div', 'sky-face-sign', h('span', '', 'Contrail'), h('i', ''), h('b', ''))
-
-/** What the card says: `qr` is the code to scan, `code` the groups of the code to type, if there are any. */
+/**
+ * What the card says. `qr` is the code to scan and `code` the groups of the code to type, if there are any. `words`
+ * are phrases, each kept on one line for as long as it fits there; in them `site` is an address to copy, `read` one
+ * that is only read, and `strong` a word that matters.
+ */
 function reading(pairing) {
   const { site, problem } = pairing
   const qr = pairing.qr?.size > 0 && Array.isArray(pairing.qr.rows) ? pairing.qr : null
   const groups = (Array.isArray(pairing.code) ? pairing.code : typeof pairing.code === 'string' ? pairing.code.split('-') : []).filter(group => typeof group === 'string' && group)
-  const code = groups.length ? groups : null
-  if (problem === 'offline') return { title: 'No connection', words: `${site || 'The server'} can’t be reached. The code comes back with the connection.` }
-  if (problem === 'connecting') return { title: 'Connecting', words: 'The code will be here in a moment.', waiting: true }
+  const code = groups.length ? groups : null, soon = [['The code will be here in a moment.']], app = { strong: 'Contrail app' }
+  if (problem === 'offline') return { sign: 'off', title: 'No connection', words: [[site ? { read: site } : 'The server', ' can’t'], ['be reached.']] }
+  if (problem === 'connecting') return { sign: 'wait', title: 'Connecting', words: soon }
   // How long typing stays off is the core's business, and the state does not say.
-  if (problem === 'locked') return { qr, title: 'Too many wrong codes', words: qr ? 'Scanning still works. Try typing again later.' : 'Try typing again later.' }
-  if (code && site) return { qr, code, site, lead: qr ? 'Scan, or go to' : 'Go to', then: 'and type' }
-  if (code && !qr) return { code, lead: 'Open the Contrail app on the same network and type' }
-  if (qr && !site) return { qr, title: 'Scan with the Contrail app', words: 'on the same network as this display' }
-  if (qr) return { qr, title: 'Scan to share your screen here' }
-  return { title: 'Getting ready', words: 'The code will be here in a moment.', waiting: true }
+  if (problem === 'locked') return { qr, title: 'Too many tries', words: [[qr ? 'Scan instead, or type again later.' : 'Type again later.']] }
+  if (code && site) return { qr, code, words: [['Go to ', { site }], ['and enter']] }
+  // Without the internet there is nowhere to type a code but in the app, which would rather scan.
+  if (qr && !site) return { qr, words: [['Scan with the ', app], ['on this network']] }
+  if (code) return { code, words: [['Open the ', app], ['on this network'], ['and enter']] }
+  if (qr) return { qr, words: [['Scan to share'], ['your screen here']] }
+  return { sign: 'wait', title: 'Getting ready', words: soon }
 }
 
 export default function face(host, first, { frost } = {}) {
-  const clock = h('div', 'sky-face-clock'), date = h('span', 'sky-face-date'), place = h('span', 'sky-face-place'), weather = h('div', 'sky-face-row')
-  const bar = h('div', 'sky-face-bar sky-face-pane', h('div', 'sky-face-row', date, place), weather)
-  const time = h('div', 'sky-face-time', clock, bar)
-  const art = h('div', 'sky-face-qr'), plate = h('div', 'sky-face-plate', art, SIGN())
-  const name = h('div', 'sky-face-name'), body = h('div', 'sky-face-body'), how = h('div', 'sky-face-how', h('div', 'sky-face-to', h('div', 'sky-face-label', 'Send to'), name), body, SIGN())
-  const card = h('div', 'sky-face-card sky-face-pane', plate, how)
-  const still = h('div', 'sky-face-still', time, card)
+  const label = h('span'), name = h('div', 'sky-face-name sky-face-line sky-face-on', label)
+  const date = h('div', 'sky-face-date sky-face-line'), clock = h('div', 'sky-face-clock sky-face-line'), weather = h('div', 'sky-face-weather sky-face-line')
+  const row = h('div', 'sky-face-row', clock, weather), more = h('div', 'sky-face-more sky-face-line')
+  const now = h('div', 'sky-face-now sky-face-on', date, row, more)
+  const art = h('div', 'sky-face-qr'), how = h('div', 'sky-face-how')
+  const card = h('div', 'sky-face-card', h('div', 'sky-face-stub', art), how)
+  const still = h('div', 'sky-face-still', name, now, card)
   const root = h('div', 'sky-face-root', still)
   still.dataset.drift = ''
   clock.setAttribute('role', 'text')
@@ -79,13 +80,15 @@ export default function face(host, first, { frost } = {}) {
   root.style.visibility = 'hidden'
   host.replaceChildren(root)
 
-  const panes = [bar, card], blocks = [time, card]
+  const blocks = [name, now, card]
   let state = first ?? {}
-  let qr = null          // the QR code on the plate, if there is one
+  let show = USUAL
+  let says = {}          // what the card says
   let seen = null        // the last look() from the scene
   let dark = null        // light ink on smoked glass, or not. Null until the sky has been seen
   let storm = false      // a day so dark that it wears the night's ink
-  let frosted = false    // whether the scene draws frost behind the panes
+  let deep = true        // the sky behind the name is dark enough for light ink
+  let frosted = false    // whether the scene draws frost behind the glass
   let live = false       // the stylesheet and the fonts are there, and the face has been fitted
   let slow = false       // the display takes frames too slowly for the face to be moved about on it
   let running = false
@@ -105,7 +108,7 @@ export default function face(host, first, { frost } = {}) {
   const refit = () => fit()
   document.fonts?.addEventListener?.('loadingdone', refit)
 
-  const set = (name, value) => { if (shown[name] !== value) { shown[name] = value; root.style.setProperty(name, value); if (name === '--f-land') frostSoon() } }
+  const set = (node, property, value) => { if (node.style.getPropertyValue(property) !== value) node.style.setProperty(property, value) }
 
   function moment() {
     const at = new Date()
@@ -119,8 +122,9 @@ export default function face(host, first, { frost } = {}) {
     try { return Boolean(new Intl.DateTimeFormat(tongue(), { hour: 'numeric' }).resolvedOptions().hour12) } catch { return false }
   }
 
+  /** Whether the layout has to be looked at again: another day, or a clock of another shape. */
   function drawTime() {
-    const at = moment(), twelve = twelveHours()
+    const at = moment(), twelve = twelveHours(), was = `${shown.shape}|${shown.day}`
     // h23, written out: midnight is 00 and never 24, whatever the language.
     const hours = twelve ? String(at.getHours() % 12 || 12) : String(at.getHours()).padStart(2, '0'), minutes = String(at.getMinutes()).padStart(2, '0')
     const half = twelve ? (at.getHours() < 12 ? 'am' : 'pm') : ''
@@ -138,36 +142,10 @@ export default function face(host, first, { frost } = {}) {
         if (!fresh && running && !calmed()) cell.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' })
       })
       clock.setAttribute('aria-label', `${hours}:${minutes}${half ? ` ${half}` : ''}`)
-      root.toggleAttribute('data-twelve', twelve)
       shown.time = key
     }
-    const day = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`
-    if (day === shown.day) return false
-    shown.day = day
-    return true
-  }
-
-  const cut = node => node.scrollWidth > node.clientWidth + 1
-  /**
-   * The bar is as wide as the clock leaves it and two rows whatever that is. The date gets shorter, then the place
-   * is cut. The weather gets narrower, then loses its words, then the day's range.
-   */
-  function fitBar() {
-    const at = moment()
-    place.hidden = false
-    for (const [weekday, month] of [['long', 'long'], ['long', 'short'], ['short', 'short']]) {
-      let words
-      try { words = new Intl.DateTimeFormat(tongue(), { weekday, day: 'numeric', month }).format(at) } catch { words = at.toDateString() }
-      if (date.textContent !== words) date.textContent = words
-      if (!cut(date.parentNode) && !cut(place)) break
-    }
-    // A few letters of a name are worse than none.
-    place.hidden = cut(place) && place.clientWidth < 5 * place.clientHeight
-    for (const [width, short] of [[100, 0], [94, 0], [88, 0], [100, 1], [88, 1], [88, 2]]) {
-      weather.style.fontStretch = `${width}%`
-      bar.dataset.short = short
-      if (!cut(weather)) break
-    }
+    shown.day = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`
+    return was !== `${shown.shape}|${shown.day}`
   }
 
   /**
@@ -176,75 +154,65 @@ export default function face(host, first, { frost } = {}) {
    */
   function tick() {
     clearTimeout(timer)
-    if (drawTime() && live) { fitBar(); frostSoon() }
+    if (drawTime()) fit()
     if (running && !Number.isFinite(state.hour)) timer = setTimeout(tick, Math.min(10_000, 60_000 - (Date.now() % 60_000) + 30))
   }
 
   const degrees = value => `${String(Math.round(value) || 0).replace('-', '\u2212')}°`
 
+  /** Nothing without a temperature or a sky to name: the display never guesses. */
   function drawWeather() {
-    const report = state.weather && typeof state.weather === 'object' ? state.weather : {}
+    const report = show.weather !== 'off' && state.weather && typeof state.weather === 'object' ? state.weather : {}
     const sunUp = !(seen?.sunHeight <= 0)
     const kind = Number.isFinite(report.code) ? weatherKind(report, sunUp) : null
-    const temp = Number.isFinite(report.temp) ? `${degrees(report.temp)}${report.unit === 'F' || report.unit === 'C' ? report.unit : ''}` : ''
-    // Nothing without a temperature or a sky to name: the display never guesses.
-    const any = Boolean(temp || kind)
-    const range = any ? [['\u2191', report.high], ['\u2193', report.low]].filter(([, value]) => Number.isFinite(value)).map(([arrow, value]) => `${arrow}${degrees(value)}`) : []
-    const where = any && typeof state.place?.name === 'string' ? state.place.name.trim() : ''
-    const key = JSON.stringify([kind?.words, kind?.svg.length, typeof report.isDay === 'boolean' ? report.isDay : sunUp, temp, range, where])
+    const temp = Number.isFinite(report.temp) ? degrees(report.temp) : ''
+    const any = Boolean(kind || temp), detailed = any && show.weather === 'detailed'
+    const range = [['\u2191', report.high], ['\u2193', report.low]].filter(([, value]) => Number.isFinite(value)).map(([arrow, value]) => arrow + degrees(value)).join(' ')
+    const lines = detailed ? [kind?.words, range, typeof state.place?.name === 'string' ? state.place.name.trim() : ''] : []
+    const key = JSON.stringify([kind?.svg.replace(/gap-\d+/g, ''), temp, lines])
     if (key === shown.weather) return false
     shown.weather = key
-    place.textContent = where
-    const now = h('span', 'sky-face-now')
-    if (kind) now.innerHTML = kind.svg
-    if (temp) now.append(h('span', 'sky-face-temp', temp))
-    if (kind) now.append(h('span', 'sky-face-sky', kind.words))
-    weather.replaceChildren(...(any ? [now] : []), ...(range.length ? [h('span', 'sky-face-range', ...range.map(text => h('span', '', text)))] : []))
+    weather.hidden = !any
+    weather.innerHTML = kind?.svg ?? ''
+    if (temp) weather.append(h('span', '', temp))
+    if (kind) weather.setAttribute('aria-label', [kind.words, temp].filter(Boolean).join(', '))
+    more.replaceChildren(...lines.map((words, i) => words && h('span', i === 1 ? 'sky-face-range' : '', words)).filter(Boolean))
+    more.hidden = !more.childElementCount
     return true
   }
 
-  function drawHow() {
-    const says = reading(state.pairing && typeof state.pairing === 'object' ? state.pairing : {})
-    const label = typeof state.name === 'string' ? state.name : ''
-    const key = JSON.stringify([{ ...says, qr: undefined }, label])
-    const qrKey = says.qr ? `${says.qr.size}|${says.qr.rows.join('')}` : ''
-    let changed = false
-    if (qrKey !== shown.qr) {
-      shown.qr = qrKey
-      // fitPlate() draws it, once it knows how many pixels a module gets.
-      qr = says.qr ?? null
-      if (!qr) { art.replaceChildren(); shown.art = '' }
-      card.dataset.plate = qr ? 'yes' : 'no'
-      changed = true
-    }
-    if (key === shown.how) return changed
-    shown.how = key
-    card.toggleAttribute('data-wait', Boolean(says.waiting))
-    name.textContent = label
-    name.parentNode.hidden = !label
-    const parts = []
-    if (says.title) parts.push(h('div', 'sky-face-say', h('div', 'sky-face-title', says.title), ...(says.words ? [h('div', 'sky-face-words', says.words)] : [])))
-    if (says.code) {
-      const way = h('div', 'sky-face-way', h('div', 'sky-face-words', says.lead))
-      if (says.site) {
-        // An address breaks after its scheme and nowhere else, for as long as that is enough.
-        const site = h('div', 'sky-face-site', ...(isAddress(says.site) ? says.site.split(/(?<=:\/\/)/).map(part => h('span', '', part)) : [says.site]))
-        site.toggleAttribute('data-address', isAddress(says.site))
-        way.append(h('div', 'sky-face-at', site, h('div', 'sky-face-words', says.then)))
-      }
-      const code = h('div', 'sky-face-code')
-      code.setAttribute('role', 'text')
-      code.setAttribute('aria-label', says.code.join('').split('').join(' '))
-      says.code.forEach((group, i) => code.append(...(i ? [h('span', 'sky-face-comet', h('i', ''), h('b', ''))] : []), h('span', '', group)))
-      parts.push(way, code)
-    }
-    body.replaceChildren(...parts)
+  /** The words of the card: phrases of text, addresses and words that matter. */
+  function phrase(parts) {
+    return h('span', '', ...parts.map(part => {
+      if (typeof part === 'string') return part
+      if (part.strong) return h('b', '', part.strong)
+      const site = part.site ?? part.read
+      // An address breaks after its scheme and nowhere else, for as long as that is enough.
+      const node = h('b', '', ...(isAddress(site) ? site.split(/(?<=:\/\/)/).map(piece => h('span', '', piece)) : [site]))
+      node.toggleAttribute('data-address', isAddress(site))
+      node.toggleAttribute('data-read', Boolean(part.read))
+      return node
+    }))
+  }
+
+  function drawCard() {
+    says = reading(state.pairing && typeof state.pairing === 'object' ? state.pairing : {})
+    const key = JSON.stringify({ ...says, qr: says.qr ? [says.qr.size, says.qr.rows.join('')] : null })
+    if (key === shown.card) return false
+    shown.card = key
+    card.dataset.plate = says.qr ? 'yes' : 'no'
+    if (!says.qr) { art.replaceChildren(); shown.art = '' }
+    const top = h('div')
+    if (says.sign) { const sign = h('div', 'sky-face-sign', h('i'), h('b')); sign.dataset[says.sign] = ''; top.append(sign) }
+    if (says.title) top.append(h('div', 'sky-face-title', says.title))
+    top.append(h('div', 'sky-face-words', ...says.words.flatMap((parts, i) => i ? [' ', phrase(parts)] : [phrase(parts)])))
+    how.replaceChildren(top, ...(says.code ? [codeElement(says.code, 'sky-face-code')] : []))
     return true
   }
 
   /**
-   * Light ink or dark, for the whole face at once. It turns at a fixed height of the sun, which passes any height
-   * twice a day, where a brightness can hover around a threshold all evening.
+   * Light ink or dark for the time and the card. It turns at a fixed height of the sun, which passes any height twice
+   * a day, where a brightness can hover around a threshold all evening.
    */
   function inkFor() {
     const height = seen?.sunHeight
@@ -255,54 +223,45 @@ export default function face(host, first, { frost } = {}) {
     return night || storm
   }
 
-  /**
-   * The darkest and the brightest of the sky behind one corner, on the scale of the picture's own values, as the
-   * scene gives them and as colours are mixed. One that does not say is guessed.
-   */
-  function behind(side) {
-    const told = seen?.corners?.[side]
-    if (Number.isFinite(told?.min) && Number.isFinite(told?.max)) return { min: clamp(told.min, 0, 1), max: clamp(told.max, 0, 1) }
-    const level = clamp(seen?.light ?? 0, 0, 1)
-    return { min: level * 0.65, max: Math.min(1, level * 1.15 + 0.02) }
+  /** The darkest, the brightest and the middle of the sky behind some words, as the scene gives them or as a guess. */
+  function behind(place) {
+    const told = seen?.corners?.[place], level = clamp(seen?.light ?? 0, 0, 1)
+    if (!Number.isFinite(told?.min) || !Number.isFinite(told?.max)) return { min: level * 0.65, max: Math.min(1, level * 1.15 + 0.02), mean: level * 0.9 }
+    const min = clamp(told.min, 0, 1), max = clamp(told.max, 0, 1)
+    return { min, max, mean: Number.isFinite(told.mean) ? clamp(told.mean, 0, 1) : (min + max) / 2 }
   }
 
   /** The colours that follow the sky. Those that follow only the ink are in the stylesheet, under data-ink. */
   function tint() {
     if (dark == null) dark = inkFor()
-    const ground = colourFrom(seen?.ground) ?? Array(3).fill(255 * clamp(seen?.light ?? 0, 0, 1))
-    const left = behind('left'), right = behind('right'), low = Math.min(left.min, right.min), high = Math.max(left.max, right.max)
-    // The digits stand on the sky itself. Where it is uneven behind them it is calmed, by as much as it is uneven.
-    // The scene reads a tiny copy that has smoothed the worst away, so its ends are taken a quarter further out.
-    // Above the card the clock is higher than the corner the scene describes, and gets only what the ink needs.
-    const uneven = left.max - left.min, calm = shown.stacked ? 0 : (uneven - 0.06) * 2
-    // Without frost the sky shows through sharp. The glass closes as far as it takes to bring what shows of a cloud's
-    // edge under a fifteenth, and stays a tint over a plain sky.
-    const veil = clamp(1 - 0.07 / Math.max(high - low, 0.01), 0.62, 0.92)
-    // By day a mist of the sky's own colour, which does not turn milky; by night black, which keeps the sky's colour.
-    const mist = mix(ground, [255, 255, 255], 0.72).map(v => step(v, 6))
-    let glass = SMOKE, alpha, shade
+    const ground = colourFrom(seen?.ground) ?? Array(3).fill(255 * clamp(seen?.light ?? 0, 0, 1)), foot = behind('left'), top = behind('name')
+    now.dataset.ink = card.dataset.ink = dark ? 'light' : 'dark'
+    // The time stands on the sky itself. Where that is uneven it is calmed by as much as it is uneven, and where it is
+    // neither dark nor bright it is helped by as much as the ink needs. The scene reads a tiny copy that has smoothed
+    // the worst away, so its ends are taken a quarter further out.
+    const uneven = foot.max - foot.min
+    let shade, by
     if (dark) {
-      // White digits stand at 5 to 1 on anything under 0.42.
-      shade = clamp(Math.max(calm, 1 - 0.42 / (left.max + uneven / 4)), 0, 0.62)
-      // Smoked glass is darker than a dusk and a shade lighter than a night, so that it is always there.
-      alpha = frosted ? clamp(1 - 0.085 / Math.max(high ** 2.2, 0.001), 0.6, 0.9) : Math.max(veil, high > 0.4 ? (high - 0.4) / (high - 0.15) : 0)
+      // Light ink stands at 5 to 1 on anything under 0.42. The shade is a deeper tone of the sky it lies on: near
+      // black, it looks like soot on a sunset.
+      by = clamp(Math.max((uneven - 0.1) * 1.2, 1 - 0.42 / Math.max(foot.max + uneven / 4, 0.01)), 0, 0.6)
+      shade = mix(ground, [4, 10, 22], 0.7)
     } else {
-      // Dark digits want the sky over 0.56.
-      const worst = Math.max(0, left.min - uneven / 4), warm = clamp((ground[0] - ground[2]) / 60, 0, 1)
-      shade = clamp(Math.max(calm, (0.56 - worst) / ((0.2126 * mist[0] + 0.7152 * mist[1] + 0.0722 * mist[2]) / 255 - worst)), 0, 0.7)
-      // Pale glass takes a little of a blue sky and next to nothing of a warm one: it must never go beige or salmon.
-      glass = frosted ? PALE : mix(PALE, ground, 0.16 * (1 - warm)).map(v => step(v, 6))
-      alpha = frosted ? 0.8 + 0.08 * warm : Math.max(veil, low < 0.7 ? (0.7 - low) / (0.95 - low) : 0)
+      // Dark ink wants the sky over 0.56. The mist is of the sky's own colour, which does not turn milky.
+      shade = mix(ground, WHITE, 0.72)
+      const worst = Math.max(0, foot.min - uneven / 4)
+      by = clamp(Math.max((uneven - 0.1) * 1.2, (0.56 - worst) / Math.max(luma(shade) - worst, 0.01)), 0, 0.7)
     }
-    set('--f-shade', dark ? '' : mist.join(' '))
-    set('--f-shade-by', step(shade, 0.04).toFixed(2))
-    set('--f-cast', dark ? '' : rgb(mix(ground, INK, 0.8).map(v => step(v, 12)), 0.16))
-    set('--f-glass', rgb(glass, step(alpha, 0.04)))
-    root.dataset.ink = dark ? 'light' : 'dark'
-    root.dataset.glass = frosted ? 'frost' : 'tint'
-    // Land along the foot of the picture is no place for words: the face stands above it.
-    const land = Number.isFinite(seen?.horizon) ? clamp(seen.horizon, 0, 0.16) : 0
-    set('--f-land', land > 0.065 ? `${(land * 100 + 1.5).toFixed(1)}vh` : '')
+    set(now, '--shade', shade.map(v => step(v, 6)).join(' '))
+    set(now, '--shade-by', step(by, 0.04).toFixed(2))
+    // The top of a sky is deeper than its foot, and a cloud drifts in now and then: the name goes by its own corner.
+    deep = top.mean < (deep ? 0.54 : 0.46)
+    name.dataset.ink = deep ? 'light' : 'dark'
+    set(name, '--halo-by', step(clamp((deep ? 0.36 : 0.5) + (top.max - top.min) * 0.7, 0, 0.85), 0.05).toFixed(2))
+    // Paper by day, and the same paper by moonlight: never the brightest thing in a dark room.
+    set(card, '--paper', mix(DIM, WHITE, smooth(0.2, 0.7, seen?.light ?? 1)).map(v => step(v, 3)).join(' '))
+    set(card, '--glass', frosted ? '.78' : '.9')
+    frostSoon()
   }
 
   function look(next) {
@@ -311,10 +270,10 @@ export default function face(host, first, { frost } = {}) {
     const wanted = inkFor()
     if (dark == null || wanted === dark || !running || calmed()) { dark = wanted; return tint() }
     // The face changes ink twice a day. It goes out and comes back, so that nobody sees it flip.
-    const mine = ++turn
+    const mine = ++turn, turned = [now, card]
     settle()
     follow(500)
-    Promise.all(blocks.map(node => play(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-in' }))).then(async () => {
+    Promise.all(turned.map(node => play(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-in' }))).then(async () => {
       if (mine !== turn) return
       dark = wanted
       tint()
@@ -322,111 +281,154 @@ export default function face(host, first, { frost } = {}) {
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
       if (mine !== turn) return
       follow(900)
-      return Promise.all(blocks.map(node => play(node, [{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' })))
+      return Promise.all(turned.map(node => play(node, [{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' })))
     }).then(() => { if (mine === turn) { settle(); frostSoon() } })
   }
 
-  /** Sets a line narrower, then smaller, until it fits. One that never does wraps, at step `back`: two lines need not be small. */
-  function fitLine(node, steps, back = steps.length - 1) {
-    if (!node) return
-    node.removeAttribute('data-wrap')
-    for (const [width, size] of [...steps, steps[back]]) {
-      node.style.fontStretch = `${width}%`
-      node.style.fontSize = `${size}vmin`
-      if (node.scrollWidth <= node.clientWidth + 1) return
+  /** The width that is left for words in a box, inside its padding. */
+  function roomIn(node) {
+    const style = getComputedStyle(node)
+    return node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 0.05
+  }
+
+  /** An address is never broken inside a part while the type can still be read, and a long name breaks where it has to. */
+  function fitWords() {
+    const room = roomIn(how)
+    for (const node of how.querySelectorAll('.sky-face-words b')) {
+      node.removeAttribute('data-long')
+      if (!node.hasAttribute('data-address')) { node.toggleAttribute('data-long', node.getBoundingClientRect().width > room); continue }
+      const parts = [...node.children]
+      for (const part of parts) part.style.display = ''
+      const fits = [0.9, 0.86, 0.82, 0.79].some(size => { node.style.fontSize = `${size}em`; return parts.every(part => part.getBoundingClientRect().width <= room) })
+      if (fits) continue
+      node.toggleAttribute('data-long', true)
+      for (const part of parts) part.style.display = 'inline'
     }
-    node.setAttribute('data-wrap', '')
   }
 
   /**
-   * The code fills its column in as wide a cut as fits, found by halving: letters do not grow in a straight line.
-   * One too long in the narrowest cut asks for a wider column (--f-how-need), and only then is it set smaller.
+   * The code fills its measure in as wide a cut as fits, found by halving: letters do not grow in a straight line. In
+   * the narrowest cut the letters may stand a little closer, and a code that is still too long goes group over group.
    */
-  function fitCode(vmin, stacked) {
-    const code = body.querySelector('.sky-face-code')
-    for (const name of ['--f-code', '--f-how-need']) root.style.removeProperty(name)
+  function fitCode() {
+    const code = how.querySelector('.sky-face-code')
     if (!code) return
-    const wide = () => code.getBoundingClientRect().width, room = () => how.getBoundingClientRect().width + 0.05
-    const fits = width => { code.style.fontStretch = `${width}%`; return wide() <= room() }
-    const ask = () => root.style.setProperty('--f-how-need', `${(wide() / vmin + 0.1).toFixed(2)}vmin`)
-    if (fits(CODE_WIDE)) return
-    // Above or below the clock there is the whole width to ask for.
-    if (stacked) { ask(); if (fits(CODE_WIDE)) return }
-    if (!fits(CODE_NARROW)) {
-      ask()
-      if (wide() > room()) root.style.setProperty('--f-code', `${(CODE_SIZE * room() / wide()).toFixed(3)}vmin`)
-      return
+    const room = roomIn(how), wide = node => node.getBoundingClientRect().width
+    const cut = width => code.style.setProperty('--code-width', `${width}%`), fits = width => { cut(width); return wide(code) <= room }
+    code.style.top = ''
+    code.style.removeProperty('--code-space')
+    Object.assign(code.style, { flexWrap: 'nowrap', width: 'max-content' })
+    let rows = 1
+    if (!fits(CODE_WIDE)) {
+      if (fits(CODE_NARROW)) {
+        let low = CODE_NARROW, high = CODE_WIDE
+        for (let i = 0; i < 7; i++) { const middle = (low + high) / 2; if (fits(middle)) low = middle; else high = middle }
+        cut(low)
+      } else {
+        code.style.setProperty('--code-space', '.012em')
+        if (!fits(CODE_NARROW)) {
+          rows = 2
+          code.style.removeProperty('--code-space')
+          for (const width of [112, 108, 104, 100, 96, 92, 88, 84, 80, CODE_NARROW]) {
+            cut(width)
+            const last = wide(code.lastElementChild)
+            if (Math.max(last, wide(code) - last) <= room) break
+          }
+        }
+      }
     }
-    let low = CODE_NARROW, high = CODE_WIDE
-    for (let i = 0; i < 5; i++) { const middle = (low + high) / 2; if (fits(middle)) low = middle; else high = middle }
-    fits(low)
+    code.dataset.rows = rows
+    code.style.flexWrap = code.style.width = ''
   }
 
   /**
    * The size of the QR code. A module is 1/180 of the display's shorter side, six pixels at 1080 and four at 720, and
-   * the nearest whole pixels elsewhere: a camera reads edges, and an edge between two pixels is a grey one. With its
-   * quiet zone of four modules, a code as a receiver shows it is 25vmin.
+   * the nearest whole pixels elsewhere: a camera reads edges, and an edge between two pixels is a grey one. A longer
+   * link has more modules, and they get smaller before the card would take over the corner.
    */
-  function fitPlate(vmin) {
-    if (!qr) return
-    const modules = qr.size + 8, dot = 1 / (devicePixelRatio || 1), count = Math.max(1, Math.round(vmin / 1.8 / dot)), module = count * dot
-    // From six pixels a module the trails are on whole pixels too, with a gap of one between rows. Under six that
-    // gap is a fifth of a module and more, which costs range: those keep soft edges.
-    const gap = Math.round(count * 0.1), crisp = count >= 6
-    const drawn = `${shown.qr}|${crisp ? count : 0}`
-    if (drawn !== shown.art) {
-      shown.art = drawn
-      art.replaceChildren(qrTrails(qr, { label: 'QR code to share to this display', ...(crisp ? { bar: (count - gap) / count, top: Math.floor(gap / 2) / count, crisp } : {}) }))
-    }
-    root.style.setProperty('--f-side', `${(module * modules / vmin).toFixed(6)}vmin`)
-    root.style.setProperty('--f-module', `${(module / vmin).toFixed(6)}vmin`)
+  function fitPlate(vmin, dot) {
+    const modules = (says.qr?.size ?? 37) + 8
+    const count = Math.max(2, Math.min(Math.round(vmin / 1.8 / dot), Math.floor(32 * vmin / modules / dot)))
+    set(root, '--m', `${count * dot}px`)
+    set(root, '--n', String(modules))
+    if (!says.qr) return
+    // From six pixels a module the trails are on whole pixels too, with a gap of one between rows. Under six that gap
+    // is a fifth of a module and more, which costs range: those keep soft edges.
+    const gap = Math.round(count * 0.1), crisp = count >= 6, drawn = `${shown.card}|${crisp ? count : 0}`
+    if (drawn === shown.art) return
+    shown.art = drawn
+    art.replaceChildren(qrTrails(says.qr, { quiet: 0, label: 'QR code to share to this display', ...(crisp ? { bar: (count - gap) / count, top: Math.floor(gap / 2) / count, crisp } : {}) }))
   }
 
-  /**
-   * Moves the QR code, inside its plate, onto whole pixels, and onto a grid of two or four where a module is a
-   * multiple of that: a scaler that halves or quarters the picture then still has module edges on its own pixels.
-   * It is moved in the layout and not with a transform, which is applied to a picture already drawn.
-   */
-  function snapPlate(again = true) {
-    if (!qr || moving.length || gone) return
-    art.style.left = art.style.top = ''
-    const dot = 1 / (devicePixelRatio || 1), frame = still.getBoundingClientRect(), box = art.getBoundingClientRect()
-    const per = Math.round(box.width / (qr.size + 8) / dot), grid = (per % 4 ? per % 2 ? 1 : 2 : 4) * dot
-    for (const [side, at] of [['left', box.left - frame.left], ['top', box.top - frame.top]]) art.style[side] = `${(Math.round(at / grid) * grid - at).toFixed(3)}px`
-    // Once more on the next frame, in case the layout was still settling.
-    if (again) requestAnimationFrame(() => snapPlate(false))
+  /** Where the baseline of a line of type is, from the top of the display. */
+  function baseline(node) {
+    const probe = h('span')
+    probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'
+    node.append(probe)
+    const y = probe.getBoundingClientRect().top
+    probe.remove()
+    return y
+  }
+
+  function fitDate() {
+    const at = moment()
+    for (const [weekday, month] of [['long', 'long'], ['long', 'short'], ['short', 'short']]) {
+      let words
+      try { words = new Intl.DateTimeFormat(tongue(), { weekday, day: 'numeric', month }).format(at) } catch { words = at.toDateString() }
+      if (date.textContent !== words) date.textContent = words
+      if (date.scrollWidth <= date.clientWidth + 1) break
+    }
   }
 
   function fit() {
     const width = host.clientWidth, height = host.clientHeight
     if (!width || !height || !live) return
-    const vmin = Math.min(width, height) / 100, size = node => node ? parseFloat(getComputedStyle(node).fontSize) / vmin : 99
-    root.removeAttribute('data-stack')
-    fitPlate(vmin)
-    fitCode(vmin)
-    // Too narrow for both at their least: the clock goes above the card and each has the width.
-    const stacked = size(clock) < CLOCK_LEAST - 0.05 || size(body.querySelector('.sky-face-code')) < CODE_SIZE - 0.05
-    if (stacked) { root.setAttribute('data-stack', ''); fitCode(vmin, true) }
-    if (stacked !== shown.stacked) { shown.stacked = stacked; if (seen) tint() }
-    fitLine(name, NAME_STEPS, 1)
-    const site = body.querySelector('.sky-face-site')
-    if (site?.hasAttribute('data-address')) fitLine(site, ADDRESS_STEPS); else fitLine(site, SITE_STEPS, 1)
-    fitBar()
-    snapPlate()
-    for (const pane of panes) pane.radius = parseFloat(getComputedStyle(pane).borderTopLeftRadius) || 0
+    const vmin = Math.min(width, height) / 100, dot = 1 / (devicePixelRatio || 1), edge = Math.round(7 * vmin / dot) * dot
+    set(root, '--f-edge', `${edge}px`)
+    label.textContent = typeof state.name === 'string' ? state.name : ''
+    name.hidden = !show.name || !label.textContent
+    clock.hidden = !show.clock
+    date.hidden = !show.date
+    row.hidden = clock.hidden && weather.hidden
+    now.hidden = date.hidden && row.hidden && more.hidden
+    fitPlate(vmin, dot)
+    how.style.height = ''
+    now.style.maxWidth = ''
+    if (!date.hidden) fitDate()
+    // A display too narrow for the time beside a wide card gets the tall one.
+    card.dataset.shape = show.card
+    if (show.card === 'wide' && says.qr && card.offsetWidth + (now.hidden ? 0 : now.offsetWidth + 5 * vmin) > width - 2 * edge) card.dataset.shape = 'tall'
+    now.style.maxWidth = `${Math.floor(width - 2 * edge - card.offsetWidth - 4 * vmin)}px`
+    if (!date.hidden) fitDate()
+    fitWords()
+    fitCode()
+    // The card is as tall as its words make it, which is seldom a whole number of pixels. Rounded up, the QR code
+    // above the words stands on whole pixels, with exactly four modules of paper on every side.
+    if (card.dataset.shape !== 'wide' || !says.qr) how.style.height = `${Math.ceil(how.getBoundingClientRect().height / dot - 0.01) * dot}px`
+    // A font's own rounding leaves a baseline a fraction of a pixel off. The code stands four modules above the foot
+    // of the card, and the lowest line on the left stands on the foot of the card.
+    const code = how.querySelector('.sky-face-code'), foot = still.getBoundingClientRect().bottom - edge
+    if (code) code.style.top = `${(foot - parseFloat(getComputedStyle(root).getPropertyValue('--m')) * 4 - baseline(code.lastElementChild)).toFixed(2)}px`
+    now.style.bottom = ''
+    if (!now.hidden) {
+      const lowest = !more.hidden ? more.firstElementChild : row.hidden ? date : clock.hidden ? weather.querySelector('span') ?? weather : clock.firstElementChild
+      now.style.bottom = `${(edge + baseline(lowest) - foot).toFixed(2)}px`
+    }
+    shown.radius = parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0
     frostSoon()
   }
 
-  /** Tells the scene where the panes are, so that it frosts the sky behind them. Only when something has changed. */
+  /** Tells the scene where the glass is, so that it frosts the sky behind it. Only when something has changed. */
   function frostNow() {
     if (gone || !live) return
-    const frame = host.getBoundingClientRect(), fading = moving.length > 0
-    const list = []
-    for (const [i, pane] of panes.entries()) {
-      const box = pane.getBoundingClientRect()
-      if (!box.width || !box.height) continue
-      const opacity = fading ? Number(getComputedStyle(blocks[i]).opacity) : 1
-      list.push({ x: Math.round(box.left - frame.left), y: Math.round(box.top - frame.top), width: Math.round(box.width), height: Math.round(box.height), radius: Math.round(pane.radius ?? 0), opacity: Math.round(opacity * 50) / 50 })
+    const frame = host.getBoundingClientRect(), at = card.getBoundingClientRect(), list = []
+    const opacity = !dark ? 0 : moving.length ? Number(getComputedStyle(card).opacity) : 1
+    list.push({ x: Math.round(at.left - frame.left), y: Math.round(at.top - frame.top), width: Math.round(at.width), height: Math.round(at.height), radius: Math.round(shown.radius ?? 0), opacity: Math.round(opacity * 50) / 50 })
+    // No glass, but the scene keeps the low sun out from behind the time. In large steps: a digit that is a little
+    // wider than the last is no reason to draw anything again.
+    if (!now.hidden) {
+      const box = now.getBoundingClientRect(), grid = Math.min(frame.width, frame.height) / 12, wide = Math.ceil((box.right - frame.left) / grid) * grid
+      list.push({ x: 0, y: Math.round(frame.height - 2 * grid), width: Math.round(wide), height: Math.round(2 * grid), radius: 0, opacity: 0 })
     }
     const key = JSON.stringify(list)
     if (key === shown.frost) return
@@ -435,17 +437,17 @@ export default function face(host, first, { frost } = {}) {
     try { done = frost?.(list) === true } catch { done = false }
     if (done !== frosted) { frosted = done; if (seen) tint() }
   }
-  /** Follows the panes for this long, a frame at a time: while they come in, go out or drift. */
+  /** Follows the glass for this long, a frame at a time: while it comes in, goes out or drifts. */
   function follow(ms) {
     const began = performance.now()
     followUntil = Math.max(followUntil, began + ms)
     if (following) return
     following = true
     let frames = 0
-    const frame = now => {
+    const frame = at => {
       frostNow()
       frames++
-      if (now < followUntil && !gone) return requestAnimationFrame(frame)
+      if (at < followUntil && !gone) return requestAnimationFrame(frame)
       following = false
       // Under twenty frames a second a slide is a few jumps: such a display gets the face in its place at once.
       if (frames > 1) slow = (performance.now() - began) / frames > 50
@@ -459,10 +461,12 @@ export default function face(host, first, { frost } = {}) {
 
   function update(next) {
     state = next && typeof next === 'object' ? next : {}
+    show = { ...USUAL, ...(state.show && typeof state.show === 'object' ? state.show : {}) }
+    const layout = JSON.stringify([show, state.name, host.clientWidth, host.clientHeight])
+    const changed = [drawWeather(), drawCard(), layout !== shown.layout].includes(true)
+    shown.layout = layout
     tick()
-    const changed = [drawWeather(), drawHow()].includes(true)
-    const layout = [shown.shape, host.clientWidth, host.clientHeight].join('|')
-    if (changed || layout !== shown.layout) { shown.layout = layout; fit() }
+    if (changed) fit()
   }
 
   function settle() {
@@ -490,19 +494,11 @@ export default function face(host, first, { frost } = {}) {
     // not ready by then fades in where it stands.
     const calm = calmed()
     if (calm && (!late || reduced() || !root.animate)) return frostNow()
-    const ease = 'cubic-bezier(0.16, 1, 0.3, 1)'
-    const come = (node, by, delay) => play(node, [{ transform: calm ? 'none' : `translateY(${by}vmin)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, delay, easing: ease })
-    const comet = !calm && body.querySelector('.sky-face-comet')
+    const come = (node, by, delay) => play(node, [{ transform: calm ? 'none' : `translateY(${by}vmin)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, delay, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
     follow(700)
-    await Promise.all([
-      come(time, 1.8, 0), come(card, 2.6, 80),
-      // The dot flies in, and its trail grows out behind it.
-      comet && play(comet.firstElementChild, [{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 400, delay: 220, easing: ease }),
-      comet && play(comet.lastElementChild, [{ transform: 'translateX(-.8em) scale(.2)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 400, delay: 220, easing: ease }),
-    ])
+    await Promise.all([come(name, -1, 0), come(now, 1.2, 40), come(card, 1.8, 80)])
     if (mine !== turn) return
     settle()
-    snapPlate()
     frostSoon()
   }
 
@@ -512,9 +508,8 @@ export default function face(host, first, { frost } = {}) {
     clearTimeout(timer)
     settle()
     if (calmed()) return
-    const ease = 'cubic-bezier(0.7, 0, 0.84, 0)'
     follow(460)
-    await Promise.all(blocks.map((node, i) => play(node, [{ transform: 'none', opacity: 1 }, { transform: `translateY(${1.2 + i * 0.6}vmin)`, opacity: 0 }], { duration: 400, easing: ease })))
+    await Promise.all(blocks.map((node, i) => play(node, [{ transform: 'none', opacity: 1 }, { transform: `translateY(${[-0.8, 0.8, 1.2][i]}vmin)`, opacity: 0 }], { duration: 400, easing: 'cubic-bezier(0.7, 0, 0.84, 0)' })))
   }
 
   update(state)

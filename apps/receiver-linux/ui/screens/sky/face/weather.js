@@ -1,14 +1,36 @@
-// The weather in a word or two and one drawing, from a WMO code. The drawings are solid, in the colour of the words
-// beside them, on a grid of 48: a cloud, a sun or a moon, and round-ended strokes of one weight for what falls.
+// The weather in a word or two and one small drawing, from a WMO code. The drawings are lines of one weight with
+// round ends, on a grid of 24, in the colour of the type beside them: a solid cloud beside thin digits would be the
+// heaviest thing on the display.
 const n = value => Math.round(value * 100) / 100
-/** Nothing drawn is thinner than this: 0.33vmin at the size the face shows a drawing. */
-const WEIGHT = 3
-const strokes = (d, width = WEIGHT) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round"/>`
+/** The weight of every line, in units of the grid: a little more than the stem of the temperature beside it. */
+const LINE = 1.85
 
-const CLOUD = '<circle cx="13.5" cy="31" r="7"/><circle cx="23.5" cy="24.5" r="10"/><circle cx="34" cy="29.5" r="8.5"/><rect x="13.5" y="27" width="20.5" height="11"/>'
-const cloud = (x = 0, y = 0, scale = 1) => `<g transform="translate(${x} ${y}) scale(${scale})">${CLOUD}</g>`
+const circle = (cx, cy, r) => ({ cx, cy, r })
+/** Where two circles cross, the upper of the two points. */
+function crossing(a, b) {
+  const dx = b.cx - a.cx, dy = b.cy - a.cy, d = Math.hypot(dx, dy)
+  const along = (a.r * a.r - b.r * b.r + d * d) / (2 * d), half = Math.sqrt(Math.max(0, a.r * a.r - along * along))
+  const mx = a.cx + dx * along / d, my = a.cy + dy * along / d
+  const one = [mx + dy * half / d, my - dx * half / d], two = [mx - dy * half / d, my + dx * half / d]
+  return one[1] < two[1] ? one : two
+}
+/** An arc of `c`, clockwise on the display, from where the line is to `to`. */
+function arc(c, from, to) {
+  const turn = (Math.atan2(to[1] - c.cy, to[0] - c.cx) - Math.atan2(from[1] - c.cy, from[0] - c.cx) + Math.PI * 4) % (Math.PI * 2)
+  return `A${n(c.r)} ${n(c.r)} 0 ${turn > Math.PI ? 1 : 0} 1 ${n(to[0])} ${n(to[1])}`
+}
 
-/** A sun with eight rays. `hidden` are the rays a cloud stands in front of, counted clockwise from the one that points right. */
+/** The outline of a cloud: three lobes on a flat foot. `x`, `y` move it, `k` is its size. */
+function cloudPath(x = 0, y = 0, k = 1) {
+  const at = (cx, cy, r) => circle(x + cx * k, y + cy * k, r * k)
+  const left = at(7.1, 14.7, 3.8), top = at(11.5, 11.5, 4.9), right = at(16.8, 14.2, 4.3), foot = y + 18.5 * k
+  const start = [left.cx, foot], end = [right.cx, foot], one = crossing(left, top), two = crossing(top, right)
+  return `M${n(end[0])} ${n(foot)}H${n(start[0])}${arc(left, start, one)}${arc(top, one, two)}${arc(right, two, end)}Z`
+}
+const line = (d, width = LINE) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`
+const cloud = (x, y, k) => line(cloudPath(x, y, k))
+
+/** A sun: a ring and eight rays. `hidden` are the rays something stands in front of, counted clockwise from the one that points right. */
 function sun(cx, cy, r, from, to, hidden = []) {
   let rays = ''
   for (let i = 0; i < 8; i++) {
@@ -16,49 +38,50 @@ function sun(cx, cy, r, from, to, hidden = []) {
     const c = Math.cos(i * Math.PI / 4), s = Math.sin(i * Math.PI / 4)
     rays += `M${n(cx + c * from)} ${n(cy + s * from)}L${n(cx + c * to)} ${n(cy + s * to)}`
   }
-  return `<circle cx="${cx}" cy="${cy}" r="${r}"/>${strokes(rays)}`
+  return line(`M${n(cx + r)} ${cy}A${r} ${r} 0 1 1 ${n(cx - r)} ${cy}A${r} ${r} 0 1 1 ${n(cx + r)} ${cy}Z${rays}`)
 }
-
-/** A crescent: a disc with a bite taken out of it by another disc. */
-function moon(cx, cy, r, turn = -0.6) {
-  const bite = r * 0.86, away = r * 0.62
-  const along = (r * r - bite * bite + away * away) / (2 * away), half = Math.sqrt(r * r - along * along)
-  const mx = cx + Math.cos(turn) * along, my = cy + Math.sin(turn) * along
-  const ax = mx + Math.sin(turn) * half, ay = my - Math.cos(turn) * half, zx = mx - Math.sin(turn) * half, zy = my + Math.cos(turn) * half
-  return `<path d="M${n(ax)} ${n(ay)}A${r} ${r} 0 1 0 ${n(zx)} ${n(zy)}A${n(bite)} ${n(bite)} 0 0 1 ${n(ax)} ${n(ay)}z"/>`
+/** A crescent: the outline of a disc with a bite taken out of it by another. `turn` is where the bite is, in radians. */
+function moon(cx, cy, r, turn = -0.7) {
+  const disc = circle(cx, cy, r), bite = circle(cx + Math.cos(turn) * r * 0.62, cy + Math.sin(turn) * r * 0.62, r * 0.84)
+  const dx = bite.cx - cx, dy = bite.cy - cy, d = Math.hypot(dx, dy)
+  const along = (r * r - bite.r * bite.r + d * d) / (2 * d), half = Math.sqrt(r * r - along * along)
+  const mx = cx + dx * along / d, my = cy + dy * along / d
+  const a = [mx + dy * half / d, my - dx * half / d], z = [mx - dy * half / d, my + dx * half / d]
+  return line(`M${n(z[0])} ${n(z[1])}A${n(r)} ${n(r)} 0 1 1 ${n(a[0])} ${n(a[1])}A${n(bite.r)} ${n(bite.r)} 0 0 0 ${n(z[0])} ${n(z[1])}Z`)
 }
-
-const star = (cx, cy, r) => `<path d="M${cx} ${cy - r}Q${cx} ${cy} ${cx + r} ${cy}Q${cx} ${cy} ${cx} ${cy + r}Q${cx} ${cy} ${cx - r} ${cy}Q${cx} ${cy} ${cx} ${cy - r}z"/>`
-const flake = (cx, cy, r = 3.4) => strokes(`M${cx - r} ${cy}h${2 * r}M${n(cx - r / 2)} ${n(cy - r * 0.87)}l${r} ${n(r * 1.74)}M${n(cx + r / 2)} ${n(cy - r * 0.87)}l${-r} ${n(r * 1.74)}`, 2.5)
-const fall = (xs, y, length) => strokes(xs.map(x => `M${x} ${y}l${n(-length * 0.36)} ${length}`).join(''))
 
 let masks = 0
-/** Draws `behind` with a gap where `front` passes before it, and then `front`: two shapes that never touch. */
-function layered(behind, front) {
-  const id = `sky-face-gap-${++masks}`
-  return `<mask id="${id}" maskUnits="userSpaceOnUse" x="-2" y="-2" width="52" height="52"><rect x="-2" y="-2" width="52" height="52" fill="#fff"/>`
-    + `<g fill="#000" stroke="#000" stroke-width="5.4" stroke-linejoin="round">${front}</g></mask><g mask="url(#${id})">${behind}</g>${front}`
+/** Draws `behind` with a gap where the cloud at (x, y, k) passes before it, and then the cloud: two shapes that never touch. */
+function before(behind, x, y, k) {
+  const id = `sky-face-gap-${++masks}`, path = cloudPath(x, y, k)
+  return `<mask id="${id}" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff"/>`
+    + `<path d="${path}" fill="#000" stroke="#000" stroke-width="${LINE + 2.7}" stroke-linejoin="round"/></mask><g mask="url(#${id})">${behind}</g>${cloud(x, y, k)}`
 }
-const lit = (day, high) => layered(day ? sun(15.5, high ? 12 : 16, 6.2, 10, 13.2, [0, 1, 2]) : moon(15, high ? 11.5 : 15.5, 10, -0.9), cloud(3.5, high ? -5 : 4))
-const BOLT = '<path d="M27 30l-8.6 9.6h5.2l-2.8 8 9.8-11h-5.4l3.4-6.6z"/>'
+/** What falls: slanted strokes, or dots for snow. */
+const fall = (xs, y, length) => line(xs.map(x => `M${x} ${y}l${n(-length * 0.34)} ${length}`).join(''))
+const dots = points => points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.05" fill="currentColor"/>`).join('')
+const bolt = (x = 0) => line(`M${12.9 + x} 16.4l-2.5 3.5h3.3l-2 3.3`)
+
+/** The sun or the moon, high on the left, behind a cloud that stands lower on the right. */
+const lit = (day, high) => before(day ? sun(8.3, high ? 7.2 : 8.6, 3.1, 5.6, 7.3, [0, 1, 2]) : moon(8.6, high ? 7 : 8.4, 5.4, -0.55), 3.2, high ? -0.6 : 2.6, 0.84)
+const RAISED = [1.2, -3.4, 0.9]
 
 const ART = {
-  clear: day => day ? sun(24, 24, 9, 14.6, 19.2) : moon(22, 25, 14) + star(38, 12, 5.2) + star(42.5, 24.5, 3),
-  few: day => layered(day ? sun(20, 20, 8, 12.6, 16.6, [1, 2]) : moon(19, 20, 12.5), cloud(18.5, 15.5, 0.62)),
+  clear: day => day ? sun(12, 12, 4.2, 7.4, 9.8) : moon(11.4, 12.4, 7.6),
+  few: day => before(day ? sun(10.2, 10.2, 4, 7, 9.1, [0, 1, 2]) : moon(10, 10.4, 6.8, -0.6), 9.4, 8.2, 0.6),
   partly: day => lit(day, false),
-  overcast: () => layered(cloud(19, -1.5, 0.6), cloud(0, 4)),
-  fog: () => cloud(0, -8) + strokes('M9 37.5h30M14 44.5h20'),
-  drizzle: () => cloud(0, -8) + fall([15.5, 24.5, 33.5], 36.5, 3) + fall([20, 29], 42.5, 3),
-  rain: () => cloud(0, -8) + fall([15.5, 24.5, 33.5], 37, 7),
-  downpour: () => cloud(0, -8) + fall([13, 20.5, 28, 35.5], 36.5, 9),
-  sleet: () => cloud(0, -8) + fall([15.5, 33.5], 37, 7) + flake(23.5, 41.5),
-  snow: () => cloud(0, -8) + flake(15, 39) + flake(32.5, 39) + flake(23.8, 44.6),
-  showers: day => lit(day, true) + fall([19, 28, 37], 36.5, 7),
-  flurries: day => lit(day, true) + flake(19, 38.6) + flake(35, 38.6) + flake(27, 44.6),
-  thunder: () => cloud(0, -9) + BOLT,
-  hail: () => cloud(0, -9) + BOLT.replace('<path', '<path transform="translate(-5 0)"') + '<circle cx="35.5" cy="36" r="2.4"/><circle cx="31.5" cy="43.5" r="2.4"/>',
+  overcast: () => before(cloud(7.6, -1.4, 0.62), 0, 2.2, 0.92),
+  fog: () => cloud(...RAISED) + line('M5.2 18.4h13.6M8 22h8'),
+  drizzle: () => cloud(...RAISED) + dots([[8.6, 18.6], [12.2, 18.6], [15.8, 18.6], [10.2, 21.8], [13.8, 21.8]]),
+  rain: () => cloud(...RAISED) + fall([8.9, 12.7, 16.5], 18.2, 3.6),
+  downpour: () => cloud(...RAISED) + fall([7.6, 10.9, 14.2, 17.5], 17.9, 4.6),
+  sleet: () => cloud(...RAISED) + fall([8.9, 16.5], 18.2, 3.6) + dots([[12.1, 20]]),
+  snow: () => cloud(...RAISED) + dots([[8.4, 18.9], [15.8, 18.9], [12.1, 21.9]]),
+  showers: day => lit(day, true) + fall([10.4, 14.2, 18], 18.2, 3.6),
+  flurries: day => lit(day, true) + dots([[10, 18.9], [17.4, 18.9], [13.7, 21.9]]),
+  thunder: () => cloud(...RAISED) + bolt(),
+  hail: () => cloud(...RAISED) + bolt(-2.4) + dots([[16, 18.8], [14.6, 22]]),
 }
-
 /** [drawing, words by day, words by night] for each WMO code a report can carry. */
 const KINDS = {
   0: ['clear', 'Sunny', 'Clear'], 1: ['few', 'Mostly sunny', 'Mostly clear'], 2: ['partly', 'Partly cloudy'], 3: ['overcast', 'Overcast'],
@@ -76,5 +99,5 @@ export function weatherKind({ code, isDay }, day = true) {
   const kind = KINDS[code]
   if (!kind) return null
   const sunUp = typeof isDay === 'boolean' ? isDay : day
-  return { words: sunUp ? kind[1] : kind[2] ?? kind[1], svg: `<svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true">${ART[kind[0]](sunUp)}</svg>` }
+  return { words: sunUp ? kind[1] : kind[2] ?? kind[1], svg: `<svg viewBox="0 0 24 24" aria-hidden="true">${ART[kind[0]](sunUp)}</svg>` }
 }

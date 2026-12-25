@@ -47,9 +47,10 @@ look = {
   ground: 'rgb(140 192 242)',   // its average colour
   sunHeight: 34,          // degrees above the horizon, negative below it
   horizon: 0.08,          // how far up from the foot the horizon line is, as a share of the height. 0 when there is none
-  corners: {              // the darkest and the brightest luminance, on the same scale as `light`, behind the two places
-    left: { min: 0.55, max: 0.8 },    // where words stand: x 0 to 0.40 and y 0.60 to 0.95 of the picture,
-    right: { min: 0.5, max: 0.9 },    // and x 0.54 to 1 in the same rows
+  corners: {              // the darkest, the brightest and the middle luminance, on the same scale as `light`, behind the
+    name: { min: 0.3, max: 0.5, mean: 0.36 },    // three places where words stand, as shares of the picture:
+    left: { min: 0.55, max: 0.8, mean: 0.7 },    // the name x 0 to 0.30, y 0 to 0.14; the time x 0 to 0.36, y 0.77 to 0.95;
+    right: { min: 0.5, max: 0.9, mean: 0.7 },    // the card x 0.66 to 1, y 0.50 to 0.95
   },
   top: 'rgb(28 92 190)',  // the colour at the top of the picture
   accent: 'rgb(255 244 230)',   // the light on the trails
@@ -110,10 +111,22 @@ export default function face(host, state, { frost }) {   // host: an empty eleme
 The face loads its own stylesheet with `new URL('./face.css', import.meta.url)` and hides itself until that is in. Its
 selectors start with `.sky-face`, the scene's with `.sky-scene`. Fonts come from `design/fonts`, through the tokens.
 
-A thin clock stands straight on the sky, low on the left, with the date, the place and the weather on a bar of glass
-under it. Low on the right is a card of glass, two fifths of the width at 16:9: the QR code on a white plate, the
-display's name, the address and the code. One ink for all of it, dark by day and light from dusk on, chosen from
-`look()`. The face keeps still where `look().motion` is not `full`.
+Three things stand on the picture. The display's name is at the top left. The time, with a small drawing of the weather
+and the temperature next to it, stands low on the left, straight on the sky. Low on the right is a small card: the QR
+code, a dividing bar, "Go to contrail.sh and enter", and the code, under the QR code (`tall`) or beside it (`wide`). A
+display too narrow for the time beside a wide card gets the tall one. `state.show` says what the owner wants to see:
+
+| `state.show` | What the face does |
+| --- | --- |
+| `name`, `clock`, `date` | Shows or hides them. The date stands over the time |
+| `weather` | `off`; `simple`: a drawing and the temperature; `detailed`: also the sky in words, today's high and low and the place, under the time. None of it while `state.weather` is null |
+| `card` | `tall` or `wide` |
+
+The card is paper, and its margin is the four modules of quiet that a QR code needs. From dusk on, and under a sky as
+dark as that, only the QR code stands on paper and the words beside it on smoked glass, with light ink. The time wears
+the ink of the card. The name goes by its own corner of the sky, which is much deeper than the foot at noon. Whatever
+the QR code touches is counted in modules of whole pixels, six at 1080p and four at 720p. The face keeps still where
+`look().motion` is not `full`.
 
 ## How much it may cost
 
