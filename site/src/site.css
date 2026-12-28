@@ -222,13 +222,6 @@ html[data-code="dark"] .code :is(p, label), html:not([data-sky]) .code :is(p, la
 .flying .plate-now :is(.code-hint, .code-says, .code-go, .known, .foot, .clock), .flying .top nav { opacity: 0 !important; transition: opacity 240ms linear; }
 .flying .code-box { pointer-events: none; }
 .flying .code-box input { caret-color: transparent; }
-/* From this page to the one that sends and back, what both have stays where it is. */
-@view-transition { navigation: auto; }
-::view-transition-group(*) { animation-duration: 320ms; }
-.top .logo { view-transition-name: logo; }
-.plate-now .code label { view-transition-name: code-label; }
-.plate-now .code-box { view-transition-name: code; }
-.plate-now .code-line { view-transition-name: code-line; }
 @keyframes reach { to { transform: scaleX(1); } }
 @keyframes fly { to { transform: translateX(var(--reach, 100vw)); } }
 
@@ -470,7 +463,6 @@ html .lost .code { --ink: var(--light); --size: clamp(2.25rem, 9vw, 4rem); margi
   .code-dash::before, .code-dash::after, .code-box input:placeholder-shown ~ .code-caret { animation: none; }
   .sky-live, .code-go, .code-line, .home, .home > *, .plate-fog h2 [data-at] { transition: none; }
   .flying .code-line::after { animation: none; }
-  @view-transition { navigation: none; }
 }
 @media (forced-colors: active) {
   .code-shadow { visibility: hidden; }

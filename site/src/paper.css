@@ -2,9 +2,6 @@
 
 /* The pages for reading. Paper by day and the night's ink in the dark, with a strip of the sky along the top:
    each page has its own hour of the day that the landing page goes through. */
-/* One page gives way to the next without a flash, as the landing page gives way to the page that sends. */
-@view-transition { navigation: auto; }
-@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
 @font-face {
   font-family: "Contrail Sans";
   src: url("../assets/contrail-sans.woff2") format("woff2");

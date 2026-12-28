@@ -15,7 +15,7 @@ BROWSER=firefox bun run test:browser   # or webkit, after `npx playwright instal
 
 The hosted service serves this folder's `dist/` at `/` and the web sender at `/send`: `relay/cloudflare/tools/build.ts` puts the two together and stops if both have a file of the same name that is not the same file. So the icons are copied from `apps/web/public` when the site is built, and everything else here has a name of its own.
 
-The landing page and the web sender are meant to be one thing, so they share what both show: the still skies, the live scene, the type and `first.ts`. `shared.ts` makes these for both builds under the same hashed names (`apps/web/vite.config.ts` runs it), so the step from one page to the other fetches nothing twice. A finished code stays where it was typed, its line becomes the trail of the way to the display, and the web sender begins with exactly that picture. View transitions carry the mark, the label, the code and the line across where a browser has them. `src/known.ts` lists the displays this browser knows under the code, from the storage that the web sender keeps on the same site.
+The landing page and the web sender are meant to be one thing, so they share what both show: the still skies, the live scene, the type and `first.ts`. `shared.ts` makes these for both builds under the same hashed names (`apps/web/vite.config.ts` runs it), so the step from one page to the other fetches nothing twice. A finished code stays where it was typed, its line becomes the trail of the way to the display, and the web sender begins with exactly that picture. `src/known.ts` lists the displays this browser knows under the code, from the storage that the web sender keeps on the same site.
 
 ## The idea
 

@@ -44,14 +44,6 @@
 @media (min-width: 40rem) { :root { --pad: 1.5rem; } }
 @media (min-width: 640px) and (min-height: 560px) { :root { --high: clamp(7rem, 29vh, 20rem); } }
 
-/* From the landing page to this one and back, what both have stays where it is. */
-@view-transition { navigation: auto; }
-::view-transition-group(*) { animation-duration: 320ms; }
-.logo { view-transition-name: logo; }
-.code-label { view-transition-name: code-label; }
-.code-box { view-transition-name: code; }
-.code-line { view-transition-name: code-line; }
-
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { background: var(--colour-ink); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -379,7 +371,6 @@ main:has(> .card) { padding-top: 5.5rem; }
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
   /* A light that stands still at the end of its line says nothing. It rests at the head of the trail. */
   .is-finding .code-line::after, .way::after { animation: none; }
-  @view-transition { navigation: none; }
 }
 @media (forced-colors: active) {
   .primary, .quiet, .play, .tv, .card, .known button, .sources button { border: 2px solid; }
