@@ -40,6 +40,11 @@ COPY LICENSE ./
 COPY design design
 COPY apps/web apps/web
 COPY sdk/js sdk/js
+# The sky and the type that the page has in common with the landing page (site/shared.ts).
+COPY site/shared.ts site/shared.ts
+COPY site/src/first.ts site/src/hours.ts site/src/
+COPY site/assets site/assets
+COPY apps/receiver-linux/ui/screens/sky/scene apps/receiver-linux/ui/screens/sky/scene
 COPY --from=wasm /src/core/contrail-wasm/pkg core/contrail-wasm/pkg
 RUN bun run --cwd apps/web build
 

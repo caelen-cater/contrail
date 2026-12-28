@@ -1,110 +1,73 @@
 import type { App } from '../app.ts'
 import type { Content, Scene } from '../state.ts'
-import { isOurs } from '../state.ts'
-import { spellCode } from '../code.ts'
-import { fly } from './flight.ts'
-import { fadeIn, h, setText, show } from './dom.ts'
-import { icon } from './icons.ts'
-import { written, type CodeField } from './code-field.ts'
-import { codeText } from './code-text.ts'
+import { fadeIn, h, reducedMotion, setText, show } from './dom.ts'
 
 export interface Tv {
   readonly el: HTMLElement
   update(scene: Scene): void
+  /** The box for the two digits, while the display shows them. */
+  focus(): void
 }
 
 /**
- * A picture of the display: black, 16 by 9, and always there. Whatever happens on the
- * real one happens on it too, so that a person can match the two at a glance.
+ * A picture of the display, for the moments when it helps to see it: while it asks its question, and while this
+ * browser's screen, camera or photo is on it. It shows what the real one shows, so that the two can be matched at a
+ * glance. The rest of the time there is none.
  */
-export function tv(app: App, code: CodeField): Tv {
+export function tv(app: App): Tv {
   const name = h('p', { class: 'tv-name' })
-  const label = h('label', { for: 'code', class: 'tv-name' })
-  const caption = h('p', { class: 'tv-caption' })
-  const digits = codeText({ class: 'code tv-code', role: 'text' })
-  const mark = h('div', { class: 'tv-mark', 'aria-hidden': 'true' }, icon('mark'))
   const picture = h('div', { class: 'tv-picture', hidden: true, 'aria-hidden': 'true' })
-  const line = h('i', { class: 'code-line' })
-  const { card, updateCard } = promptCard(app)
-  const el = h('section', { class: 'tv', 'aria-label': 'On the display' }, picture, mark, digits.el, caption, name, label, code.input, code.dash, line, card)
+  const { ask, number, updateAsk } = question(app)
+  const screen = h('div', { class: 'tv-screen' }, picture, name, ask)
+  const el = h('section', { class: 'tv', 'aria-label': 'On the display', hidden: true }, screen)
 
   let shown: Content | null = null
   let undo = () => {}
 
   function update(scene: Scene): void {
-    const { device, code: typed, status, showing, found, mine, known } = app.store.value
-    el.dataset['scene'] = scene
+    const { device, status, showing, mine, connection } = app.store.value
+    const asking = scene === 'approve' || scene === 'number'
+    const content = (scene === 'mirror' || scene === 'remote') && showing && seen(showing) ? showing : null
 
-    show(label, scene === 'code')
-    show(code.input, scene === 'code')
-    show(code.dash, scene === 'code')
-    show(line, scene === 'code')
-    setText(label, known.length ? 'Code on another display' : 'Code on the display')
     setText(name, device?.name ?? '')
-    show(name, Boolean(device?.name) && scene !== 'code')
-
-    // Nothing is on it yet, so it shows its code, or our mark when nobody typed one.
-    const idle = ['ready', 'choosing', 'address', 'queue', 'sending', 'trouble'].includes(scene)
-    if (typed) {
-      digits.set(written(typed))
-      digits.el.setAttribute('aria-label', `Code ${spellCode(typed)}`)
-    }
-    show(digits.el, idle && Boolean(typed) && scene !== 'trouble')
-    digits.fit()
-    show(mark, idle && (!typed || scene === 'trouble'))
-    mark.classList.toggle('is-searching', scene !== 'trouble' && (!found || scene === 'sending' || scene === 'queue'))
-
-    updateCard(scene)
-
-    const content = scene === 'mirror' || (scene === 'remote' && showing) ? showing : null
+    updateAsk(scene)
     if (content !== shown) {
       undo()
-      undo = content ? fill(picture, content) : empty(picture)
+      undo = content ? fill(picture, content) : () => {}
       shown = content
       show(picture, content !== null)
-      if (content) fly(el, picture)
+      if (content) arrive(screen, picture)
     }
     const video = picture.querySelector('video')
     if (video && content && 'capture' in content) mine?.held ? video.pause() : void video.play().catch(() => {})
-    el.classList.toggle('is-dim', Boolean(status?.hidden) || app.store.value.connection === 'down' || Boolean(mine?.held))
-
-    setText(caption, captionFor(scene))
-    show(caption, caption.textContent !== '')
-    el.classList.toggle('has-picture', picture.childElementCount > 0 && content !== null)
+    el.classList.toggle('is-dim', Boolean(status?.hidden) || connection === 'down' || Boolean(mine?.held))
+    el.classList.toggle('has-picture', content !== null)
+    show(el, asking || content !== null)
   }
 
-  function captionFor(scene: Scene): string {
-    const { status, showing } = app.store.value
-    if (scene === 'mirror' && showing?.source === 'screen' && showing.capture.surface === 'monitor') return 'Your whole screen'
-    if ((scene !== 'remote' && scene !== 'replace') || !status?.session) return ''
-    if (status.media?.title) return status.media.title
-    if (status.session.mode === 'mirror') return isOurs(app.store.value) ? 'Your screen, from another tab' : `${status.session.owner.name}’s screen`
-    return ''
-  }
+  return { el, update, focus: () => number.focus() }
+}
 
-  return { el, update }
+/** Whether there is anything to show of it here. A film plays on the display and nowhere else. */
+function seen(content: Content): boolean {
+  // A whole screen has this page on it, and a picture of itself in that without end.
+  if ('capture' in content) return content.capture.surface !== 'monitor'
+  return content.source === 'file' && content.file.type.startsWith('image/')
 }
 
 /** Puts a small version of what is shared on the picture. Returns how to take it down. */
 function fill(picture: HTMLElement, content: Content): () => void {
   let release = () => {}
   if ('capture' in content) {
-    // A whole screen has this page on it, and a picture of itself in that without end.
-    if (content.capture.surface !== 'monitor') {
-      const video = h('video', { muted: true, playsinline: true, autoplay: true })
-      video.muted = true
-      video.srcObject = content.capture.stream
-      picture.replaceChildren(video)
-      release = () => (video.srcObject = null)
-    } else {
-      picture.replaceChildren(h('div', { class: 'tv-whole' }))
-    }
-  } else if (content.source === 'file' && content.file.type.startsWith('image/')) {
+    const video = h('video', { muted: true, playsinline: true, autoplay: true })
+    video.muted = true
+    video.srcObject = content.capture.stream
+    picture.replaceChildren(video)
+    release = () => (video.srcObject = null)
+  } else if (content.source === 'file') {
     const url = URL.createObjectURL(content.file)
     picture.replaceChildren(h('img', { src: url, alt: '' }))
     release = () => URL.revokeObjectURL(url)
-  } else {
-    picture.replaceChildren()
   }
   return () => {
     release()
@@ -112,17 +75,26 @@ function fill(picture: HTMLElement, content: Content): () => void {
   }
 }
 
-function empty(picture: HTMLElement): () => void {
-  picture.replaceChildren()
-  return () => {}
+/** How a picture comes to the display: the light crosses the screen once, and the picture is there. */
+function arrive(screen: HTMLElement, picture: HTMLElement): void {
+  if (reducedMotion()) return
+  const light = h('i', { class: 'flight', 'aria-hidden': 'true' })
+  screen.append(light)
+  const { width, height } = screen.getBoundingClientRect()
+  const flying = light.animate(
+    [{ transform: `translate(0, ${height}px)` }, { transform: `translate(${width * 0.62}px, ${height * 0.8}px)`, offset: 0.55 }, { transform: `translate(${width + 16}px, 0)` }],
+    { duration: 420, easing: 'cubic-bezier(0.7, 0, 0.84, 0)' },
+  )
+  flying.onfinish = flying.oncancel = () => light.remove()
+  picture.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 620, easing: 'ease-out' })
 }
 
 /** The question as the display shows it. With a number, the digits are typed right where they are read. */
-function promptCard(app: App): { card: HTMLElement; updateCard(scene: Scene): void } {
-  const who = h('span', { class: 'card-name' })
-  const title = h('p', { class: 'card-title' }, who, ' wants to share here')
+function question(app: App): { ask: HTMLElement; number: HTMLInputElement; updateAsk(scene: Scene): void } {
+  const who = h('span', { class: 'ask-name' })
+  const title = h('p', { class: 'ask-title' }, who, ' wants to share here')
   const number = h('input', {
-    class: 'card-number', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 2, autocomplete: 'off',
+    class: 'ask-number', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 2, autocomplete: 'off',
     enterkeyhint: 'done', 'aria-label': 'Number on the display', 'aria-describedby': 'number-problem',
     oninput: () => {
       number.value = number.value.replace(/\D/g, '')
@@ -132,24 +104,23 @@ function promptCard(app: App): { card: HTMLElement; updateCard(scene: Scene): vo
   })
   // The digits of the typeface are of many widths, so each is drawn in a place of its own, and the box to type in lies over both.
   const places = [h('i', {}), h('i', {})]
-  const digits = h('div', { class: 'card-digits' }, number, h('span', { class: 'card-places', 'aria-hidden': 'true' }, ...places))
+  const digits = h('div', { class: 'ask-digits' }, number, h('span', { class: 'ask-places', 'aria-hidden': 'true' }, ...places))
   const drawDigits = () => places.forEach((place, at) => setText(place, number.value[at] ?? ''))
-  const problem = h('p', { id: 'number-problem', class: 'card-problem', 'aria-live': 'assertive' })
-  // How long there is to answer, as the display draws it: a trail that gets shorter, with its light at the head.
+  const problem = h('p', { id: 'number-problem', class: 'ask-problem', 'aria-live': 'assertive' })
   const trail = h('i', {})
   const light = h('b', {})
-  const card = h('div', { class: 'card' }, h('p', { class: 'card-kicker' }, 'Someone new'), title, digits, problem,
-    h('div', { class: 'card-time', 'aria-hidden': 'true' }, trail, light))
+  const ask = h('div', { class: 'ask' }, h('p', { class: 'ask-kicker' }, 'Someone new'), title, digits, problem,
+    h('div', { class: 'ask-time', 'aria-hidden': 'true' }, trail, light))
   let running: Animation[] = []
   let until = 0
   let last: Scene | null = null
 
   return {
-    card,
-    updateCard(scene) {
+    ask, number,
+    updateAsk(scene) {
       const { approval, me, numberWrong, checkingNumber } = app.store.value
       const visible = scene === 'approve' || scene === 'number'
-      show(card, visible)
+      show(ask, visible)
       if (!visible) {
         for (const animation of running) animation.cancel()
         running = []
@@ -168,7 +139,7 @@ function promptCard(app: App): { card: HTMLElement; updateCard(scene: Scene): vo
       }
       if (scene !== last) {
         number.value = ''
-        fadeIn(card, 12)
+        fadeIn(ask, 12)
         last = scene
       }
       drawDigits()

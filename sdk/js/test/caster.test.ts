@@ -190,3 +190,15 @@ describe('failures', () => {
     expect([caster.view.scene, caster.view.error?.reason]).toEqual(['trouble', 'protected'])
   })
 })
+
+describe('the make-believe display', () => {
+  it('takes its code as the display shows it, with the gap or a hyphen, in either case', async () => {
+    const tried = async (typed: string) => {
+      const answer = new MockContrail(SCENARIOS['empty']).pairCode(typed).then(device => device.id, (error: ContrailError) => error.reason)
+      await pass(1000)
+      return answer
+    }
+    for (const typed of ['K74M9X', 'K7 4M9X', 'k7-4m9x', '\uff2b\uff17\u30004M9X']) expect(await tried(typed)).toBe('mfrggzdfmztwq2lknnwg')
+    expect(await tried('K7 4M9Q')).toBe('bad_code')
+  })
+})

@@ -7,5 +7,5 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": ["src", "test", "tools/*.ts", "build.ts"]
+  "include": ["src", "test", "tools/*.ts", "build.ts", "shared.ts"]
 }

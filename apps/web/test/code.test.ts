@@ -32,6 +32,10 @@ describe('what the field shows', () => {
     for (const text of ['k7 4m9x', 'K7-4M9X', 'k-7-4-m-9-x', ' K7  4M9X ', 'K7\u20134M9X', 'k7.4m9x']) expect(paste(text).value).toBe('K7 4M9X')
   })
 
+  it('reads letters and figures of full width as what they are', () => {
+    expect(type('\uff2b\uff17\u3000\uff14\uff4d\uff19\uff38').value).toBe('K7 4M9X')
+  })
+
   it('maps letters that look like others', () => {
     expect(type('bszu').code.chars).toBe('852V')
   })

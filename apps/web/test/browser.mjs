@@ -11,10 +11,10 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const POLICY = [
-  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "font-src 'self'", "img-src 'self' blob:", "media-src 'self' blob:",
-  "connect-src 'self' https: wss:", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "font-src 'self'", "img-src 'self' https: data: blob:", "media-src 'self' blob:",
+  "connect-src 'self' https: wss:", "worker-src 'self'", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ')
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp' }
 const LINK = '/c/mfrggzdfmztwq2lknnwg?r=contrail.sh'
 const SECRET = '#k=3q2-7wAAAAAAAAAAAAAAAA'
 const AT_ONCE = 3
@@ -60,6 +60,7 @@ test('one tap leads from the link to the display', async ({ page, open }) => {
 
 test('works from the keyboard alone, number and all', async ({ page, open }) => {
   await open(link('number'))
+  await button(page, 'Share this screen').waitFor()
   for (let at = 0; at < 5 && await page.evaluate(() => document.activeElement?.dataset.source) !== 'screen'; at++) await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
   await scene(page, 'number')
@@ -87,7 +88,7 @@ test('sends a typed code by itself when it is complete', async ({ page, open }) 
   await scene(page, 'code')
   await page.keyboard.type('x')
   await scene(page, 'ready')
-  assert.equal(await page.locator('.tv-code').innerText(), 'K7 4M9X')
+  assert.match(await heading(page), /^Share to /)
 })
 
 for (const [size, viewport] of Object.entries({ 'a phone': { width: 390, height: 844 }, 'a desk': { width: 1440, height: 900 } })) {
@@ -122,7 +123,7 @@ for (const written of ['K74M9X', 'k74m9x', 'k7-4m9x', 'K7%204M9X', 'K7+4M9X']) {
     await open(`/send?mock=empty&pace=0.2#code=${written}`)
     assert.equal(new URL(page.url()).hash, '', 'the code is still in the address')
     await scene(page, 'ready')
-    assert.equal(await page.locator('.tv-code').innerText(), 'K7 4M9X')
+    assert.match(await heading(page), /^Share to /)
     // Neither the way back nor another start tries it again.
     await page.goBack()
     await scene(page, 'code')
@@ -133,6 +134,52 @@ for (const written of ['K74M9X', 'k74m9x', 'k7-4m9x', 'K7%204M9X', 'K7+4M9X']) {
     assert.equal(await page.locator('#code').inputValue(), '')
   })
 }
+
+test('shows no box for a code that came with the address, only the way to the display', async ({ page, open }) => {
+  await page.addInitScript(() => {
+    window.seen = []
+    const look = () => {
+      const main = document.querySelector('main')
+      if (!main) return
+      const box = document.querySelector('#code')
+      const style = box && getComputedStyle(box)
+      window.seen.push({
+        scene: main.dataset.scene, title: document.querySelector('h1')?.textContent, code: box?.value,
+        finding: Boolean(document.querySelector('.is-finding')), caret: style?.caretColor, arrow: document.querySelector('.code-go')?.disabled === false,
+        waiting: Boolean(document.querySelector('.code-caret')?.checkVisibility()), focused: document.activeElement === box,
+      })
+    }
+    new MutationObserver(look).observe(document, { childList: true, subtree: true, attributes: true, characterData: true })
+  })
+  await open('/send?mock=empty&pace=1#code=K74M9X')
+  await scene(page, 'ready')
+  const seen = await page.evaluate(() => window.seen)
+  const onTheWay = seen.filter(({ scene }) => scene === 'code')
+  assert.ok(onTheWay.length > 0, 'the way to the display was never shown')
+  for (const moment of onTheWay) {
+    assert.deepEqual(
+      { title: moment.title, code: moment.code, finding: moment.finding, arrow: moment.arrow, waiting: moment.waiting, focused: moment.focused },
+      { title: 'Finding the display', code: 'K7 4M9X', finding: true, arrow: false, waiting: false, focused: false },
+    )
+    assert.match(moment.caret, /rgba\(0, 0, 0, 0\)/, 'the box shows a caret')
+  }
+  assert.match(await heading(page), /^Share to /)
+})
+
+test('goes from a scanned link straight to finding the display, and then to what can be shown', async ({ page, open }) => {
+  await open(link('first', 3))
+  assert.equal(await heading(page), 'Finding the display')
+  assert.equal(await page.locator('#code').isVisible(), false)
+  assert.equal(await page.locator('.card').count(), 0)
+  await button(page, 'Share this screen').waitFor()
+  assert.equal(await page.locator('#code').count(), 0)
+})
+
+test('reads letters of full width as the letters they are', async ({ page, open }) => {
+  await open('/?mock=empty&pace=0.2')
+  await page.locator('#code').fill('\uff2b\uff17\u3000\uff14\uff4d\uff19\uff38')
+  await scene(page, 'ready')
+})
 
 test('treats a code from the address as a typed one, also when it is wrong or not whole', async ({ page, open }) => {
   await open('/send?mock=unsure&pace=0.2#code=K74M9Q')
@@ -363,11 +410,17 @@ function inspect() {
   }
   const light = ([r, g, b]) => [r, g, b].map(c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((sum, c, at) => sum + c * [0.2126, 0.7152, 0.0722][at], 0)
   const behind = node => {
-    for (let at = node; at; at = at.parentElement) {
+    for (let at = node; at && at !== document.body; at = at.parentElement) {
       const colour = rgba(getComputedStyle(at).backgroundColor)
       if (colour[3] > 250) return colour
+      // A tint over the paper: what is seen is the two together.
+      if (colour[3] > 0 && at.closest('.card') && at !== at.closest('.card')) {
+        const paper = rgba(getComputedStyle(at.closest('.card')).backgroundColor)
+        return colour.slice(0, 3).map((c, i) => Math.round(c * colour[3] / 255 + paper[i] * (1 - colour[3] / 255)))
+      }
     }
-    return [255, 255, 255]
+    // On the sky. What can be read there is measured on pictures of it, in the test of every sky.
+    return null
   }
   const seen = node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !node.closest('.for-screen-readers')
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
@@ -375,7 +428,9 @@ function inspect() {
     const node = walker.currentNode.parentElement
     if (!walker.currentNode.textContent.trim() || !seen(node) || node.closest('noscript')) continue
     const style = getComputedStyle(node)
-    const [a, b] = [light(rgba(style.color)), light(behind(node))]
+    const ground = behind(node)
+    if (!ground) continue
+    const [a, b] = [light(rgba(style.color)), light(ground)]
     const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
     const large = parseFloat(style.fontSize) >= 24 || (parseFloat(style.fontSize) >= 18.66 && Number(style.fontWeight) >= 700)
     if (ratio < (large ? 3 : 4.5)) problems.push(`contrast ${ratio.toFixed(2)}: ${node.textContent}`)
@@ -385,7 +440,7 @@ function inspect() {
     const box = node.getBoundingClientRect()
     if (box.height < 43.5 || box.width < 43.5) problems.push(`target ${Math.round(box.width)}x${Math.round(box.height)}: ${node.outerHTML.slice(0, 80)}`)
     if (box.left < -0.5 || box.right > innerWidth + 0.5) problems.push(`off the side: ${node.outerHTML.slice(0, 80)}`)
-    const name = node.getAttribute('aria-label') || node.textContent.trim() || [...(node.labels ?? [])].map(label => label.textContent).join('')
+    const name = node.getAttribute('aria-label') || document.getElementById(node.getAttribute('aria-labelledby'))?.textContent.trim() || node.textContent.trim() || [...(node.labels ?? [])].map(label => label.textContent).join('')
     if (!name) problems.push(`no name: ${node.outerHTML.slice(0, 80)}`)
   }
   if (document.documentElement.scrollWidth > innerWidth) problems.push(`scrolls sideways by ${document.documentElement.scrollWidth - innerWidth}`)

@@ -279,8 +279,8 @@ export function explain(error: ContrailError, around: Around): Message {
       remedies: [SHARE_AGAIN],
     }),
     browser_too_old: () => ({
-      title: 'This browser is too old',
-      body: 'Update it, or open this page in a current Chrome, Edge, Firefox or Safari.',
+      title: 'This browser cannot reach a display',
+      body: 'It is out of date, or live connections are switched off in it, as some privacy settings and add-ons do. Update it or switch them back on, or open this page in another browser.',
       remedies: [RELOAD],
     }),
     page_broken: () => ({
@@ -303,14 +303,14 @@ export function heading(scene: Scene, state: State): { title: string; body: stri
   const Tv = state.device?.name ?? 'The display'
   switch (scene) {
     case 'code':
-      return state.known.length
-        ? { title: 'Your displays', body: '' }
-        : { title: 'Type the code on the display', body: `It is next to ${state.relay}, in two groups.` }
+      // The landing page's own words, so that its line and this one are one line.
+      return state.checkingCode
+        ? { title: 'Finding the display', body: 'This takes a moment.' }
+        : { title: 'Enter the code on your display', body: `It looks like K7\u00a04M9X. The display shows it next to ${state.relay}.` }
     case 'ready':
-      return {
-        title: `Share to ${state.device?.name ?? 'this display'}`,
-        body: state.found ? 'Nothing is shown until you choose something.' : 'Connecting.',
-      }
+      return state.found
+        ? { title: `Share to ${state.device?.name ?? 'this display'}`, body: 'Nothing is shown until you choose something.' }
+        : { title: `Finding ${tv}`, body: 'This takes a moment.' }
     case 'choosing':
       return state.wish?.source === 'camera'
         ? { title: 'Allow the camera', body: 'Your browser is asking.' }

@@ -1,11 +1,14 @@
 import { startCode } from './code-field.ts'
 import { startDay } from './day.ts'
+import { showKnown } from './known.ts'
 import { clockParts, clockText } from './hours.ts'
 import { startSky } from './sky.ts'
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 startCode(calm)
+showKnown()
+remember()
 startClock()
 localTimes()
 const day = startDay(calm)
@@ -37,4 +40,16 @@ function localTimes(): void {
   digits.textContent = parts.digits
   half.textContent = parts.half
   half.hidden = !parts.half
+}
+
+/** The page that sends has the same type and the same still sky. It shows them at once in a browser that it knows has had them. */
+function remember(): void {
+  const sky = `${document.documentElement.dataset.sky ?? 'gold'}-${matchMedia('(orientation: portrait)').matches ? 'tall' : 'wide'}`
+  void document.fonts?.ready.then(() => {
+    try {
+      localStorage.setItem('contrail.type', '1')
+      const had = new Set(localStorage.getItem('contrail.sky')?.split(' ') ?? [])
+      localStorage.setItem('contrail.sky', [...had.add(sky)].join(' '))
+    } catch { /* a browser that keeps nothing */ }
+  })
 }

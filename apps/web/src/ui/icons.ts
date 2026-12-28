@@ -19,6 +19,7 @@ const ICONS = {
   loud: drawn(`${SPEAKER}<path d="M15 9.300a4 4 0 0 1 0 5.400M17.700 6.700a7.600 7.600 0 0 1 0 10.600"/>`),
   muted: drawn(`${SPEAKER}<path d="m15.500 9.700 5 5M20.500 9.700l-5 5"/>`),
   next: drawn('<path d="m9 5 7 7-7 7"/>'),
+  go: drawn('<path d="M5 12h13M12.500 6l6 6-6 6" stroke-width="2.200"/>'),
 }
 
 export type Icon = keyof typeof ICONS

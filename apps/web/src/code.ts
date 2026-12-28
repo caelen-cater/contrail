@@ -50,7 +50,8 @@ export function readCode(raw: string, rawCaret: number, before: TypedCode): Read
   for (const char of raw) {
     if (offset < rawCaret) charsBeforeCaret = chars.length
     offset += char.length
-    const upper = char.toUpperCase()
+    // Letters and figures of full width, as a Japanese keyboard gives them, are the same characters.
+    const upper = char.normalize('NFKC').toUpperCase()
     const letter = LOOKALIKES[upper] ?? upper
     if (GAP.test(char)) {
       if (gaps.at(-1) !== chars.length) gaps.push(chars.length)

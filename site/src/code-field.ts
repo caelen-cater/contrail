@@ -5,7 +5,9 @@ import { NO_CODE_YET, REJECTED, TOO_SHORT, addressFor, linkIn, longestFrom } fro
 
 /** Long enough to see the last character arrive. */
 const BEFORE_LEAVING = 260
-const FLIGHT = 1050
+/** Long enough to see that the code is on its way. The page that sends goes on from there. */
+const ON_ITS_WAY = 380
+const FINDING = 'Finding the display'
 
 export function startCode(calm: MediaQueryList): void {
   const form = document.querySelector<HTMLFormElement>('#code')
@@ -13,8 +15,9 @@ export function startCode(calm: MediaQueryList): void {
   const button = form?.querySelector<HTMLButtonElement>('.code-go')
   const says = form?.querySelector<HTMLElement>('.code-says')
   const shadow = form?.querySelector<HTMLElement>('.code-shadow')
-  const flight = document.querySelector<HTMLElement>('.flight')
-  if (!form || !input || !button || !says || !shadow) return
+  const label = form?.querySelector<HTMLElement>('label')
+  if (!form || !input || !button || !says || !shadow || !label) return
+  const asks = label.textContent
   const run = shadow.firstElementChild as HTMLElement
   const [first, dash, second] = [...run.children] as [HTMLElement, HTMLElement, HTMLElement]
 
@@ -92,20 +95,13 @@ export function startCode(calm: MediaQueryList): void {
     if (refused) return input!.focus()
     gone = true
     const there = addressFor(code.chars)
-    if (calm.matches || !flight || !fly(flight)) return location.assign(there)
-    setTimeout(() => location.assign(there), FLIGHT)
-  }
-
-  /** Sets the trail off from the light in the code, towards the far top corner. False where there is nowhere to start from. */
-  function fly(el: HTMLElement): boolean {
-    const from = dash.getBoundingClientRect()
-    if (!from.width) return false
-    const x = from.right - from.width * 0.2, y = from.top + from.height * 0.514
-    const dx = innerWidth + 60 - x, dy = -60 - y
-    el.style.transform = `translate(${x}px, ${y}px) rotate(${Math.atan2(dy, dx)}rad)`
-    el.style.setProperty('--reach', `${Math.hypot(dx, dy)}px`)
+    if (calm.matches) return location.assign(there)
+    // What the page that sends shows first, shown here already: the code stays, and everything else changes around it.
+    label!.textContent = FINDING
+    says!.textContent = ''
+    input!.readOnly = true
     document.documentElement.classList.add('flying')
-    return true
+    setTimeout(() => location.assign(there), ON_ITS_WAY)
   }
 
   input.addEventListener('input', read)
@@ -122,6 +118,8 @@ export function startCode(calm: MediaQueryList): void {
   // Back from the next page: the code is still in the box, and nothing is in flight.
   addEventListener('pageshow', () => {
     gone = false
+    label.textContent = asks
+    input.readOnly = false
     document.documentElement.classList.remove('flying')
   })
   document.querySelector('.again')?.addEventListener('click', event => {

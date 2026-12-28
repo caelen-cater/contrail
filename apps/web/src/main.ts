@@ -1,10 +1,11 @@
-import './styles/main.css'
+import './styles/send.css'
 import { App, type Tools } from './app.ts'
 import { ContrailError, type Contrail, type Device } from './contrail/api.ts'
 import { captureCamera, captureScreen, captureSupport } from './contrail/capture.ts'
 import { within } from './contrail/wait.ts'
 import { holdsThePicture } from './state.ts'
 import { plainName } from './words.ts'
+import { showStill, showStillIfAtHand } from './ui/sky.ts'
 import { mountPage, STOPS_SHARING } from './ui/view.ts'
 
 /** Slow phones on slow networks still make it. A network that swallows everything does not. */
@@ -67,16 +68,17 @@ function knownDisplays(): Device[] {
 }
 
 /**
- * The typeface is two thirds of what a first visit loads, and the part that reaches the display must not queue behind it.
- * So the page starts in the system's type, and the stylesheet names ours once that part is in. A browser that has had
- * the files before has them at hand: there the page waits a moment for them and never shows anything else.
+ * The typeface and the picture of the sky are a third of what a first visit loads, and the part that reaches the display
+ * must not queue behind them. So the page starts in the system's type on the sky's plain colours, and the stylesheet names
+ * the two once that part is in. A browser that has had the files before, here or on the landing page, has them at hand:
+ * there the page waits a moment for them and never shows anything else.
  */
 const HAD_TYPE = 'contrail.type'
 const TYPE_AT_HAND = 150
 
 function ownType(): Promise<FontFace[]> {
   document.documentElement.classList.add('has-type')
-  return document.fonts.load(`17px ${getComputedStyle(document.documentElement).getPropertyValue('--font-text')}`)
+  return document.fonts.load('560 17px "Contrail Sans"')
 }
 
 function hadType(): boolean {
@@ -87,9 +89,11 @@ function hadType(): boolean {
   }
 }
 
+showStillIfAtHand()
 if (hadType()) await Promise.race([ownType(), new Promise(resolve => setTimeout(resolve, TYPE_AT_HAND))]).catch(() => {})
 
 const loadThenType = (): Promise<Contrail> => load().finally(() => {
+  showStill()
   ownType().then(faces => {
     if (faces.length) localStorage.setItem(HAD_TYPE, '1')
   }).catch(() => {})
@@ -97,8 +101,9 @@ const loadThenType = (): Promise<Contrail> => load().finally(() => {
 
 const app = mock === null ? new App(loadThenType, await tools(), location.host, knownDisplays()) : new App(loadThenType, await tools(), 'contrail.sh')
 keepOutOfSearch()
-mountPage(document.getElementById('app')!, app)
+// Before the page is put together: what the address asks for is what the first picture shows.
 app.open(new URL(location.href))
+mountPage(document.getElementById('app')!, app)
 
 let here = location.href
 app.store.watch(() => (here = location.href))

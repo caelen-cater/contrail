@@ -1,5 +1,5 @@
 import type { App } from '../app.ts'
-import { isOurs, isPicture, sourcesOf, theirs, type Scene, type Source } from '../state.ts'
+import { isPicture, sceneOf, sourcesOf, theirs, type Scene, type Source } from '../state.ts'
 import { explain, mirrorHints, SOURCES, whyNoScreen, type Around, type Remedy } from '../words.ts'
 import { appLink } from '../link.ts'
 import { h, setText, show, type Part } from './dom.ts'
@@ -44,7 +44,7 @@ function start(app: App, source: Source, openFiles: () => void): void {
   else openFiles()
 }
 
-/** The one big button, and the other things that can be shown. */
+/** The one teal button, and the other things that can be shown. */
 function choice(app: App): Panel {
   const files = filePicker(app)
   const why = h('p', { class: 'why' })
@@ -61,8 +61,8 @@ function choice(app: App): Panel {
     if (sources.join() === drawn) return
     drawn = sources.join()
     const [first, ...others] = sources
-    const big = first && h('button', { type: 'button', class: 'big', 'data-source': first, onclick: () => start(app, first, files.open) },
-      h('span', {}, SOURCES[first].big), icon(first))
+    const big = first && h('button', { type: 'button', class: 'primary', 'data-source': first, onclick: () => start(app, first, files.open) },
+      icon(first), h('span', {}, SOURCES[first].big))
     buttons.replaceChildren(...[big, others.length > 0 && sourceRow(app, others, files.open)].filter(node => node instanceof Node))
   }
 
@@ -77,7 +77,7 @@ function sourceRow(app: App, sources: Source[], openFiles: () => void): HTMLElem
 
 function knownDisplays(app: App): Panel {
   const list = h('ul', { class: 'known' })
-  const el = h('div', { class: 'panel' }, list)
+  const el = h('div', {}, h('h2', {}, 'Your displays'), list)
   let drawn = ''
   return {
     el,
@@ -95,13 +95,18 @@ function knownDisplays(app: App): Panel {
 }
 
 function waiting(app: App): Panel {
-  const cancel = h('button', { type: 'button', class: 'second', onclick: () => app.cancel() }, 'Cancel')
-  return { el: h('div', { class: 'panel' }, cancel), update() {} }
+  const way = h('div', { class: 'way', 'aria-hidden': 'true' })
+  const cancel = h('button', { type: 'button', class: 'quiet', onclick: () => app.cancel() }, 'Cancel')
+  return {
+    el: h('div', { class: 'panel' }, way, cancel),
+    // The display shows its own trail while it asks. The one here is for the way to it.
+    update: () => show(way, ['sending', 'queue'].includes(sceneOf(app.store.value))),
+  }
 }
 
 function replaceQuestion(app: App): Panel {
-  const yes = h('button', { type: 'button', class: 'big', onclick: () => void app.takeOver() }, h('span', {}, 'Replace it'))
-  const no = h('button', { type: 'button', class: 'second', onclick: () => app.cancel() }, 'Leave it on')
+  const yes = h('button', { type: 'button', class: 'primary', onclick: () => void app.takeOver() }, h('span', {}, 'Replace it'))
+  const no = h('button', { type: 'button', class: 'quiet', onclick: () => app.cancel() }, 'Leave it on')
   return { el: h('div', { class: 'panel' }, yes, no), update() {} }
 }
 
@@ -115,9 +120,9 @@ function addressForm(app: App): Panel {
     event.preventDefault()
     void app.playAddress(input.value)
   } },
-  h('label', { for: 'address', class: 'field-label' }, 'Address'), input, problem,
-  h('button', { type: 'submit', class: 'big' }, h('span', {}, 'Play it'), icon('play')),
-  h('button', { type: 'button', class: 'second', onclick: () => app.closeAddressForm() }, 'Back'))
+  h('div', { class: 'field' }, h('label', { for: 'address', class: 'field-label' }, 'Address'), input, problem),
+  h('button', { type: 'submit', class: 'primary' }, h('span', {}, 'Play it')),
+  h('button', { type: 'button', class: 'quiet', onclick: () => app.closeAddressForm() }, 'Back'))
   return {
     el,
     update() {
@@ -131,17 +136,17 @@ function addressForm(app: App): Panel {
 }
 
 const stopButton = (label: string, app: App) =>
-  h('button', { type: 'button', class: 'big stop', onclick: () => app.stop() }, h('span', {}, label), icon('stop'))
+  h('button', { type: 'button', class: 'quiet stop', onclick: () => app.stop() }, icon('stop'), h('span', {}, label))
 
 function mirrorControls(app: App): Panel {
   const camera = app.store.value.showing?.source === 'camera'
   const stop = stopButton(camera ? 'Stop the camera' : 'Stop sharing', app)
   const paused = h('span', {})
   const [pause, play] = [icon('pause'), icon('play')]
-  const hold = h('button', { type: 'button', class: 'second', onclick: () => app.store.value.mine?.held ? app.play() : app.pause() }, pause, play, paused)
+  const hold = h('button', { type: 'button', class: 'quiet', onclick: () => app.store.value.mine?.held ? app.play() : app.pause() }, pause, play, paused)
   const volume = volumeBar(app)
   const hints = h('div', { class: 'hints' })
-  const el = h('div', { class: 'panel' }, stop, hold, volume.el, hints)
+  const el = h('div', { class: 'panel' }, h('div', { class: 'pair' }, stop, hold), volume.el, hints)
   return {
     el,
     update() {
@@ -174,9 +179,7 @@ function remoteControl(app: App): Panel {
     jump(-10, '−10', 'Back 10 seconds'), toggle, jump(10, '+10', 'Forward 10 seconds'))
   const stop = stopButton('Stop', app)
   const more = h('div', { class: 'more' })
-  const el = h('div', { class: 'panel' },
-    h('div', { class: 'player' }, seek.el, buttons, volume.el),
-    h('div', { class: 'rest' }, stop, more, files.el))
+  const el = h('div', { class: 'panel' }, h('div', { class: 'player' }, seek.el, buttons, volume.el), stop, more, files.el)
   let drawn = ''
 
   const isRunning = () => ['playing', 'buffering', 'loading'].includes(app.store.value.status?.state ?? '')
@@ -197,8 +200,7 @@ function remoteControl(app: App): Panel {
     pause.toggleAttribute('hidden', !running)
 
     const other = theirs(state)
-    setText(stop.firstElementChild!, other ? `Stop what ${other.owner} is showing` : 'Stop')
-    stop.classList.toggle('is-quiet', !isOurs(state))
+    setText(stop.lastElementChild!, other ? `Stop what ${other.owner} is showing` : 'Stop')
     const sources = sourcesOf(state)
     const key = `${sources.join()}|${other?.owner ?? ''}`
     if (key === drawn) return
@@ -239,7 +241,7 @@ function remedies(app: App, around: () => Around): Panel {
       if (next === drawn) return
       drawn = next
       buttons.replaceChildren(...remedies.map(({ do: remedy, label }, at) => h('button', {
-        type: 'button', class: at === 0 ? 'big' : 'second', onclick: act[remedy],
+        type: 'button', class: at === 0 ? 'primary' : 'quiet', onclick: act[remedy],
       }, h('span', {}, label))))
     },
   }

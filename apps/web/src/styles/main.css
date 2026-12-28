@@ -1,3 +1,5 @@
+/* The look of the page's first design. The page that sends has send.css now, and nothing here is on it any more:
+   the desktop app still stands on this file (apps/desktop/ui/src/style.css and region.css) until it has moved. */
 @import "../../../../design/tokens.css";
 @import "./fonts.css";
 

@@ -186,7 +186,9 @@ export class MockContrail extends Emitter<ContrailEvents> implements Contrail {
     return this.#device(id)
   }
 
-  async pairCode(code: string): Promise<Device> {
+  async pairCode(typed: string): Promise<Device> {
+    // As the real client reads a code: with or without the gap or the hyphen that the display shows, in either case.
+    const code = typed.normalize('NFKC').toUpperCase().replace(/[\s\p{Pd}._]/gu, '')
     await this.#clock.wait(700)
     this.#failAt('code')
     if (!code.startsWith(CODE.slice(0, -4))) throw new ContrailError('code_unknown', { relay: this.relay })

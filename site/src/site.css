@@ -175,6 +175,21 @@ html[data-code="dark"] .code :is(p, label), html:not([data-sky]) .code :is(p, la
 .code-go:disabled { visibility: hidden; opacity: 0; transform: scale(.6); transition-delay: 0s, 0s, var(--motion-base); }
 .code-go:focus-visible { outline-color: currentColor; }
 .words .code-says, .words .code-hint { margin-top: .9em; font-size: .9375rem; line-height: 1.45; font-weight: 500; max-width: none; }
+/* The displays this browser knows: a slip of paper for each, under the code, as the page that sends has them. */
+.known { margin-top: clamp(1.5rem, 4vh, 2.5rem); }
+.words .known p { margin: 0; font-size: .9375rem; line-height: 1.45; font-weight: 560; }
+.known ul { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 0; padding: 0; list-style: none; }
+.known li { min-width: 0; }
+.known a {
+  display: flex; align-items: center; gap: .5rem; max-width: 100%; min-height: 2.75rem; padding: .35rem .7rem .35rem 1.05rem; border-radius: 1.375rem;
+  background: #fff; color: rgb(var(--dark)); box-shadow: 0 .5rem 1.25rem -.5rem rgb(6 16 34 / .45); text-decoration: none; text-shadow: none;
+  font-size: .9375rem; font-weight: 600; font-stretch: 106%; line-height: 1.2; overflow-wrap: anywhere;
+}
+.known svg { flex: none; color: rgb(75 98 116); }
+@media (prefers-color-scheme: dark) {
+  .known a { background: var(--colour-ink); color: var(--colour-text-on-ink); }
+  .known svg { color: var(--colour-text-on-ink-soft); }
+}
 /* Empty, it takes no room but stays where a screen reader knows it, so that what it says later is read out. */
 .words .code-says:empty { margin-top: 0; }
 .code-says:not(:empty) ~ .code-hint { display: none; }
@@ -188,21 +203,32 @@ html[data-code="dark"] .code :is(p, label), html:not([data-sky]) .code :is(p, la
 /* What stands at the foot of a bright sky is dark. */
 :is(html[data-foot="dark"], html:not([data-sky])) .plate-now .words :is(.clock, .foot) { color: rgb(var(--dark)); text-shadow: none; }
 
-/* The trail that takes a finished code away: from the light in the code to the far corner of the sky. Behind it the
-   sky gives way to the ground of the page that sends, so that the next page is already there when it comes. */
+/* A finished code is on its way: it stays where it is with its line, which is now the trail of that way, and the rest
+   of the page steps back. The page that sends begins with the same sky, the same code and the same line. */
 .flight, .arrive { position: fixed; z-index: 4; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; }
 .flight-trail {
   position: absolute; left: 0; top: -3px; width: var(--reach, 100vw); height: 6px; background: linear-gradient(90deg, rgb(var(--trail, 255 255 255) / 0), rgb(var(--trail, 255 255 255)) 55%);
   clip-path: polygon(0 50%, 100% 0, 100% 100%); transform-origin: 0 50%; transform: scaleX(0);
 }
 .flight-light { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--colour-signal); box-shadow: 0 0 14px 2px rgb(20 184 166 / .7); }
-.flying .flight { visibility: visible; }
-.flying .flight-trail { animation: reach 900ms var(--motion-ease-in) forwards; }
-.flying .flight-light { animation: fly 900ms var(--motion-ease-in) forwards; }
-.flying .plate-now .words, .flying .top { opacity: 0 !important; transition: opacity 520ms linear 120ms; }
-body::after { content: ""; position: fixed; z-index: 3; inset: 0; background: var(--colour-haze); opacity: 0; visibility: hidden; pointer-events: none; }
-@media (prefers-color-scheme: dark) { body::after { background: var(--colour-ink); } }
-.flying body::after { visibility: visible; opacity: 1; transition: opacity 400ms linear 640ms; }
+.code-line { position: relative; }
+.code-line::after {
+  content: ""; position: absolute; left: 0; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--colour-signal);
+  box-shadow: 0 0 10px 1px rgb(20 184 166 / .7); opacity: 0;
+}
+.flying .code-line { opacity: 1; background: rgb(var(--ink) / .34); }
+.flying .code-line::after { opacity: 1; animation: along 1.5s var(--motion-ease-both) infinite alternate; }
+@keyframes along { from { left: 0; } to { left: calc(100% - 8px); } }
+.flying .plate-now :is(.code-hint, .code-says, .code-go, .known, .foot, .clock), .flying .top nav { opacity: 0 !important; transition: opacity 240ms linear; }
+.flying .code-box { pointer-events: none; }
+.flying .code-box input { caret-color: transparent; }
+/* From this page to the one that sends and back, what both have stays where it is. */
+@view-transition { navigation: auto; }
+::view-transition-group(*) { animation-duration: 320ms; }
+.top .logo { view-transition-name: logo; }
+.plate-now .code label { view-transition-name: code-label; }
+.plate-now .code-box { view-transition-name: code; }
+.plate-now .code-line { view-transition-name: code-line; }
 @keyframes reach { to { transform: scaleX(1); } }
 @keyframes fly { to { transform: translateX(var(--reach, 100vw)); } }
 
@@ -443,6 +469,8 @@ html .lost .code { --ink: var(--light); --size: clamp(2.25rem, 9vw, 4rem); margi
 @media (prefers-reduced-motion: reduce) {
   .code-dash::before, .code-dash::after, .code-box input:placeholder-shown ~ .code-caret { animation: none; }
   .sky-live, .code-go, .code-line, .home, .home > *, .plate-fog h2 [data-at] { transition: none; }
+  .flying .code-line::after { animation: none; }
+  @view-transition { navigation: none; }
 }
 @media (forced-colors: active) {
   .code-shadow { visibility: hidden; }

@@ -1,0 +1,38 @@
+/* The sky behind everything: the visitor's own hour, as on the landing page (site/src/site.css, the first plate).
+   Its colours are there with the stylesheet, its picture once the page says so, and the live scene lies over both. */
+:root {
+  --light: 255 255 255;
+  --dark: 12 24 38;
+  --air: linear-gradient(#4679b4, #5888bd 20%, #7ca1c6 40%, #a9bac6 60%, #dcceb4 80%, #e8c48f);
+  --veil: linear-gradient(rgb(14 40 92 / .44), rgb(14 40 92 / 0) 24%), linear-gradient(rgb(255 242 220 / 0) 12%, rgb(255 242 220 / .44) 32%, rgb(255 242 220 / .3) 74%, rgb(255 242 220 / 0));
+}
+[data-sky="day"] {
+  --air: linear-gradient(#276dc7, #307ad1 20%, #458ddc 40%, #64a4e5 60%, #90bfed 80%, #b7d3ee);
+  --veil: linear-gradient(rgb(9 38 105 / .46), rgb(9 38 105 / .4) 56%, rgb(9 38 105 / 0) 90%);
+}
+[data-sky="dusk"] { --air: linear-gradient(#233d7b, #2b4988 20%, #445d94 40%, #697397 60%, #a78787 80%, #ce7346); }
+[data-sky="dawn"] { --air: linear-gradient(#223d7b, #2c4988 20%, #455b95 40%, #66709e 60%, #a7889f 80%, #cc7369); }
+[data-sky="dusk"], [data-sky="dawn"] { --veil: linear-gradient(rgb(255 224 190 / 0) 82%, rgb(255 224 190 / .2)), linear-gradient(rgb(10 18 60 / .4), rgb(10 18 60 / .3) 46%, rgb(10 18 60 / 0) 74%); }
+[data-sky="night"] { --air: linear-gradient(#0b1022, #0c1328 20%, #0f172f 40%, #121c38 60%, #152141 80%, #172445); --veil: none; }
+
+.sky { position: fixed; z-index: 0; inset: 0; overflow: hidden; background: var(--air) center / cover no-repeat; }
+.sky::after { content: ""; position: absolute; inset: 0; background: var(--veil); }
+
+.has-sky[data-sky="day"] .sky { background-image: url("/shared/sky-day-wide.webp"), var(--air); }
+.has-sky:is(:not([data-sky]), [data-sky="gold"]) .sky { background-image: url("/shared/sky-gold-wide.webp"), var(--air); }
+.has-sky[data-sky="dusk"] .sky { background-image: url("/shared/sky-dusk-wide.webp"), var(--air); }
+.has-sky[data-sky="night"] .sky { background-image: url("/shared/sky-night-wide.webp"), var(--air); }
+.has-sky[data-sky="dawn"] .sky { background-image: url("/shared/sky-dawn-wide.webp"), var(--air); }
+@media (orientation: portrait) {
+  .has-sky[data-sky="day"] .sky { background-image: url("/shared/sky-day-tall.webp"), var(--air); }
+  .has-sky:is(:not([data-sky]), [data-sky="gold"]) .sky { background-image: url("/shared/sky-gold-tall.webp"), var(--air); }
+  .has-sky[data-sky="dusk"] .sky { background-image: url("/shared/sky-dusk-tall.webp"), var(--air); }
+  .has-sky[data-sky="night"] .sky { background-image: url("/shared/sky-night-tall.webp"), var(--air); }
+  .has-sky[data-sky="dawn"] .sky { background-image: url("/shared/sky-dawn-tall.webp"), var(--air); }
+}
+
+/* The live sky comes in over its picture once it has painted itself. */
+.sky-live { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s linear; }
+.sky-live.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .sky-live { transition: none; } }
+@media (forced-colors: active) { .sky { display: none; } }

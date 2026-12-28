@@ -1,0 +1,26 @@
+/* The landing page's cut of Mona Sans (site/tools/font.py): the letters of English and the part of each axis that
+   both pages use, a fifth of the whole. It is the same file there and here. */
+@font-face {
+  font-family: "Contrail Sans";
+  src: url("/shared/contrail-sans.woff2") format("woff2");
+  font-weight: 300 680;
+  font-stretch: 100% 112%;
+  font-display: swap;
+}
+/* The whole typeface, as it is in design/fonts, for a name with letters that the cut does not have: Küche, Salón.
+   A browser fetches it only when such a letter is on the page. */
+@font-face {
+  font-family: "Mona Sans";
+  src: url("../../../../design/fonts/mona-sans.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+A1-A8, U+AA-AF, U+B1-B6, U+B8-24F, U+1E00-1EFF, U+2010-2017, U+201A-201B, U+201E-2025, U+2030-205E, U+20A0-20BF, U+2122, U+2190-2191, U+2193-2196, U+2198-21FF, U+2212;
+}
+/* Only asked for by what uses it: the box for an address. */
+@font-face {
+  font-family: "Mona Sans Mono";
+  src: url("../../../../design/fonts/mona-sans-mono.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}

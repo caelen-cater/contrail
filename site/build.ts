@@ -3,7 +3,6 @@
 // made smaller.
 //
 //   bun run build
-import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -14,6 +13,7 @@ import data from './src/platforms.json'
 import { highlight, isLanguage } from './src/highlight.ts'
 import { PAGES } from './src/pages.ts'
 import { escaped, problems, render, renderApps, type Platforms } from './src/platforms.ts'
+import { hashOf, shared } from './shared.ts'
 
 /** Where the site lives. Only what other sites read needs the whole address: the picture for links, and the sitemap. */
 const ORIGIN = 'https://contrail.sh'
@@ -50,24 +50,15 @@ const LINKS: Record<string, string> = {
 
 const here = import.meta.dir
 const dist = join(here, 'dist')
-const scenes = join(here, '../apps/receiver-linux/ui/screens/sky/scene')
-const hashOf = (...parts: (string | Uint8Array)[]): string => {
-  const hash = createHash('sha256')
-  for (const part of parts) hash.update(part)
-  return hash.digest('hex').slice(0, 10)
-}
 
 await rm(dist, { recursive: true, force: true })
 await mkdir(join(dist, 'assets'), { recursive: true })
 
-// Pictures and type, under names that change when they do.
-const named = new Map<string, string>()
-for (const name of (await readdir(join(here, 'assets'))).sort()) {
-  const bytes = new Uint8Array(await Bun.file(join(here, 'assets', name)).arrayBuffer())
-  const dot = name.lastIndexOf('.')
-  named.set(name, `/assets/${name.slice(0, dot)}.${hashOf(bytes)}${name.slice(dot)}`)
-  await Bun.write(join(dist, named.get(name)!), bytes)
-}
+// Pictures, type, the scene and the first script, which the page that sends has too.
+const common = await shared()
+for (const [path, body] of common.files) await Bun.write(join(dist, path), body)
+const named = common.named
+const sceneFolder = common.sceneFolder
 // The type for code is GitHub's own file, as it is, so it keeps its name.
 {
   const bytes = new Uint8Array(await Bun.file(join(here, '../design/fonts/mona-sans-mono.woff2')).arrayBuffer())
@@ -91,7 +82,7 @@ for (const name of ['site.css', 'paper.css']) {
   await Bun.write(join(dist, name), styles)
 }
 const built = await Bun.build({
-  entrypoints: [...sheets, join(here, 'src/first.ts'), join(here, 'src/main.ts'), join(here, 'src/reading.ts'), join(here, 'src/lost.ts')],
+  entrypoints: [...sheets, join(here, 'src/main.ts'), join(here, 'src/reading.ts'), join(here, 'src/lost.ts')],
   outdir: dist,
   naming: { entry: 'assets/[name].[hash].[ext]', chunk: 'assets/[name].[hash].[ext]' },
   external: ['/assets/*'],
@@ -105,15 +96,6 @@ const made = (name: string): string => {
   if (!output) throw new Error(`nothing was made for ${name}`)
   return `/${output.path.slice(dist.length + 1)}`
 }
-
-// The scene, file by file: it fetches some of its parts only on a display that needs them, by name.
-const sources = (await readdir(scenes)).filter(name => name.endsWith('.js')).sort()
-const transpiler = new Bun.Transpiler({ loader: 'js', minifyWhitespace: true, target: 'browser' })
-const small = new Map<string, string>()
-for (const name of sources) small.set(name, transpiler.transformSync(await Bun.file(join(scenes, name)).text()))
-const sceneFolder = `assets/sky.${hashOf(...[...small].flat())}`
-await mkdir(join(dist, sceneFolder), { recursive: true })
-for (const [name, code] of small) await Bun.write(join(dist, sceneFolder, name), code)
 
 const logo = (await Bun.file(join(here, '../design/icons/contrail-logo.svg')).text())
   .replace(/\s*role="img" aria-label="Contrail"/, ' aria-hidden="true" focusable="false"')
@@ -142,7 +124,7 @@ function sample(code: string, language: string, from?: string, free = 0): string
 }
 
 const fill: Record<string, string> = {
-  css: made('site'), first: made('first'), main: made('main'),
+  css: made('site'), first: common.first, main: made('main'),
   paper: made('paper'), reading: made('reading'), lost: made('lost'),
   font: asset('contrail-sans.woff2'),
   sends: renderApps(platforms, 'sends', lines => sample(lines.join('\n'), 'bash')),

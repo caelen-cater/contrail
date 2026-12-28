@@ -1,0 +1,393 @@
+@import "../../../../design/tokens.css";
+@import "./type.css";
+@import "./sky.css";
+
+/* Two grounds. The sky, which is whatever hour it is and takes the ink that the landing page measured for it.
+   And one sheet of paper for everything that happens at a display, which follows the light or dark scheme. */
+:root {
+  color-scheme: light dark;
+  --font: "Contrail Sans", "Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Mona Sans Mono", ui-monospace, monospace;
+  /* The landing page's own measures, so that what both pages show stands in the same place. */
+  --edge: clamp(1.5rem, 6vw, 7rem);
+  --foot: max(clamp(1.5rem, 4.5vh, 3rem), env(safe-area-inset-bottom));
+  --size: clamp(2.875rem, 12vw, 5.5rem);
+  --high: clamp(6.25rem, 21vh, 12rem);
+
+  --paper: var(--colour-haze-raised);
+  --text: var(--colour-text-on-haze);
+  --soft: var(--colour-text-on-haze-soft);
+  --tint: rgb(12 24 38 / .06);
+  --tint-strong: rgb(12 24 38 / .1);
+  --line: rgb(12 24 38 / .12);
+  --track: rgb(12 24 38 / .16);
+  /* The token is made for large marks. Text in it needs a little more contrast. */
+  --problem: color-mix(in srgb, var(--colour-bad) 84%, var(--colour-black));
+  --lift: 0 1.75rem 3.5rem -1.5rem rgb(6 16 34 / .5), 0 .25rem .9rem rgb(6 16 34 / .14);
+  --pad: 1.25rem;
+}
+/* Until main.ts says that the typeface may be fetched, nothing names it, and type is the system's. */
+:root:not(.has-type) { --font: system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, monospace; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: var(--colour-ink);
+    --text: var(--colour-text-on-ink);
+    --soft: var(--colour-text-on-ink-soft);
+    --tint: rgb(255 255 255 / .08);
+    --tint-strong: rgb(255 255 255 / .13);
+    --line: rgb(255 255 255 / .14);
+    --track: rgb(255 255 255 / .2);
+    --problem: color-mix(in srgb, var(--colour-bad) 45%, var(--colour-white));
+    --lift: inset 0 1px 0 rgb(255 255 255 / .1), 0 1.75rem 3.5rem -1.5rem rgb(0 0 0 / .7), 0 .25rem .9rem rgb(0 0 0 / .3);
+  }
+}
+@media (min-width: 40rem) { :root { --pad: 1.5rem; } }
+@media (min-width: 640px) and (min-height: 560px) { :root { --high: clamp(7rem, 29vh, 20rem); } }
+
+/* From the landing page to this one and back, what both have stays where it is. */
+@view-transition { navigation: auto; }
+::view-transition-group(*) { animation-duration: 320ms; }
+.logo { view-transition-name: logo; }
+.code-label { view-transition-name: code-label; }
+.code-box { view-transition-name: code; }
+.code-line { view-transition-name: code-line; }
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--colour-ink); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; color: var(--text);
+  font: var(--weight-regular) 1rem / 1.5 var(--font); font-kerning: normal;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; -webkit-tap-highlight-color: transparent;
+}
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+button, input { font: inherit; color: inherit; letter-spacing: inherit; }
+button, a { touch-action: manipulation; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 4px; }
+h1:focus-visible { outline: none; }
+.icon { width: 1.25rem; height: 1.25rem; flex: none; }
+.for-screen-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ------------------------------------------------------------ The page */
+
+#app { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
+.top {
+  position: absolute; z-index: 3; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center;
+  padding: max(clamp(1.25rem, 3.4vh, 2.5rem), env(safe-area-inset-top)) var(--edge) 0; color: rgb(var(--light));
+}
+/* As high as a finger needs, without moving the mark from where the landing page has it. */
+.logo { display: flex; align-items: center; height: 2.75rem; margin-block: -.4375rem; color: inherit; }
+.logo .icon { display: block; height: 1.875rem; width: auto; margin-left: -.42rem; }
+main { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; }
+
+/* ------------------------------------------------------------ On the sky: the code, and the way to a display */
+
+.stage { flex: 1; display: flex; flex-direction: column; padding: 0 var(--edge) var(--foot); color: rgb(var(--ink)); --ink: var(--light); }
+html[data-code="dark"] .stage { --ink: var(--dark); }
+/* The one shadow: a breath of the sky's own dark behind small light letters, for the cloud that drifts under them. */
+html:not([data-code="dark"]) .stage :is(h1, h2, p, label) { text-shadow: 0 0 1em rgb(6 20 60 / .28); }
+.code { width: min(100%, calc(var(--size) * 7.4)); margin-top: var(--high); }
+.stage h1 { font-size: clamp(1.0625rem, 1rem + .5vw, 1.375rem); font-weight: 560; line-height: 1.5; letter-spacing: -.005em; }
+.code-row { display: flex; align-items: center; gap: .75rem; margin-top: .1em; }
+.code-box { position: relative; flex: 1; min-width: 0; height: calc(var(--size) * 1.3); cursor: text; }
+/* A code, as the display sets it: capitals of the wide cut, figures of one width, and air between them. */
+.code-type {
+  margin: 0; font-family: var(--font); font-size: calc(var(--size) * var(--fit, 1)); font-weight: 640; font-stretch: 112%;
+  font-variant-numeric: tabular-nums; font-variation-settings: "opsz" 72; line-height: calc(var(--size) * 1.3);
+  letter-spacing: .03em; word-spacing: .667em; white-space: pre; text-transform: uppercase;
+}
+.code-input {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none;
+  color: inherit; caret-color: currentColor; outline: none; appearance: none;
+}
+.code-input:focus-visible { outline: none; }
+.code-input::selection { background: rgb(var(--ink) / .28); }
+/* An empty box says so: nothing stands in it but the stroke that waits for the first character. */
+.code-input:placeholder-shown { caret-color: transparent; }
+.code-caret { display: none; position: absolute; left: 0; top: 19%; bottom: 17%; width: max(2px, calc(var(--size) * .045)); border-radius: 1px; background: currentColor; pointer-events: none; }
+.code-input:placeholder-shown ~ .code-caret { display: block; animation: wait 1.2s steps(1) infinite; }
+@keyframes wait { 55% { opacity: 0; } }
+/* Over the box to type in, only the trail shows. The letters are the box's own. */
+.code-shadow { position: absolute; inset: 0; pointer-events: none; }
+.code-shadow > .code-run > :not(.code-dash) { visibility: hidden; }
+/* The gap between the groups, where a registration has its dash: a short trail with the aircraft's light at its head. */
+.code-dash { position: relative; display: inline-block; }
+.code-dash::before, .code-dash::after { content: ""; position: absolute; top: 51.4%; }
+.code-dash::before {
+  left: .1em; right: .3em; height: .105em; margin-top: -.0525em; background: currentColor;
+  clip-path: polygon(0 50%, 100% 0, 100% 100%); transform-origin: 0 50%; animation: trail 420ms var(--motion-ease-out) backwards;
+}
+.code-dash::after {
+  right: .17em; width: .235em; height: .235em; margin-top: -.1175em; border-radius: 50%; background: var(--colour-signal);
+  animation: light 420ms var(--motion-ease-out) backwards;
+}
+@keyframes trail { from { transform: scaleX(0); } }
+@keyframes light { from { transform: translateX(-.47em) scale(.4); opacity: 0; } 30% { opacity: 1; } }
+/* A code that came with the address was typed somewhere else, and its trail has been drawn there. */
+.is-finding .code-dash::before, .is-finding .code-dash::after { animation: none; }
+/* The line under the code is what says that this can be typed in, and that it is being typed in. */
+.code-line { position: relative; display: block; height: 2px; border-radius: 1px; background: rgb(var(--ink) / .7); transition: background-color var(--motion-base) linear; }
+.code:focus-within .code-line { background: rgb(var(--ink)); }
+/* On the way to the display it is the trail of that way: fainter, with the light going along it. */
+.is-finding .code-line { background: rgb(var(--ink) / .34); }
+.code-line::after {
+  content: ""; position: absolute; left: 0; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--colour-signal);
+  box-shadow: 0 0 10px 1px rgb(20 184 166 / .7); opacity: 0;
+}
+.is-finding .code-line::after { opacity: 1; animation: along 1.5s var(--motion-ease-both) infinite alternate; }
+@keyframes along { from { left: 0; } to { left: calc(100% - 8px); } }
+.code-go {
+  flex: none; display: grid; place-items: center; width: 3.25rem; height: 3.25rem; padding: 0; border: 0; border-radius: 50%;
+  background: var(--colour-signal); color: var(--colour-text-on-signal);
+  transition: transform var(--motion-base) var(--motion-ease-out), opacity var(--motion-quick) linear, visibility 0s;
+}
+.code-go .icon { width: 1.5rem; height: 1.5rem; }
+.code-go:disabled { visibility: hidden; opacity: 0; transform: scale(.6); transition-delay: 0s, 0s, var(--motion-base); }
+.stage .body, .code-message, .site label { margin-top: .9em; font-size: .9375rem; line-height: 1.45; font-weight: 500; text-wrap: pretty; }
+.code-message:empty { margin-top: 0; }
+.code-message:not(:empty) ~ .body { display: none; }
+.is-finding .code-row { pointer-events: none; }
+.is-finding:not(.has-code) .code-row { display: none; }
+.is-finding:not(.has-code) .code-line { margin-top: 1.1rem; }
+.is-finding .code-input { caret-color: transparent; }
+
+/* What is typed on the sky stands on a line, as the code does. */
+.site { display: grid; margin-top: .4rem; max-width: 24rem; }
+.site label { display: block; }
+.sky-input {
+  width: 100%; min-height: 2.75rem; padding: .3rem 0; border: 0; border-bottom: 2px solid rgb(var(--ink) / .7); border-radius: 0; background: none;
+  font-size: 1.0625rem; font-weight: 560; outline: none;
+}
+.sky-input:focus-visible { outline: none; border-bottom-color: rgb(var(--ink)); }
+.sky-input::placeholder { color: rgb(var(--ink) / .62); opacity: 1; }
+.stage .text-button { margin-top: .25rem; font-size: .9375rem; }
+
+/* The displays this browser knows: a slip of the same paper for each, right under the code. */
+.stage .controls { margin-top: clamp(1.5rem, 4vh, 2.5rem); }
+.stage .controls:has(> [hidden]) { display: none; }
+.stage h2 { font-size: .9375rem; font-weight: 560; line-height: 1.45; }
+.known { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; max-width: 44rem; }
+.known li { min-width: 0; }
+.known button {
+  display: flex; align-items: center; gap: .5rem; max-width: 100%; min-height: 2.75rem; padding: .35rem .7rem .35rem 1.05rem; border: 0; border-radius: 1.375rem;
+  background: var(--paper); color: var(--text); box-shadow: 0 .5rem 1.25rem -.5rem rgb(6 16 34 / .45); text-align: left;
+  font-size: .9375rem; font-weight: 600; font-stretch: 106%; line-height: 1.2; overflow-wrap: anywhere;
+}
+.known .icon { width: 1rem; height: 1rem; color: var(--soft); }
+
+/* What this browser is called, at the foot of the sky where the landing page says what Contrail is. */
+.stage footer { margin-top: auto; padding-top: 2rem; --ink: var(--light); color: rgb(var(--ink)); }
+html[data-foot="dark"] .stage footer { --ink: var(--dark); }
+html[data-foot="dark"] .stage footer p, html[data-foot="dark"] .stage footer label { text-shadow: none; }
+html:not([data-foot="dark"]) .stage footer :is(p, label) { text-shadow: 0 0 1em rgb(6 20 60 / .28); }
+footer { font-size: .875rem; line-height: 1.45; }
+footer { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.25rem; }
+footer p { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .4em; }
+footer form { flex: 1 1 100%; }
+footer strong { font-weight: 600; }
+footer form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .75rem; max-width: 24rem; }
+footer label { grid-column: 1 / -1; font-weight: 500; }
+.stage footer p { font-weight: 500; }
+
+/* ------------------------------------------------------------ The card: everything that happens at a display */
+
+.card {
+  display: grid; gap: .875rem; align-content: start; margin: auto .5rem max(.5rem, env(safe-area-inset-bottom)); padding: var(--pad);
+  border-radius: 1.75rem; background: var(--paper); color: var(--text); box-shadow: var(--lift);
+}
+main:has(> .card) { padding-top: 5.5rem; }
+.card > * { min-width: 0; }
+.card h1 { font-size: 1.375rem; font-weight: 600; line-height: 1.2; letter-spacing: -.012em; font-variation-settings: "opsz" 28; text-wrap: balance; overflow-wrap: anywhere; }
+.card .body { margin-top: -.5rem; color: var(--soft); font-size: .9375rem; line-height: 1.45; text-wrap: pretty; }
+.note { font-size: .9375rem; font-weight: 560; line-height: 1.4; text-wrap: pretty; }
+.card .controls { margin-top: .25rem; }
+.card footer { margin: .125rem 0 -.625rem; padding-top: .25rem; border-top: 1px solid var(--line); color: var(--soft); }
+.card footer strong { color: var(--text); }
+.card footer form { padding-block: .5rem; }
+
+/* What is playing, by its name. */
+.tv-caption {
+  font-size: 1rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+@media (min-width: 40rem) {
+  /* Where the code stood: the words of the card begin where the words on the sky did. */
+  .card { width: 25rem; margin: calc(var(--high) - var(--pad)) 0 var(--foot) calc(var(--edge) - var(--pad)); }
+  main:has(> .card) { padding-top: 0; }
+  .card h1 { font-size: 1.5rem; }
+}
+/* A low window, such as a phone on its side: the card stands beside the mark and not under it. */
+@media (min-width: 40rem) and (max-height: 33rem) {
+  .card { margin: max(.75rem, env(safe-area-inset-top)) max(var(--edge), env(safe-area-inset-right)) max(.75rem, env(safe-area-inset-bottom)) auto; width: min(25rem, 52vw); }
+}
+@media (max-height: 33rem) {
+  :root { --high: 4.75rem; --size: clamp(2.25rem, 9vw, 3.5rem); }
+}
+
+/* ------------------------------------------------------------ Controls */
+
+.panel { display: grid; gap: .625rem; }
+.primary, .quiet {
+  display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 3rem; padding: .5rem 1.25rem; border: 0; border-radius: 1.5rem;
+  font-size: 1rem; font-weight: 600; line-height: 1.2; text-align: center;
+}
+.primary { background: var(--colour-signal); color: var(--colour-text-on-signal); }
+.quiet { background: var(--tint); color: var(--text); font-weight: 560; }
+.stop .icon { color: var(--problem); width: 1rem; height: 1rem; }
+.primary:active, .quiet:active, .sources button:active, .known button:active { transform: translateY(1px); }
+.text-button {
+  display: inline-block; min-height: 44px; padding: .6rem 0; border: 0; background: none; color: inherit; font-weight: 560;
+  justify-self: start; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em;
+}
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .625rem; }
+.pair > * { padding-inline: .5rem; font-size: .9375rem; }
+
+.choice { display: grid; gap: .625rem; }
+.sources { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .625rem; }
+.sources button {
+  display: grid; justify-items: center; align-content: center; gap: .3rem; min-height: 4.25rem; padding: .5rem 0; border: 0; border-radius: 1rem; background: var(--tint);
+  font-size: .8125rem; font-weight: 560; line-height: 1.2;
+}
+.sources .icon { width: 1.375rem; height: 1.375rem; }
+.why, .hints { color: var(--soft); font-size: .8125rem; line-height: 1.45; text-wrap: pretty; }
+.hints { display: grid; gap: .375rem; }
+.hints:empty { display: none; }
+.more { display: grid; gap: .5rem; margin-top: .5rem; padding-top: .875rem; border-top: 1px solid var(--line); }
+.more h2 { font-size: .8125rem; font-weight: 560; color: var(--soft); }
+.more .sources button { min-height: 3.5rem; gap: .2rem; font-size: .75rem; }
+.more .sources .icon { width: 1.25rem; height: 1.25rem; }
+
+.problem:empty { display: none; }
+.is-problem, .problem { font-weight: 560; text-wrap: pretty; }
+.card :is(.is-problem, .problem) { color: var(--problem); font-size: .875rem; line-height: 1.4; }
+.field { display: grid; gap: .375rem; }
+.field-label { font-size: .875rem; font-weight: 560; }
+.line-input {
+  width: 100%; min-height: 3rem; padding: .5rem .875rem; border: 0; border-radius: .875rem; background: var(--tint); box-shadow: inset 0 0 0 1.5px transparent;
+  font-size: 1rem; outline: none;
+}
+.line-input:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
+.line-input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--problem); }
+.line-input::placeholder { color: var(--soft); opacity: 1; }
+/* An address is checked letter by letter, and often pasted. */
+.line-input[inputmode="url"] { font-family: var(--mono); font-size: 1rem; }
+
+/* While something is on its way, the trail of that way. */
+.way { position: relative; height: 2px; margin: .25rem 0 .375rem; border-radius: 1px; background: var(--track); }
+.way::after {
+  content: ""; position: absolute; left: 0; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--colour-signal);
+  animation: along 1.5s var(--motion-ease-both) infinite alternate;
+}
+
+.player { display: grid; gap: .25rem; }
+.seek { display: grid; }
+/* The typeface's figures of one width have a barred nought and a 1 with a foot, which belong in a code and not on a clock. */
+.times { display: flex; justify-content: space-between; margin-top: -.5rem; font-size: .8125rem; color: var(--soft); }
+.slider { appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; --fill: 0%; }
+.slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--text) var(--fill), var(--track) var(--fill)); }
+.slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
+.slider::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--text); }
+.slider::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--text); }
+.slider::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--text); }
+.slider:disabled { cursor: default; }
+.slider:disabled::-webkit-slider-thumb { visibility: hidden; }
+
+.transport { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; }
+.play { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border: 0; border-radius: 50%; background: var(--text); color: var(--paper); grid-column: 2; }
+.play .icon { width: 1.5rem; height: 1.5rem; }
+.jump { min-width: 3.5rem; min-height: 2.75rem; border: 0; border-radius: 1.375rem; background: none; font-size: .9375rem; font-weight: 560; }
+.volume { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5rem; }
+.icon-button { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -12px; border: 0; border-radius: 50%; background: none; }
+
+@media (hover: hover) {
+  .primary:hover { background: color-mix(in srgb, var(--colour-signal) 86%, var(--colour-white)); }
+  .quiet:hover, .sources button:hover { background: var(--tint-strong); }
+  .jump:hover, .icon-button:hover { background: var(--tint); }
+  .known .icon { transition: transform var(--motion-quick) var(--motion-ease-out); }
+  .known button:hover .icon { transform: translateX(3px); }
+}
+
+/* ------------------------------------------------------------ The display, where it helps to see it */
+
+/* A thin dark frame around its screen, as on the landing page. Whatever the real one shows while it asks, or while
+   this browser shares, is on it too, so that the two can be matched at a glance. */
+.tv { padding: 4px; border-radius: 12px; background: #0a0e14; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .07), 0 1rem 2rem -1rem rgb(8 18 34 / .5); }
+.tv-screen {
+  position: relative; overflow: hidden; container-type: inline-size; display: grid; border-radius: 8px;
+  background: linear-gradient(rgb(0 0 0 / .34), rgb(0 0 0 / .74)), var(--air); color: var(--colour-white);
+}
+.tv-screen > * { position: absolute; }
+/* 16 by 9, or higher when the question needs it. */
+.tv-screen::before { content: ""; grid-area: 1 / 1; padding-top: 56.25%; }
+.tv-screen > .ask { position: relative; grid-area: 1 / 1; align-self: end; justify-self: center; }
+.tv-name { left: 5.5cqw; top: 4.6cqw; right: 5.5cqw; font-size: max(.75rem, 3.4cqw); font-weight: 560; font-stretch: 106%; line-height: 1.2; letter-spacing: .012em; color: rgb(244 248 251 / .9); }
+.tv-picture { inset: 0; background: var(--colour-black); transition: opacity var(--motion-base); }
+/* A pixel too large, or rounding leaves a black line at the edge. */
+.tv-picture video, .tv-picture img { width: calc(100% + 2px); height: calc(100% + 2px); margin: -1px; object-fit: contain; display: block; }
+.tv.is-dim .tv-picture { opacity: .35; }
+.tv.has-picture .tv-name { display: none; }
+/* How the picture comes: the light crosses the screen once, and the picture is there. */
+.flight { left: -8px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--colour-signal); box-shadow: 0 0 10px 1px rgb(20 184 166 / .7); z-index: 1; pointer-events: none; }
+
+/* The question, on the smoked glass that the display asks it on: light falls on it from the upper left, and the edge that faces up catches it. */
+.ask {
+  width: 80cqw; margin: 11cqw 0 5cqw; overflow: hidden; padding: 4.2cqw 5.2cqw 0; border-radius: 4cqw; color: rgb(244 248 251);
+  background: linear-gradient(152deg, rgb(255 255 255 / .1), rgb(255 255 255 / .025) 26%, rgb(255 255 255 / 0) 52%), rgb(14 22 34);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), 0 1.6cqw 5cqw rgb(2 6 12 / .42);
+}
+.ask-kicker { font-size: max(.625rem, 2.3cqw); font-weight: 640; font-stretch: 112%; line-height: 1.2; letter-spacing: .1em; text-transform: uppercase; color: rgb(244 248 251 / .72); }
+/* Who it is, in the cut that names have on the display, and what they want under it. */
+.ask-title { margin-top: 1.4cqw; font-size: max(.8125rem, 4cqw); line-height: 1.25; color: rgb(244 248 251 / .88); }
+.ask-name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance;
+  font-size: max(1.0625rem, 6cqw); font-weight: 640; font-stretch: 112%; font-variation-settings: "opsz" 24; line-height: 1.12; color: rgb(244 248 251);
+}
+/* Two places, a digit in each. The box to type in lies over both and shows nothing of its own. */
+.ask-digits {
+  position: relative; width: max-content; margin-top: 2.4cqw;
+  font-family: var(--font); font-size: max(2.5rem, 13cqw); font-weight: 640; font-stretch: 112%; font-variation-settings: "opsz" 64; line-height: 1.16;
+}
+.ask-places { display: flex; gap: .16em; }
+.ask-places i { position: relative; width: .92em; height: 1.2em; font-style: normal; text-align: center; box-shadow: inset 0 -3px 0 rgb(244 248 251 / .22); }
+.ask-places i:not(:empty) { box-shadow: inset 0 -3px 0 rgb(244 248 251 / .6); }
+.ask-digits:focus-within :is(i:empty:first-child, i:not(:empty) + i:empty) { box-shadow: inset 0 -3px 0 var(--colour-signal); }
+/* The place that the next digit goes to has the caret, since the box hides its own. */
+.ask-digits:focus-within :is(i:empty:first-child, i:not(:empty) + i:empty)::after {
+  content: ""; position: absolute; left: calc(50% - 1px); top: 18%; width: 2px; height: 58%; background: var(--colour-signal);
+  animation: wait 1.1s steps(1) infinite;
+}
+.ask-number {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none;
+  color: transparent; caret-color: transparent; cursor: text;
+}
+.ask-number:focus-visible { outline: none; }
+.ask-number::selection { background: transparent; color: transparent; }
+.ask-problem { margin-top: 1.6cqw; font-size: max(.8125rem, 2.8cqw); font-weight: 560; line-height: 1.25; color: color-mix(in srgb, var(--colour-bad) 45%, var(--colour-white)); }
+.ask-problem:empty { display: none; }
+/* How long there is to answer, as the display draws it: a trail that gets shorter, with its light at the head. */
+.ask-time { position: relative; height: 1.5cqw; margin: 3.4cqw 0 3.2cqw; }
+.ask-time::before, .ask-time i { content: ""; position: absolute; inset: 50% 0 auto; height: max(1px, .24cqw); margin-top: calc(max(1px, .24cqw) / -2); border-radius: 1cqw; }
+.ask-time::before { background: rgb(244 248 251 / .14); }
+.ask-time i { right: .75cqw; height: max(2px, .44cqw); margin-top: calc(max(2px, .44cqw) / -2); background: linear-gradient(90deg, transparent, rgb(244 248 251 / .78)); transform-origin: left; }
+.ask-time b { position: absolute; inset: 0 0 0 1.5cqw; }
+.ask-time b::after { content: ""; position: absolute; right: 0; top: 0; width: 1.5cqw; height: 1.5cqw; border-radius: 50%; background: var(--colour-signal); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  /* A light that stands still at the end of its line says nothing. It rests at the head of the trail. */
+  .is-finding .code-line::after, .way::after { animation: none; }
+  @view-transition { navigation: none; }
+}
+@media (forced-colors: active) {
+  .primary, .quiet, .play, .tv, .card, .known button, .sources button { border: 2px solid; }
+  /* Every line of text gets a plate behind it here. The copy that lies over the box for a code would cover the letters under it. */
+  .code-shadow { visibility: hidden; }
+  .code-line, .code-caret { background: CanvasText; }
+  .code-dash::before, .code-dash::after { forced-color-adjust: none; background: CanvasText; }
+  /* Nothing can be made unseen here, so the box shows its own digits and the places step aside. */
+  .ask-places { visibility: hidden; }
+  .ask-number { border-bottom: 4px solid; letter-spacing: .4em; text-indent: .2em; caret-color: auto; }
+}
