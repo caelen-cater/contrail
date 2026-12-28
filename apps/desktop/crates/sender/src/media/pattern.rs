@@ -16,8 +16,9 @@ const GREY: u8 = 126;
 const BLACK: u8 = 16;
 const WHITE: u8 = 235;
 
-/// With this in `CONTRAIL_SHARE_PATTERN` it is a full desktop on which nothing moves: small
-/// shapes everywhere, of which a picture that stands on its own takes hundreds of packets.
+/// With this in `CONTRAIL_SHARE_PATTERN` it is a full desktop: small shapes everywhere, of
+/// which a picture that stands on its own takes hundreds of packets. For a second there are
+/// many of them, and for the next one there is none, as when somebody scrolls and reads.
 const FULL: &str = "full";
 
 pub(super) fn element(fps: u32) -> anyhow::Result<gst::Element> {
@@ -63,10 +64,15 @@ fn full() -> anyhow::Result<gst::Element> {
         .property_from_str("pattern", "black")
         .build()?;
     let size = filter(&format!(
-        "video/x-raw,format=I420,width={WIDTH},height={HEIGHT},framerate=1/4"
+        "video/x-raw,format=I420,width={WIDTH},height={HEIGHT},framerate=30/1"
     ))?;
     let out = size.static_pad("src").context("no pad")?;
-    out.add_probe(gst::PadProbeType::BUFFER, |_, info| {
+    let count = std::sync::atomic::AtomicU64::new(0);
+    out.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+        let count = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if count / 30 % 2 == 1 {
+            return gst::PadProbeReturn::Drop;
+        }
         if let Some(gst::PadProbeData::Buffer(buffer)) = &mut info.data
             && let Ok(mut picture) = buffer.make_mut().map_writable()
             && let Some(luma) = picture.get_mut(..WIDTH * HEIGHT)

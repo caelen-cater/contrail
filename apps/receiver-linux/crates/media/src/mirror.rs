@@ -70,6 +70,7 @@ impl Mirror {
 
         let pipeline = gst::Pipeline::new();
         let webrtc = webrtcbin(&options.ice_servers, JITTER_BUFFER)?;
+        wait_for_the_next(&webrtc);
         pipeline.add(&webrtc)?;
 
         let mirror = Self {
@@ -274,6 +275,19 @@ impl Drop for Mirror {
         self.files.closed();
         let _ = self.pipeline.set_state(gst::State::Null);
     }
+}
+
+/// Keeps the jitter buffer from guessing when the next packet comes. It goes by how often there
+/// were pictures, and a desktop on which nothing moves any more has fewer of them. The first
+/// packet of the next one was then written off before it was sent, and thrown away when it
+/// came. That picture was broken, and those after it, so the display stayed as it was or black.
+fn wait_for_the_next(webrtc: &gst::Element) {
+    let Some(bin) = webrtc.downcast_ref::<gst::Bin>() else {
+        return;
+    };
+    bin.connect_deep_element_added(|_, _, element| {
+        set(element, "rtx-next-seqnum", false);
+    });
 }
 
 /// One payload type for each audio and video line of the offer. For video that is

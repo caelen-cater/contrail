@@ -279,7 +279,7 @@ const tests: Tests = {
     return sizes.join(', ')
   },
 
-  async 'a full desktop on which nothing moves'({ world, relay }) {
+  async 'a full desktop, which moves and then stands still'({ world, relay }) {
     const tv = await world.receiver('Office', relay, GUESTS)
     const sam = await Desk.start(world, 'sam', relay, { CONTRAIL_SHARE_PATTERN: 'full' })
     sam.say(`open ${(await tv.status()).pairing.url}`)
@@ -287,12 +287,15 @@ const tests: Tests = {
     sam.say('share screen')
     await until('the first picture', () => readFrames(tv.frames).length > 0)
     const took = Math.round(performance.now() - pressed)
-    // Whoever loses one gets it repaired, or a new one. Nobody sits in front of a black screen.
-    await until('more pictures', () => readFrames(tv.frames).length > 20)
-    const { width, height } = readFrames(tv.frames).at(-1)!
+    await until('more pictures', () => readFrames(tv.frames).length > 150, 25_000)
+    const frames = readFrames(tv.frames)
+    const { width, height } = frames.at(-1)!
     expect(width === 1920 && height === 1080, `the picture is ${width} by ${height}`)
+    // Four a second come while nothing moves.
+    const gaps = frames.slice(1).map(({ at }, index) => Math.round((at - frames[index]!.at) / 1000))
     const asked = (world.log('Office').match(/asking for a fresh one/g) ?? []).length
-    return `the first picture ${took} ms after the press, and the display had to ask for another one ${asked} times`
+    expect(asked === 0 && Math.max(...gaps) < 600, `the display asked for a fresh picture ${asked} times, and had none for ${Math.max(...gaps)} ms`)
+    return `the first picture ${took} ms after the press, and never more than ${Math.max(...gaps)} ms without a new one`
   },
 
   async 'an encoder that fails in the middle is replaced by the next'({ world, relay }) {
