@@ -9,7 +9,8 @@ import Network
 /// cloud and the temperature: `2,48,14`), `CONTRAIL_HOUR` and `CONTRAIL_CLOCK`, which hold the time and the sky there,
 /// `CONTRAIL_SHOWN` for the site on the card, `CONTRAIL_CARD` and `CONTRAIL_DETAIL`. `CONTRAIL_QUESTION` lets somebody of
 /// that name ask to share. On a Mac, `CONTRAIL_ROLE=display` makes it a display, `CONTRAIL_WINDOW` puts the panel or, with
-/// `settings`, the settings in a window, and `CONTRAIL_DARK` makes them dark.
+/// `settings`, the settings in a window, and `CONTRAIL_DARK` makes them dark. An iPhone or iPad becomes a display the same
+/// way, and with `CONTRAIL_PATTERN` it sends a made-up picture in place of its screen.
 @MainActor
 public final class Staged {
     private let given = ProcessInfo.processInfo.environment

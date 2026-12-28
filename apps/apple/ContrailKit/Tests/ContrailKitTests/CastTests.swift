@@ -148,10 +148,7 @@ import Testing
         sender.leave()
         #expect(link.ended != nil)
         // No address of the display is known without its announcement, and it has no site.
-        sender.found([DiscoveredReceiver(
-            receiver: link.id, name: "Kitchen TV", fingerprint: nil, protocols: [1], compatible: true, modes: [.url], relay: nil,
-            publicHalf: nil, addresses: ["10.0.0.7:27272"]
-        )])
+        sender.found([room.announcement(link.id)])
         await sender.open(sender.known[0])
         try await sender.display?.untilReady()
         #expect(room.display.question == nil, "it comes back without a question")

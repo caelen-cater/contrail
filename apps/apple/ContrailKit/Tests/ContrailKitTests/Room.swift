@@ -33,11 +33,19 @@ final class Room {
         display.start()
     }
 
+    /// What the display says on its network.
+    func announcement(_ id: String) -> DiscoveredReceiver {
+        DiscoveredReceiver(
+            receiver: id, name: "Kitchen TV", fingerprint: nil, protocols: [1], compatible: true, modes: [.url], relay: nil,
+            publicHalf: nil, addresses: ["10.0.0.7:27272"]
+        )
+    }
+
     /// Somebody who sends. Their sockets lead straight to the display.
-    func sender(_ name: String) -> SenderModel {
+    func sender(_ name: String, vault: MemoryVault = MemoryVault()) -> SenderModel {
         SenderModel(
             profile: DeviceProfile(name: name, kind: .laptop, app: "test/1", capabilities: Capabilities(modes: [.url, .mirror, .file])),
-            vault: MemoryVault(), drawer: Drawer(nil)
+            vault: vault, drawer: Drawer(nil)
         ) { [unowned self] in wire() }
     }
 

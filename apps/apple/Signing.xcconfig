@@ -1,0 +1,11 @@
+// Who signs the apps. Nothing else has to be changed: every target and every name follows from this file, and
+// scripts/signing.sh says what Apple's site and the server need for it.
+
+// The ten characters of your team: https://developer.apple.com/account, under "Membership details".
+DEVELOPMENT_TEAM =
+
+// The name of the app at Apple's. The extensions, the tests and the shared keychain put theirs behind it.
+CONTRAIL_ID = sh.contrail.app
+
+// The site whose links open in the app.
+CONTRAIL_SITE = contrail.sh

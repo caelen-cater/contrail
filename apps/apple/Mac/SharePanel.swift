@@ -420,7 +420,7 @@ private struct Trouble: View {
             }
             if said.remedy != .typeCode, failure.reason != .outOfDate || desk.display != nil {
                 Button(desk.display?.ended == nil && desk.display != nil ? "Not now" : "Use another display") {
-                    if desk.display?.ended == nil, desk.display != nil { desk.trouble = nil } else { desk.leave() }
+                    if desk.display?.ended == nil, desk.display != nil { desk.dismiss() } else { desk.leave() }
                 }
                 .buttonStyle(WideStyle(.quiet))
             }
@@ -431,10 +431,10 @@ private struct Trouble: View {
         switch remedy {
         case .typeCode: desk.leave()
         case .replace: desk.replace()
-        case .somethingElse: desk.trouble = nil
+        case .somethingElse: desk.dismiss()
         case .openPrivacySettings: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
         case .tryAgain:
-            if desk.display?.ended == nil, desk.display != nil { desk.trouble = nil }
+            if desk.display?.ended == nil, desk.display != nil { desk.dismiss() }
             else if let known = desk.sender.known.first(where: { $0.id == desk.display?.id }) ?? desk.sender.known.first { desk.open(known) }
             else { desk.leave() }
         }
@@ -442,13 +442,6 @@ private struct Trouble: View {
 }
 
 // MARK: Controls
-
-private extension View {
-    /// What to type, in a field that is empty. The system's own is as dark as what is typed.
-    func hint(_ words: String, for typed: String, alignment: Alignment = .leading) -> some View {
-        overlay(alignment: alignment) { if typed.isEmpty { Text(words).foregroundStyle(Ground.soft.opacity(0.32)).allowsHitTesting(false).accessibilityHidden(true) } }
-    }
-}
 
 /// A thin line that fills, with a round grip.
 private struct Track: View {

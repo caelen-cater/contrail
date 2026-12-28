@@ -21,11 +21,12 @@ function drawing(width, height, { streaks = STREAKS, ground = true, share = 0.62
 
 async function main() {
   const browser = await chromium.launch(), page = await browser.newPage()
-  const save = async (file, width, height, svg) => {
+  // The App Store refuses an icon that could be seen through, even where nothing is.
+  const save = async (file, width, height, svg, isSolid = false) => {
     await page.setViewportSize({ width, height })
     await page.setContent(`<style>body{margin:0}svg{display:block}</style>${svg}`)
     mkdirSync(join(file, '..'), { recursive: true })
-    await page.screenshot({ path: file, omitBackground: true })
+    await page.screenshot({ path: file, omitBackground: !isSolid })
   }
   const json = (file, content) => { mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(file, `${JSON.stringify({ ...content, info }, null, 2)}\n`) }
 
@@ -40,6 +41,21 @@ async function main() {
     images.push({ filename, idiom: 'mac', scale: `${scale}x`, size: `${size}x${size}` })
   }
   json(join(mac, 'AppIcon.appiconset/Contents.json'), { images })
+
+  // An iPhone cuts the corners itself. In its dark look the ground is the system's, and in the tinted one so is the colour.
+  const phone = join(root, 'Phone/Assets.xcassets'), looks = []
+  rmSync(phone, { recursive: true, force: true })
+  json(join(phone, 'Contents.json'), {})
+  const greys = STREAKS.map(([x, y, w], i) => [x, y, w, ['#ffffff', '#d0d0d0', '#9a9a9a'][i]])
+  for (const [name, what, value] of [['any', {}], ['dark', { ground: false }, 'dark'], ['tinted', { ground: false, streaks: greys }, 'tinted']]) {
+    const filename = `icon-${name}.png`
+    await save(join(phone, 'AppIcon.appiconset', filename), 1024, 1024, drawing(1024, 1024, { ...what, share: 0.78 }), what.ground !== false)
+    looks.push({ filename, idiom: 'universal', platform: 'ios', size: '1024x1024', ...(value && { appearances: [{ appearance: 'luminosity', value }] }) })
+  }
+  json(join(phone, 'AppIcon.appiconset/Contents.json'), { images: looks })
+  // What is there before the first sky: its own blue.
+  const launch = hex => ({ 'color-space': 'srgb', components: Object.fromEntries(['red', 'green', 'blue'].map((name, i) => [name, `0x${hex.slice(1 + 2 * i, 3 + 2 * i).toUpperCase()}`]).concat([['alpha', '1.000']])) })
+  json(join(phone, 'Launch.colorset/Contents.json'), { colors: [{ idiom: 'universal', color: launch(JSON.parse(readFileSync(join(root, '../../design/tokens.json'), 'utf8')).colour['sky-deep']) }] })
 
   const tv = join(root, 'TV/Assets.xcassets'), brand = join(tv, 'Icon.brandassets')
   rmSync(tv, { recursive: true, force: true })

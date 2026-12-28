@@ -91,10 +91,9 @@ jobs:
       - if: success() || failure()
         name: Build the Apple TV app as it would ship
         run: apps/apple/scripts/build.sh ContrailTV generic/platform=tvOS -configuration Release CODE_SIGNING_ALLOWED=NO
-      # There is no app for iPhone and iPad yet. What it will be made of has to build all the same.
       - if: success() || failure()
-        name: Build what an iPhone app will need
-        run: apps/apple/scripts/build.sh ContrailPhoneParts generic/platform=iOS -configuration Release CODE_SIGNING_ALLOWED=NO
+        name: Build the app for iPhone and iPad as it would ship
+        run: apps/apple/scripts/build.sh ContrailPhone generic/platform=iOS -configuration Release CODE_SIGNING_ALLOWED=NO
       - if: success() || failure()
         name: Unit tests
         run: swift test --package-path apps/apple/ContrailKit
@@ -136,6 +135,45 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: pictures-tv, path: apps/apple/build/pictures, retention-days: 7 }
+
+  phone:
+    name: The app for iPhone and iPad in simulators
+    needs: [core, media]
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    concurrency: { group: 'apple-phone-${{ github.ref }}', cancel-in-progress: false }
+    env: { ARCHS: x86_64 }
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
+      # Starting a simulator for the first time takes minutes, so it begins now.
+      - run: xcrun simctl boot "$(scripts/simulator.sh iOS 'iPhone 17')"
+      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: brew install --quiet xcodegen && scripts/generate.sh
+      - run: scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator'
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: log-phone, path: apps/apple/build/build.log, retention-days: 1 }
+      # The Mac app is the display that it casts to.
+      - run: scripts/build.sh ContrailMac generic/platform=macOS
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - uses: actions/download-artifact@v8
+        with: { name: media, path: apps/apple/build/media }
+      - name: Run it
+        run: scripts/try-phone.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: pictures-phone, path: apps/apple/build/pictures, retention-days: 7 }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: logs-phone, path: apps/apple/build/*.log, retention-days: 3 }
 
   media:
     name: Films to cast

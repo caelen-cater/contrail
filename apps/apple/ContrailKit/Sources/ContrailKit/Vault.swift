@@ -19,6 +19,16 @@ public final class MemoryVault: Vault {
     public func write(_ data: Data?, _ name: String) { kept[name] = data }
 }
 
+/// A part of a vault with names of its own. The keys of the display that a device can be are not those of the sender: the
+/// two are different devices to everybody else.
+@MainActor
+public final class Shelf: Vault {
+    private let vault: any Vault, name: String
+    public init(_ vault: any Vault, _ name: String = "display") { (self.vault, self.name) = (vault, name) }
+    public func read(_ name: String) -> Data? { vault.read("\(self.name).\(name)") }
+    public func write(_ data: Data?, _ name: String) { vault.write(data, "\(self.name).\(name)") }
+}
+
 #if canImport(Security)
 /// The keychain, for this device only: nothing in it goes into a backup or to another device.
 @MainActor

@@ -50,7 +50,7 @@ xcodebuild test -project Contrail.xcodeproj -scheme ContrailTV -destination "pla
   -resultBundlePath build/remote.xcresult ARCHS=arm64 CODE_SIGN_IDENTITY=- > build/remote.log 2>&1 || failed=1
 grep -E "Test Case.*(passed|failed)|error:" build/remote.log | sort -u | head -40
 xcrun xcresulttool export attachments --path build/remote.xcresult --output-path build/remote > /dev/null 2>&1 || true
-bun scripts/attachments.ts build/remote "$pictures" || true
+bun scripts/attachments.ts build/remote "$pictures" tv-remote || true
 
 tail -20 build/mac.log
 scripts/post-mortem.sh $pids

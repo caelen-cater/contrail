@@ -7,6 +7,9 @@ options:
   deploymentTarget: { tvOS: "17.0", macOS: "14.0", iOS: "17.0" }
   groupSortPosition: top
 
+# Who signs the apps, under which names. It is the only file to change for that.
+configFiles: { Debug: Signing.xcconfig, Release: Signing.xcconfig }
+
 packages:
   ContrailKit: { path: ContrailKit }
 
@@ -18,8 +21,6 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: NO
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
-    # Filled in by whoever has an account with Apple: see README.md.
-    DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
 
 targetTemplates:
@@ -29,10 +30,19 @@ targetTemplates:
       base:
         PRODUCT_NAME: Contrail
         # One name for every platform makes them one purchase in the App Store.
-        PRODUCT_BUNDLE_IDENTIFIER: sh.contrail.app
+        PRODUCT_BUNDLE_IDENTIFIER: $(CONTRAIL_ID)
         GENERATE_INFOPLIST_FILE: NO
     dependencies:
       - { package: ContrailKit, products: [ContrailKit, ContrailMedia, ContrailLook, ContrailSky] }
+
+  Extension:
+    type: app-extension
+    platform: iOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
 
 targets:
   ContrailTV:
@@ -67,7 +77,7 @@ targets:
     sources: [TVTests]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: sh.contrail.tests
+        PRODUCT_BUNDLE_IDENTIFIER: $(CONTRAIL_ID).tests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: ContrailTV
     dependencies: [{ target: ContrailTV }]
@@ -96,19 +106,98 @@ targets:
         COMBINE_HIDPI_IMAGES: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
-  # Holds a place for the app for iPhone and iPad, so that a change that breaks it is seen before there is one.
-  ContrailPhoneParts:
-    type: framework
+  # iPhone and iPad, in both roles.
+  ContrailPhone:
+    templates: [App]
     platform: iOS
     sources: [Phone]
+    info:
+      path: Phone/Info.plist
+      properties:
+        <<: *info
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: { UIColorName: Launch }
+        UISupportedInterfaceOrientations: &around [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown]
+        UISupportedInterfaceOrientations~ipad: *around
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
+        # From iOS 27 the app sends the screen itself, and goes on while other apps are in front.
+        UIBackgroundModes: [screen-capture]
+        NSCameraUsageDescription: Contrail scans the codes of displays, and shows what the camera sees on a display when you choose that.
+        NSScreenCaptureUsageDescription: Contrail shows your screen on the display that you have chosen.
+        CFBundleURLTypes: [{ CFBundleURLName: sh.contrail.link, CFBundleURLSchemes: [contrail] }]
+        # "Open in Contrail", for films, pictures and music that are files.
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes: [{ CFBundleTypeName: Film, CFBundleTypeRole: Viewer, LSHandlerRank: Alternate, LSItemContentTypes: [public.movie, public.image, public.audio] }]
+        ContrailKeychainGroup: $(AppIdentifierPrefix)$(CONTRAIL_ID).shared
+    entitlements:
+      path: Phone/Contrail.entitlements
+      properties:
+        keychain-access-groups: &keys [$(AppIdentifierPrefix)$(CONTRAIL_ID).shared]
+        com.apple.developer.associated-domains: ["applinks:$(CONTRAIL_SITE)"]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: sh.contrail.parts
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies: [{ target: ContrailBroadcast }, { target: ContrailShare }]
+
+  # Sends the screen before iOS 27.
+  ContrailBroadcast:
+    templates: [Extension]
+    sources: [Broadcast, Phone/Shared/Vaults.swift]
+    info:
+      path: Broadcast/Info.plist
+      properties:
+        <<: &part
+          CFBundleDisplayName: Contrail
+          CFBundleShortVersionString: $(MARKETING_VERSION)
+          CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+          NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+          ContrailKeychainGroup: $(AppIdentifierPrefix)$(CONTRAIL_ID).shared
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    entitlements: { path: Broadcast/Broadcast.entitlements, properties: { keychain-access-groups: *keys } }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: $(CONTRAIL_ID).broadcast } }
+    dependencies: [{ package: ContrailKit, products: [ContrailKit, ContrailMedia] }]
+
+  # "Send to Contrail" in the share sheet of other apps.
+  ContrailShare:
+    templates: [Extension]
+    sources: [Share, Phone/Shared]
+    info:
+      path: Share/Info.plist
+      properties:
+        <<: *part
+        CFBundleDisplayName: Send to Contrail
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareViewController
+          NSExtensionAttributes:
+            # Links, films, pictures and music. The address of a file, which comes with every document, is no link.
+            NSExtensionActivationRule: >-
+              SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $one,
+              ANY $one.registeredTypeIdentifiers UTI-CONFORMS-TO "public.movie" OR
+              ANY $one.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image" OR
+              ANY $one.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio" OR
+              ANY $one.registeredTypeIdentifiers UTI-EQUALS "public.url").@count >= 1).@count >= 1
+    entitlements: { path: Share/Share.entitlements, properties: { keychain-access-groups: *keys } }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: $(CONTRAIL_ID).share } }
+    dependencies: [{ package: ContrailKit, products: [ContrailKit, ContrailMedia, ContrailLook] }]
+
+  # Touches the app in a simulator.
+  ContrailPhoneTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PhoneTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(CONTRAIL_ID).tests
         GENERATE_INFOPLIST_FILE: YES
-    dependencies:
-      - { package: ContrailKit, products: [ContrailKit, ContrailMedia, ContrailLook, ContrailSky] }
+        TEST_TARGET_NAME: ContrailPhone
+    dependencies: [{ target: ContrailPhone }]
 
 schemes:
-  ContrailPhoneParts: { build: { targets: { ContrailPhoneParts: all } } }
+  ContrailPhone: { build: { targets: { ContrailPhone: all } }, test: { targets: [ContrailPhoneTests] }, run: { config: Debug }, archive: { config: Release } }
   ContrailTV: { build: { targets: { ContrailTV: all } }, test: { targets: [ContrailTVTests] }, run: { config: Debug }, archive: { config: Release } }
   ContrailMac: { build: { targets: { ContrailMac: all } }, run: { config: Debug }, archive: { config: Release } }

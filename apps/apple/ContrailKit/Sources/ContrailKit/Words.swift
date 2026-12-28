@@ -29,7 +29,7 @@ public enum Words {
     }
 
     public enum Remedy: Sendable {
-        case tryAgain, typeCode, somethingElse, replace, openPrivacySettings
+        case tryAgain, typeCode, somethingElse, replace, openPrivacySettings, openSettings
 
         public var label: String {
             switch self {
@@ -38,13 +38,15 @@ public enum Words {
             case .somethingElse: "Show something else"
             case .replace: "Replace it"
             case .openPrivacySettings: "Open System Settings"
+            case .openSettings: "Open Settings"
             }
         }
     }
 
     /// What went wrong and what to do next. Every reason has its own words, and they are the web sender's
     /// (apps/web/src/words.ts) wherever that is right for an app.
-    public static func explain(_ failure: ShareFailure, display: String?, now: Date = Date()) -> Message {
+    /// - Parameter device: what people call this device.
+    public static func explain(_ failure: ShareFailure, display: String?, device: String = "device", now: Date = Date()) -> Message {
         let tv = display ?? "the display", Tv = display ?? "The display", site = failure.site ?? DisplaySettings.usualSite
         func say(_ title: String, _ body: String, _ remedy: Remedy? = nil) -> Message {
             Message(title: title, body: body, remedy: remedy)
@@ -72,7 +74,7 @@ public enum Words {
         case .timeout:
             return say("\(Tv) did not answer", "It may be starting up or have a slow connection. Give it a moment.", .tryAgain)
         case .forgotten:
-            return say("\(Tv) does not know this device", "It was removed there, or the display was reset. Scan the QR code or type the code to get back in.", .typeCode)
+            return say("\(Tv) does not know this \(device)", "It was removed there, or the display was reset. Scan the QR code or type the code to get back in.", .typeCode)
         case .wrongDevice:
             return say("This is not the display you used before", "Something else answers in place of \(tv), so nothing was shared. If the display was reset, forget it here and type its new code.", .typeCode)
         case .crowded:
@@ -84,7 +86,7 @@ public enum Words {
         case .noAnswer:
             return say("Nobody answered on \(tv)", "The question goes away after a minute, and the code changes. Go to the display first, then type its code again.", .typeCode)
         case .notAllowed:
-            return say("\(Tv) does not take new visitors", "Ask whoever looks after it to let this device in.")
+            return say("\(Tv) does not take new visitors", "Ask whoever looks after it to let this \(device) in.")
         case .wrongNumber:
             return say("That is not the number", "Look at \(tv) again.")
         case .tooManyNumbers:
@@ -122,12 +124,106 @@ public enum Words {
         case .screenBlocked:
             return say("Your Mac is blocking screen sharing", "Open System Settings, then Privacy & Security, then Screen & System Audio Recording. Switch on Contrail, quit it and open it again.", .openPrivacySettings)
         case .screenFailed:
-            return say("Sharing could not start", "Try once more, or choose another window.", .tryAgain)
+            return say("Sharing could not start", device == "Mac" ? "Try once more, or choose another window." : "Try once more. If it does not help, restart this \(device).", .tryAgain)
+        case .cameraBlocked:
+            return say("Contrail may not use the camera", "Allow it in Settings, then come back.", .openSettings)
+        case .cameraFailed:
+            return say("The camera is not free", "Another app may be using it. Close that app, then try again.", .tryAgain)
         case .cancelled:
             return say("Nothing was shared", "You closed the window before choosing.", .tryAgain)
         case .unexpected:
             return say("Something went wrong with \(tv)", "Try again. If it keeps happening, switch the display off and on.", .tryAgain)
         }
+    }
+
+    // MARK: What a sending device says
+
+    /// The heading of a scene, and the sentence under it.
+    public static func heading(_ view: SendView) -> (title: String, body: String) {
+        let tv = view.display.map(together) ?? "the display", device = view.device
+        switch view.scene {
+        case .home:
+            if let wish = view.wish { return ("Where should \(thing(wish)) go?", view.choices.isEmpty ? "Scan the code on a display, or type it." : "") }
+            if view.choices.isEmpty { return ("Share to a display", "Scan its QR code, or type the code under it.") }
+            return (view.choices.contains(where: \.isKnown) ? "Your displays" : "On this network", "")
+        case .finding: return ("Finding the display", "This takes a moment.")
+        case .ready: return ("Share to \(view.display.map(together) ?? "this display")", "Nothing is shown until you choose something.")
+        case .queue: return ("Waiting for \(tv)", "It asks about one person at a time. Yours comes up by itself.")
+        case .approve: return ("Say yes on \(tv)", "It is asking about \(view.me). Use its remote or touch its screen.")
+        case .number: return ("Type the number on \(tv)", "It shows two digits for \(view.me).")
+        case .sending: return ("Putting it on \(tv)", "This takes a moment.")
+        case .replace(let owner): return ("\(owner ?? "Someone") is showing something on \(tv)", "Yours can replace it.")
+        case .mirror(isHeld: true): return ("Paused on \(tv)", "It keeps the last picture. Nobody sees what you do now.")
+        case .mirror:
+            return view.source == .camera ? ("Your camera is on \(tv)", "Keep Contrail open.")
+                : ("Your screen is on \(tv)", "Go to any other app. It stays there until you stop it.")
+        case .remote(let playing): return heading(playing, tv, device)
+        case .trouble(let failure):
+            let said = explain(failure, display: view.display, device: device)
+            return (said.title, said.body)
+        }
+    }
+
+    private static func heading(_ playing: SendView.Playing, _ tv: String, _ device: String) -> (String, String) {
+        if let owner = playing.owner { return ("\(owner) is showing something on \(tv)", playing.isMirror ? "" : "You can control it from here too.") }
+        let title = switch playing.state {
+        case .playing: playing.isPicture ? "Showing on \(tv)" : "Playing on \(tv)"
+        case .paused: "Paused on \(tv)"
+        case .ended: "Finished on \(tv)"
+        case .error: "Stopped on \(tv)"
+        default: "Loading on \(tv)"
+        }
+        return (title, playing.needsUs ? "Keep Contrail open. It comes from this \(device)." : "You can leave. It goes on without this \(device).")
+    }
+
+    /// What stands between this device and the cast, or what has just happened to it.
+    public static func line(_ view: SendView) -> String? {
+        let tv = view.display ?? "the display", Tv = view.display ?? "The display"
+        if !view.isConnected { return "The connection to \(tv) dropped. Getting it back." }
+        switch view.hidden {
+        case .displayOff: return "\(Tv) seems to be switched off."
+        case .some: return "\(Tv) is showing something else for a moment. This comes back by itself."
+        case nil: break
+        }
+        return switch view.note {
+        case .replaced: "It took the place of what you were showing."
+        case .stopped: "Someone stopped it on \(tv)."
+        case nil: nil
+        }
+    }
+
+    /// What is known of a live picture before anybody wonders.
+    public static func facts(_ view: SendView) -> String {
+        let sound = view.takesSound ? nil : "\(view.display ?? "The display") plays no sound of a shared screen."
+        return [sound, "Netflix, Disney+ and other protected video stays black."].compactMap { $0 }.joined(separator: " ")
+    }
+
+    private static func thing(_ source: Sharing.Source) -> String {
+        switch source {
+        case .screen: "your screen"
+        case .camera: "your camera"
+        case .link: "your link"
+        case .file(let name): name.isEmpty ? "it" : "“\(name.count <= 28 ? name : "\(name.prefix(16))…\(name.suffix(9))")”"
+        }
+    }
+
+    /// A short name is not split over two lines.
+    private static func together(_ name: String) -> String { name.count <= 18 ? name.replacingOccurrences(of: " ", with: "\u{a0}") : name }
+
+    /// What is wrong with a character that was typed.
+    public static func rejected(_ character: TypedCode.Rejected) -> String {
+        switch character {
+        case .o: "No code has an O or a 0 in it. It may be a Q or a D."
+        case .i: "No code has a 1, an I or an L in it. It may be a 7, a T or a J."
+        case .other: "Codes only have letters and numbers in them."
+        }
+    }
+
+    /// `83000` for somebody who listens: `1 minute 23 seconds`.
+    public static func spoken(_ milliseconds: Int64) -> String {
+        let seconds = max(0, milliseconds) / 1_000
+        let parts = [(seconds / 3_600, "hour"), (seconds / 60 % 60, "minute"), (seconds % 60, "second")].filter { $0.0 > 0 }
+        return parts.isEmpty ? "0 seconds" : parts.map { "\($0) \($1)\($0 == 1 ? "" : "s")" }.joined(separator: " ")
     }
 
     /// When to come back: `in 14 minutes, at about 16:20`.

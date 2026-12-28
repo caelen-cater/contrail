@@ -9,29 +9,40 @@ public final class MirrorFeed: @unchecked Sendable {
     let source: LKRTCVideoSource
     private let capturer: LKRTCVideoCapturer
     private let lock = NSLock()
-    private var last: (buffer: CVPixelBuffer, sentAt: ContinuousClock.Instant)?
+    private var last: Shot?
+    private struct Shot { var buffer: CVPixelBuffer, sentAt: ContinuousClock.Instant, crop: CGRect?, turn: LKRTCVideoRotation }
     private var size = (width: 0, height: 0)
     var resized: (@Sendable (Int, Int) -> Void)?
     /// Where the sound goes in, when there is any.
     public let sound: MirrorSound?
 
-    /// - Parameter hasSound: whether sound comes with the pictures. There is one source of it for the whole app.
-    public init(hasSound: Bool = false) {
+    /// - Parameters:
+    ///   - hasSound: whether sound comes with the pictures. There is one source of it for the whole app.
+    ///   - isScreen: whether it shows letters, which have to stay sharp, and not a room.
+    public init(hasSound: Bool = false, isScreen: Bool = true) {
         sound = hasSound ? .shared : nil
-        source = Rtc.sending.videoSource(forScreenCast: true)
+        source = Rtc.sending.videoSource(forScreenCast: isScreen)
         capturer = LKRTCVideoCapturer(delegate: source)
     }
 
-    public func put(_ buffer: CVPixelBuffer, at time: CMTime? = nil) {
-        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+    /// - Parameters:
+    ///   - crop: the part of the buffer that has something in it, in its own pixels.
+    ///   - orientation: how it has to be turned to stand upright.
+    public func put(_ buffer: CVPixelBuffer, at time: CMTime? = nil, crop: CGRect? = nil, orientation: CGImagePropertyOrientation = .up) {
+        let whole = CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+        // Video has colours for every other pixel only, so both sides are even.
+        let part = (crop?.intersection(whole)).map { CGRect(x: ($0.minX / 2).rounded(.up) * 2, y: ($0.minY / 2).rounded(.up) * 2, width: ($0.width / 2).rounded(.down) * 2, height: ($0.height / 2).rounded(.down) * 2) }
+        let shot = Shot(buffer: buffer, sentAt: .now, crop: part.flatMap { $0.width > 2 && $0.height > 2 && $0 != whole ? $0 : nil }, turn: orientation.turn)
+        let size = shot.crop?.size ?? whole.size, isAcross = shot.turn == ._90 || shot.turn == ._270
+        let width = Int(isAcross ? size.height : size.width), height = Int(isAcross ? size.width : size.height)
         lock.lock()
-        last = (buffer, .now)
-        let isNew = size != (width, height)
-        size = (width, height)
+        last = shot
+        let isNew = self.size != (width, height)
+        self.size = (width, height)
         let resized = resized
         lock.unlock()
         if isNew { resized?(width, height) }
-        send(buffer, at: time)
+        send(shot, at: time)
     }
 
     /// A screen on which nothing moves gives no pictures. The last one goes out again, so that a display that has just
@@ -40,7 +51,7 @@ public final class MirrorFeed: @unchecked Sendable {
         lock.lock()
         let last = last
         lock.unlock()
-        if let last, last.sentAt.duration(to: .now) > idle { send(last.buffer, at: nil) }
+        if let last, last.sentAt.duration(to: .now) > idle { send(last, at: nil) }
     }
 
     /// What goes out at this moment, for whoever is sharing to see.
@@ -66,12 +77,28 @@ public final class MirrorFeed: @unchecked Sendable {
         return size
     }
 
-    private func send(_ buffer: CVPixelBuffer, at time: CMTime?) {
+    private func send(_ shot: Shot, at time: CMTime?) {
         let time = time.map { CMTimeGetSeconds($0) } ?? CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()))
-        let frame = LKRTCVideoFrame(
-            buffer: LKRTCCVPixelBuffer(pixelBuffer: buffer), rotation: ._0, timeStampNs: Int64(time * 1_000_000_000)
-        )
+        let buffer = shot.crop.map { crop in
+            LKRTCCVPixelBuffer(
+                pixelBuffer: shot.buffer, adaptedWidth: Int32(crop.width), adaptedHeight: Int32(crop.height),
+                cropWidth: Int32(crop.width), cropHeight: Int32(crop.height), cropX: Int32(crop.minX), cropY: Int32(crop.minY)
+            )
+        } ?? LKRTCCVPixelBuffer(pixelBuffer: shot.buffer)
+        let frame = LKRTCVideoFrame(buffer: buffer, rotation: shot.turn, timeStampNs: Int64(time * 1_000_000_000))
         source.capturer(capturer, didCapture: frame)
+    }
+}
+
+private extension CGImagePropertyOrientation {
+    /// A screen that lies on its side comes as it stands in the device, with a note on where its top is.
+    var turn: LKRTCVideoRotation {
+        switch self {
+        case .left, .leftMirrored: ._90
+        case .down, .downMirrored: ._180
+        case .right, .rightMirrored: ._270
+        default: ._0
+        }
     }
 }
 
@@ -129,6 +156,9 @@ public final class MirrorPeer: Peer {
         feed.resized = { [weak self] width, height in
             Task { @MainActor in self?.fit(width, height) }
         }
+        #if DEBUG
+        Self.latest = self
+        #endif
         beat = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [feed] _ in feed.again(after: .milliseconds(240)) }
     }
 
@@ -170,6 +200,11 @@ public final class MirrorPeer: Peer {
         sender.track = isHeld ? nil : track
         sound?.isEnabled = !isHeld
     }
+
+    #if DEBUG
+    /// The one that was made last, for a test.
+    public private(set) static weak var latest: MirrorPeer?
+    #endif
 
     /// What has gone out, for a test.
     public func soundCounts() async -> [String: Double] { await connection.soundCounts() }

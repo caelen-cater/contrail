@@ -27,7 +27,7 @@ public final class SenderModel {
     /// The site as a display shows it.
     public var siteName: String { site.replacing(/^https?:\/\//, with: "") }
 
-    private let profile: DeviceProfile
+    private let device: DeviceProfile
     private let vault: any Vault
     private let drawer: Drawer
     private let makeWire: () -> any Wire
@@ -38,16 +38,30 @@ public final class SenderModel {
     private var turn = 0
 
     public init(profile: DeviceProfile, vault: any Vault, drawer: Drawer, wire: @escaping () -> any Wire) {
-        self.profile = profile
+        device = profile
         self.vault = vault
         self.drawer = drawer
         makeWire = wire
         site = drawer.get(String.self, "site") ?? DisplaySettings.usualSite
         identity = vault.identity(newIdentity)
-        known = vault.read("displays").flatMap { try? JSONDecoder().decode([KnownDisplay].self, from: $0) } ?? []
+        chosenName = vault.read("name").map { String(decoding: $0, as: UTF8.self) } ?? ""
+        refresh()
     }
 
-    public var name: String { profile.name }
+    /// Reads again what another part of the app may have changed: extensions have the same vault.
+    public func refresh() {
+        let kept = vault.read("displays").flatMap { try? JSONDecoder().decode([KnownDisplay].self, from: $0) } ?? []
+        if kept != known { known = kept }
+    }
+
+    /// What displays call this device: what its owner has chosen, or else its own name.
+    public var name: String { chosenName.isEmpty ? device.name : chosenName }
+    public private(set) var chosenName = ""
+    public func rename(_ name: String) {
+        chosenName = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+        vault.write(chosenName.isEmpty ? nil : Data(chosenName.utf8), "name")
+    }
+    private var profile: DeviceProfile { DeviceProfile(name: name, kind: device.kind, app: device.app, capabilities: device.capabilities) }
 
     /// What discovery has found on this network.
     public func found(_ receivers: [DiscoveredReceiver]) {
@@ -105,6 +119,32 @@ public final class SenderModel {
         display = nil
         isFinding = false
         failure = nil
+    }
+
+    /// Leaves the display that is in use for the extension that sends the screen: that is a process of its own, and goes its
+    /// own way there.
+    @discardableResult
+    public func lend() -> Bool {
+        guard let id = display?.id, let entry = saved(id), let data = try? JSONEncoder().encode(Loan(display: entry, addresses: addresses(id)))
+        else { return false }
+        vault.write(data, "lent")
+        return true
+    }
+
+    private struct Loan: Codable { var display: KnownDisplay, addresses: [String] }
+
+    /// The other end of `lend`.
+    public func openLent() async {
+        guard let loan = vault.read("lent").flatMap({ try? JSONDecoder().decode(Loan.self, from: $0) }) else {
+            failure = ShareFailure(.forgotten)
+            return
+        }
+        let entry = loan.display
+        // Kept for as long as this runs, as a guest's is.
+        guests[entry.id] = entry
+        await find { [self] in
+            try await reach(.paired(pairing: entry.data, addresses: loan.addresses), entry.id, entry.name)
+        }
     }
 
     /// Whether somebody who is nearby has to type a code first.

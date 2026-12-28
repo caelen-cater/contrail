@@ -16,7 +16,9 @@ final class ScreenShare {
     @ObservationIgnored private var stream: SCStream?
     @ObservationIgnored private var ears: Ears?
     @ObservationIgnored private var choice: CheckedContinuation<SCContentFilter?, any Error>?
-    @ObservationIgnored private var painter: Timer?
+    #if DEBUG
+    @ObservationIgnored private let test = TestPicture()
+    #endif
 
     /// The largest picture that is worth sending, and how often.
     private static let most = (width: 1920.0, height: 1080.0), perSecond: CMTimeScale = 60
@@ -89,8 +91,9 @@ final class ScreenShare {
     }
 
     func stop() {
-        painter?.invalidate()
-        painter = nil
+        #if DEBUG
+        test.stop()
+        #endif
         choice?.resume(returning: nil)
         choice = nil
         what = nil
@@ -135,28 +138,7 @@ final class ScreenShare {
     func pattern() {
         stop()
         what = "A test picture"
-        // Only the timer has it.
-        nonisolated(unsafe) var tick = 0
-        painter = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [feed] _ in
-            var made: CVPixelBuffer?
-            CVPixelBufferCreate(nil, 1280, 720, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &made)
-            guard let buffer = made else { return }
-            CVPixelBufferLockBaseAddress(buffer, [])
-            let context = CGContext(
-                data: CVPixelBufferGetBaseAddress(buffer), width: 1280, height: 720, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-            )
-            for column in 0..<8 {
-                context?.setFillColor(CGColor(red: column & 4 == 0 ? 0.1 : 0.9, green: column & 2 == 0 ? 0.2 : 0.8, blue: column & 1 == 0 ? 0.3 : 0.9, alpha: 1))
-                context?.fill([CGRect(x: column * 160, y: 0, width: 160, height: 720)])
-            }
-            context?.setFillColor(.white)
-            context?.fillEllipse(in: CGRect(x: tick * 6 % 1280 - 60, y: 300, width: 120, height: 120))
-            CVPixelBufferUnlockBaseAddress(buffer, [])
-            tick += 1
-            feed.put(buffer)
-            if tick % 3 == 0 { feed.sound?.hum(from: tick / 3) }
-        }
+        test.start(into: feed)
     }
     #endif
 }

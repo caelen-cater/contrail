@@ -17,14 +17,27 @@ public final class MirrorSound: NSObject, LKRTCAudioDeviceModuleDelegate, @unche
     private var isReady = false
     private var waiting: AVAudioFrameCount = 0
 
+    /// Turns whatever the system captures into what the engine plays. All samples of a capture come on one queue.
+    private var converter: AVAudioConverter?
+
     /// Sound from the system's screen capture, as it comes.
     public func put(_ sample: CMSampleBuffer) {
-        guard sample.isValid, let description = sample.formatDescription?.audioStreamBasicDescription,
-              description.mSampleRate == Self.rate, description.mChannelsPerFrame == 2,
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(sample.numSamples)) else { return }
-        buffer.frameLength = buffer.frameCapacity
-        guard (try? sample.copyPCMData(fromRange: 0..<sample.numSamples, into: buffer.mutableAudioBufferList)) != nil else { return }
-        put(buffer)
+        guard sample.isValid, sample.numSamples > 0, var description = sample.formatDescription?.audioStreamBasicDescription,
+              let given = AVAudioFormat(streamDescription: &description),
+              let raw = AVAudioPCMBuffer(pcmFormat: given, frameCapacity: AVAudioFrameCount(sample.numSamples)) else { return }
+        raw.frameLength = raw.frameCapacity
+        guard (try? sample.copyPCMData(fromRange: 0..<sample.numSamples, into: raw.mutableAudioBufferList)) != nil else { return }
+        if given == format { return put(raw) }
+        if converter?.inputFormat != given { converter = AVAudioConverter(from: given, to: format) }
+        let room = AVAudioFrameCount(Double(raw.frameLength) * Self.rate / given.sampleRate) + 64
+        guard let converter, let made = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: room) else { return }
+        var isGiven = false
+        converter.convert(to: made, error: nil) { _, status in
+            status.pointee = isGiven ? .noDataNow : .haveData
+            defer { isGiven = true }
+            return isGiven ? nil : raw
+        }
+        if made.frameLength > 0 { put(made) }
     }
 
     func put(_ buffer: AVAudioPCMBuffer) {

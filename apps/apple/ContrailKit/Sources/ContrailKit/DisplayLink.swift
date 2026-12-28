@@ -18,6 +18,8 @@ public final class DisplayLink: Identifiable {
         public var mode: CastMode
         /// A mirror that stands still: nobody sees what happens here.
         public var isHeld = false
+        /// It is sent by another part of this app, such as the extension that sends the screen of an iPhone.
+        public var isElsewhere = false
     }
 
     public enum End: Equatable, Sendable {
@@ -37,6 +39,8 @@ public final class DisplayLink: Identifiable {
     public private(set) var status: CastStatus?
     public private(set) var statusAt = Date()
     public private(set) var mine: Mine?
+    /// What is on the display, without what we have just taken away.
+    public var session: SessionInfo? { status?.session.flatMap { $0.sid == dropped ? nil : $0 } }
     /// Whether the connection is there right now. It comes back by itself.
     public private(set) var isConnected = true
     /// Why the conversation is over. Nothing while it goes on.
@@ -55,6 +59,8 @@ public final class DisplayLink: Identifiable {
     private var waiting: [Int64: CheckedContinuation<Answer, any Error>] = [:]
     private var servers: [CheckedContinuation<(servers: [IceServer], ttl: Int64), Never>] = []
     private var showing: Showing?
+    /// What we have just ended. The display may still speak of it for a moment.
+    private var dropped: String?
     private var hasBeenReached = false
     private var isOnline: Bool?
     private var nextFile: Int64 = 1
@@ -174,7 +180,7 @@ public final class DisplayLink: Identifiable {
     public func play(
         file: FileOffer, takeover: String? = nil, peer: @escaping @MainActor ([IceServer], Int64) throws -> any Peer
     ) async throws {
-        let showing = try await begin(.file, title: file.name, takeover: takeover)
+        let showing = try await begin(.file, title: Address.withoutEnding(file.name), takeover: takeover)
         let number = nextFile
         nextFile += 1
         let link = MediaLink(sid: showing.sid, link: self) { try peer($0, number) } failed: { [weak self, weak showing] in
@@ -184,7 +190,7 @@ public final class DisplayLink: Identifiable {
         try await whileStarting(showing) {
             async let connected: Void = link.start()
             _ = try await self.request(.load(media: MediaRequest(
-                sid: showing.sid, source: .file(id: number, name: file.name, size: file.size), mime: file.mime, title: file.name
+                sid: showing.sid, source: .file(id: number, name: file.name, size: file.size), mime: file.mime, title: Address.withoutEnding(file.name)
             )))
             await connected
         }
@@ -348,6 +354,7 @@ public final class DisplayLink: Identifiable {
         if self.showing === showing {
             self.showing = nil
             mine = nil
+            dropped = showing.sid
         }
     }
 
@@ -428,9 +435,10 @@ public final class DisplayLink: Identifiable {
                 return finish(showing, .failed(failure), tellsDisplay: false)
             }
         } else if showing == nil {
-            // A cast from an address goes on without us, so it may be ours from before.
-            if let session = status.session, session.owner == me, session.mode == .url {
-                if mine?.sid != session.sid { mine = Mine(sid: session.sid, mode: .url) }
+            // A cast from an address goes on without us, so it may be ours from before. The screen of an iPhone has a way of its
+            // own to the display.
+            if let session = status.session, session.owner == me, session.sid != dropped {
+                if mine?.sid != session.sid { mine = Mine(sid: session.sid, mode: session.mode, isElsewhere: session.mode != .url) }
             } else if mine != nil {
                 mine = nil
             }

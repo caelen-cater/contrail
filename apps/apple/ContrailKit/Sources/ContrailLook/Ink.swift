@@ -4,8 +4,8 @@ import SwiftUI
 /// What the face of the home screen wears, from what the sky behind it looks like: dark ink on a bright sky and light ink
 /// on a deep one, paper by day and smoked glass from dusk, and as much shade behind the words as the sky there asks for.
 @MainActor @Observable
-final class FaceInk {
-    struct Shade: Equatable {
+public final class FaceInk {
+    public struct Shade: Equatable {
         var colour = SIMD3<Double>(), amount = 0.0
     }
 
@@ -13,9 +13,9 @@ final class FaceInk {
     private(set) var isDark = false
     private(set) var shade = Shade()
     /// Light ink for the name, which goes by its own corner of the sky: that is much deeper than the foot at noon.
-    private(set) var isNameLight = true
-    private(set) var nameShade = Shade()
-    private(set) var nameHalo = 0.5
+    public private(set) var isNameLight = true
+    public private(set) var nameShade = Shade()
+    public private(set) var nameHalo = 0.5
     /// Paper by day, and the same paper by moonlight: never the brightest thing in a dark room.
     private(set) var paper = SIMD3<Double>(1, 1, 1)
     private(set) var isSunUp = true
@@ -30,10 +30,12 @@ final class FaceInk {
     /// How long the sky behind the name has to ask for the other ink before it gets it, in seconds.
     private static let hold = 55.0
 
-    static let dark = SIMD3<Double>(12, 24, 38) / 255, light = SIMD3<Double>(244, 248, 251) / 255
+    public static let dark = SIMD3<Double>(12, 24, 38) / 255, light = SIMD3<Double>(244, 248, 251) / 255
     private static let deep = SIMD3<Double>(4, 10, 22) / 255, white = SIMD3<Double>(1, 1, 1), dim = SIMD3<Double>(198, 207, 221) / 255
 
-    func see(_ look: SkyLook) {
+    public init() {}
+
+    public func see(_ look: SkyLook) {
         func clamp(_ v: Double, _ low: Double, _ high: Double) -> Double { min(high, max(low, v)) }
         func smooth(_ from: Double, _ to: Double, _ v: Double) -> Double { let t = clamp((v - from) / (to - from), 0, 1); return t * t * (3 - 2 * t) }
         func mix(_ a: SIMD3<Double>, _ b: SIMD3<Double>, _ t: Double) -> SIMD3<Double> { a + (b - a) * t }
@@ -80,12 +82,12 @@ final class FaceInk {
 }
 
 extension Color {
-    init(_ colour: SIMD3<Double>) { self.init(.sRGB, red: colour.x, green: colour.y, blue: colour.z) }
+    public init(_ colour: SIMD3<Double>) { self.init(.sRGB, red: colour.x, green: colour.y, blue: colour.z) }
 }
 
 extension View {
     /// Words that stand straight on the sky: a halo of the other ink, and a soft shade of the sky's own making behind them.
-    func standsOnSky(isLight: Bool, halo: Double, size: CGFloat, shade: FaceInk.Shade, reach: CGSize) -> some View {
+    public func standsOnSky(isLight: Bool, halo: Double, size: CGFloat, shade: FaceInk.Shade, reach: CGSize) -> some View {
         let glow = isLight ? Color(.sRGB, red: 4 / 255, green: 12 / 255, blue: 28 / 255) : .white
         return foregroundStyle(Color(isLight ? FaceInk.light : FaceInk.dark))
             .shadow(color: glow.opacity(halo), radius: size * 0.25)

@@ -123,3 +123,30 @@ import Testing
         }
     }
 }
+
+@Suite struct VectorPathTests {
+    @Test func linesAndCurvesAreRead() {
+        #expect(VectorPath.read("M9 5l7 7-7 7") == [.move(CGPoint(x: 9, y: 5)), .line(CGPoint(x: 16, y: 12)), .line(CGPoint(x: 9, y: 19))])
+        #expect(VectorPath.read("M6 4.5h4.2v15H6z") == [
+            .move(CGPoint(x: 6, y: 4.5)), .line(CGPoint(x: 10.2, y: 4.5)), .line(CGPoint(x: 10.2, y: 19.5)), .line(CGPoint(x: 6, y: 19.5)), .close,
+        ])
+        #expect(VectorPath.read("M0 0Q3 3 6 0") == [.move(.zero), .curve(CGPoint(x: 2, y: 2), CGPoint(x: 4, y: 2), CGPoint(x: 6, y: 0))])
+    }
+
+    @Test func anArcIsRound() throws {
+        // A whole circle around 15, 7.5, in two halves.
+        let steps = VectorPath.read("M15 5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z")
+        var at = CGPoint.zero, count = 0
+        for step in steps {
+            guard case .curve(let one, let two, let end) = step else { if case .move(let to) = step { at = to }; continue }
+            for t in [0.25, 0.5, 0.75, 1] {
+                let u = 1 - t, x = u * u * u * at.x + 3 * u * u * t * one.x + 3 * u * t * t * two.x + t * t * t * end.x
+                let y = u * u * u * at.y + 3 * u * u * t * one.y + 3 * u * t * t * two.y + t * t * t * end.y
+                #expect(abs(hypot(x - 15, y - 7.5) - 2.5) < 0.002)
+            }
+            at = end
+            count += 1
+        }
+        #expect(count == 4 && at == CGPoint(x: 15, y: 5))
+    }
+}
