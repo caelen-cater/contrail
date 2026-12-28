@@ -433,9 +433,15 @@ impl App {
             }
             PlayerOrder::Close { reason, .. } => {
                 tracing::info!(?reason, "the cast is over");
-                self.cast = None;
+                let last = self.cast.take();
                 self.offered = None;
                 self.director.cast_ended(now);
+                if last.is_some_and(|cast| cast.is_airplay)
+                    && let Some(airplay) = &mut self.parts.airplay
+                {
+                    // The program runs once for each cast.
+                    airplay.stop();
+                }
                 // The last picture stays until the page covers it. The sound does not.
                 if self.director.video_on() {
                     player.pause()

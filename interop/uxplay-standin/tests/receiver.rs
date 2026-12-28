@@ -337,6 +337,34 @@ async fn a_phone_casts_and_the_home_screen_comes_back() {
     display.is("ready").await;
 }
 
+/// Nobody sees a cast fade out under a page, so that is over in an instant.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cast_that_ends_under_a_page_leaves_room_for_the_next() {
+    let Some(display) = Display::start("enabled = true\ncode = \"\"", "1.68").await else {
+        return;
+    };
+    for by_the_phone in [true, false] {
+        display.is("ready").await;
+        let phone = display.phone();
+        display.is("casting").await;
+        let page = json!({ "url": "http://127.0.0.1:9/", "durationSec": 600 });
+        let (code, status) = display.api("POST", "show", Some(page)).await;
+        assert_eq!((code, &status["showing"]), (200, &json!("show")));
+        if by_the_phone {
+            drop(phone);
+        } else {
+            display.api("POST", "session/end", None).await;
+        }
+        let status = display.is("ready").await;
+        assert_eq!(status["cast"]["state"], "idle");
+    }
+    let page = json!({ "url": "http://127.0.0.1:9/", "durationSec": 0 });
+    display.api("POST", "show", Some(page)).await;
+    let _phone = display.phone();
+    display.is("casting").await;
+    display.shows(128).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn another_device_may_take_the_display_once_it_has_asked() {
     let Some(display) = Display::start("enabled = true\ncode = \"\"", "1.68").await else {
