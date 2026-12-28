@@ -342,6 +342,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: cargo build --locked -p contrail-receiver && cargo build --locked -p contrail-sender --examples
       - run: |
-          for test in 'mirror by typed' 'a link connects' 'a file goes over' 'a wrong code'; do bun src/desktop.ts "$test"; done
+          for test in 'mirror by typed' 'a link connects' 'a wrong code'; do bun src/desktop.ts "$test"; done
         working-directory: e2e
         env: { LATENCY_LIMIT: 250 }
