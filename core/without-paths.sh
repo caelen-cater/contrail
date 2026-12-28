@@ -22,8 +22,12 @@ if [ "${1:-}" = --check ]; then
   found=0
   for file in "$@"; do
     for path in "$HOME" "$cargo" "$root"; do
-      # A container may have / for a home, and that is in every file.
-      [ "${#path}" -gt 1 ] || continue
+      # A container may have / for a home and /src for the source. They tell nothing about
+      # anybody, and they are in every file, as in /cargo/registry/src.
+      case "$path" in
+        /*/*) ;;
+        *) continue ;;
+      esac
       if LC_ALL=C grep -aqF -e "$path/" -e "$(native "$path")" "$file"; then
         echo "$file has $path in it. Build it with core/without-paths.sh." >&2
         found=1
