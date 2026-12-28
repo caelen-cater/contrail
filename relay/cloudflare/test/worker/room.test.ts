@@ -110,6 +110,19 @@ describe("the alarm of a room", () => {
     expect(line.closed).toBe(4002);
   });
 
+  it("leaves nothing behind when everybody has fallen silent", async () => {
+    const [tv, ana] = [new Device(), new Device()];
+    const { line: receiver } = await Line.join(tv, tv);
+    const { line: sender } = await Line.join(ana, tv);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + INTERVAL * 3.5 });
+    await runDurableObjectAlarm(roomOf(tv));
+    later(3_000);
+    await runDurableObjectAlarm(roomOf(tv));
+    await receiver.until(() => receiver.closed === 4002 && sender.closed === 4002, "the end of both sockets");
+    expect(await alarmIn(tv)).toBeNull();
+    expect(await runInDurableObject(roomOf(tv), (_, { storage }) => [...storage.kv.list()])).toEqual([]);
+  });
+
   it("leaves nothing behind when everybody has gone", async () => {
     const tv = new Device();
     const { line } = await Line.join(tv, tv);

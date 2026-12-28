@@ -87,8 +87,10 @@ export class ContrailRoom extends DurableObject<Env> implements RoomHost {
   override async alarm(): Promise<void> {
     this.#alarmAt = null;
     this.#room.alarm();
-    // An object that has stored anything takes up 12 KB for good, unless it clears up after itself.
-    if (this.#alarmAt === null && this.ctx.getWebSockets().length === 0) await this.ctx.storage.deleteAll();
+    // An object that has stored anything takes up 12 KB for good, unless it clears up after itself. A device that
+    // was closed for its silence never answers, so its socket stays on the list.
+    const isOpen = ({ readyState }: WebSocket) => readyState === WebSocket.OPEN;
+    if (this.#alarmAt === null && !this.ctx.getWebSockets().some(isOpen)) await this.ctx.storage.deleteAll();
   }
 
   *sockets(): Iterable<Socket> {

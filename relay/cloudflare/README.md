@@ -62,6 +62,8 @@ Nobody notices a deployment. Rooms are asleep nearly all the time, and take up t
 
 `https://contrail.caelen.workers.dev` always works. For the real name, take the `#` away from `routes` in `wrangler.toml` and deploy. The zone already has records for `contrail.sh` and `www.contrail.sh` that go through Cloudflare, which routes need. To go back, put the `#` in again and delete the two routes in the dashboard (Workers & Pages, contrail, Settings, Domains & Routes), because a deployment without them does not remove them.
 
+Then start the workflow "Deployed relay" with `https://contrail.sh`. A zone has protections that `workers.dev` does not have, and we could not try them. If displays are turned away with 403 and browsers are not, it is the Browser Integrity Check: switch it off for `/v1/*` with a Configuration Rule.
+
 Two settings of the zone make it better, and both are free. They are in the dashboard, not here:
 
 - **SSL/TLS, Edge Certificates, Always Use HTTPS: on.** The Worker sends people from `http` to `https`, but it does not run for files.
@@ -75,7 +77,7 @@ Two settings of the zone make it better, and both are free. They are in the dash
 
 Video goes straight from one device to the other. Behind most home routers a STUN server is enough for the two to find each other, and Cloudflare's is free, so everybody gets that one. Some offices and mobile networks need a TURN server in between, which passes the video on and costs money.
 
-**Displays on Linux need the key as well, even to go direct.** Their network library, libnice, asks STUN servers in the way of 2003 up to version 0.1.22, which Ubuntu 24.04 and Debian 13 have, and Cloudflare's server does not answer that. A cast on the same network works, and so does one to a display with a public address, but one from another home does not. With a key it does, because a TURN server says what a STUN server would, and that request is of today. `bun e2e/src/stun.ts <host>:<port>` shows whether a server answers the old way. Google's, Twilio's and Nextcloud's do. `STUN_URLS` in `wrangler.toml` can name one of them, but then somebody else learns the address of everyone who casts.
+**Displays on Linux need the key as well, even to go direct.** Their network library, libnice, asks STUN servers in the way of 2003 up to version 0.1.22, which Ubuntu 24.04 and Debian 13 have, and Cloudflare's server does not answer that. A cast on the same network works, and so does one to a display with a public address, but one from another home does not. With a key it does, because a TURN server says what a STUN server would, and that request is of today. `bun e2e/src/stun.ts <host>:<port>` shows whether a server answers the old way. Google's, Twilio's and Nextcloud's do. `STUN_URLS` in `wrangler.toml` can name one of them, but then somebody else learns the address of everyone who casts. We tried it for an hour with Google's, between two computers of GitHub in different networks: 720p at 30 pictures a second, 44 ms behind, straight from one to the other.
 
 **The relay needs two values to give out TURN credentials.** In the Cloudflare dashboard, under Realtime, TURN Server, create a key called `contrail`. The dashboard shows its ID and its secret, and the secret only this once. In this folder:
 
