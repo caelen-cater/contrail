@@ -956,7 +956,7 @@ mod tests {
     fn the_kiosk_test_finds_what_it_looks_for() {
         const THEIRS: [u8; 3] = [240, 230, 200];
         const GREEN: [u8; 3] = [0, 255, 0];
-        const SIGNAL: [u8; 3] = [255, 90, 31];
+        const SIGNAL: [u8; 3] = [20, 184, 166];
         const INK: [u8; 3] = [242, 247, 250];
         let view = VIEWS[0];
         let (across, down) = (view.width, view.height);
@@ -1132,7 +1132,9 @@ mod tests {
                 let found: Vec<_> = (x..x + width)
                     .filter(|x| {
                         let pixel = picture.pixel(*x as u32, (y + height / 2) as u32).unwrap();
-                        pixel.red() > 240 && (80..100).contains(&pixel.green()) && pixel.blue() < 45
+                        let seen = [pixel.red(), pixel.green(), pixel.blue()];
+                        let alike = |(a, b): (u8, f32)| (f32::from(a) - b).abs() < 12.0;
+                        seen.into_iter().zip(signal().parts()).all(alike)
                     })
                     .collect();
                 assert!(

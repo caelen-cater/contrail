@@ -24,7 +24,7 @@ Colours, type, spacing and motion come from `design/tokens.css`, served at `/ui/
 
 Everything is set in Mona Sans, and what is copied letter by letter (a code, an address with a port) in its wide cut or in Mona Sans Mono. The font is variable, and its optical size would follow the size in pixels, which differs from one display to the next: `lib/shared.css` pins three cuts instead, `--cut-label`, `--cut-text` and `--cut-display`, to use with `font-variation-settings`. Mona Sans Mono needs `font-variant-ligatures: none`, or it joins the characters of an address.
 
-The shared parts (the prompt, the corner code, the notice) are panes of smoked glass: `--glass`, `--glass-ink`, `--glass-soft`, `--glass-hair` and the rest in `lib/shared.css`. They stand over video, so their tint is opaque and nothing is blurred. `codeElement(code)` from `lib/runtime.js` writes a code as every screen shows it: each group a `.code-group`, with a `.code-dash` between two groups, which is a short trail with an orange dot at its head.
+The shared parts (the prompt, the corner code, the notice) are panes of smoked glass: `--glass`, `--glass-ink`, `--glass-soft`, `--glass-hair` and the rest in `lib/shared.css`. They stand over video, so their tint is opaque and nothing is blurred. `codeElement(code)` from `lib/runtime.js` writes a code as every screen shows it: each group a `.code-group`, with a `.code-dash` between two groups, which is a short trail with an teal dot at its head.
 
 ## A home screen
 

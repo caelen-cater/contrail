@@ -8,7 +8,7 @@
   --f-edge: 7vmin;
   --f-dark: 12 24 38;
   --f-light: 244 248 251;
-  --f-signal: var(--colour-signal, #ff5a1f);
+  --f-signal: var(--colour-signal, #14b8a6);
   /* One module of the QR code, and how many it has with its quiet zone */
   --m: .5556vmin;
   --n: 45;

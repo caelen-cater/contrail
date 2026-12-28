@@ -93,7 +93,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 
 - **Mona Sans for everything, Mona Sans Mono for what is copied.** One family with a width axis gives a thin clock, text and wide capitals for names and codes, so the product has one voice. Both are under the Open Font License.
 - **The font files are GitHub's own, unchanged.** The licence reserves the name "Mona" for unmodified copies, and a subset is a modified copy. The kiosk overlay needs static cuts, so those are named "Contrail".
-- **A code is wide capitals with a trail and an orange dot between its groups.** It is read aloud and typed, not copied, so it does not need a fixed pitch, and the trail makes it ours.
+- **A code is wide capitals with a trail and a teal dot between its groups.** It is read aloud and typed, not copied, so it does not need a fixed pitch, and the trail makes it ours.
 - **The sky is drawn, not photographed.** A drawn sky can follow the real hour, the moon and the weather outside, needs nothing fetched from anywhere, and aircraft can leave trails in it.
 - **The sun and the moon stand where they really are for the place.** A glance at the display then says what it is like outside, which a wallpaper cannot.
 - **The sky screen is two halves, a scene and a face.** The sky can be rebuilt without touching the clock and the card, and the face still works when the scene cannot draw.
@@ -113,6 +113,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The weather is drawn in thin lines.** Beside thin digits, a solid cloud was the heaviest thing on the display.
 - **The prompt's bar counts down in steps of a second on the page.** A bar that glided for a minute kept two cores busy on a display without a graphics card. The kiosk draws its own bar and can afford ten steps a second.
 - **The mark is three streaks, and the word beside it is drawn as outlines.** Both are the owner's design. The word is Geist, which nothing else here uses, and a font for one word would be 29 KB on every page.
+- **The accent colour is the teal of the mark.** It was orange before there was a mark, and the two together looked like two brands.
 - **`design/tokens.json` is the one tokens file**, and `design/tokens.css` is made from it, so that native apps can read the same source.
 - **The receiver UI is plain modules with no framework or build step.** It has to start fast on a Raspberry Pi Zero 2 W.
 

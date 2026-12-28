@@ -685,7 +685,7 @@ mod tests {
         let under = at(100, 103)[3];
         assert!((25..200).contains(&under), "a shadow under it: {under}");
         let colour = Ink::of("signal");
-        assert_eq!(colour.parts(), [255.0, 90.0, 31.0]);
+        assert_eq!(colour.parts(), [20.0, 184.0, 166.0]);
     }
 
     #[test]

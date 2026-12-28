@@ -43,7 +43,7 @@ const THEIRS: Colour = [240, 230, 200];
 const NEWS: Colour = [120, 30, 80];
 const BLACK: Colour = [0, 0, 0];
 const GREEN: Colour = [0, 255, 0];
-const SIGNAL: Colour = [255, 90, 31];
+const SIGNAL: Colour = [20, 184, 166];
 /// The words on the overlay's dark glass.
 const INK: Colour = [242, 247, 250];
 
