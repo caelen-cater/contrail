@@ -9,13 +9,13 @@ import { makeStock } from './stock.js'
 const ask = new URLSearchParams(location.search)
 const canvas = document.querySelector('canvas')
 const shot = SHOTS[ask.get('shot') ?? 'ground-noon']
-const width = Number(ask.get('w') ?? innerWidth), height = Number(ask.get('h') ?? innerHeight)
-canvas.width = width; canvas.height = height
+const shown = [Number(ask.get('w') ?? innerWidth), Number(ask.get('h') ?? innerHeight)]
+let [width, height] = shown // the inner size, smaller on weak cards
 
 const renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, alpha: false, powerPreference: 'high-performance' })
 renderer.autoClear = false
-renderer.setSize(width, height, false)
-const camera = new PerspectiveCamera(55, width / height, 1, 4e5)
+renderer.setSize(...shown, false)
+const camera = new PerspectiveCamera(55, shown[0] / shown[1], 1, 4e5)
 
 function look(t) {
   let { position, azimuth, pitch, fov } = shot.camera(t)
@@ -26,7 +26,7 @@ function look(t) {
   const [x, y, z] = towards(azimuth, pitch)
   camera.lookAt(position[0] + x, position[1] + y, position[2] + z)
   // A piece of the whole picture, for a close look on a machine without a graphics card.
-  if (ask.has('crop')) { const [x, y] = ask.get('crop').split(',').map(Number); camera.aspect = 16 / 9; camera.setViewOffset(1920, 1080, x, y, width, height) }
+  if (ask.has('crop')) { const [x, y] = ask.get('crop').split(',').map(Number); camera.aspect = 16 / 9; camera.setViewOffset(1920, 1080, x, y, ...shown) }
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
 }
@@ -44,6 +44,7 @@ film.ready = (async () => {
   const stock = ask.get('engine') === 'stock'
   clouds = stock ? makeStock({ renderer, camera, tables, shot, preset: ask.get('preset') ?? 'high' })
     : makeEngine({ renderer, camera, tables, shot, quality: ask.get('quality') ?? 'best', seed: ask.has('seed') ? Number(ask.get('seed')) : undefined, lap })
+  ;[width, height] = shown.map(v => Math.round(v * (clouds.inner ?? 1)))
   clouds.size(width, height)
   if (ask.has('clear')) clouds.uniforms.thick.value = 0
   light = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
@@ -60,15 +61,29 @@ film.ready = (async () => {
   ;['veilSky', 'veilAir', 'veilLeft', 'veilMirror'].forEach((name, i) => { picture.uniforms[name].value = veils.textures[i] })
   glare = makeGlare(); glare.size(width, height)
   develop = makeFilm()
+  develop.uniforms.larger.value = shown[0] / width; develop.uniforms.inner.value = [width, height]
   develop.uniforms.night.value = shot.night ?? 0
   lap('picture')
   if (ask.has('took')) console.warn(JSON.stringify(film.took))
 })()
 
+// What each pass costs: waits for the card after every one of them.
+const cost = {}, one = new Uint8Array(4)
+let since = 0, frames = 0
+function pass(name) {
+  if (!ask.has('passes')) return
+  const gl = renderer.getContext()
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one)
+  const now = performance.now()
+  if (name) (cost[name] ??= []).push(now - since)
+  since = performance.now()
+  if (name === 'film' && ++frames === 100) console.warn('passes ' + JSON.stringify(Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, Math.round(v.sort((a, b) => a - b)[v.length >> 1] * 10) / 10]))))
+}
 function frame(t) {
+  pass()
   look(t)
   const p = picture.uniforms
-  const [cloudsLight, cloudsWhere] = [clouds.draw(t)].flat()
+  const [cloudsLight, cloudsWhere] = [clouds.draw(t, pass)].flat()
   p.cloudsLight.value = cloudsLight; p.cloudsWhere.value = cloudsWhere ?? null
   p.fromView.value.extractRotation(camera.matrixWorld)
   p.eye.value.set(0, camera.position.y, 0)
@@ -76,12 +91,12 @@ function frame(t) {
   p.high.value = [9500, 22 * t]
   const within = clouds.within?.(t) ?? 0
   p.within.value = within; p.gone.value = clouds.moved ?? [0, 0, 0]
-  veil.draw(renderer, veils)
-  picture.draw(renderer, light)
+  veil.draw(renderer, veils); pass('veil')
+  picture.draw(renderer, light); pass('picture')
   develop.uniforms.light.value = light.texture
-  develop.uniforms.glare.value = glare.draw(renderer, light.texture)
+  develop.uniforms.glare.value = glare.draw(renderer, light.texture); pass('glare')
   develop.uniforms.all.value = glare.all; develop.uniforms.within.value = within; develop.uniforms.exposure.value = exposure
-  develop.draw(renderer)
+  develop.draw(renderer); pass('film')
 }
 film.draw = t => {
   if (Math.abs(t - last) > 0.2) { clouds.forget?.(); for (let i = Number(ask.get('warm') ?? 24); i > 0; i--) frame(t - i / 30) }

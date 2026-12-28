@@ -20,7 +20,8 @@ float depthAt(vec3 q, vec2 e, float wide, bool near, out float soft, out float c
   vec4 b = textureLod(billows, q * (20.0 / 32000.0), log2(max(wide, 1.0) / 12.5)) - 0.74;
   float torn = clamp(e.y + b.r * 1.4 + 0.25 - 0.35 * smoothstep(0.0, 700.0, y), 0.0, 1.0);
   crease = calm * (b.g + 0.7 * b.b) - 0.1 * (1.0 - calm);
-  float d = e.x + calm * dot(b, vec4(190.0, 135.0, 84.0, 40.0)) - torn * 28.0;
+  float knobs = 0.62 + 0.62 * smoothstep(-0.5, 0.2, b.r); // some sides are smoother than others
+  float d = e.x + calm * dot(b, vec4(190.0, 135.0, 84.0 * knobs, 40.0 * knobs)) - torn * 28.0;
   if (near && wide < 12.0) {
     vec3 swirl = (b.gba) * mix(14.0, 60.0, torn);
     vec4 s = textureLod(billows, (q.zyx + vec3(31.0, 7.0, 13.0) + swirl) * (164.0 / 32000.0), log2(max(wide, 0.05) / 1.52)) - 0.74;
@@ -78,7 +79,7 @@ void main() {
   light = vec4(0.0); where = vec4(400.0, 0.0, 0.0, 0.0);
   float through = 1.0, far = 0.0, sum = 0.0; vec3 glow = vec3(0.0);
   if (to > from) {
-    to = min(to, 250000.0);
+    to = min(to, 240000.0);
     // The light at the bottom and at the top of the layer, there where the ray meets it.
     vec3 about = (ray * mix(from, to, 0.3) + eye), up = normalize(about + centre);
     vec3 skyLow, skyHigh;
@@ -90,7 +91,7 @@ void main() {
     float tones[8]; float spread = 1.0;
     for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= 0.52; }
 
-    float t = from + luck * max(12.0, from * 0.004), before = from; bool outside = eye.y < box.y || eye.y > box.z || depthHere <= 0.0;
+    float t = from + luck * max(12.0, from * 0.004), before = from, cloud = -1.0; bool outside = eye.y < box.y || eye.y > box.z || depthHere <= 0.0;
     for (int i = 0; i < STEPS; i++) {
       if (t > to) break;
       vec3 p = eye + ray * t;
@@ -115,15 +116,17 @@ void main() {
       float step = max(least, soft * 0.35) * (1.0 + 2.0 * (1.0 - through));
 
       // Towards the sun: a few places near by in full detail, and then what the volume knows.
-      float way = 0.0, cloud = 0.0, reach = max(1.0, wide * 0.12);
+      if (through > 0.12 || cloud < 0.0) {
+      float way = 0.0, reach = max(1.0, wide * 0.12); cloud = 0.0;
       for (int k = 0; k < LIGHTS; k++) {
         float next = way + reach * (LIGHTS == 5 ? 11.0 : 18.0) * exp2(float(k) * 1.1), middle = 0.5 * (way + next);
         vec3 s = q + sunTowards * middle; vec2 se = shellAt(s);
         if (se.x > -REACH) { float ss, sc, sd = depthAt(s, se, max(wide, middle * 0.1), k < 2, ss, sc), blur = 0.4 * (next - way); cloud += thick * smoothstep(-blur, ss + blur, sd) * (next - way); }
         way = next;
       }
-      vec4 known = textureLod(lamp, inBox(q), 0.0);
       cloud += textureLod(lamp, inBox(q + sunTowards * way), 0.0).r;
+      }
+      vec4 known = textureLod(lamp, inBox(q), 0.0);
       float a = 1.0, b = 1.0, first = 0.0, deep = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(0.66, 1.06, smoothstep(-0.7, 0.3, crease));
       for (int n = 0; n < 8; n++) { float l = a * tones[n] * exp(-b * cloud); if (n < 3) first += l * (n == 0 ? 1.0 : inside); else deep += l * inside; a *= 0.76; b *= 0.52; }
       deep += 0.022 * inside / (1.0 + 0.03 * cloud);
@@ -152,7 +155,8 @@ void main() {
   }
   where.g = shade / max(weight, 1e-4);
   if (sum > 0.0) {
-    float cover = clamp((1.0 - through) / 0.988, 0.0, 1.0); 
+    // Far away the air has hidden the clouds before the tables lose their exactness.
+    float cover = clamp((1.0 - through) / 0.988, 0.0, 1.0), haze = 1.0 - smoothstep(130000.0, 235000.0, far); glow *= haze; cover *= haze; 
     vec3 thinned, air = GetSkyRadianceToPoint((eye + centre) * METER_TO_LENGTH_UNIT, (eye + ray * far + centre) * METER_TO_LENGTH_UNIT, 0.0, sunTowards, thinned);
     light = vec4(glow * thinned + air * cover * (1.0 - 0.55 * where.g), cover); where.r = far * 0.001;
   }
@@ -167,8 +171,10 @@ export const makeSettle = shared => new Pass('Settle', `
 uniform sampler2D light, where, before, beforeWhere;
 uniform mat4 fromClip, fromView, clipBefore; uniform vec3 moved; uniform vec2 full, few, nudge; uniform float often, fresh;
 layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
-vec4 flat4(vec4 c) { float l = 1.0 + 6.0 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); return vec4(c.rgb / l, c.a); }
-vec4 full4(vec4 c) { float l = 1.0 - 6.0 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); return vec4(c.rgb / max(l, 1e-3), c.a); }
+// Bright light is pressed together before it is averaged, or a few pixels would outshine all others. The light is that of
+// the cloud alone, without its cover, or the rims would turn dark.
+vec4 flat4(vec4 c) { float l = 1.0 + 6.0 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 1e-4); return vec4(c.rgb / l, c.a); }
+vec4 full4(vec4 c) { float l = 1.0 - 6.0 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 1e-4); return vec4(c.rgb / max(l, 0.02), c.a); }
 vec4 sharp(sampler2D map, vec2 at, vec2 size) {
   vec2 p = at * size, m = floor(p - 0.5) + 0.5, f = p - m;
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);

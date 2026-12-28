@@ -59,7 +59,7 @@ void main() {
 // and how much they cover.
 export const makePicture = (tables, clouds, shared) => new Pass('Picture', `
 ${airShader}
-${clouds ? cloudShader : 'uniform sampler3D billows; uniform vec3 sunTowards; const float EARTH = 6371000.0; float shadeAt(vec3 q) { return 1.0; }'}
+${clouds ? cloudShader : 'uniform vec3 sunTowards; const float EARTH = 6371000.0; float shadeAt(vec3 q) { return 1.0; }'}
 ${groundShader}
 uniform sampler2D cloudsLight, cloudsWhere, cirrus, veilSky, veilAir, veilLeft, veilMirror; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 drift, place, full, high; uniform float night, icy, spin, within; uniform vec3 gone;
 layout(location = 0) out vec4 light;
@@ -88,7 +88,7 @@ void main() {
   float pixel = 2.0 * fromClip[1][1] / full.y, cosine = dot(ray, sunTowards);
   float b = ray.y * (EARTH + eye.y), c = eye.y * (2.0 * EARTH + eye.y), d = b * b - c;
   vec4 clouds = texture(cloudsLight, uv);
-  float shaft = 1.0 - 0.55 * texture(cloudsWhere, uv).g;
+  float shaft = 1.0 - 0.55 * ${clouds ? 'texture(cloudsWhere, uv).g' : '0.0'};
   vec3 through, back;
   float hit = d > 0.0 && b < 0.0 ? -b - sqrt(d) : -1.0;
   if (hit > 0.0) {
@@ -124,6 +124,7 @@ void main() {
     }
   }
   light = vec4(back * (1.0 - clouds.a) + clouds.rgb, 1.0);
+${clouds ? '' : '}\n/*'}
   // In a cloud: vapour that passes the lens, as long as the shutter is open.
   if (within > 0.0) {
     float mist = 0.0, all = 0.0;
@@ -137,7 +138,7 @@ void main() {
     }
     light.rgb *= 1.0 + within * clouds.a * clamp(mist / all, -0.6, 0.6) * 1.3;
   }
-}`, {
+}${clouds ? '' : '*/'}`, {
   within: { value: 0 }, gone: { value: [0, 0, 0] }, ...airUniforms(tables), ...shared, cloudsLight: { value: null }, cloudsWhere: { value: null }, cirrus: { value: null }, veilSky: { value: null }, veilAir: { value: null }, veilLeft: { value: null }, veilMirror: { value: null }, night: { value: 0 }, icy: { value: 0 }, spin: { value: 0 }, high: { value: [9500, 0] }, place: { value: [0, 0] },
 }, airDefines)
 
@@ -171,12 +172,22 @@ export function makeGlare(steps = 6) {
 
 // The film: exposure, white balance, the curve of the tones, and a grain too fine to see, against bands.
 export const makeFilm = () => new Pass('Film', `
-uniform sampler2D light, glare, all; uniform float exposure, night, within;
+uniform sampler2D light, glare, all; uniform float exposure, night, within, larger; uniform vec2 inner;
 layout(location = 0) out vec4 colour;
 // Straight in the shadows and the middle, with a long shoulder, so that a white cloud keeps its forms.
 vec3 curve(vec3 x) { const float start = 0.5, most = 1.0; vec3 over = max(x - start, 0.0) / (most - start); return mix(x, start + (most - start) * over / (1.0 + over), step(start, x)); }
+vec3 seen(vec2 at) {
+  if (larger < 1.01) return texelFetch(light, ivec2(gl_FragCoord.xy), 0).rgb;
+  // Catmull and Rom's curve, in nine looks.
+  vec2 p = at * inner, m = floor(p - 0.5) + 0.5, f = p - m;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w = w1 + w2;
+  vec2 a = (m - 1.0) / inner, b = (m + w2 / w) / inner, c = (m + 2.0) / inner;
+  #define AT(x, y) min(textureLod(light, vec2(x, y), 0.0).rgb, 8.0)
+  return max(AT(b.x, b.y) * w.x * w.y + AT(b.x, a.y) * w.x * w0.y + AT(a.x, b.y) * w0.x * w.y + AT(c.x, b.y) * w3.x * w.y + AT(b.x, c.y) * w.x * w3.y
+    + AT(a.x, a.y) * w0.x * w0.y + AT(c.x, a.y) * w3.x * w0.y + AT(a.x, c.y) * w0.x * w3.y + AT(c.x, c.y) * w3.x * w3.y, 0.0);
+}
 void main() {
-  vec3 c = mix(texture(light, uv).rgb, texture(glare, uv).rgb, 0.055) * exposure * vec3(0.87, 1.0, 1.1);
+  vec3 c = mix(seen(uv), texture(glare, uv).rgb, 0.055) * exposure * vec3(0.87, 1.0, 1.1);
   if (within > 0.0) {
     // The eye opens in the dim light inside a cloud, until it is white there.
     float level = 0.0;
@@ -193,4 +204,4 @@ void main() {
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   colour = vec4(clamp(c, 0.0, 1.0) + (grain - 0.5) / 255.0, 1.0);
-}`, { light: { value: null }, glare: { value: null }, all: { value: null }, within: { value: 0 }, exposure: { value: 1 }, night: { value: 0 } })
+}`, { light: { value: null }, glare: { value: null }, all: { value: null }, within: { value: 0 }, larger: { value: 1 }, inner: { value: [1, 1] }, exposure: { value: 1 }, night: { value: 0 } })

@@ -4,11 +4,13 @@ import { makeClouds, makeSettle, makeTarget } from './clouds.js'
 import { blueNoise } from './noise.js'
 import { makeShell, SCENES } from './weather.js'
 
+// The steps. inner: how large the picture is drawn, against the size it is shown in; often: rays for one pixel in often
+// times often in every frame; steps, lights, shafts: places looked at along a ray, towards the sun, and in the air.
 export const QUALITY = {
-  best: { often: 2, steps: 110, lights: 5, shafts: 12 },
-  good: { often: 2, steps: 72, lights: 3, shafts: 8 },
-  low: { often: 4, steps: 64, lights: 3, shafts: 6 },
-  least: { often: 4, steps: 48, lights: 2, shafts: 4 },
+  best: { inner: 1, often: 2, steps: 110, lights: 5, shafts: 12 },
+  good: { inner: 1, often: 4, steps: 96, lights: 4, shafts: 8 },
+  low: { inner: 2 / 3, often: 4, steps: 72, lights: 3, shafts: 6 },
+  least: { inner: 1 / 2, often: 4, steps: 56, lights: 3, shafts: 4 },
 }
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
@@ -41,7 +43,7 @@ export function makeEngine({ renderer, camera, tables, shot, quality, seed, lap 
   const last = { position: new Vector3(), clip: new Matrix4(), drift: new Vector2(), t: 0 }
   const wrap = x => ((x % scene.across) + scene.across) % scene.across
   return {
-    uniforms: u, shell, scene,
+    uniforms: u, shell, scene, inner: q.inner,
     size(w, h) {
       few?.dispose(); now?.dispose(); old?.dispose()
       few = makeTarget(Math.ceil(w / q.often), Math.ceil(h / q.often)); now = makeTarget(w, h); old = makeTarget(w, h)
@@ -53,7 +55,7 @@ export function makeEngine({ renderer, camera, tables, shot, quality, seed, lap 
     moved: u.moved.value,
     // Forgets what has gathered, after a jump.
     forget() { u.fresh.value = 1 },
-    draw(t) {
+    draw(t, pass = () => {}) {
       const { position } = camera, wind = [shot.wind[0] * t, shot.wind[1] * t]
       // The origin of the shaders lies on the ground under the eye. Clouds stand still in the air, and the air moves.
       u.eye.value.set(0, position.y, 0)
@@ -63,10 +65,10 @@ export function makeEngine({ renderer, camera, tables, shot, quality, seed, lap 
       const nudges = NUDGES[q.often], spot = nudges[frame % nudges.length], round = Math.floor(frame / nudges.length)
       u.nudge.value.set(spot[0] + halton(1 + round % 16, 2), spot[1] + halton(1 + round % 16, 3))
       u.turn.value = frame % 1024
-      clouds.draw(renderer, few)
+      clouds.draw(renderer, few); pass('clouds')
       u.light.value = few.textures[0]; u.where.value = few.textures[1]
       u.before.value = old.textures[0]; u.beforeWhere.value = old.textures[1]
-      settle.draw(renderer, now)
+      settle.draw(renderer, now); pass('settle')
       ;[now, old] = [old, now]
       const rotation = new Matrix4().extractRotation(camera.matrixWorld).invert()
       last.position.copy(position); last.drift.set(...wind); last.clip.multiplyMatrices(camera.projectionMatrix, rotation)
