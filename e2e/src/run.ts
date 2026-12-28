@@ -328,6 +328,51 @@ const tests: Record<string, Test> = {
     await second.reads(/internet|connect|reach/i, 26_000)
   },
 
+  async 'the display asks once something has been chosen, and not at all when nothing is'({ world, relay, browser }) {
+    const receiver = await world.receiver('Parlour', relay)
+    const sam = await Person.arrive(browser)
+    await sam.scan(receiver)
+    // The browser's own box, which stays open until the test closes it.
+    await sam.page.evaluate(() => {
+      const { mediaDevices } = navigator
+      const pick = mediaDevices.getDisplayMedia.bind(mediaDevices)
+      const close = { with: (_: 'something' | 'nothing') => {} }
+      mediaDevices.getDisplayMedia = options => new Promise((resolve, reject) => {
+        close.with = what => what === 'something' ? resolve(pick(options)) : reject(new DOMException('Permission denied', 'NotAllowedError'))
+      })
+      Object.assign(window, { box: close })
+    })
+    const close = (what: 'something' | 'nothing') => sam.page.evaluate(what => (window as unknown as { box: { with(what: string): void } }).box.with(what), what)
+    await sam.openPattern()
+    await sam.click('Share this screen')
+    await sam.reads(/Choose what to share/)
+    await Bun.sleep(2000)
+    expect((await receiver.status()).approval === null, 'the display asked while the box was open')
+    await close('nothing')
+    await sam.reads(/Share to/)
+    await Bun.sleep(1000)
+    expect((await receiver.status()).approval === null, 'the display asked though nothing was chosen')
+    await sam.click('Share this screen')
+    await Bun.sleep(500)
+    await close('something')
+    await receiver.approve()
+    await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+  },
+
+  async 'a display that has lost its power is not said to be playing, and comes back by itself'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Attic', relay)
+    const ana = await Person.arrive(browser)
+    await ana.scan(receiver)
+    await ana.playLink(`${media.origin}/film.mp4`)
+    await receiver.approve()
+    await ana.reads(/^Playing on Attic/)
+    await world.unplug('Attic')
+    await ana.reads(/^The connection to Attic dropped/, 25_000)
+    expect(!(await ana.page.locator('main').innerText()).includes('goes on without it'), 'the page still says that the film goes on')
+    await world.receiver('Attic', relay)
+    await ana.reads(/^Share to Attic/, 25_000)
+  },
+
   async 'cancelling works at any moment, and the link is good for another try'({ world, relay, browser }) {
     const receiver = await world.receiver('Nook', relay)
     const sam = await Person.arrive(browser)
