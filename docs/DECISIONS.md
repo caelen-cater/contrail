@@ -159,6 +159,13 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A blocking script of a few lines chooses the first sky.** Without it the evening sky would flash before the visitor's own on every visit. It is on the same host and a fraction of a kilobyte.
 - **The code leaves as a trail and the sky gives way to the sender's ground colour.** The next page then appears on the colour that is already there, and the two feel like one.
 - **The site is built by Bun alone.** One page, one stylesheet and three small scripts do not need a bundler's configuration, and the build is the same forty lines on every machine.
+- **The pages for reading are paper, with a strip of the sky along the top.** A whole sky behind long text makes it harder to read, and a page without any sky would belong to another site.
+- **Each of those pages has its own hour, and in the dark all have the night.** The landing page goes through one day, and the pages behind it are places in that day. A bright noon above the night's ink would be two lights at once.
+- **A command on the site has to stand in the README it comes from, and the build stops when it does not.** A site that is written once and a README that changes every week drift apart, and a command that does not work is worse than none.
+- **Links into the repository are checked when the site is built, with the heading they point at.** A renamed file should break the build and not a visitor's click.
+- **`/status` asks from the visitor's own browser and keeps no history.** A record of uptime needs something that watches all the time, and we have no such thing, so the page says only what it has just seen.
+- **`/privacy` repeats the weaknesses that section 17 of the protocol names.** A page that lists only what is protected reads like a promise, and the code does not keep promises it has not made.
+- **The states on the site are stricter than those of the READMEs.** "Works today" is for what a person has run on the thing itself, and what only tests have run is "in testing", even where its own folder says that it works.
 
 ## SDK and extension
 

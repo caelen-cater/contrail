@@ -1,13 +1,13 @@
 # The site
 
-The page at the root of contrail.sh: the box for the code a display shows, and under it what Contrail is. Plain HTML, CSS and TypeScript, built by Bun with no dependencies at run time.
+The pages of contrail.sh: at the root the box for the code a display shows, and under it what Contrail is, and behind it five pages for reading. Plain HTML, CSS and TypeScript, built by Bun with no dependencies at run time.
 
 ```bash
 bun run build          # dist/, with hashed names under /assets/, and what a first visit weighs
 bun run dev            # builds, then serves dist/ at http://127.0.0.1:4400 as the hosted service would
 bun run check          # types
-bun run test           # the logic: the code box, the hours, the list of what exists, the display's story
-bun run test:browser   # the built page in a real browser, under the service's own policy
+bun run test           # the logic: the code box, the hours, what exists, the display's story, samples, the status
+bun run test:browser   # the built pages in a real browser, under the service's own policy
 ```
 
 The hosted service serves this folder's `dist/` at `/` and the web sender at `/send`: `relay/cloudflare/tools/build.ts` puts the two together and stops if both have a file of the same name that is not the same file. So the icons are copied from `apps/web/public` when the site is built, and everything else here has a name of its own.
@@ -22,7 +22,7 @@ There is no light or dark theme: the light is the hour.
 
 ## What works where: one file
 
-`src/platforms.json` says what exists, whether it sends or is a display, how far it is (`today`, `testing` or `building`), one honest sentence, its folder in the repository, and under `get` a download or store address once there is one. Every list on the site is made from it.
+`src/platforms.json` says what exists, whether it sends or is a display, how far it is (`today`, `testing` or `building`), one honest sentence about that (`note`), what it can do (`does`), its folder in the repository, how to build it today (`how`), and under `get` a download or store address once there is one. The list on the landing page and both lists on `/apps` are made from it. An entry with a `get` shows that link, named by `getName`, and nothing else on the site has to change.
 
 **To change a state, change that one word and build.** `today` is for what has been run for real on that system. What ran only in an emulator, a simulator, a container or CI is `testing`. The build stops if an entry names a folder that is not there, has no sentence, or uses a word the site does not use (`src/platforms.ts`, `problems`).
 
@@ -30,8 +30,10 @@ There is no light or dark theme: the light is the hour.
 
 | File | What it is |
 | --- | --- |
-| `src/index.html`, `src/404.html` | The pages. `{{...}}` is filled in by `build.ts`, which also holds where each link leads |
-| `src/platforms.json`, `src/platforms.ts` | What exists and how far it is, and the lists made from it |
+| `src/index.html`, `src/404.html` | The landing page, and the page for an address with nothing at it. `{{...}}` is filled in by `build.ts`, which also holds where each link leads |
+| `src/pages/`, `src/pages.ts`, `src/paper.css` | The pages for reading, their titles, and their look |
+| `src/reading.ts`, `src/status.ts`, `src/highlight.ts`, `src/lost.ts` | The copy button and the question to the service, the colours of samples, and the code box of the 404 page |
+| `src/platforms.json`, `src/platforms.ts` | What exists, how far it is and how to build it, and the lists made from it |
 | `src/site.css` | The whole look, on `design/tokens.css` |
 | `src/hours.ts`, `src/first.ts` | Which still sky stands in for the live one at this hour, and which ink stands on it. `first.ts` runs before the first picture |
 | `src/code-field.ts`, `src/code-logic.ts` | The code box, on `apps/web/src/code.ts`, so that both pages read a code the same way |
@@ -42,6 +44,7 @@ There is no light or dark theme: the light is the hour.
 | `tools/serve.ts` | Serves `dist/` with the headers of `relay/core`, for looking and for the browser test |
 | `tools/skies.mjs`, `tools/skies.py`, `tools/font.py`, `tools/og.mjs` | Make the skies, the type and the link picture. Run by hand when the scene, the font or the logo changes |
 | `tools/shots.mjs`, `tools/contrast.mjs` | Pictures of every plate and moment, and the contrast of every piece of text against the sky behind it |
+| `tools/pages.mjs`, `tools/strip-contrast.mjs` | Pictures of the pages for reading, and the contrast of what stands in their strip of sky |
 
 ## What it holds to
 
@@ -55,10 +58,20 @@ There is no light or dark theme: the light is the hour.
 - Nothing is asked of another host, there are no cookies, and nothing is inline: the page lives under the policy in `relay/core/src/web.ts`. The form is handled by the script, because that policy has `form-action 'none'`.
 - Before the scene, a first visit weighs under 150 KB compressed, and the build stops if it does not.
 
-## Pages that are not written yet
+## The pages for reading
 
-`/apps`, `/self-host`, `/developers`, `/privacy` and `/status` do not exist yet. Until they do, the links that will lead to them lead to places on this page or in the repository: `LINKS` in `build.ts`.
+`/apps`, `/self-host`, `/developers`, `/privacy` and `/status`. Each is `src/pages/<name>.html`, set into `src/pages/frame.html`, and `src/pages.ts` holds its title and description. They are paper by day and the night's ink in the dark, with a strip of the sky along the top: every page has its own hour of the day that the landing page goes through, and in the dark all of them have the night. What a part of a page is about stands in the margin, as the groups do in the list on the landing page.
+
+The build checks what a page claims about the repository, and stops when it is not so:
+
+- `{{gh:spec/PROTOCOL.md#17-security-notes}}` becomes the address of that file on GitHub. The file has to be there, and a heading of that name has to be in it.
+- `<pre data-lang="bash" data-from="relay/bun/README.md">` is a sample of code. Every line of it has to stand in that file, so that the site cannot give a command the folder itself does not give. `data-free="1"` lets the first line be our own. The same holds for `how.run` in `platforms.json`.
+- The words "relay", "peer", "pairing" and "session" stop the build on a page that is not marked `technical` in `src/pages.ts`. `/self-host` and `/developers` explain "relay" before they use it.
+
+Samples are coloured when the site is built (`src/highlight.ts`). The button that copies one is added by the script, so there is none without scripts. `/status` asks `/.well-known/contrail` of the service the page came from and says the answer in words (`src/status.ts`). It keeps no history, and without scripts it says how to ask by hand.
 
 ## Type
+
+Code is set in Mona Sans Mono, which is GitHub's own file from `design/fonts`, unchanged, and so keeps its name.
 
 `assets/contrail-sans.woff2` is a cut of Mona Sans (SIL Open Font License 1.1): basic Latin, weight 300 to 680, width 100 to 112, optical size 16 to 72. The licence reserves the name "Mona", so the cut has a name of its own. `design/fonts/LICENSE-Mona-Sans.txt` is its licence.

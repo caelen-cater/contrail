@@ -33,6 +33,7 @@
   --top-ink: #fff;
   color-scheme: light dark;
 }
+@media (min-width: 1700px) { :root { --rail: 21rem; } }
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: var(--colour-ink);
@@ -62,12 +63,13 @@ a:hover { text-decoration-thickness: .12em; }
 /* ---- The sky along the top, and what stands in it ---- */
 .strip { position: absolute; inset: 0 0 auto; height: var(--strip); overflow: hidden; background: var(--air) center / cover no-repeat; }
 .strip::after { content: ""; position: absolute; inset: 0; background: var(--veil, none); }
-[data-page="apps"] { --air: linear-gradient(#2468c3, #418adb); --sky: url("../assets/sky-noon-wide.webp"); --at: 50% 14%; --veil: linear-gradient(rgb(9 38 105 / .42), rgb(9 38 105 / .12)); }
+[data-page="apps"] { --air: linear-gradient(#64a4e5, #b7d3ee); --sky: url("../assets/sky-day-wide.webp"); --at: 50% 100%; --top-ink: var(--colour-ink); }
 [data-page="self-host"] { --air: linear-gradient(#a9bac6, #e8c48f); --sky: url("../assets/sky-gold-turned-wide.webp"); --at: 50% 93%; --top-ink: var(--colour-ink); --veil: linear-gradient(rgb(255 242 220 / .34), rgb(255 242 220 / 0) 70%); }
 [data-page="developers"] { --air: linear-gradient(#2b4988, #697397); --sky: url("../assets/sky-dusk-wide.webp"); --at: 50% 58%; --veil: linear-gradient(rgb(10 18 60 / .5), rgb(10 18 60 / .1)); }
 [data-page="privacy"] { --air: linear-gradient(#cdd4dd, #b9c5d5); --sky: url("../assets/sky-fog-wide.webp"); --at: 50% 88%; --top-ink: var(--colour-ink); }
 [data-page="status"] { --air: linear-gradient(#2c4988, #66709e); --sky: url("../assets/sky-dawn-wide.webp"); --at: 50% 42%; --veil: linear-gradient(rgb(10 18 60 / .5), rgb(10 18 60 / .1)); }
-.strip { background-image: var(--sky), var(--air); background-position: var(--at), center; }
+/* The picture is always a good three times as tall as the strip, so that every window shows the same part of the sky. */
+.strip { background-image: var(--sky), var(--air); background-position: var(--at), center; background-size: max(100%, calc(var(--strip) * 3.2 * 16 / 9)) auto, cover; }
 @media (prefers-color-scheme: dark) {
   /* In the dark every page has the night. */
   html[data-page] { --air: linear-gradient(#0b1022, #121c38); --sky: url("../assets/sky-night-wide.webp"); --at: 50% 22%; --top-ink: #fff; --veil: linear-gradient(rgb(12 24 38 / 0) 60%, rgb(12 24 38 / .5)); }
@@ -180,7 +182,9 @@ p code, li code, dd code, dt code { overflow-wrap: anywhere; }
 .links { display: flex; flex-wrap: wrap; gap: .3em 1.75em; font-weight: 560; font-size: 1rem; }
 .get { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3em 1.75em; margin-top: .9em; }
 .get > * { margin: 0; }
+.get details { min-width: 0; max-width: 100%; }
 .get details[open] { flex-basis: 100%; margin-bottom: .6em; }
+.get details p { overflow-wrap: anywhere; }
 
 details { margin-top: .9em; }
 summary { width: fit-content; font-size: 1rem; font-weight: 560; cursor: pointer; list-style: none; }

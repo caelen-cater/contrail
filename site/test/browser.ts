@@ -198,6 +198,7 @@ for (const slug of READING) {
     assert.match(await page.title(), /\. Contrail$/)
     assert.equal(await page.locator('nav a[aria-current="page"]').count() >= 1, true, 'no link says that this is the page one is on')
     await page.evaluate(() => document.fonts.ready)
+    await page.locator('details').evaluateAll(all => { for (const one of all) (one as HTMLDetailsElement).open = true })
     for (const width of [390, 360, 320]) {
       await page.setViewportSize({ width, height: 700 })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `the page is wider than a window of ${width}`)
