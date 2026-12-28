@@ -33,6 +33,8 @@ for i in $(seq 120); do
   sleep 4
 done
 [ "$up" = 1 ] || { cat "$name.log"; exit 1; }
+# Right after it has started, apps of the system answer late, and a window that says so would lie over ours for ever.
+adb shell settings put global hide_error_dialogs 1
 sleep 10
 adb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000'
 adb shell 'getprop ro.build.fingerprint; wm size; wm density; pm list packages | grep -c com.google.android.gms' || true

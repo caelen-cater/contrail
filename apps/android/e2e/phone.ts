@@ -121,6 +121,9 @@ export class Phone {
       return await until(`"${words}" on the screen`, async () => {
         const nodes = await this.nodes()
         if (nodes.length) last = nodes
+        // The system says so of its own apps too, on a computer that is as slow as this.
+        const wait = nodes.some(node => /isn't responding|keeps stopping/.test(node.text)) && nodes.find(node => /^(Wait|Close app)$/.test(node.text))
+        if (wait) await this.shell('input', 'tap', String(Math.round(wait.x)), String(Math.round(wait.y)))
         return nodes.find(node => fits(node.text) || fits(node.label))
       }, timeout)
     } catch (error) {

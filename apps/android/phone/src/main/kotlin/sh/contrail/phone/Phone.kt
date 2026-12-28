@@ -1,11 +1,15 @@
 package sh.contrail.phone
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.edit
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +62,23 @@ class Phone private constructor(context: Context) {
         desk.start()
         scope.launch { displays.all.collect { desk.nearby(it.values) } }
         scope.launch { settings.values.map { it.name to it.relay }.distinctUntilChanged().collect { desk.settingsChanged() } }
+        scope.launch {
+            desk.view.map { view -> view.displays.filter { it.known }.mapNotNull { display -> display.name?.let { display.id to it } }.takeIf { view.ready } }.distinctUntilChanged().collect { if (it != null) offer(context, it) }
+        }
         scope.launch { desk.view.map(::need).distinctUntilChanged().collect { SharingService.follow(context, it) } }
+    }
+
+    /** The displays that were used last, for the share sheet and for whoever holds the icon of the app. */
+    private fun offer(context: Context, known: List<Pair<String, String>>) {
+        val icon = IconCompat.createWithResource(context, sh.contrail.shared.R.mipmap.icon)
+        val offered = known.take(ShortcutManagerCompat.getMaxShortcutCountPerActivity(context).coerceAtMost(4)).mapIndexed { rank, (id, name) ->
+            ShortcutInfoCompat.Builder(context, id)
+                .setShortLabel(name).setIcon(icon).setRank(rank).setLongLived(true)
+                .setCategories(setOf(DISPLAY))
+                .setIntent(Intent(context, MainActivity::class.java).setAction(DISPLAY).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, id))
+                .build()
+        }
+        ShortcutManagerCompat.setDynamicShortcuts(context, offered)
     }
 
     private fun need(view: SendView): Need {
@@ -95,6 +115,8 @@ class Phone private constructor(context: Context) {
     }
 
     companion object {
+        /** A display that is offered by name. It stands in `res/xml/shortcuts.xml` too. */
+        const val DISPLAY = "sh.contrail.DISPLAY"
         private var made: Phone? = null
 
         /** Call it from the main thread. */

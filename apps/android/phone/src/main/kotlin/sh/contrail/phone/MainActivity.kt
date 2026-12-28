@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -106,8 +107,11 @@ class MainActivity : ComponentActivity() {
                     address != null -> Content.link(address)?.let(phone.desk::show)
                 }
             }
+            Phone.DISPLAY -> {}
             else -> return
         }
+        // Somebody picked the display itself, in the share sheet or on the icon of the app.
+        intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID)?.let(phone.desk::display)
         page = Page.MAIN
         // The same thing must not be sent again when the phone is turned.
         setIntent(Intent(this, MainActivity::class.java))

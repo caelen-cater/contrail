@@ -12,7 +12,7 @@ mkdir -p "$(dirname "$out")"
 Contrail is under the Apache License 2.0, below. It contains the software and the works of others, under these licences.
 
 Under the Apache License 2.0
-  AndroidX, Jetpack Compose and Media3, by The Android Open Source Project
+  AndroidX, Jetpack Compose, CameraX and Media3, by The Android Open Source Project
   Kotlin, kotlinx.coroutines and kotlinx.serialization, by JetBrains s.r.o. and contributors
   OkHttp and Okio, by Square, Inc.
   ZXing, by the ZXing authors

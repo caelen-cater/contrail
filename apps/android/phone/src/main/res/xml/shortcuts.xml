@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The displays that are known stand in the share sheet themselves. Phone.kt says which they are. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="sh.contrail.phone.MainActivity">
+        <data android:mimeType="image/*" />
+        <data android:mimeType="video/*" />
+        <data android:mimeType="audio/*" />
+        <data android:mimeType="text/plain" />
+        <category android:name="sh.contrail.DISPLAY" />
+    </share-target>
+</shortcuts>

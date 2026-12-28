@@ -36,9 +36,9 @@ export class Television {
   readonly #log: Subprocess<'ignore', 'pipe', 'inherit'>
   #pictures = 0
 
-  private constructor(readonly folder: string) {
+  private constructor(readonly folder: string, readonly device: string[]) {
     mkdirSync(folder, { recursive: true })
-    this.#log = spawn(['adb', 'logcat', '-v', 'raw', '-T', '1', '-s', 'ContrailState:I'], { stdout: 'pipe', stderr: 'inherit', stdin: 'ignore' })
+    this.#log = spawn(['adb', ...device, 'logcat', '-v', 'raw', '-T', '1', '-s', 'ContrailState:I'], { stdout: 'pipe', stderr: 'inherit', stdin: 'ignore' })
     void this.#listen()
   }
 
@@ -60,20 +60,22 @@ export class Television {
     }
   }
 
-  static async on(folder: string): Promise<Television> {
-    await $`adb wait-for-device`.quiet()
+  /** [serial] names one of several devices. */
+  static async on(folder: string, serial?: string): Promise<Television> {
+    const device = serial ? ['-s', serial] : []
+    await $`adb ${device} wait-for-device`.quiet()
     if (STACKS) await $`adb root && sleep 3 && adb wait-for-device`.quiet().nothrow()
-    await $`adb logcat -c`.quiet().nothrow()
-    return new Television(folder)
+    await $`adb ${device} logcat -c`.quiet().nothrow()
+    return new Television(folder, device)
   }
 
   /** Starts the app afresh, with settings that only a debug build takes. */
   async open(settings: Record<string, string> = {}, { forget = false } = {}): Promise<void> {
-    await $`adb shell am force-stop ${APP}`.quiet()
-    if (forget) await $`adb shell pm clear ${APP}`.quiet()
+    await $`adb ${this.device} shell am force-stop ${APP}`.quiet()
+    if (forget) await $`adb ${this.device} shell pm clear ${APP}`.quiet()
     this.state = { phase: 'HOME', devices: 0 }
     const extras = Object.entries(settings).flatMap(([key, value]) => ['--es', key, `'${value}'`])
-    const started = $`adb shell am start -W -n ${APP}/.MainActivity ${extras}`.quiet()
+    const started = $`adb ${this.device} shell am start -W -n ${APP}/.MainActivity ${extras}`.quiet()
     if (STACKS) for (const second of [3, 5, 7]) setTimeout(() => void this.#stacks(second), second * 1000)
     await started
   }
@@ -84,7 +86,7 @@ export class Television {
   async #stacks(second: number): Promise<void> {
     if (second === 3) this.#starts++
     const file = join(this.folder, `stacks-${this.#starts}-after-${second}s.txt`)
-    await Bun.write(file, await $`adb shell ${`debuggerd -b $(pidof ${APP})`}`.quiet().nothrow().text())
+    await Bun.write(file, await $`adb ${this.device} shell ${`debuggerd -b $(pidof ${APP})`}`.quiet().nothrow().text())
   }
 
   async waitFor(what: string, test: (state: State) => unknown, timeout = 20_000): Promise<State> {
@@ -97,14 +99,14 @@ export class Television {
 
   /** Holds a key until Android repeats it. */
   async hold(key: string): Promise<void> {
-    await $`adb shell input keyevent --longpress KEYCODE_${key}`.quiet()
+    await $`adb ${this.device} shell input keyevent --longpress KEYCODE_${key}`.quiet()
     await Bun.sleep(350)
   }
 
   /** Presses keys of the remote, one after the other. */
   async press(...keys: string[]): Promise<void> {
     for (const key of keys) {
-      await $`adb shell input keyevent KEYCODE_${key}`.quiet()
+      await $`adb ${this.device} shell input keyevent KEYCODE_${key}`.quiet()
       await Bun.sleep(350)
     }
   }
@@ -116,9 +118,9 @@ export class Television {
   async #tree(): Promise<string> {
     const file = '/data/local/tmp/ui.xml'
     for (let i = 0; i < 2; i++) {
-      await $`adb shell rm -f ${file}`.quiet().nothrow()
-      await $`adb shell uiautomator dump ${file}`.quiet().nothrow()
-      const tree = await $`adb exec-out cat ${file}`.quiet().nothrow().text()
+      await $`adb ${this.device} shell rm -f ${file}`.quiet().nothrow()
+      await $`adb ${this.device} shell uiautomator dump ${file}`.quiet().nothrow()
+      const tree = await $`adb ${this.device} exec-out cat ${file}`.quiet().nothrow().text()
       if (tree.includes('<hierarchy')) return tree
     }
     return ''
@@ -140,7 +142,7 @@ export class Television {
 
   /** What the system says about our app when it has stopped answering since this was last asked. */
   async hung(): Promise<string | undefined> {
-    const log = await $`adb logcat -d -s ActivityManager:E`.quiet().nothrow().text()
+    const log = await $`adb ${this.device} logcat -d -s ActivityManager:E`.quiet().nothrow().text()
     const all = log.split('\n').flatMap((line, i, lines) => line.includes('ANR in sh.contrail.tv') ? [lines.slice(i, i + 4).find(next => next.includes('Reason:')) ?? line] : [])
     const fresh = all.filter(line => !this.#hung.has(line))
     for (const line of fresh) this.#hung.add(line)
@@ -166,7 +168,7 @@ export class Television {
   }
 
   async type(text: string): Promise<void> {
-    await $`adb shell input text ${text.replaceAll(' ', '%s')}`.quiet()
+    await $`adb ${this.device} shell input text ${text.replaceAll(' ', '%s')}`.quiet()
   }
 
   /** Lets in whoever asks, with the remote. Gives the name on the display. */
@@ -186,7 +188,7 @@ export class Television {
 
   /** A picture of the display, kept in the folder under its number and name. */
   async picture(name: string): Promise<PNG> {
-    const bytes = Buffer.from(await $`adb exec-out screencap -p`.quiet().arrayBuffer())
+    const bytes = Buffer.from(await $`adb ${this.device} exec-out screencap -p`.quiet().arrayBuffer())
     writeFileSync(join(this.folder, `${String(++this.#pictures).padStart(2, '0')}-${name}.png`), bytes)
     return PNG.sync.read(bytes)
   }

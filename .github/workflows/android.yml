@@ -310,3 +310,49 @@ jobs:
             not-answering.txt
             phone.log
           retention-days: 14
+
+  pair:
+    name: From a phone to a television
+    needs: [app, web]
+    # Not for a few steps on the others.
+    if: ${{ !inputs.only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: sudo apt-get update -q && sudo apt-get install -qy ffmpeg coturn
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: apps/android/e2e
+      - uses: actions/download-artifact@v8
+        with: { name: web, path: apps/web/dist }
+      - uses: actions/download-artifact@v8
+        with: { name: tv-apk, path: tv }
+      - uses: actions/download-artifact@v8
+        with: { name: phone-apk, path: phone }
+      - name: Start both, one after the other
+        timeout-minutes: 20
+        env: { EMULATOR_MEMORY: 2560, EMULATOR_CORES: 2 }
+        run: |
+          image="system-images;android-30;default;x86_64"
+          .github/android-emulator.sh television tv_1080p "$image" swangle_indirect 5554
+          .github/android-emulator.sh telephone pixel_4 "$image" swangle_indirect 5556
+      - name: Cast from one to the other
+        timeout-minutes: 15
+        run: bun apps/android/e2e/pair-run.ts phone/debug/phone-universal-debug.apk tv/debug/tv-universal-debug.apk pictures
+      - name: What they said
+        if: always()
+        run: |
+          for one in 5554 5556; do timeout 30 adb -s emulator-$one logcat -d -s Contrail:V AndroidRuntime:E libc:F DEBUG:F > logcat-$one.txt || true; tail -n 80 logcat-$one.txt; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pair
+          path: |
+            pictures
+            logcat-*.txt
+            television.log
+            telephone.log
+          retention-days: 14

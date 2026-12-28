@@ -56,11 +56,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import sh.contrail.engine.Log
 
 @Composable
-internal fun ScanCard(mayScan: Boolean, hands: Hands, onPage: (Page) -> Unit) {
+internal fun ScanCard(mayScan: Boolean, stray: Boolean, hands: Hands, onPage: (Page) -> Unit) {
     Column(Modifier.padding(start = MARGIN, end = MARGIN, top = 24.dp, bottom = MARGIN)) {
         Title(if (mayScan) "Scan the display" else "No camera")
         Spacer(Modifier.height(8.dp))
-        Body(if (mayScan) "Its code is on a card, low on the right." else "Contrail may not use the camera of this device. You can allow it in the settings, or type the code instead.")
+        Body(
+            when {
+                !mayScan -> "Contrail may not use the camera of this device. You can allow it in the settings, or type the code instead."
+                stray -> "That QR code belongs to something else. The one of a display is on a card, low on its right."
+                else -> "Its code is on a card, low on the right."
+            },
+        )
         Spacer(Modifier.height(18.dp))
         if (!mayScan) {
             BigButton("Open the settings", onClick = hands::systemSettings)

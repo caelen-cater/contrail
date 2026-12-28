@@ -81,7 +81,7 @@ async function atTheDisplay(): Promise<void> {
 const steps: Record<string, () => Promise<string | void>> = {
   async 'the first start'() {
     await phone.open({ server: relay.host, name: 'Sam’s phone', hour: '13.0' }, { forget: true })
-    await phone.find('Share to a display')
+    await phone.find(/^(Share to a display|On this network)$/)
     await Bun.sleep(4000)
     const picture = await phone.picture('start')
     expect(look(picture, [0.1, 0.1, 0.9, 0.4]).varied > 0.005 && look(picture, [0.1, 0.1, 0.9, 0.4]).light > 0.15, 'there is no sky')
@@ -368,7 +368,7 @@ if (release) {
     await $`adb uninstall ${APP}`.quiet()
     await $`adb install -g ${release}`.quiet()
     await phone.shell('am', 'start', '-W', '-n', `${APP}/sh.contrail.phone.MainActivity`)
-    await phone.find('Share to a display', 60_000)
+    await phone.find(/^(Share to a display|On this network)$/, 60_000)
     await phone.tap('Settings')
     await phone.tap(/^Server$/)
     await Bun.sleep(1000)

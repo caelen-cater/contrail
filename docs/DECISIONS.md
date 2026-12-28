@@ -222,6 +222,15 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A television takes casts only while the app is on it, without a background service.** Android lets no app come to the front by itself, so a cast to an app in the background would play where nobody sees it.
 - **A number turns into buttons at the first press of the remote.** The number is there to show that somebody is in the room, and a remote in the hand shows that too.
 - **Mirrors are shown as soon as they are decoded.** WebRTC would hold pictures back to space them evenly, and a mirror that lags is worse than one that is a little uneven.
+- **The phone looks like a display.** The same sky, the name in the same place and one card low on it: whoever has seen the one knows the other, and one kind of screen is less to get right than a dozen.
+- **The phone's sender is the desktop's in Kotlin, and passes its tests.** Two that behave differently would each have bugs of their own. A program without a phone takes the same commands, so most of it is tested in seconds.
+- **The phone sends H.264, with VP8 only for an encoder that fails.** Every display takes it, and phones have encoded it in hardware for ten years. WebRTC's own list leaves it out on chips it does not know, so the encoder is chosen here.
+- **The sound of a mirror is what the phone plays, and the microphone is never opened.** People see a light when it is, and would be right to ask why.
+- **The sound of a mirror is off until somebody wants it.** Android asks for permission to record audio, and a question like that in front of the first mirror would frighten people away from it.
+- **A phone that shares its screen stays on.** Android ends the sharing when the screen locks.
+- **Codes are scanned with ZXing.** What Google offers needs its services, and would not run on every phone.
+- **A phone that is also a display has two sets of keys.** To everybody else it is two devices, as a Mac is.
+- **Only our own server's links open the app by themselves.** Android checks each server that an app names, and the app cannot know the others.
 
 ## Apple
 

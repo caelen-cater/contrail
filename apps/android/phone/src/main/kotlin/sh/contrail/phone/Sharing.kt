@@ -16,6 +16,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import sh.contrail.core.DeviceKind
 import sh.contrail.engine.sending.Content
+import sh.contrail.engine.sending.Links
 import sh.contrail.engine.sending.Scene
 import sh.contrail.engine.sending.SendView
 import sh.contrail.phone.ui.Around
@@ -43,6 +44,8 @@ internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boo
     val settings by phone.settings.values.collectAsStateWithLifecycle()
     val sound by phone.choices.sound.collectAsStateWithLifecycle()
     var only by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The scanner has read a QR code that belongs to something else. */
+    var stray by remember(page) { mutableStateOf(false) }
     val around = Around(if (phone.kind == DeviceKind.Tablet) "tablet" else "phone")
 
     // Getting to a display, by whatever way, is the end of looking for one.
@@ -65,7 +68,7 @@ internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boo
     val look = painted ?: guess
     val showing = view.showing
     val picture: (@Composable () -> Unit)? = when {
-        page == Page.SCAN && mayScan -> ({ Scanner(onFound = { hands.code(it, null) }) })
+        page == Page.SCAN && mayScan -> ({ Scanner(onFound = { if (Links.find(it) != null) hands.code(it, null) else stray = true }) })
         page != Page.MAIN && page != Page.ADDRESS -> null
         else -> shown(view, phone)
     }
@@ -75,12 +78,11 @@ internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boo
     val light = picture == null && !Ink.on(look, null).deep
     SideEffect { activity?.let { WindowCompat.getInsetsController(it.window, root).isAppearanceLightStatusBars = light } }
 
-    if (!view.ready) return SkyView(painter, world)
     PhoneScreen(
         view, page, around, look, hands, onPage,
         only = only, onOnly = { only = it },
         settings = PhoneSettings(
-            relay = settings.relay, sound = sound, version = BuildConfig.VERSION_NAME, mayScan = mayScan,
+            relay = settings.relay, sound = sound, version = BuildConfig.VERSION_NAME, mayScan = mayScan, strayCode = stray,
             canTurnCamera = ((showing?.content as? Content.Live)?.feed as? CameraFeed)?.canFlip == true,
             sharesSound = ((showing?.content as? Content.Live)?.feed as? ScreenFeed)?.hasSound == true,
         ),

@@ -94,11 +94,11 @@ export class World {
   }
 
   /** A relay as another computer sees it: an address on the network, and a certificate the relay made itself. */
-  async relayOnTheNetwork(): Promise<Relay> {
+  async relayOnTheNetwork(extra?: Record<string, string>): Promise<Relay> {
     if (process.env['CONTRAIL_RELAY']) throw new NotRun('this relay was not started here')
     const [plain, secure] = [await freePort(), await freePort()]
     const host = `${privateAddress()}:${secure}`
-    const env = { HTTP_PORT: String(plain), HTTPS_PORT: String(secure) }
+    const env = { HTTP_PORT: String(plain), HTTPS_PORT: String(secure), ...extra }
     return { ...(await this.#startRelay(env, `http://localhost:${plain}`)), origin: `https://${host}`, host }
   }
 

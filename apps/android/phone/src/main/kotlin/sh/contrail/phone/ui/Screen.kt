@@ -3,6 +3,7 @@ package sh.contrail.phone.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +43,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,6 +97,12 @@ fun PhoneScreen(
             Box(Modifier.fillMaxWidth().height(140.dp).background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .55f), 1f to Color.Transparent)))
         }
 
+        // What is known is there a moment after the app is. Then the card comes up, once.
+        val still = LocalInspectionMode.current
+        val come = remember { Animatable(if (still) 1f else 0f) }
+        LaunchedEffect(view.ready) { if (view.ready) come.animateTo(1f, tween(Tokens.Motion.arrive, easing = Tokens.Motion.easeOut)) }
+        if (!view.ready) return@BoxWithConstraints
+
         val edge = if (low) 16.dp else if (wide) 28.dp else 12.dp
         TopBar(view, page, look, onPicture, hands, onPage, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
             // On a phone on its side the card reaches up to where the settings would be.
@@ -100,6 +110,10 @@ fun PhoneScreen(
 
         Card(
             Modifier
+                .graphicsLayer {
+                    alpha = come.value
+                    translationY = (1 - come.value) * 48.dp.toPx()
+                }
                 .align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(start = edge, end = edge, bottom = edge, top = if (low) edge else 64.dp)
@@ -129,7 +143,7 @@ private data class Panel(val scene: Scene, val page: Page, val display: String?)
 @Composable
 private fun Contents(panel: Panel, view: SendView, around: Around, hands: Hands, onPage: (Page) -> Unit, only: String?, onOnly: (String?) -> Unit, settings: PhoneSettings, now: () -> Long) {
     when (panel.page) {
-        Page.SCAN -> ScanCard(settings.mayScan, hands, onPage)
+        Page.SCAN -> ScanCard(settings.mayScan, settings.strayCode, hands, onPage)
         Page.CODE -> CodeCard(view, only, around, hands)
         Page.ADDRESS -> AddressCard(view, hands, onPage)
         Page.SETTINGS -> SettingsCard(view, around, hands, onPage)
@@ -158,6 +172,8 @@ data class PhoneSettings(
     val sound: Boolean = false,
     val version: String = "",
     val mayScan: Boolean = true,
+    /** The scanner has read something that is not the code of a display. */
+    val strayCode: Boolean = false,
     val canTurnCamera: Boolean = false,
     /** Whether the sound of this device goes with the screen that is shared now. */
     val sharesSound: Boolean = false,

@@ -2,8 +2,8 @@
 
 | App | State |
 | --- | --- |
+| `:phone`, for phones and tablets | Shares the screen, the camera, photos, files and links, and can be a display itself. Tested on emulators, not yet on a real device |
 | `:tv`, for Google TV, Android TV and Fire TV | Receives screens, links, files and photos. Tested on emulators, not yet on a real television |
-| Phone and tablet | To be built. What it needs of the protocol is in `:engine` already |
 
 One television app serves all of them, because nothing in it needs Google Play services. New Fire TV Sticks run Vega OS, which cannot run Android apps at all, so there will be none for them.
 
@@ -37,7 +37,9 @@ cd apps/android && ./gradlew :tv:assembleDebug
 adb install -r tv/build/outputs/apk/debug/tv-universal-debug.apk
 ```
 
-It uses `contrail.sh`. For a server of your own, press OK on the home screen and choose **Server**. An address on your own network, such as `192.168.1.5:8443`, may have a certificate that it made itself.
+For a phone or a tablet it is `:phone:assembleDebug` and `phone/build/outputs/apk/debug/phone-universal-debug.apk`.
+
+It uses `contrail.sh`. For a server of your own, press OK on the home screen of the television, or open the settings of the phone, and choose **Server**. An address on your own network, such as `192.168.1.5:8443`, may have a certificate that it made itself.
 
 `./gradlew :tv:assembleRelease` gives one file for each processor, of 13 to 24 MB. They have no signature until there is a key for one:
 
@@ -51,20 +53,39 @@ CONTRAIL_KEYSTORE=$PWD/contrail.jks CONTRAIL_KEYSTORE_PASSWORD=... ./gradlew :tv
 
 Keep that file and its password safe, and out of the repository. An app can only be updated with the key it was first published with.
 
+GitHub signs both apps with it once the repository has these secrets: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 contrail.jks`), `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS` if it is not `contrail`. Until then the builds in the artifacts `tv-apk` and `phone-apk` of a run are signed for tests, which a phone installs and no shop takes.
+
+### Links that open the app
+
+`contrail://` links open the app everywhere. Links such as `https://contrail.sh/c/...` do so as soon as that server vouches for the app, with the package `sh.contrail.app` and the SHA-256 fingerprint of the key it is signed with (`keytool -list -v -keystore contrail.jks`):
+
+```json
+[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": { "namespace": "android_app", "package_name": "sh.contrail.app", "sha256_cert_fingerprints": ["AB:CD:..."] } }]
+```
+
+Links of any other server open its page, which offers **Open in the app**.
+
 ## Where things are
 
 | Folder | What is in it |
 | --- | --- |
 | `core` | The Kotlin half of the bindings, which `core/build-bindings.sh` writes. Nothing is kept here |
-| `engine` | A whole receiver without its pixels, and a sender's connection: `ReceiverHost`, `SenderConnection`. Also the sockets, the server for devices nearby, the settings, the weather and who is on the display when. Plain Kotlin, so all of it runs and is tested on a computer |
+| `engine` | A whole receiver without its pixels, `ReceiverHost`, and everything that a person can do to show something on a display, `sending/Desk`. Also the sockets, the server for devices nearby, the settings, the weather and who is on the display when. Plain Kotlin, so all of it runs and is tested on a computer |
 | `sky` | The living sky, in OpenGL ES 2. It is the one of the [receiver for Linux](../receiver-linux/ui/screens/sky/README.md): `tools/sky.mjs` takes the shaders from there, and a test compares the numbers. Plain Kotlin as well |
 | `shared` | What needs Android: keys, the network, Media3, WebRTC, the type and the colours, and the screens of a display |
 | `tv` | The television app: the remote and the settings |
-| `e2e` | The app on an emulator, with a real server, real browsers and its remote |
+| `phone` | The phone and tablet app: its screens (`ui`), the service that films the screen, and this device as a display |
+| `e2e` | The apps on an emulator, with a real server, real browsers, the receiver for Linux, a remote and a finger |
 
 `ReceiverHost` has the shape of `app.rs` in the receiver for Linux. One thread owns the engine. It tells the player what to do, `Director` decides when the display changes hands, and `View` is what the screens show. The screens go from home to a cast through black, and the video is put in place only while they say that they are black.
 
+`Desk` has the shape of the [desktop app's sender](../desktop/crates/sender). One thread owns it, whatever comes back late belongs to a display or to a wish that may have changed since, and `SendView` is all that the screens of the phone show. `shared/media/sending` has the WebRTC half: one virtual display for each permission to film the screen, H.264 from the encoder of the device, and the sound that the device plays, for which the microphone stays off.
+
 Colours, motion and spacing come from `design/tokens.json`, which a Gradle task turns into `Tokens.kt`. The fonts in `shared/src/main/res/font` are the TrueType files that GitHub publishes at the commit named in [`design/fonts`](../../design/fonts/README.md), because Android reads no WOFF2.
+
+### The look of the phone
+
+It is made as the home screen of a display is: the living sky fills the screen, the name of the display stands at the top left, and one card stands low on it with everything there is to do. On a tablet, and on a phone on its side, the card is low on the right. What there is to see of a cast (the camera, a photo, a picture from the film) takes the place of the sky. There is one teal button on a card, or a red one that stops something. The words are those of the web sender.
 
 ### The sky on a television
 
@@ -73,10 +94,10 @@ A new sky is painted every one to eight seconds, a few rows between two frames, 
 ## Test it
 
 ```bash
-./gradlew :engine:test :sky:test :tv:testDebugUnitTest
+./gradlew :engine:test :sky:test :tv:testDebugUnitTest :phone:testDebugUnitTest
 ```
 
-The last one also makes a picture of every screen, in `tv/build/pictures`, without a television. `./gradlew :sky:paint` (with Mesa installed) paints the skies behind them first, in `sky/build/pictures`.
+The last two also make a picture of every screen, in `tv/build/pictures` and `phone/build/pictures`, without a device: phones, tablets, light and dark. `./gradlew :sky:paint` and `./gradlew :sky:paint -Psize=720x1560` (with Mesa installed) paint the skies behind them first.
 
 The conformance suite against the receiver without its screens:
 
@@ -86,19 +107,31 @@ The conformance suite against the receiver without its screens:
 
 It prints a link for `bun spec/conformance/src/main.ts receiver "<link>"`, and lets everyone in by itself.
 
+The phone's way of sending, without the phone and without WebRTC, takes the commands of the desktop app's sender, and with them its tests:
+
+```bash
+./gradlew :engine:send && cd ../../e2e && CONTRAIL_SEND=$PWD/../apps/android/engine/build/send bun src/desktop.ts "a link plays"
+```
+
 The app itself, on an emulator or a television that `adb` sees. It needs the web sender built, `ffmpeg`, and `bun install` in the root and in `apps/android/e2e`:
 
 ```bash
 bun apps/android/e2e/run.ts apps/android/tv/build/outputs/apk/debug/tv-universal-debug.apk pictures
 ```
 
-A debug build takes settings from whoever starts it, and writes what is on its display to the log, the link included. A release build does neither. The names are in `tv/src/debug`.
+The phone app the same way. It needs the receiver for Linux as well (`cargo build -p contrail-receiver`), which writes down every picture it decodes:
+
+```bash
+bun apps/android/e2e/phone-run.ts apps/android/phone/build/outputs/apk/debug/phone-universal-debug.apk pictures
+```
+
+A debug build takes settings from whoever starts it, and writes what is on its display to the log, the link included. A release build does neither. The names are in `tv/src/debug` and `phone/src/debug`.
 
 ```bash
 adb shell am start -n sh.contrail.tv/.MainActivity --es server 192.168.1.5:8443 --es place Chicago,41.88,-87.63,US --es hour 18.5
 ```
 
-[`.github/workflows/android.yml`](../../.github/workflows/android.yml) does all of this, on Android TV with API 36 and 28 and on plain Android with API 30, which has nothing of Google's. It can be started by hand for a few steps and many times over, for what goes wrong only now and then:
+[`.github/workflows/android.yml`](../../.github/workflows/android.yml) does all of this, on televisions with API 36 and 28 and on plain Android with API 30, which has nothing of Google's, on phones with API 36 and 30, and on a tablet. It can be started by hand for a few steps and many times over, for what goes wrong only now and then:
 
 ```bash
 gh workflow run android.yml -f only="links from" -f times=8
@@ -114,6 +147,22 @@ gh workflow run android.yml -f only="links from" -f times=8
 
 ## What needs a real device
 
+### A phone or a tablet
+
+Nobody has run the app on a real one yet. To check, with a display on the same Wi-Fi:
+
+- **The scanner.** Scan the code from where you sit. It should take less than a second, also in a dark room and at an angle.
+- **A mirror.** Share the screen, scroll through something and look at both. `adb logcat -s Contrail | grep sending` says every five seconds which encoder is used, how long it takes and how long the way is. The encoder should not be a `c2.android` one. For the delay, film both screens with another phone at 240 pictures a second, or run `adb shell am start -n sh.contrail.app/sh.contrail.phone.PatternActivity` with a debug build against a receiver that writes its pictures down.
+- **One app and not the whole screen**, on Android 14 and later: choose it in the question of the system, and turn the phone.
+- **Sound.** Switch on **Send the sound too** and play a video in a browser. Lips and voice agree, the phone itself can be silent, and the green light of the microphone stays off. Netflix and calls stay silent.
+- **The lock.** Lock the phone during a mirror. From Android 15 on the system ends it, and both sides say so.
+- **Turning, an incoming call, and an hour of sharing.** The phone gets warm but not hot.
+- **Photos.** Send one that the camera of the phone made (HEIC on many), and a long 4K video, then jump about in it.
+- **Volume keys** change the display while it plays a film.
+- **The back of a tablet.** Use it as a display for a day: the sky moves, it stays cool, and touching it answers a question.
+
+### A television
+
 Nobody has run this on a television yet. To check, with the app installed and a cast from a laptop on the same network:
 
 - **Mirrors.** Share a moving screen for ten minutes. The picture keeps up with the hand, and `adb logcat -s Contrail` says which decoder is used. Then with sound: lips and voice agree.
@@ -127,4 +176,4 @@ Nobody has run this on a television yet. To check, with the app installed and a 
 
 ## Licences
 
-The app is under Apache-2.0. `tools/licences.sh` writes the notices of everything in it into `shared/src/main/res/raw/licences.txt`, which the app shows under **About Contrail**. Run it after a change of a dependency.
+The apps are under Apache-2.0. `tools/licences.sh` writes the notices of everything in them into `shared/src/main/res/raw/licences.txt`, which they show under **About Contrail**. Run it after a change of a dependency.
