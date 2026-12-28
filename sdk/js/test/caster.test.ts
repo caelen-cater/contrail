@@ -76,6 +76,13 @@ describe('from a code to a film on the display', () => {
     expect(scenes).toEqual(['connecting', 'remote'])
   })
 
+  it('says that the display was switched off, and does not go on as if it were coming back', async () => {
+    const { caster, view, heard } = start('off')
+    void caster.type('K74M9X')
+    await pass(9000)
+    expect([view().scene, view().error?.reason, heard, caster.session]).toEqual(['trouble', 'switched_off', ['cast', 'failure'], null])
+  })
+
   it('takes a question back', async () => {
     const { caster, view } = start('first')
     void caster.type('K74M9X')

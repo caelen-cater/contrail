@@ -86,6 +86,22 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     expect(problems.length === 0, `the page had problems: ${problems.join('; ')}`)
   },
 
+  async 'the button says that the display was switched off, and finds it again'({ world, relay, browser, site }) {
+    const receiver = await world.receiver('Attic', relay)
+    const { page } = await Person.arrive(browser)
+    await page.goto(`${site}/button.html`)
+    await press(page, 'Send to Contrail')
+    await page.keyboard.type(await code(receiver))
+    await receiver.approve()
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+    await state(page, 'casting')
+    await world.switchOff('Attic')
+    await page.getByRole('heading', { name: 'Attic was switched off' }).waitFor({ timeout: 5000 })
+    const back = await world.receiver('Attic', relay)
+    await press(page, 'Try again')
+    await back.waitFor('the film again', ({ cast }) => cast.state === 'playing')
+  },
+
   async 'a browser without WebRTC sends an address all the same'({ world, relay, browser, site }) {
     const receiver = await world.receiver('Hall', relay, '[policy]\napproval = "open"\n')
     const { page, problems } = await Person.arrive(browser)

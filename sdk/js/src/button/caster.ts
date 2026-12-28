@@ -171,7 +171,10 @@ export class Caster extends Emitter<CasterEvents> {
       this.#set({ status })
       this.emit('status', status)
     }))
-    session.on('connection', mine(connection => this.#set({ connection })))
+    session.on('connection', mine(connection => {
+      if (session.off) return this.#fail(new ContrailError('switched_off'))
+      this.#set({ connection })
+    }))
     session.on('end', mine(end => this.#ended(end)))
     session.on('closed', mine(error => {
       if (error && ['remote', 'replace'].includes(this.view.scene)) this.#fail(error)
