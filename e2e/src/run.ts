@@ -12,6 +12,7 @@ import { complaints, Person, startBrowser } from './browser.ts'
 import { complaintsAboutStatus } from './described.ts'
 import { measure, readFrames } from './frames.ts'
 import { serveMedia, type MediaServer } from './media.ts'
+import { type Poor, throughPoorNetwork } from './poor.ts'
 import { NotHere, NotRun, type Relay, until, WINDOWS, World } from './world.ts'
 
 /** Milliseconds from drawing to decoding. The LAN target in ARCHITECTURE.md is 100 to the display. */
@@ -33,6 +34,31 @@ type Test = (stage: Stage) => Promise<string | void>
 
 function expect(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message)
+}
+
+/** Ten seconds of a mirror over a poor network, from when the first picture is there. */
+async function throughPoor({ world, relay, browser }: Pick<Stage, 'world' | 'relay' | 'browser'>, network: Poor) {
+  const receiver = await world.receiver('Cabin', relay, '[policy]\napproval = "open"\n')
+  const sam = await Person.arrive(browser)
+  const end = await throughPoorNetwork(sam.page, network)
+  try {
+    await sam.openPattern({ busy: true })
+    await sam.scan(receiver)
+    await sam.click('Share this screen')
+    await until('the first picture', () => readFrames(receiver.frames).length > 0)
+    await Bun.sleep(10_000)
+    const [given, whole] = await sam.page.evaluate(async () => {
+      const { connections } = window as unknown as { connections: RTCPeerConnection[] }
+      const stats = [...(await connections.at(-1)!.getStats()).values()]
+      const sent = stats.find(({ type, kind }) => type === 'outbound-rtp' && kind === 'video')
+      return [sent.framesSent, sent.keyFramesEncoded] as [number, number]
+    })
+    const shown = readFrames(receiver.frames)
+    const pauses = shown.slice(1).map(({ at }, before) => (at - shown[before]!.at) / 1000)
+    return { given, whole, frames: shown.length, longest: Math.round(Math.max(...pauses)) }
+  } finally {
+    end()
+  }
 }
 
 const near = (value: number | undefined, wanted: number, by: number) => value !== undefined && Math.abs(value - wanted) <= by
@@ -305,6 +331,20 @@ const tests: Record<string, Test> = {
     const before = readFrames(receiver.frames).length
     await until('pictures again', () => readFrames(receiver.frames).length > before + 20)
     expect((await receiver.status()).showing === 'cast', 'the display went home')
+  },
+
+  async 'a mirror goes on although one packet in fifty is lost'({ world, relay, browser }) {
+    const { given, frames, longest } = await throughPoor({ world, relay, browser }, { loss: 0.02 })
+    expect(frames > given * 0.8, `${frames} of ${given} pictures were shown`)
+    expect(longest < 1500, `the picture stood still for ${longest} ms`)
+    return `${frames} of ${given} pictures, never more than ${longest} ms between two`
+  },
+
+  async 'a slow network makes a mirror slower and does not stop it'({ world, relay, browser }) {
+    const { given, frames, whole } = await throughPoor({ world, relay, browser }, { rate: 600 })
+    expect(frames > given * 0.6, `${frames} of ${given} pictures were shown`)
+    expect(whole <= 6, `the browser had to send ${whole} whole pictures`)
+    return `${frames} of ${given} pictures, ${whole} of them whole`
   },
 
   async 'a cast outlives a restart of the relay'({ world, relay, browser }) {

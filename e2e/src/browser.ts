@@ -56,10 +56,10 @@ export class Person {
     return person
   }
 
-  /** Opens another tab with the test pattern, for sharing. */
-  async openPattern(): Promise<Page> {
+  /** Opens another tab with the test pattern, for sharing. A `busy` one takes many packets for each whole picture. */
+  async openPattern({ busy = false } = {}): Promise<Page> {
     const pattern = await this.#context.newPage()
-    await pattern.goto(PATTERN)
+    await pattern.goto(busy ? `${PATTERN}#busy` : PATTERN)
     await this.page.bringToFront()
     return pattern
   }

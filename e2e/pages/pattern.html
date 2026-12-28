@@ -9,6 +9,16 @@
   const canvas = document.getElementById('c')
   const ctx = canvas.getContext('2d', { alpha: false })
   let count = 0
+  // With `#busy`, a part that stands still and is hard to compress, as a page full of small text is.
+  const busy = location.hash === '#busy' ? document.createElement('canvas') : null
+  if (busy) {
+    Object.assign(busy, { width: 1280, height: 150 })
+    const small = busy.getContext('2d')
+    for (let x = 0; x < 1280; x += 4) for (let y = 0; y < 150; y += 4) {
+      small.fillStyle = `hsl(${Math.random() * 360} 70% ${Math.random() * 100}%)`
+      small.fillRect(x, y, 4, 4)
+    }
+  }
   function draw() {
     const time = Math.round(performance.timeOrigin + performance.now()) % 0x1000000
     ctx.fillStyle = '#808080'
@@ -20,6 +30,7 @@
       ctx.fillStyle = on ? '#ffffff' : '#000000'
       ctx.fillRect(80 + (block % 16) * 70, 80 + Math.floor(block / 16) * 90, 70, 90)
     }
+    if (busy) ctx.drawImage(busy, 0, 265)
     ctx.fillStyle = '#ffffff'
     ctx.fillRect((count * 8) % 1280, 420, 60, 240)
     count++

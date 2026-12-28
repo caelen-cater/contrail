@@ -1,5 +1,6 @@
 //! Mirroring, and the data channel of a file cast: webrtcbin as the side that answers.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -25,16 +26,30 @@ use super::{
 
 const FILE_CHANNEL: &str = "contrail.file.1";
 
-/// How long to wait for a packet that is late. In-order packets go straight
+/// How long to wait for a packet of the sound that is late. In-order packets go straight
 /// through, so this costs nothing on a good network.
 const JITTER_BUFFER: u32 = 40;
+/// The same for the picture. One packet that does not come makes the whole picture useless,
+/// and every one after it, and sending it again is much quicker than a new picture. The sink
+/// shows each picture when it is there, so the sound does not wait for this.
+const PICTURE_BUFFER: u32 = 500;
+/// How much may be said back to the sender, in bits a second. GStreamer takes 5 per cent of
+/// 64 kbit/s, which is one word every quarter of a second, and most requests for a lost packet
+/// then went out when it was too late, or never. This makes it one every 20 to 40 ms, as in a
+/// browser.
+const FEEDBACK: f64 = 50_000.0;
 
 /// A browser that shares its screen sends something at least every second.
 const SILENCE: Duration = Duration::from_secs(4);
-/// How long video may arrive without a picture coming out before a fresh one is asked
-/// for, and asked for again. Browsers ignore a request that comes less than 300 ms
-/// after the last picture of that kind.
+/// How long whole pictures may be there without one coming out before a fresh one is asked
+/// for, and how long the first request has before the next. Browsers ignore one that comes
+/// less than 300 ms after the last picture of that kind.
 const STARVED: Duration = Duration::from_millis(500);
+/// A picture that takes this long to arrive may be the one that was asked for.
+const SLOW: Duration = Duration::from_millis(100);
+
+/// The buffers in which packets wait for those before them, by the number of their stream.
+type Buffers = Arc<Mutex<HashMap<u32, glib::WeakRef<gst::Element>>>>;
 
 pub(super) struct MirrorOptions {
     pub generation: u64,
@@ -71,7 +86,7 @@ impl Mirror {
 
         let pipeline = gst::Pipeline::new();
         let webrtc = webrtcbin(&options.ice_servers, JITTER_BUFFER)?;
-        mend_gaps(&webrtc);
+        let buffers = mend_gaps(&webrtc);
         pipeline.add(&webrtc)?;
 
         let mirror = Self {
@@ -97,7 +112,7 @@ impl Mirror {
                 move |quiet| out.send(MediaEvent::Connected(!quiet)),
             );
         }
-        mirror.connect_media(options.decoders, output, &report);
+        mirror.connect_media(options.decoders, output, buffers, &report);
         mirror.watch_bus(&report);
         mirror.pipeline.set_state(gst::State::Playing)?;
 
@@ -215,7 +230,13 @@ impl Mirror {
             });
     }
 
-    fn connect_media(&self, decoders: Decoders, output: Arc<dyn VideoOutput>, report: &Reporter) {
+    fn connect_media(
+        &self,
+        decoders: Decoders,
+        output: Arc<dyn VideoOutput>,
+        buffers: Buffers,
+        report: &Reporter,
+    ) {
         let pipeline = self.pipeline.downgrade();
         let volume = self.volume.clone();
         let report = report.clone();
@@ -232,6 +253,11 @@ impl Mirror {
             let result = if rtp.get::<&str>("media") == Ok("audio") {
                 play_audio(&pipeline, pad, &volume)
             } else {
+                let stream = rtp.get::<u32>("ssrc").ok();
+                let buffer = stream.and_then(|ssrc| buffers.lock().ok()?.get(&ssrc)?.upgrade());
+                if let Some(buffer) = buffer {
+                    buffer.set_property("latency", PICTURE_BUFFER);
+                }
                 let decoder = decoders.0.iter().find(|d| d.codec.rtp_name() == name);
                 match decoder {
                     Some(decoder) => show_video(&pipeline, pad, decoder, output.as_ref(), &report),
@@ -290,13 +316,23 @@ impl Drop for Mirror {
     }
 }
 
-/// Has a packet sent again when it is missing, and not before it can be there.
-fn mend_gaps(webrtc: &gst::Element) {
-    let rtpbin = webrtc.downcast_ref::<gst::Bin>();
-    let Some(rtpbin) = rtpbin.and_then(|bin| bin.by_name("rtpbin")) else {
-        return;
+/// Has a packet sent again when it is missing, soon, and not before it can be there.
+fn mend_gaps(webrtc: &gst::Element) -> Buffers {
+    let buffers = Buffers::default();
+    let bin = |element: &gst::Element| element.clone().downcast::<gst::Bin>().ok();
+    let Some(rtpbin) = bin(webrtc).and_then(|webrtc| bin(&webrtc.by_name("rtpbin")?)) else {
+        return buffers;
     };
-    rtpbin.connect("new-jitterbuffer", false, |values| {
+    rtpbin.connect_element_added(|_, element| {
+        if element
+            .factory()
+            .is_some_and(|factory| factory.name() == "rtpsession")
+        {
+            element.set_property("rtcp-fraction", FEEDBACK);
+        }
+    });
+    let found = buffers.clone();
+    rtpbin.connect("new-jitterbuffer", false, move |values| {
         let buffer = values.get(1)?.get::<gst::Element>().ok()?;
         // webrtcbin does this too, but the one of GStreamer 1.24 mostly forgets it.
         set(&buffer, "do-retransmission", true);
@@ -306,8 +342,11 @@ fn mend_gaps(webrtc: &gst::Element) {
         // it came. That picture was broken, and those after it, so the display stayed as it
         // was or black.
         set(&buffer, "rtx-next-seqnum", false);
+        let stream = values.get(3)?.get::<u32>().ok()?;
+        found.lock().ok()?.insert(stream, buffer.downgrade());
         None
     });
+    buffers
 }
 
 /// One payload type for each audio and video line of the offer. For video that is
@@ -436,40 +475,90 @@ fn attach(pipeline: &gst::Pipeline, pad: &gst::Pad, chain: &[gst::Element]) -> a
     Ok(())
 }
 
-/// Knows when to ask the sender for a picture that stands on its own.
+/// Decides when to ask the sender for a picture that stands on its own.
 ///
-/// The depayloader and the decoder ask too, but once for every loss, and then throw
-/// everything away until such a picture comes. When two packets are lost shortly after
-/// each other the second request reaches the browser too soon and is ignored, and the
-/// display would keep the picture it has for as long as nothing else is lost.
+/// The depayloader and the decoder ask for one after every loss, and then throw everything away
+/// until it comes. A request that is lost, or that reaches the browser too soon after the last,
+/// would leave the display with the picture it has, so this asks again.
+///
+/// A picture that stands on its own is large, and on a slow link it takes seconds to arrive.
+/// Every request in that time sends for another, and then none of them is ever there in time. So
+/// nobody may ask while the answer to the last request can still be on its way.
 #[derive(Default)]
 struct Hunger {
-    /// When the first packet came that no picture has followed yet.
+    /// The time on the picture that is arriving, or was the last to arrive.
+    stamp: Option<u32>,
+    began: Duration,
+    /// Whether that picture is all there.
+    ended: bool,
+    /// Whether the decoder has given something since it began.
+    fed: bool,
+    /// Since when there is a whole picture that nothing has come of.
     since: Option<Duration>,
     asked: Option<Duration>,
+    /// How many requests there were since the decoder last gave something.
+    times: u32,
+    /// Whether a picture that took a while has come since the last of them.
+    answered: bool,
 }
 
 impl Hunger {
-    /// A packet has come in. True when it is time to ask.
-    fn packet(&mut self, now: Duration) -> bool {
-        let since = *self.since.get_or_insert(now);
-        let from = self.asked.map_or(since, |asked| asked.max(since));
-        let ask = now.saturating_sub(from) >= STARVED;
-        if ask {
-            self.asked = Some(now);
+    /// A packet has come in. `stamp` is the time on its picture. True when it is time to ask,
+    /// although nobody has noticed a loss: a picture is over, and nothing has come of it.
+    fn packet(&mut self, now: Duration, stamp: u32, is_last: bool) -> bool {
+        let mut is_due = false;
+        if self.stamp != Some(stamp) {
+            if self.stamp.is_some() && !self.fed {
+                self.ended = true;
+                let since = *self.since.get_or_insert(now);
+                is_due = now.saturating_sub(since) >= STARVED && self.ask(now);
+            }
+            self.stamp = Some(stamp);
+            self.began = now;
+            self.ended = false;
+            self.fed = false;
         }
-        ask
+        if is_last && !self.fed {
+            self.ended = true;
+            // The first that took a while is taken for the answer. The decoder gets it only now.
+            let is_answer = !self.answered && now.saturating_sub(self.began) >= SLOW;
+            self.answered |= is_answer;
+            if self.since.is_none() || is_answer {
+                self.since = Some(now);
+            }
+        }
+        is_due
+    }
+
+    /// Somebody wants to ask. True when the request may go out.
+    fn ask(&mut self, now: Duration) -> bool {
+        if let Some(asked) = self.asked {
+            let is_arriving = self.began > asked && !self.ended;
+            let patience = STARVED * (1 << (self.times - 1).min(3));
+            if is_arriving || now.saturating_sub(asked) < patience {
+                return false;
+            }
+        }
+        self.asked = Some(now);
+        self.times += 1;
+        self.answered = false;
+        true
     }
 
     fn picture(&mut self) {
-        *self = Self::default();
+        self.fed = true;
+        self.since = None;
+        self.asked = None;
+        self.times = 0;
+        self.answered = false;
     }
 }
 
-/// Asks for a fresh picture for as long as packets go into `packets` and nothing comes
-/// out of `pictures`. It goes by the packets, so a screen on which nothing moves, and
-/// for which nothing is sent, asks for nothing.
+/// Asks for a fresh picture for as long as whole ones go into `packets` and nothing comes out of
+/// `pictures`, and holds back what others ask for too soon. It goes by the packets, so a screen
+/// on which nothing moves, and for which nothing is sent, asks for nothing.
 fn keep_fed(packets: &gst::Pad, pictures: &gst::Pad) {
+    let started = Instant::now();
     let hunger = Arc::new(Mutex::new(Hunger::default()));
     let fed = hunger.clone();
     pictures.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
@@ -478,20 +567,62 @@ fn keep_fed(packets: &gst::Pad, pictures: &gst::Pad) {
         }
         gst::PadProbeReturn::Ok
     });
-    let started = Instant::now();
+
+    let gate = hunger.clone();
+    packets.add_probe(gst::PadProbeType::EVENT_UPSTREAM, move |_, info| {
+        let is_request = matches!(
+            &info.data,
+            Some(gst::PadProbeData::Event(event)) if gst_video::ForceKeyUnitEvent::is(event)
+        );
+        let may_pass = || {
+            gate.lock()
+                .is_ok_and(|mut hunger| hunger.ask(started.elapsed()))
+        };
+        if is_request && !may_pass() {
+            gst::PadProbeReturn::Handled
+        } else {
+            gst::PadProbeReturn::Ok
+        }
+    });
+
     packets.add_probe(
         gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
-        move |pad, _| {
-            let ask = hunger
-                .lock()
-                .is_ok_and(|mut hunger| hunger.packet(started.elapsed()));
-            if ask {
+        move |pad, info| {
+            let now = started.elapsed();
+            let is_due = hunger.lock().is_ok_and(|mut hunger| {
+                let mut is_due = false;
+                let packet = |packet: &gst::BufferRef| {
+                    if let Some((stamp, is_last)) = read_packet(packet) {
+                        is_due |= hunger.packet(now, stamp, is_last);
+                    }
+                };
+                match &info.data {
+                    Some(gst::PadProbeData::Buffer(buffer)) => {
+                        [&**buffer].into_iter().for_each(packet)
+                    }
+                    Some(gst::PadProbeData::BufferList(list)) => list.iter().for_each(packet),
+                    _ => {}
+                }
+                is_due
+            });
+            if is_due {
                 tracing::debug!("no picture from what arrives, asking for a fresh one");
-                pad.push_event(gst_video::UpstreamForceKeyUnitEvent::builder().build());
+                // Not from this pad, where it would be held back as a second one.
+                if let Some(sender) = pad.peer() {
+                    sender.send_event(gst_video::UpstreamForceKeyUnitEvent::builder().build());
+                }
             }
             gst::PadProbeReturn::Ok
         },
     );
+}
+
+/// From the header of an RTP packet: the time on its picture, and whether it is the last of it.
+fn read_packet(packet: &gst::BufferRef) -> Option<(u32, bool)> {
+    let mut head = [0; 8];
+    packet.copy_to_slice(0, &mut head).ok()?;
+    let [_, marker, _, _, stamp @ ..] = head;
+    Some((u32::from_be_bytes(stamp), marker & 0x80 != 0))
 }
 
 fn show_video(
@@ -622,38 +753,91 @@ mod tests {
         }
     }
 
+    const fn at(ms: u64) -> Duration {
+        Duration::from_millis(ms)
+    }
+
+    /// One picture a frame of the video, each in one packet, and when it asks.
+    fn small_pictures(hunger: &mut Hunger, times: impl Iterator<Item = u64>) -> Vec<u64> {
+        times
+            .filter(|&now| hunger.packet(at(now), now as u32, true))
+            .collect()
+    }
+
     #[test]
     fn asks_again_for_as_long_as_no_picture_comes() {
-        let at = Duration::from_millis;
         let mut hunger = Hunger::default();
-        // Thirty packets a second and none of them makes a picture: asked every half second.
-        let asked: Vec<u64> = (0..60)
-            .map(|n| n * 33)
-            .filter(|&now| hunger.packet(at(now)))
-            .collect();
-        assert_eq!(asked, [528, 1056, 1584]);
+        // Thirty pictures a second and nothing comes of them. Each time it waits for longer.
+        let asked = small_pictures(&mut hunger, (0..20_000).step_by(100));
+        assert_eq!(asked, [500, 1000, 2000, 4000, 8000, 12_000, 16_000]);
 
         // A picture, and it is well again.
         hunger.picture();
-        assert!((2000..12_000).step_by(33).all(|now| {
-            let ask = hunger.packet(at(now));
+        assert!((20_000..30_000).step_by(33).all(|now| {
+            let ask = hunger.packet(at(now), now as u32, true);
             hunger.picture();
             !ask
         }));
 
         // Nothing arrives while nothing moves on the screen. The first packet after that is no reason to ask.
-        assert!(!hunger.packet(at(60_000)));
-        assert!(!hunger.packet(at(60_400)));
-        assert!(hunger.packet(at(60_500)));
+        let asked = small_pictures(&mut hunger, [60_000, 60_400, 60_500].into_iter());
+        assert_eq!(asked, [60_500]);
+    }
+
+    /// A picture in many packets. Nobody may ask for another before it is all there. Gives
+    /// whether it was time to ask when it began.
+    fn large_picture(hunger: &mut Hunger, from: u64, to: u64) -> bool {
+        let is_due = hunger.packet(at(from), from as u32, false);
+        for now in (from + 10..to).step_by(10) {
+            assert!(!hunger.packet(at(now), from as u32, false), "{now}");
+            assert!(hunger.asked.is_none() || !hunger.ask(at(now)), "{now}");
+        }
+        // The decoder has not seen it yet.
+        assert!(!hunger.packet(at(to), from as u32, true));
+        is_due
+    }
+
+    #[test]
+    fn a_picture_that_takes_seconds_to_arrive_is_waited_for() {
+        let mut hunger = Hunger::default();
+        assert!(!large_picture(&mut hunger, 0, 1500));
+        hunger.picture();
+
+        // Something is lost, which the depayloader notices at once.
+        assert!(hunger.ask(at(2000)));
+        assert!(small_pictures(&mut hunger, (2000..2400).step_by(100)).is_empty());
+        assert!(!large_picture(&mut hunger, 2400, 3900));
+        hunger.picture();
+        assert!(small_pictures(&mut hunger, 3950..3951).is_empty());
+        hunger.picture();
+
+        // This time the answer is damaged as well, and nothing comes of it.
+        assert!(hunger.ask(at(5000)));
+        assert!(!large_picture(&mut hunger, 5100, 6600));
+        let asked = small_pictures(&mut hunger, (6700..7300).step_by(100));
+        assert_eq!(asked, [7100]);
+    }
+
+    #[test]
+    fn asks_again_when_every_picture_takes_a_while() {
+        let mut hunger = Hunger::default();
+        assert!(hunger.ask(at(0)));
+        // A slow link, and a request that got lost: each picture needs the one before.
+        let begins = (100..20_000).step_by(200);
+        let asked: Vec<u64> = begins
+            .filter(|&now| large_picture(&mut hunger, now, now + 180))
+            .collect();
+        assert_eq!(asked, [900, 1900, 3900, 7900, 11_900, 15_900, 19_900]);
     }
 
     #[test]
     fn the_request_goes_back_to_where_the_packets_come_from() {
         gst::init().unwrap();
-        // The valve stands for a decoder that waits for a picture it can begin with.
+        // The valve stands for a decoder that waits for a picture it can begin with. The packets
+        // are of sound, but have a time on them like those of a picture.
         let pipeline = gst::parse::launch(
-            "fakesrc name=network is-live=true do-timestamp=true sizetype=fixed sizemax=100 datarate=5000 \
-             ! valve name=decoder drop=true ! fakesink sync=false async=false",
+            "audiotestsrc is-live=true samplesperbuffer=1470 ! audio/x-raw,rate=44100,channels=1 \
+             ! rtpL16pay name=network max-ptime=40000000 ! valve name=decoder drop=true ! fakesink sync=false async=false",
         )
         .unwrap()
         .downcast::<gst::Pipeline>()
@@ -680,13 +864,19 @@ mod tests {
             },
         );
         pipeline.set_state(gst::State::Playing).unwrap();
-        std::thread::sleep(Duration::from_millis(1800));
-        let starved = asked.load(Ordering::Relaxed);
-        assert!((2..=3).contains(&starved), "{starved} requests in 1.8 s");
+        std::thread::sleep(Duration::from_millis(1700));
+        assert_eq!(asked.load(Ordering::Relaxed), 2, "requests in 1.7 s");
+        // What the decoder asks for itself does not get past it so soon after that.
+        let packets = decoder.static_pad("sink").unwrap();
+        packets.push_event(gst_video::UpstreamForceKeyUnitEvent::builder().build());
+        assert_eq!(asked.load(Ordering::Relaxed), 2);
 
         decoder.set_property("drop", false);
         std::thread::sleep(Duration::from_millis(1200));
-        assert_eq!(asked.load(Ordering::Relaxed), starved);
+        assert_eq!(asked.load(Ordering::Relaxed), 2);
+        // All is well, so whoever notices a loss may ask at once.
+        packets.push_event(gst_video::UpstreamForceKeyUnitEvent::builder().build());
+        assert_eq!(asked.load(Ordering::Relaxed), 3);
         pipeline.set_state(gst::State::Null).unwrap();
     }
 
