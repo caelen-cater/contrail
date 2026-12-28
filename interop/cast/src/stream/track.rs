@@ -62,6 +62,8 @@ pub struct Track {
     is_skipping: bool,
     wants_key: bool,
     key: i64,
+    /// The newest frame at the time of the last report.
+    reported: i64,
     count: u32,
     bytes: u32,
     pub sent: u32,
@@ -82,6 +84,7 @@ impl Track {
             is_skipping: false,
             wants_key: false,
             key: -1,
+            reported: -1,
             count: 0,
             bytes: 0,
             sent: 0,
@@ -111,9 +114,8 @@ impl Track {
         self.newest += 1;
         let number = self.newest;
         let ticks = frame.time.as_micros() * u128::from(self.setup.rate) / 1_000_000;
-        let ticks = self
-            .timestamp
-            .map_or(ticks as u64, |last| last.max(ticks as u64 - 1) + 1);
+        let ticks = ticks as u64;
+        let ticks = self.timestamp.map_or(ticks, |last| ticks.max(last + 1));
         self.timestamp = Some(ticks);
         if is_key {
             (self.key, self.wants_key) = (number, false);
@@ -226,9 +228,16 @@ impl Track {
         Some(frame.packets.last()?.sent? + wait)
     }
 
+    /// Whether the receiver may not have had a report yet. Until it has, it throws away
+    /// everything else, so there is one in front of each frame.
+    pub fn wants_report(&self) -> bool {
+        self.round_trip.is_zero() && self.reported < self.newest
+    }
+
     /// `ntp` is the time on the wall. Nothing before the first frame.
-    pub fn report(&self, now: Duration, ntp: u64) -> Option<Vec<u8>> {
+    pub fn report(&mut self, now: Duration, ntp: u64) -> Option<Vec<u8>> {
         self.timestamp?;
+        self.reported = self.newest;
         let ticks = now.as_micros() * u128::from(self.setup.rate) / 1_000_000;
         let (ours, count, bytes) = (self.setup.ours, self.count, self.bytes);
         Some(sender_report(ours, ntp, ticks as u32, count, bytes))
@@ -359,7 +368,9 @@ mod tests {
         let sent: Vec<_> = std::iter::from_fn(|| track.next(ms(66))).collect();
         let sent: Vec<_> = sent.iter().map(|packet| seen(packet)).collect();
         assert_eq!(sent, [(0, 0, 3), (0, 1, 3), (0, 2, 3), (1, 0, 1)]);
+        assert!(track.wants_report());
         assert!(track.report(ms(66), 0).is_some());
+        assert!(!track.wants_report());
     }
 
     #[test]
@@ -444,10 +455,10 @@ mod tests {
     #[test]
     fn timestamps_never_stand_still() {
         let mut track = track(false);
-        for time in [10, 10, 9] {
+        for time in [0, 0, 10, 9] {
             track.push(ms(0), frame(time, true, 1));
         }
         let times: Vec<_> = track.frames.iter().map(|frame| frame.timestamp).collect();
-        assert_eq!(times, [900, 901, 902]);
+        assert_eq!(times, [0, 1, 900, 901]);
     }
 }

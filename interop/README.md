@@ -93,24 +93,25 @@ while let Some(update) = updates.recv().await {
 
 ### A live screen
 
-This is where the two systems differ. A Contrail display takes WebRTC, and a Cast device takes frames that are already encoded, over a protocol of its own. So on a connection whose `system` is `contrail_interop_cast::SYSTEM` the app does not make an offer with `Command::RtcOffer`, which is refused with `NotSupported`, but gives its frames to a `Mirror`:
+This is where the two systems differ. A Contrail display takes WebRTC, and a Cast device takes frames that are already encoded, over a protocol of its own. So on a connection whose `system` is `contrail_interop_cast::SYSTEM` the app does not make an offer with `Command::RtcOffer`, which is refused with `NotSupported`, but hands over its frames:
 
 ```rust
 let what = MirrorOffer { video: vec![Codec::H264], width: 1920, height: 1080, ..MirrorOffer::default() };
-let mut mirror = cast_io.mirror(&connection, what)?;
+let (frames, mut events) = cast_io.mirror(&connection, what)?;
 hub.with(move |hub, now| hub.command(now, &connection, Command::Cast { cast: Cast::Mirror { title }, replace })).await;
 
-while let Some(event) = mirror.next().await {                     // None when it is over
+while let Some(event) = events.recv().await {                     // None when it is over
     match event {
-        MirrorEvent::Ready(limits) => ..,                         // start the encoder, within these limits
+        MirrorEvent::Ready(limits) => ..,                         // the encoder has to keep to these
         MirrorEvent::KeyFrame => ..,                              // the next picture has to stand by itself
         MirrorEvent::Bitrate(bits_a_second) => ..,                // what the network takes
     }
 }
-mirror.picture(Frame { data, is_key, time });                     // from any thread, and `sound` for Opus
+
+frames.picture(Frame { data, is_key, time });                     // from any thread, and `sound` for Opus
 ```
 
-Dropping the `Mirror` ends it, and so does `Command::Stop`. `Playback` is `Connecting` until the device has agreed, then `Playing`.
+Dropping the last clone of `frames` ends it, and so does `Command::Stop`. `Playback` is `Connecting` until the device has agreed, then `Playing`.
 
 | | What the encoder has to make |
 | --- | --- |
@@ -118,7 +119,19 @@ Dropping the `Mirror` ends it, and so does `Command::Stop`. `Playback` is `Conne
 | Sound | Opus, 48 kHz, stereo, one packet in each `Frame` |
 | `time` | When it was recorded, on one clock for both |
 
-In GStreamer that is `h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au ! appsink` behind the encoder, and `opusenc ! appsink`. The time is the buffer's PTS, and a frame is a key frame when it has no `DELTA_UNIT` flag. This has not been tried with GStreamer yet: `contrail-send check` gives the frames of a file.
+In GStreamer that is `h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au ! appsink` behind the encoder, and `opusenc ! appsink` for the sound:
+
+```rust
+let sample = sink.pull_sample()?;
+let (buffer, segment) = (sample.buffer()?, sample.segment()?.downcast_ref::<gst::ClockTime>()?);
+let frame = Frame {
+    data: buffer.map_readable()?.to_vec(),
+    is_key: !buffer.flags().contains(gst::BufferFlags::DELTA_UNIT),
+    time: segment.to_running_time(buffer.pts()?)?.into(),        // not the PTS: encoders shift that
+};
+```
+
+`MirrorEvent::KeyFrame` becomes a `gst_video::UpstreamForceKeyUnitEvent` on the encoder's source pad. The encoder may run before `Ready`, and what it makes until then is thrown away.
 
 The device shows a picture 200 ms after it was taken, because that is the delay that is asked for (`MirrorOffer::delay`), and Chromium's. Less leaves less time to send again what the Wi-Fi has lost.
 

@@ -110,39 +110,30 @@ pub enum MirrorEvent {
     Bitrate(u32),
 }
 
-/// Where frames go in. When it is dropped, the mirror ends.
-pub struct Mirror {
-    pub(crate) frames: mpsc::Sender<(Kind, Frame)>,
-    pub(crate) events: mpsc::UnboundedReceiver<MirrorEvent>,
-}
+/// Where frames go in, from any thread. When the last one is dropped, the mirror ends.
+#[derive(Clone)]
+pub struct Frames(mpsc::Sender<(Kind, Frame)>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
+enum Kind {
     Sound,
     Picture,
 }
 
-/// The other end of a [`Mirror`].
+/// The other end of [`Frames`] and of the events.
 pub struct Feed {
     frames: mpsc::Receiver<(Kind, Frame)>,
     events: mpsc::UnboundedSender<MirrorEvent>,
 }
 
-impl Mirror {
-    pub(crate) fn new() -> (Self, Feed) {
-        let (send_frames, frames) = mpsc::channel(QUEUE);
-        let (send_events, events) = mpsc::unbounded_channel();
-        let mirror = Self {
-            frames: send_frames,
-            events,
-        };
-        let feed = Feed {
-            frames,
-            events: send_events,
-        };
-        (mirror, feed)
-    }
+/// The app's ends of a mirror, and the one that sends it.
+pub fn feed() -> (Frames, mpsc::UnboundedReceiver<MirrorEvent>, Feed) {
+    let (send_frames, frames) = mpsc::channel(QUEUE);
+    let (events, receive_events) = mpsc::unbounded_channel();
+    (Frames(send_frames), receive_events, Feed { frames, events })
+}
 
+impl Frames {
     /// Sends a picture. False when the mirror has ended.
     pub fn picture(&self, frame: Frame) -> bool {
         self.put(Kind::Picture, frame)
@@ -157,14 +148,9 @@ impl Mirror {
         // A full queue is a task that gets no time. What is lost there is noticed like
         // anything else that is lost.
         !matches!(
-            self.frames.try_send((kind, frame)),
+            self.0.try_send((kind, frame)),
             Err(mpsc::error::TrySendError::Closed(_))
         )
-    }
-
-    /// What the encoder has to do next. `None` when the mirror has ended.
-    pub async fn next(&mut self) -> Option<MirrorEvent> {
-        self.events.recv().await
     }
 }
 
@@ -176,6 +162,27 @@ fn ntp() -> u64 {
         .unwrap_or_default();
     let fraction = (u64::from(time.subsec_nanos()) << 32) / 1_000_000_000;
     (time.as_secs() + UNTIL_1970) << 32 | fraction
+}
+
+/// Puts the times of the frames on the clock of the session. Sound and picture share a
+/// clock, and so they stay together. If one of them turns out to be on another clock, or
+/// jumps, it is taken to be recorded when it came.
+#[derive(Default)]
+struct Clocks([Option<i64>; 2]);
+
+impl Clocks {
+    /// Further from now than this, a time cannot be right.
+    const ODD: i64 = 2_000_000;
+
+    fn place(&mut self, now: Duration, kind: Kind, time: Duration) -> Duration {
+        let (now, time) = (now.as_micros() as i64, time.as_micros() as i64);
+        let this = usize::from(kind == Kind::Picture);
+        let offset = self.0[this].or(self.0[1 - this]);
+        let offset = offset.filter(|offset| (time + offset).abs_diff(now) < Self::ODD as u64);
+        let offset = offset.unwrap_or(now - time);
+        self.0[this] = Some(offset);
+        Duration::from_micros(u64::try_from(time + offset).unwrap_or(0))
+    }
 }
 
 /// Finds out how much the network takes, from what gets lost and what gets stuck.
@@ -232,8 +239,7 @@ pub async fn run(device: IpAddr, agreed: Agreed, delay: Duration, mut feed: Feed
     let start = Instant::now();
     let mut meter = Meter::new(agreed.limits.bitrate);
     let (mut sound, mut picture) = (agreed.sound, agreed.picture);
-    // From the clock of the frames to this one.
-    let mut offset = None;
+    let mut clocks = Clocks::default();
     let (mut heard, mut has_begun) = (start, false);
     let mut next_bunch = start;
     let mut next_report = start;
@@ -252,9 +258,7 @@ pub async fn run(device: IpAddr, agreed: Agreed, delay: Duration, mut feed: Feed
             fed = feed.frames.recv() => {
                 let Some((kind, mut frame)) = fed else { return true };
                 let now = start.elapsed();
-                let from = *offset.get_or_insert(now.as_micros() as i64 - frame.time.as_micros() as i64);
-                let time = frame.time.as_micros() as i64 + from;
-                frame.time = Duration::from_micros(u64::try_from(time).unwrap_or(0));
+                frame.time = clocks.place(now, kind, frame.time);
                 let track = match kind {
                     Kind::Sound => &mut sound,
                     Kind::Picture => &mut picture,
@@ -286,14 +290,20 @@ pub async fn run(device: IpAddr, agreed: Agreed, delay: Duration, mut feed: Feed
             return false;
         }
         let now = start.elapsed();
-        if has_begun && next_report <= Instant::now() {
-            next_report = Instant::now() + REPORT_EVERY;
-            for track in [&sound, &picture].into_iter().flatten() {
-                if let Some(report) = track.report(now, ntp()) {
-                    let _ = socket.send(&report).await;
-                }
+        let is_time = has_begun && next_report <= Instant::now();
+        for track in [&mut sound, &mut picture].into_iter().flatten() {
+            if (is_time || track.wants_report())
+                && let Some(report) = track.report(now, ntp())
+            {
+                let _ = socket.send(&report).await;
             }
-            if let Some(bitrate) = picture.as_ref().and_then(|t| meter.measure(now, t, delay)) {
+        }
+        if is_time {
+            next_report = Instant::now() + REPORT_EVERY;
+            if let Some(bitrate) = picture
+                .as_ref()
+                .and_then(|track| meter.measure(now, track, delay))
+            {
                 let _ = feed.events.send(MirrorEvent::Bitrate(bitrate));
             }
         }
@@ -328,4 +338,63 @@ async fn open(device: IpAddr, port: u16) -> std::io::Result<UdpSocket> {
     let socket = UdpSocket::bind(SocketAddr::new(any, 0)).await?;
     socket.connect(SocketAddr::new(device, port)).await?;
     Ok(socket)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const fn ms(time: u64) -> Duration {
+        Duration::from_millis(time)
+    }
+
+    #[test]
+    fn sound_and_picture_stay_together_when_they_can() {
+        let mut clocks = Clocks::default();
+        assert_eq!(clocks.place(ms(100), Kind::Sound, ms(5_000)), ms(100));
+        // This picture was recorded with that sound, and took longer.
+        assert_eq!(clocks.place(ms(130), Kind::Picture, ms(5_000)), ms(100));
+        assert_eq!(clocks.place(ms(140), Kind::Sound, ms(5_020)), ms(120));
+        // An encoder that adds a thousand hours of its own.
+        let hours = ms(3_600_000_000);
+        let mut clocks = Clocks::default();
+        clocks.place(ms(100), Kind::Sound, ms(5_000));
+        assert_eq!(clocks.place(ms(130), Kind::Picture, hours), ms(130));
+        assert_eq!(
+            clocks.place(ms(163), Kind::Picture, hours + ms(33)),
+            ms(163)
+        );
+        assert_eq!(clocks.place(ms(165), Kind::Sound, ms(5_060)), ms(160));
+        // Recorded before the session began.
+        assert_eq!(clocks.place(ms(1), Kind::Sound, ms(4_800)), ms(0));
+    }
+
+    #[test]
+    fn a_bitrate_goes_down_at_once_and_up_again_slowly() {
+        let mut meter = Meter::new(5_000_000);
+        let setup = track::Setup {
+            payload_type: 96,
+            ours: 1,
+            theirs: 2,
+            rate: 90_000,
+            keys: rtp::Keys {
+                key: [0; 16],
+                mask: [0; 16],
+            },
+            delay: ms(200),
+            is_sound: false,
+        };
+        let mut track = Track::new(setup, 0);
+        (track.sent, track.resent) = (100, 5);
+        assert_eq!(meter.measure(ms(500), &track, ms(200)), None);
+        (track.sent, track.resent) = (200, 40);
+        assert_eq!(meter.measure(ms(1_000), &track, ms(200)), Some(4_000_000));
+        let mut told = Vec::new();
+        for time in (1_500..10_000).step_by(500) {
+            track.sent += 100;
+            told.extend(meter.measure(ms(time), &track, ms(200)));
+        }
+        assert_eq!(told.last(), Some(&5_000_000));
+        assert!(told.is_sorted(), "{told:?}");
+    }
 }

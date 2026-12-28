@@ -13,6 +13,8 @@ use contrail_core::{
     net::{HubHandle, HubUpdate, Net, TlsOptions},
     pairing::PairingLink,
 };
+#[cfg(feature = "google-cast")]
+use contrail_interop_cast::{CastIo, Frames, MirrorEvent, MirrorOffer};
 use tokio::{sync::mpsc, time::timeout};
 
 use crate::store::Store;
@@ -25,7 +27,7 @@ pub struct Displays {
     updates: mpsc::UnboundedReceiver<HubUpdate>,
     store: Store,
     #[cfg(feature = "google-cast")]
-    cast: contrail_interop_cast::CastIo,
+    cast: CastIo,
 }
 
 /// A display to connect to.
@@ -203,8 +205,8 @@ impl Displays {
     pub fn mirror(
         &self,
         on: &Connection,
-        what: contrail_interop_cast::MirrorOffer,
-    ) -> Result<contrail_interop_cast::Mirror, BackendError> {
+        what: MirrorOffer,
+    ) -> Result<(Frames, mpsc::UnboundedReceiver<MirrorEvent>), BackendError> {
         self.cast.mirror(on, what)
     }
 

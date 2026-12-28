@@ -214,7 +214,7 @@ async fn mirror(check: &mut Check<'_>, lines: &mut Lines, replace: bool) -> Resu
             height: 720,
             ..MirrorOffer::default()
         };
-        let mut mirror = match check.displays.mirror(&check.on, what) {
+        let (frames, mut events) = match check.displays.mirror(&check.on, what) {
             Ok(mirror) => mirror,
             Err(error) => bail!(error),
         };
@@ -228,7 +228,7 @@ async fn mirror(check: &mut Check<'_>, lines: &mut Lines, replace: bool) -> Resu
                 .await;
             continue;
         }
-        let limits = match timeout(PATIENCE, mirror.next()).await {
+        let limits = match timeout(PATIENCE, events.recv()).await {
             Ok(Some(MirrorEvent::Ready(limits))) => limits,
             other => bail!("The device took the screen, and then {other:?}."),
         };
@@ -256,16 +256,16 @@ async fn mirror(check: &mut Check<'_>, lines: &mut Lines, replace: bool) -> Resu
                     let now = start.elapsed();
                     let mut ended = false;
                     while let Some(frame) = next(&picture, &mut pictures, now) {
-                        ended |= !mirror.picture(frame);
+                        ended |= !frames.picture(frame);
                     }
                     while let Some(frame) = next(&sound, &mut sounds, now) {
-                        ended |= !mirror.sound(frame);
+                        ended |= !frames.sound(frame);
                     }
                     if ended {
                         break;
                     }
                 }
-                event = mirror.next() => match event {
+                event = events.recv() => match event {
                     Some(MirrorEvent::KeyFrame) => keys += 1,
                     Some(MirrorEvent::Bitrate(rate)) => least = least.min(rate),
                     Some(MirrorEvent::Ready(_)) => {}
@@ -292,7 +292,7 @@ async fn mirror(check: &mut Check<'_>, lines: &mut Lines, replace: bool) -> Resu
         }
         // The mirror ends with its last frame.
         check.began = Instant::now();
-        drop(mirror);
+        drop(frames);
         check
             .state("the home screen comes back", PlaybackState::Idle)
             .await;

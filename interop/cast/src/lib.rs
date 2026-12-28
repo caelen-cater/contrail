@@ -52,7 +52,7 @@ mod stream;
 mod wire;
 
 #[cfg(feature = "mirror")]
-pub use stream::{Codec, Frame, Limits, Mirror, MirrorEvent, MirrorOffer};
+pub use stream::{Codec, Frame, Frames, Limits, MirrorEvent, MirrorOffer};
 
 /// What a [`DeviceKey`] and a [`Connection`] of this backend have as their `system`.
 pub const SYSTEM: &str = "google-cast";
@@ -176,9 +176,10 @@ impl CastIo {
         Ok(())
     }
 
-    /// Says what can be sent of a live screen, and gives the end where the frames go in.
-    /// The mirror itself starts with [`Cast::Mirror`], before this or after. The device
-    /// has room for one: a second one ends the first.
+    /// Says what can be sent of a live screen, and gives the end where the frames go in
+    /// and what the device wants of the encoder. The mirror itself starts with
+    /// [`Cast::Mirror`], before this or after. The device has room for one: a second one
+    /// ends the first.
     ///
     /// [`Cast::Mirror`]: contrail_core::backend::Cast::Mirror
     #[cfg(feature = "mirror")]
@@ -186,14 +187,14 @@ impl CastIo {
         &self,
         connection: &Connection,
         what: MirrorOffer,
-    ) -> Result<Mirror, BackendError> {
+    ) -> Result<(Frames, mpsc::UnboundedReceiver<MirrorEvent>), BackendError> {
         let state = self.0.lock();
         let link = state.links.get(&connection.id);
         let link = link.filter(|_| connection.system == SYSTEM);
-        let (mirror, feed) = Mirror::new();
+        let (frames, events, feed) = stream::feed();
         link.and_then(|link| link.orders.send(Order::Mirror(what, feed)).ok())
             .ok_or(BackendError::NotFound)?;
-        Ok(mirror)
+        Ok((frames, events))
     }
 
     /// The maker's name for what the device is, such as `Chromecast Ultra`.
