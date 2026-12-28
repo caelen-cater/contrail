@@ -17,7 +17,7 @@ const AGES = 512, OLDEST = 5400                         // the table of ages: so
 const COLUMN = Math.log2(1 + OLDEST / 0.1)
 const TILE = 2048                                       // the widest cube of grain that is used, in metres
 export const ROUND = LAP * TILE                         // after so many metres of flight the grain comes again (40 km)
-const WAVES = 1024, WAVE = ROUND / 98                   // how far apart the vortices touch, in metres: about 400
+const WAVES = 4096, WAVE = ROUND / 98                   // how far apart the vortices touch, in metres: about 400
 
 /** What an aircraft leaves behind: from how far out the exhaust comes, and where the wing's vortices are. */
 export const WAKE = { engine: 9.6, nozzle: 1.5, vortex: 23, sink: 1.75 }
@@ -28,10 +28,10 @@ export function stage(age, { life = 1500, shear = [0.0042, 0.0025], strength = 1
   const radius = (jet + 0.27 * Math.pow(age, 0.82)) * (1 + 0.8 * smooth(100, 260, age))
   const spin = 2 * Math.PI * age / (15 + age * 0.12), out = (wake.vortex - wake.engine) * Math.exp(-age / 11)
   const sunk = wake.sink * 130 * (1 - Math.exp(-age / 130))
-  const apart = wake.vortex - out * Math.cos(spin), below = -sunk - out * Math.sin(spin)
+  const apart = wake.vortex - out * Math.cos(spin), below = -2.7 - sunk - out * Math.sin(spin)
   const old = smooth(110, 330, age), leave = 1 - smooth(0.45, 1, age / life)
   // how much light a whole tube takes away in its middle
-  const through = 4.6 * smooth(0.1, 1.6, age) * (1 - 0.55 * smooth(20, 200, age))
+  const through = 8 * smooth(0.1, 1.6, age) * (1 - 0.55 * smooth(20, 200, age))
   const thick = through / (1.7 * radius) * (1 - smooth(150, 420, age)) * strength
   const veil = wake.vortex * mix(0.42, 0.75, smooth(20, 160, age)) + radius * 0.4
   const curtain = 0.75 * smooth(7, 50, age) / (2 * veil) * (1 - 0.8 * old) * strength
@@ -67,12 +67,14 @@ function tableOfAges(kind) {
 }
 /** What differs from place to place along a trail: where the vortices touch, and slow swells. It closes in a ring. */
 function tableOfWaves(seed) {
-  const table = new Float32Array(WAVES * 2 * 4), laps = Math.round(ROUND / WAVE)
+  const table = new Float32Array(WAVES * 3 * 4), laps = Math.round(ROUND / WAVE)
   for (let i = 0; i < WAVES; i++) {
     const x = i / WAVES, phase = 2 * Math.PI * (x * laps + 0.42 * wander(x * laps * 0.45 * 2, seed + 1, Math.round(laps * 0.9)) + 0.12 * wander(x * laps * 2, seed + 2, laps * 2))
     const slow = (per, s) => wander(x * Math.round(ROUND / per), seed + s, Math.round(ROUND / per))
     table.set([Math.cos(phase), slow(900, 3), 0.65 * slow(2600, 4) + 0.35 * slow(900, 5), slow(1500, 6)], i * 4)
     table.set([slow(170, 7) + 0.5 * slow(80, 8), slow(150, 9), slow(190, 10) + 0.5 * slow(90, 11), slow(160, 12)], (WAVES + i) * 4)
+    // swells of the two jets, for young ones and for wider ones
+    table.set([0.7 * slow(26, 13) + 0.5 * slow(61, 14), 0.7 * slow(28, 15) + 0.5 * slow(57, 16), 0.7 * slow(75, 17) + 0.5 * slow(140, 18), 0.7 * slow(71, 19) + 0.5 * slow(133, 20)], (WAVES * 2 + i) * 4)
   }
   return table
 }
@@ -90,7 +92,7 @@ vec3 toTrail(vec3 p) {
 vec3 fromTrail(vec3 q) { return head - ahead * q.x + right * (q.y + .5 * turning * q.x * q.x) + over * (q.z - q.x * q.x / (2. * EARTH_)); }
 float column(float d) { return log2(1. + max(d, 0.) / speed * 10.) / ${COLUMN.toFixed(6)} * ${((AGES - 1) / AGES).toFixed(6)} + ${(0.5 / AGES).toFixed(6)}; }
 vec4 byAge(float c, float row) { return textureLod(ages, vec2(c, (row + .5) / 6.), 0.); }
-vec4 byPlace(float m, float row) { return textureLod(waves, vec2(m / ${ROUND.toFixed(3)}, (row + .5) / 2.), 0.); }
+vec4 byPlace(float m, float row) { return textureLod(waves, vec2(m / ${ROUND.toFixed(3)}, (row + .5) / 3.), 0.); }
 `
 
 const HULL = `${HEAD}
@@ -155,11 +157,11 @@ vec4 grainFor(vec3 q, float size, vec3 off) {
 float normalBelow(float x) { return .5 + .5 * tanh(1.2 * x); }
 
 // the stretch of trail in hand
-vec4 a0, a1, a2, a3, a4, w0, w1; float along, swing, pinch, linked, eaten;
+vec4 a0, a1, a2, a3, a4, w0, w1, w2; float along, swing, pinch, linked, eaten;
 void stretch(float d) {
   float c = column(d), m = mark - d;
   a0 = byAge(c, 0.); a1 = byAge(c, 1.); a2 = byAge(c, 2.); a3 = byAge(c, 3.); a4 = byAge(c, 4.);
-  w0 = byPlace(m, 0.); w1 = byPlace(m, 1.); along = m;
+  w0 = byPlace(m, 0.); w1 = byPlace(m, 1.); w2 = byPlace(m, 2.); along = m;
   float s = a1.x * exp(1.1 * w0.y); swing = s / pow(1. + pow(s / 1.25, 3.), .33333);
   linked = smoothstep(.7, 1.15, swing); pinch = linked * smoothstep(.35, 1., w0.x);
 }
@@ -167,7 +169,8 @@ void stretch(float d) {
 vec3 tube(float side) {
   vec2 stray = side < 0. ? w1.xy : w1.zw;
   float v = a0.y * (1. - swing * w0.x), r = a0.x * (1. + a1.y * linked * (.45 * max(w0.x, 0.) - .3 * max(-w0.x, 0.)));
-  float grown = smoothstep(100., 4000., mark - along);
+  float grown = smoothstep(100., 4000., mark - along), wide = smoothstep(6., 14., a0.x), swell = side < 0. ? mix(w2.x, w2.z, wide) : mix(w2.y, w2.w, wide);
+  r *= 1. + .3 * swell * smoothstep(60., 700., mark - along);
   return vec3(side * (.5 * (v + sqrt(v * v + r * r * .3))) + stray.x * r * .4 * grown, a0.z - 13. * swing * w0.x + stray.y * r * .4 * grown, r);
 }
 // how deep inside the vapour of a tube: above 0 there is some
@@ -179,7 +182,7 @@ float tubeField(vec3 q, float side, vec3 t, out float r) {
   vec4 g = grainFor(vec3(along, c * l.x + s * l.y, c * l.y - s * l.x), 4.2 * t.z, side < 0. ? vec3(.13, .57, .31) : vec3(0.));
   float d = mark - along;
   float set = smoothstep(0., 1., (d - 34. - 34. * g.z) / 62.);
-  return 1.02 - r + a2.z * ((g.x - .5) * .72 + (g.y - .5) * .3) - (1. - set) * (1.1 - .5 * r) - .45 * eaten;
+  return 1.02 - r + a2.z * ((g.x - .5) * .7 + (g.y - .5) * .2 + (g.z - .5) * .35) - (1. - set) * (1.1 - .5 * r) - .45 * eaten;
 }
 float veilField(vec3 q, vec3 tl, vec3 tr) {
   float low = min(tl.y, tr.y), h = (q.z - low) / (a0.x * .4 - low);
@@ -219,9 +222,9 @@ void main() {
   vec3 wayIn = vec3(-dot(way, ahead), dot(way, right), dot(way, over)), sunIn = vec3(-dot(towards, ahead), dot(towards, right), dot(towards, over));
   float across = max(length(wayIn.yz), 1e-3), c = dot(way, towards);
   // ice crystals throw most light on, and a little back
-  float one = .72 * hg_(c, .8) + .28 * hg_(c, -.15);
+  float one = .55 * hg_(c, .78) + .45 * .0796;
   vec3 sun0 = sunAt(eye + way * t) * shadeAt(eye + way * t), sun1 = sunAt(eye + way * far) * shadeAt(eye + way * far), above = skyAt(eye + way * t, vec3(0., 1., 0.)), below = skyAt(eye + way * t, vec3(0., -1., 0.));
-  float first = t, left = 1., sum = 0., weight = 0.; vec3 got = vec3(0.);
+  float first = t, left = 1., sum = 0., weight = 0., slow = 0.; vec3 got = vec3(0.);
 
   for (int i = 0; i < ${steps}; i++) {
     if (t >= far || left < .012) break;
@@ -244,17 +247,20 @@ void main() {
     vec2 u = vec2(0.);
     if (band) { float y = q.z - a3.z; u = vec2(q.y - a4.x * y, y) / a3.xy; gap = min(gap, (length(u) - 1.45) * a3.y * .8 - see); }
     float most = min(6. + .16 * q.x, swing > .05 ? 60. : 1e5) / max(abs(wayIn.x), 1e-3);
-    if (gap > 0.) { t += clamp(gap * .85 / across, here.z * .12, most); continue; }
+    if (gap > 0.) { slow = 0.; t += clamp(gap * .85 / across, here.z * .12, most); continue; }
 
     float size = own < 0. ? here.z : veil && !band ? a2.x * .8 : a3.y * .55;
-    float dt = min(clamp(size * .17 / max(across, .5), see * .9, most), max(far - t, .01));
-    fine_ = max(see, dt * .22);
+    float wide = clamp(size * .2 / max(across, .5), see, most), dt = wide;
+    // short steps where vapour begins, long ones deep inside it and where there is none
+    if (slow > 0.) dt = max(wide * mix(.55, .22, smoothstep(.1, .6, left)), see * .8);
+    dt = min(dt, max(far - t, .01));
+    fine_ = max(see, dt * .2);
     q = toTrail(way * (t + dt * .5));
-    float dens = 0., shade = 0., core = 0., r = 2.;
+    float dens = 0., shade = 0., core = 0., r = 2., near = -1.;
     if (tubes && own < size * .3) {
       // what is finer than a pixel is drawn a pixel wide and that much thinner
       float grow = sqrt(1. + .45 * see * see / (here.z * here.z)); vec3 h = vec3(here.xy, here.z * grow);
-      float f = tubeField(q, side, h, r), soft = a1.w + see / h.z;
+      float f = tubeField(q, side, h, r), soft = a1.w + see / h.z; near = max(near, f);
       float it = a0.w * smoothstep(0., soft, f) * mix(.55, 1.15, clamp(f, 0., 1.)) / (grow * grow);
       it *= 1. - .55 * a1.y * linked * max(-w0.x, 0.);
       dens += it;
@@ -271,22 +277,24 @@ void main() {
       }
     }
     if (veil) {
-      float it = a2.y * smoothstep(0., .9, veilField(q, tl, tr)) * (1. - eaten);
+      float f = veilField(q, tl, tr), it = a2.y * smoothstep(0., .9, f) * (1. - eaten);
       dens += it; shade += it * (a2.y * a2.x * .7 + tubeShade(q.yz - tr.xy, tr.z, sunIn) + tubeShade(q.yz - tl.xy, tl.z, sunIn)); core += it * .3;
     }
     if (band) {
       vec2 v; float f = bandField(q, v), it = a3.w * smoothstep(0., .95, f) * 1.5;
       dens += it; shade += it * bandShade(v, sunIn); core += it * max(0., 1. - length(v)) * a3.w * a3.y;
     }
+    if (slow <= 0. && near > -.22 && dt > see * 1.01) { slow = 4.; continue; }
+    slow = near > -.22 ? 4. : slow - 1.;
     if (dens > 1e-7) {
       shade /= dens; core /= dens;
       // light that has been thrown about once, and light that has been thrown about many times
       float body = 1. - exp(-(shade + core) * .9 - dens * size * .6);
-      float often = .0796 * body * (1.5 * exp(-.42 * shade) + 1.25 * exp(-.12 * shade));
+      float often = body * (.2 * exp(-.9 * shade) + .12 * exp(-.32 * shade) + .028 * exp(-.07 * shade));
       vec3 sun = mix(sun0, sun1, clamp((t - first) / max(far - first, 1.), 0., 1.));
       float upper = .5 + .5 * clamp((q.z - here.y) / here.z, -1., 1.) * (band ? .5 : .9);
       vec3 round_ = mix(below, above, upper) * mix(1., .62, clamp(core * .6, 0., 1.));
-      vec3 glow = sun * (one * exp(-shade) * scatter + often) + round_ * .95;
+      vec3 glow = sun * (one * exp(-shade) * scatter + often) + round_ * 1.15;
       float kept = exp(-dens * dt);
       got += left * (1. - kept) * glow;
       sum += left * (1. - kept) * (t + dt * .5); weight += left * (1. - kept);
@@ -338,7 +346,7 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
     return kinds.get(key)
   }
   const wavesOf = seed => {
-    if (!rings.has(seed)) rings.set(seed, texture(gl, WAVES, 2, gl.RGBA16F, { data: half(tableOfWaves(seed)), of: gl.HALF_FLOAT, wrap: gl.REPEAT }))
+    if (!rings.has(seed)) rings.set(seed, texture(gl, WAVES, 3, gl.RGBA16F, { data: half(tableOfWaves(seed)), of: gl.HALF_FLOAT, wrap: gl.REPEAT }))
     return rings.get(seed)
   }
   /** What a flight's shaders need, seen from the camera. */

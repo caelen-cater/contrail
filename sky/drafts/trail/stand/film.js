@@ -3,7 +3,8 @@
 import { HEAD, WHOLE, program, target, add, less, times, unit, cross, long, mix, clamp, smooth, looking, perspective } from '../gl.js'
 import { makeGrain } from '../noise.js'
 import { makeAir } from './air.js'
-import { makeTrails, QUALITY, WAKE } from '../trail.js'
+import { makeTrails, QUALITY } from '../trail.js'
+import { makeAircraft } from '../aircraft.js'
 import { SHOTS } from './shots.js'
 
 const ask = new URLSearchParams(location.search), shot = SHOTS[ask.get('shot') ?? 'beside'], canvas = document.querySelector('canvas')
@@ -51,7 +52,7 @@ function makeScene() {
 let parts
 async function start() {
   const grain = makeGrain(gl, Number(ask.get('grain') ?? 128)), air = makeAir(gl)
-  parts = { grain, air, scene: makeScene(), trails: makeTrails(gl, { air, grain, quality: QUALITY[ask.get('quality') ?? 'best'] }), tone: program(gl, WHOLE, TONE) }
+  parts = { grain, air, scene: makeScene(), craft: makeAircraft(gl, { air }), trails: makeTrails(gl, { air, grain, quality: QUALITY[ask.get('quality') ?? 'best'] }), tone: program(gl, WHOLE, TONE) }
   gl.getError()
 }
 
@@ -63,7 +64,7 @@ function frameAt(time) {
   const view = looking(eye, forward, up), projection = perspective(angle, width / height, NEAR, FAR)
   const frame = {
     gl, time, step: 1 / 30, seed: 7, view, projection, last: last ?? { view, projection }, size: [width, height], night: now.night ?? 0,
-    camera: { position: eye, forward, up: top, fov: angle, near: NEAR, far: FAR, exposure: 0.14 * (now.exposure ?? 1), moves: times(less(eye, before.eye), 60) },
+    camera: { position: eye, forward, up: top, fov: angle, near: NEAR, far: FAR, exposure: 0.19 * (now.exposure ?? 1), moves: times(less(eye, before.eye), 60) },
     sun: { towards: unit(now.sun), light: now.night >= 1 ? [0, 0, 0] : [20, 19.4, 18.6] }, moon: { towards: unit(now.moon ?? [0, 1, 0]), light: now.night ? [0.021, 0.024, 0.030] : [0, 0, 0] },
   }
   last = { view, projection }
@@ -73,14 +74,16 @@ function frameAt(time) {
 function draw(time) {
   const width = Math.round(canvas.clientWidth * (Number(ask.get('share')) || 1)), height = Math.round(canvas.clientHeight * (Number(ask.get('share')) || 1))
   if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height }
-  const { frame, now } = frameAt(time), { air, scene, trails, tone } = parts
+  const { frame, now } = frameAt(time), { air, scene, trails, tone, craft } = parts, flights = now.flights ?? []
   scene.size(width, height)
   gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST)
   air.prepare(frame)
   scene.begin()
   gl.depthMask(false); air.draw(frame); gl.depthMask(true)
+  const many = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, scene.many); gl.viewport(0, 0, width, height) }
+  craft.draw(frame, flights, many); craft.shine(frame, flights)
   scene.end()
-  if (!ask.has('bare')) trails.draw(frame, now.flights ?? [], scene)
+  if (!ask.has('bare')) trails.draw(frame, flights, scene)
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, width, height); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST)
   tone.use().set({ light: scene.colour, exposure: frame.camera.exposure }).whole()
   const wrong = gl.getError(); if (wrong) console.error(`WebGL says ${wrong} at ${time}`)

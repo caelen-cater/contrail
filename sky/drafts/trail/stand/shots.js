@@ -8,7 +8,19 @@ const HIGH = 11000, SPEED = 236
 const craft = t => [0, HIGH, -SPEED * t]
 const flight = (t, more = {}) => ({ position: craft(t), forward: [0, 0, -1], speed: SPEED, seed: 3, ...more })
 
+const ask = new URLSearchParams(location.search), number = (name, or) => Number(ask.get(name) ?? or)
+
 export const SHOTS = {
+  // a trail of any age from any side, with the camera at rest in the air: &age=10&far=80&round=90&high=0&sunhigh=35&sunround=60&fov=40
+  look(t) {
+    const age = number('age', 10), d = SPEED * age, far = number('far', 80), a = number('round', 90) * rad, h = number('high', 0) * rad, middle = [0, HIGH + number('y', -3 - 1.6 * Math.min(age, 110)), 0]
+    return { eye: add(middle, [Math.sin(a) * Math.cos(h) * far, Math.sin(h) * far, Math.cos(a) * Math.cos(h) * far + t * 5]), look: add(middle, [0, 0, t * 5]), fov: number('fov', 40), sun: sunAt(number('sunhigh', 35), number('sunround', 60)), flights: [flight(0, { position: [0, HIGH, -d - SPEED * t], seed: number('seed', 3) })] }
+  },
+  // the aircraft alone, from all round: for whoever works on it
+  round(t) {
+    const at = craft(t), a = t * rad, far = 62
+    return { eye: add(at, [Math.sin(a) * far, 8, -Math.cos(a) * far + 4]), look: add(at, [0, 0.5, 3]), fov: 46, sun: sunAt(38, 60), flights: [flight(t)] }
+  },
   beside(t) {
     const at = craft(t), a = (58 + t * 9) * rad, far = 74
     return { eye: add(at, [Math.sin(a) * far, 9 + t * 0.6, Math.cos(a) * far]), look: add(at, [0, -2, 26]), fov: 46, sun: sunAt(34, 128), flights: [flight(t)] }
@@ -28,7 +40,7 @@ export const SHOTS = {
   ground(t) {
     return {
       eye: [0, 2, 0], look: [-2500, HIGH, -9000], fov: 46, sun: sunAt(38, 95), flights: [
-        { position: [30000 + 200 * t, HIGH - 700, -11200], forward: [1, 0, 0], speed: 200, seed: 12, from: 130, until: 1500, life: 1500, shear: [0.004, 0.003] },
+        { position: [30000 + 200 * t, HIGH - 700, -11200], forward: [1, 0, 0], speed: 200, seed: 12, from: 130, until: 1500, unseen: true, life: 1500, shear: [0.004, 0.003] },
         { position: [-900 - 170 * t, HIGH, -9200 + 150 * t], forward: [-0.75, 0, 0.661], speed: SPEED, seed: 5, until: 260 },
       ],
     }

@@ -11,7 +11,7 @@ import { HEAD, WHOLE, program, target } from '../gl.js'
 const PHYSICS = `
 const float EARTH = 6371000., TOP = 90000.;
 const vec3 RAYLEIGH = vec3(5.802e-6, 13.558e-6, 33.1e-6), OZONE = vec3(.65e-6, 1.881e-6, .085e-6);
-const float HAZE = 6.e-6, HAZE_LOST = 6.6e-6;
+const float HAZE = 3.6e-6, HAZE_LOST = 4.e-6;
 float high(vec3 p) { return p.y + dot(p.xz, p.xz) / (2. * EARTH); }
 vec3 plumb(vec3 p) { return normalize(vec3(p.x / EARTH, 1., p.z / EARTH)); }
 vec3 thick(float h) { return vec3(exp(-h / 8000.), exp(-h / 1200.), max(0., 1. - abs(h - 25000.) / 15000.)); }
@@ -65,8 +65,9 @@ void airOn(vec3 from, vec3 way, float far, out vec3 added, out vec3 leaves) {
     vec3 p = from + way * (was + t) * .5; float dt = t - was; was = t;
     vec3 d = thick(max(0., high(p))), sun = leftOf(p), s = RAYLEIGH * d.x, one = exp(-lost(max(0., high(p))) * dt);
     float day = smoothstep(-.12, .3, dot(plumb(p), standSun));
-    vec3 more = s * (sun * ray + (sqrt(sun) * .3 + .7 * day) * .0265) + HAZE * d.y * (sun * mie + day * .035);
-    added += leaves * more * standLight * dt * (.5 + .5 * one); leaves *= one;
+    vec3 more = s * sun * ray + HAZE * d.y * (sun * mie + day * .035), often = s * (sqrt(sun) * .3 + .7 * day) * .042;
+    // light that was thrown about more than once has lost less of its blue on the way
+    added += (leaves * more + pow(leaves, vec3(.45)) * often) * standLight * dt * (.5 + .5 * one); leaves *= one;
   }
 }
 `
@@ -75,11 +76,11 @@ const SEA = `
 vec3 seaAt(vec3 p, vec3 way) {
   vec3 up = plumb(p), sun = leftOf(p + up * 5.) * standLight;
   float v = max(.02, -dot(way, up)), F = .02 + .98 * pow(1. - v, 5.) * .55;
-  vec3 half_ = normalize(standSun - way); float n = max(.05, dot(half_, up)), t2 = 1. / (n * n) - 1., rough = .042;
+  vec3 half_ = normalize(standSun - way); float n = max(.05, dot(half_, up)), t2 = 1. / (n * n) - 1., rough = .05;
   float glitter = exp(-t2 / rough) / (3.1416 * rough) / (4. * v * pow(n, 4.)) * (.02 + .98 * pow(1. - max(0., dot(half_, -way)), 5.));
   float day = smoothstep(-.1, .35, dot(up, standSun));
   vec3 above = standLight * vec3(.035, .075, .16) * day;
-  return sun * glitter + F * above + standLight * vec3(.0012, .0042, .0085) * max(0., dot(up, standSun) * .8 + .1 * day);
+  return sun * glitter * .4 + F * above + standLight * vec3(.0012, .0042, .0085) * max(0., dot(up, standSun) * .8 + .1 * day);
 }
 `
 const AROUND = `${HEAD}
