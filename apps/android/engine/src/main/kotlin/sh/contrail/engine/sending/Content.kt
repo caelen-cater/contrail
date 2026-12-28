@@ -8,24 +8,27 @@ import java.net.URLDecoder
 import sh.contrail.core.IceServer
 import sh.contrail.core.VideoCapability
 
-/** Something that can be shown on a display. */
-sealed interface Content {
+/** Something that can be shown on a display. Closing it lets go of what it holds on this device. */
+sealed interface Content : Closeable {
     val source: Source
     val name: String?
 
     /** This screen or this camera, for as long as [feed] is open. */
     class Live(override val source: Source, val feed: LiveFeed) : Content {
         override val name: String? get() = null
+        override fun close() = feed.close()
     }
 
     class File(val file: OutgoingFile) : Content {
         override val source get() = Source.FILE
         override val name get() = file.name
+        override fun close() = file.close()
     }
 
     data class Link(val url: String, val title: String) : Content {
         override val source get() = Source.LINK
         override val name get() = title
+        override fun close() {}
     }
 
     companion object {
@@ -71,9 +74,19 @@ class OutgoingFile(
     val name: String,
     val size: Long,
     val mime: String?,
+    /** What to do when nobody will read it any more. */
+    private val done: () -> Unit = {},
     /** The bytes from here to the end. */
     val open: (offset: Long) -> InputStream,
-)
+) : Closeable {
+    override fun close() = done()
+}
+
+/**
+ * A file that has yet to be read from wherever it is, which can take a while. [dropped] is called when nobody waits for
+ * it any more.
+ */
+class Reading(internal val dropped: () -> Unit = {})
 
 /** A camera or a screen that is being filmed. It ends when it is closed, or when the system says so. */
 interface LiveFeed : Closeable

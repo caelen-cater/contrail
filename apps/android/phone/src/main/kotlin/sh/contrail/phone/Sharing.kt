@@ -39,7 +39,7 @@ import sh.contrail.sky.World
 
 /** Puts the screens together with what they show. */
 @Composable
-internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boolean, hands: Hands, onPage: (Page) -> Unit, onAway: () -> Unit) {
+internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boolean, soundBlocked: Boolean, hands: Hands, onPage: (Page) -> Unit, onAway: () -> Unit) {
     val view by phone.desk.view.collectAsStateWithLifecycle()
     val settings by phone.settings.values.collectAsStateWithLifecycle()
     val sound by phone.choices.sound.collectAsStateWithLifecycle()
@@ -87,7 +87,7 @@ internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boo
         view, page, around, look, hands, onPage,
         only = only, onOnly = { only = it },
         settings = PhoneSettings(
-            relay = settings.relay, sound = sound, version = BuildConfig.VERSION_NAME, mayScan = mayScan, strayCode = stray,
+            relay = settings.relay, sound = sound, soundBlocked = soundBlocked, version = BuildConfig.VERSION_NAME, mayScan = mayScan, strayCode = stray,
             canTurnCamera = ((showing?.content as? Content.Live)?.feed as? CameraFeed)?.canFlip == true,
             sharesSound = ((showing?.content as? Content.Live)?.feed as? ScreenFeed)?.hasSound == true,
         ),

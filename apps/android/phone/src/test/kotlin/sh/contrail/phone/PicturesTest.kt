@@ -165,6 +165,12 @@ class PicturesTest {
     fun `on the way`() = screen("sending", there.copy(scene = Scene.SENDING, wish = Wish(Source.SCREEN, null, true)))
 
     @Test
+    fun `a file that is still being read`() = screen("sending-reading", there.copy(scene = Scene.SENDING, wish = Wish(Source.FILE, "Harbour at dawn.heic", false)), shapes = listOf(Shape.PHONE, Shape.PHONE_DARK))
+
+    @Test
+    fun `the system says no to the sound`() = screen("ready-sound-blocked", there, sky = "evening", settings = PhoneSettings(soundBlocked = true), shapes = listOf(Shape.PHONE, Shape.PHONE_DARK, Shape.SMALL, Shape.SIDEWAYS, Shape.TABLET))
+
+    @Test
     fun `someone has to say yes`() = screen("approve", there.copy(scene = Scene.APPROVE, askedUntil = 41_000), sky = "evening", shapes = all)
 
     @Test

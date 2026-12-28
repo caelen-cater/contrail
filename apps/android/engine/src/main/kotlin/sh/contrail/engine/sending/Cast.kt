@@ -42,6 +42,9 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
     private var line: Line? = null
     private var generation = 0L
 
+    /** When this device last changed networks. */
+    private var movedAt = Long.MIN_VALUE / 2
+
     /** One media connection. A new one takes over when the old one breaks. */
     private inner class Line(val generation: Long, val everUp: Boolean, ttl: Long) {
         var connection: MediaConnection? = null
@@ -221,8 +224,8 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
                     line.mendAt = null
                     seeIfUp()
                 } else if (line.mendAt == null) {
-                    // A broken connection gets a moment to mend itself.
-                    line.mendAt = now + MEND
+                    // A broken connection gets a moment to mend itself, which it cannot do on another network.
+                    line.mendAt = if (now - movedAt < MOVED) now else now + MEND
                 }
             }
             is MediaNews.NoPath -> if (line.wasUp) line.mendAt = now else broke(Failure(Reason.NO_PATH, news.detail))
@@ -266,6 +269,12 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
         Log.info("the media connection broke or will soon, so there is a new one")
         // An offer has to be answered before the next one goes out.
         if (line.answered) visit.fetchIceServers() else line.again = true
+    }
+
+    /** The media connection may still hold, on a network that is still there. If it does not, waiting will not bring it back. */
+    fun networkChanged() {
+        movedAt = now
+        line?.let { if (it.mendAt != null) it.mendAt = now }
     }
 
     fun hold(paused: Boolean) {
@@ -320,6 +329,9 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
 
     private companion object {
         const val MEND = 3_000L
+
+        /** A media connection needs up to this long to notice that its network is gone. */
+        const val MOVED = 20_000L
 
         /** How long a display on this network may take before it asks for a file. Where devices are kept apart, it would only give up much later. */
         const val COME_FOR_IT = 5_000L

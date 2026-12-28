@@ -139,14 +139,14 @@ class ReceiverHost(
         private val port = server.start(defaultPort())
         private var applied = settings.values.value
         private var addresses = network.addresses().map { "$it:$port" }
-        val engine = Receiver(
-            identity = vault.identity,
-            profile = DeviceProfile(applied.name, about.kind, about.app, about.capabilities),
-            settings = receiverSettings(applied),
-            state = vault.receiverState(),
-            now = now,
-            wallClock = System.currentTimeMillis(),
-        )
+        val engine = vault.identity.let { identity ->
+            try {
+                engine(identity, vault.receiverState())
+            } catch (error: ContrailException.DamagedState) {
+                Log.error("what this display knew about others is damaged, so everyone has to ask again", error)
+                engine(identity, null)
+            }
+        }
         private var offer = engine.offer()
         private var relay = engine.relayState()
         private var status: CastStatus = engine.status(now)
@@ -185,7 +185,19 @@ class ReceiverHost(
             engine.close()
             // Closing takes the last frames along, but only if they get a moment to leave.
             Thread { Thread.sleep(500); server.close() }.start()
+            // Whoever starts it again at once wants the same port, and must not see what was on before.
+            server.stopListening()
+            shown.value = View(name = applied.name)
         }
+
+        private fun engine(identity: ByteArray, state: ByteArray?) = Receiver(
+            identity = identity,
+            profile = DeviceProfile(applied.name, about.kind, about.app, about.capabilities),
+            settings = receiverSettings(applied),
+            state = state,
+            now = now,
+            wallClock = System.currentTimeMillis(),
+        )
 
         private fun receiverSettings(settings: Settings): ReceiverSettings {
             val usual = defaultSettings()

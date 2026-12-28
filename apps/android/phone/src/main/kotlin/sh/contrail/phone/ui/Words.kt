@@ -138,7 +138,8 @@ fun heading(view: SendView, around: Around): Pair<String, String> {
         Scene.APPROVE -> "Say yes on $tv" to "It is asking about ${view.me}. Use its remote or touch its screen."
         Scene.NUMBER -> "Type the number on $tv" to "It shows two digits for ${view.me}."
         Scene.REPLACE -> "${view.replace.orEmpty().ifBlank { "Someone" }} is showing something on $tv" to "Yours can replace it."
-        Scene.SENDING -> (if (view.found) "Putting it on $tv" else "Finding $tv") to "This takes a moment."
+        Scene.SENDING -> if (wish?.source == Source.FILE && !wish.chosen) "Getting ${wish.name?.let { "“${short(it)}”" } ?: "your file"} ready" to "It takes a little longer when it is not on this ${around.device} yet."
+        else (if (view.found) "Putting it on $tv" else "Finding $tv") to "This takes a moment."
         Scene.MIRROR -> mirrorHeading(view, tv, around)
         Scene.REMOTE -> remoteHeading(view, tv, around)
         Scene.TROUBLE -> "" to ""
@@ -198,7 +199,9 @@ fun notice(view: SendView): String {
     return when (showing?.source ?: view.wish?.source) {
         Source.SCREEN -> if (showing == null) "Putting your screen on $tv" else if (showing.held) "Paused on $tv" else "Your screen is on $tv"
         Source.CAMERA -> if (showing == null) "Putting your camera on $tv" else "Your camera is on $tv"
-        else -> if (view.playing?.isPicture == true) "Showing on $tv" else "Playing on $tv"
+        Source.FILE -> if (showing == null) "Putting your file on $tv" else if (view.playing?.isPicture == true) "Showing on $tv" else "Playing on $tv"
+        // What was here is over, and the notification goes in a moment.
+        Source.LINK, null -> "Nothing of yours is on $tv"
     }
 }
 

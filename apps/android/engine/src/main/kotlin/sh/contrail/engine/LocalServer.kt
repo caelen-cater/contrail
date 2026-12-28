@@ -14,6 +14,7 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionException
@@ -46,7 +47,7 @@ class LocalServer(
         val size: Long
         val mime: String
 
-        /** The bytes from [offset] on. */
+        /** The bytes from [offset] on. It may throw anything when they are gone. */
         fun open(offset: Long): InputStream
     }
 
@@ -56,6 +57,9 @@ class LocalServer(
 
     @Volatile
     private var server: ServerSocket? = null
+
+    /** Nobody waits at the port any more. */
+    private val quiet = CountDownLatch(1)
 
     val port: Int get() = server?.localPort ?: 0
 
@@ -68,7 +72,10 @@ class LocalServer(
             bind(0)
         }
         server = socket
-        threads.execute { accept(socket) }
+        threads.execute {
+            accept(socket)
+            quiet.countDown()
+        }
         return socket.localPort
     }
 
@@ -85,9 +92,16 @@ class LocalServer(
         return socket
     }
 
-    override fun close() {
-        server?.close()
+    /** Lets nobody else in, and frees the port. Whoever is connected stays until [close]. */
+    fun stopListening() {
+        server?.close() ?: return
         server = null
+        // The system keeps the port until the thread that waits at it has noticed.
+        quiet.await(1, TimeUnit.SECONDS)
+    }
+
+    override fun close() {
+        stopListening()
         open.forEach { it.closeQuietly() }
         threads.shutdownNow()
     }
@@ -110,6 +124,9 @@ class LocalServer(
                         serve(socket)
                     } catch (_: IOException) {
                         // The other side left. It will say so if it wants anything else.
+                    } catch (error: RuntimeException) {
+                        // Android ends an app when one of its threads does.
+                        Log.error("a request failed", error)
                     } finally {
                         socket.closeQuietly()
                         open -= socket
@@ -160,6 +177,13 @@ class LocalServer(
         val wanted = Range.read(request.header("range"), item.size)
         if (wanted == Range.NONE) return answer(416, "Range Not Satisfiable", listOf("Content-Range: bytes */${item.size}"), last = false)
         val range = wanted ?: Range(0, item.size)
+        val file = if (request.method != "GET") null else try {
+            item.open(range.from)
+        } catch (error: Exception) {
+            // The app that lent us the file may take it back at any time, or have lost it itself.
+            Log.error("the file cannot be read any more", error)
+            return answer(410, "Gone", emptyList(), last = false)
+        }
         val head = buildList {
             add(if (wanted == null) "HTTP/1.1 200 OK" else "HTTP/1.1 206 Partial Content")
             add("Content-Type: ${item.mime}")
@@ -168,9 +192,9 @@ class LocalServer(
             add("Cache-Control: no-store")
             if (wanted != null) add("Content-Range: bytes ${range.from}-${range.from + range.length - 1}/${item.size}")
         }
-        write((head.joinToString("\r\n") + "\r\n\r\n").toByteArray())
-        if (request.method == "GET") {
-            item.open(range.from).use { file ->
+        file.use {
+            write((head.joinToString("\r\n") + "\r\n\r\n").toByteArray())
+            if (file != null) {
                 val buffer = ByteArray(64 * 1024)
                 var left = range.length
                 while (left > 0) {

@@ -82,7 +82,13 @@ data class SendView(
     val note: Note? = null,
     /** What was shown last, for "Try again". */
     val last: Source? = null,
-)
+) {
+    /**
+     * What the display needs of this device, now or as soon as it says yes. The app has to be kept going for that, and
+     * for nothing else. What was shared from another app waits for a display first.
+     */
+    val needed: Source? get() = showing?.takeIf { it.needsUs }?.source ?: wish?.takeIf { display != null }?.source?.takeIf { it != Source.LINK }
+}
 
 data class Display(
     val id: String,
@@ -101,6 +107,7 @@ data class Wish(
     val source: Source,
     /** What a file or a link is called. */
     val name: String?,
+    /** Whether it is there, and not still being chosen or read. */
     val chosen: Boolean,
 )
 

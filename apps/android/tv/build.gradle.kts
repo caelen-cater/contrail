@@ -65,8 +65,16 @@ android {
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
                 // Pictures of every screen go here, for whoever changes how one looks.
-                it.systemProperty("contrail.pictures", layout.buildDirectory.dir("pictures").get().asFile.path)
-                it.systemProperty("contrail.skies", rootDir.resolve("sky/build/pictures").path)
+                val pictures = layout.buildDirectory.dir("pictures").get().asFile
+                val skies = rootDir.resolve("sky/build/pictures")
+                it.systemProperty("contrail.pictures", pictures.path)
+                it.outputs.dir(pictures).withPropertyName("pictures")
+                it.systemProperty("contrail.skies", skies.path)
+                it.inputs.files(fileTree(skies) { include("*.png") }).withPropertyName("skies").withPathSensitivity(PathSensitivity.RELATIVE)
+                // The core for this computer, which the service and the display need.
+                val native = File(providers.environmentVariable("CARGO_TARGET_DIR").getOrElse(rootDir.resolve("../../target").path), "debug")
+                it.systemProperty("jna.library.path", native.path)
+                it.inputs.files(native.resolve(System.mapLibraryName("contrail_ffi"))).withPropertyName("core").withPathSensitivity(PathSensitivity.NONE)
                 it.systemProperty("roborazzi.test.record", "true")
             }
         }
@@ -89,6 +97,7 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.core.ktx)
 
+    testImplementation(libs.jna)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi.compose)

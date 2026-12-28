@@ -38,10 +38,12 @@ import sh.contrail.shared.display.Display
 import sh.contrail.shared.display.PaneButton
 import sh.contrail.shared.display.PaneButtons
 import sh.contrail.shared.display.rememberWorld
+import sh.contrail.shared.sky.SkyPainter
 
 /** This tablet or phone as a display that stands somewhere: the same one as on a television, for a finger. */
 class DisplayActivity : ComponentActivity() {
     private lateinit var device: Device
+    private val sky = SkyPainter()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,27 +56,24 @@ class DisplayActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContent { Stand(device, onLeave = ::finish) }
+        setContent { Stand(device, sky, onLeave = ::finish) }
     }
 
     override fun onStart() {
         super.onStart()
-        device.start()
+        device.start(this)
         // A finger opened it, so one can answer a question here, and nobody needs a number for that.
         device.receiver.input()
     }
 
-    /** Nobody sees the display any more, so nothing is played to it. */
     override fun onStop() {
         super.onStop()
-        device.receiver.endCast()
-        if (isFinishing) device.stop()
+        device.stop(this)
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        device.stop()
-        device.sky.close()
+        sky.close()
     }
 
     /** The code stands over a cast for a moment after somebody has touched it. */
@@ -85,7 +84,7 @@ class DisplayActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Stand(device: Device, onLeave: () -> Unit) {
+private fun Stand(device: Device, sky: SkyPainter, onLeave: () -> Unit) {
     val view by device.receiver.view.collectAsStateWithLifecycle()
     val settings by device.settings.values.collectAsStateWithLifecycle()
     var asked by remember { mutableIntStateOf(0) }
@@ -104,7 +103,7 @@ private fun Stand(device: Device, onLeave: () -> Unit) {
         if (approval != null) device.receiver.answer(approval.id, allow = false, remember = false) else asked++
     }
     Display(
-        view, settings, device.player, device.sky, device.receiver::screensShow, device.receiver::answer,
+        view, settings, device.player, sky, device.receiver::screensShow, device.receiver::answer,
         Modifier.pointerInput(Unit) { detectTapGestures { asked = if (controls) 0 else asked + 1 } },
         world = staged(rememberWorld(view, settings)),
         codeAt = if (film != null) Alignment.TopEnd else Alignment.BottomEnd,

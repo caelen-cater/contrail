@@ -7,8 +7,11 @@ import android.view.KeyEvent
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import sh.contrail.engine.Approval
@@ -18,15 +21,18 @@ import sh.contrail.engine.Weather
 import sh.contrail.engine.WeatherDetail
 import sh.contrail.shared.Device
 import sh.contrail.shared.Displays
+import sh.contrail.shared.sky.SkyPainter
 
 // The doors that tests use. They are only in debug builds: the one that people get has none of this.
 
 private var staged: Staged? = null
 private var telling = false
+private val painter = MutableStateFlow<SkyPainter?>(null)
 
 /** Takes settings from whoever starts the app, and tells the log what is on the display, the link included. */
-@OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
-internal fun prepareForTests(context: Context, intent: Intent, device: Device) {
+@OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+internal fun prepareForTests(context: Context, intent: Intent, device: Device, sky: SkyPainter) {
+    painter.value = sky
     val given = intent.extras
     if (given != null && !given.isEmpty) {
         val hour = given.getString("hour")?.toDouble()
@@ -58,12 +64,12 @@ internal fun prepareForTests(context: Context, intent: Intent, device: Device) {
     if (telling) return
     telling = true
     GlobalScope.launch {
-        combine(device.receiver.view, device.receiver.devices, device.sky.look) { view, devices, look ->
+        combine(device.receiver.view, device.receiver.devices, device.settings.values, painter.filterNotNull().flatMapLatest { it.look }) { view, devices, settings, look ->
             JSONObject()
                 .put("phase", view.phase.name).put("url", view.pairing.url).put("code", view.pairing.code?.joinToString("")).put("site", view.pairing.site)
                 .put("problem", view.pairing.problem?.name).put("approval", view.approval?.name).put("number", view.approval?.number)
                 .put("title", view.cast?.title).put("by", view.cast?.by).put("paused", view.cast?.paused).put("sound", view.cast?.soundOnly)
-                .put("notice", view.notice?.name).put("devices", devices.size).put("sky", look != null).toString()
+                .put("notice", view.notice?.name).put("devices", devices.size).put("volume", settings.volume).put("sky", look != null).toString()
         }.distinctUntilChanged().collect { Log.i("ContrailState", it) }
     }
 }

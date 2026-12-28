@@ -7,12 +7,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +36,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,14 +47,19 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -77,10 +86,44 @@ import sh.contrail.shared.display.PaneButtons
 /** One page of the settings: a title, a sentence if it needs one, and lines to choose from. */
 @Composable
 internal fun PanelPage(title: String, about: String? = null, content: @Composable ColumnScope.() -> Unit) = with(LocalMeasures.current) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 3.vmin, vertical = 5.vmin)) {
+    val state = rememberScrollState()
+    Column(Modifier.fillMaxSize().padding(start = 3.vmin, end = 3.vmin, top = 5.vmin)) {
         Head(title, about)
-        Spacer(Modifier.height(2.6.vmin))
-        Column(Modifier.verticalScroll(rememberScrollState())) { content() }
+        Spacer(Modifier.height(1.6.vmin))
+        CompositionLocalProvider(LocalBringIntoViewSpec provides Clear(EDGE.vminPx)) {
+            Column(Modifier.fading({ state.value }, { state.maxValue - state.value }).verticalScroll(state)) {
+                Spacer(Modifier.height(1.vmin))
+                content()
+                Spacer(Modifier.height(4.vmin))
+            }
+        }
+    }
+}
+
+/** How much of a page is seen through at either end while it goes on there, in hundredths of the display's shorter side. */
+private const val EDGE = 9f
+
+/** Shows that a page goes on beyond its edge, by [above] and [below] so many pixels. */
+@Composable
+private fun Modifier.fading(above: () -> Int, below: () -> Int): Modifier {
+    val edge = with(LocalMeasures.current) { EDGE.vminPx }
+    return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        fun fade(pixels: Int, from: Float, to: Float) {
+            val much = (pixels / edge).coerceIn(0f, 1f)
+            if (much > 0f) drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 1f - much), 1f to Color.Black, startY = from, endY = to), blendMode = BlendMode.DstIn)
+        }
+        fade(above(), 0f, edge * .6f)
+        fade(below(), size.height, size.height - edge)
+    }
+}
+
+/** Moves a page just so far that what has the focus is clear of the [edge]s that fade. */
+private class Clear(private val edge: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+        offset < edge -> offset - edge
+        offset + size > containerSize - edge -> offset + size - (containerSize - edge)
+        else -> 0f
     }
 }
 
@@ -107,7 +150,7 @@ private fun Choosable(first: Boolean, onClick: () -> Unit, modifier: Modifier = 
             .background(if (focused) Color.White.copy(alpha = .13f) else Color.Transparent)
             .clickable(touch, indication = null, role = Role.Button, onClick = onClick)
             .then(modifier)
-            .padding(horizontal = 2.4.vmin, vertical = 2.05.vmin),
+            .padding(horizontal = 2.4.vmin, vertical = 1.85.vmin),
         Alignment.CenterStart,
     ) { content() }
     if (first) LaunchedEffect(Unit) { focus.requestFocus() }
@@ -145,7 +188,7 @@ private fun Words(title: String, about: String?, modifier: Modifier) = with(Loca
 }
 
 @Composable
-internal fun Gap() = with(LocalMeasures.current) { Spacer(Modifier.height(2.2.vmin)) }
+internal fun Gap() = with(LocalMeasures.current) { Spacer(Modifier.height(1.6.vmin)) }
 
 /** Something that is on or off. */
 @Composable
@@ -272,7 +315,7 @@ internal fun ReadingPage(title: String, text: String) = with(LocalMeasures.curre
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 3.vmin, vertical = 5.vmin)
+        Modifier.fillMaxSize().padding(start = 3.vmin, end = 3.vmin, top = 5.vmin)
             .onPreviewKeyEvent {
                 val way = when (it.key) {
                     Key.DirectionDown -> 1
@@ -286,7 +329,8 @@ internal fun ReadingPage(title: String, text: String) = with(LocalMeasures.curre
     ) {
         Head(title, null)
         Spacer(Modifier.height(2.6.vmin))
-        LazyColumn(Modifier.padding(horizontal = 2.4.vmin), state) {
+        val more = { there: Boolean -> if (there) Int.MAX_VALUE else 0 }
+        LazyColumn(Modifier.fading({ more(state.canScrollBackward) }, { more(state.canScrollForward) }).padding(horizontal = 2.4.vmin), state, PaddingValues(bottom = 5.vmin)) {
             items(lines) { BasicText(it, style = type(1.9.vminText, Glass.soft, 430, 100f, Cut.LABEL, line = 1.45)) }
         }
     }

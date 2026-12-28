@@ -24,10 +24,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.net.toUri
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import sh.contrail.core.ContrailException
 import sh.contrail.core.readRelayAddress
 import sh.contrail.engine.sending.Content
@@ -50,6 +46,9 @@ class MainActivity : ComponentActivity() {
     private var page by mutableStateOf(Page.MAIN)
     private var mayScan by mutableStateOf(true)
 
+    /** The system says no to the sound without asking anybody. Only its settings can change that. */
+    private var soundBlocked by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The sky goes on behind the buttons of the system, without a white bar under them.
@@ -57,7 +56,7 @@ class MainActivity : ComponentActivity() {
         phone = Phone.get(this)
         prepareForTests(this, intent)
         if (savedInstanceState == null) take(intent) else page = Page.entries[savedInstanceState.getInt(PAGE)]
-        setContent { Sharing(phone, painter, page, mayScan, hands, onPage = ::go, onAway = { moveTaskToBack(true) }) }
+        setContent { Sharing(phone, painter, page, mayScan, soundBlocked, hands, onPage = ::go, onAway = { moveTaskToBack(true) }) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -75,6 +74,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         phone.front()
         mayScan = page != Page.SCAN || allowed(Manifest.permission.CAMERA)
+        if (soundBlocked && allowed(Manifest.permission.RECORD_AUDIO)) sound(true)
     }
 
     override fun onStop() {
@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
                 val link = Links.find(text)
                 val address = Regex("https?://\\S+").find(text)?.value
                 when {
-                    file != null -> show(file)
+                    file != null -> phone.show(this, file)
                     link != null -> phone.desk.open(link)
                     address != null -> Content.link(address)?.let(phone.desk::show)
                 }
@@ -120,13 +120,6 @@ class MainActivity : ComponentActivity() {
         setIntent(Intent(this, MainActivity::class.java))
     }
 
-    private fun show(uri: Uri) {
-        lifecycleScope.launch {
-            val file = withContext(Dispatchers.IO) { Files.read(applicationContext, uri) }
-            if (file != null) phone.desk.show(Content.File(file)) else phone.desk.failed(Failure(Reason.FILE_GONE, "it cannot be read"))
-        }
-    }
-
     // ---------------------------------------------------------------- what the system has to be asked
 
     private val scanning = registerForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
@@ -134,9 +127,9 @@ class MainActivity : ComponentActivity() {
         page = Page.SCAN
     }
 
-    private val photo = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(::show) }
+    private val photo = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { phone.show(this, it) } }
 
-    private val file = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::show) }
+    private val file = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { phone.show(this, it) } }
 
     private val screen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val agreed = result.data
@@ -150,7 +143,16 @@ class MainActivity : ComponentActivity() {
         if (yes) SharingService.camera(this) else phone.desk.failed(Failure(Reason.CAMERA_BLOCKED, "the person or the system said no"))
     }
 
-    private val sound = registerForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> phone.choices.sound(yes) }
+    private val sound = registerForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+        sound(yes)
+        // After a first no it can be asked again. After that Android answers by itself, and nothing at all would seem to happen.
+        soundBlocked = !yes && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun sound(on: Boolean) {
+        soundBlocked = false
+        phone.choices.sound(on)
+    }
 
     private fun askForScreen() = screen.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
 
@@ -210,7 +212,7 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun sound(on: Boolean) {
-            if (on && !allowed(Manifest.permission.RECORD_AUDIO)) sound.launch(Manifest.permission.RECORD_AUDIO) else phone.choices.sound(on)
+            if (on && !allowed(Manifest.permission.RECORD_AUDIO)) sound.launch(Manifest.permission.RECORD_AUDIO) else this@MainActivity.sound(on)
         }
 
         override fun systemSettings() = startActivity(Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))

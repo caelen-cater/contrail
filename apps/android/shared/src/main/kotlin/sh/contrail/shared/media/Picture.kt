@@ -72,7 +72,7 @@ private fun MirrorView(mirror: Mirror) {
         },
         modifier = Modifier.shaped(aspect),
         onRelease = {
-            mirror.screen = null
+            if (mirror.screen === it) mirror.screen = null
             it.release()
         },
     )

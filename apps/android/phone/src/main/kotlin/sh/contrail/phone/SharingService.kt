@@ -12,7 +12,9 @@ import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjectionManager
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
@@ -52,6 +54,10 @@ class SharingService : Service() {
 
     /** Making a feed takes a moment, and the screens must not wait for it. */
     private val maker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    /** The last thing that this service was started for. Another may be on its way. */
+    private var latest = 0
     private var types = 0
     private var awake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
@@ -63,15 +69,29 @@ class SharingService : Service() {
         phone = Phone.get(this)
         val channel = NotificationChannel(CHANNEL, getString(R.string.channel), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(
-            if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF, "contrail:sharing",
-        ).apply { acquire() }
+        wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(keepingWifi(), "contrail:sharing").apply { acquire() }
         scope.launch {
             phone.desk.view.map { Shown(notice(it), runs(it), it.showing?.source ?: it.wish?.source) }.distinctUntilChanged().collect {
                 if (types != 0) getSystemService(NotificationManager::class.java).notify(ID, notification(phone.desk.view.value))
             }
         }
+        scope.launch { phone.desk.view.map { it.needed }.distinctUntilChanged().collect { endIfIdle() } }
     }
+
+    /**
+     * Ends the service once the display needs nothing of this device. It does that itself, and only when nothing else has
+     * been started since: Android ends an app whose service is stopped before it could show its notification.
+     */
+    private fun endIfIdle() {
+        if (types != 0 && phone.desk.view.value.needed == null) stopSelf(latest)
+    }
+
+    /**
+     * Android honours the lock for low latency only while the app is in front, and a mirror is mostly of another app. The
+     * one that works there does nothing any more from Android 14 on.
+     */
+    private fun keepingWifi() =
+        if (Build.VERSION.SDK_INT >= 34) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
 
     private data class Shown(val text: String, val runs: Boolean?, val source: Source?)
 
@@ -82,6 +102,7 @@ class SharingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latest = startId
         when (intent?.action) {
             SCREEN -> {
                 foreground(if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
@@ -99,8 +120,10 @@ class SharingService : Service() {
             }
             STOP -> phone.desk.stop()
             PAUSE -> phone.desk.paused(runs(phone.desk.view.value) != false)
-            else -> stopSelf()
+            else -> stopSelf(startId)
         }
+        // Somebody may have said no on the display while the system was still asking here. Then nobody wants this any more.
+        phone.desk.afterwards { main.post(::endIfIdle) }
         return START_NOT_STICKY
     }
 
@@ -118,7 +141,7 @@ class SharingService : Service() {
     }
 
     private fun screen(intent: Intent) {
-        val agreed = IntentCompat.getParcelableExtra(intent, AGREED, Intent::class.java) ?: return
+        val agreed = IntentCompat.getParcelableExtra(intent, AGREED, Intent::class.java) ?: return phone.desk.failed(Failure(Reason.SCREEN_FAILED, "nobody has agreed"))
         val sound = intent.getBooleanExtra(SOUND, false)
         val projection = try {
             getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, agreed)
@@ -139,7 +162,7 @@ class SharingService : Service() {
 
     private fun camera() = maker.execute {
         try {
-            val feed = CameraFeed(this, phone.media) { feed, _ -> phone.desk.feedEnded(feed, null); phone.desk.failed(Failure(Reason.CAMERA_FAILED, "it was taken away")) }
+            val feed = CameraFeed(this, phone.media) { feed, _ -> phone.desk.feedEnded(feed, failure = Failure(Reason.CAMERA_FAILED, "it was taken away")) }
             phone.desk.chosen(Content.Live(Source.CAMERA, feed))
         } catch (error: Exception) {
             Log.error("the camera cannot be used", error)
@@ -148,7 +171,7 @@ class SharingService : Service() {
     }
 
     private fun notification(view: SendView): Notification {
-        fun does(action: String) = PendingIntent.getService(this, 0, Intent(this, SharingService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        fun does(action: String) = PendingIntent.getService(this, 0, intent(this, action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.icon_small)
@@ -179,36 +202,31 @@ class SharingService : Service() {
     companion object {
         private const val CHANNEL = "sharing"
         private const val ID = 1
-        private const val SCREEN = "sh.contrail.SCREEN"
-        private const val CAMERA = "sh.contrail.CAMERA"
-        private const val FILE = "sh.contrail.FILE"
-        private const val STOP = "sh.contrail.STOP"
-        private const val PAUSE = "sh.contrail.PAUSE"
+        internal const val SCREEN = "sh.contrail.SCREEN"
+        internal const val CAMERA = "sh.contrail.CAMERA"
+        internal const val FILE = "sh.contrail.FILE"
+        internal const val STOP = "sh.contrail.STOP"
+        internal const val PAUSE = "sh.contrail.PAUSE"
         private const val AGREED = "agreed"
         private const val SOUND = "sound"
 
         /** Nobody films a screen for longer, and a lock that was forgotten must not empty the battery. */
         private const val LONGEST = 12 * 3_600_000L
 
+        internal fun intent(context: Context, action: String) = Intent(context, SharingService::class.java).setAction(action)
+
         /** The person has agreed to have the screen filmed. [agreed] is what the system gave for that. */
         fun screen(context: Context, agreed: Intent, sound: Boolean) =
-            ContextCompat.startForegroundService(context, Intent(context, SharingService::class.java).setAction(SCREEN).putExtra(AGREED, agreed).putExtra(SOUND, sound))
+            ContextCompat.startForegroundService(context, intent(context, SCREEN).putExtra(AGREED, agreed).putExtra(SOUND, sound))
 
-        fun camera(context: Context) = ContextCompat.startForegroundService(context, Intent(context, SharingService::class.java).setAction(CAMERA))
+        fun camera(context: Context) = ContextCompat.startForegroundService(context, intent(context, CAMERA))
 
-        /** Starts what a file needs, and ends everything once nothing is needed. A screen and a camera begin with this service, so it is there already. */
-        fun follow(context: Context, need: Phone.Need) {
-            val service = Intent(context, SharingService::class.java)
-            when (need) {
-                Phone.Need.NOTHING -> context.stopService(service)
-                Phone.Need.FILE -> try {
-                    ContextCompat.startForegroundService(context, service.setAction(FILE))
-                } catch (error: IllegalStateException) {
-                    // The app has just gone to the back. The file plays for as long as the system lets it.
-                    Log.error("the app cannot stay awake for the file", error)
-                }
-                Phone.Need.SCREEN, Phone.Need.CAMERA -> {}
-            }
+        /** A screen and a camera begin with this service. For a file it comes when the display does. */
+        fun file(context: Context) = try {
+            ContextCompat.startForegroundService(context, intent(context, FILE))
+        } catch (error: IllegalStateException) {
+            // The app has just gone to the back. The file plays for as long as the system lets it.
+            Log.error("the app cannot stay awake for the file", error)
         }
     }
 }

@@ -4,7 +4,9 @@ import java.net.HttpURLConnection
 import java.net.URI
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -214,6 +216,114 @@ class DeskTest {
         desk.cancel()
         bench.until("no prompt") { it.approval == null }
         desk.scene(Scene.READY)
+    }
+
+    /** A screen that is being filmed, or would be. */
+    private class Filmed : LiveFeed {
+        @Volatile var closed = false
+        override fun close() { closed = true }
+    }
+
+    private fun Desk.settled() = loop.ask {}
+
+    @Test
+    fun `a no while the system still asks leaves nothing running`() {
+        val desk = phone()
+        desk.open(link())
+        desk.scene(Scene.READY)
+        assertNull(desk.view.value.needed)
+        desk.choosing(Source.SCREEN)
+        assertEquals(Source.SCREEN, desk.scene(Scene.CHOOSING).needed)
+        answer(false)
+        assertEquals(Reason.DECLINED, desk.scene(Scene.TROUBLE).failure?.reason)
+        // Now the person agrees on the phone, whose question was open all the time.
+        val late = Filmed()
+        desk.chosen(Content.Live(Source.SCREEN, late))
+        desk.failed(Failure(Reason.SCREEN_FAILED))
+        desk.settled()
+        assertTrue("the screen is still filmed", late.closed)
+        assertNull("the app is still kept going", desk.view.value.needed)
+        assertEquals("what went wrong first is what people should read", Reason.DECLINED, desk.view.value.failure?.reason)
+        assertTrue(runBlocking { withTimeout(5_000) { suspendCancellableCoroutine { go -> desk.afterwards { go.resumeWith(Result.success(desk.view.value.needed == null)) } } } })
+    }
+
+    @Test
+    fun `stop before the display has said yes is a stop`() {
+        val desk = phone()
+        desk.open(link())
+        desk.scene(Scene.READY)
+        desk.choosing(Source.SCREEN)
+        val screen = Filmed()
+        desk.chosen(Content.Live(Source.SCREEN, screen))
+        assertEquals(Source.SCREEN, desk.scene(Scene.APPROVE).needed)
+        val prompt = bench.until("a prompt") { it.approval != null }.approval!!
+        desk.stop()
+        desk.settled()
+        assertTrue("the screen is still filmed", screen.closed)
+        assertNull(desk.view.value.needed)
+        // Somebody at the display says yes a moment too late.
+        bench.host.answer(prompt.id, allow = true, remember = true)
+        bench.until("no prompt") { it.approval == null }
+        assertNull(runBlocking { withTimeoutOrNull(1_500) { bench.host.view.first { it.cast != null } } })
+        desk.scene(Scene.READY)
+    }
+
+    @Test
+    fun `a file may take its time, and people go to a display meanwhile`() {
+        val file = folder.newFile("Harbour.mp4").apply { writeBytes(ByteArray(5000)) }
+        val desk = phone()
+        var dropped = false
+        val reading = Reading { dropped = true }
+        desk.show(reading)
+        assertNull("nothing is known about it yet", desk.until("the question where to") { it.scene == Scene.HOME && it.wish != null }.wish?.name)
+        desk.named(reading, "Harbour.mp4")
+        assertNull("no display needs it yet", desk.until("its name") { it.wish?.name == "Harbour.mp4" }.needed)
+        // The system has no question here, so there is nothing that it could have said no to.
+        desk.choseNothing()
+        desk.open(link())
+        assertEquals(Source.FILE, desk.scene(Scene.APPROVE).needed)
+        answer(true)
+        assertEquals(false, desk.scene(Scene.SENDING).wish?.chosen)
+        desk.read(reading, outgoing(file.path))
+        desk.until("the file") { it.scene == Scene.REMOTE && it.playing?.title == "Harbour" }
+        assertEquals(false, dropped)
+    }
+
+    @Test
+    fun `a file that nobody waits for any more is let go of`() {
+        val file = folder.newFile("Harbour.mp4").apply { writeBytes(ByteArray(5000)) }
+        var open = 0
+        fun lent() = outgoing(file.path).let { OutgoingFile(it.name, it.size, it.mime, { open-- }, it.open) }.also { open++ }
+        val desk = phone()
+        var dropped = false
+        val reading = Reading { dropped = true }
+        desk.show(reading)
+        desk.show(film)
+        desk.read(reading, lent())
+        desk.unreadable(reading, "it was not")
+        desk.settled()
+        assertTrue("it is still being read", dropped)
+        assertEquals("A film" to 0, desk.view.value.wish?.name to open)
+        assertNull(desk.view.value.failure)
+
+        desk.home()
+        letIn(desk)
+        desk.show(Content.File(lent()))
+        desk.until("the file") { it.scene == Scene.REMOTE && it.playing?.title == "Harbour" }
+        desk.stop()
+        desk.scene(Scene.READY)
+        assertEquals("it can be shown again", 1, open)
+        desk.again()
+        desk.until("the file again") { it.scene == Scene.REMOTE && it.playing?.title == "Harbour" }
+        desk.show(film)
+        desk.until("the film") { it.playing?.title == "A film" && it.scene == Scene.REMOTE }
+        desk.settled()
+        assertEquals(0, open)
+        desk.show(Content.File(lent()))
+        desk.until("the file") { it.scene == Scene.REMOTE && it.playing?.title == "Harbour" }
+        desk.home()
+        desk.settled()
+        assertEquals(0, open)
     }
 
     @Test

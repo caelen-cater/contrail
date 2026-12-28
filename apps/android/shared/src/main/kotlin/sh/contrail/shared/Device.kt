@@ -16,7 +16,6 @@ import sh.contrail.engine.Trust
 import sh.contrail.engine.WeatherService
 import sh.contrail.shared.media.Abilities
 import sh.contrail.shared.media.ReceivingPlayer
-import sh.contrail.shared.sky.SkyPainter
 
 /** This device as a display: its settings, its player and its receiver. There is one, for as long as the app lives. */
 class Device private constructor(context: Context, kind: DeviceKind, app: String) {
@@ -25,13 +24,12 @@ class Device private constructor(context: Context, kind: DeviceKind, app: String
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).build()
     private val abilities = Abilities(context)
     val player = ReceivingPlayer(context, client, abilities)
-    val sky = SkyPainter()
 
     /** For looking up the town that a display is in. */
     val towns = WeatherService(client)
     private val nearby = Nearby(context)
     val receiver = ReceiverHost(
-        loop, AndroidVault(context), settings, player,
+        loop, vault(context), settings, player,
         // A server at home makes its own certificate. A film from anywhere has to have a proper one.
         Trust.apply(client.newBuilder()).build(),
         ReceiverHost.About(app, kind, abilities.capabilities),
@@ -43,15 +41,24 @@ class Device private constructor(context: Context, kind: DeviceKind, app: String
         Log.info("this display decodes " + abilities.video.joinToString { "${it.codec} ${it.width}x${it.height} at ${it.fps}" })
     }
 
-    /** The app is on the display. */
-    fun start() {
+    /** Whose display this is now. */
+    private var user: Any? = null
+
+    /** The screens of [by] can be seen. From now on others can cast to this device. */
+    fun start(by: Any) {
+        user = by
         if (watching != null) return receiver.hurry()
         receiver.start()
         watching = nearby.watch(receiver::networkChanged)
     }
 
-    /** The app is not on the display any more, and nobody can cast to it. */
-    fun stop() {
+    /**
+     * The screens of [by] cannot be seen any more. Whatever was cast now would play to nobody, so this device is gone
+     * for everyone else. An activity may hear of that long after another one has taken its place, which then stays.
+     */
+    fun stop(by: Any) {
+        if (user !== by) return
+        user = null
         watching?.close()
         watching = null
         receiver.stop()

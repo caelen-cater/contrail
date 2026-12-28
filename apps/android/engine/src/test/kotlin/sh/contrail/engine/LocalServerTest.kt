@@ -1,5 +1,6 @@
 package sh.contrail.engine
 
+import java.io.InputStream
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
@@ -13,6 +14,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalServerTest {
@@ -65,6 +67,41 @@ class LocalServerTest {
         shelf.remove(path)
         get(path).use { assertEquals(404, it.code) }
         get("/").use { assertEquals(404, it.code) }
+    }
+
+    @Test
+    fun `a file whose owner has taken it back is gone, and the server goes on`() {
+        val uncaught = LinkedBlockingQueue<Throwable>()
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught.put(error) }
+        try {
+            val lent = shelf.add(300_000, "video/mp4") { throw SecurityException("no longer yours") }
+            get(lent).use { assertEquals(410, it.code) }
+            get(lent, "bytes=1000-1999").use { assertEquals(410, it.code) }
+            val lost = shelf.add(300_000, "video/mp4") { object : InputStream() { override fun read(): Int = throw IllegalStateException("its provider has died") } }
+            assertTrue(runCatching { get(lost).use { it.body.bytes() } }.isFailure)
+            get(put(), "bytes=0-9").use { assertEquals(206, it.code) }
+            assertNull("Android would have ended the app", uncaught.poll(300, TimeUnit.MILLISECONDS))
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
+    }
+
+    @Test
+    fun `its port is free at once for the next one, while the last words are still being said`() {
+        val ear = Ear()
+        connect(ear)
+        val ours = sockets.poll(5, TimeUnit.SECONDS)!!
+        ours.listen(Heard())
+        server.stopListening()
+        val next = LocalServer(shelf)
+        try {
+            assertEquals(port, next.start(port))
+            ours.send("goodbye")
+            assertEquals("goodbye", ear.next())
+        } finally {
+            next.close()
+        }
     }
 
     private class Ear : WebSocketListener() {

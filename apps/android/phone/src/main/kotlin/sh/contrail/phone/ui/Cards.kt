@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -159,8 +162,29 @@ internal fun CodeCard(view: SendView, only: String?, around: Around, hands: Hand
 
 // ------------------------------------------------------------------ choosing what to show
 
+/** Android has one permission for whatever records sound, and calls it by the name of the microphone. */
+internal const val SOUND_BLOCKED = "Contrail may not listen to what you play here."
+internal const val SOUND_UNBLOCK = "Allow it the microphone in the settings. It takes the sound from your apps, and the microphone stays off."
+
 @Composable
-internal fun ReadyCard(view: SendView, around: Around, hands: Hands, onPage: (Page) -> Unit, sound: Boolean) {
+private fun SoundBlocked(hands: Hands) {
+    val here = remember { BringIntoViewRequester() }
+    // The card may be longer than the screen, and this is at its end.
+    LaunchedEffect(Unit) {
+        withFrameNanos {}
+        here.bringIntoView()
+    }
+    Column(Modifier.bringIntoViewRequester(here)) {
+        Column(Modifier.padding(horizontal = MARGIN).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(6.dp)) {
+            Body(SOUND_BLOCKED, style = Kinds.body(LocalPaper.current.problem))
+            Body(SOUND_UNBLOCK)
+        }
+        Buttons(top = true) { SecondButton("Open the settings", onClick = hands::systemSettings) }
+    }
+}
+
+@Composable
+internal fun ReadyCard(view: SendView, around: Around, hands: Hands, onPage: (Page) -> Unit, settings: PhoneSettings) {
     fun takes(mode: CastMode) = view.modes?.contains(mode) != false
     Head(view, around)
     if (takes(CastMode.Mirror)) Buttons { BigButton("Share this screen", icon = Icon.SEND) { hands.share(Source.SCREEN) } }
@@ -174,7 +198,8 @@ internal fun ReadyCard(view: SendView, around: Around, hands: Hands, onPage: (Pa
     }
     if (takes(CastMode.Mirror)) {
         Hair()
-        SwitchLine("Send the sound too", sound, onChange = hands::sound)
+        SwitchLine("Send the sound too", settings.sound, onChange = hands::sound)
+        if (settings.soundBlocked) SoundBlocked(hands)
     }
 }
 

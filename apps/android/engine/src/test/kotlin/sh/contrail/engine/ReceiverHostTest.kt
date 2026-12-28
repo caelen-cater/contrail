@@ -1,5 +1,6 @@
 package sh.contrail.engine
 
+import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
@@ -179,6 +180,47 @@ class ReceiverHostTest {
         bench.host.answer(prompt.id, allow = false, remember = false)
         phone.next<SenderEvent.Ended>("the no")
         bench.until("no prompt and another link") { it.approval == null && it.pairing.url != link }
+    }
+
+    @Test
+    fun `a display that nobody looks at takes nothing, and comes back as it was`() {
+        val home = bench.until("a link") { it.pairing.url != null }
+        val phone = Phone(LinkTarget.Link(home.pairing.url!!))
+        allow()
+        phone.ready()
+        val addresses = readLink(home.pairing.url).addresses
+
+        bench.host.stop()
+        phone.next<SenderEvent.PhaseChanged>("the end of the connection") { it.phase == LinkPhase.RECONNECTING }
+        bench.until("nothing to scan") { it.pairing.url == null && it.phase == Phase.HOME }
+        // The phone is known, so a display that listened would let it in and play this without a question.
+        val sid = newSessionId()
+        phone.send(Command.OpenSession(sid, CastMode.Url))
+        phone.send(Command.Load(MediaRequest(sid = sid, source = MediaSource.Url("http://127.0.0.1/film.mp4"), title = "A film")))
+        Thread.sleep(3_000)
+        assertNull(bench.host.view.value.cast)
+        assertNull("the player was told to play it", bench.player.last)
+
+        bench.host.start()
+        val back = bench.until("a link again") { it.pairing.url != null }
+        assertEquals("the same port, although the last connections have just been closed", addresses, readLink(back.pairing.url!!).addresses)
+        phone.ready()
+    }
+
+    @Test
+    fun `what was damaged by a power cut does not keep it from starting`() {
+        for (damage in listOf(ByteArray(0), byteArrayOf(1, 2, 3))) {
+            bench.close()
+            File(folder.root, "devices").writeBytes(damage)
+            bench = Bench(folder.root, relay = "")
+            bench.host.start()
+            bench.until("a link") { it.pairing.url != null }
+        }
+        bench.close()
+        File(folder.root, "identity").writeBytes(ByteArray(0))
+        bench = Bench(folder.root, relay = "")
+        bench.host.start()
+        bench.until("a link") { it.pairing.url != null }
     }
 
     @Test

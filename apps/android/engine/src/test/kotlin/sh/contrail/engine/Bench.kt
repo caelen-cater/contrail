@@ -11,7 +11,6 @@ import sh.contrail.core.Capabilities
 import sh.contrail.core.CastMode
 import sh.contrail.core.DeviceKind
 import sh.contrail.core.VideoCapability
-import sh.contrail.core.newIdentity
 
 /** A whole receiver on this computer, without a display. */
 class Bench(folder: File, relay: String, private val addresses: List<String> = listOf("127.0.0.1")) {
@@ -19,18 +18,8 @@ class Bench(folder: File, relay: String, private val addresses: List<String> = l
     val settings = SettingsStore(File(folder, "settings.json")) { Settings(name = "Bench", relay = relay) }
     val player = PretendPlayer()
     val announced = mutableListOf<Advertisement>()
-    private val store = File(folder, "devices")
-    private val vault = object : Vault {
-        override val identity: ByteArray = File(folder, "identity").let { file ->
-            if (file.exists()) file.readBytes() else newIdentity().also(file::writeBytes)
-        }
-
-        override fun receiverState() = store.takeIf(File::exists)?.readBytes()
-
-        override fun saveReceiverState(state: ByteArray) = store.writeBytes(state)
-    }
     val host = ReceiverHost(
-        loop, vault, settings, player,
+        loop, FileVault(folder, PretendSeal), settings, player,
         Trust.apply(OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS)).build(),
         ReceiverHost.About(
             "contrail-tv/test", DeviceKind.Tv,

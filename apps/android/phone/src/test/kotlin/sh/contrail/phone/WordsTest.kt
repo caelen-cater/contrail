@@ -24,19 +24,31 @@ import sh.contrail.engine.sending.Reason
 import sh.contrail.engine.sending.Scene
 import sh.contrail.engine.sending.SendView
 import sh.contrail.engine.sending.Source
+import sh.contrail.engine.sending.Wish
 import sh.contrail.phone.ui.Around
 import sh.contrail.phone.ui.CodeReader
+import sh.contrail.phone.ui.SOUND_BLOCKED
+import sh.contrail.phone.ui.SOUND_UNBLOCK
 import sh.contrail.phone.ui.TypedCode
 import sh.contrail.phone.ui.clock
 import sh.contrail.phone.ui.comeBack
 import sh.contrail.phone.ui.explain
 import sh.contrail.phone.ui.heading
+import sh.contrail.phone.ui.notice
 import sh.contrail.phone.ui.spokenTime
 
 class WordsTest {
     private val around = Around("phone", LocalTime.of(16, 6), Locale.UK)
     private val tv = Display("a", "Kitchen TV", DeviceKind.Tv, known = true, nearby = true, half = null)
     private val view = SendView(ready = true, site = "contrail.sh", me = "Pixel 9", display = tv, found = true)
+
+    @Test
+    fun `the notification says nothing of what is not there yet`() {
+        val file = view.copy(scene = Scene.APPROVE, wish = Wish(Source.FILE, "Harbour.mp4", chosen = true))
+        assertEquals("Putting your file on Kitchen TV", notice(file))
+        assertEquals("Nothing of yours is on Kitchen TV", notice(view))
+        assertEquals("Getting “Harbour.heic” ready", heading(view.copy(scene = Scene.SENDING, wish = Wish(Source.FILE, "Harbour.heic", chosen = false)), around).first)
+    }
 
     @Test
     fun `every reason and every card has words, and none that only we know`() {
@@ -52,6 +64,9 @@ class WordsTest {
                 assertTrue("$scene has no heading", title.isNotEmpty())
                 listOf(title, body)
             }
+        } + notice(view) + SOUND_BLOCKED + SOUND_UNBLOCK + Source.entries.flatMap { source ->
+            val waiting = view.copy(scene = Scene.SENDING, wish = Wish(source, null, chosen = false))
+            listOf(notice(waiting), heading(waiting, around).first, heading(waiting, around).second)
         }
         for (words in said) {
             assertFalse(words, Regex("relay|peer|pairing|session|WebRTC|codec|undefined|null|—|–", RegexOption.IGNORE_CASE).containsMatchIn(words))

@@ -3,6 +3,8 @@ package sh.contrail.phone
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -25,15 +27,15 @@ import sh.contrail.core.DeviceKind
 import sh.contrail.engine.Loop
 import sh.contrail.engine.Trust
 import sh.contrail.engine.sending.Desk
-import sh.contrail.engine.sending.SendView
+import sh.contrail.engine.sending.Reading
 import sh.contrail.engine.sending.ShelfServer
 import sh.contrail.engine.sending.Source
-import sh.contrail.shared.AndroidVault
 import sh.contrail.shared.Device
 import sh.contrail.shared.Displays
 import sh.contrail.shared.Nearby
 import sh.contrail.shared.logToSystem
 import sh.contrail.shared.media.sending.SendingMedia
+import sh.contrail.shared.vault
 
 /** Everything of the app that lives longer than its screens. There is one, for as long as the process lives. */
 class Phone private constructor(context: Context) {
@@ -48,14 +50,14 @@ class Phone private constructor(context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val desk = Desk(
-        Loop("contrail-desk", SystemClock::elapsedRealtime), AndroidVault(context, "sending"),
+        Loop("contrail-desk", SystemClock::elapsedRealtime), vault(context, "sending"),
         // A server at home makes its own certificate.
         Trust.apply(OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)).build(),
         media, ShelfServer(),
     ) { settings.values.value.let { Desk.About(it.name, it.relay, kind, app) } }
 
-    /** What of this device a display needs, so that the system must not put the app to sleep. */
-    enum class Need { NOTHING, SCREEN, CAMERA, FILE }
+    /** Nobody has looked at the app for a while. */
+    private var resting = false
 
     init {
         logToSystem()
@@ -65,7 +67,12 @@ class Phone private constructor(context: Context) {
         scope.launch {
             desk.view.map { view -> view.displays.filter { it.known }.mapNotNull { display -> display.name?.let { display.id to it } }.takeIf { view.ready } }.distinctUntilChanged().collect { if (it != null) offer(context, it) }
         }
-        scope.launch { desk.view.map(::need).distinctUntilChanged().collect { SharingService.follow(context, it) } }
+        scope.launch {
+            desk.view.map { it.needed }.distinctUntilChanged().collect { needed ->
+                if (needed == Source.FILE) SharingService.file(context)
+                if (needed == null && resting) sleep()
+            }
+        }
     }
 
     /** The displays that were used last, for the share sheet and for whoever holds the icon of the app. */
@@ -81,25 +88,27 @@ class Phone private constructor(context: Context) {
         ShortcutManagerCompat.setDynamicShortcuts(context, offered)
     }
 
-    private fun need(view: SendView): Need {
-        val showing = view.showing?.takeIf { it.needsUs }
-        // A file from the share sheet waits for a display first. A screen is being filmed as soon as the person agrees.
-        val wish = view.wish?.takeIf { view.display != null && (it.chosen || it.source != Source.FILE) }
-        return when (showing?.source ?: wish?.source) {
-            Source.SCREEN -> Need.SCREEN
-            Source.CAMERA -> Need.CAMERA
-            Source.FILE -> Need.FILE
-            Source.LINK, null -> Need.NOTHING
+    /**
+     * Shows a file that another app or the system has lent us. Reading it can take a while, and outlives the screen it
+     * was picked on.
+     */
+    fun show(context: Context, uri: Uri) {
+        val app = context.applicationContext
+        val stop = CancellationSignal()
+        val reading = Reading(stop::cancel)
+        desk.show(reading)
+        scope.launch(Dispatchers.IO) {
+            Files.name(app, uri, stop)?.let { desk.named(reading, it) }
+            Files.read(app, uri, stop)?.let { desk.read(reading, it) } ?: desk.unreadable(reading, "it cannot be read")
         }
     }
 
     /** The app is on the screen: look for displays, and get a lost connection back. */
     fun front() {
         main.removeCallbacks(rest)
-        if (watching == null) {
-            displays.start()
-            watching = network.watch { desk.hurry() }
-        }
+        resting = false
+        displays.start()
+        if (watching == null) watching = network.watch(desk::networkChanged)
         desk.hurry()
     }
 
@@ -110,6 +119,12 @@ class Phone private constructor(context: Context) {
 
     private val rest = Runnable {
         displays.stop()
+        resting = true
+        if (desk.view.value.needed == null) sleep()
+    }
+
+    /** A cast that comes from here needs to know when the network changes, also behind another app. */
+    private fun sleep() {
         watching?.close()
         watching = null
     }

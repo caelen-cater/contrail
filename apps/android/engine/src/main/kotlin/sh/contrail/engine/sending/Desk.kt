@@ -99,7 +99,12 @@ class Desk(
     private var note: Note? = null
 
     /** What the person asked to show, from the first press until it is on the display. */
-    private class PendingWish(val number: Long, val source: Source, var content: Content?) {
+    private class PendingWish(val number: Long, val source: Source, var content: Content?, val reading: Reading? = null) {
+        var name = content?.name
+
+        /** The system has a question of its own on this screen. */
+        val isAsking get() = content == null && reading == null
+
         /** Another's cast that the person has agreed to replace. */
         var takeover: String? = null
 
@@ -136,6 +141,7 @@ class Desk(
     fun home() = act {
         leave()
         dropWish()
+        remember(null)
         codeFailure = null
         askCodeLength()
     }
@@ -148,27 +154,46 @@ class Desk(
 
     /** The answer to [choosing]. When the person has changed their mind in the meantime, nobody needs it any more. */
     fun chosen(content: Content) = act {
-        val wish = wish?.takeIf { it.content == null && it.source == content.source }
+        val wish = wish?.takeIf { it.isAsking && it.source == content.source }
         if (wish != null) wish.content = content else release(content)
     }
 
     /** Something that needs no question. */
     fun show(content: Content) = act { beginWish(content.source, content) }
 
-    /** The person changed their mind while the system was asking. */
-    fun choseNothing() = act { if (wish?.content == null) dropWish() }
+    /** A file that is still being read. The person can go to a display in the meantime, and be let in. */
+    fun show(reading: Reading) = act { beginWish(Source.FILE, null, reading) }
 
-    /** This device could not do its part. */
-    fun failed(failure: Failure) = act { fail(failure) }
+    /** What the file is called, as soon as that is known. */
+    fun named(reading: Reading, name: String) = act { waitingFor(reading)?.name = name }
+
+    fun read(reading: Reading, file: OutgoingFile) = act {
+        val wish = waitingFor(reading) ?: return@act file.close()
+        val content = Content.File(file)
+        wish.content = content
+        wish.name = content.name
+        remember(content)
+    }
+
+    fun unreadable(reading: Reading, why: String) = act { if (waitingFor(reading) != null) fail(Failure(Reason.FILE_GONE, why)) }
+
+    private fun waitingFor(reading: Reading) = wish?.takeIf { it.reading === reading && it.content == null }
+
+    /** The person changed their mind while the system was asking. */
+    fun choseNothing() = act { if (wish?.isAsking == true) dropWish() }
+
+    /** The answer to [choosing] when this device cannot do its part. */
+    fun failed(failure: Failure) = act { if (wish?.isAsking == true) fail(failure) }
 
     /** The feed has ended without being asked to. */
-    fun feedEnded(feed: LiveFeed, why: Note?) = act {
-        val cast = visit?.cast
-        if (cast != null && (cast.content as? Content.Live)?.feed === feed) {
-            endCast()
-            note = why
-        }
-        if ((wish?.content as? Content.Live)?.feed === feed) dropWish()
+    fun feedEnded(feed: LiveFeed, note: Note? = null, failure: Failure? = null) = act {
+        val shows = (visit?.cast?.content as? Content.Live)?.feed === feed
+        val waits = (wish?.content as? Content.Live)?.feed === feed
+        if (shows) endCast()
+        if (waits) dropWish()
+        if (!shows && !waits) return@act
+        this.note = note
+        failure?.let(::fail)
     }
 
     /** Drops what was about to be shown. */
@@ -201,15 +226,21 @@ class Desk(
         visit?.remote(Command.SetVolume(level?.coerceIn(0, 100), muted))
     }
 
+    /** Takes off the display what is on it, and before that whatever of ours is on its way there. */
     fun stop() = act {
         note = null
-        if (visit?.cast != null) {
-            dropWish()
-            endCast()
-        } else {
-            visit?.remote(Command.Stop())
+        when {
+            visit?.cast != null -> {
+                dropWish()
+                endCast()
+            }
+            wish != null -> cancelWish()
+            else -> visit?.remote(Command.Stop())
         }
     }
+
+    /** Calls [then] when everything that was asked for before is done, and [view] says so. */
+    fun afterwards(then: () -> Unit) = loop.post(then)
 
     /** After trouble: the same display again. */
     fun retry() = act {
@@ -240,9 +271,16 @@ class Desk(
     /** The name of this device or its server has changed. */
     fun settingsChanged() = act { askCodeLength() }
 
-    /** The network is back, or the app came to the front. */
+    /** The app came to the front. */
     fun hurry() = act {
         visit?.hurry()
+        askCodeLength()
+    }
+
+    /** This device is on another network, or on one again. */
+    fun networkChanged() = act {
+        visit?.hurry()
+        visit?.cast?.networkChanged()
         askCodeLength()
     }
 
@@ -256,6 +294,7 @@ class Desk(
     fun close() = act {
         leave()
         dropWish()
+        remember(null)
     }
 
     private fun act(work: () -> Unit) = loop.post {
@@ -484,27 +523,33 @@ class Desk(
 
     // ---------------------------------------------------------------- choosing what to show
 
-    private fun beginWish(source: Source, content: Content?) {
-        dropWish()
+    private fun beginWish(source: Source, content: Content?, reading: Reading? = null) {
+        val before = wish
         failure = null
         note = null
-        last = source to content.takeUnless { it is Content.Live }
-        wish = PendingWish(++wishes, source, content).apply {
+        wish = PendingWish(++wishes, source, content, reading).apply {
             // Whoever saw the other's name next to the button has agreed to replace that cast.
             takeover = visit?.someoneElses()
         }
+        if (content != null) remember(content) else replaceLast(source to null)
+        before?.let(::letGo)
         reopen()
     }
 
     private fun dropWish() {
-        val content = wish?.content
+        val before = wish ?: return
         wish = null
-        content?.let(::release)
+        letGo(before)
+    }
+
+    private fun letGo(wish: PendingWish) {
+        val content = wish.content
+        if (content != null) release(content) else wish.reading?.dropped?.invoke()
     }
 
     /** Lets go of what nobody needs any more. */
     internal fun release(content: Content) {
-        if (content is Content.Live && wish?.content !== content && visit?.cast?.content !== content) content.feed.close()
+        if (wish?.content !== content && visit?.cast?.content !== content && last?.second !== content) content.close()
     }
 
     private fun cancelWish() {
@@ -542,8 +587,12 @@ class Desk(
     }
 
     /** Remembers what was shown, but not a screen: that would hold on to the permission to see it. */
-    internal fun remember(content: Content) {
-        last = content.source to content.takeUnless { it is Content.Live }
+    internal fun remember(content: Content?) = replaceLast(content?.let { it.source to it.takeUnless { it is Content.Live } })
+
+    private fun replaceLast(next: Pair<Source, Content?>?) {
+        val before = last?.second
+        last = next
+        before?.let(::release)
     }
 
     /** Our cast is over, and the display knows that already. */
@@ -575,7 +624,7 @@ class Desk(
     private fun scene(): Scene {
         if (failure != null) return Scene.TROUBLE
         val wish = wish
-        if (wish != null && wish.content == null) return Scene.CHOOSING
+        if (wish?.isAsking == true) return Scene.CHOOSING
         val visit = visit ?: return if (several.size > 1 && checking == null) Scene.SEVERAL else Scene.HOME
         if (wish?.replace != null) return Scene.REPLACE
         return when {
@@ -613,7 +662,7 @@ class Desk(
             modes = visit?.capabilities?.modes,
             playing = visit?.status,
             connected = visit?.connected ?: true,
-            wish = wish?.let { Wish(it.source, it.content?.name, it.content != null) },
+            wish = wish?.let { Wish(it.source, it.name, it.content != null) },
             showing = cast?.takeIf { it.isUp }?.let { Showing(it.content.source, it.content.name, it.content, it.held, it.needsUs) },
             replace = wish?.replace,
             failure = failure,

@@ -9,10 +9,10 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import sh.contrail.core.DeviceKind
 import sh.contrail.core.IceServer
-import sh.contrail.core.newIdentity
-import sh.contrail.engine.DisplayVault
+import sh.contrail.engine.FileVault
 import sh.contrail.engine.Log
 import sh.contrail.engine.Loop
+import sh.contrail.engine.Seal
 import sh.contrail.engine.Trust
 
 /**
@@ -44,19 +44,15 @@ internal fun monotonic() = System.nanoTime() / 1_000_000
 
 internal fun desk(folder: File, relay: String): Desk {
     val client = Trust.apply(OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS)).build()
-    return Desk(Loop("sender", ::monotonic), FolderVault(folder), client, NoMedia, ShelfServer()) {
+    return Desk(Loop("sender", ::monotonic), FileVault(folder, NoSeal), client, NoMedia, ShelfServer()) {
         Desk.About("A test", relay, DeviceKind.Phone, "contrail-android/test")
     }
 }
 
-private class FolderVault(private val folder: File) : DisplayVault {
-    override val identity = File(folder, "identity").let { if (it.exists()) it.readBytes() else newIdentity().also(it::writeBytes) }
-    private val displays = File(folder, "displays").apply { mkdirs() }
-    override fun displays() = displays.listFiles().orEmpty().sortedByDescending(File::lastModified).map(File::readBytes)
-    override fun saveDisplay(id: String, pairing: ByteArray) = File(displays, id).writeBytes(pairing)
-    override fun forgetDisplay(id: String) {
-        File(displays, id).delete()
-    }
+/** The keys lie open, for whoever wants to look at them. */
+private object NoSeal : Seal {
+    override fun seal(bytes: ByteArray) = bytes
+    override fun open(sealed: ByteArray) = sealed
 }
 
 /** Fails as a device without WebRTC would. */

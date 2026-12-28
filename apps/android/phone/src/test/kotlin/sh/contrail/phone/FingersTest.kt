@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import org.junit.Assert.assertEquals
@@ -30,6 +31,8 @@ import sh.contrail.phone.ui.Around
 import sh.contrail.phone.ui.Hands
 import sh.contrail.phone.ui.Page
 import sh.contrail.phone.ui.PhoneScreen
+import sh.contrail.phone.ui.PhoneSettings
+import sh.contrail.phone.ui.SOUND_BLOCKED
 import sh.contrail.sky.Scene as Sky
 import sh.contrail.sky.World
 
@@ -45,6 +48,7 @@ class FingersTest {
     private var view by mutableStateOf(SendView(ready = true, scene = Scene.HOME, site = "contrail.sh", me = "Pixel 9", codeLength = 6))
     private var page by mutableStateOf(Page.MAIN)
     private var only by mutableStateOf<String?>(null)
+    private var settings by mutableStateOf(PhoneSettings())
 
     private val hands = object : Hands {
         override fun code(text: String, only: String?) {
@@ -56,6 +60,10 @@ class FingersTest {
             view = view.copy(codeFailure = null)
         }
 
+        override fun systemSettings() {
+            asked += "settings of the system"
+        }
+
         override fun number(text: String) {
             asked += "number $text"
             view = view.copy(numberWrong = false)
@@ -65,11 +73,15 @@ class FingersTest {
     private fun show() {
         val look = Sky.guess(World(0, hour = 13.0))
         rule.mainClock.autoAdvance = false
-        rule.setContent { PhoneScreen(view, page, Around("phone"), look, hands, onPage = { page = it }, only = only, onOnly = { only = it }, sky = {}) }
+        rule.setContent { PhoneScreen(view, page, Around("phone"), look, hands, onPage = { page = it }, only = only, onOnly = { only = it }, settings = settings, sky = {}) }
         rule.mainClock.advanceTimeBy(2000)
     }
 
-    private fun settle() = rule.mainClock.advanceTimeBy(1500)
+    private fun settle() {
+        // What a test has changed is noticed by the screens only now.
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1500)
+    }
 
     @Test
     fun `a code typed on keys is sent when it is whole`() {
@@ -95,6 +107,19 @@ class FingersTest {
         rule.onNode(hasSetTextAction()).performTextInput("4M9X")
         settle()
         assertEquals(listOf("code 7Q4M9X on c"), asked)
+    }
+
+    @Test
+    fun `when the system refuses the sound without asking, there is a way to its settings`() {
+        view = view.copy(scene = Scene.READY, display = Display("a", "Kitchen TV", DeviceKind.Tv, known = true, nearby = false, half = null), found = true)
+        show()
+        rule.onNode(hasText("Open the settings")).assertDoesNotExist()
+        settings = PhoneSettings(soundBlocked = true)
+        settle()
+        rule.onNode(hasText(SOUND_BLOCKED)).assertIsDisplayed()
+        rule.onNode(hasText("Open the settings")).performScrollTo().performClick()
+        settle()
+        assertEquals(listOf("settings of the system"), asked)
     }
 
     @Test

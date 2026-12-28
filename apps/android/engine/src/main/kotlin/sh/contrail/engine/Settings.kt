@@ -145,10 +145,13 @@ class SettingsStore(private val file: File, first: () -> Settings) {
 /** Writes a file so that after a power cut there is the old one or the new one, and never half of either. */
 internal fun replace(file: File, bytes: ByteArray) {
     file.parentFile?.mkdirs()
-    val fresh = File(file.path + ".new")
+    val fresh = File(file.path + UNFINISHED)
     fresh.outputStream().use {
         it.write(bytes)
         it.fd.sync()
     }
     if (!fresh.renameTo(file)) throw IOException("${file.name} could not be replaced")
 }
+
+/** What a file is called until all of it is written. */
+internal const val UNFINISHED = ".new"

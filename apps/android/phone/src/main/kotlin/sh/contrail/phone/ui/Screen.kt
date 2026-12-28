@@ -173,7 +173,7 @@ private fun Contents(panel: Panel, view: SendView, around: Around, hands: Hands,
         Page.MAIN -> when (panel.scene) {
             Scene.HOME -> HomeCard(view, around, hands, onPage, onOnly)
             Scene.SEVERAL -> SeveralCard(view, around, hands)
-            Scene.READY -> ReadyCard(view, around, hands, onPage, settings.sound)
+            Scene.READY -> ReadyCard(view, around, hands, onPage, settings)
             Scene.CHOOSING, Scene.QUEUE, Scene.SENDING -> WaitingCard(view, around, hands)
             Scene.APPROVE -> ApproveCard(view, around, hands, now)
             Scene.NUMBER -> NumberCard(view, around, hands, now)
@@ -189,6 +189,8 @@ private fun Contents(panel: Panel, view: SendView, around: Around, hands: Hands,
 data class PhoneSettings(
     val relay: String = "contrail.sh",
     val sound: Boolean = false,
+    /** The person wants the sound to go along, and the system does not even ask them about it any more. */
+    val soundBlocked: Boolean = false,
     val version: String = "",
     val mayScan: Boolean = true,
     /** The scanner has read something that is not the code of a display. */

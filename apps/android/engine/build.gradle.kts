@@ -32,6 +32,8 @@ val native = providers.environmentVariable("CARGO_TARGET_DIR").map(::File)
 tasks.test {
     useJUnit()
     systemProperty("jna.library.path", native.get().path)
+    // Another core behind the same bindings has to be tested again.
+    inputs.files(native.map { it.resolve(System.mapLibraryName("contrail_ffi")) }).withPropertyName("core").withPathSensitivity(PathSensitivity.NONE)
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
