@@ -1131,9 +1131,11 @@ dependencies = [
  "contrail-interop-airplay",
  "contrail-interop-cast",
  "contrail-interop-serve",
+ "futures-util",
  "lexopt",
  "tempfile",
  "tokio",
+ "tokio-tungstenite 0.30.0",
 ]
 
 [[package]]

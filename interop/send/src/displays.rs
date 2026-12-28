@@ -1,6 +1,12 @@
 //! Every display there is, whatever it speaks.
 
-use std::{net::IpAddr, path::PathBuf, time::Duration};
+use std::{
+    collections::BTreeSet,
+    net::IpAddr,
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 use anyhow::{Context, Result, bail};
 use contrail_core::{
@@ -17,17 +23,25 @@ use contrail_core::{
 use contrail_interop_airplay::{self as airplay, AirPlayIo, Change};
 #[cfg(feature = "google-cast")]
 use contrail_interop_cast::{self as cast, CastIo};
-use tokio::{sync::mpsc, time::timeout};
+use tokio::{
+    sync::mpsc,
+    time::{Instant, timeout, timeout_at},
+};
 
-use crate::store::Store;
+use crate::{store::Store, words::THE_DISPLAY};
 
 /// Everybody is asked at once, and again after one, three and seven seconds.
 const PATIENCE: Duration = Duration::from_secs(8);
+
+/// The Contrail displays that this network has shown, by their keys.
+type Seen = Arc<Mutex<BTreeSet<String>>>;
 
 pub struct Displays {
     pub hub: HubHandle,
     updates: mpsc::UnboundedReceiver<HubUpdate>,
     store: Store,
+    began: Instant,
+    seen: Seen,
     #[cfg(feature = "google-cast")]
     cast: CastIo,
     #[cfg(feature = "airplay")]
@@ -92,8 +106,9 @@ impl Displays {
         };
         let net = Net::new(&TlsOptions::default())?;
         let (hub, updates) = net.run_hub(hub, io.clone());
+        let seen = Seen::default();
         let looks = [
-            look(io),
+            look(io, seen.clone()),
             #[cfg(feature = "google-cast")]
             cast.look().map_err(|error| error.to_string()),
             #[cfg(feature = "airplay")]
@@ -107,6 +122,8 @@ impl Displays {
             hub,
             updates,
             store,
+            began: Instant::now(),
+            seen,
             #[cfg(feature = "google-cast")]
             cast,
             #[cfg(feature = "airplay")]
@@ -161,12 +178,14 @@ impl Displays {
         if wanted.contains("://") {
             let link = PairingLink::parse(wanted)
                 .context("This link is not complete. Copy the one behind the QR code again.")?;
+            let key = DeviceKey {
+                system: "contrail".to_owned(),
+                id: link.receiver.to_string(),
+            };
+            let name = self.name(&key).await;
             return Ok(Choice {
-                key: DeviceKey {
-                    system: "contrail".to_owned(),
-                    id: link.receiver.to_string(),
-                },
-                name: "The display".to_owned(),
+                key,
+                name: name.unwrap_or_else(|| THE_DISPLAY.to_owned()),
                 code: Some(wanted.to_owned()),
                 needs_code: true,
             });
@@ -203,6 +222,20 @@ impl Displays {
             "There is no display named {wanted}. These are here: {}.",
             names.join(", ")
         );
+    }
+
+    /// What a display calls itself, if it is in the list.
+    pub async fn name(&self, display: &DeviceKey) -> Option<String> {
+        let list = self.list().await;
+        let device = list.into_iter().find(|device| device.key == *display);
+        device.map(|device| device.name)
+    }
+
+    /// Whether a display is on this network. Displays that were met before are in the list
+    /// without that, because there may be a way to them through the internet.
+    pub fn is_here(&self, display: &DeviceKey) -> bool {
+        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        display.system != "contrail" || seen.contains(&display.id)
     }
 
     /// What is at an address has to be tried out.
@@ -309,6 +342,26 @@ impl Displays {
         self.airplay.mirror(on, what)
     }
 
+    /// Connects once more, straight over this network, as soon as the display has shown up
+    /// on it. A connection that was made before that stays on its way through the internet.
+    /// Nothing if the display does not show up.
+    pub async fn come_closer(
+        &mut self,
+        on: &Connection,
+        choice: &Choice,
+    ) -> Option<Result<Connection, BackendError>> {
+        let until = self.began + PATIENCE;
+        let here = async {
+            while !self.is_here(&choice.key) {
+                self.next().await?;
+            }
+            Some(())
+        };
+        timeout_at(until, here).await.ok().flatten()?;
+        self.leave(on).await;
+        Some(self.connect(choice).await)
+    }
+
     pub async fn direct_address(&self, on: &Connection) -> Option<IpAddr> {
         let on = on.clone();
         let address = self.hub.with(move |hub, _| hub.direct_address(&on));
@@ -326,13 +379,20 @@ impl Displays {
 }
 
 /// Keeps looking for Contrail displays.
-fn look(io: ContrailIo) -> Result<(), String> {
+fn look(io: ContrailIo, seen: Seen) -> Result<(), String> {
     let mut browser = Browser::new().map_err(|error| error.to_string())?;
     tokio::spawn(async move {
         while let Some(news) = browser.next().await {
+            let seen = || seen.lock().unwrap_or_else(PoisonError::into_inner);
             match news {
-                Nearby::Found(display) => io.found(display),
-                Nearby::Lost(display) => io.lost(&display),
+                Nearby::Found(display) => {
+                    seen().insert(display.id.to_string());
+                    io.found(display);
+                }
+                Nearby::Lost(display) => {
+                    seen().remove(display.as_str());
+                    io.lost(&display);
+                }
             }
         }
     });

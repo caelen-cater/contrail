@@ -12,7 +12,7 @@ use contrail_core::{
 };
 use tokio::time::{interval, timeout};
 
-use super::{Check, PATIENCE};
+use super::{Check, IN_A_TERMINAL, PATIENCE};
 use crate::{
     live::{self, Live, News},
     play::ask,
@@ -70,7 +70,7 @@ pub async fn show(check: &mut Check<'_>, system: &str, replace: bool) -> Result<
         if check.has_person {
             check.began = Instant::now();
             let question = "        Did a number count up, with a beep each second? [y/n]";
-            let answer = ask(&mut check.lines, question).await?;
+            let answer = ask(&mut check.lines, question, IN_A_TERMINAL).await?;
             let saw = answer.to_lowercase().starts_with('y');
             check.report(
                 "somebody saw it",

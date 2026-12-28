@@ -6,22 +6,54 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use contrail_core::{
     Millis,
     backend::{BackendError, BackendEvent, Cast, Command, Connection, ConnectionState, Playback},
     message::PlaybackState,
 };
 use contrail_interop_serve::{FileServer, Offer};
-use tokio::{sync::mpsc, time::interval};
+use tokio::{
+    sync::mpsc,
+    time::{interval, sleep_until},
+};
 
 use crate::{
     Wish,
     displays::{Choice, Displays},
-    words::{self, Source},
+    words::{self, Source, THE_DISPLAY},
 };
 
+/// A display that is switched on answers within a second or two.
+const FIRST_ANSWER: Duration = Duration::from_secs(20);
+/// Both ends keep a broken connection for a minute, and what is on goes on.
+const COMING_BACK: Duration = Duration::from_secs(60);
+
 pub type Lines = mpsc::UnboundedReceiver<String>;
+
+/// What there is to play.
+#[derive(Clone, Copy)]
+enum What<'a> {
+    Link(&'a str),
+    File(&'a Path),
+}
+
+impl<'a> What<'a> {
+    /// Looks at it before a display is asked for anything.
+    fn read(text: &'a str) -> Result<Self> {
+        if text.starts_with("http://") || text.starts_with("https://") {
+            return Ok(Self::Link(text));
+        }
+        let path = Path::new(text);
+        if !path.is_file() {
+            bail!(
+                "{text} is not a file on this computer, and not a link. A link starts with http:// or https://."
+            );
+        }
+        std::fs::File::open(path).with_context(|| format!("{text} cannot be opened"))?;
+        Ok(Self::File(path))
+    }
+}
 
 /// Lines that the person types. A thread of its own, because reading cannot be stopped.
 pub fn lines() -> Lines {
@@ -45,12 +77,13 @@ async fn line(lines: &mut Lines) -> String {
     }
 }
 
-pub async fn ask(lines: &mut Lines, question: &str) -> Result<String> {
+/// `otherwise` is what to do where nobody can answer.
+pub async fn ask(lines: &mut Lines, question: &str, otherwise: &str) -> Result<String> {
     print!("{question} ");
     io::stdout().flush()?;
     match lines.recv().await {
         Some(line) => Ok(line),
-        None => bail!("There is nobody to answer that here."),
+        None => bail!("There is nobody to answer that here. {otherwise}"),
     }
 }
 
@@ -66,9 +99,13 @@ pub async fn choose(displays: &mut Displays, lines: &mut Lines, wish: &Wish) -> 
         1 => {}
         _ => {
             for (number, device) in devices.iter().enumerate() {
-                println!("{}  {}", number + 1, device.name);
+                print!("{}  {}", number + 1, device.name);
+                match displays.is_here(&device.key) {
+                    true => println!(),
+                    false => println!("  {}", words::NOT_SEEN),
+                }
             }
-            let answer = ask(lines, "Which one?").await?;
+            let answer = ask(lines, "Which one?", "Name one with --on.").await?;
             let number = answer
                 .parse::<usize>()
                 .ok()
@@ -127,28 +164,37 @@ impl Screen {
     }
 }
 
-pub async fn play(displays: &mut Displays, mut wish: Wish) -> Result<()> {
+pub async fn play(displays: &mut Displays, wish: Wish) -> Result<()> {
+    let what = wish.what.as_deref().map(What::read).transpose()?;
     let mut lines = lines();
+    match &wish.on {
+        Some(link) if link.contains("://") => println!("Looking for {THE_DISPLAY}"),
+        Some(name) => println!("Looking for {name}"),
+        None => {}
+    }
     let mut choice = choose(displays, &mut lines, &wish).await?;
     if choice.code.is_none() {
-        choice.code = wish.code.take();
+        choice.code.clone_from(&wish.code);
     }
     if choice.needs_code && choice.code.is_none() {
         // The only AirPlay device that wants something in advance has a password.
         let question = match choice.needs_company() {
             true => format!("Type the AirPlay password of {}:", choice.name),
-            false => format!("Type the code on {}:", choice.name),
+            false => format!("Type the code {} shows:", choice.name),
         };
-        choice.code = Some(ask(&mut lines, &question).await?);
+        let otherwise = "Add it with --code.";
+        choice.code = Some(ask(&mut lines, &question, otherwise).await?);
     }
-    let name = choice.name.clone();
+    let mut name = choice.name.clone();
     if wish.leave && choice.needs_company() {
         bail!("{name} plays only while this computer is there. Leave out --leave.");
     }
-    let refused = |error: &BackendError| words::refused(error, &name);
-    let on = match displays.connect(&choice).await {
+    if wish.on.is_none() {
+        println!("Looking for {name}");
+    }
+    let mut on = match displays.connect(&choice).await {
         Ok(on) => on,
-        Err(error) => bail!(refused(&error)),
+        Err(error) => bail!(words::refused(&error, &name)),
     };
 
     let mut screen = Screen {
@@ -159,35 +205,66 @@ pub async fn play(displays: &mut Displays, mut wish: Wish) -> Result<()> {
     let mut file = None;
     let mut shown: Option<Shown> = None;
     let mut asks_for_number = false;
+    let mut has_answered = false;
+    let mut give_up = Some(Instant::now() + FIRST_ANSWER);
+    let mut closer = 0..3;
     let mut is_cast = false;
     let mut has_started = false;
     let mut second = interval(Duration::from_secs(1));
     loop {
         tokio::select! {
             event = displays.next() => match event {
-                None => bail!(refused(&BackendError::Unreachable)),
+                None => bail!(words::refused(&BackendError::Unreachable, &name)),
+                Some(BackendEvent::Connection(from, _) | BackendEvent::Playback(from, _)) if from != on => {}
                 Some(BackendEvent::Connection(_, state)) => match state {
-                    ConnectionState::Connecting => {}
+                    ConnectionState::Connecting => {
+                        give_up = Some(Instant::now() + if has_answered { COMING_BACK } else { FIRST_ANSWER });
+                        if has_answered {
+                            screen.say(&format!("The connection to {name} dropped. Getting it back."));
+                        }
+                    }
                     ConnectionState::WaitingForApproval { number } => {
                         asks_for_number = number;
+                        has_answered = true;
+                        give_up = None;
                         if number && displays.knows(&choice) {
                             screen.say(&words::doubt(&name));
                         }
                         screen.say(&if number {
-                            format!("Type the number on {name}, and press Enter.")
+                            format!("Type the number {name} shows, and press Enter.")
                         } else {
                             format!("Say yes on {name}. It is asking about this computer.")
                         });
                     }
                     ConnectionState::Ready => {
                         asks_for_number = false;
-                        if !is_cast && let Some(what) = &wish.what {
+                        give_up = None;
+                        if name == THE_DISPLAY && let Some(its_own) = displays.name(&choice.key).await {
+                            name = its_own;
+                        }
+                        let is_file = matches!(what, Some(What::File(_))) && !is_cast;
+                        if is_file && displays.direct_address(&on).await.is_none() {
+                            let next = match closer.next() {
+                                Some(_) => displays.come_closer(&on, &choice).await,
+                                None => None,
+                            };
+                            match next {
+                                Some(Ok(next)) => on = next,
+                                Some(Err(error)) => bail!(words::refused(&error, &name)),
+                                None => bail!(words::elsewhere(&name)),
+                            }
+                            has_answered = false;
+                            give_up = Some(Instant::now() + FIRST_ANSWER);
+                            continue;
+                        }
+                        has_answered = true;
+                        if !is_cast && let Some(what) = what {
                             is_cast = true;
                             let cast = cast(displays, &on, what, &wish, &mut file, &name).await?;
                             put_on(displays, &on, cast, wish.replace).await?;
                         }
                     }
-                    ConnectionState::Ended(error) => bail!(refused(&error)),
+                    ConnectionState::Ended(error) => bail!(words::refused(&error, &name)),
                 },
                 Some(BackendEvent::Playback(_, playback)) => {
                     let now = Shown { playback, at: Instant::now() };
@@ -202,7 +279,7 @@ pub async fn play(displays: &mut Displays, mut wish: Wish) -> Result<()> {
                             Source::File { was_asked_for: file.was_asked_for() }
                         });
                         let words = words::failed(playback.error.as_ref(), source, &name);
-                        displays.command(&on, Command::Stop).await.map_err(|error| anyhow::anyhow!(refused(&error)))?;
+                        displays.command(&on, Command::Stop).await.map_err(|error| anyhow::anyhow!(words::refused(&error, &name)))?;
                         displays.leave(&on).await;
                         screen.say("");
                         bail!(words);
@@ -226,18 +303,18 @@ pub async fn play(displays: &mut Displays, mut wish: Wish) -> Result<()> {
                 Some(BackendEvent::Refused(_, BackendError::Busy { by })) if !wish.replace && !lines.is_closed() => {
                     let who = by.as_deref().unwrap_or("Someone");
                     screen.say(&format!("{who} is showing something on {name}."));
-                    let answer = ask(&mut lines, "Replace it? [y/N]").await?;
+                    let answer = ask(&mut lines, "Replace it? [y/N]", "Yours can replace it with --replace.").await?;
                     if !matches!(answer.to_lowercase().as_str(), "y" | "yes") {
                         displays.leave(&on).await;
                         return Ok(());
                     }
-                    if let Some(what) = &wish.what {
+                    if let Some(what) = what {
                         let cast = cast(displays, &on, what, &wish, &mut file, &name).await?;
                         put_on(displays, &on, cast, true).await?;
                     }
                 }
                 Some(BackendEvent::Refused(_, error)) => {
-                    screen.say(&refused(&error));
+                    screen.say(&words::refused(&error, &name));
                     if wish.what.is_some() && !has_started {
                         displays.leave(&on).await;
                         bail!("Nothing was played.");
@@ -250,10 +327,15 @@ pub async fn play(displays: &mut Displays, mut wish: Wish) -> Result<()> {
                     let _ = displays.command(&on, Command::ApprovalNumber(line)).await;
                     continue;
                 }
+                let is_quiet = (has_started || !is_cast)
+                    && shown.as_ref().is_some_and(|shown| shown.playback.state == PlaybackState::Idle);
                 match read(&line, shown.as_ref()) {
+                    Typed::Command(command) if is_quiet && !matches!(command, Command::Volume { .. }) => {
+                        screen.say(&format!("Nothing is on {name}."));
+                    }
                     Typed::Command(command) => {
                         if let Err(error) = displays.command(&on, command).await {
-                            screen.say(&refused(&error));
+                            screen.say(&words::refused(&error, &name));
                         }
                     }
                     Typed::Leave => {
@@ -273,6 +355,10 @@ pub async fn play(displays: &mut Displays, mut wish: Wish) -> Result<()> {
             _ = second.tick() => if let Some(shown) = &shown && screen.is_terminal {
                 screen.show(shown, false);
             },
+            () = sleep_until(give_up.unwrap_or_else(Instant::now).into()), if give_up.is_some() => {
+                displays.leave(&on).await;
+                bail!(words::refused(&BackendError::Unreachable, &name));
+            }
             _ = tokio::signal::ctrl_c() => {
                 screen.say("");
                 if file.is_some() {
@@ -293,35 +379,28 @@ async fn put_on(displays: &Displays, on: &Connection, cast: Cast, replace: bool)
 async fn cast(
     displays: &Displays,
     on: &Connection,
-    what: &str,
+    what: What<'_>,
     wish: &Wish,
     file: &mut Option<Offer>,
     name: &str,
 ) -> Result<Cast> {
-    let (url, mime, usual) = if what.starts_with("http://") || what.starts_with("https://") {
-        (what.to_owned(), None, None)
-    } else {
-        let path = Path::new(what);
-        if !path.is_file() {
-            bail!(
-                "{what} is not a file on this computer, and not a link. A link starts with http:// or https://."
-            );
+    let (url, mime, usual) = match what {
+        What::Link(url) => (url.to_owned(), None, None),
+        What::File(path) => {
+            let Some(display) = displays.direct_address(on).await else {
+                bail!(words::elsewhere(name));
+            };
+            let offer = match file.take() {
+                Some(offer) => offer,
+                None => FileServer::start().await?.offer(path)?,
+            };
+            let (url, mime) = (offer.url(display)?, offer.mime().to_owned());
+            *file = Some(offer);
+            let title = path
+                .file_stem()
+                .map(|name| name.to_string_lossy().into_owned());
+            (url, Some(mime), title)
         }
-        let Some(display) = displays.direct_address(on).await else {
-            bail!(
-                "{name} is not on this network, so it cannot get a file from here. A link works."
-            );
-        };
-        let offer = match file.take() {
-            Some(offer) => offer,
-            None => FileServer::start().await?.offer(path)?,
-        };
-        let (url, mime) = (offer.url(display)?, offer.mime().to_owned());
-        *file = Some(offer);
-        let title = path
-            .file_stem()
-            .map(|name| name.to_string_lossy().into_owned());
-        (url, Some(mime), title)
     };
     Ok(Cast::Url {
         url,

@@ -1,6 +1,6 @@
 # Other casting systems
 
-Google Cast and AirPlay devices, in the same list and behind the same buttons as Contrail displays. Each system is a [`Backend`](../core/contrail-core/src/backend.rs) of the core. Contrail's protocol knows nothing of them.
+Google Cast and AirPlay devices, for `contrail-send`, which has them in one list with Contrail displays and plays on all of them with the same words. No other app uses them yet, and [any can](#in-an-app). Each system is a [`Backend`](../core/contrail-core/src/backend.rs) of the core. Contrail's protocol knows nothing of them.
 
 | Folder | What it is |
 | --- | --- |

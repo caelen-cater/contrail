@@ -6,6 +6,21 @@ use contrail_core::{
     message::{ErrorCode, PlaybackState},
 };
 
+/// A display that has not said its name yet.
+pub const THE_DISPLAY: &str = "the display";
+
+/// Behind the name of a display that was met before, and may be anywhere now.
+pub const NOT_SEEN: &str = "not seen on this network";
+
+/// A display at the start of a sentence.
+fn first(display: &str) -> &str {
+    if display == THE_DISPLAY {
+        "The display"
+    } else {
+        display
+    }
+}
+
 /// `83000` is `1:23`. Hours appear when `of`, the longest time next to it, has them.
 pub fn clock(time: Millis, of: Millis) -> String {
     let seconds = time / 1000;
@@ -76,6 +91,7 @@ pub fn state(playback: &Playback, position: Millis) -> String {
 /// Something between a display and this computer, which has nothing to do with what was to
 /// be played.
 pub fn shut_out(display: &str) -> String {
+    let display = first(display);
     format!(
         "{display} did not get through to this computer. A firewall on this computer may keep it out: let contrail-send through, then try again."
     )
@@ -93,6 +109,7 @@ pub enum Source {
 
 /// Why a film stopped.
 pub fn failed(error: Option<&ErrorCode>, source: Source, display: &str) -> String {
+    let display = first(display);
     let nearly_always = "MP4 videos, MP3 music and JPEG or PNG pictures nearly always work.";
     let (what, next) = match (error, source) {
         (Some(ErrorCode::Drm), _) => (
@@ -127,18 +144,28 @@ pub fn failed(error: Option<&ErrorCode>, source: Source, display: &str) -> Strin
 
 /// Before the code of a device is asked for that has been let in with one before.
 pub fn doubt(display: &str) -> String {
+    let display = first(display);
     format!(
         "{display} cannot prove that it is the device that you know. It may have been reset, or something else goes by its name. Only a number on its screen can tell. If it is yours and shows none, contrail-send forget lets it in."
     )
 }
 
+/// A file can only be fetched over the network that both are on.
+pub fn elsewhere(display: &str) -> String {
+    format!(
+        "{} is not on this network, so it cannot get a file from here. A link works.",
+        first(display)
+    )
+}
+
 /// Why something else did not work.
 pub fn refused(error: &BackendError, display: &str) -> String {
+    let at_first = first(display);
     match error {
         BackendError::NotFound | BackendError::Unreachable => {
-            format!("{display} did not answer. Check that it is switched on and on the same network.")
+            format!("{at_first} did not answer. Check that it is switched on and on the same network.")
         }
-        BackendError::NotSupported => format!("{display} cannot do that."),
+        BackendError::NotSupported => format!("{at_first} cannot do that."),
         BackendError::Code => {
             "That code did not work. Look at the display again: it may have changed since you read it.".to_owned()
         }
@@ -151,7 +178,7 @@ pub fn refused(error: &BackendError, display: &str) -> String {
         ),
         #[cfg(feature = "airplay")]
         BackendError::Other(reason) if reason == contrail_interop_airplay::PRIVATE => format!(
-            "{display} only takes the people in its Apple Home, or its owner. In the Home app, under Speakers & TV, or in its own settings for AirPlay, let in everybody on the same network."
+            "{at_first} only takes the people in its Apple Home, or its owner. In the Home app, under Speakers & TV, or in its own settings for AirPlay, let in everybody on the same network."
         ),
         #[cfg(feature = "airplay")]
         BackendError::Other(reason) if reason == contrail_interop_airplay::SHUT_OUT => {
@@ -159,7 +186,7 @@ pub fn refused(error: &BackendError, display: &str) -> String {
         }
         #[cfg(feature = "airplay")]
         BackendError::Other(reason) if reason == contrail_interop_airplay::CHANGED => format!(
-            "{display} is not the device that you know, or it has been reset. If you are sure that it is yours, start again with contrail-send forget --on and its name."
+            "{at_first} is not the device that you know, or it has been reset. If you are sure that it is yours, start again with contrail-send forget --on and its name."
         ),
         BackendError::Other(reason) => {
             format!("Something went wrong with {display}. Try again. ({reason})")

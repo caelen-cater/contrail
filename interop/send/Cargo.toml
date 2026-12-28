@@ -26,8 +26,10 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "syn
 [dev-dependencies]
 contrail-airplay-standin = { path = "../airplay-standin" }
 contrail-cast-standin = { path = "../standin" }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "net", "process"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 
 [lints.clippy]
 unwrap_used = "deny"

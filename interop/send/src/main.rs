@@ -150,17 +150,14 @@ async fn list(displays: &mut Displays) -> Result<()> {
     let name = width(&|device: &contrail_core::backend::Device| device.name.clone());
     let kind = width(&|device| words::kind_of(device).to_owned());
     for device in &devices {
-        let code = if device.needs_code {
-            "  needs its code"
-        } else {
-            ""
-        };
-        println!(
-            "{:name$}  {:kind$}  {}{code}",
-            device.name,
-            words::kind_of(device),
-            words::abilities(device),
-        );
+        let mut about = words::abilities(device);
+        if !displays.is_here(&device.key) {
+            words::NOT_SEEN.clone_into(&mut about);
+        } else if device.needs_code {
+            about += "  needs its code";
+        }
+        let system = words::kind_of(device);
+        println!("{:name$}  {system:kind$}  {about}", device.name);
     }
     Ok(())
 }

@@ -3,6 +3,7 @@
 
 use std::{
     io::{self, IsTerminal},
+    net::IpAddr,
     time::{Duration, Instant},
 };
 
@@ -16,15 +17,17 @@ use tokio::time::timeout;
 
 use crate::{
     Wish,
-    displays::Displays,
+    displays::{Choice, Displays},
     play::{Lines, ask, choose, lines},
-    words,
+    words::{self, THE_DISPLAY},
 };
 
 #[cfg(any(feature = "airplay", feature = "google-cast"))]
 mod screen;
 
 const PATIENCE: Duration = Duration::from_secs(40);
+/// For a question that nothing on the command line can answer in advance.
+const IN_A_TERMINAL: &str = "Run it in a terminal.";
 
 struct Check<'a> {
     displays: &'a mut Displays,
@@ -33,6 +36,8 @@ struct Check<'a> {
     last: Option<Playback>,
     began: Instant,
     failures: u32,
+    /// Something was left out that would have needed another program, or another network.
+    is_partial: bool,
     /// The display did not get through to this computer.
     is_shut_out: bool,
     /// Somebody is there to say what the display shows.
@@ -71,6 +76,8 @@ impl Check<'_> {
         let wait = async {
             loop {
                 match self.displays.next().await {
+                    Some(BackendEvent::Connection(from, _) | BackendEvent::Playback(from, _))
+                        if from != self.on => {}
                     Some(BackendEvent::Playback(_, playback)) => {
                         let found = fits(&playback);
                         let has_failed = playback.state == PlaybackState::Error;
@@ -88,8 +95,8 @@ impl Check<'_> {
                         _,
                         ConnectionState::WaitingForApproval { number: true },
                     )) => {
-                        let question = "        Type the code on the display:";
-                        let code = ask(&mut self.lines, question).await;
+                        let question = "        Type the code the display shows:";
+                        let code = ask(&mut self.lines, question, IN_A_TERMINAL).await;
                         let code = code.map_err(|error| error.to_string())?;
                         let code = Command::ApprovalNumber(code);
                         let _ = self.displays.command(&self.on, code).await;
@@ -108,6 +115,19 @@ impl Check<'_> {
             let last = self.last.as_ref().map(|playback| playback.state);
             Err(format!("nothing in 40 seconds, and the last was {last:?}"))
         })
+    }
+
+    /// The address of the display, for a film that it has to fetch from here.
+    async fn come_closer(&mut self, choice: &Choice) -> Option<IpAddr> {
+        for _ in 0..3 {
+            let address = self.displays.direct_address(&self.on).await;
+            if address.is_some() {
+                return address;
+            }
+            self.on = self.displays.come_closer(&self.on, choice).await?.ok()?;
+            self.wait(|_| true).await.ok()?;
+        }
+        self.displays.direct_address(&self.on).await
     }
 
     async fn state(&mut self, what: &str, state: PlaybackState) -> bool {
@@ -134,7 +154,7 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
     let began = Instant::now();
     let on = match displays.connect(&choice).await {
         Ok(on) => on,
-        Err(error) => bail!(words::refused(&error, "The display")),
+        Err(error) => bail!(words::refused(&error, THE_DISPLAY)),
     };
     let mut check = Check {
         displays,
@@ -143,6 +163,7 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
         last: None,
         began,
         failures: 0,
+        is_partial: false,
         is_shut_out: false,
         has_person,
     };
@@ -157,7 +178,7 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
     if !check.last.as_ref().is_some_and(is_quiet) && !wish.replace {
         bail!("Something is on. Stop it first, or add --replace.");
     }
-    film(&mut check, wish.replace).await?;
+    film(&mut check, &choice, wish.replace).await?;
     let list = check.displays.list().await;
     let device = list.iter().find(|device| device.key == choice.key);
     let why = match choice.key.system.as_str() {
@@ -166,6 +187,7 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
         _ if device.is_some_and(|device| device.abilities.mirror) => None,
         _ => Some("the display says that it takes none"),
     };
+    check.is_partial |= choice.key.system == "contrail" || check.is_shut_out;
     match why {
         Some(why) => println!("        a live screen                     not tried: {why}"),
         #[cfg(any(feature = "airplay", feature = "google-cast"))]
@@ -174,17 +196,19 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
         None => {}
     }
 
-    let (failures, is_shut_out) = (check.failures, check.is_shut_out);
+    let (failures, is_partial) = (check.failures, check.is_partial);
+    let is_shut_out = check.is_shut_out;
     let on = check.on.clone();
     displays.leave(&on).await;
     println!();
     match failures {
+        0 if is_partial => println!("What was tried worked."),
         0 => println!("Everything worked."),
         1 => println!("One thing did not work."),
         _ => println!("{failures} things did not work."),
     }
     if is_shut_out {
-        bail!(words::shut_out("The display"));
+        bail!(words::shut_out(THE_DISPLAY));
     }
     if failures > 0 {
         bail!("Please pass this on as it is. Nothing in it is about you or your network.");
@@ -192,11 +216,12 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
     Ok(())
 }
 
-async fn film(check: &mut Check<'_>, replace: bool) -> Result<()> {
+async fn film(check: &mut Check<'_>, choice: &Choice, replace: bool) -> Result<()> {
     let path = std::env::temp_dir().join(format!("contrail-check-{}.mp4", std::process::id()));
     std::fs::write(&path, include_bytes!("../assets/film.mp4"))?;
     let offer = FileServer::start().await?.offer(&path)?;
-    let Some(display) = check.displays.direct_address(&check.on).await else {
+    let Some(display) = check.come_closer(choice).await else {
+        check.is_partial = true;
         println!(
             "        a film                            not tried: the display is not on this network"
         );
