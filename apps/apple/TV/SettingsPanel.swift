@@ -25,11 +25,19 @@ struct SettingsPanel: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title).mona(Mona(5 * vmin, weight: 640, width: 108, cut: 72)).lineLimit(1).foregroundStyle(Panel.ink).padding(.bottom, 3 * vmin).padding(.horizontal, 2.4 * vmin)
                     ScrollView {
-                        LazyVStack(spacing: 0.4 * vmin) { rows(vmin) }.padding(.vertical, 1 * vmin)
+                        LazyVStack(spacing: 0.4 * vmin) { rows(vmin) }.padding(.top, 1 * vmin).padding(.bottom, 9 * vmin)
                     }
                     .scrollClipDisabled()
+                    // More below fades out, and nothing is cut in half.
+                    .mask {
+                        VStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 10 * vmin)
+                        }
+                        .padding(.horizontal, -3 * vmin)
+                    }
                 }
-                .padding(.top, 5 * vmin).padding(.horizontal, 3 * vmin).padding(.bottom, 3 * vmin)
+                .padding(.top, 5 * vmin).padding(.horizontal, 3 * vmin)
                 .frame(width: 82 * vmin).frame(maxHeight: .infinity, alignment: .top)
                 .clipShape(RoundedRectangle(cornerRadius: 4.4 * vmin, style: .continuous))
                 .smokedGlass(radius: 4.4 * vmin, vmin: vmin)
