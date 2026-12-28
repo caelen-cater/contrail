@@ -247,6 +247,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Codes are scanned with ZXing.** What Google offers needs its services, and would not run on every phone.
 - **A phone that is also a display has two sets of keys.** To everybody else it is two devices, as a Mac is.
 - **Only our own server's links open the app by themselves.** Android checks each server that an app names, and the app cannot know the others.
+- **A file that a display on the network has not come for after five seconds goes over the media connection.** Many networks keep the devices on them apart. A display only gives up after a quarter of a minute, and some then say that they cannot play it.
 
 ## Apple
 
