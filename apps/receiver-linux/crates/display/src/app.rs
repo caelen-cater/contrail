@@ -40,7 +40,9 @@ use crate::wire::{Wire, WireEvent};
 const CODE_AFTER_INPUT: Millis = 15_000;
 /// Someone who drags a slider should not wear out a memory card.
 const SAVE_VOLUME_AFTER: Millis = 3_000;
-const LOOK_EVERY: Millis = 20_000;
+/// How often to look at the clocks and the network. A computer that has slept shows a code
+/// that may no longer work until somebody notices.
+const LOOK_EVERY: Millis = 5_000;
 /// The two clocks drift apart by seconds in a day. A minute at once is a computer
 /// that slept, or a clock that was set.
 const CLOCK_JUMP: Millis = 60_000;
@@ -95,10 +97,28 @@ pub struct App {
     /// When to see whether that has changed.
     look_at: Millis,
     weather: Watch,
-    /// The receiver's clock and the one on the wall, as they were at the last tick.
-    clocks: (Millis, u64),
+    clocks: Clocks,
     overlay: Option<stage::Overlay>,
     quit: bool,
+}
+
+/// The receiver's own clock, which nobody can set, and the one on the wall, as they were at
+/// the last look.
+struct Clocks {
+    own: Millis,
+    wall: u64,
+}
+
+impl Clocks {
+    /// When the computer seems to have slept, or its clock was set, how far the one on the wall
+    /// has got ahead. The receiver's own clock stands still on Linux while the computer sleeps.
+    /// On Windows it goes on, and what shows is that nobody has looked at it for so long.
+    fn look(&mut self, own: Millis, wall: u64) -> Option<Millis> {
+        let then = std::mem::replace(self, Self { own, wall });
+        let passed = own.saturating_sub(then.own);
+        let ahead = wall.saturating_sub(then.wall).saturating_sub(passed);
+        (ahead >= CLOCK_JUMP || passed >= CLOCK_JUMP).then_some(ahead)
+    }
 }
 
 struct Cast {
@@ -151,7 +171,10 @@ impl App {
         weather.set(now, weather_of(settings, parts.other_pages));
         Self {
             weather,
-            clocks: (now, unix_time()),
+            clocks: Clocks {
+                own: now,
+                wall: unix_time(),
+            },
             director: Director::new(home),
             view,
             offer: parts.engine.offer(),
@@ -235,6 +258,8 @@ impl App {
 
     fn tick(&mut self) {
         let now = self.now();
+        let skipped = self.clocks.look(now, unix_time());
+        self.parts.engine.set_wall_clock(now, self.clocks.wall);
         self.parts.engine.tick(now);
         self.director.tick(now);
         if now >= self.look_at {
@@ -244,12 +269,12 @@ impl App {
             if addresses != self.addresses {
                 self.addresses.clone_from(&addresses);
                 self.parts.engine.set_addresses(now, addresses);
+                self.parts.engine.hurry(now);
                 self.weather.try_again(now);
             }
         }
-        let (then, then_unix) = std::mem::replace(&mut self.clocks, (now, unix_time()));
-        let ahead = (self.clocks.1.saturating_sub(then_unix)).saturating_sub(now - then);
-        if ahead >= CLOCK_JUMP {
+        if let Some(ahead) = skipped {
+            self.parts.engine.hurry(now);
             self.weather.skipped(now, ahead);
         }
         if let Some(question) = self.weather.tick(now) {
@@ -1470,6 +1495,52 @@ mod tests {
             let _ = self.stop.send(());
             self.running.await.unwrap();
         }
+    }
+
+    #[test]
+    fn the_clocks_tell_when_the_computer_has_slept() {
+        let hour = 3_600_000;
+        let mut clocks = Clocks {
+            own: 0,
+            wall: 1_000_000_000,
+        };
+        assert_eq!(clocks.look(5_000, 1_000_005_010), None);
+        // On Linux the receiver's own clock has stood still.
+        assert_eq!(clocks.look(6_000, 1_000_006_010 + hour), Some(hour));
+        assert_eq!(clocks.look(11_000, 1_000_011_010 + hour), None);
+        // On Windows it has not.
+        let wall = 1_000_011_010 + 2 * hour;
+        assert_eq!(clocks.look(11_000 + hour, wall), Some(0));
+        // The clock on the wall was set back.
+        assert_eq!(clocks.look(16_000 + hour, wall - hour), None);
+        assert_eq!(clocks.wall, wall - hour);
+    }
+
+    #[tokio::test]
+    async fn a_display_that_has_slept_connects_at_once() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let is_called = async || {
+            let called = tokio::time::timeout(Duration::from_millis(500), silent.accept());
+            called.await.is_ok()
+        };
+        let Waiting { mut app, .. } = Waiting::new("").await;
+        let relay = format!("http://{}", silent.local_addr().unwrap());
+        let relay = contrail_core::address::RelayAddress::parse(&relay).unwrap();
+        let now = app.now();
+        app.parts.engine.set_relay(now, Some(relay));
+        app.follow_up();
+        assert!(is_called().await);
+
+        // Five seconds go by without an answer, which is no reason to call again.
+        app.parts.started -= Duration::from_secs(5);
+        app.tick();
+        app.follow_up();
+        assert!(!is_called().await);
+        // Then the computer sleeps for an hour.
+        app.clocks.wall -= 3_600_000;
+        app.tick();
+        app.follow_up();
+        assert!(is_called().await);
     }
 
     fn services(fake: &Fake) -> String {

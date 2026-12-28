@@ -67,6 +67,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The kiosk draws the prompt and the small code itself, in Rust.** A second web view for them would take another 150 MB.
 - **The local port takes 24 connections from one device and 192 in all, and closes silent ones after 10 seconds.** One laptop with a thousand idle connections could otherwise switch the display off.
 - **A device that does not take its answers is let go after 1,024 of them or 20 seconds, and one that says more than the display can read waits.** One laptop that wrote `ping` and never read a `pong` filled 1.3 GB in eight seconds, without a code.
+- **The display looks at its clocks and its network every five seconds, and connects at once when it has slept.** Until something notices, it shows a code that may no longer work.
 - **A prompt takes no key in its first 0.7 seconds.** Someone may be pressing OK for something else at that moment.
 - **An own page that does not load leaves the display its own home screen.** It was an empty white window with a code in its corner, and neither `status` nor the settings page said why. A page that has been there stays when a later load of it fails.
 - **A display writes down which port it has, and the command line reads that.** The port of the settings may be another program's, or a new one that waits for the next start, and the command line sent this display's key to whoever answered there.
