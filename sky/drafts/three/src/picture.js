@@ -1,12 +1,11 @@
-import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, RGBAFormat, UnsignedByteType, WebGLRenderTarget } from 'three'
-import { airDefines, airShader, airUniforms, EARTH } from './air.js'
+import { EARTH } from './air.js'
+import { makeTarget, Pass } from './card.js'
 import { cloudShader } from './clouds.js'
 import { groundShader } from './ground.js'
-import { Pass } from './pass.js'
 
 // Thin ice clouds, drawn once as a picture that repeats: threads that a slow wind has combed and bent.
-export function makeCirrus(renderer, size = 1024) {
-  const target = new WebGLRenderTarget(size, size, { depthBuffer: false, format: RGBAFormat, type: UnsignedByteType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 8 })
+export function makeCirrus(gl, size = 1024) {
+  const target = makeTarget(gl, { width: size, height: size, format: 'rgba8', mips: true, wrap: 'repeat', keen: true })
   const pass = new Pass('Cirrus', `
     layout(location = 0) out vec4 cirrus;
     float hash(ivec2 p) { uvec2 q = uvec2(p) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; return float(n >> 8) / 16777216.0; }
@@ -28,16 +27,14 @@ export function makeCirrus(renderer, size = 1024) {
       float thickness = smoothstep(0.45, 0.78, where) * pow(smoothstep(0.38, 1.05, threads), 1.4);
       cirrus = vec4(thickness, where, threads, 1.0);
     }`)
-  pass.draw(renderer, target)
-  renderer.setRenderTarget(null)
-  pass.dispose()
+  pass.draw(gl, target); target.texture.mips(); pass.dispose(gl)
   return target.texture
 }
 
 // What the air does, which is smooth and so is drawn small: the sky, the air over the ground, what is left of the light
 // from there, and the sky as the sea mirrors it. Rays that see no ground ask for the horizon instead, and the other way round.
-export const makeVeil = (tables, shared) => new Pass('Veil', `
-${airShader}
+export const makeVeil = (air, shared) => new Pass('Veil', `
+${air.shader}
 uniform mat4 fromClip, fromView; uniform vec3 eye, sunTowards; const float EARTH = ${EARTH}.0;
 layout(location = 0) out vec4 sky; layout(location = 1) out vec4 air; layout(location = 2) out vec4 left; layout(location = 3) out vec4 mirror;
 void main() {
@@ -53,12 +50,12 @@ void main() {
   air = vec4(GetSkyRadianceToPoint(from, at * METER_TO_LENGTH_UNIT, 0.0, sunTowards, t), 1.0); left = vec4(t, 1.0);
   vec3 bounce = reflect(below, normal); bounce.y = abs(bounce.y) + 0.12;
   mirror = vec4(GetSkyRadiance(at * METER_TO_LENGTH_UNIT, normalize(bounce), 0.0, sunTowards, t), 1.0);
-}`, { ...airUniforms(tables), ...shared }, airDefines)
+}`, { ...air.given, ...shared }, air.defines)
 
 // Sky, sun or moon, stars, ice clouds, ground and clouds together, in light. The clouds come as light already in front,
 // and how much they cover.
-export const makePicture = (tables, clouds, shared) => new Pass('Picture', `
-${airShader}
+export const makePicture = (air, clouds, shared) => new Pass('Picture', `
+${air.shader}
 ${clouds ? cloudShader : 'uniform vec3 sunTowards; const float EARTH = 6371000.0; float shadeAt(vec3 q) { return 1.0; }'}
 ${groundShader}
 uniform sampler2D cloudsLight, cloudsWhere, cirrus, veilSky, veilAir, veilLeft, veilMirror; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 drift, place, full, high; uniform float night, icy, spin, within; uniform vec3 gone;
@@ -140,31 +137,31 @@ ${clouds ? '' : '}\n/*'}
     light.rgb *= 1.0 + within * clouds.a * clamp(mist / all, -0.6, 0.6) * 1.3;
   }
 }${clouds ? '' : '*/'}`, {
-  within: { value: 0 }, gone: { value: [0, 0, 0] }, ...airUniforms(tables), ...shared, cloudsLight: { value: null }, cloudsWhere: { value: null }, cirrus: { value: null }, veilSky: { value: null }, veilAir: { value: null }, veilLeft: { value: null }, veilMirror: { value: null }, night: { value: 0 }, icy: { value: 0 }, spin: { value: 0 }, high: { value: [9500, 0] }, place: { value: [0, 0] },
-}, airDefines)
+  ...air.given, ...shared, cloudsLight: null, cloudsWhere: null, cirrus: null, veilSky: null, veilAir: null, veilLeft: null, veilMirror: null, night: 0, icy: 0, spin: 0, high: [9500, 0], place: [0, 0], within: 0, gone: [0, 0, 0],
+}, air.defines)
 
 // The glare of a lens: the light once more, smaller and smaller, and back up again.
-export function makeGlare(steps = 6) {
+export function makeGlare(gl, steps = 6) {
   const down = new Pass('Glare down', `uniform sampler2D light; uniform vec2 texel; uniform float first; layout(location = 0) out vec4 glare;
     vec3 at(float x, float y) { vec3 c = textureLod(light, uv + texel * vec2(x, y), 0.0).rgb; return first > 0.5 ? c * (1.0 / (1.0 + 0.02 * max(c.r, max(c.g, c.b)))) : c; }
     void main() { glare = vec4(at(0.0, 0.0) * 0.25 + (at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0)) * 0.125 + (at(-2.0, 0.0) + at(2.0, 0.0) + at(0.0, -2.0) + at(0.0, 2.0)) * 0.0625, 1.0); }`,
-  { light: { value: null }, texel: { value: [0, 0] }, first: { value: 0 } })
+  { light: null, texel: [0, 0], first: 0 })
   const up = new Pass('Glare up', `uniform sampler2D small, light; uniform vec2 texel; uniform float wide; layout(location = 0) out vec4 glare;
     vec3 at(float x, float y) { return textureLod(small, uv + texel * vec2(x, y), 0.0).rgb; }
     void main() { glare = vec4(mix(textureLod(light, uv, 0.0).rgb, at(0.0, 0.0) * 0.25 + (at(-1.0, 0.0) + at(1.0, 0.0) + at(0.0, -1.0) + at(0.0, 1.0)) * 0.125 + (at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0)) * 0.0625, wide), 1.0); }`,
-  { small: { value: null }, light: { value: null }, texel: { value: [0, 0] }, wide: { value: 0.6 } })
+  { small: null, light: null, texel: [0, 0], wide: 0.6 })
   let downs = [], ups = []
-  const make = (w, h) => new WebGLRenderTarget(w, h, { depthBuffer: false, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter })
+  const make = (width, height) => makeTarget(gl, { width, height })
   return {
     size(w, h) {
       for (const t of [...downs, ...ups]) t.dispose()
       downs = []; ups = []
       for (let i = 1; i <= steps; i++) { const a = Math.max(2, w >> i), b = Math.max(2, h >> i); downs.push(make(a, b)); if (i < steps) ups.push(make(a, b)) }
     },
-    draw(renderer, light) {
-      let from = light, size = [light.image.width, light.image.height]
-      downs.forEach((t, i) => { down.uniforms.light.value = from; down.uniforms.first.value = i ? 0 : 1; down.uniforms.texel.value = [1 / size[0], 1 / size[1]]; down.draw(renderer, t); from = t.texture; size = [t.width, t.height] })
-      for (let i = steps - 2; i >= 0; i--) { const small = i === steps - 2 ? downs[steps - 1] : ups[i + 1]; up.uniforms.small.value = small.texture; up.uniforms.light.value = downs[i].texture; up.uniforms.texel.value = [1 / small.width, 1 / small.height]; up.draw(renderer, ups[i]) }
+    draw(light) {
+      let from = light
+      downs.forEach((t, i) => { Object.assign(down.given, { light: from, first: i ? 0 : 1, texel: [1 / from.width, 1 / from.height] }); down.draw(gl, t); from = t.texture })
+      for (let i = steps - 2; i >= 0; i--) { const small = (i === steps - 2 ? downs[steps - 1] : ups[i + 1]).texture; Object.assign(up.given, { small, light: downs[i].texture, texel: [1 / small.width, 1 / small.height] }); up.draw(gl, ups[i]) }
       this.all = downs[steps - 1].texture
       return ups[0].texture
     },
@@ -205,4 +202,4 @@ void main() {
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   colour = vec4(clamp(c, 0.0, 1.0) + (grain - 0.5) / 255.0, 1.0);
-}`, { light: { value: null }, glare: { value: null }, all: { value: null }, within: { value: 0 }, larger: { value: 1 }, inner: { value: [1, 1] }, exposure: { value: 1 }, night: { value: 0 } })
+}`, { light: null, glare: null, all: null, within: 0, larger: 1, inner: [1, 1], exposure: 1, night: 0 })

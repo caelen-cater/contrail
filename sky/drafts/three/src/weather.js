@@ -1,4 +1,4 @@
-import { ClampToEdgeWrapping, Data3DTexture, FloatType, LinearFilter, RepeatWrapping, RGFormat } from 'three'
+import { makeTarget, makeTexture, Pass } from './card.js'
 
 // Weather is a list of towers. Every cloud is a handful of them, standing on one flat base; a tower is a cylinder with a
 // round top. From the list comes the shell: a volume that says for every place how deep inside a cloud it is, in metres.
@@ -70,55 +70,72 @@ export const SCENES = {
   },
 }
 
-export function makeShell(scene, seed = 11, hero = null) {
-  const { across, bottom, top, base, grid, floors } = scene
+// The towers flow into each other: what is added up for a place is e to the power of the depth in each of them.
+const MELT = 35, FAR = 420, LESS = 22
+const girth = (round, high, y) => round * (1 + 0.15 * Math.exp(-((y - 0.25 * high) ** 2) / (0.06 * high * high + 1)))
+const weak = high => Math.min(1, Math.max(0, (420 - high) / 260))
+
+// `hero` is a cloud that has to be in a certain place, for a camera that flies along it or through it.
+export function makeTowers(scene, seed = 11, hero = null) {
+  const { across, base } = scene
   const towers = scene.fill(chance(seed)).filter(t => !hero || Math.hypot(t.x - hero.x, t.z - hero.z) > hero.wide * 1.5 + 300)
   if (hero) cumulus(towers, chance(hero.seed ?? 5), hero.x, hero.z, hero.wide, hero.tall, hero.lean ?? 0.1)
-  const FAR = -420, data = new Float32Array(grid * grid * floors).fill(FAR), torn = new Float32Array(data.length).fill(0.5), pull = new Float32Array(data.length)
-  const side = across / grid, floor = (top - bottom) / floors, soft = 90
-  for (const { x, z, round, high, lean } of towers) {
-    const reach = round * 1.15 - FAR
-    const x0 = Math.floor((x - reach) / side), x1 = Math.ceil((x + reach + lean * high) / side), z0 = Math.floor((z - reach) / side), z1 = Math.ceil((z + reach) / side)
-    const straight = Math.max(0, high - round), weak = Math.min(1, Math.max(0, (420 - high) / 260))
-    for (let k = 0; k < floors; k++) {
-      const y = bottom + (k + 0.5) * floor - base
-      if (y > high - FAR) break
-      const above = Math.max(0, y - straight), tilt = lean * Math.max(0, y)
-      // A tower is a little wider low down than at the base and in the middle.
-      const girth = round * (1 + 0.15 * Math.exp(-((y - 0.25 * high) ** 2) / (0.06 * high * high + 1)))
-      for (let j = z0; j <= z1; j++) {
-        const dz = (j + 0.5) * side - z, row = (((j % grid) + grid) % grid) * grid + k * grid * grid
-        for (let i = x0; i <= x1; i++) {
-          const dx = (i + 0.5) * side - x - tilt
-          const depth = girth - Math.sqrt(dx * dx + dz * dz + above * above * 1.05)
-          if (depth <= FAR) continue
-          const at = row + ((i % grid) + grid) % grid, was = data[at], h = Math.max(soft - Math.abs(was - depth), 0) / soft
-          data[at] = Math.max(was, depth) + h * h * soft * 0.25
-          const force = Math.exp(depth / 60)
-          torn[at] = (torn[at] * pull[at] + weak * force) / (pull[at] + force); pull[at] += force
-        }
+  const wrap = v => ((v % across) + across) % across
+  for (const t of towers) { t.x = wrap(t.x); t.z = wrap(t.z); t.straight = Math.max(0, t.high - t.round); t.weak = weak(t.high) }
+  return {
+    scene, towers,
+    // How deep a place lies inside a cloud, as the volume says it, for a camera's path.
+    depth(x, y, z) {
+      y -= base; let sum = 0
+      for (const t of towers) {
+        if (y > t.high + FAR) continue
+        const half = across / 2, dx = wrap(x - t.x - t.lean * Math.max(0, y) + half) - half, dz = wrap(z - t.z + half) - half, above = Math.max(0, y - t.straight)
+        const d = girth(t.round, t.high, y) - Math.sqrt(dx * dx + dz * dz + above * above * 1.05)
+        if (d > -FAR) sum += Math.exp(Math.min(d, 300) / MELT)
       }
+      return Math.min(sum > 0 ? MELT * Math.log(sum) - LESS : -FAR, y * 1.1 + 25)
+    },
+  }
+}
+
+// The volume before it is bent. r: the sum over the towers, g: the same, but of how torn each is.
+export function makeShell(gl, { scene, towers }) {
+  const { across, bottom, top, base, grid, floors } = scene, list = []
+  for (const t of towers) {
+    const reach = t.round * 1.15 + FAR
+    for (const ox of [-across, 0, across]) for (const oz of [-across, 0, across]) {
+      const x = t.x + ox, z = t.z + oz
+      if (x + reach + t.lean * t.high > 0 && x - reach < across && z + reach > 0 && z - reach < across) list.push([x, z, t.round, t.high, t.lean, t.weak, 0, 0])
     }
   }
-  for (let k = 0; k < floors; k++) {
-    const y = bottom + (k + 0.5) * floor - base
-    for (let i = k * grid * grid, end = i + grid * grid; i < end; i++) data[i] = Math.min(data[i], y * 1.1 + 25)
-  }
-  // r: the depth, g: how torn the cloud is there, 0 for large ones and 1 for scraps.
-  const both = new Float32Array(data.length * 2)
-  for (let i = 0; i < data.length; i++) { both[2 * i] = data[i]; both[2 * i + 1] = torn[i] }
-  const texture = new Data3DTexture(both, grid, grid, floors)
-  texture.format = RGFormat; texture.type = FloatType; texture.internalFormat = 'RG16F'
-  texture.minFilter = texture.magFilter = LinearFilter
-  texture.wrapS = texture.wrapT = RepeatWrapping; texture.wrapR = ClampToEdgeWrapping
-  texture.unpackAlignment = 4
-  texture.needsUpdate = true
-  // What the volume says, for the camera's path.
-  const depth = (x, y, z) => {
-    const at = (v, n, wrap) => { v -= 0.5; const i = Math.floor(v), f = v - i, c = j => wrap ? ((j % n) + n) % n : Math.min(n - 1, Math.max(0, j)); return [c(i), c(i + 1), f] }
-    const [i0, i1, fi] = at(x / side, grid, true), [j0, j1, fj] = at(z / side, grid, true), [k0, k1, fk] = at((y - bottom) / floor, floors, false)
-    const v = (i, j, k) => data[k * grid * grid + j * grid + i], mix = (a, b, f) => a + (b - a) * f
-    return mix(mix(mix(v(i0, j0, k0), v(i1, j0, k0), fi), mix(v(i0, j1, k0), v(i1, j1, k0), fi), fj), mix(mix(v(i0, j0, k1), v(i1, j0, k1), fi), mix(v(i0, j1, k1), v(i1, j1, k1), fi), fj), fk)
-  }
-  return { texture, towers, scene, depth }
+  const rows = Math.ceil(list.length / 256) * 2, data = new Float32Array(256 * rows * 4)
+  list.forEach((t, i) => { data.set(t.slice(0, 4), ((i >> 8) * 512 + (i & 255)) * 4); data.set(t.slice(4), ((i >> 8) * 512 + 256 + (i & 255)) * 4) })
+  const given = { list: makeTexture(gl, { width: 256, height: rows, format: 'rgba32f', data, smooth: false }), box: [across, bottom, top, base], layer: 0 }
+  const target = makeTarget(gl, { width: grid, height: grid, depth: floors, format: 'rg16f', wrap: 'sides' })
+  const pass = new Pass('Shell', `
+    uniform vec4 box; uniform float layer; flat in vec4 one; flat in vec2 two; in vec2 at; layout(location = 0) out vec4 sum;
+    void main() {
+      float y = mix(box.y, box.z, layer) - box.w, high = one.w, above = max(0.0, y - max(0.0, high - one.z)), low = y - 0.25 * high;
+      float girth = one.z * (1.0 + 0.15 * exp(-low * low / (0.06 * high * high + 1.0)));
+      float depth = girth - sqrt(dot(at, at) + above * above * 1.05);
+      if (depth < -${FAR}.0) discard;
+      float share = exp(min(depth, 300.0) / ${MELT}.0);
+      sum = vec4(share, share * two.y, 0.0, 0.0);
+    }`, given, {}, {
+    many: list.length,
+    vertex: `
+    uniform sampler2D list; uniform vec4 box; uniform float layer; flat out vec4 one; flat out vec2 two; out vec2 at;
+    void main() {
+      ivec2 i = ivec2(gl_InstanceID & 255, (gl_InstanceID >> 8) * 2);
+      one = texelFetch(list, i, 0); two = texelFetch(list, i + ivec2(0, 1), 0).xy;
+      float y = mix(box.y, box.z, layer) - box.w, reach = y > one.w + ${FAR}.0 ? 0.0 : one.z * 1.15 + ${FAR}.0;
+      at = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0) * reach;
+      gl_Position = vec4((one.xy + vec2(two.x * max(0.0, y), 0.0) + at) / box.x * 2.0 - 1.0, 0.0, 1.0);
+    }`,
+  })
+  for (let i = 0; i < floors; i++) { gl.bindFramebuffer(gl.FRAMEBUFFER, target.buffer); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, target.texture.texture, 0, i); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT) }
+  Pass.adding = true; pass.fill(gl, target); Pass.adding = false
+  pass.dispose(gl); given.list.dispose()
+  return target.texture
 }
+export const depthOf = 'max(-' + FAR + '.0, ' + MELT + '.0 * log(max(s.r, 1e-6)) - ' + LESS + '.0)'

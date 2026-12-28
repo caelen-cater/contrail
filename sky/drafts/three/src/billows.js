@@ -1,13 +1,10 @@
-import { ClampToEdgeWrapping, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, RGFormat, UnsignedByteType, WebGL3DRenderTarget } from 'three'
-import { Pass } from './pass.js'
+import { makeTarget, Pass } from './card.js'
+import { depthOf } from './weather.js'
 
 // Round cells in four sizes, 1/4, 1/8, 1/16 and 1/32 of the tile, one in each channel: 1 in the middle of a cell, less
 // towards the creases between them. This is what makes a cauliflower.
-export function makeBillows(renderer, size = 128) {
-  const target = new WebGL3DRenderTarget(size, size, size, { depthBuffer: false, format: RGBAFormat, type: UnsignedByteType, generateMipmaps: false })
-  const { texture } = target
-  texture.minFilter = LinearMipmapLinearFilter; texture.magFilter = LinearFilter
-  texture.wrapS = texture.wrapT = texture.wrapR = RepeatWrapping
+export function makeBillows(gl, size = 128) {
+  const target = makeTarget(gl, { width: size, height: size, depth: size, format: 'rgba8', mips: true, wrap: 'repeat' })
   const pass = new Pass('Billows', `
     uniform float layer; layout(location = 0) out vec4 cells;
     vec3 point(ivec3 c, int n, uint seed) {
@@ -24,15 +21,9 @@ export function makeBillows(renderer, size = 128) {
       return clamp(1.0 - near * 0.95, 0.0, 1.0);
     }
     void main() { vec3 at = vec3(uv, layer); cells = vec4(cell(at, 4, 1u), cell(at, 8, 2u), cell(at, 16, 3u), cell(at, 32, 4u)); }`,
-  { layer: { value: 0 } })
-  for (let i = 0; i < size; i++) { pass.uniforms.layer.value = (i + 0.5) / size; pass.draw(renderer, target, i) }
-  renderer.setRenderTarget(null)
-  const gl = renderer.getContext()
-  renderer.state.bindTexture(gl.TEXTURE_3D, renderer.properties.get(texture).__webglTexture)
-  gl.generateMipmap(gl.TEXTURE_3D)
-  renderer.state.unbindTexture()
-  pass.dispose()
-  return target
+  { layer: 0 })
+  pass.fill(gl, target); target.texture.mips(); pass.dispose(gl)
+  return target.texture
 }
 
 // The same cells for one place, on the processor, so that a camera's path can know where a cloud is.
@@ -55,12 +46,9 @@ function cellsAt(x, y, z) {
 
 // Bends the shell, so that no cloud looks like the cylinders it was built from, and tears some of its sides.
 const BEND = 8000, STRENGTH = [330, 210, 120, 60], OFF = [[0, 0, 0], [0.31, 0.47, 0.11], [0.73, 0.19, 0.59]]
-export function bendShell(renderer, shell, billows) {
-  const { grid, floors, across, bottom, top, base } = shell.scene
-  const target = new WebGL3DRenderTarget(grid, grid, floors, { depthBuffer: false, format: RGFormat, type: HalfFloatType, generateMipmaps: false })
-  const { texture } = target
-  texture.minFilter = texture.magFilter = LinearFilter
-  texture.wrapS = texture.wrapT = RepeatWrapping; texture.wrapR = ClampToEdgeWrapping
+export function bendShell(gl, weather, straight, billows) {
+  const { grid, floors, across, bottom, top, base } = weather.scene
+  const target = makeTarget(gl, { width: grid, height: grid, depth: floors, format: 'rg16f', wrap: 'sides' })
   const pass = new Pass('Bend', `
     uniform sampler3D shell, billows; uniform float layer, base; uniform vec3 box; layout(location = 0) out vec4 bent;
     float push(vec3 at, vec3 off) { return dot(textureLod(billows, at / ${BEND}.0 + off, 0.0) - 0.74, vec4(${STRENGTH.map(x => x.toFixed(1)).join(', ')})); }
@@ -69,33 +57,27 @@ export function bendShell(renderer, shell, billows) {
       vec3 way = vec3(push(at, vec3(0.0)), push(at, vec3(${OFF[1].join(', ')})), push(at, vec3(${OFF[2].join(', ')})));
       way.y *= 0.8 * smoothstep(0.0, 500.0, at.y - base);
       vec3 from = at + way; vec2 s = textureLod(shell, vec3(from.xz / box.x, (from.y - box.y) / (box.z - box.y)), 0.0).rg;
+      s = vec2(${depthOf}, s.r > 1e-6 ? s.g / s.r : 0.5);
       float sides = textureLod(billows, at / ${BEND}.0 + vec3(0.55, 0.23, 0.87), 1.0).g;
       s.g = clamp(s.g + 0.75 * smoothstep(0.62, 0.35, sides) , 0.0, 1.0);
       s.r = min(s.r, (at.y - base) * 1.1 + 25.0);
       bent = vec4(s, 0.0, 1.0);
-    }`, { shell: { value: shell.texture }, billows: { value: billows.texture }, layer: { value: 0 }, box: { value: [across, bottom, top] }, base: { value: base } })
-  for (let i = 0; i < floors; i++) { pass.uniforms.layer.value = (i + 0.5) / floors; pass.draw(renderer, target, i) }
-  renderer.setRenderTarget(null)
-  pass.dispose()
-  const straight = shell.depth, mod = v => v - Math.floor(v)
+    }`, { shell: straight, billows, layer: 0, box: [across, bottom, top], base })
+  pass.fill(gl, target); pass.dispose(gl); straight.dispose()
+  const before = weather.depth, mod = v => v - Math.floor(v)
   const push = (x, y, z, off) => cellsAt(mod(x / BEND + off[0]), mod(y / BEND + off[1]), mod(z / BEND + off[2])).reduce((sum, c, k) => sum + (c - 0.74) * STRENGTH[k], 0)
-  shell.depth = (x, y, z) => {
+  weather.depth = (x, y, z) => {
     const rise = Math.min(1, Math.max(0, (y - base) / 500))
-    return Math.min((y - base) * 1.1 + 25, straight(x + push(x, y, z, OFF[0]), y + push(x, y, z, OFF[1]) * 0.8 * rise * rise * (3 - 2 * rise), z + push(x, y, z, OFF[2])))
+    return Math.min((y - base) * 1.1 + 25, before(x + push(x, y, z, OFF[0]), y + push(x, y, z, OFF[1]) * 0.8 * rise * rise * (3 - 2 * rise), z + push(x, y, z, OFF[2])))
   }
-  shell.texture.dispose()
-  shell.texture = texture
-  return shell
+  return target.texture
 }
 
 // The light that is known beforehand, in a volume as large as the shell. r: how much cloud lies towards the sun,
 // g: how much of the sky is seen, b: how much of the ground is seen, a: how much sunlight is left.
-export function makeLamp(renderer, shell, grid, floors) {
-  const target = new WebGL3DRenderTarget(grid, grid, floors, { depthBuffer: false, format: RGBAFormat, type: HalfFloatType, generateMipmaps: false })
-  const { texture } = target
-  texture.minFilter = texture.magFilter = LinearFilter
-  texture.wrapS = texture.wrapT = RepeatWrapping; texture.wrapR = ClampToEdgeWrapping
-  const { across, bottom, top } = shell.scene
+export function makeLamp(gl, scene, shell, grid, floors) {
+  const target = makeTarget(gl, { width: grid, height: grid, depth: floors, wrap: 'sides' })
+  const { across, bottom, top } = scene
   const pass = new Pass('Lamp', `
     uniform sampler3D shell; uniform float layer; uniform vec3 sunTowards; uniform vec4 box; uniform float thick; // box: across, bottom, top
     layout(location = 0) out vec4 lamp;
@@ -122,13 +104,6 @@ export function makeLamp(renderer, shell, grid, floors) {
       for (int i = 0; i < 3; i++) { float a = float(i) * 2.0944; ground += 0.2 * exp(-0.22 * along(at, normalize(vec3(cos(a), -0.8, sin(a))), min(2000.0, depth * 1.6), 5)); }
       lamp = vec4(sun, sky, ground, exp(-0.45 * sun));
     }`,
-  { shell: { value: shell.texture }, layer: { value: 0 }, sunTowards: { value: null }, box: { value: [across, bottom, top, 0] }, thick: { value: 0.065 } })
-  return {
-    texture,
-    bake(sun) {
-      pass.uniforms.sunTowards.value = sun
-      for (let i = 0; i < floors; i++) { pass.uniforms.layer.value = (i + 0.5) / floors; pass.draw(renderer, target, i) }
-      renderer.setRenderTarget(null)
-    },
-  }
+  { shell, layer: 0, sunTowards: [0, 1, 0], box: [across, bottom, top, 0], thick: 0.065 })
+  return { texture: target.texture, bake(sun) { pass.given.sunTowards = sun; pass.fill(gl, target) } }
 }

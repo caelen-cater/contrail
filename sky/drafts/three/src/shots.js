@@ -45,7 +45,7 @@ export const SHOTS = {
   close: {
     sun: towards(96, 32), wind: [0, 0], scene: 'large', hero: { x: 0, z: -3000, wide: 1500, tall: 2700, seed: 5 },
     // Along the flank of the large cloud, 150 m away from it at the start.
-    prepare(shell) { let z = 0; while (shell.depth(0, 2300, z) < -150 && z > -4000) z -= 5; this.z = z },
+    prepare(plan) { let z = 0; while (plan.depth(0, 2300, z) < -150 && z > -4000) z -= 5; this.z = z },
     camera(t) { return { position: [-60 + 30 * t, 2300, this.z ?? 0], azimuth: 24, pitch: 6, fov: 55 } },
   },
   night: {

@@ -1,7 +1,4 @@
-import { Data3DTexture, NearestFilter, RedFormat, RepeatWrapping, UnsignedByteType } from 'three'
-
-// Blue noise by the void-and-cluster method (Ulichney 1993), made at the start. Each layer of the volume is the same
-// picture moved on by the golden ratio, so that one pixel sees its values evenly spread over time.
+// Blue noise by the void-and-cluster method (Ulichney 1993), made at the start.
 export function blueNoise(n = 64, seed = 7) {
   const count = n * n, reach = 7, kernel = [], energy = new Float32Array(count), on = new Uint8Array(count), rank = new Int32Array(count)
   for (let y = -reach; y <= reach; y++) for (let x = -reach; x <= reach; x++) kernel.push([x, y, Math.exp(-(x * x + y * y) / (2 * 1.9 * 1.9))])
@@ -28,15 +25,4 @@ export function blueNoise(n = 64, seed = 7) {
   on.set(first); energy.set(energyThen)
   for (let r = start; r < count; r++) { const at = find(0, -1); on[at] = 1; add(at, 1); rank[at] = r }
   return rank
-}
-
-export function makeNoise(n = 64, layers = 32) {
-  const rank = blueNoise(n), data = new Uint8Array(n * n * layers)
-  for (let z = 0; z < layers; z++) for (let i = 0; i < n * n; i++) data[z * n * n + i] = Math.floor(((rank[i] + 0.5) / (n * n) + z * 0.6180339887) % 1 * 256)
-  const texture = new Data3DTexture(data, n, n, layers)
-  texture.format = RedFormat; texture.type = UnsignedByteType
-  texture.minFilter = texture.magFilter = NearestFilter
-  texture.wrapS = texture.wrapT = texture.wrapR = RepeatWrapping
-  texture.needsUpdate = true
-  return texture
 }

@@ -1,6 +1,5 @@
-import { HalfFloatType, LinearFilter, NearestFilter, RGBAFormat, WebGLRenderTarget } from 'three'
-import { airDefines, airShader, airUniforms, EARTH } from './air.js'
-import { Pass } from './pass.js'
+import { EARTH } from './air.js'
+import { Pass } from './card.js'
 
 // What a cloud is, for every shader that asks. A place q has metres of air to the east and south in x and z (the air
 // moves with the wind, so clouds stand still in it) and the height above the round earth in y.
@@ -46,8 +45,8 @@ float shadeAt(vec3 q) {
 }
 `
 
-export const makeClouds = (tables, shared, quality) => new Pass('Clouds', `
-${airShader}
+export const makeClouds = (air, shared, quality) => new Pass('Clouds', `
+${air.shader}
 ${cloudShader}
 uniform sampler2D grain; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 drift, full, nudge; uniform float often, turn, ground;
 layout(location = 0) out vec4 light; layout(location = 1) out vec4 where;
@@ -160,11 +159,7 @@ void main() {
     vec3 thinned, air = GetSkyRadianceToPoint((eye + centre) * METER_TO_LENGTH_UNIT, (eye + ray * far + centre) * METER_TO_LENGTH_UNIT, 0.0, sunTowards, thinned);
     light = vec4(glow * thinned + air * cover * (1.0 - 0.55 * where.g), cover); where.r = far * 0.001;
   }
-}`, {
-  ...airUniforms(tables), ...shared,
-}, { ...airDefines, STEPS: quality.steps, LIGHTS: quality.lights, SHAFTS: quality.shafts })
-
-export const makeTarget = (width, height, count = 2) => new WebGLRenderTarget(width, height, { count, depthBuffer: false, format: RGBAFormat, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter })
+}`, { ...air.given, ...shared }, { ...air.defines, STEPS: quality.steps, LIGHTS: quality.lights, SHAFTS: quality.shafts })
 
 // Puts the few pixels of this frame into the picture that has gathered so far, there where the clouds have moved to.
 export const makeSettle = shared => new Pass('Settle', `
@@ -224,4 +219,4 @@ void main() {
   if (count < 0.5) share = 1.0;
   result = full4(tame(mix(old, seen, share)));
   place = vec4(spot.r, shade, min(count + best, KEEP), 1.0);
-}`, { ...shared }, { KEEP: '14.0' })
+}`, shared, { KEEP: '14.0' })

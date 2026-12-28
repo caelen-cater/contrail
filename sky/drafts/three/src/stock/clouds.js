@@ -1,7 +1,7 @@
 import { DataTexture, FloatType, Matrix4, NearestFilter, RedFormat, Vector3 } from 'three'
 import { Ellipsoid } from '@takram/three-geospatial'
 import { CloudLayer, CloudsEffect, CloudShape, CloudShapeDetail, LocalWeather, Turbulence } from '@takram/three-clouds'
-import { atmosphere, EARTH } from './air.js'
+import { EARTH } from '../air.js'
 import { makeNoise } from './noise.js'
 
 const LAYERS = {
@@ -18,7 +18,7 @@ const LAYERS = {
 }
 
 // The library as it comes: its own weather, shapes, march, shadows and upscaling.
-export function makeStock({ renderer, camera, tables, shot, preset = 'high' }) {
+export function makeStock({ renderer, camera, tables, shot, atmosphere, preset = 'high' }) {
   const effect = new CloudsEffect(camera, {}, atmosphere)
   effect.qualityPreset = preset
   effect.ellipsoid = new Ellipsoid(EARTH, EARTH, EARTH)
