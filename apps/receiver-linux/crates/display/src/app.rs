@@ -658,11 +658,16 @@ impl App {
                 id,
                 allow,
                 remember,
-            } => {
-                self.answer(&id, allow, Some(remember));
-            }
+            } => self.answer_here(&id, allow, remember),
             StageEvent::Shown(what) => self.director.page_shows(what, now),
             StageEvent::Closed => self.quit = true,
+        }
+    }
+
+    /// With a key or a touch on the display. That was for the question, and calls up no code.
+    fn answer_here(&mut self, id: &str, allow: bool, remember: bool) {
+        if self.answer(id, allow, Some(remember)) {
+            self.input_at = None;
         }
     }
 
@@ -705,9 +710,7 @@ impl App {
                 id,
                 allow,
                 remember,
-            }) => {
-                self.answer(&id, allow, Some(remember));
-            }
+            }) => self.answer_here(&id, allow, remember),
             // The answer comes from elsewhere, and nothing here waits for it.
             Ask::Api(Call::Places(name), reply) => self.find(name, reply),
             // The relay has a say in the new code, so the answer comes with the offer.
@@ -1021,6 +1024,10 @@ impl App {
         } else {
             self.director.phase()
         };
+        if phase == Phase::Live && self.view.phase != phase.name() {
+            // Only a press during the cast calls up the code, and not one from before.
+            self.input_at = None;
+        }
         let settings = self.parts.settings.settings();
         let over_a_page = self.director.over_a_page();
         let while_casting =

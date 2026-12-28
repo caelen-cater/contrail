@@ -191,6 +191,27 @@ const tests: Tests = {
     })
   },
 
+  async 'what is let in with the remote is not covered by the code'(stage) {
+    await paint(stage.media)
+    const tv = await Tv.start(stage, 'Lounge', '')
+    await withBrowser(async browser => {
+      const sam = await Person.arrive(browser)
+      await sam.scan(tv.receiver)
+      // It has buttons on the display once somebody has pressed a key there.
+      await tv.screen.keys('Left')
+      await sam.playLink(`${stage.media.origin}/red.mp4`)
+      await tv.receiver.waitFor('the question', ({ approval }) => approval?.method === 'screen')
+      await Bun.sleep(1500)
+      await tv.shot('question')
+      await tv.screen.keys('Return')
+      await tv.shows('red', 0)
+      await tv.shows('red', 3, '320x320+930+380')
+      await tv.screen.keys('Left')
+      await until('the code', async () => !(await tv.colour('320x320+930+380')).every((part, at) => Math.abs(part - parts(COLOURS.red)[at]!) < 25))
+      await tv.shot('code')
+    })
+  },
+
   async 'the window closes in the middle of a cast, and says goodbye'(stage) {
     await paint(stage.media)
     // What F4 does here is up to the window manager, and it is what the cross in a title bar does.

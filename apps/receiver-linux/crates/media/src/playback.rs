@@ -544,7 +544,7 @@ mod tests {
         let page = b"<!doctype html><title>Films</title><p>Here is one.";
         let page = answer("200 OK\r\nContent-Type: text/html", page);
         assert_eq!(failure(&server(page)), FailureKind::Format);
-        let noise: Vec<u8> = (0..200_000u32).map(|n| (n * 7919 >> 3) as u8).collect();
+        let noise: Vec<u8> = (0..200_000u32).map(|n| ((n * 7919) >> 3) as u8).collect();
         let noise = answer("200 OK\r\nContent-Type: video/mp4", &noise);
         assert_eq!(failure(&server(noise)), FailureKind::Format);
     }
