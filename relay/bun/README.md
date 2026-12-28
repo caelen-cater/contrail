@@ -33,7 +33,9 @@ Copy `.env.example` to `.env`. Every setting is explained there, and none is nee
 
 ## On the internet
 
-**With the Caddy in this folder.** Point a domain at the machine, open ports 80 and 443, set `PUBLIC_HOST=relay.example.org` and `BIND=127.0.0.1`, and run
+Whichever way you choose, set `TURN_URLS` as well, as [TURN](#turn) says. Its first address names the STUN server, which tells a device what its own address looks like from outside, and devices know no other. Without `TURN_URLS` they get none, so only devices on the same network can send a screen or a file to each other. Links play all the same, because the display fetches those itself.
+
+**With the Caddy in this folder.** Point a domain at the machine, open ports 80 and 443, set `PUBLIC_HOST=relay.example.org`, `BIND=127.0.0.1` and `TURN_URLS`, and run
 
 ```bash
 docker compose --profile caddy up -d
@@ -62,7 +64,7 @@ If the proxy is on the same machine, set `BIND=127.0.0.1` too.
 
 ## TURN
 
-Video goes straight from one device to the other. When a firewall prevents that, it goes through a TURN server, and `docker-compose.yml` has one: coturn. It waits without opening a port until `TURN_URLS` is set. At home you do not need it.
+Video goes straight from one device to the other. When a firewall prevents that, it goes through a TURN server, and `docker-compose.yml` has one: coturn. It answers as a STUN server too, on the same port. It waits without opening a port until `TURN_URLS` is set. At home you do not need it.
 
 1. Set `TURN_URLS` in `.env`, as the example there shows, with a name or address that people outside can reach.
 2. Open 3478 for UDP and TCP, and 49160 to 49659 for UDP.

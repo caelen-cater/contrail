@@ -6,48 +6,72 @@ Put a screen, a video or a file on any display, on the same network or over the 
 
 The display shows a code. Whoever wants to share scans it, or opens the page and types it, and presses one button. The video goes straight from one device to the other, and what the server in between passes on is sealed, so it cannot look inside.
 
-| Part | What it does | State |
-| --- | --- | --- |
-| [Receiver for Linux](apps/receiver-linux) | Turns a laptop, a small computer or a Raspberry Pi into a display | Works on a PC. Not yet tried on a real Raspberry Pi |
-| [Web sender](apps/web) | Shares a screen, a link, a file or a camera from a browser | Works in Chromium, and shares a screen from Firefox on Linux. Not yet tried in Safari |
-| [Desktop app](apps/desktop) | Shares from the tray of a computer, and makes it a display | Works on Linux and Windows, on GitHub's computers and in containers. Not yet tried on a PC of somebody's own |
-| [Relay](relay/bun) | Helps the two find each other. You can run your own | Works |
-| [Core](core) | The protocol in Rust, for JavaScript, Swift and Kotlin too | Works |
-| [Browser extension](apps/extension) | Sends a tab with its sound, a window, a screen, a link or the video on a page | Works in Chromium and Firefox on Linux. Not in the shops yet |
-| [For web pages](sdk/js) | A button that sends a page's video to a display, and the library behind it | Works in Chromium |
-| Phones, TVs | | [To be built](prompts) |
+"Works today" is said of what has been run for real, on the thing itself. What is "in testing" has run in tests, emulators or simulators only. Nothing is in a store yet, and [contrail.sh/apps](https://contrail.sh/apps) says how to get each part.
+
+| Send from | How far it is |
+| --- | --- |
+| [A browser](apps/web), with nothing to install | Works today, in Chromium and Firefox on Linux. Not yet tried in Safari or on a phone |
+| [Chrome, Edge and Firefox](apps/extension), with an extension: a tab with its sound, or the video on a page | In testing |
+| [Linux](apps/desktop), with an app in the tray | In testing |
+| [Mac](apps/apple), with an app in the menu bar | In testing |
+| [Windows](apps/desktop), [iPhone and iPad](apps/apple), [Android](apps/android) | Being built |
+
+| Show on | How far it is |
+| --- | --- |
+| [Linux PC](apps/receiver-linux) | Works today |
+| [Raspberry Pi](apps/receiver-linux/packaging) | In testing, and not yet on a real board |
+| [Google TV and Fire TV](apps/android) | In testing |
+| [Roku](apps/roku), for links | In testing |
+| [Google Cast devices](interop) and [AirPlay devices](interop/airplay), from the command line | In testing |
+| [Apple TV](apps/apple), [Windows and Mac](apps/desktop) | Being built |
+
+| For developers | How far it is |
+| --- | --- |
+| [JavaScript library](sdk/js), and [`<contrail-button>`](sdk/js/src/button) for your own pages | In testing, and not yet on npm |
+
+The small server that brings the two together is called a relay. There is one at [contrail.sh](https://contrail.sh), and you can [run your own](relay/bun).
 
 ## Try it
 
-You need a Linux computer with Ubuntu 24.04, Debian 13 or newer, with [Docker](https://docs.docker.com/engine/install/) and [Rust](https://rustup.rs), and a second computer on the same network.
+You need a PC with Ubuntu 24.04, Debian 13 or newer, with [Rust](https://rustup.rs), to be the display, and a second computer on the same network.
 
-**1. Get the code and start a relay.** The first time, this takes a few minutes.
-
-```bash
-git clone <the address of this repository> contrail && cd contrail
-```
+**1. Get the code**, and the packages it needs.
 
 ```bash
-docker compose -f relay/bun/docker-compose.yml up -d --build
+git clone https://github.com/caelen-cater/contrail && cd contrail
 ```
-
-**2. Start the receiver**, on the same computer. It fills the screen. F11 leaves the full screen, and Ctrl+Q quits.
 
 ```bash
 sudo apt install -y $(cat apps/receiver-linux/packaging/*-packages.txt)
+```
+
+**2. Start the display.** The first time, this takes a few minutes. Then it fills the screen and shows a code. F11 leaves the full screen, and Ctrl+Q quits.
+
+```bash
+cargo run --release -p contrail-receiver
+```
+
+**3. Share.** On the other computer, open [contrail.sh](https://contrail.sh) and type the code. Press **Share this screen** and choose what to share. The display asks once whether to let the other computer in: press **Allow** there, or type the number it shows. **Stop sharing** brings the home screen back.
+
+To play a video on the display, press **Link** and paste the address of an MP4 or HLS stream. Anyone else who opens the code gets the same controls, and everybody's stay in step.
+
+**What does not work yet:** from another network, a link plays, but a screen, a file or a camera does not reach a display on the Ubuntu and Debian of today. That takes a TURN server, which contrail.sh does not have yet. [Why](relay/cloudflare/README.md#turn).
+
+### With a relay of your own
+
+Then nothing goes through contrail.sh. You need [Docker](https://docs.docker.com/engine/install/) as well. On the same computer:
+
+```bash
+docker compose -f relay/bun/docker-compose.yml up -d --build
 ```
 
 ```bash
 cargo run --release -p contrail-receiver -- --relay "$(hostname -I | cut -d' ' -f1):8443"
 ```
 
-**3. Share.** On the other computer, open the address that the display shows and type the code. Press **Share this screen** and choose what to share. The display asks once whether to let the other computer in: press **Allow** there, or type the number it shows. **Stop sharing** brings the home screen back.
+The display shows the address to open, and remembers the relay. `--relay contrail.sh` goes back. The browser warns about the certificate the first time, because the relay made it itself. That is expected on a home network: go on to the page. Browsers only share a screen from an `https` page, which is why there is one at all.
 
-The browser warns about the certificate the first time, because the relay made it itself. That is expected on a home network: go on to the page. Browsers only share a screen from an `https` page, which is why there is one at all.
-
-To play a video on the display, press **Play a link** and paste the address of an MP4 or HLS stream. Anyone else who opens the code gets the same controls, and everybody's stay in step.
-
-If the two can't find each other, allow port 8443 (the relay) and port 27272 (the receiver) in the firewall of the Linux computer.
+If the two can't find each other, allow port 8443 (the relay) and port 27272 (the display) in the firewall of the Linux computer.
 
 ## Make it yours
 
@@ -57,7 +81,7 @@ Put the program where your shell finds it:
 sudo install target/release/contrail-receiver /usr/local/bin/
 ```
 
-The receiver has a page for its settings at <http://localhost:27272>. `contrail-receiver key` prints the key it asks for. The same settings are on the command line, and in `~/.config/contrail/receiver.toml`, where each one is explained:
+The display has a page for its settings at <http://localhost:27272>. `contrail-receiver key` prints the key it asks for. The same settings are on the command line, and in `~/.config/contrail/receiver.toml`, where each one is explained:
 
 ```bash
 contrail-receiver set name "Meeting room"
@@ -89,7 +113,7 @@ contrail-receiver set home.show_name off
 contrail-receiver set home.weather detailed
 ```
 
-[All five](apps/receiver-linux/README.md#the-weather-and-the-clock) are `home.show_name`, `home.show_clock`, `home.show_date`, `home.weather` and `home.card`.
+[All five](apps/receiver-linux/README.md#the-weather-and-the-clock) are `home.show_name`, `home.show_clock`, `home.show_date`, `home.weather` and `home.card`. With `home.weather off`, nobody is asked for the weather.
 
 There are [three home screens](docs/home-screens). With a page of your own instead, a small code stays in a corner, and a cast covers the page until it ends. Ubuntu needs [one more step](apps/receiver-linux/README.md#your-own-pages-on-ubuntu) for that.
 
@@ -101,7 +125,7 @@ curl http://localhost:27272/v1/show -H "Authorization: Bearer $(contrail-receive
 ```
 
 - **On a Raspberry Pi or a computer without a desktop:** [apps/receiver-linux/packaging](apps/receiver-linux/packaging)
-- **A relay on the internet, with a domain and TURN:** [relay/bun](relay/bun)
+- **A relay on the internet:** [with Docker and TURN](relay/bun), or [on Cloudflare](relay/cloudflare), as the one at contrail.sh is
 
 ## Who can cast
 
@@ -117,14 +141,17 @@ Protected video (Netflix, Disney+ and others) can't be cast or mirrored: their o
 | --- | --- |
 | [`spec/`](spec) | The protocol, its schemas, test vectors, and a [conformance suite](spec/conformance) for any client or relay |
 | [`core/`](core) | `contrail-core` in Rust, and its bindings |
-| [`relay/`](relay) | `core` has the rules, `bun` runs them on your own machine |
-| [`apps/`](apps) | The receiver for Linux and the web sender |
+| [`relay/`](relay) | `core` has the rules, `bun` runs them on your own machine, and `cloudflare` is the relay at contrail.sh |
+| [`site/`](site) | The pages at contrail.sh |
+| [`apps/`](apps) | `web` is the page that sends, `extension` the one for browsers, `desktop` for Linux and Windows, `receiver-linux` the display, and `android`, `apple` and `roku` |
+| [`sdk/js/`](sdk/js) | The library for web pages, and the button |
+| [`interop/`](interop) | Sending to Google Cast and AirPlay devices, with a command line for all of them |
 | [`design/`](design) | Colours, type and icons for every app, from one file |
 | [`e2e/`](e2e) | A relay, a receiver and real browsers, tested together |
 | [`docs/`](docs) | [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/DECISIONS.md) |
-| [`prompts/`](prompts) | How to start on each of the missing apps |
+| [`prompts/`](prompts) | What each app set out to be |
 
-You need Rust with its WebAssembly target (`rustup target add wasm32-unknown-unknown`), [Bun](https://bun.sh) 1.4 and the packages from step 2. Then:
+You need Rust with its WebAssembly target (`rustup target add wasm32-unknown-unknown`), [Bun](https://bun.sh) 1.4 and the packages from step 1. Then:
 
 ```bash
 bun install && core/build-wasm.sh && bun run --cwd apps/web build

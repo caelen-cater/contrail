@@ -8,16 +8,23 @@ This is the overview. The wire protocol is in [`spec/PROTOCOL.md`](../spec/PROTO
 | --- | --- |
 | `spec/` | The protocol, its schemas, test vectors and the conformance suite |
 | `core/` | The protocol in Rust, with JavaScript, Swift and Kotlin bindings |
-| `relay/core/`, `relay/bun/` | The relay, and its adapter for Bun |
-| `apps/receiver-linux/` | The receiver for laptops, small computers and Raspberry Pi |
+| `relay/core/` | The relay's rules, the same on every host |
+| `relay/bun/`, `relay/cloudflare/` | Its two adapters: one's own machine, and the hosted relay at contrail.sh |
+| `site/` | The pages at contrail.sh, served by the hosted relay |
+| `apps/receiver-linux/` | The receiver for laptops, small computers and Raspberry Pi, and for Windows inside the desktop app |
 | `sdk/js/` | The client for browsers. The web sender and the browser extension run on it |
 | `apps/web/` | The web sender, served by the relay |
 | `apps/extension/` | The extension for Chrome, Edge and Firefox |
 | `apps/desktop/` | The app for Linux and Windows: sends, and starts a display |
+| `apps/android/` | One project for Google TV, Fire TV, phones and tablets |
+| `apps/apple/` | One project for Apple TV, Mac, iPhone and iPad |
+| `apps/roku/` | The channel for Roku |
 | `design/` | Colours, type, fonts and icons for all apps |
 | `interop/` | Backends for other casting systems, and a command line sender for all of them |
 | `e2e/` | A relay, a receiver and real browsers, tested together, and the conformance suite against both apps |
-| `prompts/` | Kick-off prompts for the platform teams |
+| `prompts/` | What each platform team was asked to build |
+
+How far each app is stands in one place, `site/src/platforms.json`. The site and the tables in the [README](../README.md) say the same, and a test holds them to it.
 
 | Mode | What moves | Path |
 | --- | --- | --- |
@@ -67,7 +74,7 @@ If the Contrail app is installed, it opens. If not, the page is the web sender. 
 
 ## Relay
 
-Written once in TypeScript with Hono against a small storage and socket interface, with two adapters. Bun comes first. Cloudflare (Workers, one Durable Object per receiver with hibernating WebSockets, Realtime TURN) comes later and must pass the same conformance suite. If Cloudflare ever needs something Bun can't do, the protocol is wrong.
+Written once in TypeScript with Hono against a small storage and socket interface, with two adapters that pass the same conformance suite. Bun is for a machine of one's own. Cloudflare (one Worker, with a Durable Object for each receiver and hibernating WebSockets) is the hosted relay at contrail.sh, and serves the site as well. If Cloudflare ever needs something Bun can't do, the protocol is wrong.
 
 A relay does only this: authenticates devices with a signed challenge, tracks who is online, routes encrypted envelopes, resolves the public half of pairing codes, hands out short-lived TURN credentials, and serves the web sender.
 
@@ -76,9 +83,11 @@ GET  /v1/ws?room=<receiver>     device socket, one room per receiver
 POST /v1/pair/code              receiver registers the public half of a code
 GET  /v1/pair/code/:code        resolve it to a device ID
 POST /v1/turn                   short-lived TURN credentials
-GET  /c/:deviceId               web sender
+GET  /c/:deviceId, GET /send    web sender
 GET  /.well-known/contrail      relay version and capabilities
 ```
+
+Two devices on different networks need the relay to name a STUN server, and sometimes a TURN server. The relay for Bun comes with coturn, which is both. The hosted one names Cloudflare's STUN server, and gives out credentials for Cloudflare's TURN once it has a key. It has none yet, and until then a screen or a file from another network does not reach a display on Ubuntu 24.04 or Debian 13, whose libnice gets no answer from that STUN server. [`relay/cloudflare/README.md`](../relay/cloudflare/README.md#turn) has the details.
 
 Each receiver has one home relay, and senders connect to whichever relay the receiver uses. Relays don't talk to each other.
 
@@ -86,11 +95,11 @@ Each receiver has one home relay, and senders connect to whichever relay the rec
 
 The home screen is what shows when nothing is casting. It defaults to Contrail's own screen with the pairing code, and can be set to any URL, such as a dashboard, calendar or sign. With a custom URL, a small QR code and typed code sit in a corner. A cast hides the home screen, and it comes back when the cast ends or times out.
 
-Contrail's own screen also shows the time, and the weather once the owner has said where the display is. A display tells nobody where it is: until then there is no place and no weather, and nothing is asked of anyone. The receiver, not the page, fetches the weather and hands it to the page with the rest of its state (`apps/receiver-linux/ui/README.md`), so the page never talks to the internet.
+Contrail's own screen also shows the time, and the weather once the owner has said where the display is. A display tells nobody where it is: until then there is no place and no weather, and nothing is asked of anyone. Nor is anything asked while the home screen shows no weather. The receiver, not the page, fetches the weather and hands it to the page with the rest of its state (`apps/receiver-linux/ui/README.md`), so the page never talks to the internet.
 
 The default screen is a sky, drawn and not photographed: the sun and the moon stand where they really are for the place and the hour, clouds follow the weather, and aircraft cross it and leave trails, which is where the name comes from. The display's name stands at the top left, the time and the temperature low on the left, and low on the right a small card with the QR code, the address and the code. What of this is shown, and how much of the weather, is the owner's choice. The sky is one WebGL shader painted into a texture a little at a time, with the aircraft and trails drawn over it as geometry. A display with a graphics card shows it moving. One whose processor has to draw every frame gets a still sky that is made again each minute, and the page around it keeps still too, which costs a few per cent of one core. `apps/receiver-linux/ui/screens/sky/README.md` has the contract between the sky and what stands in front of it, and what was measured. Two more screens ship, a departure board and a chart, and computers with 1 GB of memory or less start with the board.
 
-**What a receiver talks to.** Its relay and the TURN server that the relay names, the devices that cast to it, and the media and the pages it is told to show. It announces itself on its own network. It asks nobody else anything, with one exception that its owner has to switch on by naming a place. Then it asks [Open-Meteo](https://open-meteo.com/) for the weather there about every 15 minutes, and tells it the latitude and the longitude with two decimals (about a kilometre) and the unit: not its name and not its ID. Looking a town up for the settings sends the name that was typed to the same service. Both addresses are settings, for a copy of Open-Meteo of one's own. Weather data by Open-Meteo.com, under CC BY 4.0. Their free service is for non-commercial use.
+**What a receiver talks to.** Its relay and the TURN server that the relay names, the devices that cast to it, and the media and the pages it is told to show. It announces itself on its own network. It asks nobody else anything, with one exception that its owner has to switch on by naming a place. Then, while its home screen shows the weather, it asks [Open-Meteo](https://open-meteo.com/) for the weather there about every 15 minutes, and tells it the latitude and the longitude with two decimals (about a kilometre) and the unit: not its name and not its ID. Looking a town up for the settings sends the name that was typed to the same service. Both addresses are settings, for a copy of Open-Meteo of one's own. Weather data by Open-Meteo.com, under CC BY 4.0. Their free service is for non-commercial use.
 
 Other software can control a receiver through a local HTTP API, protected by a token set at setup:
 
@@ -117,6 +126,7 @@ First real use: a TV by a door that shows a team dashboard all day. People cast 
 The receiver is three parts: the core engine, a GStreamer player that knows nothing about the protocol, and a **stage** that puts pages, video and our own UI on the display. Our UI is a small web page (`apps/receiver-linux/ui`) in every stage. Going between home screen and cast always passes through black, and video is put in place or taken away only while the page says it is black.
 
 - **Desktop**: one GTK 4 window. The owner's page, the video and our UI are layers of it, drawn together, so the UI can fade over live video.
+- **Windows**: a window of its own, with the pages in WebView2 on a clear background and the video under them.
 - **Kiosk**, for a Raspberry Pi and other small computers: the labwc compositor, `cog` for pages, the video in its own surface so that the hardware can show it directly, and a small overlay for the code and the approval prompt.
 - **Headless**, for tests.
 
@@ -134,31 +144,33 @@ AirPlay, Google Cast and Miracast devices should appear in the same device list 
 
 DRM video (Netflix, Disney+) can't be mirrored or cast by anyone outside those deals. Say so in the UI instead of showing a black screen.
 
-## Platform apps, for later agents
+## Platform apps
+
+What each one is built with. How far it is stands in the [README](../README.md).
 
 | Platform | Role | Built with | Notes |
 | --- | --- | --- | --- |
 | iPhone, iPad, Mac | Both | SwiftUI | ScreenCaptureKit, on iOS from version 27. Older iOS needs a ReplayKit extension with about 50 MB of memory, so hardware H.264 only |
 | Apple TV | Receive | SwiftUI | |
 | Android phone, tablet | Both | Kotlin, Compose | MediaProjection, Media3. Apps that target API 37 need a permission for anything on the LAN |
-| Google TV, Fire TV | Receive | Same Android project | The Fire TV build can't use Google Play Services. New Fire TV Sticks run Vega OS, which can't run Android apps |
+| Google TV, Fire TV | Receive | Same Android project | Nothing in it needs Google Play services, so one app serves both. New Fire TV Sticks run Vega OS, which can't run Android apps |
 | Windows, Linux desktop | Both | Tauri, GStreamer | The web view has no WebRTC on Linux, so capture, sending and playing are native on both. The display is the receiver for Linux with a window for Windows |
 | Chrome, Edge, Firefox | Send | An extension on `sdk/js` | Chrome and Edge hand over a tab with its sound. Firefox has no interface for that, so it sends windows, screens and videos |
 | Web | Send | TypeScript and WASM | Most phone browsers can't share a screen, so it offers URL, file and camera there |
-| Roku | Receive | BrightScript | No WebRTC, so URL casts only at first. No X25519 or ChaCha20 built in |
+| Roku | Receive | BrightScript | No WebRTC, so URL casts only. No X25519 or ChaCha20 built in, so the channel has its own |
 
 ## SDK shape
 
-The same API in JavaScript, Swift and Kotlin, all wrapping the core:
+The same shape in every language, all wrapping the core. In JavaScript this is [`sdk/js`](../sdk/js):
 
 ```ts
-const c = new Contrail({ relay })
-c.on('device', d => list.add(d))
-await c.discover()
+const contrail = new Contrail({ relay })
+contrail.on('device', device => list.add(device))
+await contrail.discover()
 
-const device = await c.pair(qrUrl)        // or c.pairCode(code)
-const session = await c.connect(device)
+const device = await contrail.pair(qrUrl)        // or contrail.pairCode(code)
+const session = await contrail.connect(device)
 await session.cast({ url, title, poster, mime })
 await session.mirror(stream)
-session.on('status', s => ui.update(s))
+session.on('status', status => ui.update(status))
 ```

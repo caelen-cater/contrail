@@ -25,25 +25,31 @@
 <section id="on-a-linux-pc">
   <h2>A display on a Linux PC</h2>
   <div>
-    <p>Any computer with a screen will do: a laptop on a shelf, an old desktop behind a television. You need Ubuntu 24.04, Debian 13 or newer, with <a href="{{gh:README.md#try-it}}" rel="noopener">Docker and Rust</a>, and a second device on the same network to send from.</p>
+    <p>Any computer with a screen will do: a laptop on a shelf, an old desktop behind a television. You need Ubuntu 24.04, Debian 13 or newer, with <a href="{{gh:README.md#try-it}}" rel="noopener">Rust</a>, and a second device on the same network to send from.</p>
     <ol>
-      <li><strong>Get the code and start the service in the middle.</strong> A display and whoever sends to it find each other through a small service. The first time, this takes a few minutes.
-        <pre data-lang="bash" data-from="README.md" data-free="1">
+      <li><strong>Get the code</strong>, and the packages it needs.
+        <pre data-lang="bash" data-from="README.md">
 git clone https://github.com/caelen-cater/contrail && cd contrail
-docker compose -f relay/bun/docker-compose.yml up -d --build
+sudo apt install -y $(cat apps/receiver-linux/packaging/*-packages.txt)
 </pre>
       </li>
-      <li><strong>Start the display</strong>, on the same computer. It fills the screen. F11 leaves the full screen, and Ctrl+Q quits.
+      <li><strong>Start the display.</strong> The first time, this takes a few minutes. Then it fills the screen and shows a code. F11 leaves the full screen, and Ctrl+Q quits.
         <pre data-lang="bash" data-from="README.md">
-sudo apt install -y $(cat apps/receiver-linux/packaging/*-packages.txt)
+cargo run --release -p contrail-receiver
+</pre>
+      </li>
+      <li><strong>Send something.</strong> On the other device, open <a href="/">contrail.sh</a> and type the code. The display asks once whether to let that device in: press Allow there, or type the number it shows.</li>
+    </ol>
+    <p><strong>From another network, only links play.</strong> A screen, a file or a camera does not reach a display on the Ubuntu and Debian of today, because the service has no server yet that would help them through. On the same network they arrive.</p>
+    <h3>With a service of your own</h3>
+    <p>The display and whoever sends to it find each other through a small service. The steps above use the one at contrail.sh. To run your own on the same computer, you need <a href="{{gh:README.md#with-a-relay-of-your-own}}" rel="noopener">Docker</a> as well. Start the service first, and then the display with its address:</p>
+    <pre data-lang="bash" data-from="README.md">
+docker compose -f relay/bun/docker-compose.yml up -d --build
 cargo run --release -p contrail-receiver -- --relay "$(hostname -I | cut -d' ' -f1):8443"
 </pre>
-      </li>
-      <li><strong>Send something.</strong> On the other device, open the address that the display shows and type the code. The display asks once whether to let that device in: press Allow there, or type the number it shows.</li>
-    </ol>
-    <p>The browser warns about the certificate the first time, because the service made it itself. On a home network that is expected: go on to the page. If the two cannot find each other, allow ports 8443 and 27272 in the firewall of the Linux computer.</p>
+    <p>The display then shows the address to open on the other device. The browser there warns about the certificate the first time, because the service made it itself. On a home network that is expected: go on to the page. If the two cannot find each other, allow ports 8443 and 27272 in the firewall of the Linux computer. <a href="/self-host">Run your own</a> has the rest.</p>
     <h3>Make it yours</h3>
-    <p>Put the program where your shell finds it, give the display a name, and tell it where it is if you want the weather on its home screen. It asks nobody about the weather until you do.</p>
+    <p>Put the program where your shell finds it, give the display a name, and tell it where it is if you want the weather on its home screen. It asks nobody about the weather until you do, nor when you switch the weather off.</p>
     <pre data-lang="bash" data-from="README.md">
 sudo install target/release/contrail-receiver /usr/local/bin/
 contrail-receiver set name "Meeting room"

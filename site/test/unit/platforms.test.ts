@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import data from '../../src/platforms.json'
 import { address, groups, problems, render, type Platform, type Platforms } from '../../src/platforms.ts'
@@ -77,4 +77,15 @@ test('the list on the landing page is a name and a state on one line, and leads 
 test('nothing promises that a phone can send until somebody has tried it on one', () => {
   for (const item of platforms.platforms) expect(`${item.note} ${item.does ?? ''}`).not.toMatch(/on the phone sends|or a phone\b/)
   expect(platforms.platforms.find(item => item.id === 'iphone')!.note).toContain('Nobody has tried')
+})
+
+test('the tables in the README name every part, with the state that platforms.json gives it', () => {
+  const rows = readFileSync(join(import.meta.dir, '../../../README.md'), 'utf8').split('\n').filter(line => line.startsWith('| '))
+  const wrong = platforms.platforms.flatMap(({ name, folder, state }) => {
+    const row = rows.find(line => line.includes(`[${name}](${folder})`) || line.includes(`[\`${name}\`](${folder})`))
+    if (!row) return [`README.md has no row with [${name}](${folder})`]
+    const said = platforms.states[state]
+    return row.includes(said) ? [] : [`README.md does not say "${said}" of ${name}, and platforms.json does`]
+  })
+  expect(wrong).toEqual([])
 })
