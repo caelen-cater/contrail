@@ -184,6 +184,10 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A film that has ended is taken off a Cast device after three seconds.** The device would otherwise show its player's logo for minutes, where a Contrail display goes home.
 - **Leaving a Cast device says goodbye to the device and not to its player.** Some players stop when the last sender says goodbye, and a link has to go on playing.
 - **The pretend Cast device has its own code for the wire.** Two ends that share it would share its mistakes.
+- **A live screen goes to a Cast device as encoded frames, and not through `Command::RtcOffer`.** Cast Streaming is no WebRTC. A WebRTC receiver in between (`str0m`) would have kept one set of calls, at the price of encrypting everything twice and of either OpenSSL or `aws-lc`, and an app with an encoder has the frames anyway.
+- **A live screen is 200 ms late, as in Chromium.** The specification's 400 ms is slow for a mouse, and less leaves no time to send lost packets again.
+- **Frames are thrown away until the next key frame when the network is stuck.** What is already encoded cannot be left out in the middle, and an old picture is worth less than a new start.
+- **Mirrors are tested against Open Screen's own receiver, and links against ours.** Theirs has no player for links.
 
 ## Roku
 

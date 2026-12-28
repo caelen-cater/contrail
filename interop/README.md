@@ -11,9 +11,11 @@ Google Cast devices, and later AirPlay ones, in the same list and behind the sam
 
 | | State |
 | --- | --- |
-| Finding Cast devices, playing links on them, and their status | Works against the stand-in. No real device has been tried yet |
-| Mirroring to Cast devices, from encoded frames | Works with the reference receiver of [Open Screen](https://chromium.googlesource.com/openscreen), in H.264 and VP8 with sound. No real device has been tried yet |
+| Links and files on Google Cast devices | Work against a stand-in of our own. No real device has been tried yet |
+| A live screen on Google Cast devices | Works with the reference receiver of [Open Screen](https://chromium.googlesource.com/openscreen), in H.264 and VP8 with sound. No real device has been tried yet |
 | Sending to AirPlay devices, receiving AirPlay | Not started: [`prompts/interop.md`](../prompts/interop.md) |
+
+If you have a Google Cast device, [`DEVICES.md`](DEVICES.md) says how to try it in two minutes.
 
 ## From the command line
 
@@ -25,6 +27,7 @@ cargo install --path interop/send
 contrail-send                                        # the displays on this network
 contrail-send play holiday.mp4 --on "Living room"
 contrail-send play https://example.org/film.mp4 --on kitchen
+contrail-send check --on "Living room"               # tries everything, and says how it went
 ```
 
 It asks for the code on a Contrail display once. While something is on, type `pause`, `play`, `seek 1:30`, `volume 40`, `stop` or `leave` and press Enter. `contrail-send --help` has the rest.
@@ -37,8 +40,10 @@ google-cast = ["dep:contrail-interop-cast"]
 
 [dependencies]
 contrail-core = { workspace = true, features = ["mdns", "net"] }
-contrail-interop-cast = { path = "../../interop/cast", optional = true }
+contrail-interop-cast = { path = "../../interop/cast", features = ["mirror"], optional = true }
 ```
+
+Without `mirror` it only plays links and files, and needs less to build.
 
 ```rust
 let (backend, contrail_io) = backend::contrail(identity, profile, pairings);
@@ -86,14 +91,46 @@ while let Some(update) = updates.recv().await {
 
   Without a `direct_address` the display is on another network, and a file has to take the data channel.
 
+### A live screen
+
+This is where the two systems differ. A Contrail display takes WebRTC, and a Cast device takes frames that are already encoded, over a protocol of its own. So on a connection whose `system` is `contrail_interop_cast::SYSTEM` the app does not make an offer with `Command::RtcOffer`, which is refused with `NotSupported`, but gives its frames to a `Mirror`:
+
+```rust
+let what = MirrorOffer { video: vec![Codec::H264], width: 1920, height: 1080, ..MirrorOffer::default() };
+let mut mirror = cast_io.mirror(&connection, what)?;
+hub.with(move |hub, now| hub.command(now, &connection, Command::Cast { cast: Cast::Mirror { title }, replace })).await;
+
+while let Some(event) = mirror.next().await {                     // None when it is over
+    match event {
+        MirrorEvent::Ready(limits) => ..,                         // start the encoder, within these limits
+        MirrorEvent::KeyFrame => ..,                              // the next picture has to stand by itself
+        MirrorEvent::Bitrate(bits_a_second) => ..,                // what the network takes
+    }
+}
+mirror.picture(Frame { data, is_key, time });                     // from any thread, and `sound` for Opus
+```
+
+Dropping the `Mirror` ends it, and so does `Command::Stop`. `Playback` is `Connecting` until the device has agreed, then `Playing`.
+
+| | What the encoder has to make |
+| --- | --- |
+| Picture | H.264 in constrained baseline, or VP8. No B-frames. One whole access unit in each `Frame`, H.264 with start codes and with SPS and PPS in front of every key frame |
+| Sound | Opus, 48 kHz, stereo, one packet in each `Frame` |
+| `time` | When it was recorded, on one clock for both |
+
+In GStreamer that is `h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au ! appsink` behind the encoder, and `opusenc ! appsink`. The time is the buffer's PTS, and a frame is a key frame when it has no `DELTA_UNIT` flag. This has not been tried with GStreamer yet: `contrail-send check` gives the frames of a file.
+
+The device shows a picture 200 ms after it was taken, because that is the delay that is asked for (`MirrorOffer::delay`), and Chromium's. Less leaves less time to send again what the Wi-Fi has lost.
+
 ## Google Cast
 
 ### What works, and what cannot
 
-A film from a link behaves as it does on a Contrail display: `Connecting`, `Loading`, `Playing`, a title and a picture, pausing, seeking, volume, and `Ended` for three seconds before the home screen comes back. What is on when the app connects is shown too, whoever started it, and can be paused and stopped. Replacing it is asked about first. If the connection breaks, the link comes back to the same film for up to a minute.
+**Links and files.** A film from a link behaves as it does on a Contrail display: `Connecting`, `Loading`, `Playing`, a title and a picture, pausing, seeking, volume, and `Ended` for three seconds before the home screen comes back. What is on when the app connects is shown too, whoever started it, and can be paused and stopped. Replacing it is asked about first. If the connection breaks, the link comes back to the same film for up to a minute.
 
 - **Who is casting** is not known. Cast devices only say which app is on, so `Busy { by }` holds the name of an app, or nothing.
 - **What plays is up to the device.** There is no conversion here. Every Cast device plays MP4 with H.264 and AAC. Sources of HLS and DASH streams have to allow other sites to read them (CORS).
+- **A live screen** ends when the connection breaks, and on devices without a picture there is none.
 - **Protected films do not play.** A stream with DRM fails with `ErrorCode::Drm`, where the device says so.
 - **A television may keep its volume to itself.** Then `Volume` is refused with `NotSupported`.
 - **A Contrail receiver cannot appear as a Cast device.** Only devices that Google has certified can.
@@ -104,6 +141,8 @@ A device's certificate is made by itself. A real one also signs it with a key fr
 
 A sender needs no permission from a Cast device either: everybody on the network can take it over.
 
+A live screen is encrypted with AES-128 under keys that go through that connection, new ones each time. So the same holds: nobody else can watch, unless they were taken for the television.
+
 ### Where this comes from
 
 Google's [additional terms](https://developers.google.com/cast/docs/terms) are for people who use the Cast SDK, and forbid building an equivalent with it. Nothing here uses the SDK or needs its registration. An app that contains the SDK as well would be bound by them, so do not put both into one app.
@@ -111,10 +150,11 @@ Google's [additional terms](https://developers.google.com/cast/docs/terms) are f
 | What | Source | Licence |
 | --- | --- | --- |
 | Messages, discovery, starting and stopping an app | [Open Screen](https://chromium.googlesource.com/openscreen), `cast/common/channel/proto`, `cast/common/public/receiver_info.cc`, `cast/protocol` and `cast/docs` | BSD 3-Clause |
+| Live screens: what is offered, the packets, and what is sent again | Open Screen, `cast/protocol/streaming_session_protocol.md` and `cast/streaming` | BSD 3-Clause |
 | Playing, pausing and seeking, the status of a player | [Chromium](https://chromium.googlesource.com/chromium/src), `components/media_router/common/providers/cast/channel` and `chrome/browser/media/router/providers/cast` | BSD 3-Clause |
 | The numbers of the player's errors and abilities | [pychromecast](https://github.com/home-assistant-libs/pychromecast), `controllers/media.py` | MIT |
 
-They were read for how the protocol works. No code was copied. The crates in use are Apache-2.0, MIT, ISC or BSD licensed, and `core/notices.sh <package> <target>` lists them.
+They were read for how the protocol works. No code was copied. The clips in `send/assets` are our own. The crates in use are Apache-2.0, MIT, ISC or BSD licensed, and `core/notices.sh <package> <target>` lists them.
 
 ## Tests
 
@@ -129,6 +169,13 @@ With a real display for Linux beside it, `contrail-send` lists both and plays th
 ```bash
 cargo build -p contrail-receiver
 CONTRAIL_RECEIVER=$PWD/target/debug/contrail-receiver cargo test -p contrail-send --test both
+```
+
+Open Screen has a small Cast device for trying senders with. It takes live screens and has no player for links. The test looks at the pictures that it shows. Building it fetches 3 GB and takes up to an hour:
+
+```bash
+interop/reference/build.sh ~/cast
+CAST_RECEIVER=~/cast/cast_receiver cargo test -p contrail-send --test reference
 ```
 
 To try an app by hand:

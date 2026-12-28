@@ -37,6 +37,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check $CRATES
       - run: cargo clippy --locked --all-targets $CRATES -- -D warnings
+      - run: cargo clippy --locked --all-targets -p contrail-interop-cast -- -D warnings
       - run: cargo test --locked $CRATES
       - run: cargo clippy --locked --no-default-features -p contrail-send -- -D warnings
 
@@ -57,3 +58,30 @@ jobs:
       - run: cargo test --locked -p contrail-send --test both
         env:
           CONTRAIL_RECEIVER: ${{ github.workspace }}/target/debug/contrail-receiver
+
+  reference:
+    name: A live screen on Open Screen's receiver
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb ninja-build libsdl2-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev
+      # Building it takes most of an hour, and it only changes with the script.
+      - id: receiver
+        uses: actions/cache@v6
+        with:
+          path: ~/cast
+          key: cast-receiver-${{ hashFiles('interop/reference/build.sh') }}
+      - if: steps.receiver.outputs.cache-hit != 'true'
+        run: interop/reference/build.sh ~/cast
+      - run: CAST_RECEIVER=~/cast/cast_receiver cargo test --locked -p contrail-send --test reference -- --nocapture
+        env:
+          CAST_PICTURES: ${{ github.workspace }}/pictures
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: pictures, path: pictures, retention-days: 7, if-no-files-found: ignore }
