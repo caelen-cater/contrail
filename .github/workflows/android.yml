@@ -178,13 +178,18 @@ jobs:
         run: |
           image="system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}"
           .github/android-sdk.sh platform-tools emulator "$image"
+          # The two tools do not agree by themselves where a device is kept.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n television -k "$image" -d tv_1080p
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd television -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 -cores 4 > emulator.log 2>&1 &
+          emulator=$!
           for i in $(seq 100); do
             up=$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
             [ "$up" = 1 ] && break
+            kill -0 $emulator || break
             [ $((i % 10)) = 0 ] && { echo "after $((i * 4)) seconds: $(adb devices | tail -n +2 | head -n 1)"; tail -n 3 emulator.log; }
             sleep 4
           done
