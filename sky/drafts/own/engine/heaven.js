@@ -1,6 +1,8 @@
 // What is behind the heaps: the sun or the moon, the stars, and ice clouds, which are so thin and so high that sheets
 // at two heights are enough for them.
-export const HEAVEN = `
+import { LUCK } from './gl.js'
+
+export const HEAVEN = LUCK + `
 uniform vec4 uIce;                       // how much of it, its height, and how far it has drifted
 uniform float uNight; uniform vec3 uMoonSun;
 float iceAt(vec3 at, vec2 drift, float px) {
@@ -32,14 +34,13 @@ vec3 starsTo(vec3 ray) {
   vec3 r = side == 0 ? ray.yzx : side == 1 ? ray.zxy : ray;
   const float CELLS = 72.0;
   vec2 at = (r.xy / abs(r.z) * 0.5 + 0.5) * CELLS, cell = floor(at);
-  uvec3 v = uvec3(ivec3(cell, side + (r.z > 0.0 ? 3 : 0)) + 5) * uvec3(1664525u, 22695477u, 1013904223u);
-  v.x ^= v.y >> 7u; v.y += v.z * v.x; v.z ^= v.x >> 11u; v.x += v.y * v.z; v.y ^= v.x >> 9u; v.z += v.x * v.y; v ^= v >> 16u;
-  vec3 luck = vec3(v & 0xffffu) / 65535.0;
+  ivec3 id = ivec3(cell, side + (r.z > 0.0 ? 3 : 0));
+  vec3 luck = toss(id), more = toss(id + 77);
   vec2 spot = cell + 0.15 + 0.7 * luck.xy;
   vec3 to = normalize(vec3((spot / CELLS * 2.0 - 1.0), sign(r.z)));
   float off = length(cross(to, normalize(r))) / uPlace.z, big = pow(luck.z, 40.0);
-  vec3 tint = mix(vec3(1.0, 0.82, 0.62), vec3(0.72, 0.84, 1.0), fract(luck.x * 17.0));
-  return tint * (0.03 * luck.z * luck.z + 1.3 * big) * step(0.45, fract(luck.y * 37.0)) * exp(-off * off * 1.3);
+  vec3 tint = mix(vec3(1.0, 0.82, 0.62), vec3(0.72, 0.84, 1.0), more.x);
+  return tint * (0.03 * luck.z * luck.z + 1.3 * big) * step(0.45, more.y) * exp(-off * off * 1.3);
 }
 // The moon: a grey ball with dark seas, lit from the side of uMoonSun.
 vec3 moonTo(vec3 ray, float off, vec3 far, vec3 back) {

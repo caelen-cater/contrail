@@ -3,6 +3,11 @@
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D;
 `
+/** Luck that is the same on every graphics card: whole numbers stirred by the last step of MurmurHash3 (public domain). */
+export const LUCK = `
+uint stir(uvec3 v) { uint h = v.x * 0x9E3779B1u ^ v.y * 0x85EBCA77u ^ v.z * 0xC2B2AE3Du; h ^= h >> 16u; h *= 0x85EBCA6Bu; h ^= h >> 13u; h *= 0xC2B2AE35u; return h ^ (h >> 16u); }
+vec3 toss(ivec3 at) { uint h = stir(uvec3(at + 64)); return vec3(h & 1023u, (h >> 10u) & 1023u, (h >> 20u) & 1023u) / 1023.0; }
+`
 const COVER = `out vec2 vAt; void main() { vec2 at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0; vAt = at; gl_Position = vec4(at * 2.0 - 1.0, 0.0, 1.0); }`
 
 export function open(canvas) {
@@ -114,9 +119,16 @@ export function open(canvas) {
     gl.viewport(0, 0, width, height)
   }
   let attached = 0
+  const from = gl.createFramebuffer()
+  const copy = (one, other) => {
+    into(other)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from)
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, one.texture, 0)
+    gl.blitFramebuffer(0, 0, one.width, one.height, 0, 0, other.width, other.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+  }
   const cover = () => gl.drawArrays(gl.TRIANGLES, 0, 3)
   const drop = (...pictures) => pictures.forEach(picture => picture && gl.deleteTexture(picture.texture))
   /** Whether every program is linked, as far as the browser tells. */
   const linked = () => !parallel || waiting.every(made => gl.getProgramParameter(made, parallel.COMPLETION_STATUS_KHR))
-  return { gl, canvas, plain, program, texture, mips, into, cover, drop, linked }
+  return { gl, canvas, plain, program, texture, mips, into, cover, copy, drop, linked }
 }

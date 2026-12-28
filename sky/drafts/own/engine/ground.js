@@ -1,9 +1,9 @@
 // The floor of the scene: coast, fields, woods and water, just enough of a world to have clouds over it. Another part
 // of the picture may take its place, as long as it answers groundAt().
+import { LUCK } from './gl.js'
 
-const SWIRL = `
-uvec2 stir2(uvec2 v) { v = v * 1664525u + 1013904223u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u; return v; }
-vec2 toss2(ivec2 at) { return vec2(stir2(uvec2(at)) & 0xffffu) / 65535.0; }
+const SWIRL = LUCK + `
+vec2 toss2(ivec2 at) { return toss(ivec3(at, 5)).xy; }
 float swirl2(vec2 at, ivec2 cells, int seed) {
   at *= vec2(cells);
   ivec2 cell = ivec2(floor(at)); vec2 f = fract(at), w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);

@@ -5,14 +5,11 @@
 // and how much of the sky and of the ground a point can see.
 
 import { AIR } from './air.js'
+import { LUCK } from './gl.js'
 import { grow } from './grow.js'
 
-const HASH = `
-uvec3 stir(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
-vec3 toss(ivec3 at) { return vec3(stir(uvec3(at)) & 0xffffu) / 65535.0; }
-`
 // red: heaps of round heads with deep creases between them; green: torn threads; blue: a slow stir for the finer size.
-const DETAIL = HASH + `
+const DETAIL = LUCK + `
 uniform float uLayer;
 in vec2 vAt; out vec4 ink;
 float heads(vec3 at, int cells, int seed) {
@@ -106,8 +103,8 @@ vec4 carve(vec3 at, float h, vec2 s, float px) {
     full *= mix(1.0, 0.3 + 0.9 * b.g, fine);
   }
   // Underneath a cloud is flat and calm.
-  float foot = uField.w + (a.b - 0.5) * 50.0 - h, d = s.x + eat * mix(0.4, 1.0, smoothstep(0.0, 330.0, -foot));
-  return vec4(max(d, foot), relief, kind, full);
+  float foot = uField.w + (a.b - 0.5) * 50.0 - h, up = smoothstep(0.0, 380.0, -foot);
+  return vec4(max(s.x + eat * mix(0.4, 1.0, up), foot), mix(0.75, relief, 0.3 + 0.7 * up), kind, full);
 }
 // Extinction per metre.
 float bodyAt(float d, float kind, float h, float px) {

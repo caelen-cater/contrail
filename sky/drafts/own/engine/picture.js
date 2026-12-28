@@ -89,7 +89,7 @@ in vec2 vAt; flat in float vIn; out vec4 ink;
 void main() {
   ink = textureLod(uClouds, vAt, 0.0);
   ink.a = clamp(ink.a, 0.0, 1.0);
-  if (vIn > 0.0) ink *= (1.0 + 0.45 * vIn) * (1.0 + 0.22 * vapourTo(normalize(uLook * vec3(vAt * 2.0 - 1.0, 1.0))) * vIn * smoothstep(0.0, 60.0, uFlow.w));
+  if (vIn > 0.0) ink *= (1.0 + 1.1 * vIn) * (1.0 + 0.22 * vapourTo(normalize(uLook * vec3(vAt * 2.0 - 1.0, 1.0))) * vIn * smoothstep(0.0, 60.0, uFlow.w));
 }`
 /** For parts that draw something of their own into the scene: what the clouds leave of a point. Everything that CLOUD can tell comes with it. */
 export const SCENE = CLOUD + `
@@ -143,18 +143,18 @@ void main() {
 }`
 
 export function picture(kit, share) {
-  const { gl, texture, program, into, cover, drop } = kit, kind = 'rgba16f'
+  const { gl, texture, program, into, cover, copy, drop } = kit, kind = 'rgba16f'
   const resolve = program('resolve', RESOLVE), back = program('back', BACK), lay = program('lay', LAY, COMPOSE_CORNER), smaller = program('smaller', SMALLER), larger = program('larger', LARGER), print = program('print', PRINT, PRINT_CORNER)
   const part = ({ width, height }) => [width, height, 1 / width, 1 / height]
-  let fresh, far, past, next, whole, steps = []
+  let fresh, far, past, next, whole, bare, steps = []
   return {
     get uSize() { return part(fresh) }, get uFull() { return part(whole) },
     /** Makes everything anew that is as large as the display. True if it was needed: nothing is left of the last picture then. */
     fit(width, height) {
       if (whole?.width === width && whole.height === height) return false
-      drop(fresh, far, past, next, whole, ...steps.flatMap(({ down, up }) => [down, up]))
+      drop(fresh, far, past, next, whole, bare, ...steps.flatMap(({ down, up }) => [down, up]))
       const low = { kind, width: Math.ceil(width * share), height: Math.ceil(height * share) }, full = { kind, width, height }
-      fresh = texture(low); far = texture({ ...low, near: true }); past = texture(full); next = texture(full); whole = texture(full); steps = []
+      fresh = texture(low); far = texture({ ...low, near: true }); past = texture(full); next = texture(full); whole = texture(full); bare = undefined; steps = []
       for (let w = width, h = height; steps.length < 7 && h > 12;) { w = Math.ceil(w / 2); h = Math.ceil(h / 2); steps.push({ down: texture({ kind, width: w, height: h }), up: texture({ kind, width: w, height: h }) }) }
       return true
     },
@@ -163,13 +163,20 @@ export function picture(kit, share) {
       into(next); resolve.use(values, { uFresh: fresh, uFreshDepth: far, uPast: past }); cover();
       [past, next] = [next, past]
     },
-    finish(values, parts) {
+    /** `again`: sky and clouds are those of the last frame, only what the parts draw is new. */
+    finish(values, parts, again) {
       const all = { ...values, uClouds: past, uFar: far }
-      into(whole); back.use(all); cover()
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.SRC_ALPHA)
-      lay.use(all); cover()
-      gl.disable(gl.BLEND)
-      for (const one of parts) { into(whole); one(all, kit) }
+      if (!again) {
+        into(whole); back.use(all); cover()
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.SRC_ALPHA)
+        lay.use(all); cover()
+        gl.disable(gl.BLEND)
+      }
+      if (parts.length) {
+        bare ??= texture({ kind, width: whole.width, height: whole.height })
+        copy(again ? bare : whole, again ? whole : bare)
+        for (const one of parts) { into(whole); one(all, kit) }
+      }
       let from = whole
       for (const { down } of steps) { into(down); smaller.use({ uFrom: from, uPart: part(from) }); cover(); from = down }
       for (let i = steps.length - 2; i >= 0; i--) { into(steps[i].up); larger.use({ uFrom: from, uOver: steps[i].down, uPart: part(from), uShare: 0.62 }); cover(); from = steps[i].up }
