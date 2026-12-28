@@ -184,7 +184,8 @@ void main() {
 
   float turn = dot(ray, uKey), left = 1.0, way = 0.0, ways = 0.0;
   float tight = lobe(turn, 0.82) * 0.72 + lobe(turn, -0.25) * 0.28, loose = lobe(turn, 0.42), even = 0.0795775;
-  vec3 sum = vec3(0.0), sun = vec3(0.0), over = vec3(0.0), under = vec3(0.0);
+  int seen2 = 0;
+  vec3 light = vec3(0.0), sum = vec3(0.0), sun = vec3(0.0), over = vec3(0.0), under = vec3(0.0);
   float known = -1e9;
   t = t < 0.0 ? 1e9 : t + dither * max(4.0, t * uStride);
   bool open = true; float wasAt = t, wasOut = 0.0;
@@ -206,27 +207,30 @@ void main() {
       vec3 beside = aroundAt(h, 4.0) * 0.5 + aroundAt(h, 2.0) * 0.25 + aroundAt(h, 3.0) * 0.25;
       over = mix(aroundAt(h, 0.0), beside, 0.5); under = mix(aroundAt(h, 1.0), beside, 0.35);
     }
-    float depthTo = 0.0, reachTo = 0.0, first = max(7.0, fine), slope = 0.0, luck = fract(dither + float(i) * 0.7548777);
-    for (int k = 0; k < 4; k++) {
-      float wide = first * exp2(float(k) * 1.15), way = reachTo + wide * (0.15 + 0.7 * fract(luck + float(k) * 0.5698403));
-      vec3 there = at + uKey * way;
-      float hh = h + uKey.y * way;
-      reachTo += wide;
-      vec2 ss = shapeAt(there, hh, 0.0); vec4 cc = vec4(ss.x + uBody.y * 0.45, 0.5, ss.y, 0.7);
-      if (ss.x < 0.0) {
-        if (k < 3) cc = carve(there, hh, ss, max(px, wide * 0.35));
-        depthTo += bodyAt(cc.x, cc.z, hh, px) * cc.w * wide;
+    // Deep in a cloud, where little of it is seen any more, two samples share one look at the sun.
+    if (left > 0.55 || (seen2++ & 1) == 0) {
+      float depthTo = 0.0, reachTo = 0.0, first = max(7.0, fine), slope = 0.0, luck = fract(dither + float(i) * 0.7548777);
+      for (int k = 0; k < 4; k++) {
+        float wide = first * exp2(float(k) * 1.15), way = reachTo + wide * (0.15 + 0.7 * fract(luck + float(k) * 0.5698403));
+        vec3 there = at + uKey * way;
+        float hh = h + uKey.y * way;
+        reachTo += wide;
+        vec2 ss = shapeAt(there, hh, 0.0); vec4 cc = vec4(ss.x + uBody.y * 0.45, 0.5, ss.y, 0.7);
+        if (ss.x < 0.0) {
+          if (k < 3) cc = carve(there, hh, ss, max(px, wide * 0.35));
+          depthTo += bodyAt(cc.x, cc.z, hh, px) * cc.w * wide;
+        }
+        if (k < 3) slope += clamp((cc.x - c.x) / max(way, 5.0), -1.0, 1.0) * (k == 1 ? 0.4 : 0.3);
       }
-      if (k < 3) slope += clamp((cc.x - c.x) / max(way, 5.0), -1.0, 1.0) * (k == 1 ? 0.4 : 0.3);
+      vec3 beyond = at + uKey * reachTo;
+      depthTo += litSun(textureLod(uLit, inField(beyond, h + uKey.y * reachTo), 0.0));
+      vec4 lit = textureLod(uLit, inField(at, h), 0.0);
+      // How squarely the sun meets the rim here: light that is scattered often remembers that, and little else.
+      float deep = smoothstep(20.0, 110.0, -c.x), facing = mix(0.32 + 0.68 * smoothstep(-0.35, 1.0, slope), 0.62, deep);
+      float crease = mix(c.y, 0.7, deep), built = 3.4 * facing * mix(0.6, 1.0, smoothstep(0.0, 50.0, -c.x)) * mix(0.75, 1.0, crease);
+      light = sun * (tight * exp(-depthTo) + 0.45 * loose * exp(-depthTo * 0.3) + even * built / (1.0 + depthTo * (KAPPA + depthTo * 9e-4)))
+        + (over * pow(lit.g, 0.7) + under * pow(lit.b, 0.7)) * 0.31831 * 0.45 * mix(0.55, 1.0, crease);
     }
-    vec3 beyond = at + uKey * reachTo;
-    depthTo += litSun(textureLod(uLit, inField(beyond, h + uKey.y * reachTo), 0.0));
-    vec4 lit = textureLod(uLit, inField(at, h), 0.0);
-    // How squarely the sun meets the rim here: light that is scattered often remembers that, and little else.
-    float deep = smoothstep(20.0, 110.0, -c.x), facing = mix(0.32 + 0.68 * smoothstep(-0.35, 1.0, slope), 0.62, deep);
-    float crease = mix(c.y, 0.7, deep), built = 3.4 * facing * mix(0.6, 1.0, smoothstep(0.0, 50.0, -c.x)) * mix(0.75, 1.0, crease);
-    vec3 light = sun * (tight * exp(-depthTo) + 0.45 * loose * exp(-depthTo * 0.3) + even * built / (1.0 + depthTo * (KAPPA + depthTo * 9e-4)))
-      + (over * pow(lit.g, 0.7) + under * pow(lit.b, 0.7)) * 0.31831 * 0.45 * mix(0.55, 1.0, crease);
     float stay = exp(-body * width);
     sum += left * (1.0 - stay) * light;
     way += left * (1.0 - stay) * t; ways += left * (1.0 - stay);

@@ -77,5 +77,5 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', parts = [], .
     last = uNow; before = { time, position: camera.position }
     out.finish({ ...values, uFrame: frame % 64 }, parts)
   }
-  return { gl, canvas, ready, draw, field: over.field, pictures: { ...around.pictures, ...over.pictures } }
+  return { gl, canvas, ready, draw, field: over.field, pictures: { ...around.pictures, ...over.pictures, ...floor.pictures } }
 }

@@ -31,8 +31,7 @@ void main() {
     float w = exp(-dot(d, d) * 7.0), v = exp(-dot(d, d) * 0.6);
     sum += c * w; all += w; sure = max(sure, w);
     mean += c * v; square += c * c * v; voices += v;
-    vec4 far = texelFetch(uFreshDepth, at, 0);
-    if (far.y > 0.02) near = min(near, far.x);
+    if (x * y == 0) { vec4 far = texelFetch(uFreshDepth, at, 0); if (far.y > 0.02) near = min(near, far.x); }
   }
   vec4 now = sum / all;
   mean /= voices;

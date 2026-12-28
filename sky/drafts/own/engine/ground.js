@@ -52,7 +52,7 @@ void main() {
   vec2 at = vAt, sum = vec2(0.0), all = vec2(0.0);
   for (int i = 0; i < 72; i++) {
     vec3 here = textureLod(uSeeds, at, 0.0).rgb;
-    vec2 w = exp(-float(i) * vec2(0.075, 0.032)); float turn = (here.b - 0.5) * 2.6;
+    vec2 w = exp(-float(i) * vec2(0.075, 0.032)); float turn = (here.b - 0.5) * 1.9;
     sum += w * here.rg; all += w;
     at += vec2(cos(turn), sin(turn)) * 0.0020;
   }

@@ -39,7 +39,7 @@ vec3 starsTo(vec3 ray) {
   vec3 to = normalize(vec3((spot / CELLS * 2.0 - 1.0), sign(r.z)));
   float off = length(cross(to, normalize(r))) / uPlace.z, big = pow(luck.z, 40.0);
   vec3 tint = mix(vec3(1.0, 0.82, 0.62), vec3(0.72, 0.84, 1.0), fract(luck.x * 17.0));
-  return tint * (0.03 * luck.z * luck.z + 1.3 * big) * exp(-off * off * 1.3);
+  return tint * (0.03 * luck.z * luck.z + 1.3 * big) * step(0.45, fract(luck.y * 37.0)) * exp(-off * off * 1.3);
 }
 // The moon: a grey ball with dark seas, lit from the side of uMoonSun.
 vec3 moonTo(vec3 ray, float off, vec3 far, vec3 back) {
