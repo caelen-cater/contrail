@@ -15,7 +15,7 @@ vec2 shellAt(vec3 q) { return textureLod(shell, inBox(q), 0.0).rg; }
 // How deep a place lies inside a cloud, in metres, and over how many metres its rim becomes thick. 'wide' is what one
 // pixel covers there: finer cells are not drawn. Large clouds are crisp above and soft below, small ones are torn.
 float depthAt(vec3 q, vec2 e, float wide, bool near, out float soft, out float crease) {
-  float y = q.y - box.w, calm = mix(0.3, 1.0, smoothstep(0.0, 260.0, y));
+  float y = q.y - box.w, calm = mix(0.3, 1.0, smoothstep(0.0, mix(260.0, 110.0, e.y), y));
   vec4 b = textureLod(billows, q * (20.0 / 32000.0), log2(max(wide, 1.0) / 12.5)) - 0.74;
   float torn = clamp(e.y + b.r * 1.4 + 0.25 - 0.35 * smoothstep(0.0, 700.0, y), 0.0, 1.0);
   crease = calm * (b.g + 0.7 * b.b) - 0.1 * (1.0 - calm);
@@ -32,7 +32,7 @@ float depthAt(vec3 q, vec2 e, float wide, bool near, out float soft, out float c
       d += show * smoothstep(1.6, 0.6, wide) * dot(f, vec4(4.4, 2.8, 1.6, 0.8)) * mix(1.0, -1.6, torn);
     }
   }
-  soft = max(mix(mix(60.0, 5.5, smoothstep(0.0, 380.0, y)), 90.0, torn * torn), wide * 2.0);
+  soft = max(mix(mix(60.0, 5.5, smoothstep(0.0, 380.0, y)), 62.0, torn * torn), wide * 2.0);
   return d;
 }
 float denseAt(float d, float soft) { return thick * smoothstep(0.0, soft, d); }

@@ -1,5 +1,6 @@
 // Precomputed atmospheric scattering by Eric Bruneton, in the version for WebGL 2 by Shota Matsuda (@takram/three-atmosphere
-// 0.19.1, MIT licence, Copyright (c) 2024 Shota Matsuda), without the assertions.
+// 0.19.1, MIT licence, Copyright (c) 2024 Shota Matsuda), without the assertions and
+// with one change, which says so.
 // https://github.com/ebruneton/precomputed_atmospheric_scattering
 // https://github.com/takram-design-engineering/three-geospatial/tree/main/packages/atmosphere
 /**
@@ -536,7 +537,7 @@ RadianceSpectrum GetSkyRadiance(
     single_mie_scattering = single_mie_scattering * shadow_transmittance;
   }
   return scattering * RayleighPhaseFunction(nu) + single_mie_scattering *
-      MiePhaseFunction(atmosphere.mie_phase_function_g, nu);
+      MiePhaseFunction(atmosphere.mie_phase_function_g, nu) * MIST_COLOUR; // changed here: mist is as white as the sun
 }
 
 // @shotamatsuda: Returns the point on the ray closest to the origin.
@@ -691,7 +692,7 @@ RadianceSpectrum GetSkyRadianceToPoint(
       smoothstep(Number(0.0), Number(0.01), mu_s);
 
   return scattering * RayleighPhaseFunction(nu) + single_mie_scattering *
-      MiePhaseFunction(atmosphere.mie_phase_function_g, nu);
+      MiePhaseFunction(atmosphere.mie_phase_function_g, nu) * MIST_COLOUR; // changed here: mist is as white as the sun
 }
 
 IrradianceSpectrum GetSunAndSkyIrradiance(

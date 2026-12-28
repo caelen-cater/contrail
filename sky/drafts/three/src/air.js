@@ -19,6 +19,8 @@ const AtmosphereParameters ATMOSPHERE = AtmosphereParameters(
 // From what is scattered at three wavelengths to red, green and blue, with the sun's own light as the measure.
 const vec3 SUN_SPECTRAL_RADIANCE_TO_LUMINANCE = vec3(1.297495, 0.923889, 0.877937);
 const vec3 SKY_SPECTRAL_RADIANCE_TO_LUMINANCE = vec3(1.518476, 0.941739, 0.862558);
+// The second is for the blue of the sky and would turn mist pink.
+const vec3 MIST_COLOUR = SUN_SPECTRAL_RADIANCE_TO_LUMINANCE / SKY_SPECTRAL_RADIANCE_TO_LUMINANCE;
 `
 
 const defines = { ...SIZES, PI: Math.PI, METER_TO_LENGTH_UNIT: '0.001', COMBINED_SCATTERING_TEXTURES: 1 }
