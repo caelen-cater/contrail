@@ -11,6 +11,8 @@ bun run build         # dist/, with addresses from the root and hashed names
 
 `core/build-wasm.sh` makes the WebAssembly package that the real client needs. Until it has run, `dev` uses the mock, and a build runs but tells people that part of the page did not load. `tsc` needs the package for its types.
 
+`/send` is the start page as well, for a site that has `/` for itself. `/send#code=K7QM2X` starts with that code and goes on as if somebody had typed it. The code can be written with a gap or a hyphen, and it leaves the address at once.
+
 ## Files
 
 | File | What it is |

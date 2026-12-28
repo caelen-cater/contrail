@@ -1,6 +1,6 @@
 import { ContrailError, type CastEnd, type Contrail, type Device, type Session } from './contrail/api.ts'
 import { release, type Capture, type CaptureSupport } from './contrail/capture.ts'
-import { deviceInPath, findLink, mediaAddress, titleFromAddress, withoutEnding } from './link.ts'
+import { codeInAddress, deviceInPath, findLink, mediaAddress, titleFromAddress, withoutEnding } from './link.ts'
 import { Store } from './store.ts'
 import { sceneOf, theirs, type Content, type Source, type State } from './state.ts'
 import { plainName } from './words.ts'
@@ -18,7 +18,7 @@ export interface Tools {
 const NOTHING_YET = {
   code: null, link: null, found: false, approval: null, caps: null, status: null, connection: 'up', mine: null,
   wish: null, showing: null, replace: null, checkingNumber: false, numberWrong: false,
-  addressing: false, addressWrong: false, trouble: null, note: null,
+  addressing: false, addressWrong: false, trouble: null, note: null, givenCode: null,
 } as const satisfies Partial<State>
 
 /**
@@ -68,7 +68,13 @@ export class App {
   /** Shows what the address asks for. Called at the start, and when the person goes back or forward. */
   open(address: URL): void {
     const id = deviceInPath(address.pathname)
-    if (!id) return this.#start()
+    if (!id) {
+      const code = codeInAddress(address.hash)
+      // Before anything else happens. A code left in the address would end up in the history and in screenshots.
+      if (code) this.#tools.visit(`${address.pathname}${address.search}`, 'replace')
+      this.#start()
+      return this.store.set({ givenCode: code })
+    }
     const link = new URLSearchParams(address.hash.slice(1)).has('k') ? address.href : null
     this.#goTo({ id, name: null, known: false }, link, client => {
       const known = client.devices.find(device => device.id === id)
@@ -124,6 +130,13 @@ export class App {
     } finally {
       this.store.set({ checkingCode: false })
     }
+  }
+
+  /** The code from the address, once. */
+  takeGivenCode(): string | null {
+    const { givenCode } = this.#state
+    this.store.set({ givenCode: null })
+    return givenCode
   }
 
   clearCodeTrouble(): void {

@@ -117,6 +117,45 @@ for (const [size, viewport] of Object.entries({ 'a phone': { width: 390, height:
   }, { viewport })
 }
 
+for (const written of ['K74M9X', 'k74m9x', 'k7-4m9x', 'K7%204M9X', 'K7+4M9X']) {
+  test(`takes a code from the address: ${written}`, async ({ page, open }) => {
+    await open(`/send?mock=empty&pace=0.2#code=${written}`)
+    assert.equal(new URL(page.url()).hash, '', 'the code is still in the address')
+    await scene(page, 'ready')
+    assert.equal(await page.locator('.tv-code').innerText(), 'K7 4M9X')
+    // Neither the way back nor another start tries it again.
+    await page.goBack()
+    await scene(page, 'code')
+    assert.equal(new URL(page.url()).hash, '')
+    await page.reload()
+    await page.waitForTimeout(600)
+    await scene(page, 'code')
+    assert.equal(await page.locator('#code').inputValue(), '')
+  })
+}
+
+test('treats a code from the address as a typed one, also when it is wrong or not whole', async ({ page, open }) => {
+  await open('/send?mock=unsure&pace=0.2#code=K74M9Q')
+  await page.getByText('That code did not work').waitFor()
+  assert.equal(await page.locator('#code').inputValue(), 'K7 4M9Q')
+  await open('/send?mock=unsure&pace=0.2#code=RRR4M9X')
+  await page.getByText('contrail.sh does not know this code').waitFor()
+  assert.equal(await page.locator('#code').inputValue(), 'RRR 4M9X')
+  await open('/send?mock=empty&pace=0.2#code=K74')
+  await page.waitForTimeout(600)
+  await scene(page, 'code')
+  assert.equal(await page.locator('#code').inputValue(), 'K7 4')
+  await page.keyboard.type('m9x')
+  await scene(page, 'ready')
+})
+
+test('takes a code that comes to a page that is open', async ({ page, open }) => {
+  await open('/send?mock=empty&pace=0.2')
+  await scene(page, 'code')
+  await page.evaluate(() => location.hash = '#code=K74M9X')
+  await scene(page, 'ready')
+})
+
 test('does not send what may be half a code', async ({ page, open }) => {
   await open('/?mock=unsure&pace=0.2')
   await page.waitForTimeout(150)

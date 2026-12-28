@@ -81,6 +81,16 @@ const tests: Record<string, Test> = {
     await receiver.waitFor('a new code after the cast', ({ showing, pairing }) => showing === 'home' && Boolean(pairing.code) && pairing.code !== code)
   },
 
+  async 'a link from the site carries the code, and connects by itself'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Foyer', relay, '[policy]\napproval = "open"\n')
+    const ana = await Person.arrive(browser)
+    const code = await until('a code', async () => (await receiver.status()).pairing.code)
+    await ana.page.goto(`${relay.origin}/send#code=${code.slice(0, -4)}-${code.slice(-4).toLowerCase()}`)
+    await until('the code to leave the address', () => new URL(ana.page.url()).hash === '')
+    await ana.playLink(`${media.origin}/film.mp4`)
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+  },
+
   async 'a wrong code is an error that says so, and does not ask on the display'({ world, relay, browser }) {
     const receiver = await world.receiver('Office', relay)
     const sam = await Person.arrive(browser)

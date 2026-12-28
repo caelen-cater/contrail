@@ -92,6 +92,12 @@ export function codeField(app: App, problem: () => string | null): CodeField {
   }
 
   function update(): void {
+    const given = app.takeGivenCode()
+    if (given) {
+      code = NO_CODE
+      input.value = given
+      return read()
+    }
     const { checkingCode, codeTrouble } = app.store.value
     const text = hint || problem() || ''
     setText(message, text)

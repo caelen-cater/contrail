@@ -6,6 +6,9 @@ export function findLink(text: string): string | null {
 /** The device ID in the address of this page, if it has one. */
 export const deviceInPath = (path: string): string | null => /^\/c\/([a-z2-7]{20})\/?$/.exec(path)?.[1] ?? null
 
+/** A typed code that came with the address, as in `/send#code=K7QM2X`, just as it was written. */
+export const codeInAddress = (hash: string): string | null => new URLSearchParams(hash.slice(1)).get('code')?.trim().slice(0, 40) || null
+
 /** The same link, for the installed app (PROTOCOL.md, section 8.2). */
 export function appLink(link: string, relay: string): string | null {
   const url = new URL(link)

@@ -30,6 +30,8 @@ export interface State {
   /** A typed code is being tried. */
   readonly checkingCode: boolean
   readonly codeTrouble: ContrailError | null
+  /** A code that came with the address. The box for codes takes it as if it had been typed. */
+  readonly givenCode: string | null
 
   readonly device: Device | null
   /** The typed code that led here, as the display shows it. */

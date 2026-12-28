@@ -314,6 +314,20 @@ describe('typed codes', () => {
     expect(visits.at(-1)).toMatch(/^\/c\/[a-z2-7]{20}$/)
   })
 
+  it('come out of the address at once, and to the box for codes once', async () => {
+    const { app, scene, state, visits } = start('first', { address: 'https://contrail.sh/send#code=k7%204m9x' })
+    expect(visits).toEqual(['/send'])
+    expect([scene(), state().givenCode]).toEqual(['code', 'k7 4m9x'])
+    expect([app.takeGivenCode(), app.takeGivenCode()]).toEqual(['k7 4m9x', null])
+  })
+
+  it('are not looked for in an address without one', async () => {
+    for (const address of ['https://contrail.sh/send', 'https://contrail.sh/send#', 'https://contrail.sh/send#code=', 'https://contrail.sh/#about']) {
+      const { scene, state, visits } = start('first', { address })
+      expect([scene(), state().givenCode, visits], address).toEqual(['code', null, []])
+    }
+  })
+
   it('are tried once per typing, whatever happens after', async () => {
     const { app, client, scene } = start('timeout', home)
     const tried = vi.spyOn(client, 'pairCode')
