@@ -184,7 +184,7 @@ void main() {
 }`
 
 export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
-  const depth = program(gl, DEPTH, NOTHING), look = program(gl, LOOK, KEEP), body = program(gl, BODY, PAINT(air.glsl)), shine = program(gl, POINT, SHINE)
+  const depth = program(gl, DEPTH, NOTHING), look = program(gl, LOOK, KEEP), mirror = /\bskyTo\s*\(/.test(air.glsl) ? '' : 'vec3 skyTo(vec3 at, vec3 way) { return skyAt(at, way); }\n', body = program(gl, BODY, PAINT(air.glsl + mirror)), shine = program(gl, POINT, SHINE)
   const map = (size, compare) => {
     const it = { size, frame: gl.createFramebuffer(), depth: texture(gl, size, size, gl.DEPTH_COMPONENT24, { filter: compare ? gl.LINEAR : gl.NEAREST }) }
     if (compare) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL) }

@@ -25,8 +25,8 @@ export const SHOTS = {
     return { eye: add(at, [Math.sin(a) * far, number('high', 8), -Math.cos(a) * far + 4]), look: add(at, [0, 0.5, 3]), fov: number('fov', 46), exposure: number('exposure', 1), sun: sunAt(number('sunhigh', 38), number('sunround', 60)), flights: [flight(t)] }
   },
   beside(t) {
-    const at = craft(t), a = (66 + t * 8) * rad, far = 90
-    return { eye: add(at, [Math.sin(a) * far, 8 + t * 0.6, Math.cos(a) * far + 4]), look: add(at, [0, -1, 30 - 2 * t]), fov: 46, sun: sunAt(36, 70), flights: [flight(t)] }
+    const at = craft(t), a = (70 + t * 9) * rad, far = 88
+    return { eye: add(at, [Math.sin(a) * far, 8 + t * 0.6, Math.cos(a) * far + 4]), look: add(at, [0, -3, 36 - 2.5 * t]), fov: 48, sun: sunAt(36, 70), flights: [flight(t)] }
   },
   behind(t) {
     const at = craft(t), k = smooth(0.4, 6, t)

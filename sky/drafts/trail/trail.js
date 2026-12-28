@@ -32,7 +32,7 @@ export function stage(age, { life = 1500, shear = SHEAR, strength = 1, bold = 1,
   const apart = wake.vortex - out * Math.cos(spin), below = -2.7 - sunk - out * Math.sin(spin)
   const old = smooth(110, 330, age), leave = 1 - smooth(0.5, 1, age / life)
   // how much light a whole tube takes away in its middle
-  const through = 8 * smooth(0.16, 1.9, age) * (1 - 0.55 * smooth(20, 200, age))
+  const through = 8 * smooth(0.1, 1, age) * (1 - 0.55 * smooth(20, 200, age))
   const thick = through / (1.7 * radius) * (1 - smooth(150, 420, age)) * strength
   const veil = wake.vortex * mix(0.42, 0.75, smooth(20, 160, age)) + radius * 0.4
   const curtain = 0.75 * smooth(9, 70, age) / (2 * veil) * (1 - smooth(130, 400, age)) * strength
@@ -192,8 +192,8 @@ float tubeField(vec3 q, float side, vec3 t, out float r) {
   vec4 g = grainFor(vec3(along, c * l.x + s * l.y, c * l.y - s * l.x), 4.2 * t.z, side < 0. ? vec3(.13, .57, .31) : vec3(0.));
   float d = mark - along;
   // the first ice forms where the exhaust meets the cold, which is at its skin
-  float set = smoothstep(0., 1., (d - 44.) / 85.);
-  return 1.02 - r + a2.z * mix(.3, 1., set) * ((g.x - .5) * .7 + (g.y - .5) * .2 + (g.z - .5) * .35) - (1. - set) * (1.05 - .75 * r) - .45 * eaten;
+  float set = smoothstep(0., 1., (d - 38.) / 60.);
+  return 1.02 - r - .8 * max(r - 1.06, 0.) + a2.z * mix(.3, 1., set) * ((g.x - .5) * .7 + (g.y - .5) * .2 + (g.z - .5) * .35) - (1. - set) * (1.05 - .75 * r) - .45 * eaten;
 }
 float veilField(vec3 q, vec3 tl, vec3 tr) {
   float low = min(tl.y, tr.y), h = (q.z - low) / (a0.x * .4 - low);
@@ -293,7 +293,9 @@ void main() {
     ${count ? 'felt++;' : ''}
     float dens = 0., shade = 0., core = 0., thin = 0., r = 2., near = -1.;
     if (tubes && own < size * .3) {
-      vec3 h = here; float f = tubeField(q, side, h, r), soft = a1.w + min(see / h.z, 1.); near = max(near, f);
+      vec3 h = here; float f = tubeField(q, side, h, r), soft = a1.w + min(see / h.z, 1.), seam = abs(q.y) / (.45 * h.z);
+      // where the two have run into each other neither may end at the middle
+      if (seam < 1. && abs(h.x) < 1.6 * h.z) { float r2, f2 = tubeField(q, -side, side < 0. ? tr : tl, r2), k = .5 + .5 * smoothstep(0., 1., seam); f = mix(f2, f, k); r = mix(r2, r, k); } near = max(near, f);
       float it = solid * smoothstep(0., soft, f) * mix(.55, 1.15, clamp(f, 0., 1.));
       it *= 1. - .55 * a1.y * linked * max(-w0.x, 0.);
       dens += it;
