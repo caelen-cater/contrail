@@ -95,7 +95,8 @@ extension SkyWorld {
 /// What a test may hold still, so that a picture can be taken twice.
 public enum Staging {
     @MainActor public static var hour: Double?
-    @MainActor public static var clock: Double?
+    /// What the card says instead of the address that a test uses.
+    @MainActor public static var site: String?
 }
 #endif
 

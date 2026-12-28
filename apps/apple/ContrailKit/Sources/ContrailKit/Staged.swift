@@ -6,7 +6,9 @@ import Network
 ///
 /// `CONTRAIL_PUPPET` a port of this machine to take commands on (`Puppet`), `CONTRAIL_FORGET` keep nothing,
 /// `CONTRAIL_SITE`, `CONTRAIL_NAME`, `CONTRAIL_PLACE` (`41.88,-87.63`), and for pictures `CONTRAIL_WEATHER` (the code, the
-/// cloud and the temperature: `2,48,14`), `CONTRAIL_HOUR` and `CONTRAIL_CLOCK`, which hold the time and the sky there.
+/// cloud and the temperature: `2,48,14`), `CONTRAIL_HOUR` and `CONTRAIL_CLOCK`, which hold the time and the sky there,
+/// `CONTRAIL_SHOWN` for the site on the card, `CONTRAIL_CARD` and `CONTRAIL_DETAIL`. `CONTRAIL_QUESTION` lets somebody of
+/// that name ask to share.
 @MainActor
 public final class Staged {
     private let given = ProcessInfo.processInfo.environment
@@ -31,6 +33,7 @@ public final class Staged {
                 $0.showsDate = shown == .detailed
             }
         }
+        if let name = given["CONTRAIL_QUESTION"] { model.stage(question: name) }
         let weather = given["CONTRAIL_WEATHER"]?.split(separator: ",").compactMap { Double($0) } ?? []
         if weather.count == 3 {
             let isDay = hour.map { $0 > 6 && $0 < 19 } ?? true

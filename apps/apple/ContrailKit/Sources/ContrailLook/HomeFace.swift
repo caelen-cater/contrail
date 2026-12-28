@@ -29,6 +29,7 @@ public struct FaceContent: Equatable, Sendable {
         invitation = model.invitation
         #if DEBUG
         hour = Staging.hour
+        if let site = Staging.site { invitation.site = site }
         #endif
     }
 }

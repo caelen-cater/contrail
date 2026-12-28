@@ -28,6 +28,7 @@ final class Stage {
         let staged = Staged()
         if staged.forgets { (vault, drawer) = (MemoryVault(), Drawer(nil)) }
         Staging.hour = staged.hour
+        Staging.site = staged.value("SHOWN")
         scene = SkyScene(frozenAt: staged.clock)
         #else
         scene = SkyScene()

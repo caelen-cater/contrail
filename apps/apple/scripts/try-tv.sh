@@ -30,7 +30,7 @@ failed=0
 home() { # the name of the picture, and how to start
   name=$1
   shift
-  start CONTRAIL_PLACE=41.88,-87.63 CONTRAIL_CLOCK=90 "$@"
+  start CONTRAIL_PLACE=41.88,-87.63 CONTRAIL_CLOCK=90 CONTRAIL_SHOWN=contrail.sh "$@"
   bun scripts/tell.ts $display link > /dev/null || failed=1
   sleep 6
   build/picture.sh "$name" 2>/dev/null
@@ -44,6 +44,14 @@ home home-wide CONTRAIL_HOUR=19.4 CONTRAIL_WEATHER=2,40,12 CONTRAIL_CARD=wide CO
 start
 bun scripts/conformance.ts receiver --port $display --site http://localhost:$relay --media http://127.0.0.1:$films/film.mp4 || failed=1
 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
+
+rm -rf build/remote.xcresult build/remote
+xcodebuild test -project Contrail.xcodeproj -scheme ContrailTV -destination "platform=tvOS Simulator,name=$device" -derivedDataPath build/derived \
+  -resultBundlePath build/remote.xcresult ARCHS=arm64 CODE_SIGN_IDENTITY=- > build/remote.log 2>&1 || failed=1
+grep -E "Test Case.*(passed|failed)|error:" build/remote.log | sort -u | head -40
+xcrun xcresulttool export attachments --path build/remote.xcresult --output-path build/remote > /dev/null 2>&1 || true
+bun scripts/attachments.ts build/remote "$pictures" || true
+
 tail -20 build/mac.log
 scripts/post-mortem.sh $pids
 exit $failed

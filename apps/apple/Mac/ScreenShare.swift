@@ -134,7 +134,8 @@ final class ScreenShare {
     func pattern() {
         stop()
         what = "A test picture"
-        var tick = 0
+        // Only the timer has it.
+        nonisolated(unsafe) var tick = 0
         painter = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [feed] _ in
             var made: CVPixelBuffer?
             CVPixelBufferCreate(nil, 1280, 720, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &made)

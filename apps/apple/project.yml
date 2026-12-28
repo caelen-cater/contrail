@@ -60,6 +60,18 @@ targets:
         TARGETED_DEVICE_FAMILY: 3
         ASSETCATALOG_COMPILER_APPICON_NAME: Icon
 
+  # Presses the buttons of the remote in the simulator.
+  ContrailTVTests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [TVTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: sh.contrail.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ContrailTV
+    dependencies: [{ target: ContrailTV }]
+
   ContrailMac:
     templates: [App]
     platform: macOS
@@ -98,5 +110,5 @@ targets:
 
 schemes:
   ContrailPhoneParts: { build: { targets: { ContrailPhoneParts: all } } }
-  ContrailTV: { build: { targets: { ContrailTV: all } }, run: { config: Debug }, archive: { config: Release } }
+  ContrailTV: { build: { targets: { ContrailTV: all } }, test: { targets: [ContrailTVTests] }, run: { config: Debug }, archive: { config: Release } }
   ContrailMac: { build: { targets: { ContrailMac: all } }, run: { config: Debug }, archive: { config: Release } }

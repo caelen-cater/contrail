@@ -77,7 +77,14 @@ struct QuestionCard: View {
         .focusSection()
         .onExitCommand { choose(false, false) }
         #endif
-        .onAppear { focus = 0 }
+        .defaultFocus($focus, 0)
+        .task {
+            // The card is still on its way in, and what is not there yet cannot have the focus.
+            for _ in 0..<10 where focus == nil {
+                focus = 0
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 
@@ -96,10 +103,15 @@ public struct PillStyle: ButtonStyle {
         self.hasFocus = hasFocus
     }
 
-    public func makeBody(configuration: Configuration) -> some View { Pill(configuration: configuration, vmin: vmin, isPrimary: isPrimary, isFocused: hasFocus) }
+    public func makeBody(configuration: Configuration) -> some View { Pill(configuration: configuration, vmin: vmin, isPrimary: isPrimary, hasFocus: hasFocus) }
 
     private struct Pill: View {
-        let configuration: Configuration, vmin: CGFloat, isPrimary: Bool, isFocused: Bool
+        let configuration: Configuration, vmin: CGFloat, isPrimary: Bool, hasFocus: Bool
+        #if os(tvOS)
+        @Environment(\.isFocused) private var isFocused
+        #else
+        private var isFocused: Bool { hasFocus }
+        #endif
 
         var body: some View {
             configuration.label.mona(Mona(4.3 * vmin, weight: 560, width: 104, cut: 44)).lineLimit(1)

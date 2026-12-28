@@ -198,6 +198,9 @@ public final class DisplayModel {
     public static func isSite(_ text: String) -> Bool { text.isEmpty || (try? readRelayAddress(text: text)) != nil }
 
     public func answer(_ question: Question, allow: Bool, remember: Bool = true) {
+        #if DEBUG
+        if question.id == Self.staged { self.question = nil }
+        #endif
         engine?.run { receiver, now in _ = receiver.answer(now: now, id: question.id, allow: allow, remember: remember) }
     }
 
@@ -422,6 +425,12 @@ public final class DisplayModel {
         watch.changed = nil
         weather = report
     }
+
+    /// Somebody who does not exist asks to share.
+    func stage(question name: String) {
+        question = Question(id: Self.staged, name: name, number: nil, until: Date(timeIntervalSinceNow: 120), waiting: 0)
+    }
+    private static let staged: Int64 = -1
     #endif
 
     private func direct(_ change: (inout Director, Int64) -> Void) {
