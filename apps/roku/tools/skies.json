@@ -1,0 +1,21 @@
+[
+  { "name": "fair-0000", "hour": 0, "weather": "partly", "t": 90 },
+  { "name": "fair-0436", "hour": 4.6, "weather": "few", "t": 420 },
+  { "name": "fair-0530", "hour": 5.5, "weather": "partly", "t": 730 },
+  { "name": "fair-0615", "hour": 6.25, "weather": "partly", "t": 1050 },
+  { "name": "fair-0712", "hour": 7.2, "weather": "few", "t": 1370 },
+  { "name": "fair-0900", "hour": 9, "weather": "partly", "t": 1690 },
+  { "name": "fair-1130", "hour": 11.5, "weather": "few", "t": 2010 },
+  { "name": "fair-1400", "hour": 14, "weather": "partly", "t": 2330 },
+  { "name": "fair-1630", "hour": 16.5, "weather": "partly", "t": 2650 },
+  { "name": "fair-1742", "hour": 17.7, "weather": "few", "t": 2970 },
+  { "name": "fair-1830", "hour": 18.5, "weather": "partly", "t": 3290 },
+  { "name": "fair-1906", "hour": 19.1, "weather": "partly", "t": 3610 },
+  { "name": "fair-1945", "hour": 19.75, "weather": "partly", "t": 3930 },
+  { "name": "fair-2048", "hour": 20.8, "weather": "few", "t": 4250 },
+  { "name": "fair-2230", "hour": 22.5, "weather": "partly", "t": 4570 },
+  { "name": "grey-0600", "hour": 6, "weather": "overcast", "t": 90 },
+  { "name": "grey-1200", "hour": 12, "weather": "overcast", "t": 90 },
+  { "name": "grey-1845", "hour": 18.75, "weather": "overcast", "t": 90 },
+  { "name": "grey-2300", "hour": 23, "weather": "overcast", "t": 90 }
+]
