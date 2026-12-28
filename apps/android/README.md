@@ -98,7 +98,11 @@ A debug build takes settings from whoever starts it, and writes what is on its d
 adb shell am start -n sh.contrail.tv/.MainActivity --es server 192.168.1.5:8443 --es place Chicago,41.88,-87.63,US --es hour 18.5
 ```
 
-[`.github/workflows/android.yml`](../../.github/workflows/android.yml) does all of this, on Android TV with API 36 and 28 and on plain Android with API 30, which has nothing of Google's.
+[`.github/workflows/android.yml`](../../.github/workflows/android.yml) does all of this, on Android TV with API 36 and 28 and on plain Android with API 30, which has nothing of Google's. It can be started by hand for a few steps and many times over, for what goes wrong only now and then:
+
+```bash
+gh workflow run android.yml -f only="links from" -f times=8
+```
 
 ## The remote
 
@@ -114,7 +118,7 @@ Nobody has run this on a television yet. To check, with the app installed and a 
 
 - **Mirrors.** Share a moving screen for ten minutes. The picture keeps up with the hand, and `adb logcat -s Contrail` says which decoder is used. Then with sound: lips and voice agree.
 - **What it says it can decode.** `adb logcat -s Contrail | grep decodes` lists it at the start. A cheap stick that lists AV1 and stutters should not list it: tell us its name.
-- **The first start.** Right after installing, press OK as soon as the home screen is there. The settings open at once. `adb logcat -s Contrail | grep "the sky"` says how long the shaders took. If the display stands still that long, its driver holds up everything while it builds them: tell us its name and the line.
+- **The first start.** Right after installing, press OK as soon as the home screen is there. The settings open at once. If the display stands still for seconds first, its driver holds up everything while it builds the shader of the sky, as one of the emulator's renderers does for ten seconds. `adb logcat -s Contrail | grep "the sky"` shows it as a long time for "first drawn with": tell us that line and the name of the television.
 - **The sky.** It moves without a stutter, and the stick stays cool after an hour on the home screen.
 - **Sleep.** Let the television sleep, wake it, and cast again within five seconds.
 - **Fire TV.** The same on Fire OS 7, 8, 14 and 16. Text fields open its own keyboard.

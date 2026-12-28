@@ -346,11 +346,11 @@ class ReceiverHost(
                 }
                 is PlayerOrder.Load -> load(order.media)
                 is PlayerOrder.Play -> {
-                    Log.info("the sender plays it")
+                    Log.info("the core lets it play")
                     player.play()
                 }
                 is PlayerOrder.Pause -> {
-                    Log.info("the sender pauses it")
+                    Log.info("the core pauses it")
                     player.pause()
                 }
                 is PlayerOrder.Seek -> player.seek(order.position)

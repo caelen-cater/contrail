@@ -297,6 +297,9 @@ if (release) {
 }
 
 let failed = 0
+// The first step tells the app which server it has, and the others count on that.
+const [[first, setUp]] = Object.entries(steps) as [[string, () => Promise<unknown>]]
+if (!first.includes(only)) await setUp()
 for (const [name, step] of Array.from({ length: times }, () => Object.entries(steps)).flat()) {
   if (!name.includes(only)) continue
   const began = performance.now()
