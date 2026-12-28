@@ -585,6 +585,11 @@ fn show_video(
     set(&depay, "wait-for-keyframe", true);
     let decode = make(decoder.element)?;
     set(&decode, "automatic-request-sync-points", true);
+    // It would also call damaged what comes out until then, and in that it counts the whole
+    // picture that it has asked for. Only the next one was seen, which can take seconds.
+    if decode.has_property("automatic-request-sync-point-flags") {
+        decode.set_property_from_str("automatic-request-sync-point-flags", "discard-input");
+    }
     set(&decode, "discard-corrupted-frames", true);
 
     // The newest picture is the only one worth showing.
@@ -837,6 +842,78 @@ mod tests {
         packets.push_event(gst_video::UpstreamForceKeyUnitEvent::builder().build());
         assert_eq!(asked.load(Ordering::Relaxed), 3);
         pipeline.set_state(gst::State::Null).unwrap();
+    }
+
+    #[test]
+    fn the_first_whole_picture_after_a_loss_is_shown() {
+        struct Nowhere;
+        impl VideoOutput for Nowhere {
+            fn sink(&self) -> anyhow::Result<gst::Element> {
+                make("fakesink")
+            }
+        }
+        gst::init().unwrap();
+        let pipeline = gst::parse::launch(
+            "videotestsrc num-buffers=30 is-live=true ! video/x-raw,width=160,height=120,framerate=30/1 \
+             ! vp8enc name=encoder deadline=1 keyframe-max-dist=1000 ! rtpvp8pay name=network",
+        )
+        .unwrap()
+        .downcast::<gst::Pipeline>()
+        .unwrap();
+        let out = |name: &str| pipeline.by_name(name).unwrap().static_pad("src").unwrap();
+        let network = out("network");
+        let (sender, _inbox) = tokio::sync::mpsc::unbounded_channel();
+        let decoder = Decoder {
+            element: "vp8dec",
+            ..decoder(VideoCodec::Vp8)
+        };
+        let report = Reporter { run: 1, sender };
+        show_video(&pipeline, &network, &decoder, &Nowhere, &report).unwrap();
+
+        // The tenth picture is lost. Each is a list of packets here.
+        let number = AtomicU64::new(0);
+        network.add_probe(gst::PadProbeType::BUFFER_LIST, move |pad, info| {
+            let Some(gst::PadProbeData::BufferList(packets)) = &info.data else {
+                return gst::PadProbeReturn::Ok;
+            };
+            if number.fetch_add(1, Ordering::Relaxed) != 9 {
+                return gst::PadProbeReturn::Ok;
+            }
+            let time = packets.get(0).and_then(|packet| packet.pts());
+            let gap = gst::Structure::builder("GstRTPPacketLost")
+                .field("seqnum", 10u32)
+                .field("timestamp", time.unwrap().nseconds())
+                .field("duration", 0u64)
+                .field("retry", 1u32)
+                .build();
+            pad.push_event(gst::event::CustomDownstream::new(gap));
+            gst::PadProbeReturn::Drop
+        });
+        let times = |pad: &gst::Pad, only_whole: bool| {
+            let times = Arc::new(Mutex::new(Vec::new()));
+            let seen = times.clone();
+            pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                if let Some(gst::PadProbeData::Buffer(picture)) = &info.data
+                    && !(only_whole && picture.flags().contains(gst::BufferFlags::DELTA_UNIT))
+                {
+                    seen.lock().unwrap().push(picture.pts());
+                }
+                gst::PadProbeReturn::Ok
+            });
+            times
+        };
+        let whole = times(&out("encoder"), true);
+        let decode = pipeline
+            .iterate_elements()
+            .find(|element| element.factory().is_some_and(|f| f.name() == "vp8dec"))
+            .unwrap();
+        let shown = times(&decode.static_pad("src").unwrap(), false);
+        pipeline.set_state(gst::State::Playing).unwrap();
+        std::thread::sleep(at(1500));
+        pipeline.set_state(gst::State::Null).unwrap();
+        let (whole, shown) = (whole.lock().unwrap(), shown.lock().unwrap());
+        assert_eq!(whole.len(), 2, "the display did not ask, or more than once");
+        assert_eq!(shown[9], whole[1]);
     }
 
     #[test]
