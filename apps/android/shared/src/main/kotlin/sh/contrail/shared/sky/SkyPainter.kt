@@ -126,10 +126,21 @@ class SkyPainter {
             window = EGL14.eglCreateWindowSurface(display, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
             if (window == EGL14.EGL_NO_SURFACE) return Log.error("the surface was gone before the sky came: ${EGL14.eglGetError()}")
             check(EGL14.eglMakeCurrent(display, window, window, context)) { "EGL has no context: ${EGL14.eglGetError()}" }
-            val scene = scene ?: Scene(AndroidGl(), { System.nanoTime() / 1e6 }, System::currentTimeMillis).also {
-                scene = it
-                it.onLook = { look -> seen.value = look }
-                moon(it)
+            val scene = scene ?: run {
+                val gl = AndroidGl()
+                val began = System.nanoTime()
+                Scene(gl, { System.nanoTime() / 1e6 }, System::currentTimeMillis).also {
+                    scene = it
+                    moon(it)
+                    val shaders = (System.nanoTime() - began) / 1_000_000
+                    var told = false
+                    it.onLook = { look ->
+                        // This is what tells a television that is too slow for the sky from one that is not.
+                        if (!told) Log.info("the sky: ${gl.renderer}, shaders in $shaders ms, painted after ${(System.nanoTime() - began) / 1_000_000} ms")
+                        told = true
+                        seen.value = look
+                    }
+                }
             }
             world?.let(scene::world)
             face?.let { (glass, gap) -> scene.face(glass, gap) }

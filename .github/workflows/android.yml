@@ -12,6 +12,9 @@ on:
       times:
         description: How many times each of them runs
         default: '1'
+      gpu:
+        description: What draws for the emulators, in place of the usual, such as swangle_indirect
+        default: ''
 
 concurrency:
   # A run that somebody started by hand is not stopped by the next push.
@@ -194,7 +197,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           # Makes the key of this computer, which the television is given when it starts and not later.
           adb start-server
-          nohup "$ANDROID_HOME/emulator/emulator" -avd television -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.gpu }} -memory 3072 -cores 4 > emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd television -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ inputs.gpu || matrix.gpu }} -memory 3072 -cores 4 > emulator.log 2>&1 &
           emulator=$!
           for i in $(seq 100); do
             up=$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
