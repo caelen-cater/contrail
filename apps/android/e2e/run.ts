@@ -9,7 +9,7 @@
 import { $, spawn } from 'bun'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from '../../../e2e/node_modules/playwright'
+import { chromium } from 'playwright'
 import { Person } from '../../../e2e/src/browser.ts'
 import { serveMedia } from '../../../e2e/src/media.ts'
 import { type Receiver, type Relay, ROOT, until, World } from '../../../e2e/src/world.ts'

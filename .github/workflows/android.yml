@@ -137,6 +137,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
         working-directory: apps/web
+      - run: bun install --frozen-lockfile && ../../../e2e/node_modules/.bin/tsc --noEmit
+        working-directory: apps/android/e2e
       - uses: actions/upload-artifact@v7
         with: { name: web, path: apps/web/dist, retention-days: 1 }
 
