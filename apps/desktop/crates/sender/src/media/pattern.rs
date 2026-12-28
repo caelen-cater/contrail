@@ -8,6 +8,7 @@ use anyhow::Context;
 use gst::prelude::*;
 
 use super::{chain, filter};
+use crate::capture::PATTERN;
 
 const WIDTH: usize = 1280;
 const HEIGHT: usize = 720;
@@ -15,7 +16,14 @@ const GREY: u8 = 126;
 const BLACK: u8 = 16;
 const WHITE: u8 = 235;
 
+/// With this in `CONTRAIL_SHARE_PATTERN` it is a full desktop on which nothing moves: small
+/// shapes everywhere, of which a picture that stands on its own takes hundreds of packets.
+const FULL: &str = "full";
+
 pub(super) fn element(fps: u32) -> anyhow::Result<gst::Element> {
+    if std::env::var(PATTERN).is_ok_and(|value| value == FULL) {
+        return full();
+    }
     let source = gst::ElementFactory::make("videotestsrc")
         .property("is-live", true)
         .property("do-timestamp", true)
@@ -40,6 +48,35 @@ pub(super) fn element(fps: u32) -> anyhow::Result<gst::Element> {
             && let Ok(mut draw) = draw.lock()
         {
             draw(luma);
+        }
+        gst::PadProbeReturn::Ok
+    });
+    chain(gst::Bin::new(), &[source, size])
+}
+
+fn full() -> anyhow::Result<gst::Element> {
+    const WIDTH: usize = 1920;
+    const HEIGHT: usize = 1080;
+    let source = gst::ElementFactory::make("videotestsrc")
+        .property("is-live", true)
+        .property("do-timestamp", true)
+        .property_from_str("pattern", "black")
+        .build()?;
+    let size = filter(&format!(
+        "video/x-raw,format=I420,width={WIDTH},height={HEIGHT},framerate=1/4"
+    ))?;
+    let out = size.static_pad("src").context("no pad")?;
+    out.add_probe(gst::PadProbeType::BUFFER, |_, info| {
+        if let Some(gst::PadProbeData::Buffer(buffer)) = &mut info.data
+            && let Ok(mut picture) = buffer.make_mut().map_writable()
+            && let Some(luma) = picture.get_mut(..WIDTH * HEIGHT)
+        {
+            for (at, tone) in luma.iter_mut().enumerate() {
+                // The same mess every time, in squares of two pixels by two.
+                let square = (at % WIDTH / 2 + at / WIDTH / 2 * WIDTH) as u32;
+                let mess = square.wrapping_mul(2_654_435_761).rotate_left(13);
+                *tone = 90 + (mess.wrapping_mul(3_266_489_917) >> 26) as u8;
+            }
         }
         gst::PadProbeReturn::Ok
     });

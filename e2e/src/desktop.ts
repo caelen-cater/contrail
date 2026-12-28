@@ -279,6 +279,22 @@ const tests: Tests = {
     return sizes.join(', ')
   },
 
+  async 'a full desktop on which nothing moves'({ world, relay }) {
+    const tv = await world.receiver('Office', relay, GUESTS)
+    const sam = await Desk.start(world, 'sam', relay, { CONTRAIL_SHARE_PATTERN: 'full' })
+    sam.say(`open ${(await tv.status()).pairing.url}`)
+    const pressed = performance.now()
+    sam.say('share screen')
+    await until('the first picture', () => readFrames(tv.frames).length > 0)
+    const took = Math.round(performance.now() - pressed)
+    // Whoever loses one gets it repaired, or a new one. Nobody sits in front of a black screen.
+    await until('more pictures', () => readFrames(tv.frames).length > 20)
+    const { width, height } = readFrames(tv.frames).at(-1)!
+    expect(width === 1920 && height === 1080, `the picture is ${width} by ${height}`)
+    const asked = (world.log('Office').match(/asking for a fresh one/g) ?? []).length
+    return `the first picture ${took} ms after the press, and the display had to ask for another one ${asked} times`
+  },
+
   async 'an encoder that fails in the middle is replaced by the next'({ world, relay }) {
     const took: string[] = []
     for (const how of ['error', 'quiet']) {

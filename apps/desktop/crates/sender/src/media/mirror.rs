@@ -11,7 +11,7 @@ use gst::prelude::*;
 use gst_webrtc::{WebRTCRTPTransceiver, WebRTCRTPTransceiverDirection};
 
 use super::encoder::{CODED, ENCODER, Encoder, filter};
-use super::{Feed, MediaEvent, Reporter, Surface, sound, still};
+use super::{Feed, MediaEvent, Reporter, Surface, pace, sound, still};
 use crate::failure::{Failure, Reason};
 
 /// The name of everything before the encoder, to tell where an error comes from.
@@ -154,6 +154,7 @@ pub(super) fn fill(
         preview(pipeline, &size, report)?;
     }
 
+    keep_for_repairs(webrtc);
     // Congestion control sits where the packets leave, and tells the encoder.
     let sound = if options.sound {
         sound::source(stopped)?
@@ -174,6 +175,9 @@ pub(super) fn fill(
                 return None;
             }
         };
+        if let Some(out) = control.static_pad("src") {
+            pace::spread(&out);
+        }
         let steer = steer.clone();
         control.connect_notify(Some("estimated-bitrate"), move |control, _| {
             let bits = control.property::<u32>("estimated-bitrate");
@@ -332,6 +336,23 @@ impl Work {
     pub(super) fn has_failed(&self) -> bool {
         self.failed.load(Ordering::Relaxed)
     }
+}
+
+/// What webrtcbin keeps to send again is a hundred packets, and one large picture has more.
+/// A display that has lost its first packet could then never put it together.
+fn keep_for_repairs(webrtc: &gst::Element) {
+    const PACKETS: u32 = 2000;
+    let Some(bin) = webrtc.downcast_ref::<gst::Bin>() else {
+        return;
+    };
+    bin.connect_deep_element_added(|_, _, element| {
+        if element
+            .factory()
+            .is_some_and(|factory| factory.name() == "rtprtxsend")
+        {
+            element.set_property("max-size-packets", PACKETS);
+        }
+    });
 }
 
 /// Sets the encoder's bitrate, from what the network carries and what the picture is worth.

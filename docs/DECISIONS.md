@@ -277,6 +277,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **An encoder has to encode three pictures before it is used.** Drivers are installed on machines whose cards cannot do it.
 - **An encoder that fails later, or stops giving anything for three seconds, is replaced by the next one in the middle of the cast.** It is left alone for ten minutes, because a card may only have been busy with a game.
 - **A picture that is too small for the encoder is enlarged, and gets bars if that is not enough.** Chips begin at up to 160 pixels, and each says at how many.
+- **A large picture leaves over some 40 milliseconds, and the last two thousand packets are kept to be sent again.** A desktop full of text is hundreds of packets at once. A display on Windows has room for 64 KB of them, and with one missing it stayed black and asked for ever.
 - **The sound of a mirror comes out of a pipeline of its own.** Speakers come and go, and an error there would otherwise end the picture too.
 - **The answer to the desktop's question is only kept for a screen, never for a window.** Plasma does not look at what it was for, and would share the old window when somebody asks for the screen.
 - **Waking up and another network are noticed by looking at the clock and the addresses every two seconds.** It is the same few lines on every system, where each has another service to ask.

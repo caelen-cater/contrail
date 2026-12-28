@@ -4,6 +4,7 @@
 mod encoder;
 mod files;
 mod mirror;
+mod pace;
 mod pattern;
 mod peer;
 mod shot;

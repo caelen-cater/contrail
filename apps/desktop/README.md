@@ -33,7 +33,7 @@ On Windows it takes GStreamer from its own project, which `packaging/windows/get
 
 **The sound** is the monitor of the default output, from the sound server, or the loopback of WASAPI on Windows. A computer without one sends the picture alone. It has a pipeline of its own, so when a sound server starts again or the speakers are pulled out, the picture goes on and the sound comes back.
 
-**The picture** goes through the first encoder that works: NVENC, VA-API, Quick Sync, AMF or Media Foundation, and OpenH264 where there is none of them. Each has to encode three pictures before it is trusted, and one that fails in the middle of a cast is replaced by the next. Chips take no picture below a certain size, so a small window is enlarged for them. x264 is under the GPL, so it is not in the list. `webrtcbin` sends, and `rtpgccbwe` tells the encoder what the network carries.
+**The picture** goes through the first encoder that works: NVENC, VA-API, Quick Sync, AMF or Media Foundation, and OpenH264 where there is none of them. Each has to encode three pictures before it is trusted, and one that fails in the middle of a cast is replaced by the next. Chips take no picture below a certain size, so a small window is enlarged for them. x264 is under the GPL, so it is not in the list. `webrtcbin` sends, `rtpgccbwe` tells the encoder what the network carries, and `media/pace.rs` spreads the packets of a large picture out, because the other end only has room for so many at once.
 
 **The computer stays awake** while a display needs it: its screen too for a shared screen, and only itself for a file. The portal does that on Linux, and a power request on Windows (`powercfg /requests` lists it).
 
