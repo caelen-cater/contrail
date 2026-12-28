@@ -66,6 +66,11 @@ const tests: Tests = {
     const seen = measure(readFrames(tv.frames))
     await shot(desktop, '0-shared')
     await browser.close()
+    // What keeps this computer from sleeping, with the reason that each program gives.
+    const awake = () => spawnSync(['powercfg', '/requests']).stdout.toString().includes('Something from this computer is on a display')
+    expect(awake(), 'the computer may go to sleep while its screen is on the display')
+    sam.say('stop')
+    await until('the computer to be allowed to sleep', () => !awake())
     expect(seen.frames > 60, `only ${seen.frames} pictures came out of the decoder`)
     expect(seen.unreadable <= seen.frames * 0.05, `${seen.unreadable} of ${seen.frames} pictures were damaged`)
     expect(seen.width === 1280 && seen.height === 720, `the picture is ${seen.width} by ${seen.height}`)

@@ -1,6 +1,6 @@
-# Contrail receiver for Linux
+# Contrail receiver for Linux and Windows
 
-Turns a computer into a display that people can share to. The [README](../../README.md) at the top says how to start it. For a Raspberry Pi, or any computer without a desktop, see [`packaging/`](packaging).
+Turns a computer into a display that people can share to. On Windows it is a part of the [desktop app](../desktop), which starts it. The [README](../../README.md) at the top says how to start it. For a Raspberry Pi, or any computer without a desktop, see [`packaging/`](packaging).
 
 ```
 contrail-receiver --help
@@ -10,7 +10,7 @@ It has three ways to use a display, chosen by itself or with `--display`:
 
 | | |
 | --- | --- |
-| `window` | A window on a normal desktop, full screen to begin with. `--windowed` starts it small. F11 changes between the two, Ctrl+Q quits |
+| `window` | A window on a normal desktop, of Linux or Windows, full screen to begin with. `--windowed` starts it small. F11 changes between the two, Ctrl+Q quits |
 | `kiosk` | The whole display of a small computer, under labwc. Built with `--no-default-features --features kiosk` |
 | `headless` | Nothing to see. For tests |
 
@@ -19,7 +19,7 @@ It has three ways to use a display, chosen by itself or with `--display`:
 | Folder or file | What it does |
 | --- | --- |
 | `src/main.rs`, `src/cli.rs` | Starts everything, and the command line |
-| `src/stage/` | Puts pages and video on the display of a Linux computer: `desktop.rs` and `kiosk/` |
+| `src/stage/` | Puts pages and video on the display: `desktop.rs` and `kiosk/` on Linux, `windows.rs` on Windows |
 | `ui/` | [Home screens](ui/README.md), prompt and settings, as plain web pages |
 | `crates/display/` | Being a display, without the display itself. The desktop app is built on it as well |
 | `crates/media/` | GStreamer. `playback.rs` for links and files, `mirror.rs` for WebRTC, `beside.rs` for the pictures of another program. Knows nothing about the protocol |
@@ -37,7 +37,7 @@ In `crates/display/src`:
 | `airplay.rs` | Runs the owner's own UxPlay beside the display, once that is switched on |
 | `trust.rs` | Which certificates to accept from a relay |
 
-Settings are in `~/.config/contrail/receiver.toml` ([all of them, explained](receiver.example.toml)), keys and paired devices in `~/.local/state/contrail`.
+Settings are in `~/.config/contrail/receiver.toml` ([all of them, explained](receiver.example.toml)), keys and paired devices in `~/.local/state/contrail`. On Windows that is `%APPDATA%\Contrail\receiver.toml` and `%LOCALAPPDATA%\Contrail`.
 
 ## Build it
 
