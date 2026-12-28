@@ -19,6 +19,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY core core
 # Cargo reads the manifest of every member of the workspace.
 COPY apps/receiver-linux apps/receiver-linux
+COPY interop interop
 RUN core/build-wasm.sh
 
 # Bun wants the package.json of every member of the workspace, also of those that are not built here.

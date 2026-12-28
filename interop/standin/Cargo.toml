@@ -1,0 +1,15 @@
+[package]
+name = "contrail-cast-standin"
+description = "Pretends to be a Google Cast device, for tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mdns-sd = { version = "0.23", default-features = false, features = ["async"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }

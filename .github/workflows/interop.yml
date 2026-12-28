@@ -1,0 +1,39 @@
+name: Interop
+
+on:
+  push:
+    branches: [main]
+    paths: ['interop/**', 'core/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/interop.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: interop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_VERSION: 1.100.1
+
+jobs:
+  test:
+    name: Tests on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy,rustfmt && rustup default $RUST_VERSION
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check -p contrail-interop-cast -p contrail-cast-standin
+      - run: cargo clippy --locked --all-targets -p contrail-interop-cast -p contrail-cast-standin -- -D warnings
+      - run: cargo test --locked -p contrail-interop-cast -p contrail-cast-standin

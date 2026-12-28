@@ -146,6 +146,12 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 ## Google Cast and AirPlay
 
 - **Backends for other systems sit behind one interface and are switched on by a feature.** The protocol does not change for them.
+- **The core runs a hub on its own sockets (`Net::run_hub`).** Every app would otherwise write the same loop, and a Cast device has news that nobody asked for.
+- **`google-cast` is a system name and not a product name.** Apps match on it, and nobody sees it.
+- **A Cast device's certificate is not checked.** The check needs Google's authorities and only tells a real device from a fake one, not this living room's from the neighbour's. `interop/README.md` says what that means.
+- **A film that has ended is taken off a Cast device after three seconds.** The device would otherwise show its player's logo for minutes, where a Contrail display goes home.
+- **Leaving a Cast device says goodbye to the device and not to its player.** Some players stop when the last sender says goodbye, and a link has to go on playing.
+- **The pretend Cast device has its own code for the wire.** Two ends that share it would share its mistakes.
 
 ## Roku
 

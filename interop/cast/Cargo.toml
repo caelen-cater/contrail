@@ -1,0 +1,27 @@
+[package]
+name = "contrail-interop-cast"
+description = "Google Cast devices as a backend of contrail-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+contrail-core = { workspace = true }
+futures-util = { version = "0.3", default-features = false }
+mdns-sd = { version = "0.23", default-features = false, features = ["async"] }
+prost = { version = "0.14", default-features = false, features = ["derive", "std"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+
+[dev-dependencies]
+contrail-cast-standin = { path = "../standin" }
+contrail-core = { workspace = true, features = ["net"] }
+contrail-testkit = { path = "../../core/contrail-testkit", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[lints.clippy]
+unwrap_used = "deny"
