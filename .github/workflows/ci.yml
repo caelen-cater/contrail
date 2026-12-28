@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # These have workflows of their own.
+    paths-ignore: ['apps/android/**', 'apps/apple/**', 'apps/desktop/**', 'apps/roku/**', 'interop/**', 'prompts/**']
   pull_request:
 
 concurrency:

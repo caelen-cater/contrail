@@ -117,5 +117,37 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **`design/tokens.json` is the one tokens file**, and `design/tokens.css` is made from it, so that native apps can read the same source.
 - **The receiver UI is plain modules with no framework or build step.** It has to start fast on a Raspberry Pi Zero 2 W.
 
+## Hosted relay
+
+- **One Worker serves the API, the sockets, the web sender and the site.** One thing to deploy, roll back and pay for.
+
+## Site
+
+- **The code field comes first on contrail.sh.** People arrive there from a display that told them to type a code.
+
+## SDK and extension
+
+- **The web sender uses the SDK that others get.** What we do not use ourselves would be broken without anyone noticing.
+
+## Android
+
+- **No Google Play services.** One receiver then runs on Google TV and Fire TV alike.
+
+## Apple
+
+- **The Xcode project is generated.** A generated project can be reviewed and merged, and Xcode's own file cannot.
+
+## Desktop
+
+- **The desktop app shares its media code with the Linux receiver.** Two copies of a WebRTC receiver would drift apart.
+
+## Google Cast and AirPlay
+
+- **Backends for other systems sit behind one interface and are switched on by a feature.** The protocol does not change for them.
+
+## Roku
+
+- **Roku plays links only.** It has no WebRTC, so it cannot show a screen.
+
 ## Project
 
