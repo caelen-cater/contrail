@@ -477,9 +477,10 @@ where
         let _ = socket.close(Some(frame)).await;
         loop {
             match socket.next().await {
+                Some(Ok(Message::Close(_))) => return,
                 Some(Ok(_)) => {}
-                Some(Err(_)) => break,
-                None => return,
+                // After an error there is nothing more from here, whatever still comes in.
+                Some(Err(_)) | None => break,
             }
         }
         // The rest of a frame that was too large, for one. A system that finds unread data
