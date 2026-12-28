@@ -67,6 +67,8 @@ float ggx(float n, float a) { float d = n * n * (a * a - 1.) + 1.; return a * a 
 void main() {
   vec3 to = normalize(at), n = normalize(facing), own = normalize(way);
   if (dot(n, to) > 0.) { n = -n; own = -own; }
+  // at the very rim a pixel can lie beside its triangle, where what runs across it goes too far
+  float clear_ = clamp(free, 0., 1.);
   vec3 base = vec3(.8, .81, .82), f0 = vec3(.04), glow = vec3(0.); float rough = .16, coat = 1., metal = 0., matt = .5;
   float w = max(length(fwidth(rest)) * .75, 1e-4), side = sign(rest.x);
 
@@ -140,17 +142,17 @@ void main() {
   vec3 m = normalize(n + turn * ripple * (skin == ${SKIN.body} || skin == ${SKIN.cowl} || skin == ${SKIN.wing} ? clamp(.12 / w, 0., 1.) : 0.));
   vec3 here = eye + at, sun = sunAt(here) * shadeAt(here); float nl = dot(n, towards);
   float lit = 0.;
-  if (nl > 0.) { for (int i = 0; i < 9; i++) lit += texture(shade, vec3(shadow.xy + vec2(i % 3 - 1, i / 3 - 1) * .8 / ${SHADOW}., shadow.z - .0007)); lit /= 9.; }
+  if (nl > 0.) { for (int i = 0; i < 9; i++) lit += texture(shade, vec3(shadow.xy + vec2(i % 3 - 1, i / 3 - 1) * .8 / ${SHADOW}., shadow.z - .0007)); lit *= smoothstep(0., .14, nl) / 9.; }
   // what the slope of the skin does inside one pixel makes its mirror broader, not brighter
   vec3 du = dFdx(m), dv = dFdy(m); float blur = min(.7, .6 * (dot(du, du) + dot(dv, dv))); rough = sqrt(rough * rough + blur);
   float a = rough * rough, nv = max(dot(m, -to), .02); vec3 h = normalize(towards - to); float nh = max(dot(m, h), 0.), hv = max(dot(h, -to), 0.);
   vec3 F = f0 + (1. - f0) * pow(1. - hv, 5.), Fe = f0 + (max(vec3(1. - rough), f0) - f0) * pow(1. - nv, 5.);
   float vis = .25 / mix(nv, 1., .5 + .5 * a) ;
-  vec3 back = reflect(to, m); float hidden = free * free;
+  vec3 back = reflect(to, m); float hidden = clear_ * clear_;
   vec3 mirrored = mix(skyTo(here, back), skyAt(here, back), clamp(rough * 1.6, 0., 1.));
   vec3 soft = skyAt(here, n);
-  vec3 c = base * (1. - metal) * (sun * max(nl, 0.) * lit / 3.1416 + soft * free);
-  c += sun * max(nl, 0.) * lit * min(ggx(nh, max(a, .012)) * vis, 60.) * F + mirrored * Fe * mix(hidden, 1., .25);
+  vec3 c = base * (1. - metal) * (sun * max(nl, 0.) * lit / 3.1416 + soft * clear_);
+  c += sun * max(nl, 0.) * lit * min(ggx(nh, max(a, .012)) * vis, mix(60., .8, clamp(blur * 6., 0., 1.)) * smoothstep(.0, .3, nv)) * F + mirrored * Fe * mix(hidden, 1., .25) * smoothstep(-.02, .1, dot(m, -to));
   // the beacons throw red on the skin near them, the strobes white on the ends of the wings
   vec3 up_ = vec3(0., 3.2, .5) - rest, down_ = vec3(0., -3.7, -1.5) - rest;
   c += base * vec3(1., .05, .02) * beam.x * (max(dot(normalize(up_), own), 0.) / dot(up_, up_) + max(dot(normalize(down_), own), 0.) / dot(down_, down_));
@@ -242,6 +244,11 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
 
   return {
     lie, flashes,
+    /** How the aircraft's own lights fall on its trail at this moment. */
+    glow(frame, flight) {
+      const { turn } = lie(flight, frame.time), { strobe, beacon } = flashes(frame.time, flight.seed ?? 1), stand = less(flight.position, frame.camera.position), k = frame.night
+      return { places: [LIGHTS.port, LIGHTS.starboard, LIGHTS.below].map(p => add(stand, place(turn, p))), lights: [[60, 61, 64], [60, 61, 64], [16, 1.2, 0.6]].map((c, i) => c.map(v => v * k * (i < 2 ? strobe : beacon))) }
+    },
     /** Draws the aircraft of these flights into what is bound, with depth. The caller's viewport is put back. */
     draw(frame, flights, into) {
       const lens = multiply(frame.projection, turned(frame.view)), pixel = 2 / frame.projection[5] / frame.size[1], eye = frame.camera.position

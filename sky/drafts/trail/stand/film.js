@@ -84,7 +84,7 @@ function draw(time) {
   const many = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, scene.many); gl.viewport(0, 0, width, height) }
   craft.draw(frame, flights, many); craft.shine(frame, flights)
   scene.end()
-  if (!ask.has('bare')) trails.draw(frame, flights, scene)
+  if (!ask.has('bare')) trails.draw(frame, flights.map(flight => frame.night && !flight.unseen ? { ...flight, flash: craft.glow(frame, flight) } : flight), scene)
   if (now.cloud) motes.through(frame, now.cloud, scene)
   for (const it of now.falls ?? []) motes.fall(frame, it, scene)
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, width, height); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST)
