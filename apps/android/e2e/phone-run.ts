@@ -146,6 +146,19 @@ const atRest = () => until('the app to come to rest', async () => {
   return !(services.includes('SharingService') && /isForeground=true/.test(services)) && !held.includes('contrail:sharing')
 }, 15_000)
 
+/** Pulls down the notifications, until ours is there. A keyboard that is just coming up pushes them back. */
+async function notifications(words: string | RegExp): Promise<void> {
+  for (let i = 1; ; i++) {
+    await phone.shell('cmd', 'statusbar', 'expand-notifications')
+    try {
+      await phone.find(words, 8000)
+      return
+    } catch (error) {
+      if (i === 4) throw error
+    }
+  }
+}
+
 /** Puts a file where photos and films are, and gives its address there. */
 async function inTheGallery(name: string, kind: 'images' | 'video'): Promise<string> {
   const path = `/sdcard/${kind === 'images' ? 'Pictures' : 'Movies'}/${name}`
@@ -239,8 +252,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     // This display has no buttons to press, so it may show a number.
     await phone.scene('approve', 'number')
     await tv.waitFor('the question', ({ approval }) => approval !== null, 60_000)
-    await phone.shell('cmd', 'statusbar', 'expand-notifications')
-    await phone.find('Putting your screen on Kitchen TV')
+    await notifications('Putting your screen on Kitchen TV')
     await Bun.sleep(800)
     await phone.picture('notification-asking')
     if (!(await phone.nodes()).some(node => /^Stop$/i.test(node.text))) await phone.tap(/^Expand/i).catch(() => {})
@@ -313,8 +325,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     const before = readFrames(tv.frames).length
     await Bun.sleep(4000)
     expect(readFrames(tv.frames).length - before >= 6, `only ${readFrames(tv.frames).length - before} pictures in 4 seconds`)
-    await phone.shell('cmd', 'statusbar', 'expand-notifications')
-    await phone.find(/Your screen is on Kitchen TV/)
+    await notifications(/Your screen is on Kitchen TV/)
     await Bun.sleep(800)
     await phone.picture('notification')
     // Some versions fold the buttons away.
@@ -326,7 +337,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     const held = readFrames(tv.frames).length
     await Bun.sleep(3000)
     expect(readFrames(tv.frames).length <= held + 1, 'pictures arrive during a pause')
-    await phone.shell('cmd', 'statusbar', 'expand-notifications')
+    await notifications(/^Stop$/i)
     await phone.tap(/^Stop$/i)
     await phone.shell('cmd', 'statusbar', 'collapse')
     await idle()
@@ -807,7 +818,11 @@ for (const [name, step] of Array.from({ length: times }, () => Object.entries(st
     await phone.press('WAKEUP').catch(() => {})
     await phone.open({}).catch(() => {})
     await tv.end().catch(() => {})
-    await Bun.sleep(1000)
+    // Its code changes when nobody answers, and that would be in the middle of the next step.
+    const { approval } = await tv.status()
+    if (approval) await tv.call('POST', 'approval', { id: approval.id, allow: false }).catch(() => {})
+    await phone.shell('cmd', 'statusbar', 'collapse').nothrow()
+    await Bun.sleep(3000)
   }
 }
 writeFileSync(join(folder, 'display.txt'), world.log('Kitchen TV'))
