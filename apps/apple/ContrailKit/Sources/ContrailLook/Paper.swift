@@ -81,8 +81,8 @@ extension View {
     }
 
     /// What to type, in a field that is empty. The system's own is as dark as what is typed.
-    public func hint(_ words: String, for typed: String, alignment: Alignment = .leading) -> some View {
-        overlay(alignment: alignment) { if typed.isEmpty { Text(words).foregroundStyle(Paper.soft.opacity(0.6)).allowsHitTesting(false).accessibilityHidden(true) } }
+    public func hint(_ words: String, for typed: String, alignment: Alignment = .leading, strength: Double = 0.6) -> some View {
+        overlay(alignment: alignment) { if typed.isEmpty { Text(words).foregroundStyle(Paper.soft.opacity(strength)).allowsHitTesting(false).accessibilityHidden(true) } }
     }
 }
 

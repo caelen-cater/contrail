@@ -22,7 +22,7 @@ struct SharePanel: View {
                 } else { Choosing(desk: desk) }
             }
             .padding(.horizontal, 20)
-            Divider().overlay(Paper.line).padding(.top, 20)
+            Hair().padding(.top, 20)
             foot.padding(.horizontal, 12).padding(.vertical, 8)
         }
         .frame(width: Self.width).background(Paper.ground).foregroundStyle(Paper.ink)
@@ -130,7 +130,7 @@ private struct Choosing: View {
         VStack(alignment: .leading, spacing: 16) {
             Heading(title: "Type the code on the display", words: "It is next to \(desk.sender.siteName), in two groups.")
             HStack(spacing: 8) {
-                TextField("", text: $code).textFieldStyle(.plain).hint("K7 4M9X", for: code).mona(Mona(26, weight: 600, width: 108, cut: 72, spacing: 0.04)).autocorrectionDisabled()
+                TextField("", text: $code).textFieldStyle(.plain).hint("K7 4M9X", for: code, strength: 0.34).mona(Mona(26, weight: 600, width: 108, cut: 72, spacing: 0.04)).autocorrectionDisabled()
                     .focused($isTyping).onSubmit(go).padding(.horizontal, 14).frame(height: 52)
                     .background(Paper.tint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isTyping ? Paper.ink : .clear, lineWidth: 2) }
@@ -232,8 +232,10 @@ private struct Showing: View {
                 title: isHeld ? "Paused on \(tv)" : "\(desk.share.what ?? "Your screen") is on \(tv)",
                 words: isHeld ? "It keeps the last picture. Nobody sees what you do now." : "\(link.capabilities?.audio.contains("opus") == false ? "Sound stays on this Mac." : "Sound plays there too. Mute this Mac to hear it only there.") Netflix, Disney+ and other protected video stays black."
             )
-            Button("Stop sharing") { desk.stop() }.buttonStyle(WideStyle(.quiet, icon: .stop))
-            Button(isHeld ? "Go on" : "Pause") { Task { try? await link.setPaused(!isHeld) } }.buttonStyle(WideStyle(.quiet, icon: isHeld ? .play : .pause))
+            HStack(spacing: 8) {
+                Button("Stop sharing") { desk.stop() }.buttonStyle(WideStyle(.quiet, icon: .stop))
+                Button(isHeld ? "Go on" : "Pause") { Task { try? await link.setPaused(!isHeld) } }.buttonStyle(WideStyle(.quiet, icon: isHeld ? .play : .pause))
+            }
         }
     }
 }
@@ -288,7 +290,7 @@ private struct NumberEntry: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Heading(title: "Type the number on \(display)", words: isWrong ? "That is not the number. Look at \(display) again." : "It shows two digits for \(desk.sender.name).")
-            TextField("", text: $number).textFieldStyle(.plain).multilineTextAlignment(.center).hint("00", for: number, alignment: .center).mona(Mona(44, weight: 640, width: 112, cut: 100, spacing: 0.08))
+            TextField("", text: $number).textFieldStyle(.plain).multilineTextAlignment(.center).hint("00", for: number, alignment: .center, strength: 0.34).mona(Mona(44, weight: 640, width: 112, cut: 100, spacing: 0.08))
                 .focused($isTyping).frame(height: 72).background(Paper.tint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isWrong ? Paper.problem : Paper.ink, lineWidth: 2) }
                 .onChange(of: number) { _, now in
