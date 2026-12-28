@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky, engine one</title>
+<style>html, body { margin: 0; height: 100%; background: #0b0f14 } canvas { display: block; width: 100%; height: 100% }</style>
+<canvas></canvas>
+<script type="module">
+import { sky } from './engine/sky.js'
+import { shots } from './shots.js'
+const ask = new URLSearchParams(location.search), shot = shots[ask.get('shot') ?? 'ground-noon']
+const canvas = document.querySelector('canvas')
+canvas.width = ask.get('width') ?? innerWidth; canvas.height = ask.get('height') ?? innerHeight
+const more = Object.fromEntries(['share', 'steps', 'across', 'tall', 'noise', 'warm'].filter(name => ask.has(name)).map(name => [name, Number(ask.get(name))]))
+if (ask.has('lit')) more.lit = ask.get('lit').split(',').map(Number)
+const engine = sky(canvas, { seed: shot.seed, weather: shot.weather, quality: ask.get('quality') ?? 'full', ...more })
+window.film = { canvas, engine, shot, ready: Promise.resolve(), draw: t => engine.draw(shot.at(t, engine.field)) }
+if (ask.has('play')) { const start = performance.now(), next = now => { film.draw((now - start) / 1000); requestAnimationFrame(next) }; requestAnimationFrame(next) }
+</script>
+</html>
