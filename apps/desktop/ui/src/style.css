@@ -110,7 +110,7 @@ footer { max-width: 34rem; margin-inline: auto; width: 100%; padding: 0 var(--ed
 .switch:focus-visible { border-radius: var(--radius-round); }
 .keys { font-weight: var(--weight-medium); cursor: default; }
 .forgettable li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 3rem; font-weight: 600; font-stretch: var(--wide); }
-.forgettable .text-button { min-height: 0; font-size: var(--type-small); font-stretch: 100%; color: var(--soft); }
+.forgettable .text-button { flex: none; width: auto; min-height: 0; padding: var(--space-1) 0; font-size: var(--type-small); font-stretch: 100%; color: var(--soft); }
 .version { font-size: var(--type-small); }
 
 @media (hover: hover) {
