@@ -156,7 +156,7 @@ export function makeMotes(gl, { air, grain }) {
       const it = KINDS[kind], { fall } = it, mean = [wind[0], wind[1] - fall, wind[2]], eye = frame.camera.position, clock = wrap(frame.time, HOUR), moves = frame.camera.moves ?? [0, 0, 0]
       const shutter = frame.shutter ?? 1 / 50, whole = (v, by) => Math.round(v * HOUR / by) * by / HOUR
       const shared = { ...air.values(frame), eye, towards: light(frame).towards, moves, shutter, clock, depth: scene.depth, deep: [scene.near, scene.far], grid: frame.size, pixel: 2 / frame.projection[5] / frame.size[1] }
-      const day = wrap(frame.time, DAY)                 // the sheets have no seam to close: they thin out for a moment once a day
+      const day = wrap(frame.time + DAY / 2, DAY)                 // the sheets have no seam to close: they thin out for a moment once a day
       over(scene)
       if (it.veil && amount > 0) veil.use().set({ ...shared, ...cubes, corner: basis(frame), mean, drift: mean.map(v => v * day), reach: it.veil, amount: amount * Math.min(1, day / 4, (DAY - day) / 4) }).whole()
       gl.bindVertexArray(empty)

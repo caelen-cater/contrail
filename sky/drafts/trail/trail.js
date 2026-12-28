@@ -145,7 +145,7 @@ vec4 grainAt(vec3 q, float size, vec3 off) {
   if (x < .04) return textureLod(grain, at, level);
   float half_ = max(level - 1., 0.);
   // one look into the cube that fits, two only where one gives way to the next
-  float k = x < ${DRAWN[1]} ? smoothstep(.2, .8, x / ${DRAWN[1]}) : x < ${DRAWN[2]} ? 1. + smoothstep(.25, .75, (x - ${DRAWN[1]}) / ${(DRAWN[2] - DRAWN[1]).toFixed(3)}) : 2. + smoothstep(.1, .5, (x - ${DRAWN[2]}) / ${(DRAWN[3] - DRAWN[2]).toFixed(3)});
+  float k = x < ${DRAWN[1]} ? smoothstep(.4, .85, x / ${DRAWN[1]}) : x < ${DRAWN[2]} ? 1. + smoothstep(.25, .75, (x - ${DRAWN[1]}) / ${(DRAWN[2] - DRAWN[1]).toFixed(3)}) : 2. + smoothstep(.1, .5, (x - ${DRAWN[2]}) / ${(DRAWN[3] - DRAWN[2]).toFixed(3)});
   if (k <= 0.) return textureLod(grain, at, level);
   if (k < 1.) return mix(textureLod(grain, at, level), textureLod(grain1, at, half_), k);
   if (k == 1.) return textureLod(grain1, at, half_);
@@ -289,9 +289,9 @@ void main() {
     if (leap > here.z * .015 / across) { slow = 0.; was = -1.; t += leap; continue; }
 
     float size = own < 0. ? here.z : veil && !band ? a2.x * .8 : a3.y * .55;
-    float wide = clamp(own < 0. || !band ? size * (own < 0. ? .14 : .36) / max(across, .5) : thickBand * .15, see * (own < 0. ? .4 : 1.), most), dt = wide;
+    float wide = clamp(own < 0. || !band ? size * (own < 0. ? .14 : .5) / max(across, .5) : thickBand * .15, see * (own < 0. ? .4 : 1.), most), dt = wide;
     // short steps where vapour begins, long ones deep inside it and where there is none
-    if (slow > 0.) dt = max(wide * mix(.8, ${(fine * 1.4).toFixed(3)}, smoothstep(.1, .6, left) * smoothstep(.2, 2.5, whole)), see * .4);
+    if (slow > 0.) dt = max(wide * mix(.8, ${(fine * 1.4).toFixed(3)}, smoothstep(.1, .6, left) * smoothstep(.2, 2.5, whole) * (1. - .75 * smoothstep(.25, .8, a1.w))), see * .4);
     if (own > 0.) dt = min(dt, max(own * .92 / across, here.z * .03));
     dt = min(dt, max(far - t, .01));
     fine_ = max(see, dt * .2);
@@ -323,8 +323,9 @@ void main() {
         core += it * max(0., 1. - r) * h.z * a0.w;
       }
     }
-    if (veil) {
-      float f = veilField(q, tl, tr), it = a2.y * smoothstep(0., 1.6, f) * 1.5 * (1. - eaten);
+    float outside = smoothstep(-.5, -.2, own / here.z);
+    if (veil && outside > 0.) {
+      float f = veilField(q, tl, tr), it = a2.y * smoothstep(0., 1.6, f) * 1.5 * (1. - eaten) * outside;
       dens += it; shade += it * (a2.y * a2.x * .7 + tubeShade(q.yz - tr.xy, tr.z, sunIn) + tubeShade(q.yz - tl.xy, tl.z, sunIn)); core += it * .3; thin += it;
     }
     if (band) {
