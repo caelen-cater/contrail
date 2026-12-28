@@ -126,4 +126,4 @@ jobs:
         run: scripts/try-${{ matrix.test }}.sh
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: pictures-${{ matrix.test }}, path: apps/apple/build/pictures, retention-days: 7 }
+        with: { name: 'pictures-${{ matrix.test }}', path: apps/apple/build/pictures, retention-days: 7 }
