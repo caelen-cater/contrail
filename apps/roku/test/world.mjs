@@ -1,7 +1,7 @@
 // What the channel is tested against: a real relay, a film to fetch, and the QR code as a camera sees it.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
@@ -32,6 +32,24 @@ export async function startRelay({ web } = {}) {
     await wait(100)
   }
   return { host, origin: `http://${host}`, stop: () => { child.kill(); rmSync(data, { recursive: true, force: true }) } }
+}
+
+/** A copy of the channel to change a little for a test. change(file, from, to) insists that `from` is there. */
+export function copyOfTheChannel() {
+  const folder = mkdtempSync(join(tmpdir(), 'contrail-channel-'))
+  cpSync(join(root, 'channel'), folder, { recursive: true })
+  return {
+    folder,
+    change(file, from, to) {
+      const path = join(folder, file)
+      const before = readFileSync(path, 'utf8')
+      const after = before.replace(from, () => to)
+      if (after === before) throw new Error(`${file} has changed: ${from} is not in it any more`)
+      writeFileSync(path, after)
+    },
+    add: (file, text) => writeFileSync(join(folder, file), text),
+    remove: () => rmSync(folder, { recursive: true, force: true }),
+  }
 }
 
 /** Something at an address that says it is a film. Nobody decodes it: the player in the tests is a stand-in. */

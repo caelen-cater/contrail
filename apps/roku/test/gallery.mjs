@@ -5,11 +5,11 @@
 // They come out of the simulator, not out of a Roku: the layout is the channel's own, and the letters and the
 // pictures are drawn by Node's canvas. The channel's components are shown with made-up state by a scene of this
 // file, at an hour of its choice, so that the same change gives the same picture.
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { Channel, root } from './host.mjs'
+import { Channel } from './host.mjs'
 import { Simulator } from './simulator.mjs'
+import { copyOfTheChannel, wait } from './world.mjs'
 
 const out = process.argv[2]
 if (!out) throw new Error('Where to? node --require ./test/buffers.cjs test/gallery.mjs <folder>')
@@ -46,15 +46,14 @@ const screens = {
   'settings-devices': { hour: 18.5, face: { offer }, settings: { values, devices }, keys: ['down', 'down', 'down', 'OK', 'OK'] },
 }
 
-const folder = mkdtempSync(join(tmpdir(), 'contrail-gallery-'))
-cpSync(join(root, 'channel'), folder, { recursive: true })
-writeFileSync(join(folder, 'components/Gallery.xml'), `<?xml version="1.0" encoding="utf-8"?>
+const copy = copyOfTheChannel()
+copy.add('components/Gallery.xml', `<?xml version="1.0" encoding="utf-8"?>
 <component name="Gallery" extends="Scene">
   <interface><field id="show" type="string" onChange="onShow" /></interface>
   <script type="text/brightscript" uri="pkg:/components/Gallery.brs" />
   <children><Sky id="sky" /><Face id="face" /><Settings id="settings" /><Prompt id="prompt" /></children>
 </component>`)
-writeFileSync(join(folder, 'components/Gallery.brs'), `sub onShow()
+copy.add('components/Gallery.brs', `sub onShow()
     all = ParseJson(m.top.show)
     sky = m.top.findNode("sky")
     sky.grey = all.grey = true
@@ -73,15 +72,14 @@ writeFileSync(join(folder, 'components/Gallery.brs'), `sub onShow()
     if all.settings <> invalid then m.top.findNode("settings").open = true
     if all.prompt <> invalid then m.top.findNode("prompt").question = all.prompt
 end sub`)
-const main = join(folder, 'source/main.brs')
-writeFileSync(main, readFileSync(main, 'utf8').replace('"MainScene"', '"Gallery"').replace(/if args <> invalid[\s\S]*?\n    end if\n/, `for each file in ParseJson(args.pictures)
+copy.change('source/main.brs', '"MainScene"', '"Gallery"')
+copy.change('source/main.brs', /if args <> invalid[\s\S]*?\n    end if\n/, `for each file in ParseJson(args.pictures)
         b = CreateObject("roByteArray")
         b.FromHexString(file.hex)
         b.WriteFile(file.uri)
     end for
-    scene.show = args.show\n`))
-const face = join(folder, 'components/Face.brs')
-writeFileSync(face, readFileSync(face, 'utf8').replace('minute = time.GetHours() * 60 + time.GetMinutes()', 'minute = m.top.minute\n    if minute < 0 then return'))
+    scene.show = args.show\n`)
+copy.change('components/Face.brs', 'minute = time.GetHours() * 60 + time.GetMinutes()', 'minute = m.top.minute\n    if minute < 0 then return')
 
 mkdirSync(out, { recursive: true })
 for (const [name, { keys = [], hour, ...show }] of Object.entries(screens)) {
@@ -94,17 +92,17 @@ for (const [name, { keys = [], hour, ...show }] of Object.entries(screens)) {
     pictures.push({ uri: 'tmp:/code.png', hex: channel.call('pngFromLevels', qr.size * dots, channel.call('trailsFromQr', qr, dots)).toString('hex') })
     show.face.offer = { ...show.face.offer, qr: { uri: 'tmp:/code.png', modules: qr.size, dots } }
   }
-  const simulator = await new Simulator().start({ folder, deepLink: { show: JSON.stringify({ ...show, minute: Math.round(hour * 60) }), pictures: JSON.stringify(pictures) } })
+  const simulator = await new Simulator().start({ folder: copy.folder, deepLink: { show: JSON.stringify({ ...show, minute: Math.round(hour * 60) }), pictures: JSON.stringify(pictures) } })
   await simulator.until((s) => s.frame, 'A picture')
-  await new Promise((resolve) => setTimeout(resolve, 2000))
+  await wait(2000)
   for (const key of keys) {
     await simulator.press(key)
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await wait(300)
   }
   await simulator.shoot(join(out, `${name}.png`))
   if (simulator.problems.length) console.error(name, simulator.problems)
   await simulator.stop()
   console.log(name)
 }
-rmSync(folder, { recursive: true, force: true })
+copy.remove()
 process.exit(0)

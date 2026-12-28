@@ -62,8 +62,8 @@ end sub
 
 ' ------------------------------------------------------------------ what the receiver says
 
-sub onNews()
-    for each item in m.receiver.news
+sub onNews(event as object)
+    for each item in event.getData()
         what = item.what
         if what = "offer"
             m.face.offer = item
@@ -104,13 +104,12 @@ sub doOrders()
     while m.orders.Count() > 0 and not m.moving
         order = m.orders[0]
         if order.order = "open"
+            m.orders.Shift()
+            sign(order.owner, "")
             if m.shown = "home"
-                sign(order.owner, "")
                 move("depart")
                 return
             end if
-            m.orders.Shift()
-            sign(order.owner, "")
         else if order.order = "close"
             if m.shown = "cast"
                 move("cover")
@@ -190,8 +189,8 @@ end sub
 
 ' ------------------------------------------------------------------ what the player says
 
-sub onReport()
-    command({ do: "player", report: m.stage.report })
+sub onReport(event as object)
+    command({ do: "player", report: event.getData() })
 end sub
 
 sub onData()
@@ -220,8 +219,9 @@ sub focus()
     end if
 end sub
 
-sub onAnswer()
-    command({ do: "answer", id: m.prompt.answer.id, answer: m.prompt.answer.answer })
+sub onAnswer(event as object)
+    said = event.getData()
+    command({ do: "answer", id: said.id, answer: said.answer })
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
@@ -245,8 +245,8 @@ sub onSettings()
     if m.settings.open then m.hint.opacity = 0 else focus()
 end sub
 
-sub onWish()
-    wish = m.settings.wish
+sub onWish(event as object)
+    wish = event.getData()
     if wish.do = "name" or wish.do = "approval" or wish.do = "relay" or wish.do = "place"
         m.values[wish.do] = wish.value
         settingsWrite(wish.do, wish.value)
