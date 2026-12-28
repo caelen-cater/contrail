@@ -50,7 +50,7 @@ dbus-run-session -- bash -c '
   wait $app || true
   flatpak run --env=CONTRAIL_SHARE_PATTERN=1 --env=RUST_LOG=info $id --hidden "$link" --share screen 2> "$seen/sending.log" & app=$!
   until_ "a picture on the display" "ask | jq -e \".cast.state == \\\"playing\\\"\" > /dev/null"
-  grep -o "sharing encoder.*" "$seen/sending.log"
+  sed "s/\x1b\[[0-9;]*m//g" "$seen/sending.log" | grep -o "sharing encoder.*"
   flatpak run $id --quit
   wait $app || true
   kill $display
