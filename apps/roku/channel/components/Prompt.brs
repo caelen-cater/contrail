@@ -19,7 +19,7 @@ sub ask()
     m.chosen = 0
 
     ' As wide as the name wants it, between these two.
-    ink = "0xf4f8fbff"
+    ink = m.colours.light
     title = uiText(m.card, "", "name", 73, ink, 0, 720)
     uiName(title, question.name, "name", 73)
     width = uiWidth(title) + 121
@@ -28,8 +28,8 @@ sub ask()
     x = (1920 - width) / 2
     title.width = width - 121
 
-    shadow = uiPicture(m.card, "pkg:/images/shadow.9.png", x - 60, 560 - 40, width + 120, 455 + 100, "0x02060c6b")
-    pane = uiPicture(m.card, "pkg:/images/pane.9.png", x, 560, width, 455, "0x0e1622ff")
+    shadow = uiPicture(m.card, "pkg:/images/shadow.9.png", x - 60, 560 - 40, width + 120, 455 + 100, m.colours.paneShadow)
+    pane = uiPicture(m.card, "pkg:/images/pane.9.png", x, 560, width, 455, m.colours.pane)
     m.card.insertChild(shadow, 0)
     m.card.insertChild(pane, 1)
 

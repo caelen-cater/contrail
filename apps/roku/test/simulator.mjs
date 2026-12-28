@@ -24,7 +24,7 @@ export class Simulator {
   film = { seconds: 0, at: 0, state: 'none' }
 
   /** registry: { settings: { name }, receiver: {...} }. device: what roDeviceInfo should say. */
-  async start({ registry = {}, device = {}, deepLink = {}, folder = join(root, 'channel') } = {}) {
+  async start({ registry = {}, device = {}, deepLink = {}, folder = process.env.CHANNEL ?? join(root, 'channel') } = {}) {
     const length = brs.DataBufferIndex + brs.DataBufferSize
     this.shared = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * length)
     this.array = new Int32Array(this.shared).fill(-1)
@@ -54,6 +54,7 @@ export class Simulator {
 
   heard(event, data) {
     if (event === 'frame') this.frame = data
+    else if (event === 'registry') this.registry = data.current
     else if (event === 'message' && typeof data === 'string') {
       const [kind] = data.split(',', 1)
       const text = data.slice(kind.length + 1)

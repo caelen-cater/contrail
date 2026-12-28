@@ -111,6 +111,25 @@ async function draw() {
 
 // ------------------------------------------------------------------ look.brs
 
+/** The colours that the screens of the receiver for Linux have on top of the tokens, out of its stylesheets. */
+function linuxColours() {
+  const ui = join(design, '../apps/receiver-linux/ui')
+  const read = (file, pattern) => {
+    const [, r, g, b, a = '1'] = pattern.exec(readFileSync(join(ui, file), 'utf8')) ?? []
+    if (b === undefined) throw new Error(`${file} has changed: ${pattern} is not in it any more`)
+    return `0x${[r, g, b, Math.round(Number(a) * 255)].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`
+  }
+  const face = 'screens/sky/face/face.css'
+  return {
+    light: read(face, /--f-light: (\d+) (\d+) (\d+);/),
+    nightGround: read(face, /--ground: rgb\((\d+) (\d+) (\d+) \/ var\(--glass, ([.\d]+)\)/),
+    pane: read('lib/shared.css', /--glass: rgb\((\d+) (\d+) (\d+)\);/),
+    paneShadow: read('lib/shared.css', /--glass-shadow: .*?rgb\((\d+) (\d+) (\d+) \/ ([.\d]+)\)/),
+    dayShadow: read(face, /box-shadow: 0 \.15vmin .*?3\.6vmin rgb\((\d+) (\d+) (\d+) \/ ([.\d]+)\)/),
+    nightShadow: read(face, /--line: transparent; box-shadow: .*?rgb\((\d+) (\d+) (\d+) \/ ([.\d]+)\)/),
+  }
+}
+
 /** Whether the words at the foot of each sky need dark ink: measured with the pictures, and kept in inks.json. */
 const inks = existsSync(join(here, 'inks.json')) ? JSON.parse(readFileSync(join(here, 'inks.json'), 'utf8')) : {}
 
@@ -118,11 +137,13 @@ function look() {
   const hex = (value) => `"0x${value.slice(1)}ff"`
   const minutes = (hour) => Math.round(hour * 60)
   const lines = [
-    "' Made by tools/pictures.mjs from design/tokens.json and the pictures. Do not edit.",
+    "' Made by tools/pictures.mjs from design/tokens.json, the look of the receiver for Linux and the pictures.",
+    "' Do not edit.",
     '',
     'function tokenColours() as object',
     '    return {',
-    ...Object.entries(colour).map(([name, value], i, all) => `        ${name.replace(/-(.)/g, (_, c) => c.toUpperCase())}: ${hex(value)}${i < all.length - 1 ? ',' : ''}`),
+    ...Object.entries(colour).map(([name, value]) => `        ${name.replace(/-(.)/g, (_, c) => c.toUpperCase())}: ${hex(value)},`),
+    ...Object.entries(linuxColours()).map(([name, value], i, all) => `        ${name}: "${value}"${i < all.length - 1 ? ',' : ''}`),
     '    }',
     'end function',
     '',

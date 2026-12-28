@@ -29,7 +29,7 @@ sub drawName()
     clear(m.name)
     if m.top.name = "" then return
     shade = uiPicture(m.name, "pkg:/images/shade.png", 0, 0, 100, 160)
-    label = uiText(m.name, "", "label", 26, "0xf4f8fbff", m.edge - 2, 94)
+    label = uiText(m.name, "", "label", 26, m.colours.light, m.edge - 2, 94)
     uiName(label, m.top.name, "label", 26)
     uiPlace(label, m.edge - 2, 94)
     width = uiWidth(label)
@@ -59,7 +59,7 @@ sub drawTime()
     ink = m.colours.ink
     font = "clock"
     if not m.top.dark
-        ink = "0xf4f8fbff"
+        ink = m.colours.light
         ' Light type on a dark ground looks heavier than it is.
         font = "clock-light"
     end if
@@ -143,10 +143,10 @@ sub drawCard()
     paper = "0xffffffff"
     ground = paper
     if not m.top.dark
-        ink = "0xf4f8fbff"
+        ink = m.colours.light
         soft = uiAlpha(ink, 0.76)
         paper = "0xc6cfddff"
-        ground = "0x121b2de6"
+        ground = m.colours.nightGround
     end if
 
     ' Everything is counted in modules of the QR code: its quiet zone is the margin of the card.
@@ -173,8 +173,8 @@ sub drawCard()
     high = bar
     if qr <> invalid then high = bar - width
 
-    shadow = "0x08122229"
-    if not m.top.dark then shadow = "0x02060c4d"
+    shadow = m.colours.dayShadow
+    if not m.top.dark then shadow = m.colours.nightShadow
     uiPicture(m.card, "pkg:/images/shadow.9.png", x - 60, high - 47, width + 120, m.foot - high + 120, shadow)
     if qr <> invalid
         uiPicture(m.card, "pkg:/images/sheet-top.9.png", x, high, width, width, paper)

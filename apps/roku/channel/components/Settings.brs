@@ -3,6 +3,7 @@ sub init()
     m.page = m.top.findNode("page")
     m.where = "all"
     m.at = 0
+    m.left = 0
     m.first = 0
     m.top.visible = false
 end sub
@@ -18,8 +19,11 @@ sub onOpen()
 end sub
 
 sub go(where as string)
+    ' Back on the first page, one is where one was.
+    if m.where = "all" and where <> "all" then m.left = m.at
     m.where = where
     m.at = 0
+    if where = "all" then m.at = m.left
     draw()
 end sub
 
@@ -58,7 +62,7 @@ function lines() as object
         for each town in m.top.towns
             value = town.country
             if town.region <> "" and town.region <> town.name then value = town.region + ", " + town.country
-            list.push({ title: town.name, value: value, help: "Open-Meteo is told where this town is, to the kilometre, and nothing else.", do: "place", with: FormatJson(town) })
+            list.push({ title: town.name, value: value, help: "The weather comes from Open-Meteo, which is told where this town is, to the kilometre.", do: "place", with: FormatJson(town) })
         end for
         return list
     else if m.where = "check"
@@ -97,11 +101,11 @@ end function
 sub draw()
     if not m.top.open or m.top.values = invalid then return
     m.page.removeChildrenIndex(m.page.getChildCount(), 0)
-    ink = "0xf4f8fbff"
+    ink = m.colours.light
     x = 398
     width = 1124
-    uiPicture(m.page, "pkg:/images/shadow.9.png", x - 60, 76, width + 120, 908 + 60, "0x02060c6b")
-    uiPicture(m.page, "pkg:/images/pane.9.png", x, 118, width, 844, "0x0e1622ff")
+    uiPicture(m.page, "pkg:/images/shadow.9.png", x - 60, 76, width + 120, 908 + 60, m.colours.paneShadow)
+    uiPicture(m.page, "pkg:/images/pane.9.png", x, 118, width, 844, m.colours.pane)
     titles = { all: "Settings", who: "Who can cast", devices: "Remembered devices", towns: "Which one?", check: "Check this Roku" }
     uiText(m.page, titles[m.where], "name", 46, ink, x + 60, 212)
 
@@ -213,6 +217,7 @@ sub ask(what as string)
     if what = "name" then dialog.text = values.name
     if what = "place" and values.place <> "" then dialog.text = ParseJson(values.place).name
     if what = "relay" and values.relay <> "none" then dialog.text = values.relay
+    if dialog.textEditBox <> invalid then dialog.textEditBox.cursorPosition = Len(dialog.text)
     dialog.observeField("buttonSelected", "onTyped")
     dialog.observeField("wasClosed", "onClosed")
     m.asked = what

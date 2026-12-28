@@ -9,8 +9,9 @@ sub init()
     m.top.backgroundColor = m.colours.black
     m.top.backgroundUri = ""
     m.values = settingsRead()
+    wearColours()
 
-    ink = "0xf4f8fbff"
+    ink = m.colours.light
     m.hint.font = uiFont("label", 26)
     m.hint.color = ink
     uiPlace(m.hint, 74, 134)
@@ -54,6 +55,18 @@ sub init()
     move("arrive")
     m.top.setFocus(true)
     m.top.signalBeacon("AppLaunchComplete")
+end sub
+
+' The Roku draws its keyboard in these.
+sub wearColours()
+    light = m.colours.light
+    palette = CreateObject("roSGNode", "RSGPalette")
+    palette.colors = {
+        DialogBackgroundColor: m.colours.pane, DialogTitleColor: light, DialogTextColor: uiAlpha(light, 0.72), DialogSecondaryTextColor: uiAlpha(light, 0.72),
+        DialogItemColor: light, DialogSecondaryItemColor: uiAlpha(light, 0.12), DialogInputFieldColor: uiAlpha(light, 0.12), DialogKeyboardColor: uiAlpha(light, 0.08),
+        DialogFocusColor: m.colours.signal, DialogFocusItemColor: m.colours.textOnSignal, DialogFootprintColor: uiAlpha(light, 0.12)
+    }
+    m.top.palette = palette
 end sub
 
 sub command(order as object)

@@ -6,6 +6,9 @@ sub init()
     m.fly = m.top.findNode("fly")
     m.spread = m.top.findNode("spread")
     m.pause = m.top.findNode("pause")
+    m.half = m.top.findNode("half")
+    m.half.observeField("fire", "onHalf")
+    m.before = -1
     m.skies = skyPictures()
     m.shown = ""
     m.next.observeField("loadStatus", "onNextLoaded")
@@ -15,9 +18,12 @@ sub init()
     m.pause.observeField("fire", "depart")
 end sub
 
-' Shows the picture whose time is nearest. The first one is there at once, and every other comes in slowly
-' enough that nobody looks up.
+' Shows the picture whose time is nearest. The first one is there at once. The next hour comes in slowly enough
+' that nobody looks up, and what someone has just asked for, such as another town, in a few seconds.
 sub show()
+    jump = Abs(m.top.minute - m.before)
+    m.leap = m.before >= 0 and jump > 5 and jump < 1435
+    m.before = m.top.minute
     if m.top.grey then list = m.skies.grey else list = m.skies.fair
     best = list[0]
     least = 1440
@@ -38,20 +44,28 @@ sub show()
         m.top.dark = best.dark
     else
         m.turn.control = "stop"
+        m.half.control = "stop"
         m.next.opacity = 0
+        if m.leap or m.wasGrey <> m.top.grey then m.turn.duration = 4 else m.turn.duration = 45
         m.next.uri = uri
     end if
+    m.wasGrey = m.top.grey
 end sub
 
 sub onNextLoaded()
     if m.next.loadStatus <> "ready" or m.next.uri = "" then return
     if m.top.active
         m.turn.control = "start"
-        ' Half way, the words change their ink with it.
-        m.top.dark = m.sky.dark
+        m.half.duration = m.turn.duration / 2
+        m.half.control = "start"
     else
         settle()
     end if
+end sub
+
+' Half way, the words change their ink with it.
+sub onHalf()
+    m.top.dark = m.sky.dark
 end sub
 
 sub onTurned()

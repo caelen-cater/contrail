@@ -8,10 +8,14 @@ sub watch()
     port = CreateObject("roMessagePort")
     m.top.observeFieldScoped("wish", port)
     place = invalid
-    pause = 60
+    m.pause = 60
     due = CreateObject("roTimespan")
-    waitFor = 0
+    m.waitFor = 0
     known = CreateObject("roTimespan")
+    ' The first wish may have been there before anyone was listening.
+    if m.top.wish <> invalid
+        if m.top.wish.do = "weather" then place = m.top.wish.place
+    end if
     while true
         message = wait(5000, port)
         if type(message) = "roSGNodeEvent"
@@ -21,23 +25,23 @@ sub watch()
             else
                 place = wish.place
                 m.top.weather = invalid
-                pause = 60
-                waitFor = 0
+                m.pause = 60
+                m.waitFor = 0
             end if
         end if
-        if place <> invalid and due.TotalSeconds() >= waitFor
+        if place <> invalid and due.TotalSeconds() >= m.waitFor
             due.Mark()
             weather = weatherAt(place)
             if weather <> invalid
                 m.top.weather = weather
                 known.Mark()
-                pause = 60
+                m.pause = 60
                 ' Not every display at the same moment.
-                waitFor = 900 + Rnd(180)
+                m.waitFor = 900 + Rnd(180)
             else
-                waitFor = pause
-                pause = pause * 2
-                if pause > 1800 then pause = 1800
+                m.waitFor = m.pause
+                m.pause = m.pause * 2
+                if m.pause > 1800 then m.pause = 1800
                 if known.TotalSeconds() > 7200 then m.top.weather = invalid
             end if
         end if

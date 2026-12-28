@@ -1,4 +1,5 @@
-' Made by tools/pictures.mjs from design/tokens.json and the pictures. Do not edit.
+' Made by tools/pictures.mjs from design/tokens.json, the look of the receiver for Linux and the pictures.
+' Do not edit.
 
 function tokenColours() as object
     return {
@@ -21,7 +22,13 @@ function tokenColours() as object
         warn: "0xe2a100ff",
         bad: "0xd6332aff",
         black: "0x000000ff",
-        white: "0xffffffff"
+        white: "0xffffffff",
+        light: "0xf4f8fbff",
+        nightGround: "0x121b2de6",
+        pane: "0x0e1622ff",
+        paneShadow: "0x02060c6b",
+        dayShadow: "0x08122229",
+        nightShadow: "0x02060c4d"
     }
 end function
 

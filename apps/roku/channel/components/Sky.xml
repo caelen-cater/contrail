@@ -30,6 +30,7 @@
             <FloatFieldInterpolator fieldToInterp="flight.opacity" key="[0, 0.35, 1]" keyValue="[1, 0.7, 0]" />
             <Vector2DFieldInterpolator fieldToInterp="trail.scale" key="[0, 1]" keyValue="[[1, 1], [1, 2.2]]" />
         </Animation>
+        <Timer id="half" duration="22" />
         <Timer id="pause" duration="14" />
     </children>
 </component>

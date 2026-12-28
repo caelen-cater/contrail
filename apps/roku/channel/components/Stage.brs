@@ -88,7 +88,7 @@ sub load(order as object)
         end if
         if order.title <> invalid
             uiName(m.title, order.title, "name", 54)
-            m.title.color = "0xf4f8fbff"
+            m.title.color = tokenColours().light
             m.title.visible = true
         end if
     end if
