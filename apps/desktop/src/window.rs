@@ -15,8 +15,24 @@ pub const MAIN: &str = "main";
 const REGION: &str = "region";
 const DISPLAY: &str = "display";
 
+type Builder<'a> = WebviewWindowBuilder<'a, tauri::Wry, AppHandle>;
+
+/// On Windows a test can look into the pages of a debug build. WebKitGTK has a driver for
+/// that, and needs nothing from us.
+fn builder<'a>(handle: &'a AppHandle, name: &str, page: WebviewUrl) -> Builder<'a> {
+    let builder = WebviewWindowBuilder::new(handle, name, page);
+    #[cfg(all(windows, debug_assertions))]
+    if let Ok(port) = std::env::var("CONTRAIL_INSPECT") {
+        // The first part is what it would have without us.
+        return builder.additional_browser_args(&format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
+        ));
+    }
+    builder
+}
+
 pub fn make_main(handle: &AppHandle, visible: bool) -> tauri::Result<()> {
-    let window = WebviewWindowBuilder::new(handle, MAIN, WebviewUrl::App("index.html".into()))
+    let window = builder(handle, MAIN, WebviewUrl::App("index.html".into()))
         .title("Contrail")
         .inner_size(420.0, height(handle))
         .min_inner_size(340.0, 480.0)
@@ -104,7 +120,7 @@ pub fn open_region(handle: &AppHandle) {
     if handle.get_webview_window(REGION).is_some() {
         return;
     }
-    let made = WebviewWindowBuilder::new(handle, REGION, WebviewUrl::App("region.html".into()))
+    let made = builder(handle, REGION, WebviewUrl::App("region.html".into()))
         .title("Draw a rectangle")
         .decorations(false)
         .fullscreen(true)
@@ -147,7 +163,7 @@ pub fn open_display_settings(handle: &AppHandle, page: &Page) -> anyhow::Result<
         "if (location.origin === 'http://localhost:{}') localStorage.setItem('contrail-display-key', {key})",
         page.port
     );
-    WebviewWindowBuilder::new(handle, DISPLAY, WebviewUrl::External(address))
+    builder(handle, DISPLAY, WebviewUrl::External(address))
         .title("Settings of this display")
         .inner_size(720.0, 760.0)
         .initialization_script(script)

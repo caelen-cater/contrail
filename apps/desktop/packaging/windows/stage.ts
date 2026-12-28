@@ -130,12 +130,18 @@ Microsoft Visual C++ Runtime (${runtime.join(', ')})
       parts.push(`${name}: ${file}\n\n${same ? `The same text as for ${same}.` : content}`)
     }
   }
-  for (const crate of ['contrail-desktop', 'contrail-receiver']) {
-    const { stdout, success, stderr } = spawnSync([sh(), 'core/notices.sh', crate, 'x86_64-pc-windows-msvc'], { cwd: root })
-    if (!success) throw new Error(`the licences of ${crate}: ${stderr}`)
-    parts.push(`Inside ${crate}\n\n${stdout}`)
-  }
+  for (const crate of ['contrail-desktop', 'contrail-receiver']) parts.push(`Inside ${crate}\n\n${notices(crate)}`)
   return parts.join(rule)
+}
+
+/** The licences of the crates in one of our programs. The shell needs minutes for that on Windows, so it is kept. */
+function notices(crate: string): string {
+  const kept = `${out}.${crate}.txt`
+  if (existsSync(kept) && statSync(kept).mtimeMs > statSync(join(root, 'Cargo.lock')).mtimeMs) return readFileSync(kept, 'utf8')
+  const { stdout, success, stderr } = spawnSync([sh(), 'core/notices.sh', crate, 'x86_64-pc-windows-msvc'], { cwd: root })
+  if (!success) throw new Error(`the licences of ${crate}: ${stderr}`)
+  writeFileSync(kept, stdout)
+  return stdout.toString()
 }
 
 /** Git brings a shell to Windows. The one in the system folder belongs to Linux. */

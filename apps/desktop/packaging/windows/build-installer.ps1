@@ -4,6 +4,9 @@
 #   bun install; bun run --cwd apps/desktop build
 #   cargo build --release -p contrail-desktop -p contrail-receiver
 #   apps\desktop\packaging\windows\build-installer.ps1 [folder for the installer]
+#
+# CONTRAIL_SIGN is a command that signs the file whose name comes after it. README.md says
+# more. Without it nothing is signed.
 param([string]$To = 'dist')
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -15,6 +18,14 @@ $out = (Resolve-Path $To).Path
 
 bun "$here\stage.ts" "$target\release" $env:GSTREAMER_ROOT "$target\windows"
 if ($LASTEXITCODE) { throw 'the files could not be put together' }
-makensis /V2 "/DVERSION=$version" "/DFOLDER=$target\windows" "/DFILES=$target\windows.nsh" "/DOUT=$out\Contrail-$version-setup.exe" "$here\installer.nsi"
+$options = @()
+if ($env:CONTRAIL_SIGN) {
+    foreach ($program in 'contrail.exe', 'contrail-receiver.exe') {
+        cmd /c "$env:CONTRAIL_SIGN `"$target\windows\$program`""
+        if ($LASTEXITCODE) { throw "$program could not be signed" }
+    }
+    $options += "/DSIGN=$env:CONTRAIL_SIGN"
+}
+makensis /V2 @options "/DVERSION=$version" "/DFOLDER=$target\windows" "/DFILES=$target\windows.nsh" "/DOUT=$out\Contrail-$version-setup.exe" "$here\installer.nsi"
 if ($LASTEXITCODE) { throw 'the installer could not be made' }
 Get-Item "$out\*.exe" | Format-Table Name, Length

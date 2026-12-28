@@ -27,7 +27,12 @@ async function open(world: World, relay: Relay, words: string[] = [], more: Reco
   const own = profile(world)
   await settings(own, relay, more)
   const folders = ['--settings', join(own.APPDATA, 'Contrail'), '--state', join(own.LOCALAPPDATA, 'Contrail')]
-  return { app: await AppWindow.open(world, APP, [...folders, ...words], own), own }
+  try {
+    return { app: await AppWindow.open(world, APP, [...folders, ...words], own), own }
+  } catch (error) {
+    await shot(Desktop.start(world), 'no-window')
+    throw error
+  }
 }
 
 async function settings(own: Profile, relay: Relay, more: Record<string, unknown> = {}): Promise<void> {

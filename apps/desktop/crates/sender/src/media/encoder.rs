@@ -189,8 +189,12 @@ impl Encoder {
         let raw = filter("video/x-raw,width=640,height=360,framerate=30/1")?;
         let encoder = self.make(1_000_000)?;
         let coded = filter(CODED)?;
+        let describe = describe()?;
+        let pack = gst::ElementFactory::make("rtph264pay").build()?;
         let sink = gst::ElementFactory::make("fakesink").build()?;
-        let chain = [&source, &convert, &raw, &encoder, &coded, &sink];
+        let chain = [
+            &source, &convert, &raw, &encoder, &coded, &describe, &pack, &sink,
+        ];
         pipeline.add_many(chain)?;
         gst::Element::link_many(chain)?;
         let ended = (|| {
@@ -227,6 +231,12 @@ const TRIAL: Duration = Duration::from_secs(3);
 /// What a display always takes: constrained baseline, one picture at a time.
 pub const CODED: &str =
     "video/x-h264,profile=constrained-baseline,stream-format=byte-stream,alignment=au";
+
+/// Reads the level out of the stream. Some encoders do not say it, and then nothing fits
+/// to what we have offered.
+pub fn describe() -> anyhow::Result<gst::Element> {
+    Ok(gst::ElementFactory::make("h264parse").build()?)
+}
 
 pub fn filter(caps: &str) -> anyhow::Result<gst::Element> {
     Ok(gst::ElementFactory::make("capsfilter")

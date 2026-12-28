@@ -145,6 +145,7 @@ jobs:
     name: Windows
     runs-on: windows-latest
     timeout-minutes: 90
+    env: { GST_DEBUG: '*:2', GST_DEBUG_NO_COLOR: 1 }
     defaults:
       run: { shell: pwsh }
     steps:

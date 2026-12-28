@@ -124,7 +124,7 @@ export class AppWindow {
   static async open(world: World, program: string, words: string[], env: Record<string, string> = {}): Promise<AppWindow> {
     const port = 20_000 + Math.floor(Math.random() * 20_000)
     world.run('app', [program, ...words], {
-      RUST_LOG: process.env['APP_LOG'] ?? 'info,contrail_sender=debug,contrail_media=debug', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, ...env,
+      RUST_LOG: process.env['APP_LOG'] ?? 'info,contrail_sender=debug,contrail_media=debug', CONTRAIL_INSPECT: String(port), ...env,
     })
     const browser = await until('the window to be open to us', () => chromium.connectOverCDP(`http://127.0.0.1:${port}`), 60_000)
     const page = await until('the page in the window', () => browser.contexts().flatMap(context => context.pages()).find(page => page.url().includes('tauri.localhost')))

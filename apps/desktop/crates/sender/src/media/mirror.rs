@@ -8,7 +8,7 @@ use contrail_media::peer::CONGESTION_CONTROL;
 use gst::prelude::*;
 use gst_webrtc::{WebRTCRTPTransceiver, WebRTCRTPTransceiverDirection};
 
-use super::encoder::{CODED, Encoder, filter};
+use super::encoder::{CODED, Encoder, describe, filter};
 use super::{Feed, MediaEvent, Reporter, Surface, sound, still};
 
 /// The name of everything before the encoder, to tell where an error comes from.
@@ -125,6 +125,7 @@ pub(super) fn fill(
         &newest()?,
         &encode,
         &coded,
+        &describe()?,
         &pack,
         &packed,
     ];
