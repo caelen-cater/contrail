@@ -184,6 +184,13 @@ final class TouchTests: XCTestCase {
     }
 }
 
+/// Not tests: an iPad only turns when somebody turns it, and this is the one way to do that to a simulator.
+@MainActor
+final class Turn: XCTestCase {
+    func testAcross() { XCUIDevice.shared.orientation = .landscapeLeft; sleep(2) }
+    func testUpright() { XCUIDevice.shared.orientation = .portrait; sleep(2) }
+}
+
 /// The other end: an app that takes commands on a port of this machine (ContrailKit/Sources/ContrailKit/Puppet.swift).
 final class Display {
     private let port: UInt16

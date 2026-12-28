@@ -11,7 +11,7 @@ import Network
 /// that name ask to share. On a Mac, `CONTRAIL_ROLE=display` makes it a display, `CONTRAIL_WINDOW` puts the panel or, with
 /// `settings`, the settings in a window, and `CONTRAIL_DARK` makes them dark. An iPhone or iPad becomes a display the same
 /// way, and with `CONTRAIL_PATTERN` it sends a made-up picture in place of its screen. `CONTRAIL_SHARE` opens the
-/// system's share sheet there with a link.
+/// system's share sheet there with a link, and `CONTRAIL_PANEL` the settings of the display.
 @MainActor
 public final class Staged {
     private let given = ProcessInfo.processInfo.environment

@@ -39,7 +39,7 @@ bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh
 
 step 'what a finger does'
 rm -rf build/touch.xcresult build/touch
-xcodebuild test -project Contrail.xcodeproj -scheme ContrailPhone -destination "id=$phone" -derivedDataPath build/derived \
+xcodebuild test -project Contrail.xcodeproj -scheme ContrailPhone -destination "id=$phone" -derivedDataPath build/derived -skip-testing:ContrailPhoneTests/Turn \
   -resultBundlePath build/touch.xcresult ARCHS="${ARCHS:-arm64}" CODE_SIGN_IDENTITY=- > build/touch.log 2>&1 || failed=1
 grep -E "Test Case.*(passed|failed)|error:" build/touch.log | sort -u | cut -c1-600 | head -40
 xcrun xcresulttool export attachments --path build/touch.xcresult --output-path build/touch > /dev/null 2>&1 || true
@@ -60,21 +60,29 @@ xcrun simctl shutdown "$small"
 step 'an iPad'
 pad=$(scripts/simulator.sh iOS 'iPad Air 11-inch (M4)')
 scripts/gallery.sh $app "$pad" pad 13 light large upright || failed=1
-scripts/gallery.sh $app "$pad" pad-across 18.5 light large across start home code-typed finding-code scan ready approve number mirror camera remote photo settings || failed=1
-scripts/gallery.sh $app "$pad" pad-dark 23 dark large across start home code ready remote settings || failed=1
+turn() {
+  xcodebuild test -project Contrail.xcodeproj -scheme ContrailPhone -destination "id=$pad" -derivedDataPath build/derived -only-testing:"ContrailPhoneTests/Turn/test$1" \
+    ARCHS="${ARCHS:-arm64}" CODE_SIGN_IDENTITY=- > build/turn.log 2>&1 || { tail -20 build/turn.log; failed=1; }
+}
+turn Across
+scripts/gallery.sh $app "$pad" pad-across 18.5 light large upright start home code-typed finding-code scan ready approve number mirror camera remote photo settings || failed=1
+scripts/gallery.sh $app "$pad" pad-dark 23 dark large upright start home code ready remote settings || failed=1
 
 step 'the conformance suite against the iPad as a display'
+scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_PANEL=1 CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk" CONTRAIL_HOUR=18.5 CONTRAIL_SHOWN=contrail.sh
+bun scripts/tell.ts 9104 link > /dev/null || failed=1
+sleep 6
+xcrun simctl io "$pad" screenshot "$pictures/pad-display-settings.png" > /dev/null 2>&1
 xcrun simctl ui "$pad" content_size large
 scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk" CONTRAIL_HOUR=18.5 CONTRAIL_WEATHER=2,48,14 CONTRAIL_SHOWN=contrail.sh
 bun scripts/tell.ts 9104 link > /dev/null || failed=1
+xcrun simctl io "$pad" screenshot "$pictures/pad-display-touched.png" > /dev/null 2>&1
 sleep 12
-xcrun simctl io "$pad" screenshot "$pictures/pad-display.png" > /dev/null 2>&1
-bun scripts/tell.ts 9104 turn across > /dev/null
-sleep 4
 xcrun simctl io "$pad" screenshot "$pictures/pad-display-across.png" > /dev/null 2>&1
 bun scripts/conformance.ts receiver --port 9104 --site http://localhost:$relay --media http://127.0.0.1:$films/film.mp4 || failed=1
 
 step 'everything that a Mac can cast to the iPad'
+turn Upright
 scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk"
 CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9101 CONTRAIL_SITE=http://localhost:$relay "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/mac.log 2>&1 &
 pids="$pids $!"

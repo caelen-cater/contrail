@@ -57,6 +57,14 @@ final class Pocket {
 
     /// Whether a test holds the picture still.
     var isStill: Bool { stagedView != nil }
+    /// Whether a test wants to see the settings of the display from the start.
+    var showsSettings: Bool {
+        #if DEBUG
+        return staged.value("PANEL") != nil
+        #else
+        return false
+        #endif
+    }
     /// An hour of a model day in place of the time, for pictures.
     var hour: Double? {
         #if DEBUG

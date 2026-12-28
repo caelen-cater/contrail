@@ -40,7 +40,10 @@ struct DisplayScreen: View {
             }
             .animation(.easeOut(duration: Tokens.Motion.base), value: hasButtons).animation(.smooth(duration: 0.36), value: settings == nil)
             .persistentSystemOverlays(hasButtons ? .automatic : .hidden)
-            .onAppear { pocket.bar = BarLook(isHidden: true) }
+            .onAppear {
+                pocket.bar = BarLook(isHidden: true)
+                if pocket.showsSettings { settings = .main }
+            }
             // Whoever is asked something is asked it in front of everything else.
             .onChange(of: host.model.question == nil) { _, isQuiet in if !isQuiet { settings = nil } }
             .onAppear(perform: touch)
