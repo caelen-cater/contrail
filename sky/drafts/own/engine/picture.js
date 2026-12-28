@@ -2,6 +2,7 @@
 // lens and a film do to all of it comes last.
 
 import { CLOUD } from './clouds.js'
+import { LUCK } from './gl.js'
 import { GROUND } from './ground.js'
 import { HEAVEN } from './heaven.js'
 
@@ -40,12 +41,13 @@ void main() {
   vec3 seen = uEye + normalize(uLook * vec3(vAt * 2.0 - 1.0, 1.0)) * far - uGone;
   vec4 clip = uLast * vec4(seen, 1.0);
   vec2 was = clip.xy / clip.w * 0.5 + 0.5;
-  ink = mix(now, mean, 0.75);              // with no past to go by, softer is calmer
+  now = mix(mean, now, smoothstep(0.0, 0.5, sure));   // far from every ray, the neighbours together know best
+  ink = mix(now, mean, 0.75);                         // with no past to go by, softer is calmer
   if (uCount < 0.5 || clip.w <= 0.0 || any(lessThan(was, vec2(0.0))) || any(greaterThan(was, vec2(1.0)))) return;
   vec4 old = past(was);
   vec4 off = (old - mean) / wide, size = abs(off);
   float out4 = max(max(size.x, size.y), max(size.z, size.w));
-  if (out4 > 1.0) { old = mean + (old - mean) / out4; now = mix(now, mean, 0.6 * min(out4 - 1.0, 1.0)); }
+  if (out4 > 1.0) { old = mean + (old - mean) / out4; now = mix(now, mean, 0.8 * min(out4 - 1.0, 1.0)); }
   ink = mix(old, now, max(1.0 / (uCount + 1.0), 0.12) * sure);
 }`
 
@@ -92,11 +94,11 @@ void main() {
   if (vIn > 0.0) ink *= (1.0 + 1.1 * vIn) * (1.0 + 0.22 * vapourTo(normalize(uLook * vec3(vAt * 2.0 - 1.0, 1.0))) * vIn * smoothstep(0.0, 60.0, uFlow.w));
 }`
 /** For parts that draw something of their own into the scene: what the clouds leave of a point. Everything that CLOUD can tell comes with it. */
-export const SCENE = CLOUD + `
-uniform sampler2D uClouds, uFar;
+export const SCENE = LUCK + CLOUD + `
+uniform sampler2D uClouds, uCloudsFar;
 float cloudsLeave(vec3 at) {
   vec4 clip = uNow * vec4(at, 1.0); vec2 spot = clip.xy / clip.w * 0.5 + 0.5;
-  vec4 far = textureLod(uFar, spot, 0.0);
+  vec4 far = textureLod(uCloudsFar, spot, 0.0);
   return far.y > 0.02 && length(at - uEye) > exp2(far.x * 20.0) - 1.0 ? clamp(textureLod(uClouds, spot, 0.0).a, 0.0, 1.0) : 1.0;
 }
 `
@@ -165,7 +167,7 @@ export function picture(kit, share) {
     },
     /** `again`: sky and clouds are those of the last frame, only what the parts draw is new. */
     finish(values, parts, again) {
-      const all = { ...values, uClouds: past, uFar: far }
+      const all = { ...values, uClouds: past, uCloudsFar: far }
       if (!again) {
         into(whole); back.use(all); cover()
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.SRC_ALPHA)

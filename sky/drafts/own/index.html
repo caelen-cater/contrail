@@ -8,13 +8,14 @@
 <script type="module">
 import { sky } from './engine/sky.js'
 import { shots, from } from './shots.js'
+import { trail } from './engine/example.js'
 const ask = new URLSearchParams(location.search), shot = shots[ask.get('shot') ?? 'ground-noon']
 const canvas = document.querySelector('canvas')
 const scale = Number(ask.get('scale') ?? 1), fit = () => { canvas.width = Math.round(innerWidth * scale); canvas.height = Math.round(innerHeight * scale) }
 fit(); addEventListener('resize', fit)
 const more = Object.fromEntries(['share', 'steps', 'across', 'tall', 'noise', 'warm', 'shafts', 'every'].filter(name => ask.has(name)).map(name => [name, Number(ask.get(name))]))
 if (ask.has('lit')) more.lit = ask.get('lit').split(',').map(Number)
-const engine = sky(canvas, { seed: Number(ask.get('seed') ?? shot.seed), weather: shot.weather, quality: ask.get('quality') ?? 'full', ...more })
+const engine = sky(canvas, { seed: Number(ask.get('seed') ?? shot.seed), weather: shot.weather, quality: ask.get('quality') ?? 'full', ...more, parts: ask.has('trail') ? [trail({ from: [-14000, -22000], along: [0.94, 0.34] })] : [] })
 const list = name => ask.get(name)?.split(',').map(Number)
 /** The scene of a second, with what the address asks to be different: part=x,y,width place=x,z sun=high,around exposure=1 */
 const sceneAt = t => {
@@ -22,6 +23,7 @@ const sceneAt = t => {
   if (ask.has('part')) scene.camera.part = list('part')
   if (ask.has('place')) scene.place = list('place')
   if (ask.has('sun')) scene.key = { ...scene.key, towards: from(...list('sun')) }
+  if (ask.has('haze')) scene.haze = Number(ask.get('haze'))
   if (ask.has('exposure')) scene.camera.exposure = Number(ask.get('exposure'))
   return scene
 }

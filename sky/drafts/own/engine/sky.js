@@ -10,7 +10,7 @@ import { BLUE } from './blue.js'
  * `every` 2, a camera that stands still gets new clouds with every second frame, and the parts still move with each. */
 export const QUALITY = {
   full: { share: 1 / 2, steps: 120, shafts: 12, across: 512, tall: 64, lit: [256, 48], noise: 128, warm: 16, every: 1 },
-  weak: { share: 1 / 4, steps: 64, shafts: 0, across: 256, tall: 40, lit: [128, 32], noise: 96, warm: 16, every: 2 },
+  weak: { share: 1 / 3, steps: 96, shafts: 0, across: 384, tall: 48, lit: [128, 32], noise: 96, warm: 16, every: 2 },
 }
 const HALTON = Array.from({ length: 16 }, (_, i) => [2, 3].map(base => { let n = i + 1, f = 1, r = 0; while (n) { f /= base; r += f * (n % base); n = Math.floor(n / base) } return r - 0.5 }))
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -57,7 +57,7 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', parts = [], .
     const high = (x * x + y * y + z * z + 2 * RG * y) / (2 * RG), uUp = unit([x, y + RG, z])
     const drift = [place[0] + wind[0] * time, place[1] + wind[1] * time], size = weather.size, { height } = canvas
     const values = {
-      uHaze: haze, uBelow: below, uEye: camera.position, uUp, uKey: unit(key.towards), uKeyLight: key.light, uHeight: Math.max(high, 1) / 1e3, uFar: high > 6000 ? 420 : 200, uSunUp: dot(uUp, unit(key.towards)),
+      uTime: time, uHaze: haze, uBelow: below, uEye: camera.position, uUp, uKey: unit(key.towards), uKeyLight: key.light, uHeight: Math.max(high, 1) / 1e3, uFar: high > 6000 ? 420 : 200, uSunUp: dot(uUp, unit(key.towards)),
       uLook, uNow, uDrift: [drift[0] % size, drift[1] % size, (time * 0.7) % size], uSwell: [time * 0.0031, time * 0.0023 + 2, time * 0.0037 + 4, 0].map(v => v % (2 * Math.PI)), uBody: [thick, carved, gain],
       uFlow: [...unit(camera.velocity ?? [0, -1, 0]), Math.hypot(...camera.velocity ?? [0])], uWay: camera.way ?? 0,
       uSize: out.uSize, uFull: out.uFull, uPixel: 0.7 * span / height, uStride: 1.2 * span / out.uSize[1], uBlue, uExposure: camera.exposure, uGlow: glow, uAdapt: adapt, uKeep: keep,
