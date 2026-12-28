@@ -198,6 +198,7 @@ impl Peer {
         };
         let report = report.clone();
         let work = self.held.as_ref().map(|held| held.work.clone());
+        let pipeline = self.pipeline.downgrade();
         bus.set_sync_handler(move |_, message| {
             match message.view() {
                 gst::MessageView::Error(error) => {
@@ -217,6 +218,15 @@ impl Peer {
                     }
                 }
                 gst::MessageView::Eos(_) => report.say(MediaEvent::SourceEnded),
+                // An element has another delay than before. Until the others know of it, the
+                // session cannot tell the display which time belongs to what it sends.
+                gst::MessageView::Latency(_) => {
+                    if let Some(pipeline) = pipeline.upgrade() {
+                        pipeline.call_async(|pipeline| {
+                            let _ = pipeline.recalculate_latency();
+                        });
+                    }
+                }
                 _ => {}
             }
             gst::BusSyncReply::Drop
