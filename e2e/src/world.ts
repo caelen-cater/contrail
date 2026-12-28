@@ -268,3 +268,13 @@ function freePort(): Promise<number> {
     })
   })
 }
+
+/** What a program says, line by line. */
+export async function* lines(stream: Subprocess<'pipe', 'pipe', 'inherit'>['stdout']): AsyncGenerator<string> {
+  let rest = ''
+  for await (const chunk of stream.pipeThrough(new TextDecoderStream())) {
+    const all = (rest + chunk).split('\n')
+    rest = all.pop()!
+    yield* all.map(line => line.trimEnd())
+  }
+}

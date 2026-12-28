@@ -143,6 +143,24 @@ pub fn settings(app: State<'_, App>) -> Settings {
     app.settings()
 }
 
+/// What the page of the settings has to say differently from one desktop to the next.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Surroundings {
+    /// There is a place for our icon.
+    tray: bool,
+    /// The desktop hands out the keys.
+    keys_from_desktop: bool,
+}
+
+#[tauri::command]
+pub fn surroundings() -> Surroundings {
+    Surroundings {
+        tray: crate::tray::is_there(),
+        keys_from_desktop: crate::hotkey::is_from_the_desktop(),
+    }
+}
+
 #[derive(serde::Serialize)]
 pub struct Answer {
     settings: Settings,

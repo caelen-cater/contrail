@@ -131,6 +131,9 @@ const tests: Tests = {
     const { app } = await open(world, relay)
     await app.reads(/Type the code on the display|Displays on this network/)
     await shot(desktop, '2-app')
+    const [{ x, y, width, height }, room] = [(await desktop.windows('Contrail'))[0]!, await desktop.room()]
+    const inside = x >= room.x && y >= room.y && x + width <= room.x + room.width && y + height <= room.y + room.height
+    expect(inside, `the window is at ${x},${y} with ${width}x${height}, and there is room at ${JSON.stringify(room)}`)
     await app.page.locator('#code').pressSequentially((await tv.status()).pairing.code!.toLowerCase())
     await app.reads(/Share to Kitchen TV|Share to this display/)
     await shot(desktop, '3-ready')
@@ -146,7 +149,7 @@ const tests: Tests = {
     await app.reads(/Paused on Kitchen TV/)
     await app.click('Resume')
     await app.reads(/Your screen is on Kitchen TV/)
-    await desktop.keys('Ctrl', 'Alt', 'S')
+    await desktop.keys('Ctrl', 'Shift', 'F9')
     await tv.waitFor('the home screen', ({ showing }) => showing === 'home')
     await app.reads(/Share to Kitchen TV/)
     await app.close()

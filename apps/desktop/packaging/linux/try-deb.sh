@@ -34,3 +34,50 @@ dbus-run-session -- bash -c '
   contrail --quit
   wait $app
 '
+
+# The entry in the file manager. python3-nautilus comes with the package unless somebody says
+# no, and Ubuntu has the rest.
+dpkg-deb --field /dist/*.deb Recommends | grep -qw python3-nautilus
+apt-get install -y --no-install-recommends nautilus python3-nautilus ffmpeg > /dev/null
+mkdir -p /films ~/.local/share/nautilus-python/extensions
+ffmpeg -loglevel error -f lavfi -i testsrc=duration=3 -pix_fmt yuv420p /films/harbour.mp4
+# Asks our entry what it has for the file that Nautilus gives it, and presses it. This lies next
+# to ours, is read by Nautilus as ours is, and gets the same files.
+cat > ~/.local/share/nautilus-python/extensions/try.py <<'PYTHON'
+import sys
+
+from gi.repository import GObject, Nautilus
+
+
+class Try(GObject.GObject, Nautilus.MenuProvider):
+    pressed = False
+
+    def get_file_items(self, *arguments):
+        items = sys.modules["send-to-contrail"].SendToContrail().get_file_items(*arguments)
+        with open("/seen/nautilus.txt", "a") as seen:
+            for item in items:
+                print(arguments[-1][0].get_name(), item.get_property("label"), file=seen)
+        if items and not Try.pressed:
+            Try.pressed = True
+            items[0].emit("activate")
+        return []
+PYTHON
+rm -f /seen/nautilus.txt
+dbus-run-session -- bash -c '
+  set -e
+  RUST_LOG=info,contrail_sender=debug contrail 2> /seen/from-nautilus.log & app=$!
+  for _ in $(seq 1 60); do xdotool search --onlyvisible --name "^Contrail$" > /dev/null 2>&1 && break; sleep 0.5; done
+  GSK_RENDERER=cairo nautilus --select /films/harbour.mp4 2> /seen/nautilus.log & files=$!
+  for _ in $(seq 1 60); do xdotool search --onlyvisible --class nautilus > /dev/null 2>&1 && break; sleep 0.5; done
+  sleep 4
+  xdotool search --onlyvisible --class nautilus windowfocus --sync key shift+F10
+  for _ in $(seq 1 20); do [ -s /seen/nautilus.txt ] && break; sleep 0.5; done
+  sleep 2
+  import -window root /seen/nautilus.png
+  cat /seen/nautilus.txt || { cat /seen/nautilus.log; exit 1; }
+  grep -q "^harbour.mp4 Send to Contrail$" /seen/nautilus.txt
+  grep -q "/films/harbour.mp4" /seen/from-nautilus.log || { cat /seen/from-nautilus.log; echo "the file did not get to the app"; exit 1; }
+  kill $files
+  contrail --quit
+  wait $app
+'

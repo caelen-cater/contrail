@@ -3,7 +3,7 @@ import { $, spawn, type Subprocess } from 'bun'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pitch } from './sound.ts'
-import { environment, NotHere, NotRun, TARGET, until, WINDOWS, type World } from './world.ts'
+import { environment, lines, NotHere, NotRun, TARGET, until, WINDOWS, type World } from './world.ts'
 
 export const SPEAKERS = 'speakers'
 export const TV = 'tv'
@@ -65,6 +65,14 @@ export class PipeWire {
     return pitch(bytes)
   }
 
+  /** Cuts a program off from the sound that it records, as a sound server does that starts again. */
+  async cut(program: string): Promise<void> {
+    const all = JSON.parse((await $`pw-dump`.env(this.env).quiet()).stdout.toString()) as { id: number; info?: { props?: Record<string, unknown> } }[]
+    const stream = all.find(({ info }) => info?.props?.['media.class'] === 'Stream/Input/Audio' && info.props['application.name'] === program)
+    if (!stream) throw new Error(`${program} records nothing`)
+    await $`pw-cli destroy ${stream.id}`.env(this.env).quiet()
+  }
+
   /** Puts a picture where the portal gives it away. `source` is the beginning of a GStreamer pipeline. */
   async show(source: string[], env: Record<string, string> = {}): Promise<{ id: number; serial: number }> {
     const name = 'contrail-test-screen'
@@ -82,12 +90,7 @@ export class PipeWire {
     const portal = spawn([PORTAL, String(id), String(serial)], { env: this.env, stdout: 'pipe', stderr: 'inherit', stdin: 'ignore' })
     this.#world.keep('portal', portal)
     void (async () => {
-      let rest = ''
-      for await (const chunk of portal.stdout.pipeThrough(new TextDecoderStream())) {
-        const lines = (rest + chunk).split('\n')
-        rest = lines.pop()!
-        said.push(...lines.map(line => JSON.parse(line) as Record<string, unknown>))
-      }
+      for await (const line of lines(portal.stdout)) said.push(JSON.parse(line) as Record<string, unknown>)
     })()
     await until('the portal', () => said.some(line => line['ready']))
     return said

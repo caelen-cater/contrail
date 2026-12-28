@@ -58,6 +58,8 @@ pub fn make_main(handle: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build()?;
+    #[cfg(windows)]
+    into_the_middle(&window)?;
     let late = handle.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(LOADS_WITHIN).await;
@@ -89,6 +91,26 @@ fn height(handle: &AppHandle) -> f64 {
         let room = f64::from(screen.work_area().size.height) / screen.scale_factor();
         LIKED.min(room - AROUND).max(480.0)
     })
+}
+
+/// Windows would put it anywhere, also with its lower end behind the taskbar.
+#[cfg(windows)]
+fn into_the_middle(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    let Some(screen) = window.primary_monitor()? else {
+        return Ok(());
+    };
+    let (room, size) = (screen.work_area(), window.outer_size()?);
+    let middle = |from: i32, room: u32, size: u32| from + (room.saturating_sub(size) / 2) as i32;
+    window.set_position(tauri::PhysicalPosition::new(
+        middle(room.position.x, room.size.width, size.width),
+        middle(room.position.y, room.size.height, size.height),
+    ))
+}
+
+pub fn is_visible(handle: &AppHandle) -> bool {
+    handle
+        .get_webview_window(MAIN)
+        .is_some_and(|window| window.is_visible().unwrap_or_default())
 }
 
 pub fn show(handle: &AppHandle) {

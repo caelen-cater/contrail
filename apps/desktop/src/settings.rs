@@ -7,7 +7,12 @@ use contrail_core::address::RelayAddress;
 use serde::{Deserialize, Serialize};
 
 pub const RELAY: &str = "contrail.sh";
-const HOTKEY: &str = "Ctrl+Alt+S";
+/// Windows takes AltGr for Ctrl and Alt, and some keyboards write letters with it.
+const HOTKEY: &str = if cfg!(windows) {
+    "Ctrl+Shift+F9"
+} else {
+    "Ctrl+Alt+S"
+};
 /// As in the protocol, in bytes.
 const LONGEST_NAME: usize = 64;
 

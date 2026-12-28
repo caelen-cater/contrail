@@ -67,7 +67,7 @@ export function settingsPanel(store: Store): Panel {
     })
     return { input, el: h('div', { class: 'field' }, h('label', { for: field, class: 'field-label' }, label), input, problemOf(field), h('p', { id: `${field}-about`, class: 'why' }, about)) }
   }
-  const toggle = (field: 'sound' | 'autostart', label: string, about: string) => {
+  const toggle = (field: 'sound' | 'autostart', label: string, about: string | HTMLElement) => {
     const input = h('input', { id: field, type: 'checkbox', class: 'switch', role: 'switch', onchange: () => void change({ [field]: input.checked }) })
     return { input, el: h('div', { class: 'field is-switch' }, h('label', { for: field }, h('span', { class: 'field-label' }, label), h('span', { class: 'why' }, about)), input, problemOf(field)) }
   }
@@ -75,7 +75,8 @@ export function settingsPanel(store: Store): Panel {
   const name = text('name', 'Displays call this computer', 'They show it when they ask whether to let you in.', { maxlength: 64 })
   const relay = text('relay', 'Site next to the codes', 'Your displays say it next to their code. Change it if you run a site of your own.', { placeholder: 'contrail.sh', maxlength: 255, inputmode: 'url' })
   const sound = toggle('sound', 'Send the sound too', 'What this computer plays goes with its screen.')
-  const autostart = toggle('autostart', 'Open when I sign in', 'It waits in the corner with the other small icons.')
+  const waits = h('span', {}, 'It waits in the corner with the other small icons.')
+  const autostart = toggle('autostart', 'Open when I sign in', waits)
   const hotkey = h('input', {
     id: 'hotkey', class: 'line-input keys', type: 'text', readonly: true, placeholder: 'None', 'aria-describedby': 'hotkey-about hotkey-problem',
     onkeydown: (event: KeyboardEvent) => {
@@ -86,8 +87,8 @@ export function settingsPanel(store: Store): Panel {
       if (keys) void change({ hotkey: keys })
     },
   })
-  const keys = h('div', { class: 'field' }, h('label', { for: 'hotkey', class: 'field-label' }, 'Keys that stop sharing'), hotkey, problemOf('hotkey'),
-    h('p', { id: 'hotkey-about', class: 'why' }, 'They work in every program. Click the box and press them. Backspace takes them away.'))
+  const aboutKeys = h('p', { id: 'hotkey-about', class: 'why' }, 'They work in every program. Click the box and press them. Backspace takes them away.')
+  const keys = h('div', { class: 'field' }, h('label', { for: 'hotkey', class: 'field-label' }, 'Keys that stop sharing'), hotkey, problemOf('hotkey'), aboutKeys)
 
   const known = h('ul', { class: 'known forgettable' })
   const knownPart = h('div', { class: 'field' }, h('h2', {}, 'Displays that know this computer'), known)
@@ -105,6 +106,10 @@ export function settingsPanel(store: Store): Panel {
   void bridge.settings().then(now => {
     settings = now
     fill()
+  })
+  void bridge.surroundings().then(({ tray, keysFromDesktop }) => {
+    if (!tray) setText(waits, 'Its window opens, because this desktop has no place for small icons.')
+    if (keysFromDesktop) setText(aboutKeys, 'Your desktop gives them out. It may ask you when you first share something, and the last word is in its own keyboard settings.')
   })
 
   return {

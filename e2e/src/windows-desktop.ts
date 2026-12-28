@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type Browser, chromium, type Page } from 'playwright'
-import { NotHere, until, WINDOWS, type World } from './world.ts'
+import { lines, NotHere, until, WINDOWS, type World } from './world.ts'
 
 export interface Window {
   name: string
@@ -15,7 +15,7 @@ export interface Window {
 }
 
 /** The numbers that Windows has for keys. */
-const KEYS: Record<string, number> = { Ctrl: 17, Alt: 18, Shift: 16, Enter: 13, Escape: 27, F4: 115, F11: 122 }
+const KEYS: Record<string, number> = { Ctrl: 17, Alt: 18, Shift: 16, Enter: 13, Escape: 27, F4: 115, F9: 120, F11: 122 }
 
 export class Desktop {
   readonly #hands: Subprocess<'pipe', 'pipe', 'inherit'>
@@ -46,6 +46,11 @@ export class Desktop {
   async windows(name?: string): Promise<Window[]> {
     const { windows } = await this.#ask<{ windows: Window[] }>('windows')
     return name ? windows.filter(window => window.name === name) : windows
+  }
+
+  /** The screen without the taskbar. */
+  room(): Promise<Omit<Window, 'name'>> {
+    return this.#ask('room')
   }
 
   shot(path: string): Promise<{ width: number; height: number }> {
@@ -104,15 +109,6 @@ export class Desktop {
       await until('the pattern to fill the screen', () => page.evaluate(() => innerHeight === screen.height))
     }
     return { page, browser }
-  }
-}
-
-async function* lines(stream: Subprocess<'pipe', 'pipe', 'inherit'>['stdout']): AsyncGenerator<string> {
-  let rest = ''
-  for await (const chunk of stream.pipeThrough(new TextDecoderStream())) {
-    const all = (rest + chunk).split('\n')
-    rest = all.pop()!
-    yield* all.map(line => line.trimEnd())
   }
 }
 

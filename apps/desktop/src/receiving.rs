@@ -93,7 +93,7 @@ impl Receiver {
         }
     }
 
-    /// `relay` is where its codes come from.
+    /// `relay` is where its codes come from, unless its own settings name another place.
     pub fn start(&self, relay: &str) {
         let _ = self.asks.send(Ask::Start {
             relay: relay.to_owned(),
@@ -192,7 +192,7 @@ async fn start(relay: &str) -> anyhow::Result<Display> {
     #[cfg(windows)]
     command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
     let mut child = command
-        .args(["--relay", relay, "--until-input-ends"])
+        .args(["--usual-relay", relay, "--until-input-ends"])
         // Whoever looks into our window with it does not mean that one, and the address is
         // taken.
         .env_remove("WEBKIT_INSPECTOR_SERVER")

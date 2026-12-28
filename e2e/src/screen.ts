@@ -111,10 +111,10 @@ export class WebView {
     this.#session = session
   }
 
-  static async open(screen: Screen, program: string, words: string[]): Promise<WebView> {
+  static async open(screen: Screen, program: string, words: string[], env: Record<string, string> = {}): Promise<WebView> {
     if (!Bun.which('WebKitWebDriver')) throw new NotRun('WebKitWebDriver is not installed')
     const port = 20_000 + Math.floor(Math.random() * 20_000)
-    screen.run('driver', ['WebKitWebDriver', `--port=${port}`, '--host=127.0.0.1'], { TAURI_WEBVIEW_AUTOMATION: 'true', RUST_LOG: process.env['APP_LOG'] ?? 'info,contrail_sender=debug,contrail_media=debug' })
+    screen.run('driver', ['WebKitWebDriver', `--port=${port}`, '--host=127.0.0.1'], { TAURI_WEBVIEW_AUTOMATION: 'true', RUST_LOG: process.env['APP_LOG'] ?? 'info,contrail_sender=debug,contrail_media=debug', ...env })
     const origin = `http://127.0.0.1:${port}`
     await until('the driver', async () => (await fetch(`${origin}/status`)).ok)
     const answer = await fetch(`${origin}/session`, {

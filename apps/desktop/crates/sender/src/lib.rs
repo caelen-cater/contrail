@@ -8,6 +8,7 @@ pub mod kinds;
 mod link;
 pub mod media;
 mod nearby;
+mod network;
 mod sender;
 mod serve;
 mod vault;

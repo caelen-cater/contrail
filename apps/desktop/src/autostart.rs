@@ -10,10 +10,12 @@ use anyhow::Context;
 #[cfg(target_os = "linux")]
 const FILE: &str = "sh.contrail.Desktop.desktop";
 
+/// `icon` says whether there is one in a tray to find the program by. Its window opens
+/// where there is none.
 #[cfg(target_os = "linux")]
-pub fn set(on: bool) -> anyhow::Result<()> {
+pub fn set(on: bool, icon: bool) -> anyhow::Result<()> {
     if contrail_display::folders::in_flatpak() {
-        return ask_the_desktop(on);
+        return ask_the_desktop(on, icon);
     }
     let path = folder().context("there is no home folder")?.join(FILE);
     if !on {
@@ -24,18 +26,19 @@ pub fn set(on: bool) -> anyhow::Result<()> {
     }
     std::fs::create_dir_all(path.parent().context("no folder")?)?;
     let program = std::env::current_exe()?;
-    std::fs::write(&path, entry(&program.to_string_lossy()))?;
+    std::fs::write(&path, entry(&program.to_string_lossy(), icon))?;
     Ok(())
 }
 
 /// From inside a sandbox. The desktop may ask the person.
 #[cfg(target_os = "linux")]
-fn ask_the_desktop(on: bool) -> anyhow::Result<()> {
+fn ask_the_desktop(on: bool, icon: bool) -> anyhow::Result<()> {
+    let command = &["contrail", "--hidden"][..if icon { 2 } else { 1 }];
     let ask = async move {
         let request = ashpd::desktop::background::Background::request()
             .reason("Contrail can then show something without being opened first")
             .auto_start(on)
-            .command(["contrail", "--hidden"]);
+            .command(command.iter().copied());
         anyhow::Ok(request.send().await?.response()?.auto_start())
     };
     // The caller may be on a thread of the runtime that this would need.
@@ -59,11 +62,14 @@ fn folder() -> Option<PathBuf> {
     Some(folder.join("autostart"))
 }
 
+/// `TryExec` keeps desktops from trying when the program has been taken off the computer.
 #[cfg(target_os = "linux")]
-fn entry(program: &str) -> String {
+fn entry(program: &str, icon: bool) -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName=Contrail\nIcon=sh.contrail.Desktop\nExec={} --hidden\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
-        quoted(program)
+        "[Desktop Entry]\nType=Application\nName=Contrail\nIcon=sh.contrail.Desktop\nTryExec={}\nExec={}{}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+        program.replace('\\', "\\\\"),
+        quoted(program),
+        if icon { " --hidden" } else { "" }
     )
 }
 
@@ -87,7 +93,9 @@ fn quoted(word: &str) -> String {
 }
 
 #[cfg(windows)]
-pub use crate::system::start_with_windows as set;
+pub fn set(on: bool, _icon: bool) -> anyhow::Result<()> {
+    crate::system::start_with_windows(on)
+}
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
@@ -97,6 +105,9 @@ mod tests {
     fn a_strange_place_is_quoted() {
         assert_eq!(quoted("/usr/bin/contrail"), "\"/usr/bin/contrail\"");
         assert_eq!(quoted("/a b/100%/$x"), "\"/a b/100%%/\\\\$x\"");
-        assert!(entry("/usr/bin/contrail").contains("\nExec=\"/usr/bin/contrail\" --hidden\n"));
+        let entry = |icon| entry("/usr/bin/contrail", icon);
+        assert!(entry(true).contains("\nExec=\"/usr/bin/contrail\" --hidden\n"));
+        assert!(entry(false).contains("\nExec=\"/usr/bin/contrail\"\n"));
+        assert!(entry(true).contains("\nTryExec=/usr/bin/contrail\n"));
     }
 }

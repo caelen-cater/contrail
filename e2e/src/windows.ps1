@@ -21,6 +21,8 @@ public static class Desk {
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string name);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint what, uint number, out Rect rect, uint how);
+  public static Rect Room() { Rect room; SystemParametersInfo(48, 0, out room, 0); return room; }
   public static bool Show(string name, bool on) {
     var window = FindWindow(null, name);
     if (window != IntPtr.Zero) ShowWindow(window, on ? 8 : 0);
@@ -86,6 +88,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
                 $all = @([Desk]::Windows() | ForEach-Object { $name, $x, $y, $width, $height = $_ -split "`t"; @{ name = $name; x = [int]$x; y = [int]$y; width = [int]$width; height = [int]$height } })
                 Answer @{ windows = $all }
             }
+            'room' { $room = [Desk]::Room(); Answer @{ x = $room.Left; y = $room.Top; width = $room.Right - $room.Left; height = $room.Bottom - $room.Top } }
             'keys' { [Desk]::Keys([byte[]]($rest | ForEach-Object { [int]$_ })); Answer @{} }
             'drag' { [Desk]::Drag([int]$rest[0], [int]$rest[1], [int]$rest[2], [int]$rest[3]); Answer @{} }
             'right' { [Desk]::RightClick([int]$rest[0], [int]$rest[1]); Answer @{} }

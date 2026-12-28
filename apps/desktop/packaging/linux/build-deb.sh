@@ -67,7 +67,7 @@ Priority: optional
 Homepage: https://contrail.sh
 Installed-Size: $(du -sk "$work/package/usr" | cut -f1)
 Depends: $libraries, $plugins, xdg-desktop-portal
-Suggests: python3-nautilus
+Recommends: python3-nautilus
 Conflicts: contrail-receiver
 Provides: contrail-receiver
 Description: Put a screen, a video or a file on any display

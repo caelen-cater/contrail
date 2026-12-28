@@ -6,18 +6,20 @@
  *   bun src/desktop-app.ts            everything, or only the tests with some word in their name
  *   SHOTS=<folder> bun src/desktop-app.ts     keeps a picture of the window at every step
  */
-import { spawn } from 'bun'
+import { $, spawn } from 'bun'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Desk } from './desk.ts'
 import { measure, readFrames } from './frames.ts'
 import { Screen, WebView } from './screen.ts'
 import { expect, GUESTS, LATENCY_LIMIT, run, type Tests } from './tests.ts'
-import { NotRun, type Relay, TARGET, until, type World } from './world.ts'
+import { lines, NotRun, type Relay, TARGET, until, type World } from './world.ts'
 
 const APP = process.env['CONTRAIL_DESKTOP'] ?? join(TARGET, 'debug/contrail')
 const PANEL = join(TARGET, 'debug/examples/tray')
 const SHOTS = process.env['SHOTS']
+/** What the app is called on the bus while it runs. */
+const SINGLE = 'sh.contrail.Desktop.SingleInstance'
 
 /** The settings of an app that has never been started, but knows our relay. */
 async function settings(world: World, relay: Relay, more: Record<string, unknown> = {}): Promise<string[]> {
@@ -55,15 +57,10 @@ function panel(world: World, screen: Screen): { said: Icon[]; press(entry: strin
   world.keep('panel', process_)
   const said: Icon[] = []
   void (async () => {
-    let rest = ''
-    for await (const chunk of process_.stdout.pipeThrough(new TextDecoderStream())) {
-      const lines = (rest + chunk).split('\n')
-      rest = lines.pop()!
-      for (const line of lines) {
-        const word = JSON.parse(line) as Icon & { error?: string }
-        if (word.error) console.log(`      the panel says: ${word.error}`)
-        if (word.menu) said.push(word)
-      }
+    for await (const line of lines(process_.stdout)) {
+      const word = JSON.parse(line) as Icon & { error?: string }
+      if (word.error) console.log(`      the panel says: ${word.error}`)
+      if (word.menu) said.push(word)
     }
   })()
   const tell = (line: string) => {
@@ -209,6 +206,30 @@ const tests: Tests = {
     await view.close()
   },
 
+  async 'the display that the app starts keeps settings of its own'({ world, relay }) {
+    const screen = await Screen.start(world)
+    const config = join(screen.env['HOME']!, '.config/contrail')
+    mkdirSync(config, { recursive: true })
+    const file = join(config, 'receiver.toml')
+    const status = () => display(screen, 'GET', 'status') as Promise<{ relay: { host: string | null; online: boolean } }>
+    const start = async (words: string[]) => {
+      const app = screen.run('app', [APP, ...words, '--hidden', '--display'])
+      const { relay } = await until('the display', status, 40_000)
+      app.kill()
+      await app.exited
+      await until('the display to be gone', async () => !(await status().catch(() => null)))
+      return relay.host
+    }
+    const words = await settings(world, relay)
+    // Nobody has said anything about this display, so it goes where the app goes, and is not held to that.
+    expect((await start(words)) === relay.host, 'it does not use the site of the app')
+    expect(!/^relay/m.test(await Bun.file(file).text()), 'the site of the app was written into the settings of the display')
+    const own = 'name = "Desk"\nrelay = ""\n'
+    await Bun.write(file, own)
+    expect((await start(words)) === null, 'it signs in at a site although it is to have none')
+    expect((await Bun.file(file).text()) === own, `its settings are now ${await Bun.file(file).text()}`)
+  },
+
   async 'a home screen that will not open says so, on a dark desktop'({ world, relay }) {
     const screen = await Screen.start(world, { dark: true })
     const config = join(screen.env['HOME']!, '.config/contrail')
@@ -245,6 +266,90 @@ const tests: Tests = {
     expect((await Promise.race([app.exited, Bun.sleep(8000)])) === 0, 'it did not quit')
     await tv.waitFor('the home screen', ({ showing }) => showing === 'home', 20_000)
     return `the menu: ${tray.said.at(-1)!.menu.join(', ')}`
+  },
+
+  async 'on Wayland the desktop hands out the keys, and hears of other ones'({ world, relay }) {
+    const portal = join(TARGET, 'debug/examples/portal')
+    if (!existsSync(portal)) throw new NotRun(`there is no ${portal}`)
+    const tv = await world.receiver('Kitchen TV', relay, GUESTS)
+    const screen = await Screen.start(world)
+    const said: { keys?: string; closed?: boolean }[] = []
+    const desktop = spawn([portal, '0', '0'], { env: screen.env, stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' })
+    world.keep('portal', desktop)
+    void (async () => {
+      for await (const line of lines(desktop.stdout)) said.push(JSON.parse(line) as (typeof said)[number])
+    })()
+    const press = () => {
+      desktop.stdin.write('keys\n')
+      desktop.stdin.flush()
+    }
+    // There is no compositor, but this name is what programs go by. The window is one of X11.
+    const view = await WebView.open(screen, APP, [...(await settings(world, relay)), (await tv.status()).pairing.url!], { WAYLAND_DISPLAY: 'wayland-nowhere', CONTRAIL_SHARE_PATTERN: '1' })
+    const share = async () => {
+      await view.reads(/Share to Kitchen TV/)
+      await view.click('Share this screen')
+      await view.reads(/Your screen is on Kitchen TV/)
+    }
+    await share()
+    await until('the first keys', () => said.at(-1)?.keys === 'CTRL+ALT+s')
+    press()
+    await tv.waitFor('the home screen', ({ showing }) => showing === 'home')
+    // Other keys: the desktop is asked again, and the old ones are given back.
+    const change = (hotkey: string) => view.run(`window.__TAURI_INTERNALS__.invoke('change_settings', { change: { hotkey: arguments[0] } })`, hotkey)
+    await change('Ctrl+Shift+F9')
+    await until('the old keys to be given back', () => said.some(({ closed }) => closed))
+    await until('the new keys', () => said.at(-1)?.keys === 'CTRL+SHIFT+F9')
+    await share()
+    press()
+    await tv.waitFor('the home screen', ({ showing }) => showing === 'home')
+    await change('')
+    await until('the last keys to be given back', () => said.filter(({ closed }) => closed).length === 2)
+    await share()
+    press()
+    await Bun.sleep(1500)
+    expect((await tv.status()).cast.state === 'playing', 'keys that were taken away still stop it')
+    await view.close()
+    return `the desktop heard ${said.flatMap(({ keys }) => keys ?? []).join(', then ')}`
+  },
+
+  async 'without an icon in a tray it goes when it has nothing left to do'({ world, relay }) {
+    const tv = await world.receiver('Kitchen TV', relay, GUESTS)
+    const screen = await Screen.start(world)
+    const app = screen.run('app', [APP, ...(await settings(world, relay)), (await tv.status()).pairing.url!, '--share', 'screen'])
+    await tv.waitFor('the picture', ({ cast }) => cast.state === 'playing', 30_000)
+    await until('the window', async () => (await screen.windows('Contrail')).length > 0, 10_000)
+    await until('the window to be gone', async () => {
+      await screen.keys('alt+F4')
+      await Bun.sleep(300)
+      return (await screen.windows('Contrail')).length === 0
+    })
+    // It stays for as long as something is on a display.
+    await Bun.sleep(12_000)
+    expect(app.exitCode === null && (await tv.status()).cast.state === 'playing', 'it went, and took the picture along')
+    await screen.keys('ctrl+alt+s')
+    await tv.waitFor('the home screen', ({ showing }) => showing === 'home')
+    expect((await Promise.race([app.exited, Bun.sleep(20_000)])) === 0, 'it is still there, and nobody can find it')
+    // With nothing running there is nothing to stop.
+    for (const word of ['--stop', '--quit']) {
+      const end = screen.run('end', [APP, word])
+      expect((await Promise.race([end.exited, Bun.sleep(8000)])) === 0, `${word} stays`)
+    }
+  },
+
+  async 'two starts at the same time are one'({ world, relay, media }) {
+    const tv = await world.receiver('Den', relay, GUESTS)
+    const screen = await Screen.start(world)
+    const config = join(screen.env['HOME']!, '.config/contrail')
+    mkdirSync(config, { recursive: true })
+    await Bun.write(join(config, 'desktop.json'), JSON.stringify({ name: 'Sam’s laptop', relay: relay.host }))
+    const first = screen.run('app', [APP, (await tv.status()).pairing.url!])
+    // As soon as it can be spoken to, and long before it is ready.
+    await until('its name on the bus', async () => (await $`dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner string:${SINGLE}`.env(screen.env).quiet().nothrow()).stdout.toString().includes('true'), 20_000)
+    const second = screen.run('second', [APP, `${media.folder}/film.mp4`])
+    expect((await second.exited) === 0, `the second one failed: ${world.log('second')}`)
+    await tv.waitFor('the film', ({ cast }) => cast.state === 'playing' && cast.media?.title === 'film', 30_000)
+    await screen.run('quit', [APP, '--quit']).exited
+    expect((await Promise.race([first.exited, Bun.sleep(8000)])) === 0, 'it did not quit')
   },
 
   async 'a second start hands its file to the first'({ world, relay, media }) {

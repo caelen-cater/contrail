@@ -20,7 +20,8 @@ use super::{Content, Desk, News, Stage, unix_time};
 use crate::failure::{Failure, Reason};
 use crate::kinds;
 use crate::media::{
-    Files, Limit, MediaEvent, MirrorOptions, Peer, Reporter, Said as MediaSaid, only_relayed,
+    EncoderFailed, Files, Limit, MediaEvent, MirrorOptions, Peer, Reporter, Said as MediaSaid,
+    only_relayed,
 };
 use crate::serve::{Served, serve};
 use crate::view::{Note, Source};
@@ -458,6 +459,7 @@ impl Desk {
                     peer.hold(cast.held);
                 }
             }
+            Err(error) if error.is::<EncoderFailed>() => self.prepare_connection(),
             Err(error) => {
                 let reason = if format!("{error:#}").contains("H.264 encoder") {
                     Reason::NoEncoder
@@ -520,6 +522,7 @@ impl Desk {
                     self.broke(failure);
                 }
             }
+            MediaEvent::EncoderFailed => connection.mend_at = Some(Instant::now()),
             MediaEvent::SourceEnded => {
                 if cast.is_up() {
                     self.end_cast();

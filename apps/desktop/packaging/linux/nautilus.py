@@ -1,6 +1,7 @@
 """Send to Contrail in the context menu of GNOME's file manager.
 
-Nautilus only takes additions through python3-nautilus, which the package suggests."""
+Nautilus only takes additions through python3-nautilus, which apt installs along with the
+package, and reads this after its next start."""
 
 import subprocess
 

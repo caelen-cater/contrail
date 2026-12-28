@@ -71,6 +71,7 @@ export function mockBridge(query: URLSearchParams): Bridge {
     receive: on => tellReceiving((receiving = on ? { ...OFF, state: 'on', code: 'K74M9X', site: 'contrail.sh', showing: 'home' } : OFF)),
     openDisplaySettings: () => {},
     settings: () => Promise.resolve(settings),
+    surroundings: () => Promise.resolve({ tray: !query.has('bare'), keysFromDesktop: query.has('bare') }),
     changeSettings: change => Promise.resolve(change.relay?.includes('/')
       ? { settings, wrong: { relay: 'That is not the name of a site. It looks like contrail.example.org.' } }
       : { settings: (settings = { ...settings, ...change }), wrong: {} }),

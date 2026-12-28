@@ -3,7 +3,8 @@
 //!
 //!     cargo run -p contrail-sender --example portal -- <number of the node> <its serial>
 //!
-//! What it is asked it writes down, a line for each, as JSON.
+//! What it is asked it writes down, a line for each, as JSON. A line that says `keys` is as
+//! if somebody pressed the keys that it has handed out last.
 
 #[cfg(target_os = "linux")]
 #[tokio::main]
@@ -19,10 +20,12 @@ mod linux {
     use std::collections::HashMap;
     use std::os::unix::net::UnixStream;
     use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use anyhow::Context;
     use serde_json::json;
+    use tokio::io::{AsyncBufReadExt, BufReader};
     use zbus::message::Header;
     use zbus::object_server::SignalEmitter;
     use zbus::wire::{Fd, ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
@@ -154,6 +157,73 @@ mod linux {
         }
     }
 
+    /// The session that has the keys, and what it calls them.
+    type Keys = Arc<Mutex<Option<(OwnedObjectPath, String)>>>;
+
+    struct GlobalShortcuts(Keys);
+
+    #[interface(name = "org.freedesktop.portal.GlobalShortcuts")]
+    impl GlobalShortcuts {
+        async fn create_session(
+            &self,
+            #[zbus(header)] header: Header<'_>,
+            #[zbus(connection)] connection: &Connection,
+            options: Options,
+        ) -> zbus::fdo::Result<OwnedObjectPath> {
+            let session = path("session", &header, &text(&options, "session_handle_token"))?;
+            connection.object_server().at(&session, Session).await?;
+            let results = [(
+                "session_handle".to_owned(),
+                Variant::from(session.to_string()),
+            )];
+            answer(&header, connection, &options, results.into()).await
+        }
+
+        async fn bind_shortcuts(
+            &self,
+            #[zbus(header)] header: Header<'_>,
+            #[zbus(connection)] connection: &Connection,
+            session: OwnedObjectPath,
+            shortcuts: Vec<(String, Options)>,
+            _parent: String,
+            options: Options,
+        ) -> zbus::fdo::Result<OwnedObjectPath> {
+            let mut bound = Vec::new();
+            for (name, about) in shortcuts {
+                let trigger = text(&about, "preferred_trigger");
+                say(json!({ "keys": trigger }));
+                let about: Answer = [
+                    (
+                        "description".to_owned(),
+                        Variant::from(text(&about, "description")),
+                    ),
+                    ("trigger_description".to_owned(), Variant::from(trigger)),
+                ]
+                .into();
+                if let Ok(mut keys) = self.0.lock() {
+                    *keys = Some((session.clone(), name.clone()));
+                }
+                bound.push((name, about));
+            }
+            let results = [("shortcuts".to_owned(), Variant::from(bound))];
+            answer(&header, connection, &options, results.into()).await
+        }
+
+        #[zbus(signal)]
+        async fn activated(
+            emitter: &SignalEmitter<'_>,
+            session: ObjectPath<'_>,
+            shortcut: &str,
+            time: u64,
+            options: Answer,
+        ) -> zbus::Result<()>;
+
+        #[zbus(property, name = "version")]
+        fn version(&self) -> u32 {
+            1
+        }
+    }
+
     struct Inhibit;
 
     #[interface(name = "org.freedesktop.portal.Inhibit")]
@@ -247,13 +317,26 @@ mod linux {
             serial: word()?.parse()?,
             tokens: AtomicU32::new(0),
         };
-        let _connection = zbus::connection::Builder::session()
+        let keys = Keys::default();
+        let connection = zbus::connection::Builder::session()
             .serve_at(DESKTOP, screencast)
             .serve_at(DESKTOP, Inhibit)
+            .serve_at(DESKTOP, GlobalShortcuts(keys.clone()))
             .name("org.freedesktop.portal.Desktop")
             .build()
             .await?;
         say(json!({ "ready": true }));
+        let emitter = SignalEmitter::new(&connection, DESKTOP)?;
+        let mut lines = BufReader::new(tokio::io::stdin()).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let last = keys.lock().ok().and_then(|keys| keys.clone());
+            if line == "keys"
+                && let Some((session, name)) = last
+            {
+                GlobalShortcuts::activated(&emitter, session.as_ref(), &name, 0, Answer::new())
+                    .await?;
+            }
+        }
         std::future::pending().await
     }
 }

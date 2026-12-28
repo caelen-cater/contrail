@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { Bridge, Receiving, Settings, SettingsAnswer, View } from './bridge.ts'
+import type { Bridge, Receiving, Settings, SettingsAnswer, Surroundings, View } from './bridge.ts'
 
 /** The program behind the window: `src/bridge.rs`. */
 export function tauriBridge(): Bridge {
@@ -23,6 +23,7 @@ export function tauriBridge(): Bridge {
     receive: on => void invoke('receive', { on }),
     openDisplaySettings: () => void invoke('open_display_settings'),
     settings: () => invoke<Settings>('settings'),
+    surroundings: () => invoke<Surroundings>('surroundings'),
     changeSettings: change => invoke<SettingsAnswer>('change_settings', { change }),
   }
 }

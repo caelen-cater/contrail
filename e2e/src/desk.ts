@@ -18,9 +18,10 @@ export class Desk {
     void this.#listen()
   }
 
-  static async start(world: World, name: string, relay: Relay, env: Record<string, string> = {}): Promise<Desk> {
+  /** `through` are words in front of the program, such as those that put it on another network. */
+  static async start(world: World, name: string, relay: Relay, env: Record<string, string> = {}, through: string[] = []): Promise<Desk> {
     const log = openSync(join(world.folder, `${name}.log`), 'a')
-    const process_ = spawn([PROGRAM, join(world.folder, name), relay.host], {
+    const process_ = spawn([...through, PROGRAM, join(world.folder, name), relay.host], {
       cwd: ROOT, stdin: 'pipe', stdout: 'pipe', stderr: log,
       env: { ...process.env, RUST_LOG: 'info,contrail_sender=debug,contrail_media=debug', CONTRAIL_SHARE_PATTERN: '1', ...env } as Record<string, string>,
     })

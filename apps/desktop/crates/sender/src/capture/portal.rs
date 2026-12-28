@@ -74,7 +74,11 @@ async fn select(
         .set_multiple(false)
         // It is left out unless it is asked for.
         .set_cursor_mode(CursorMode::EMBEDDED)
-        .set_persist_mode(PersistMode::ExplicitlyRevoked)
+        // A window is another one each time. The screen is the same one.
+        .set_persist_mode(match surface {
+            Surface::Window => PersistMode::DoNot,
+            Surface::Screen | Surface::Region => PersistMode::ExplicitlyRevoked,
+        })
         .set_restore_token(token);
     proxy.select_sources(session, options).await?.response()?;
     let answer = proxy

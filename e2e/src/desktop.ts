@@ -5,6 +5,7 @@
  *   bun src/desktop.ts            everything
  *   bun src/desktop.ts mirror     only the tests with "mirror" in their name
  */
+import { Cable } from './cable.ts'
 import { Desk } from './desk.ts'
 import { measure, readFrames } from './frames.ts'
 import { PipeWire, TV } from './pipewire.ts'
@@ -254,6 +255,102 @@ const tests: Tests = {
     await tv.waitFor('the home screen', ({ showing }) => showing === 'home', 40_000)
   },
 
+  async 'a strip of the screen that is too narrow for a graphics chip'({ world, relay }) {
+    const tv = await world.receiver('Bar', relay, GUESTS)
+    const sam = await Desk.start(world, 'sam', relay, { CONTRAIL_STAND_IN: 'nvh264enc,128' })
+    sam.say(`open ${(await tv.status()).pairing.url}`)
+    await sam.scene('ready')
+    const sizes: string[] = []
+    // The second is wider than it can be enlarged to, so it gets bars above and below.
+    for (const [width, height, wide, high] of [[400, 40, 1280, 128], [1200, 24, 1920, 128]] as const) {
+      sam.say('share region')
+      await sam.scene('region')
+      sam.say(`region 40 80 ${width} ${height}`)
+      await sam.scene('mirror')
+      const from = readFrames(tv.frames).length
+      await until('pictures of the strip', () => readFrames(tv.frames).length > from + 30)
+      const seen = readFrames(tv.frames).at(-1)!
+      expect(seen.width === wide && seen.height === high, `${width}x${height} came as ${seen.width}x${seen.height}`)
+      sizes.push(`${width}x${height} as ${seen.width}x${seen.height}`)
+      sam.say('stop')
+      await sam.scene('ready')
+    }
+    expect(/encoder="?nvh264enc/.test(Bun.stripANSI(world.log('sam'))), 'the stand-in was not used')
+    return sizes.join(', ')
+  },
+
+  async 'an encoder that fails in the middle is replaced by the next'({ world, relay }) {
+    const took: string[] = []
+    for (const how of ['error', 'quiet']) {
+      const tv = await world.receiver(`Loft ${how}`, relay, GUESTS)
+      const sam = await Desk.start(world, `sam-${how}`, relay, { CONTRAIL_STAND_IN: `nvh264enc,16,90,${how}` })
+      sam.say(`open ${(await tv.status()).pairing.url}`)
+      sam.say('share screen')
+      await sam.scene('mirror')
+      const { sid } = (await tv.status()).cast.session!
+      const log = () => Bun.stripANSI(world.log(`sam-${how}`))
+      await until('the encoder to fail', () => log().includes('the encoder failed'), 20_000)
+      const failed = performance.now()
+      await until('another encoder', () => /encoder="?openh264enc/.test(log()))
+      const from = readFrames(tv.frames).length
+      await until('pictures from it', () => readFrames(tv.frames).length > from + 30)
+      took.push(`${Math.round(performance.now() - failed)} ms after ${how}`)
+      const { cast } = await tv.status()
+      expect(cast.state === 'playing' && cast.session?.sid === sid, `the cast is ${JSON.stringify(cast)}`)
+      expect(!sam.scenes.includes('trouble'), `it said ${sam.scenes.join(', ')}`)
+      // The next cast knows better from the start.
+      sam.say('stop')
+      await sam.scene('ready')
+      sam.say('share screen')
+      await sam.scene('mirror')
+      expect(log().match(/encoder="?nvh264enc/g)!.length === 2, 'the encoder that failed was taken again')
+      sam.say('quit')
+    }
+    return `31 pictures from the next one ${took.join(', ')}`
+  },
+
+  async 'the network is gone for a while'({ world }) {
+    const cable = await Cable.lay()
+    try {
+      const relay = await world.relayOnTheNetwork()
+      const tv = await world.receiver('Terrace', relay, GUESTS)
+      const sam = await Desk.start(world, 'sam', relay, {}, cable.through)
+      sam.say(`open ${(await tv.status()).pairing.url}`)
+      sam.say('share screen')
+      await sam.scene('mirror')
+      const pictures = () => readFrames(tv.frames).length
+      await until('pictures', () => pictures() > 20)
+      const { sid } = (await tv.status()).cast.session!
+      // Shorter than the time that a display waits for somebody.
+      await cable.pull()
+      await Bun.sleep(9000)
+      const before = pictures()
+      await cable.plug()
+      let back = performance.now()
+      await until('pictures again', () => pictures() > before + 10, 8000)
+      const short = Math.round(performance.now() - back)
+      expect((await tv.status()).cast.session?.sid === sid, 'it is another cast')
+      // Longer. The display gives up on the picture, and the app has to find its way back to it.
+      await cable.pull()
+      await sam.waitFor('a word about the connection', view => !view.connected, 40_000)
+      // By now it tries every half a minute, and has just done so.
+      await Bun.sleep(37_000)
+      await cable.plug()
+      back = performance.now()
+      await sam.waitFor('the display again', view => view.connected, 6000)
+      const long = Math.round(performance.now() - back)
+      await Bun.sleep(1000)
+      // "The display did not answer", if it says so, and then something new.
+      sam.say('else')
+      await sam.scene('ready')
+      sam.say('share screen')
+      await sam.scene('mirror')
+      return `pictures ${short} ms after 9 seconds without it, and the display ${long} ms after a longer time`
+    } finally {
+      await cable.remove()
+    }
+  },
+
   async 'mirror through a TURN server'({ world }) {
     const relay = await world.relay(await world.turn())
     const tv = await world.receiver('Shed', relay, GUESTS)
@@ -301,6 +398,12 @@ const tests: Tests = {
     expect((await audio.listen(TV)) === 0, 'it plays on during a pause')
     sam.say('resume')
     await until('the tone again', async () => near(await audio.listen(TV), 440, 3), 10_000)
+    // Losing the sound for a moment is no reason to lose the picture.
+    const { sid } = (await tv.status()).cast.session!
+    await audio.cut('Contrail')
+    await until('a word about it', () => world.log('sam').includes('the sound has stopped'))
+    await until('the tone once more', async () => near(await audio.listen(TV), 440, 3), 10_000)
+    expect((await tv.status()).cast.session?.sid === sid && !sam.scenes.includes('trouble'), 'the picture was lost with the sound')
   },
 
   async 'the screen of a Wayland desktop, through the portal and PipeWire'({ world, relay }) {
@@ -338,8 +441,14 @@ const tests: Tests = {
     await ana.scene('ready')
     ana.say('share window')
     await ana.scene('mirror')
-    const last = said.flatMap(line => (line['select'] ? [line['select'] as Record<string, unknown>] : [])).at(-1)!
-    expect(last['types'] === 2 && last['token'] === '', `for a window it asked ${JSON.stringify(last)}`)
+    const last = () => said.flatMap(line => (line['select'] ? [line['select'] as Record<string, unknown>] : [])).at(-1)!
+    expect(last()['types'] === 2 && last()['token'] === '' && last()['persist'] === 0, `for a window it asked ${JSON.stringify(last())}`)
+    // The stand-in gives a token for the window all the same. The screen is asked for with its own, or it would be the window again.
+    ana.say('stop')
+    await ana.scene('ready')
+    ana.say('share screen')
+    await ana.scene('mirror')
+    expect(last()['types'] === 1 && last()['token'] === 'token-2', `for the screen after a window it asked ${JSON.stringify(last())}`)
     return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn in a browser to decoded (95%: ${seen.p95} ms)`
   },
 

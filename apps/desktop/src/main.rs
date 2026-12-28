@@ -14,6 +14,7 @@ mod window;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::{Mutex, PoisonError};
 
 use anyhow::Context;
 use contrail_display::folders;
@@ -22,6 +23,10 @@ use tracing_subscriber::EnvFilter;
 
 use crate::app::App;
 use crate::arguments::{Arguments, Start};
+
+/// What further starts have asked for while this one was still starting. `None` as soon as
+/// there is an app to do it.
+static EARLY: Mutex<Option<Vec<Arguments>>> = Mutex::new(Some(Vec::new()));
 
 const NOWHERE: &str = "there is no home folder. Use --settings and --state";
 
@@ -87,7 +92,7 @@ fn run(arguments: Arguments) -> anyhow::Result<()> {
             |handle, words, folder| {
                 let words = words.into_iter().skip(1).map(Into::into);
                 match arguments::parse(words, &PathBuf::from(folder)) {
-                    Ok(Start::Run(arguments)) => handle.state::<App>().follow(handle, arguments),
+                    Ok(Start::Run(arguments)) => started_again(handle, arguments),
                     Ok(_) => {}
                     Err(error) => tracing::warn!(%error, "a second start made no sense"),
                 }
@@ -107,9 +112,15 @@ fn run(arguments: Arguments) -> anyhow::Result<()> {
             bridge::receive,
             bridge::open_display_settings,
             bridge::settings,
+            bridge::surroundings,
             bridge::change_settings,
         ])
         .setup(move |tauri| {
+            // Another start would have gone to the one that is running, and there is none.
+            if arguments.is_only_an_end() {
+                tauri.handle().exit(0);
+                return Ok(());
+            }
             // After the first instance has been found, so that a second start costs nothing.
             contrail_sender::prepare()?;
             let app = tauri::async_runtime::block_on(async { App::new(settings, state) })?;
@@ -117,7 +128,12 @@ fn run(arguments: Arguments) -> anyhow::Result<()> {
             let handle = tauri.handle();
             window::make_main(handle)?;
             app::follow_changes(handle);
+            app::leave_when_idle(handle);
             handle.state::<App>().follow(handle, arguments);
+            let early = EARLY.lock().unwrap_or_else(PoisonError::into_inner).take();
+            for arguments in early.unwrap_or_default() {
+                handle.state::<App>().follow(handle, arguments);
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -132,4 +148,14 @@ fn run(arguments: Arguments) -> anyhow::Result<()> {
             }
         });
     Ok(())
+}
+
+/// A second start hands over what it was given, perhaps before the first one is ready.
+fn started_again(handle: &tauri::AppHandle, arguments: Arguments) {
+    let mut early = EARLY.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(early) = &mut *early {
+        return early.push(arguments);
+    }
+    drop(early);
+    handle.state::<App>().follow(handle, arguments);
 }

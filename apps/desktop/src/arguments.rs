@@ -37,6 +37,17 @@ pub struct Arguments {
     pub asks: Vec<Ask>,
 }
 
+impl Arguments {
+    /// Nothing but an end to what may be running.
+    pub fn is_only_an_end(&self) -> bool {
+        !self.display && self.only_stops() && (self.quit || !self.asks.is_empty())
+    }
+
+    pub fn only_stops(&self) -> bool {
+        self.asks.iter().all(|ask| matches!(ask, Ask::Stop))
+    }
+}
+
 pub enum Start {
     Run(Arguments),
     Say(String),
@@ -174,6 +185,16 @@ mod tests {
         ));
         assert!(matches!(run(&["--stop"]).asks[..], [Ask::Stop]));
         assert!(run(&["--quit"]).quit);
+        for (words, end) in [
+            (&["--stop"][..], true),
+            (&["--quit"], true),
+            (&[], false),
+            (&["--hidden"], false),
+            (&["--stop", "a.mp4"], false),
+            (&["--stop", "--display"], false),
+        ] {
+            assert_eq!(run(words).is_only_an_end(), end, "{words:?}");
+        }
         assert!(run(&["--display"]).display);
         let wrong = parse(["--share", "camera"].map(Into::into), Path::new("/"));
         assert!(wrong.is_err());

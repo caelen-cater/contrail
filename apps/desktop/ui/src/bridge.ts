@@ -108,6 +108,13 @@ export interface Settings {
   readonly autostart: boolean
 }
 
+export interface Surroundings {
+  /** This desktop has a place for small icons. */
+  readonly tray: boolean
+  /** Programs cannot take keys here, and have to ask the desktop for them. */
+  readonly keysFromDesktop: boolean
+}
+
 /** What went wrong with a setting, by its name. */
 export type SettingsAnswer = { readonly settings: Settings; readonly wrong: Partial<Record<keyof Settings, string>> }
 
@@ -145,5 +152,6 @@ export interface Bridge {
   /** The page with the settings of this computer as a display. */
   openDisplaySettings(): void
   settings(): Promise<Settings>
+  surroundings(): Promise<Surroundings>
   changeSettings(change: Partial<Settings>): Promise<SettingsAnswer>
 }

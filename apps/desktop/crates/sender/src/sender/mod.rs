@@ -28,6 +28,7 @@ use crate::capture::{self, Choice, Chooser};
 use crate::failure::{Failure, Reason};
 use crate::media::{Area, Peer, Said as MediaSaid, Shot, Surface};
 use crate::nearby::Nearby;
+use crate::network;
 use crate::serve::Served;
 use crate::vault::Vault;
 use crate::view::{Display, Note, Playing, Scene, Showing, Source, View, Wish as WishView};
@@ -69,8 +70,6 @@ pub enum Ask {
     Else,
     Forget(DeviceId),
     Settings(Settings),
-    /// The network is back, or the computer has woken up.
-    Hurry,
     /// Ends everything, and says when it has.
     Quit(oneshot::Sender<()>),
 }
@@ -125,7 +124,9 @@ impl Sender {
         let (news, news_inbox) = mpsc::unbounded_channel();
         let (found, found_inbox) = mpsc::unbounded_channel();
         let (media, media_inbox) = mpsc::unbounded_channel();
+        let (back, back_inbox) = mpsc::unbounded_channel();
         Nearby::look(found);
+        tokio::spawn(network::watch(back));
         let mut desk = Desk {
             me: identity.id().as_str().to_owned(),
             identity,
@@ -161,6 +162,7 @@ impl Sender {
             news: news_inbox,
             found: found_inbox,
             media: media_inbox,
+            back: back_inbox,
         };
         tokio::spawn(desk.run(inboxes, view, pictures));
         Ok(Self {
@@ -176,6 +178,8 @@ struct Inboxes {
     news: mpsc::UnboundedReceiver<News>,
     found: mpsc::UnboundedReceiver<mdns::Nearby>,
     media: mpsc::UnboundedReceiver<MediaSaid>,
+    /// The network is back, or the computer has woken up.
+    back: mpsc::UnboundedReceiver<()>,
 }
 
 /// What comes back from work that was done elsewhere, with what it was done for.
@@ -303,6 +307,11 @@ impl Desk {
                     self.met(&id);
                 }
                 Some(said) = inboxes.media.recv() => self.media(said, &pictures),
+                Some(()) = inboxes.back.recv() => {
+                    if let Some(link) = self.visit.as_mut().and_then(|visit| visit.link.as_mut()) {
+                        link.hurry();
+                    }
+                }
                 () = sleep_until(due) => self.late(),
             }
             self.follow_up();
@@ -381,11 +390,6 @@ impl Desk {
                     self.look_around();
                 }
             }
-            Ask::Hurry => {
-                if let Some(link) = self.visit.as_mut().and_then(|visit| visit.link.as_mut()) {
-                    link.hurry();
-                }
-            }
             Ask::Quit(_) => {}
         }
     }
@@ -422,7 +426,11 @@ impl Desk {
                 }
             }
             News::Chosen(number, chosen) => {
-                if let Ok((_, Some(token))) = &chosen {
+                // One for a window would share it again when somebody asks for the screen:
+                // not every desktop looks at what the token is for.
+                if let Ok((shot, Some(token))) = &chosen
+                    && shot.surface != Surface::Window
+                {
                     self.keep_token(token);
                 }
                 if self.wish_is(number) {
