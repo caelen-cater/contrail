@@ -61,9 +61,13 @@ export class World {
   async close(keep: boolean): Promise<void> {
     for (const { process } of this.#processes.toReversed()) process.kill()
     await Promise.all(this.#processes.map(({ process }) => process.exited))
-    if (keep) console.log(`Logs are in ${this.folder}`)
-    // Windows holds on to a file for a moment after the program that had it is gone.
-    else rmSync(this.folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+    if (keep) return console.log(`Logs are in ${this.folder}`)
+    try {
+      rmSync(this.folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+    } catch (error) {
+      // Windows holds on to the files of a program that is gone, and a browser takes a while to go.
+      if (!WINDOWS) throw error
+    }
   }
 
   log(name: string): string {

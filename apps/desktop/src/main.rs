@@ -115,7 +115,7 @@ fn run(arguments: Arguments) -> anyhow::Result<()> {
             let app = tauri::async_runtime::block_on(async { App::new(settings, state) })?;
             tauri.manage(app);
             let handle = tauri.handle();
-            window::make_main(handle, false)?;
+            window::make_main(handle)?;
             app::follow_changes(handle);
             handle.state::<App>().follow(handle, arguments);
             Ok(())

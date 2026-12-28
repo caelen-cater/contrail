@@ -76,7 +76,7 @@ for (const plugin of Object.keys(plugins)) {
 files.set(TLS, join(gstreamer, TLS))
 follow(join(gstreamer, TLS))
 // Their code is in the plugins, which are files of their own.
-for (const project of ['gst-plugins-good-1.0', 'gst-libav-1.0', 'glib-networking', 'libvpx']) used.add(project)
+for (const project of ['gst-plugins-good-1.0', 'gst-libav-1.0', 'gst-plugins-rs', 'glib-networking', 'libvpx']) used.add(project)
 
 if (wrong.size) throw new Error([...wrong].join('\n'))
 

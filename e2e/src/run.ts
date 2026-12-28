@@ -11,7 +11,7 @@ import type { Browser } from 'playwright'
 import { complaints, Person, startBrowser } from './browser.ts'
 import { measure, readFrames } from './frames.ts'
 import { serveMedia, type MediaServer } from './media.ts'
-import { NotHere, NotRun, type Relay, until, World } from './world.ts'
+import { NotHere, NotRun, type Relay, until, WINDOWS, World } from './world.ts'
 
 /** Milliseconds from drawing to decoding. The LAN target in ARCHITECTURE.md is 100 to the display. */
 const LATENCY_LIMIT = Number(process.env['LATENCY_LIMIT'] ?? 100)
@@ -191,9 +191,10 @@ const tests: Record<string, Test> = {
     // Only then does it end after an hour, as nobody presses stop on a picture.
     expect(cast.media?.mime === 'image/png' && !cast.media.live && cast.media.position === 0, `it is taken for a film: ${JSON.stringify(cast.media)}`)
     await sam.reads(/Hallway/)
-    // GStreamer has a way to get stuck on these for ever.
+    // GStreamer has a way to get stuck on these for ever. The one that comes with our installer has another.
     await sam.playLink(`${media.origin}/wave.gif`)
-    await sam.reads(/cannot play|could not/i, 5000)
+    if (WINDOWS) await receiver.waitFor('the moving picture', ({ cast }) => cast.state === 'playing' && cast.media?.mime === 'image/gif', 5000)
+    else await sam.reads(/cannot play|could not/i, 5000)
   },
 
   async 'media that cannot be played says so'({ world, relay, browser, media }) {

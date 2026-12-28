@@ -12,6 +12,8 @@ async function connect(): Promise<Bridge> {
   throw new Error('This page only works inside the Contrail app.')
 }
 
+// It comes from the disk, so nobody waits for this. Without it the first words come up in another typeface.
+await Promise.race([document.fonts.load('1em "Mona Sans"'), new Promise(resolve => setTimeout(resolve, 500))])
 const bridge = await connect()
 let store: Store | undefined
 // The window opens to say it, and that is on a page of its own.

@@ -1,9 +1,12 @@
 //! The windows: the small one, the one to draw a rectangle on, and a display's own
 //! settings page.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use contrail_sender::Ask;
 use contrail_sender::view::{Scene, View};
-use tauri::webview::WebviewWindowBuilder;
+use tauri::webview::{PageLoadEvent, WebviewWindowBuilder};
 use tauri::{AppHandle, Manager, WebviewUrl, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
@@ -31,13 +34,35 @@ fn builder<'a>(handle: &'a AppHandle, name: &str, page: WebviewUrl) -> Builder<'
     builder
 }
 
-pub fn make_main(handle: &AppHandle, visible: bool) -> tauri::Result<()> {
+/// Whether there is something to see in the window, and whether somebody wants to see it.
+/// It would come up white otherwise, also on a dark desktop.
+static LOADED: AtomicBool = AtomicBool::new(false);
+static WANTED: AtomicBool = AtomicBool::new(false);
+const LOADS_WITHIN: Duration = Duration::from_secs(3);
+
+fn loaded(handle: &AppHandle) {
+    if !LOADED.swap(true, Ordering::Relaxed) && WANTED.load(Ordering::Relaxed) {
+        show(handle);
+    }
+}
+
+pub fn make_main(handle: &AppHandle) -> tauri::Result<()> {
     let window = builder(handle, MAIN, WebviewUrl::App("index.html".into()))
         .title("Contrail")
         .inner_size(420.0, height(handle))
         .min_inner_size(340.0, 480.0)
-        .visible(visible)
+        .visible(false)
+        .on_page_load(|window, page| {
+            if page.event() == PageLoadEvent::Finished {
+                loaded(window.app_handle());
+            }
+        })
         .build()?;
+    let late = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(LOADS_WITHIN).await;
+        loaded(&late);
+    });
     let handle = handle.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. } => {
@@ -67,6 +92,10 @@ fn height(handle: &AppHandle) -> f64 {
 }
 
 pub fn show(handle: &AppHandle) {
+    WANTED.store(true, Ordering::Relaxed);
+    if !LOADED.load(Ordering::Relaxed) {
+        return;
+    }
     if let Some(window) = handle.get_webview_window(MAIN) {
         let _ = window.show();
         let _ = window.unminimize();

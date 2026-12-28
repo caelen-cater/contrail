@@ -40,6 +40,7 @@ export const plugins: Record<string, string> = {
   mpg123: 'sound',
   jpeg: 'pictures',
   png: 'pictures',
+  gif: 'pictures that move',
   // A shared screen, on its way.
   webrtc: 'the connection between two devices',
   nice: 'finds the way between them',
@@ -78,6 +79,7 @@ export const projects: Record<string, Project> = {
   'gst-plugins-bad-1.0': { licence: 'LGPL-2.1-or-later, with parts under BSD-3-Clause (usrsctp) and MIT (the headers of NVIDIA, AMD and Intel)', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-bad/', libraries: /^gst(adaptivedemux|codecparsers|codecs|cuda|d3d11|d3d12|d3dshader|dxva|mpegts|sctp|uridownloader|webrtc|webrtcnice|winrt)-1\.0$/ },
   'gst-plugins-good-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-good/', libraries: /^$/, texts: 'gst-plugins-base-1.0' },
   'gst-libav-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gst-libav/', libraries: /^$/, texts: 'gst-plugins-base-1.0' },
+  'gst-plugins-rs': { licence: 'MIT or Apache-2.0', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-rs/', libraries: /^$/, texts: 'openssl' },
   ffmpeg: { licence: 'LGPL-2.1-or-later', source: 'https://ffmpeg.org/releases/', libraries: /^(avcodec|avfilter|avformat|avutil|swresample|swscale)$/ },
   glib: { licence: 'LGPL-2.1-or-later', source: 'https://download.gnome.org/sources/glib/', libraries: /^(gio|glib|gmodule|gobject)-2\.0$/ },
   'glib-networking': { licence: 'LGPL-2.1-or-later, with an exception for OpenSSL', source: 'https://download.gnome.org/sources/glib-networking/', libraries: /^gioopenssl$/, texts: 'glib' },

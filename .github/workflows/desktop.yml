@@ -119,7 +119,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils appstream-compose
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils appstream-compose librsvg2-common
       - run: apps/desktop/packaging/flatpak/build.sh dist
       - uses: actions/upload-artifact@v7
         with: { name: contrail-flatpak, path: dist/*.flatpak, retention-days: 14 }
@@ -302,7 +302,7 @@ jobs:
         working-directory: e2e
       - name: The web sender and the installed display
         if: '!cancelled()'
-        run: bun src/run.ts "mirror by typed code" && bun src/run.ts "MP4 and HLS" && bun src/run.ts "a file"
+        run: bun src/run.ts "mirror by typed code" && bun src/run.ts "MP4 and HLS" && bun src/run.ts "a file" && bun src/run.ts "a picture"
         working-directory: e2e
         env: { LATENCY_LIMIT: 250 }
       - uses: actions/upload-artifact@v7
