@@ -1,10 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
-import { Room, type Admission, type Attachment, type RoomHost, type RoomState, type Socket } from "@contrail/relay-core";
-import { clock, relayConfig, relayTokens, type Env } from "./env.ts";
-import { limiters } from "./limiter.ts";
+import { MAX_ENVELOPE, Room, type Admission, type Attachment, type RoomHost, type RoomState, type Socket } from "@contrail/relay-core";
+import { clock, isSwitchedOff, relayConfig, relayTokens, unnamed, type Env } from "./env.ts";
+import { ban, giveBack, limiters } from "./limiter.ts";
 import { workerLog } from "./log.ts";
 
 const ADMISSION = "X-Contrail-Admission";
+
+/**
+ * Frames that may still come from a device after the relay has closed its socket. The connection lasts until the
+ * device closes it too, and one that does not, on purpose, would have us pay for all it sends for as long as it likes.
+ */
+const FRAMES_AFTER_CLOSE = 5_000;
 
 class DeviceSocket implements Socket {
   constructor(
@@ -22,6 +28,10 @@ class DeviceSocket implements Socket {
 
   get lastPing(): number | null {
     return this.ctx.getWebSocketAutoResponseTimestamp(this.raw)?.getTime() ?? null;
+  }
+
+  get backlog(): number {
+    return this.raw.bufferedAmount;
   }
 
   send(frame: Uint8Array): void {
@@ -46,6 +56,7 @@ export class ContrailRoom extends DurableObject<Env> implements RoomHost {
   readonly #room: Room;
   #alarmAt: number | null = null;
   #state: RoomState | null = null;
+  readonly #afterClose = new WeakMap<WebSocket, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -65,27 +76,33 @@ export class ContrailRoom extends DurableObject<Env> implements RoomHost {
   override fetch(request: Request): Response {
     const admission = JSON.parse(request.headers.get(ADMISSION)!) as Admission;
     const { 0: device, 1: socket } = new WebSocketPair();
-    this.ctx.acceptWebSocket(socket);
+    this.ctx.acceptWebSocket(socket, [admission.client]);
     this.#room.open(new DeviceSocket(this.ctx, socket), admission);
     return new Response(null, { status: 101, webSocket: device });
   }
 
-  override webSocketMessage(socket: WebSocket, data: string | ArrayBuffer): void | Promise<void> {
-    return this.#room.message(new DeviceSocket(this.ctx, socket), typeof data === "string" ? data : new Uint8Array(data));
-  }
-
-  override webSocketClose(raw: WebSocket): void {
+  override webSocketMessage(raw: WebSocket, data: string | ArrayBuffer): void | Promise<void> {
     const socket = new DeviceSocket(this.ctx, raw);
-    this.#room.closed(socket);
-    socket.close(1000, "");
+    const frame = typeof data === "string" ? data : new Uint8Array(data);
+    if (socket.attachment.state === "gone") return this.#ignore(raw, frame.length);
+    if (isSwitchedOff(this.env)) return this.#switchOff();
+    return this.#room.message(socket, frame);
   }
 
-  override webSocketError(raw: WebSocket): void {
-    this.#room.closed(new DeviceSocket(this.ctx, raw));
+  override async webSocketClose(raw: WebSocket): Promise<void> {
+    const socket = new DeviceSocket(this.ctx, raw);
+    const done = this.#room.closed(socket);
+    socket.close(1000, "");
+    await Promise.all([done, this.#leave(raw)]);
+  }
+
+  override async webSocketError(raw: WebSocket): Promise<void> {
+    await Promise.all([this.#room.closed(new DeviceSocket(this.ctx, raw)), this.#leave(raw)]);
   }
 
   override async alarm(): Promise<void> {
     this.#alarmAt = null;
+    if (isSwitchedOff(this.env)) return this.#switchOff();
     this.#room.alarm();
     // An object that has stored anything takes up 12 KB for good, unless it clears up after itself. A device that
     // was closed for its silence never answers, so its socket stays on the list.
@@ -112,10 +129,36 @@ export class ContrailRoom extends DurableObject<Env> implements RoomHost {
     this.#alarmAt = ticks;
     void this.ctx.storage.setAlarm(ticks);
   }
+
+  /** There is no way to end one connection from this side, only all of them. The others dial again by themselves. */
+  async #ignore(raw: WebSocket, size: number): Promise<void> {
+    const before = this.#afterClose.get(raw) ?? 0;
+    const now = before + Math.ceil(size / MAX_ENVELOPE);
+    this.#afterClose.set(raw, now);
+    if (before > FRAMES_AFTER_CLOSE || now <= FRAMES_AFTER_CLOSE) return;
+    workerLog(this.env.LOG_LEVEL)("warn", "room_reset", { reason: "a device goes on sending on a socket that is closed" });
+    const [client] = this.ctx.getTags(raw);
+    if (client !== undefined) await ban(this.env, client).catch(() => {});
+    this.ctx.abort("a device goes on sending on a socket that is closed");
+  }
+
+  async #leave(raw: WebSocket): Promise<void> {
+    const [client] = this.ctx.getTags(raw);
+    if (client !== undefined) await giveBack(this.env, client);
+  }
+
+  /** Every room with a socket in it wakes up within three and a half intervals of `ping`, and then gets here. */
+  async #switchOff(): Promise<void> {
+    for (const socket of this.sockets()) {
+      socket.attachment = { state: "gone" };
+      socket.close(1001, "this relay is switched off");
+    }
+    await this.ctx.storage.deleteAll();
+  }
 }
 
 export function enterRoom({ CONTRAIL_ROOMS: rooms }: Env, admission: Admission): Promise<Response> {
-  return rooms.getByName(admission.room).fetch("https://room/", {
+  return unnamed(rooms, admission.room).fetch("https://room/", {
     headers: { Upgrade: "websocket", [ADMISSION]: JSON.stringify(admission) },
   });
 }

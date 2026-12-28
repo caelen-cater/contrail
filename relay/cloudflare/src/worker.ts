@@ -1,6 +1,6 @@
 import { clientKey, Relay, type Assets, type CodeStore, type Connection } from "@contrail/relay-core";
-import { clock, relayConfig, relayTokens, type Env } from "./env.ts";
-import { limiters } from "./limiter.ts";
+import { clock, isSwitchedOff, relayConfig, relayTokens, type Env } from "./env.ts";
+import { limiters, numberOf } from "./limiter.ts";
 import { workerLog } from "./log.ts";
 import { registry } from "./registry.ts";
 import { enterRoom } from "./room.ts";
@@ -10,7 +10,8 @@ export { ContrailLimiter } from "./limiter.ts";
 export { ContrailRegistry } from "./registry.ts";
 export { ContrailRoom } from "./room.ts";
 
-const MINUTE = 60_000;
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
 
 export default {
   async fetch(request, env) {
@@ -22,6 +23,7 @@ export default {
     }
     // Files are served without this Worker, so what else comes here is not there.
     if (!/^\/(v1|c|\.well-known)\//.test(pathname)) return env.ASSETS.fetch(request);
+    if (isSwitchedOff(env)) return problem(503, "internal", "This relay is switched off.", { "Retry-After": "3600" });
 
     const connection: Connection = {
       address: request.headers.get("CF-Connecting-IP") ?? "",
@@ -33,7 +35,10 @@ export default {
         const { success } = await env.CONTRAIL_GUARD.limit({ key: clientKey(connection.address) });
         if (!success) return problem(429, "rate_limited", "Too many requests.", { "Retry-After": "60" });
       }
-      return await relayFor(env).fetch(request, connection, (admission) => enterRoom(env, admission));
+      // The room keeps this for as long as the socket is open, so it gets no address.
+      return await relayFor(env).fetch(request, connection, (admission) =>
+        enterRoom(env, { ...admission, client: numberOf(env, admission.client) }),
+      );
     } catch (error) {
       workerLog(env.LOG_LEVEL)("error", "request_failed", { error: String(error) });
       return problem(503, "internal", "Something went wrong.");
@@ -64,9 +69,13 @@ function codes(env: Env): CodeStore {
     keep: (device, code) => registry(env).keep(device, code),
     pick: (device, replace) => registry(env).pick(device, replace),
     resolve: (code) => registry(env).resolve(code),
-    // Every visitor asks, and the answer changes a few times in the life of a relay.
+    // Every visitor asks, and the answer changes a few times in the life of a relay. Too short an answer would make
+    // a page take the beginning of a code for all of it, so it is not kept while longer codes may be on their way.
     async longest() {
-      if (clock.now() >= known.until) known = { length: await registry(env).longest(), until: clock.now() + MINUTE };
+      if (clock.now() >= known.until) {
+        const { length, mayGrow } = await registry(env).codeLength();
+        known = { length, until: clock.now() + (mayGrow ? SECOND : MINUTE) };
+      }
       return known.length;
     },
   };

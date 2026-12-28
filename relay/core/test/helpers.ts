@@ -68,6 +68,8 @@ export class FakeSocket implements Socket {
   readonly sent: Uint8Array[] = [];
   closedWith: { code: number; reason: string } | null = null;
   lastPing: number | null = null;
+  /** Set by a test to a socket that does not read. */
+  backlog = 0;
 
   get attachment(): Attachment {
     return structuredClone(this.#attachment) as Attachment;
@@ -198,6 +200,6 @@ export class World implements RoomHost {
   /** The device's side of the connection is gone. */
   hangUp(socket: FakeSocket): void {
     this.open.splice(this.open.indexOf(socket), 1);
-    this.room.closed(socket);
+    void this.room.closed(socket);
   }
 }

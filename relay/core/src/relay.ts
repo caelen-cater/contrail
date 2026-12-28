@@ -132,6 +132,8 @@ export class Relay {
         if (kept) return Response.json(kept);
       }
       await limit("codes", id);
+      // Devices are free to make up, and all of them together decide how long everybody's codes are.
+      await limit("addressCodes", clientKey(c.env.address));
       return Response.json(await codes.pick(id, renew === undefined));
     });
 
@@ -146,7 +148,7 @@ export class Relay {
     app.post("/v1/turn", async (c) => {
       const { id } = authorise(c);
       await limit("turns", id);
-      return Response.json(turn ? await turn.issue(id) : { iceServers: [], ttl: 3600 });
+      return Response.json(turn ? await turn.issue(id, clientKey(c.env.address)) : { iceServers: [], ttl: 3600 });
     });
 
     app.get("/.well-known/contrail", async (c) => {

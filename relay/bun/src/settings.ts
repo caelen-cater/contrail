@@ -111,6 +111,7 @@ export function readSettings(env: Env): Settings {
     ping: whole("PING_SECONDS", DEFAULT_PING, 1, 60),
     limits: {
       rates: {
+        ...DEFAULT_LIMITS.rates,
         opens: rate("LIMIT_OPENS_PER_MINUTE", "opens"),
         lookups: rate("LIMIT_LOOKUPS_PER_MINUTE", "lookups"),
         pakes: rate("LIMIT_CODE_TRIES_PER_HOUR", "pakes"),

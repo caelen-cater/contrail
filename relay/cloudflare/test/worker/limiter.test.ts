@@ -2,6 +2,7 @@ import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "c
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../src/env.ts";
+import { limiters } from "../../src/limiter.ts";
 import { call, Device, Line, roomOf } from "./helpers.ts";
 
 const limiterOf = (key: string) => env.CONTRAIL_LIMITERS.get(env.CONTRAIL_LIMITERS.idFromName(key));
@@ -23,7 +24,7 @@ describe("the limits of an address", () => {
   });
 
   it("write nothing down for somebody who opens a page or two", async () => {
-    for (let i = 0; i < 10; i++) await limiterOf("198.51.100.2").take("opens");
+    for (let i = 0; i < 10; i++) await limiterOf("198.51.100.2").take("lookups");
     expect(await rowsIn("198.51.100.2")).toBe(0);
   });
 
@@ -33,6 +34,36 @@ describe("the limits of an address", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31_000 });
     await runDurableObjectAlarm(limiterOf("198.51.100.3"));
     expect(await rowsIn("198.51.100.3")).toBe(0);
+  });
+
+  it("let an address have a thousand sockets open, and count only those that are", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    const open = async () => {
+      vi.setSystemTime(Date.now() + 200);
+      return limiterOf("198.51.100.9").take("opens");
+    };
+    let opened = 0;
+    while ((await open()) === 0) opened++;
+    // Places come back by themselves too, a thousand a day, in case one gets lost.
+    expect(opened).toBeGreaterThanOrEqual(1_000);
+    expect(opened).toBeLessThan(1_005);
+    await evictDurableObject(limiterOf("198.51.100.9"));
+    expect(await open()).toBeGreaterThan(0);
+    await limiterOf("198.51.100.9").give();
+    expect(await open()).toBe(0);
+    expect(await open()).toBeGreaterThan(0);
+  });
+
+  it("are not asked again before the time that they gave", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    const { take } = limiters(env);
+    let wait = 0;
+    while (wait === 0) wait = await take("pakes", "198.51.100.10");
+    vi.setSystemTime(Date.now() + 1_000);
+    expect(take("pakes", "198.51.100.10")).toBe(wait - 1);
+    expect(await take("opens", "198.51.100.10")).toBe(0);
+    vi.setSystemTime(Date.now() + wait * 1_000);
+    expect(await take("pakes", "198.51.100.10")).toBe(0);
   });
 
   it("do not know which address they count", async () => {

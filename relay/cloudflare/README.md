@@ -5,9 +5,9 @@ The hosted relay: one Worker called `contrail` that answers for everything. It i
 | Part | What it does |
 | --- | --- |
 | `src/worker.ts` | Takes every request that is not for a file, and passes it to the relay core |
-| `src/room.ts` | `ContrailRoom`: one Durable Object for each display, named after its device ID, with hibernating sockets |
+| `src/room.ts` | `ContrailRoom`: one Durable Object for each display, with hibernating sockets |
 | `src/registry.ts` | `ContrailRegistry`: one object in all, for the codes and for the TURN credentials given out |
-| `src/limiter.ts` | `ContrailLimiter`: one object for each client address or device that comes near a limit |
+| `src/limiter.ts` | `ContrailLimiter`: one object for each client address, and for each device that asks for codes or TURN |
 | `src/turn.ts` | Credentials from Cloudflare Realtime TURN |
 | `tools/build.ts` | Puts the web sender and the site into one folder, with their headers |
 | `tools/soak.ts` | Stays connected for a day and says how that went |
@@ -60,9 +60,15 @@ Nobody notices a deployment. Rooms are asleep nearly all the time, and take up t
 
 ### Switch contrail.sh on
 
-`https://contrail.caelen.workers.dev` always works. For the real name, take the `#` away from `routes` in `wrangler.toml` and deploy. The zone already has records for `contrail.sh` and `www.contrail.sh` that go through Cloudflare, which routes need. To go back, put the `#` in again and delete the two routes in the dashboard (Workers & Pages, contrail, Settings, Domains & Routes), because a deployment without them does not remove them.
+Until then the relay is at `https://contrail.caelen.workers.dev`. For the real name, change three things in one commit, and deploy:
 
-Then start the workflow "Deployed relay" with `https://contrail.sh`. A zone has protections that `workers.dev` does not have, and we could not try them. If displays are turned away with 403 and browsers are not, it is the Browser Integrity Check: switch it off for `/v1/*` with a Configuration Rule.
+1. In `wrangler.toml`, take the `#` away from `routes`.
+2. There too, set `workers_dev = false`, and take `contrail.caelen.workers.dev` out of `HOSTS`. That address is in this public repository and leads to the same relay and the same bill, but nothing that you set up for the zone stands in front of it: no rate limiting rule, no blocked address, no "Under Attack Mode".
+3. In [`relay.yml`](../../.github/workflows/relay.yml), write `https://contrail.sh` in the two places that have the old address. Start that workflow after the deployment.
+
+The zone already has records for `contrail.sh` and `www.contrail.sh` that go through Cloudflare, which routes need. To go back, undo the three changes and delete the two routes in the dashboard (Workers & Pages, contrail, Settings, Domains & Routes), because a deployment without them does not remove them.
+
+A zone can turn requests away for reasons of its own, and we could not try that. If displays get 403 and browsers do not, look under Security, Events in the zone: it names the rule. Cloudflare's Browser Integrity Check, which people often suspect, looks at everything on `workers.dev` too, and displays pass it there.
 
 Two settings of the zone make it better, and both are free. They are in the dashboard, not here:
 
@@ -91,26 +97,38 @@ That is all. They work from the next request on. To see that they do, open a cas
 | Setting in `wrangler.toml` | | |
 | --- | --- | --- |
 | `TURN_CREDENTIALS_PER_DEVICE_AND_DAY` | 100 | A cast takes one for the display and two for the sender, and more every 45 minutes if it goes through TURN |
+| `TURN_CREDENTIALS_PER_ADDRESS_AND_DAY` | 300 | About 100 casts from one home, school or office |
+| `TURN_CREDENTIALS_PER_DAY` | 2,000 | A tenth of the month, so that a bad day does not cost the other thirty |
 | `TURN_CREDENTIALS_PER_MONTH` | 20,000 | About 6,700 casts, whichever way they go |
 | `TURN_GIGABYTES_PER_MONTH` | 900 | Needs a third value, see below. The first 1,000 GB each month are free |
 
 A credential lasts one hour, and Cloudflare stops counting when it ends. Over a limit, without a key, or when the service does not answer within 1.2 seconds, devices get the STUN server alone.
 
-**The number of credentials is a weak limit on money.** Most of them are never used, because nobody knows beforehand which cast will need TURN. But someone who is out to do harm can send as much as the line takes for an hour with each. Cloudflare's analytics know the real traffic, with half a minute's delay. Give the relay a token that may read them, and it looks every five minutes and stops at `TURN_GIGABYTES_PER_MONTH`. Then `TURN_CREDENTIALS_PER_MONTH` can be much higher:
+**The number of credentials is a weak limit on money, and it can be used up on purpose.** Most credentials are never used, because nobody knows beforehand which cast will need TURN. But someone who is out to do harm can send as much as the line takes for an hour with each. And someone with a handful of addresses can take all of a day's credentials, and then nobody else gets TURN until midnight UTC. Cloudflare's analytics know the real traffic, with half a minute's delay. Give the relay a token that may read them, and it looks every five minutes and stops at `TURN_GIGABYTES_PER_MONTH`. The three numbers above it can then be ten times as high:
 
 ```bash
 bunx wrangler secret put TURN_ANALYTICS_TOKEN  # My Profile, API Tokens, with "Account Analytics: Read" for this account
 ```
 
-We recommend it before the address is widely known. The three values are secrets. They belong into `wrangler secret put` or `.dev.vars`, never into a file that git knows.
+**Do not switch TURN on for the public without this third value.** Traffic can still go over the limit by what the credentials that are out already carry in their last hour, because the relay stops giving out new ones and cannot take old ones back. "TURN costs run away" below says how to. The three values are secrets. They belong into `wrangler secret put` or `.dev.vars`, never into a file that git knows.
 
 ## Limits
 
-The limits of section 16 of the protocol are exact, and counted in Durable Objects. In front of them stands a rate limit of Cloudflare's own, 600 requests a minute for one address, which costs nothing. The checks run in the Worker, before a room is woken. A room takes 64 sockets of senders, 8 from one of them.
+The limits of section 16 of the protocol are exact, and counted in Durable Objects. In front of them stands a rate limit of Cloudflare's own, 600 requests a minute for one address, which costs nothing. The checks run in the Worker, before a room is woken. A room takes 64 sockets of senders, 8 from one of them. When it is full, the address with the most sockets in it gives one up to somebody from another address, so nobody can shut the others out alone.
 
-An address is only used to count: the object that counts it has a number for a name, and forgets everything when its limits have filled up again.
+Some limits are there for the bill, and count what one client address does in all: 1,000 open sockets, 300 new codes in 10 minutes and a million envelopes an hour. By calculation, that keeps what one address can cost through its sockets to two or three dollars a day. Plain requests are another matter, and so are many addresses: see "Before the address is widely known".
+
+A device that does not read what it is sent is cut off when a megabyte waits for it. Cloudflare takes frames of up to 32 MB before the Worker sees them, and the Worker then closes the socket. It cannot refuse them earlier, so somebody who sends several of those at once can use up the memory of a room, and its devices then have to dial again.
+
+Nor can a Worker end a connection by itself. It can only ask, with a Close frame, and somebody who ignores that can go on sending, at our expense. After 5,000 more frames the room starts again, which does end all its connections, and that address gets no new ones for an hour. The others are back within a second or so. Casts that are running do not notice.
 
 `ping` is 60 seconds here, twice as long as on a relay of one's own. Every third interval the room has to wake up and look for silent devices, and that is what an idle display costs most. We measured one: it wakes every three minutes for about 25 ms, which makes 12 seconds a day. In between it is asleep, and its socket stays open.
+
+## What the relay keeps
+
+Nothing that says who cast what. An address is only used to count. What counts it, and the sockets while they are open, hold a number that only this Worker can work out from the address, and the count is deleted when the limits have filled up again. A code is kept with the device ID of its display until ten minutes after it ends. With a TURN key, the relay also counts who got credentials today, by device ID and by that number, and forgets it the next day. The logs hold no code, no token, no address and no whole device ID.
+
+Cloudflare keeps numbers of its own for 90 days: when each object was awake, and how much it did. The object of a room is known there by a number and not by the device ID of its display. Until 28 December 2026 it was the device ID, so in the analytics of that time the test displays can be told apart.
 
 ## What it costs
 
@@ -120,10 +138,10 @@ Prices as of December 2026: [Workers](https://developers.cloudflare.com/workers/
 | --- | --- | --- | --- |
 | **A display that is online all day** | | | |
 | Renewing its code every 5 minutes | 288 | 288 | 288 |
-| A new code every hour | 24 | 48 | 144 |
+| A new code every hour | 24 | 72 | 144 |
 | Looking for silent sockets every 3 minutes | | 480 | 480 |
-| Together | **312** | **816** | **912** |
-| **A cast** | **8** | **19** | **18** |
+| Together | **312** | **840** | **912** |
+| **A cast** | **8** | **21** | **23** |
 
 A cast is: one page, one look at `/.well-known/contrail`, one code, one socket, three requests for TURN and one new code, with about 100 messages, of which twenty count as one request. A `ping` does not wake a room. Cloudflare's price list does not say whether it counts as a message. If it does, a display takes 80 more object requests a day.
 
@@ -132,9 +150,9 @@ A cast is: one page, one look at `/.well-known/contrail`, one code, one socket, 
 | | A month | Included in the paid plan | Above that |
 | --- | --- | --- | --- |
 | Worker requests | 10.6 million | 10 million | $0.17 |
-| Object requests | 27 million | 1 million | $3.90 |
-| Rows written | 30 million | 50 million | |
-| Time that objects are awake, at 20 ms for each request | 70,000 GB-s | 400,000 GB-s | |
+| Object requests | 28 million | 1 million | $4.10 |
+| Rows written | 31 million | 50 million | |
+| Time that objects are awake, at 20 ms for each request | 71,000 GB-s | 400,000 GB-s | |
 | The paid plan | | | $5.00 |
 | **Together, without TURN** | | | **$9** |
 | TURN: 7,500 casts of 20 minutes at 6 Mbit/s | 6,750 GB | 1,000 GB | $288 |
@@ -147,17 +165,22 @@ It works, for **about 100 displays**. These are the limits that come first, for 
 
 | Limit | Enough for | What happens then |
 | --- | --- | --- |
-| 100,000 rows written | 110 displays | **No object with SQLite in the whole account can start any more**, those of other Workers included. The API answers 503 |
+| 100,000 rows written | 110 displays | **No object with SQLite in the whole account can start any more**, those of other Workers included. The API answers 500 or 503 |
 | 100,000 object requests | 120 displays | The same for objects that are called |
 | 100,000 Worker requests | 320 displays, or 12,000 casts | `/v1/*` and `/c/*` answer 429, and other Workers of the account stop too |
 | 10 ms of processor time for a request | | Half of them take 1 ms, and one in a hundred 8 |
 
 Over a limit, the site and `/send` stay up, because files do not count. Casts that are running go on, and displays keep their code on the screen, but nobody can connect until midnight UTC. Everybody comes back by themselves.
 
-**Anyone can use up a free plan on purpose.** Each request counts, also one that is refused, so a single computer can send 100,000 in a few minutes, and every other Worker in the account is down with this one. The paid plan ($5 a month) has no such ceiling. Before contrail.sh is announced, we recommend it, together with the two things below.
+**Anyone can use up a free plan on purpose.** Each request counts, also one that is refused, so a single computer can send 100,000 in a few minutes, and every other Worker in the account is down with this one. The paid plan ($5 a month) has no such ceiling.
 
-- **A spending limit** for Workers and for Durable Objects: [how to set one](https://developers.cloudflare.com/billing/manage/spend-management/). It covers the whole account.
-- **A rate limiting rule for the zone** (Security, WAF, Rate limiting rules. One is free): paths that start with `/v1/` or `/c/`, more than 100 requests in 10 seconds from one address, block. What it stops does not count as a request. It works on contrail.sh, not on workers.dev.
+### Before the address is widely known
+
+We recommend the paid plan, and with it three things. None of them is a wall.
+
+- **An email alert and a spending limit** for Workers and for Durable Objects: [how to set them](https://developers.cloudflare.com/billing/manage/spend-management/). Both cover the whole account. The limit "does not guarantee a maximum invoice amount", and messages on sockets that are already open go on through it. So take the alert as the thing that wakes you, and "Switch everything off" below as the thing that stops it.
+- **A rate limiting rule for the zone** (Security, WAF, Rate limiting rules. One is free): paths that start with `/v1/` or `/c/`, more than 100 requests in 10 seconds from one address, block. What it stops does not count as a request. It works on contrail.sh, not on workers.dev, and it sees only the opening of a socket, not what goes through it afterwards. That is what the limits of the relay are for.
+- **`TURN_ANALYTICS_TOKEN`**, if there is a TURN key.
 
 ## When something is wrong
 
@@ -168,7 +191,10 @@ Over a limit, the site and `/send` stay up, because files do not count. Casts th
 | `sign_in_refused`, "does not go by that host" | Someone reaches the relay by a name that is not in `HOSTS` |
 | `request_failed`, "Exceeded allowed …" | A limit of the free plan, or a spending limit |
 | `turn_failed` | The TURN key is wrong or gone, or the service is down. Casts use STUN |
-| `turn_credentials_used_up`, `turn_traffic_used_up` | No more TURN this month. Once each |
+| `turn_credentials_used_up` | No more TURN today, or this month if `month` is the whole of it. Once |
+| `turn_traffic_used_up` | No more TURN this month. Once |
+| `room_reset` | A device went on sending after its socket was closed, so its room started again without it |
+| `limit_unknown` | A counter did not answer. Tries at a code are refused then, and everything else goes on |
 | `turn_traffic_unknown` | `TURN_ANALYTICS_TOKEN` may not read the analytics. Only the number of credentials limits TURN now |
 
 **Go back.** `bunx wrangler rollback` returns to the version before, files included. Changing a secret makes a version too, so look at `bunx wrangler versions list` first, and name the one you want: `bunx wrangler rollback <version>`. The data in the objects stays as it is: codes on displays and the counts of TURN.
@@ -180,6 +206,14 @@ Over a limit, the site and `/send` stay up, because files do not count. Casts th
 - `TOKEN_SECRET`: every token stops working. Devices get a new one by themselves with their next request.
 - `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`: make the new key first, set both, and delete the old key an hour later.
 
-**Someone floods it.** Block the address or the network under Security, WAF. If there are many, "Under Attack Mode" shows a check to browsers, and displays and apps cannot pass it, so it is a last resort.
+**Someone floods it.** Block the address or the network under Security, WAF. That keeps out new sockets and leaves open ones alone, so close those as well, as below. If there are many addresses, "Under Attack Mode" shows a check to browsers, and displays and apps cannot pass it, so it is a last resort.
 
-**Switch everything off.** Delete the routes in the dashboard. Displays keep trying, at most every 30 seconds each.
+**Switch everything off.** Deleting the routes is not enough: `workers.dev` may still be on, and open sockets stay open.
+
+```bash
+bunx wrangler deploy --var SWITCHED_OFF:true
+```
+
+From then on `/v1/*`, `/c/*` and `/.well-known/*` answer 503, and each room closes its sockets when it next wakes up, which takes four minutes at most. Only the site and `/send` stay. Casts that are running go on. `bun run deploy` switches it on again, and everybody comes back by themselves: devices keep trying, at most every 30 seconds each. To close every socket once and go on, do one after the other, with five minutes in between.
+
+To take the site away too, set `workers_dev = false`, deploy, and delete the routes in the dashboard.

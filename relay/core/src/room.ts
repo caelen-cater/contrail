@@ -1,7 +1,7 @@
 import { isBytes, type CborInput } from "./cbor.ts";
-import type { RelayConfig } from "./config.ts";
+import { TRAFFIC_UNIT, type RelayConfig } from "./config.ts";
 import { MAX_ENVELOPE, PROTOCOLS, readEnvelope, readMap, relayEnvelope, type Envelope } from "./envelope.ts";
-import type { Clock, Log, MaybePromise, RateLimiter, RoomHost, Socket } from "./host.ts";
+import type { Clock, LimitName, Log, MaybePromise, RateLimiter, RoomHost, Socket } from "./host.ts";
 import { deviceIdOf, verifySignIn, type Role } from "./identity.ts";
 import { drain, type Bucket } from "./limiter.ts";
 import type { Tokens } from "./tokens.ts";
@@ -18,6 +18,8 @@ export const CLOSE = {
 
 const SIGN_IN_MS = 10_000;
 const ABSENCE_MS = 2_000;
+/** Bytes that may wait in memory for one socket, on their way in or out. 16 of the largest envelopes. */
+const MAX_BACKLOG = 16 * MAX_ENVELOPE;
 
 /** What `/v1/ws` found out about a request before the upgrade. Plain data, so it can cross to another server. */
 export interface Admission {
@@ -30,6 +32,8 @@ export interface Admission {
 
 interface NewSocket extends Admission {
   readonly state: "new";
+  /** Tells this socket from every other one. */
+  readonly tag: string;
   readonly nonce: Uint8Array;
   readonly at: number;
   readonly seq: number;
@@ -37,6 +41,7 @@ interface NewSocket extends Admission {
 
 interface SignedIn {
   readonly state: "in";
+  readonly tag: string;
   readonly room: string;
   readonly client: string;
   readonly id: string;
@@ -46,6 +51,8 @@ interface SignedIn {
   /** Counts the envelopes the relay itself has written to this socket. */
   readonly seq: number;
   readonly bucket: Bucket;
+  /** Envelopes that have arrived here. */
+  readonly received: number;
 }
 
 /** On its way out. The relay has decided to close it, or has seen it close. */
@@ -67,6 +74,12 @@ export interface RoomDeps {
 
 type Body = { readonly [key: string]: CborInput };
 
+/** Frames of one socket that wait for a limit kept elsewhere, so that their order holds. */
+interface Queue {
+  readonly bytes: number;
+  readonly last: Promise<void>;
+}
+
 /**
  * One receiver and its senders (PROTOCOL.md section 5.2). The room itself holds
  * no state that matters: everything is in the sockets' attachments and in
@@ -74,8 +87,8 @@ type Body = { readonly [key: string]: CborInput };
  * no call is under way.
  */
 export class Room {
-  /** Frames that wait for a rate limit kept elsewhere, so that the order of frames holds. */
-  #waiting: Promise<void> | null = null;
+  /** By the socket's tag. One queue for the room would let any sender hold up all the others. */
+  readonly #queues = new Map<string, Queue>();
 
   constructor(
     private readonly host: RoomHost,
@@ -85,16 +98,13 @@ export class Room {
   open(socket: Socket, admission: Admission): void {
     const { clock, config } = this.deps;
     const at = clock.ticks();
-    const pending = this.#all("new");
     const nonce = crypto.getRandomValues(new Uint8Array(32));
-    socket.attachment = { state: "new", ...admission, nonce, at, seq: 0 };
-    // A newcomer pushes out the socket that has waited longest. Refusing it
-    // instead would let anyone lock a receiver out of its own room.
-    const excess = pending.length + 1 - config.limits.pendingSockets;
-    pending
-      .sort((a, b) => a.info.at - b.info.at)
-      .slice(0, Math.max(0, excess))
-      .forEach(({ socket: oldest }) => this.#drop(oldest, CLOSE.tooMany, "too many sockets"));
+    socket.attachment = { state: "new", tag: crypto.randomUUID(), ...admission, nonce, at, seq: 0 };
+    // Refusing the newcomer instead would let anyone lock a receiver out of its own room.
+    const pending = this.#all("new");
+    if (pending.length > config.limits.pendingSockets) {
+      this.#drop(largestCrowd(pending)[0]!.socket, CLOSE.tooMany, "too many sockets");
+    }
     this.#tell(socket, "relay.challenge", {
       nonce,
       host: relayName(config, admission.host) ?? admission.host ?? "",
@@ -106,19 +116,37 @@ export class Room {
 
   /** Everything but `ping`. The promise matters only to a host that has to be told when work is finished. */
   message(socket: Socket, data: string | Uint8Array): MaybePromise<void> {
-    const work = this.#waiting ? this.#waiting.then(() => this.#handle(socket, data)) : this.#handle(socket, data);
-    return work === undefined ? undefined : this.#wait(work);
+    const info = socket.attachment;
+    if (info.state === "gone") return;
+    if (info.state === "new" || typeof data === "string") return this.#inTurn(info.tag, 0, () => this.#handle(socket, data, false));
+
+    // Counted on arrival. Counted after a wait, a flood would be forgiven while it waits.
+    const { clock, config } = this.deps;
+    const { burst, perSecond } = config.limits[info.role];
+    const bucket = drain(info.bucket, burst, perSecond, clock.ticks());
+    if (!bucket.ok) return this.#drop(socket, CLOSE.tooMany, "too many envelopes");
+    if (data.length > MAX_ENVELOPE) return this.#drop(socket, CLOSE.tooLarge, "envelope too large");
+    const waiting = this.#queues.get(info.tag)?.bytes ?? 0;
+    if (waiting + data.length > MAX_BACKLOG) return this.#drop(socket, CLOSE.tooMany, "too much at once");
+    const received = info.received + 1;
+    socket.attachment = { ...info, received, bucket: { level: bucket.level, at: bucket.at } };
+    return this.#inTurn(info.tag, data.length, () => this.#handle(socket, data, received % TRAFFIC_UNIT === 0));
   }
 
   /**
-   * The socket closed or failed. Calling it twice, or after the relay closed the
-   * socket itself, is fine. If the platform leaves it to the program to answer a
-   * Close frame, as Durable Objects do, the adapter does that afterwards.
+   * The socket closed or failed. What it sent before that still arrives. Calling
+   * it twice, or after the relay closed the socket itself, is fine. If the platform
+   * leaves it to the program to answer a Close frame, as Durable Objects do, the
+   * adapter does that right after this call.
    */
-  closed(socket: Socket): void {
-    const info = socket.attachment;
-    socket.attachment = GONE;
-    if (info.state === "in") this.#left(info);
+  closed(socket: Socket): MaybePromise<void> {
+    const { attachment } = socket;
+    if (attachment.state === "gone") return;
+    return this.#inTurn(attachment.tag, 0, () => {
+      const info = socket.attachment;
+      socket.attachment = GONE;
+      if (info.state === "in") this.#left(info);
+    });
   }
 
   alarm(): void {
@@ -173,17 +201,14 @@ export class Room {
     if ((role === "receiver") !== (id === room)) return refuse("role does not fit the room");
     if (!verifySignIn(sig, { host, room, role, nonce }, key)) return refuse("bad signature");
 
+    if (role === "sender" && !this.#makeRoom(id, info.client)) {
+      log("warn", "room_full", { device: short(id) });
+      return this.#drop(socket, CLOSE.tooMany, "too many sockets in this room");
+    }
     const others = this.#all("in");
     const receivers = others.filter((other) => other.info.role === "receiver");
     const senders = others.filter((other) => other.info.role === "sender");
     const known = senders.some((other) => other.info.id === id);
-    if (role === "sender") {
-      const { roomSockets, senderSockets } = config.limits;
-      if (senders.length >= roomSockets || senders.filter((other) => other.info.id === id).length >= senderSockets) {
-        log("warn", "room_full", { device: short(id), sockets: senders.length });
-        return this.#drop(socket, CLOSE.tooMany, "too many sockets in this room");
-      }
-    }
 
     for (const { socket: old } of receivers) {
       if (role === "receiver") this.#close(old, CLOSE.replaced, "another receiver signed in with this identity");
@@ -193,6 +218,7 @@ export class Room {
 
     socket.attachment = {
       state: "in",
+      tag: info.tag,
       room,
       client: info.client,
       id,
@@ -200,6 +226,7 @@ export class Room {
       at: now,
       seq: info.seq,
       bucket: { level: config.limits[role].burst, at: now },
+      received: 0,
     };
     this.#tell(socket, "relay.ready", {
       id,
@@ -218,21 +245,38 @@ export class Room {
     this.host.wakeBy(now + config.ping * 3500);
   }
 
+  /**
+   * Whether one more socket of this sender may stay. In a full room, the address
+   * with the most seats gives one up to an address that has fewer. Otherwise
+   * anyone who knows a receiver's ID could take all of them and keep them.
+   */
+  #makeRoom(id: string, client: string): boolean {
+    const { roomSockets, senderSockets } = this.deps.config.limits;
+    const senders = this.#all("in").filter(({ info }) => info.role === "sender");
+    if (senders.filter(({ info }) => info.id === id).length >= senderSockets) return false;
+    if (senders.length < roomSockets) return true;
+    const crowd = largestCrowd(senders);
+    if (senders.filter(({ info }) => info.client === client).length >= crowd.length) return false;
+    this.#drop(crowd[0]!.socket, CLOSE.tooMany, "the room is full, and most of it is from this address");
+    return true;
+  }
+
   // -------------------------------------------------------------- routing
 
-  #handle(socket: Socket, data: string | Uint8Array): MaybePromise<void> {
+  #handle(socket: Socket, data: string | Uint8Array, countsForAddress: boolean): MaybePromise<void> {
     const info = socket.attachment;
     if (info.state === "gone") return;
     if (typeof data === "string") return this.#drop(socket, CLOSE.badRequest, "unexpected text frame");
     if (info.state === "new") return this.#signIn(socket, info, data);
+    if (!countsForAddress) return this.#route(socket, info, data);
+    return this.#ask("traffic", info.client, (wait) => {
+      if (socket.attachment.state !== "in") return;
+      if (wait) return this.#drop(socket, CLOSE.tooMany, "too many envelopes from this address");
+      return this.#route(socket, info, data);
+    });
+  }
 
-    const { clock, config, limiter } = this.deps;
-    const { burst, perSecond } = config.limits[info.role];
-    const bucket = drain(info.bucket, burst, perSecond, clock.ticks());
-    if (!bucket.ok) return this.#drop(socket, CLOSE.tooMany, "too many envelopes");
-    socket.attachment = { ...info, bucket: { level: bucket.level, at: bucket.at } };
-
-    if (data.length > MAX_ENVELOPE) return this.#drop(socket, CLOSE.tooLarge, "envelope too large");
+  #route(socket: Socket, info: SignedIn, data: Uint8Array): MaybePromise<void> {
     const envelope = readEnvelope(data);
     if (!envelope) return this.#drop(socket, CLOSE.badRequest, "not an envelope");
 
@@ -248,19 +292,30 @@ export class Room {
       return this.#refuse(socket, envelope, "not_allowed", "envelopes go between a sender and the receiver of the room");
     }
     if (envelope.type === "pake.a" && info.role === "sender") {
-      const wait = limiter.take("pakes", info.client);
-      if (typeof wait === "number") return this.#forward(socket, envelope, data, wait);
-      return wait.then((seconds) => this.#forward(socket, envelope, data, seconds));
+      return this.#ask("pakes", info.client, (wait) => {
+        if (socket.attachment.state !== "in") return;
+        if (wait === null) return this.#refuse(socket, envelope, "internal", "the relay could not count this, try again");
+        if (wait > 0) return this.#refuse(socket, envelope, "rate_limited", `too many codes tried from here, wait ${wait} seconds`);
+        this.#forward(socket, envelope, data);
+      });
     }
-    this.#forward(socket, envelope, data, 0);
+    this.#forward(socket, envelope, data);
   }
 
-  #forward(socket: Socket, envelope: Envelope, frame: Uint8Array, wait: number): void {
-    if (socket.attachment.state !== "in") return;
-    if (wait > 0) return this.#refuse(socket, envelope, "rate_limited", `too many codes tried from here, wait ${wait} seconds`);
+  /** Counts one use, and goes on with the seconds to wait, 0 if there are none, or null when nobody could say. */
+  #ask(limit: LimitName, client: string, next: (wait: number | null) => MaybePromise<void>): MaybePromise<void> {
+    const wait = this.deps.limiter.take(limit, client);
+    if (typeof wait === "number") return next(wait);
+    return wait.then(next, (error: unknown) => {
+      this.deps.log("error", "limit_unknown", { limit, error: String(error) });
+      return next(null);
+    });
+  }
+
+  #forward(socket: Socket, envelope: Envelope, frame: Uint8Array): void {
     const addressees = this.#all("in").filter((other) => other.info.id === envelope.to);
     if (addressees.length === 0) return this.#refuse(socket, envelope, "peer_offline", "the addressee is not in the room");
-    for (const addressee of addressees) addressee.socket.send(frame);
+    for (const addressee of addressees) this.#send(addressee.socket, frame);
   }
 
   #refuse(socket: Socket, { to, seq, ch }: Envelope, code: string, message: string): void {
@@ -283,7 +338,12 @@ export class Room {
     const info = socket.attachment;
     if (info.state === "gone") return;
     socket.attachment = { ...info, seq: info.seq + 1 };
-    socket.send(relayEnvelope(info.state === "in" ? info.id : info.room, type, info.seq, body));
+    this.#send(socket, relayEnvelope(info.state === "in" ? info.id : info.room, type, info.seq, body));
+  }
+
+  #send(socket: Socket, frame: Uint8Array): void {
+    socket.send(frame);
+    if (socket.backlog > MAX_BACKLOG) this.#drop(socket, CLOSE.tooMany, "does not read what it is sent");
   }
 
   /** Closes a socket and lets the others know that its device has left. */
@@ -319,16 +379,30 @@ export class Room {
     }
   }
 
-  #wait(work: Promise<void>): Promise<void> {
-    const settled = work.catch((error: unknown) => {
+  /** Does the work at once, or after what this socket is still waiting for. */
+  #inTurn(tag: string, bytes: number, work: () => MaybePromise<void>): MaybePromise<void> {
+    const queue = this.#queues.get(tag);
+    const done = queue ? queue.last.then(work) : work();
+    if (done === undefined) return;
+    const last = done.catch((error: unknown) => {
       this.deps.log("error", "room_failed", { error: String(error) });
     });
-    this.#waiting = settled;
-    void settled.then(() => {
-      if (this.#waiting === settled) this.#waiting = null;
+    this.#queues.set(tag, { bytes: (queue?.bytes ?? 0) + bytes, last });
+    return last.then(() => {
+      if (this.#queues.get(tag)?.last === last) this.#queues.delete(tag);
     });
-    return settled;
   }
+}
+
+interface Seat {
+  readonly socket: Socket;
+  readonly info: NewSocket | SignedIn;
+}
+
+/** The sockets of the address that has the most of these, the oldest first. Between equals, the one that came first. */
+function largestCrowd(seats: readonly Seat[]): readonly Seat[] {
+  const crowds = Map.groupBy(seats.toSorted((a, b) => a.info.at - b.info.at), ({ info }) => info.client);
+  return [...crowds.values()].reduce((most, some) => (some.length > most.length ? some : most));
 }
 
 function readAuth({ body }: Envelope) {

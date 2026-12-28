@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { encode, MAX_ENVELOPE, MemoryLimiter, readEnvelope, type RateLimiter } from "../src/index.ts";
+import { DEFAULT_LIMITS, encode, MAX_ENVELOPE, MemoryLimiter, readEnvelope, TRAFFIC_UNIT, type LimitName } from "../src/index.ts";
 import { Device, envelope, World } from "./helpers.ts";
 
 const offline = (id: string) => ({ type: "relay.peer", id, online: false });
@@ -250,7 +250,7 @@ describe("routing", () => {
   test("7: pake.a over the limit is rate_limited, counted by client and only for pake.a", () => {
     const rate = { limit: 2, per: 3600 };
     const { world, receiver, device, sender, room } = setUp({
-      limiter: (clock) => new MemoryLimiter({ opens: rate, lookups: rate, pakes: rate, codes: rate, turns: rate }, clock),
+      limiter: (clock) => new MemoryLimiter({ ...DEFAULT_LIMITS.rates, pakes: rate }, clock),
     });
     const pake = envelope({ from: device.id, to: room, type: "pake.a", seq: 5 });
     for (let i = 0; i < 3; i++) void world.send(sender, pake);
@@ -368,27 +368,132 @@ describe("routing", () => {
     expect(receiver.closedWith?.code).toBe(4008);
   });
 
-  test("frames keep their order while a limit that is kept elsewhere is being asked", async () => {
-    const answers: ((seconds: number) => void)[] = [];
-    const slow: RateLimiter = { take: () => new Promise((resolve) => answers.push(resolve)) };
-    const world = new World({ limiter: () => slow });
+  test("every hundredth envelope of a socket counts for its address, and too many of those close it with 4008", () => {
+    const rate = { limit: 2, per: 3600 };
+    const { world, device, sender, room } = setUp({
+      limiter: (clock) => new MemoryLimiter({ ...DEFAULT_LIMITS.rates, traffic: rate }, clock),
+    });
+    const talk = (socket: typeof sender, from: Device, count: number) => {
+      for (let i = 0; i < count; i++) {
+        world.advance(20);
+        socket.lastPing = world.clock.elapsed;
+        void world.send(socket, envelope({ from: from.id, to: room }));
+      }
+    };
+    talk(sender, device, TRAFFIC_UNIT * 2);
+    const neighbour = new Device();
+    const sameAddress = world.join(neighbour);
+    const stranger = new Device();
+    const elsewhere = world.join(stranger, { client: "192.0.2.77" });
+    talk(elsewhere, stranger, TRAFFIC_UNIT);
+    talk(sameAddress, neighbour, TRAFFIC_UNIT - 1);
+    expect([sender.closedWith, sameAddress.closedWith, elsewhere.closedWith]).toEqual([null, null, null]);
+    talk(sameAddress, neighbour, 1);
+    expect(sameAddress.closedWith?.code).toBe(4008);
+  });
+});
+
+describe("a limit that is kept elsewhere", () => {
+  /** A room that stays the same one, as it does on a host while calls are under way. */
+  function setUp() {
+    const answers: { limit: LimitName; allow: () => void; fail: () => void }[] = [];
+    const world = new World({
+      limiter: () => ({
+        take: (limit) => new Promise((resolve, reject) => answers.push({ limit, allow: () => resolve(0), fail: () => reject(new Error("no answer")) })),
+      }),
+    });
     const receiver = world.join(world.receiver);
     const device = new Device();
     const sender = world.join(device);
     receiver.take();
-    const { room } = world;
+    const frame = (type: string, seq = 0, body = new Uint8Array(3)) => envelope({ from: device.id, to: world.receiver.id, type, seq, body });
+    return { world, receiver, device, sender, room: world.room, answers, frame };
+  }
+
+  test("holds up only the socket that has to wait for it", async () => {
+    const { world, receiver, sender, room, answers, frame } = setUp();
+    const work = room.message(sender, frame("pake.a"));
+    const other = new Device();
+    const socket = world.join(other);
+    receiver.take();
+    const msg = envelope({ from: other.id, to: world.receiver.id });
+    expect(room.message(socket, msg)).toBeUndefined();
+    expect(receiver.take()).toEqual([msg]);
+    const late = world.dial();
+    expect(room.message(late, world.authFrame(late, new Device(), "sender"))).toBeUndefined();
+    expect(late.told()).toMatchObject([{ type: "relay.ready" }]);
+    answers[0]!.allow();
+    await work;
+  });
+
+  test("does not lose what a socket sent before it closed", async () => {
+    const { world, receiver, device, sender, room, answers, frame } = setUp();
+    const frames = [frame("pake.a", 0), frame("msg", 1), frame("bye", 2)];
+    const done = [...frames.map((data) => room.message(sender, data)), room.closed(sender)];
+    await Bun.sleep(1);
+    expect(receiver.take()).toEqual([]);
+    answers[0]!.allow();
+    await Promise.all(done);
+    expect(receiver.take()).toEqual([...frames, expect.anything()]);
+    expect(world.open).toContain(sender);
+    expect(sender.attachment).toEqual({ state: "gone" });
+    void room.message(receiver, envelope({ from: world.receiver.id, to: device.id }));
+    expect(receiver.told()).toMatchObject([{ code: "peer_offline" }]);
+  });
+
+  test("does not hide a flood", async () => {
+    const { world, receiver, sender, room, answers, frame } = setUp();
+    const { burst } = world.config.limits.sender;
+    const done = [room.message(sender, frame("pake.a"))];
+    for (let i = 1; i < burst; i++) done.push(room.message(sender, frame("msg", i)));
+    expect(sender.closedWith).toBeNull();
+    void room.message(sender, frame("msg", burst));
+    expect(sender.closedWith?.code).toBe(4008);
+    answers[0]!.allow();
+    await Promise.all(done);
+    expect(receiver.told()).toEqual([offline(sender.ready["id"] as string)]);
+  });
+
+  test("does not let a socket fill the memory while it waits", async () => {
+    const { sender, room, answers, frame } = setUp();
+    void room.message(sender, frame("pake.a"));
+    const large = frame("msg", 1, new Uint8Array(65_000));
+    for (let i = 0; i < 16; i++) void room.message(sender, large);
+    expect(sender.closedWith).toBeNull();
+    void room.message(sender, large);
+    expect(sender.closedWith?.code).toBe(4008);
+    answers[0]!.allow();
+  });
+
+  test("that does not answer refuses the try at a code, and nothing else", async () => {
+    const { receiver, sender, room, answers, frame } = setUp();
+    const tried = room.message(sender, frame("pake.a", 5));
+    answers.shift()!.fail();
+    await tried;
+    expect(receiver.take()).toEqual([]);
+    expect(sender.told()).toMatchObject([{ type: "relay.error", code: "internal", re: new Map<string, unknown>([["seq", 5]]) }]);
+
+    const done = Array.from({ length: TRAFFIC_UNIT }, (_, i) => room.message(sender, frame("msg", i)));
+    expect(answers.map(({ limit }) => limit)).toEqual(["traffic"]);
+    answers.shift()!.fail();
+    await Promise.all(done);
+    expect(receiver.take()).toHaveLength(TRAFFIC_UNIT);
+  });
+
+  test("keeps the order of frames", async () => {
+    const { world, receiver, device, sender, room, answers } = setUp();
     const frames = ["pake.a", "msg", "pake.a", "bye"].map((type, seq) =>
       envelope({ from: device.id, to: world.receiver.id, type, seq }),
     );
     const done = frames.map((frame) => room.message(sender, frame));
     await Bun.sleep(1);
     expect(receiver.take()).toEqual([]);
-    answers.shift()!(0);
+    answers.shift()!.allow();
     await Bun.sleep(1);
     expect(receiver.take()).toEqual(frames.slice(0, 2));
     const late = envelope({ from: device.id, to: world.receiver.id, seq: 4 });
     done.push(room.message(sender, late));
-    answers.shift()!(0);
+    answers.shift()!.allow();
     await Promise.all(done);
     expect(receiver.take()).toEqual([...frames.slice(2), late]);
   });
@@ -547,6 +652,61 @@ describe("room limits", () => {
     expect(senders.filter((socket) => socket.closedWith === null)).toHaveLength(64);
     expect(senders[64]!.closedWith?.code).toBe(4008);
     expect(world.join(world.receiver).ready).toMatchObject({ type: "relay.ready" });
+  });
+
+  test("an address that has taken every seat gives one up to somebody else", () => {
+    const world = new World({ limits: { roomSockets: 64, senderSockets: 8 } });
+    const receiver = world.join(world.receiver);
+    const crowd = Array.from({ length: 8 }, () => new Device()).flatMap((device) =>
+      Array.from({ length: 8 }, () => (world.advance(1), world.join(device))),
+    );
+    receiver.take();
+    const [one, two] = [new Device(), new Device()];
+    expect(world.join(one, { client: "192.0.2.77" }).ready).toMatchObject({ type: "relay.ready" });
+    expect(world.join(two, { client: "192.0.2.78" }).ready).toMatchObject({ type: "relay.ready" });
+    expect(receiver.told()).toEqual([online(one.id), online(two.id)]);
+    expect(crowd.map((socket) => socket.closedWith?.code)).toEqual([4008, 4008, ...Array(62).fill(undefined)]);
+    // It does not get it back by asking again.
+    expect(world.join(new Device()).closedWith?.code).toBe(4008);
+    expect(crowd.filter((socket) => socket.closedWith)).toHaveLength(2);
+  });
+
+  test("a sender that comes back from another address while the room is full is there for the receiver", () => {
+    const world = new World({ limits: { roomSockets: 3 } });
+    const receiver = world.join(world.receiver);
+    const walker = new Device();
+    const before = world.join(walker);
+    for (let i = 0; i < 2; i++) world.advance(1), world.join(new Device());
+    receiver.take();
+    world.join(walker, { client: "192.0.2.77" });
+    expect(before.closedWith?.code).toBe(4008);
+    expect(receiver.told()).toEqual([offline(walker.id), online(walker.id)]);
+  });
+
+  test("a device that does not read is cut off, and counts as gone", () => {
+    const world = new World();
+    const receiver = world.join(world.receiver);
+    const device = new Device();
+    const sender = world.join(device);
+    const frame = envelope({ from: device.id, to: world.receiver.id });
+    receiver.backlog = 16 * MAX_ENVELOPE;
+    void world.send(sender, frame);
+    expect(receiver.closedWith).toBeNull();
+    receiver.backlog += 1;
+    void world.send(sender, frame);
+    expect(receiver.closedWith?.code).toBe(4008);
+    void world.send(sender, frame);
+    expect(sender.told()).toMatchObject([{ code: "peer_offline" }]);
+    world.advance(2_000);
+    expect(sender.told()).toEqual([offline(world.receiver.id)]);
+  });
+
+  test("an address that opens sockets without end pushes out only its own", () => {
+    const world = new World({ limits: { pendingSockets: 4 } });
+    const slow = world.dial({ client: "192.0.2.77" });
+    const flood = Array.from({ length: 20 }, () => (world.advance(1), world.dial()));
+    expect(slow.closedWith).toBeNull();
+    expect(flood.filter((socket) => socket.closedWith === null)).toEqual(flood.slice(-3));
   });
 
   test("sockets that never sign in cannot keep the receiver out", () => {

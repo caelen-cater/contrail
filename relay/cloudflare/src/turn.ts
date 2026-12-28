@@ -1,16 +1,17 @@
 import { waitUntil } from "cloudflare:workers";
 import { TURN_TTL, type IceServer, type Log, type TurnGrant, type TurnProvider } from "@contrail/relay-core";
 import type { Env } from "./env.ts";
+import { numberOf } from "./limiter.ts";
 
 export interface TurnShare {
-  /** Whether the device and the month still have credentials left. This counts one. */
+  /** Whether there is a credential left for this device, at this address, today. This counts one. */
   readonly allowed: boolean;
   /** The month whose traffic should be looked up again, or null. */
   readonly measure: string | null;
 }
 
 export interface TurnLedger {
-  share(device: string): TurnShare | Promise<TurnShare>;
+  share(device: string, address: string): TurnShare | Promise<TurnShare>;
   measured(month: string, bytes: number): void | Promise<void>;
 }
 
@@ -28,12 +29,12 @@ export class CloudflareTurn implements TurnProvider {
     private readonly log: Log,
   ) {}
 
-  async issue(device: string): Promise<TurnGrant> {
+  async issue(device: string, client: string): Promise<TurnGrant> {
     const { STUN_URLS, TURN_API, TURN_KEY_ID, TURN_KEY_API_TOKEN } = this.env;
     // Free, and often enough: it shows two devices behind home routers a way to each other.
     const stunOnly = { iceServers: [{ urls: STUN_URLS.split(" ") }], ttl: TURN_TTL };
     if (!TURN_KEY_ID || !TURN_KEY_API_TOKEN) return stunOnly;
-    const { allowed, measure } = await this.ledger().share(device);
+    const { allowed, measure } = await this.ledger().share(device, numberOf(this.env, client));
     if (measure !== null) waitUntil(this.#measure(measure));
     if (!allowed) return stunOnly;
     try {

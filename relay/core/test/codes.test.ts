@@ -62,6 +62,14 @@ describe("picking", () => {
     expect(codes.longest()).toBe(2);
   });
 
+  test("it says that codes may get longer well before they do, and no more once they have", () => {
+    const { codes } = setUp();
+    const grows = Array.from({ length: 366 }, (_, i) => (codes.pick(`tv${i}`, true), codes.mayGrow()));
+    expect(grows.indexOf(true)).toBe(182);
+    expect(grows.slice(182, 365).every((may) => may)).toBe(true);
+    expect([codes.longest(), codes.mayGrow()]).toEqual([3, false]);
+  });
+
   test("resting codes count as taken, so one busy device cannot use a length up", () => {
     const { clock, codes } = setUp();
     const given = Array.from({ length: 800 }, () => codes.pick("tv", true).code);

@@ -23,6 +23,9 @@ export interface Limits {
   readonly pendingSockets: number;
 }
 
+/** One use of the limit `traffic` is this many envelopes, so that a limit kept elsewhere is seldom asked. */
+export const TRAFFIC_UNIT = 100;
+
 /**
  * The rates PROTOCOL.md section 16 promises to clients. A relay may allow more,
  * but for all except the numbers of sockets not more than ten times as much.
@@ -34,6 +37,8 @@ export const LIMIT_FLOOR: Limits = {
     pakes: { limit: 60, per: 3600 },
     codes: { limit: 30, per: 600 },
     turns: { limit: 10, per: 60 },
+    addressCodes: { limit: 150, per: 600 },
+    traffic: { limit: 5_000, per: 3600 },
   },
   sender: { perSecond: 50, burst: 200 },
   receiver: { perSecond: 250, burst: 1000 },
@@ -50,6 +55,8 @@ export const DEFAULT_LIMITS: Limits = {
     pakes: { limit: 120, per: 3600 },
     codes: { limit: 60, per: 600 },
     turns: { limit: 30, per: 60 },
+    addressCodes: { limit: 300, per: 600 },
+    traffic: { limit: 10_000, per: 3600 },
   },
   sender: { perSecond: 100, burst: 400 },
   receiver: { perSecond: 500, burst: 2000 },

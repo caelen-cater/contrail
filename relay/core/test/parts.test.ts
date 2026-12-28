@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import {
   clientKey,
+  DEFAULT_LIMITS,
   deviceIdOf,
   hostValue,
   MemoryLimiter,
@@ -135,7 +136,7 @@ describe("tokens", () => {
 
 describe("the limiter", () => {
   const rate = { limit: 60, per: 60 };
-  const rates = { opens: rate, lookups: rate, pakes: { limit: 60, per: 3600 }, codes: rate, turns: rate };
+  const rates = { ...DEFAULT_LIMITS.rates, opens: rate, lookups: rate, pakes: { limit: 60, per: 3600 } };
 
   test("a client that keeps to the rate is never refused", () => {
     const clock = new FakeClock();

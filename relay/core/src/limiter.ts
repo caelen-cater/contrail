@@ -6,12 +6,17 @@ export interface Bucket {
   readonly at: number;
 }
 
+/** What is in a bucket by now. A new one is full. */
+export function levelOf(bucket: Bucket | undefined, capacity: number, perSecond: number, now: number): number {
+  return bucket ? Math.min(capacity, bucket.level + (Math.max(0, now - bucket.at) / 1000) * perSecond) : capacity;
+}
+
 /**
  * A token bucket. A client that never goes over `capacity` in any stretch of
  * `capacity / perSecond` seconds is never refused.
  */
 export function drain(bucket: Bucket | undefined, capacity: number, perSecond: number, now: number): Bucket & { ok: boolean } {
-  const level = bucket ? Math.min(capacity, bucket.level + (Math.max(0, now - bucket.at) / 1000) * perSecond) : capacity;
+  const level = levelOf(bucket, capacity, perSecond, now);
   return level >= 1 ? { ok: true, level: level - 1, at: now } : { ok: false, level, at: now };
 }
 
@@ -42,7 +47,7 @@ export class MemoryLimiter implements RateLimiter {
     const now = this.clock.ticks();
     for (const [name, bucket] of this.#buckets) {
       const { limit, per } = this.rates[name.slice(0, name.indexOf(" ")) as LimitName];
-      if (bucket.level + ((now - bucket.at) / 1000) * (limit / per) >= limit) this.#buckets.delete(name);
+      if (levelOf(bucket, limit, limit / per, now) >= limit) this.#buckets.delete(name);
     }
   }
 

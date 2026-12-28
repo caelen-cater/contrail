@@ -54,46 +54,62 @@ describe("what codes cost", () => {
 });
 
 describe("the share of TURN credentials", () => {
+  const rowsOf = (registry: DurableObjectStub<ContrailRegistry>) =>
+    runInDurableObject(registry, (_, { storage }) => storage.sql.exec("SELECT day, who, given FROM credentials").toArray());
+
   it("ends for a device after 3 a day, and starts again the next day", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 0, 14, 23) });
     const registry = fresh();
-    const allowed = async () => (await registry.share("a")).allowed;
+    const allowed = async () => (await registry.share("a", "home")).allowed;
     expect([await allowed(), await allowed(), await allowed(), await allowed()]).toEqual([true, true, true, false]);
     vi.setSystemTime(Date.UTC(2027, 0, 15, 1));
     expect(await allowed()).toBe(true);
-    const rows = await runInDurableObject(registry, (_, { storage }) => storage.sql.exec("SELECT period, device, given FROM turn").toArray());
-    expect(rows).toEqual([
-      { period: "2027-01", device: "", given: 4 },
-      { period: "2027-01-15", device: "a", given: 1 },
+    expect(await rowsOf(registry)).toEqual([
+      { day: "2027-01-14", who: "", given: 3 },
+      { day: "2027-01-15", who: "", given: 1 },
+      { day: "2027-01-15", who: "a", given: 1 },
+      { day: "2027-01-15", who: "home", given: 1 },
     ]);
   });
 
-  it("ends for everybody after 5 a month, and starts again the next month", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 0, 31, 23) });
+  it("ends for an address after 4 a day, however many devices it makes up", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 0, 14, 23) });
     const registry = fresh();
-    for (const device of ["a", "b", "c", "d", "e"]) expect((await registry.share(device)).allowed).toBe(true);
+    const allowed = [];
+    for (const device of ["a", "b", "c", "d", "e"]) allowed.push((await registry.share(device, "home")).allowed);
+    expect(allowed).toEqual([true, true, true, true, false]);
+    expect((await registry.share("f", "elsewhere")).allowed).toBe(true);
+  });
+
+  it("ends for everybody after 5 a day and 7 a month, and starts again with the next one", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 0, 30, 23) });
+    const registry = fresh();
+    let made = 0;
+    const share = async () => (await registry.share(`tv${made++}`, `home${made}`)).allowed;
+    for (let i = 0; i < 5; i++) expect(await share()).toBe(true);
     await evictDurableObject(registry);
-    expect((await registry.share("f")).allowed).toBe(false);
+    expect(await share()).toBe(false);
+    vi.setSystemTime(Date.UTC(2027, 0, 31, 23));
+    expect([await share(), await share(), await share()]).toEqual([true, true, false]);
     vi.setSystemTime(Date.UTC(2027, 1, 1, 0, 1));
-    expect((await registry.share("f")).allowed).toBe(true);
-    const rows = await runInDurableObject(registry, (_, { storage }) => storage.sql.exec("SELECT period FROM turn").toArray());
-    expect(rows).toEqual([{ period: "2027-02" }, { period: "2027-02-01" }]);
+    expect(await share()).toBe(true);
+    expect((await rowsOf(registry)).map(({ day }) => day)).toEqual(Array(3).fill("2027-02-01"));
   });
 
   it("asks for the traffic every five minutes if it may, and ends when there was too much", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 2, 5) });
     const registry = fresh();
-    expect((await registry.share("a")).measure).toBeNull();
+    expect((await registry.share("a", "home")).measure).toBeNull();
     await runInDurableObject(registry, (instance: ContrailRegistry) => {
       Object.assign(instance, { env: { ...env, TURN_ANALYTICS_TOKEN: "a-token" } });
     });
-    expect(await registry.share("b")).toEqual({ allowed: true, measure: "2027-03" });
-    expect(await registry.share("c")).toEqual({ allowed: true, measure: null });
+    expect(await registry.share("b", "home")).toEqual({ allowed: true, measure: "2027-03" });
+    expect(await registry.share("c", "home")).toEqual({ allowed: true, measure: null });
     await registry.measured("2027-03", 1.1e9);
-    expect(await registry.share("d")).toEqual({ allowed: false, measure: null });
+    expect(await registry.share("d", "home")).toEqual({ allowed: false, measure: null });
     vi.setSystemTime(Date.UTC(2027, 2, 5, 0, 5));
-    expect((await registry.share("d")).measure).toBe("2027-03");
+    expect((await registry.share("d", "home")).measure).toBe("2027-03");
     vi.setSystemTime(Date.UTC(2027, 3, 1));
-    expect(await registry.share("d")).toEqual({ allowed: true, measure: "2027-04" });
+    expect(await registry.share("d", "home")).toEqual({ allowed: true, measure: "2027-04" });
   });
 });

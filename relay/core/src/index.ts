@@ -8,6 +8,7 @@ export {
   DEFAULT_PING,
   LIMIT_FLOOR,
   TOKEN_TTL,
+  TRAFFIC_UNIT,
   TURN_TTL,
   type EnvelopeRate,
   type Limits,
@@ -17,7 +18,7 @@ export {
 export { MAX_ENVELOPE, PROTOCOLS, readEnvelope, type Envelope } from "./envelope.ts";
 export type * from "./host.ts";
 export { deviceIdOf, isDeviceId, signInInput, verifySignature, verifySignIn, type Role } from "./identity.ts";
-export { drain, MemoryLimiter, type Bucket } from "./limiter.ts";
+export { drain, levelOf, MemoryLimiter, type Bucket } from "./limiter.ts";
 export { Relay, type Connection, type RelayDeps, type Upgrade } from "./relay.ts";
 export { CLOSE, Room, type Admission, type Attachment, type RoomDeps } from "./room.ts";
 export { Tokens, type Claims, type IssuedToken } from "./tokens.ts";

@@ -102,6 +102,12 @@ export class SqlCodes implements CodeStore {
     return Number(this.sql.all("SELECT MAX(length) AS longest FROM codes")[0]?.["longest"] ?? SHORTEST);
   }
 
+  /** Whether a code longer than `longest()` could be given out within a minute or so. */
+  mayGrow(): boolean {
+    const length = this.longest();
+    return this.#taken(length) * 4 >= CODE_ALPHABET.length ** length;
+  }
+
   #current(device: string): string | null {
     const [row] = this.sql.all(
       "SELECT code FROM codes WHERE device = ? AND released = 0 AND ends > ?",

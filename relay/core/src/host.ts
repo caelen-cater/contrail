@@ -30,6 +30,8 @@ export interface Socket {
   attachment: Attachment;
   /** `Clock.ticks()` of the last answered `ping`, or null. */
   readonly lastPing: number | null;
+  /** Bytes that were sent and that the network has not taken yet. */
+  readonly backlog: number;
   /** Never throws. A frame for a socket that is going away is dropped. */
   send(frame: Uint8Array): void;
   /** Never throws, also when the socket is closed already. */
@@ -54,7 +56,12 @@ export interface RoomHost {
   wakeBy(ticks: number): void;
 }
 
-export type LimitName = "opens" | "lookups" | "pakes" | "codes" | "turns";
+/**
+ * What is counted: `codes` and `turns` for each device, everything else for each
+ * client address. `addressCodes` are new codes too, and one of `traffic` is
+ * `TRAFFIC_UNIT` envelopes.
+ */
+export type LimitName = "opens" | "lookups" | "pakes" | "codes" | "turns" | "addressCodes" | "traffic";
 
 export interface RateLimiter {
   /** Counts one use. 0 when it is allowed, otherwise the seconds until the next one is. */
@@ -91,8 +98,11 @@ export interface TurnGrant {
 }
 
 export interface TurnProvider {
-  /** An empty list is a valid answer, for example when a budget is used up. */
-  issue(device: string): MaybePromise<TurnGrant>;
+  /**
+   * An empty list is a valid answer, for example when a budget is used up.
+   * `client` is what rate limits count the client as, for a provider that has one.
+   */
+  issue(device: string, client: string): MaybePromise<TurnGrant>;
 }
 
 export interface Assets {

@@ -112,7 +112,9 @@ describe("codes over HTTP", () => {
 
   test("many receivers at the same time all get their own", async () => {
     const { call, tokenFor } = setUp();
-    const answers = await Promise.all(Array.from({ length: 400 }, () => call("POST", "/v1/pair/code", { token: tokenFor("receiver"), body: {} })));
+    const answers = await Promise.all(
+      Array.from({ length: 400 }, (_, i) => call("POST", "/v1/pair/code", { token: tokenFor("receiver"), body: {}, address: `192.0.2.${i % 4}` })),
+    );
     expect(new Set(answers.map((answer) => answer.json["code"])).size).toBe(400);
   });
 
@@ -165,6 +167,14 @@ describe("limits over HTTP", () => {
     expect(errorOf(await post("/v1/turn"))).toEqual([429, "rate_limited", "string"]);
   });
 
+  test("new codes are counted by address too, because devices are free to make up", async () => {
+    const { call, tokenFor } = setUp();
+    const pick = (address?: string) => call("POST", "/v1/pair/code", { token: tokenFor("receiver"), body: {}, ...(address && { address }) });
+    for (let i = 0; i < DEFAULT_LIMITS.rates.addressCodes.limit; i++) expect((await pick()).status).toBe(200);
+    expect(errorOf(await pick())).toEqual([429, "rate_limited", "string"]);
+    expect((await pick("192.0.2.9")).status).toBe(200);
+  });
+
   test("socket opens are counted before the upgrade", async () => {
     const { call, admitted } = setUp();
     const headers = { Upgrade: "websocket" };
@@ -206,6 +216,14 @@ describe("TURN over HTTP", () => {
       const { json } = await call("POST", "/v1/turn", { token: tokenFor(role) });
       expect(json).toMatchObject({ ttl: 3600, iceServers: [{ urls: ["turn:t.example"], username: expect.any(String), credential: expect.any(String) }] });
     }
+  });
+
+  test("whoever gives out credentials learns which device asks, and from where", async () => {
+    const asked: string[][] = [];
+    const { call, tokenFor } = setUp({ turn: { issue: (...who) => (asked.push(who), { iceServers: [], ttl: 3600 }) } });
+    const { id } = new Device();
+    await call("POST", "/v1/turn", { token: tokenFor("receiver", id), address: "2001:db8::7" });
+    expect(asked).toEqual([[id, "2001:db8:0:0::/64"]]);
   });
 });
 

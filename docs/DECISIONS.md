@@ -132,6 +132,17 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **TURN is limited by credentials, and by measured traffic if the relay may read it.** Nobody knows beforehand which cast will need TURN, so the number of credentials says little about the bill.
 - **Over a limit of TURN, devices get STUN instead of an empty list.** Many casts then still work.
 - **The renewal of a code writes one row.** It was two, because of an index that only the clearing up needed. Displays renew 288 times a day.
+- **A frame that waits for a limit holds up only its own socket.** Every `pake.a` asks another object. With one queue for the room, one stranger's burst of them kept everybody else waiting for ten seconds, which is as long as a handshake may take.
+- **Whoever was refused is not asked about again until the time is up.** The answer cannot change before that, and every question is a request that is paid for.
+- **A full room takes a seat from the address that has the most.** Device IDs are free to make up, so eight sockets for each of them let one computer fill a room for good. An address that has the most already gets no more, or two of the same school would push each other out in turns.
+- **New codes, open sockets and envelopes are also counted for each address.** The limits of the protocol are for each device or each socket, and one computer can have thousands of both.
+- **Envelopes are counted by the hundred.** Counting costs a request, and twenty envelopes cost one. A usual cast never gets that far.
+- **TURN credentials are counted for each address and day, and a day gets a tenth of the month.** Made-up devices at one address could take the whole month in half an hour. We do not ask whether the display is online, because a made-up display is as free as a made-up sender, and asking would wake a room for every honest request.
+- **A room still takes 64 sockets that have not signed in.** Fewer would not bound the memory, because Cloudflare hands over whole frames of up to 32 MB and five of them are enough, and it would turn away a class that opens the same link at the same moment.
+- **Rooms are reached by number, not by name.** Cloudflare's analytics keep the names for 90 days, minute by minute, and a room's name was the device ID of its display.
+- **Sockets remember a number for the address they came from, not the address.** A display's socket stays open for days.
+- **A room starts again when a device goes on sending on a socket that is closed.** On Cloudflare only the device can end the connection, and each frame it sends until then is paid for. The others lose a second, and that address an hour.
+- **There is a switch that closes every socket.** Neither a spending limit nor a firewall rule reaches a socket that is already open.
 
 ## Site
 

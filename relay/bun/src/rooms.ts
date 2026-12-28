@@ -16,9 +16,13 @@ class DeviceSocket implements Socket {
 
   constructor(readonly raw: Raw) {}
 
+  get backlog(): number {
+    return this.raw.getBufferedAmount();
+  }
+
   send(frame: Uint8Array): void {
-    // Past `backpressureLimit` Bun closes the socket by itself. A device that
-    // cannot keep up is better off reconnecting than missing envelopes unnoticed.
+    // The room closes a socket whose backlog grows, and past `backpressureLimit` Bun does. A device
+    // that cannot keep up is better off reconnecting than missing envelopes unnoticed.
     this.raw.sendBinary(frame);
   }
 
@@ -99,7 +103,7 @@ export class Rooms {
   closed(raw: Raw): void {
     const { place } = raw.data;
     if (!place || !place.room.live.delete(place.socket) || this.#closing) return;
-    place.room.room.closed(place.socket);
+    void place.room.room.closed(place.socket);
     place.room.settle();
   }
 

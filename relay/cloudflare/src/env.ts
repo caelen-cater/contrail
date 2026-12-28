@@ -22,6 +22,7 @@ declare global {
 
       HOSTS: string;
       LOG_LEVEL: string;
+      SWITCHED_OFF: boolean | string;
       APPLE_APP_SITE_ASSOCIATION?: unknown;
       ANDROID_ASSET_LINKS?: unknown;
       /** For the measured traffic of TURN, which belongs to an account. */
@@ -30,6 +31,8 @@ declare global {
       TURN_API: string;
       TURN_ANALYTICS_API: string;
       TURN_CREDENTIALS_PER_DEVICE_AND_DAY: number;
+      TURN_CREDENTIALS_PER_ADDRESS_AND_DAY: number;
+      TURN_CREDENTIALS_PER_DAY: number;
       TURN_CREDENTIALS_PER_MONTH: number;
       TURN_GIGABYTES_PER_MONTH: number;
 
@@ -72,6 +75,14 @@ export function relayConfig(env: Env): RelayConfig {
     ping: PING,
     limits: LIMITS,
   };
+}
+
+/** `--var SWITCHED_OFF:true` gives text, and wrangler.toml a boolean. */
+export const isSwitchedOff = ({ SWITCHED_OFF }: Env): boolean => String(SWITCHED_OFF) === "true";
+
+/** Cloudflare's analytics keep the names that objects are called by for 90 days. By its number, the same one has none. */
+export function unnamed<T extends Rpc.DurableObjectBranded>(objects: DurableObjectNamespace<T>, name: string): DurableObjectStub<T> {
+  return objects.get(objects.idFromString(objects.idFromName(name).toString()));
 }
 
 export function relayTokens({ TOKEN_SECRET }: Env): Tokens {

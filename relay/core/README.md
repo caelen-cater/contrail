@@ -24,6 +24,7 @@ With Durable Objects, each room is one object, all codes are in one object, and 
 | --- | --- |
 | `Socket.attachment` | `serializeAttachment` and `deserializeAttachment` |
 | `Socket.lastPing` | `setWebSocketAutoResponse("ping", "pong")` and `getWebSocketAutoResponseTimestamp` |
+| `Socket.backlog` | `bufferedAmount`, which also counts on sockets of a room that has slept |
 | `RoomHost.sockets` | `getWebSockets`, which gives closing sockets too. `Room` ignores those |
 | `RoomHost.state` | `storage.kv`, because it has to be there at once |
 | `RoomHost.wakeBy` | `setAlarm`, only if `getAlarm` has nothing earlier |
@@ -31,7 +32,9 @@ With Durable Objects, each room is one object, all codes are in one object, and 
 | `Sql` | `storage.sql.exec(...).toArray()` and `storage.transactionSync` |
 | `CodeStore`, `RateLimiter` | Calls to the other objects. Both may answer with a promise |
 
-After `Room.closed`, call `close()` on the socket. Without it, a device that hangs up waits seconds for an answer.
+A limiter that answers with a promise holds up only the socket that has to wait for it. The frames of that socket keep their order, and the ones it sent before it closed still arrive, so `message` and `closed` may give back a promise too. Keep the host awake until it is settled.
+
+After `Room.closed`, call `close()` on the socket, without waiting for that promise. Without it, a device that hangs up waits seconds for an answer.
 
 ## Tests
 

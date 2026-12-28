@@ -14,7 +14,7 @@ interface Traffic {
 }
 
 /** What has to be known in one place: who has which code, and how much TURN has been given out. */
-export class ContrailRegistry extends DurableObject<Env> implements CodeStore, TurnLedger {
+export class ContrailRegistry extends DurableObject<Env> implements Omit<CodeStore, "longest">, TurnLedger {
   readonly #sql: Sql;
   readonly #codes: SqlCodes;
 
@@ -25,13 +25,13 @@ export class ContrailRegistry extends DurableObject<Env> implements CodeStore, T
       transaction: (work) => ctx.storage.transactionSync(work),
     };
     this.#codes = new SqlCodes(this.#sql, clock);
-    // A month, or a day and a device. The month's row has no device.
+    // `who` is a device, the number that stands for an address, or nothing for everybody together.
     this.#sql.all(
-      `CREATE TABLE IF NOT EXISTS turn (
-        period TEXT NOT NULL,
-        device TEXT NOT NULL,
+      `CREATE TABLE IF NOT EXISTS credentials (
+        day TEXT NOT NULL,
+        who TEXT NOT NULL,
         given INTEGER NOT NULL,
-        PRIMARY KEY (period, device)
+        PRIMARY KEY (day, who)
       ) WITHOUT ROWID`,
     );
   }
@@ -48,28 +48,14 @@ export class ContrailRegistry extends DurableObject<Env> implements CodeStore, T
     return this.#codes.resolve(code);
   }
 
-  longest(): number {
-    return this.#codes.longest();
+  codeLength(): { length: number; mayGrow: boolean } {
+    return { length: this.#codes.longest(), mayGrow: this.#codes.mayGrow() };
   }
 
-  share(device: string): TurnShare {
-    const { TURN_CREDENTIALS_PER_DEVICE_AND_DAY: daily, TURN_CREDENTIALS_PER_MONTH: monthly } = this.env;
+  share(device: string, address: string): TurnShare {
     const today = new Date(clock.now()).toISOString().slice(0, 10);
     const month = today.slice(0, 7);
-    const allowed = this.#sql.transaction(() => {
-      if (this.#given(month, "") >= monthly || this.#given(today, device) >= daily) return false;
-      // "2026-12" sorts after everything of November, and before its own days.
-      this.#sql.all("DELETE FROM turn WHERE period < ? OR (period > ? AND period < ?)", month, month, today);
-      for (const [period, who] of [[month, ""], [today, device]] as const) {
-        this.#sql.all(
-          "INSERT INTO turn (period, device, given) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET given = given + 1",
-          period,
-          who,
-        );
-      }
-      if (this.#given(month, "") === monthly) this.#warn("turn_credentials_used_up", { month, given: monthly });
-      return true;
-    });
+    const allowed = this.#sql.transaction(() => this.#give(today, `${month}-01`, device, address));
     if (!this.env.TURN_ANALYTICS_TOKEN) return { allowed, measure: null };
 
     const known = this.#traffic(month);
@@ -93,8 +79,30 @@ export class ContrailRegistry extends DurableObject<Env> implements CodeStore, T
     return known?.month === month ? known : { month, bytes: 0, asked: 0 };
   }
 
-  #given(period: string, device: string): number {
-    const [row] = this.#sql.all("SELECT given FROM turn WHERE period = ? AND device = ?", period, device);
+  /** Counts one credential, if there is one left for the device, for its address, for today and for the month. */
+  #give(today: string, first: string, device: string, address: string): boolean {
+    const {
+      TURN_CREDENTIALS_PER_DEVICE_AND_DAY: perDevice,
+      TURN_CREDENTIALS_PER_ADDRESS_AND_DAY: perAddress,
+      TURN_CREDENTIALS_PER_DAY: daily,
+      TURN_CREDENTIALS_PER_MONTH: monthly,
+    } = this.env;
+    // Of days that are over, only what everybody got together still matters, until the end of the month.
+    this.#sql.all("DELETE FROM credentials WHERE day < ? AND (who <> '' OR day < ?)", today, first);
+    const [before] = this.#sql.all("SELECT TOTAL(given) AS given FROM credentials WHERE day < ?", today);
+    const earlier = Number(before!["given"]);
+    const most = Math.min(daily, monthly - earlier);
+    const given = this.#given(today, "");
+    if (given >= most || this.#given(today, device) >= perDevice || this.#given(today, address) >= perAddress) return false;
+    for (const who of ["", device, address]) {
+      this.#sql.all("INSERT INTO credentials (day, who, given) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET given = given + 1", today, who);
+    }
+    if (given + 1 === most) this.#warn("turn_credentials_used_up", { day: today, given: most, month: earlier + most });
+    return true;
+  }
+
+  #given(day: string, who: string): number {
+    const [row] = this.#sql.all("SELECT given FROM credentials WHERE day = ? AND who = ?", day, who);
     return Number(row?.["given"] ?? 0);
   }
 

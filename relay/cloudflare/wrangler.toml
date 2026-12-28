@@ -3,6 +3,8 @@ name = "contrail"
 account_id = "aebdd8a687ff3190ad9a6f49262b3935"
 main = "src/worker.ts"
 compatibility_date = "2026-12-01"
+# Has to be false as soon as the routes below are on. This address reaches the same relay, and none of what
+# protects the zone of contrail.sh stands in front of it.
 workers_dev = true
 preview_urls = false
 
@@ -25,6 +27,8 @@ run_worker_first = ["/v1/*", "/c/*", "/.well-known/*"]
 # The names people reach this relay by, the main one first. A device signs the name it dialled.
 HOSTS = "contrail.sh contrail.caelen.workers.dev"
 LOG_LEVEL = "warn"
+# With true, everything but the files answers 503, and every open socket is closed within four minutes.
+SWITCHED_OFF = false
 # So that installed apps open links to this relay. Both hold JSON, and are 404 while empty.
 APPLE_APP_SITE_ASSOCIATION = ""
 ANDROID_ASSET_LINKS = ""
@@ -33,6 +37,8 @@ ANDROID_ASSET_LINKS = ""
 STUN_URLS = "stun:stun.cloudflare.com:3478"
 # What may be given out before devices get STUN alone. The README has the sums.
 TURN_CREDENTIALS_PER_DEVICE_AND_DAY = 100
+TURN_CREDENTIALS_PER_ADDRESS_AND_DAY = 300
+TURN_CREDENTIALS_PER_DAY = 2000
 TURN_CREDENTIALS_PER_MONTH = 20000
 TURN_GIGABYTES_PER_MONTH = 900
 TURN_API = "https://rtc.live.cloudflare.com"
