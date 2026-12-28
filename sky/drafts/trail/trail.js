@@ -130,17 +130,18 @@ layout(location = 1) out vec4 where;                    // how far away it is
 uniform sampler2D hull, depth;
 uniform sampler3D grain, grain1, grain2, grain3;
 uniform vec3 corner[4]; uniform vec3 eye; uniform vec2 deep; uniform vec2 reach;
-uniform float pixel, inside, rush, scatter; uniform vec2 a4Lean;
+uniform float pixel, inside, rush, scatter; uniform vec2 a4Lean; uniform vec3 bandLap;
 uniform vec3 towards; uniform vec3 flashAt[3], flash[3];  // the aircraft's own lights: where they are from the eye, and how strong
 ${air}
 ${PLACES}
-const mat3 INTO = mat3(${INTO[0]}, ${INTO[3]}, ${INTO[6]}, ${INTO[1]}, ${INTO[4]}, ${INTO[7]}, ${INTO[2]}, ${INTO[5]}, ${INTO[8]});
+const mat3 INTO = mat3(${INTO.join(', ')});
 
 float fine_;                                            // the smallest thing that can be seen at the place in hand, in metres
 // Grain out of a cube that is \`size\` metres wide. What rushes past is taken from the cubes in which it is drawn out.
+vec3 lap;                                               // where in the cubes the grain begins, in metres
 float drawn;                                            // how far, in metres, the grain rushes past while a picture is taken or a stride is made
 vec4 grainAt(vec3 q, float size, vec3 off) {
-  vec3 at = INTO * q / size + off;
+  vec3 at = (INTO * q + lap) / size + off;
   float level = log2(max(fine_ / size * 128., 1.)), x = drawn / size;
   if (x < .04) return textureLod(grain, at, level);
   float half_ = max(level - 1., 0.);
@@ -199,21 +200,21 @@ float veilField(vec3 q, vec3 tl, vec3 tr) {
   float low = min(tl.y, tr.y), h = (q.z - low) / (a0.x * .4 - low);
   float half_ = a2.x * mix(1., .5, clamp(h, 0., 1.)) , x = (q.y - a4.x * (q.z - low) - w0.w * a0.x * h) / half_;
   // what was left behind on the way down hangs in long drapes
-  vec4 g = grainAt(vec3(along, q.y, q.z * .55), 260., vec3(.21, .77, .4)), f = grainAt(vec3(along + 9. * g.x, q.y, q.z * .4), 80., vec3(.61, .17, .3));
+  vec4 g = grainAt(vec3(along, q.y, q.z * .55), 256., vec3(.21, .77, .4)), f = grainAt(vec3(along + 9. * g.x, q.y, q.z * .4), 64., vec3(.61, .17, .3));
   return min(1. - abs(x), min(h + .3, 1.05 - h) * 1.1) * .9 - 4. * max(h - 1.02, 0.) - .1 + (g.z - .5) * .95 + (g.x - .5) * .4 + (f.x - .5) * .32 + (f.w - .5) * .16;
 }
 // The wind blows harder higher up, so an old band leans further and further over and every lump in it is drawn out to a
 // fibre. A stride through it goes along many fibres at once, and the grain that is drawn out that far stands for them.
 vec2 fibre;                                             // which way they lie: along the trail, across it
 float bandField(vec3 q, float stride, vec3 way, out vec2 u) {
-  float y = q.z - a3.z; vec3 rest = vec3(along - a4.y * y, q.y - a4.x * y - w0.w * a3.x * .35, y);
+  float y = q.z - a3.z; vec3 rest = vec3(along - mark - a4.y * y, q.y - a4.x * y - w0.w * a3.x * .35, y);
   u = rest.yz / a3.xy;
   vec2 pass = vec2(-way.x - a4.y * way.z, way.y - a4.x * way.z) * stride;
-  float was = drawn; drawn = abs(dot(pass, fibre)) + rush * abs(fibre.x);
+  float was = drawn; drawn = abs(dot(pass, fibre)) + rush * abs(fibre.x); lap = bandLap;
   rest = vec3(dot(rest.xy, fibre), dot(rest.xy, vec2(-fibre.y, fibre.x)), y);
-  rest += (grainAt(rest, 6. * a3.x, vec3(.2, .8, .4)).xyz - .5) * a3.x * 1.6;     // no two of them quite alike
+  rest += (grainAt(rest, 1024., vec3(.2, .8, .4)).xyz - .5) * a3.x * 1.6;     // no two of them quite alike
   vec4 g = grainFor(rest * vec3(1., 1., 1.5), 4.2 * a3.x, vec3(.5, .3, .1)), h = grainFor(rest * vec3(1., 1., 1.2), .8 * a3.x, vec3(.9, .2, .6));
-  drawn = was;
+  drawn = was; lap = vec3(0.);
   // whole in its middle, frayed at its rims
   float out_ = length(u);
   return 1. - out_ + mix(.55, 1.15, smoothstep(.2, 1., out_)) * ((g.z - .5) * 1.5 + (g.x - .5) * .5 + (h.x - .5) * .4 + (h.w - .5) * .3) - .16 + .6 * w0.z * a2.w - .6 * eaten;
@@ -241,7 +242,7 @@ void main() {
   if (t >= far) return;
 
   vec3 wayIn = vec3(-dot(way, ahead), dot(way, right), dot(way, over)), sunIn = vec3(-dot(towards, ahead), dot(towards, right), dot(towards, over));
-  drawn = rush; fibre = normalize(vec2(a4Lean.y, a4Lean.x) + vec2(1e-5));
+  drawn = rush; lap = vec3(0.); fibre = normalize(vec2(a4Lean.y, a4Lean.x) + vec2(1e-5));
   float across = max(length(wayIn.yz), 1e-3), c = dot(way, towards);
   // ice crystals throw most light on, and a little back
   float one = .55 * hg_(c, .78) + .45 * .0796;
@@ -363,6 +364,10 @@ void main() {
   seen = sum / all;
 }`
 
+// How far the grain is drawn out when it comes so many metres further from one frame to the next: a little less than that
+// while the eye can follow, and more once it would lose it.
+const hurry = metres => metres * (0.65 + 0.85 * smooth(3, 8, metres))
+
 /** Steps of quality: how many strides a ray may take, how often it feels for the shade of single lumps, and how many pixels of the picture one ray stands for. */
 export const QUALITY = { best: { steps: 220, relief: 2, fine: 0.26, share: 1 }, good: { steps: 140, relief: 1, fine: 0.36, share: 2 }, plain: { steps: 80, relief: 1, fine: 0.5, share: 3 } }
 
@@ -388,11 +393,17 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
     if (!rings.has(seed)) rings.set(seed, texture(gl, WAVES, 3, gl.RGBA16F, { data: half(tableOfWaves(seed)), of: gl.HALF_FLOAT, wrap: gl.REPEAT }))
     return rings.get(seed)
   }
+  // The grain of an old band lies along its fibres and not along the trail, so it does not close in the ring of the others.
+  // How far it has come is worked out here, where numbers are long enough, for the widest cube; the smaller ones fit into that.
+  const lapOf = (flown, [x, m]) => {
+    const long = Math.hypot(m, x) || 1, f = m / long, g = -x / long
+    return [0, 1, 2].map(i => wrap((INTO[i] * f + INTO[i + 3] * g) * flown, TILE * 2))
+  }
   /** What a flight's shaders need, seen from the camera. */
   const placed = (flight, frame) => {
     const { forward, speed = 236, turning = 0, seed = 1, from = 0.13, until = 900, life = 1500 } = flight
     const over = [0, 1, 0], right = [-forward[2], 0, forward[0]]
-    return { head: less(flight.position, frame.camera.position), ahead: forward, right, over, speed, turning, mark: wrap(frame.time * speed + seed * 1234.5, ROUND), ages: agesOf(flight), waves: wavesOf(seed), reach: [from * speed, Math.min(until, life) * speed] }
+    return { head: less(flight.position, frame.camera.position), ahead: forward, right, over, speed, turning, flown: frame.time * speed + seed * 1234.5, mark: wrap(frame.time * speed + seed * 1234.5, ROUND), ages: agesOf(flight), waves: wavesOf(seed), reach: [from * speed, Math.min(until, life) * speed] }
   }
   return {
     /** Draws the trails over what is bound: `scene` is { frame, depth, near, far } with a depth to look up. */
@@ -418,8 +429,8 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
         light.bind()
         march.use().set({
           ...values, ...air.values(frame), hull: box.textures[0], depth: scene.depth, deep: [scene.near, scene.far], corner: corners, eye: frame.camera.position,
-          grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: Math.abs(dot(drift, at.ahead)) * 2.6 * (frame.step ?? 1 / 30),
-          towards: lit.towards, scatter: 1, a4Lean: flight.shear ?? SHEAR, flashAt: flight.flash ? flight.flash.places.flat() : none, flash: flight.flash ? flight.flash.lights.flat() : none,
+          grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: hurry(Math.abs(dot(drift, at.ahead)) * (frame.step ?? 1 / 30)),
+          towards: lit.towards, scatter: 1, a4Lean: flight.shear ?? SHEAR, bandLap: lapOf(at.flown, flight.shear ?? SHEAR), flashAt: flight.flash ? flight.flash.places.flat() : none, flash: flight.flash ? flight.flash.lights.flat() : none,
         }).whole()
         gl.bindFramebuffer(gl.FRAMEBUFFER, scene.frame); gl.viewport(0, 0, width, height)
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE)

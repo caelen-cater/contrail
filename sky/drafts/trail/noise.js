@@ -14,7 +14,7 @@ export const ALONG = [a / length, b / length, c / length]
 const side = Math.hypot(b, a)
 const ACROSS = [-b / side, a / side, 0]
 const UPWARDS = [ALONG[1] * ACROSS[2] - ALONG[2] * ACROSS[1], ALONG[2] * ACROSS[0] - ALONG[0] * ACROSS[2], ALONG[0] * ACROSS[1] - ALONG[1] * ACROSS[0]]
-/** Turns (along, across, up) into places in the cube. */
+/** Turns (along, across, up) into places in the cube: the three columns of a matrix. */
 export const INTO = [...ALONG, ...ACROSS, ...UPWARDS]
 /** How far, in cubes, the grain of each cube is drawn out. */
 export const DRAWN = [0, 0.16, 0.55, 1.8]

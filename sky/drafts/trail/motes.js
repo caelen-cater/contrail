@@ -7,6 +7,7 @@ import { HEAD, WHOLE, program, wrap, turned } from './gl.js'
 import { INTO, DRAWN } from './noise.js'
 
 const HOUR = 3600                                       // every speed is a whole number of boxes an hour, so that nothing jumps when the clock starts again
+const DAY = 86400
 
 /**
  * Kinds of weather. Boxes are [metres, how many, how many real ones each stands for]; `size` and `most` are radii in
@@ -84,7 +85,7 @@ const VEIL = air => `${HEAD}
 in vec2 at; out vec4 seen;
 uniform sampler2D depth; uniform sampler3D grain, grain1, grain2, grain3; uniform vec3 corner[4]; uniform vec3 eye, drift, mean, moves, towards; uniform vec2 deep; uniform float reach, amount, shutter, clock;
 ${air}
-const mat3 INTO = mat3(${INTO[0]}, ${INTO[3]}, ${INTO[6]}, ${INTO[1]}, ${INTO[4]}, ${INTO[7]}, ${INTO[2]}, ${INTO[5]}, ${INTO[8]});
+const mat3 INTO = mat3(${INTO.join(', ')});
 void main() {
   vec3 way = mix(mix(corner[0], corner[1], at.x), mix(corner[2], corner[3], at.x), at.y); float long_ = length(way); way /= long_;
   float z = texture(depth, at).x, far = z < 1. ? deep.x * deep.y / (deep.y - z * (deep.y - deep.x)) * long_ : 1e9;
@@ -110,7 +111,7 @@ const THROUGH = air => `${HEAD}
 in vec2 at; out vec4 seen;
 uniform sampler2D depth; uniform sampler3D grain, grain1, grain2, grain3; uniform vec3 corner[4]; uniform vec3 eye, passed, ahead, towards; uniform vec2 deep; uniform float amount, rush, dense;
 ${air}
-const mat3 INTO = mat3(${INTO[0]}, ${INTO[3]}, ${INTO[6]}, ${INTO[1]}, ${INTO[4]}, ${INTO[7]}, ${INTO[2]}, ${INTO[5]}, ${INTO[8]});
+const mat3 INTO = mat3(${INTO.join(', ')});
 vec4 grainAt(vec3 q, float size, float stride) {
   vec3 p = INTO * q / size; float level = log2(max(stride / size * 128., 1.)), x = rush / size, h = max(level - 1., 0.);
   if (x < ${DRAWN[1]}) return mix(textureLod(grain, p, level), textureLod(grain1, p, h), x / ${DRAWN[1]});
@@ -155,8 +156,9 @@ export function makeMotes(gl, { air, grain }) {
       const it = KINDS[kind], { fall } = it, mean = [wind[0], wind[1] - fall, wind[2]], eye = frame.camera.position, clock = wrap(frame.time, HOUR), moves = frame.camera.moves ?? [0, 0, 0]
       const shutter = frame.shutter ?? 1 / 50, whole = (v, by) => Math.round(v * HOUR / by) * by / HOUR
       const shared = { ...air.values(frame), eye, towards: light(frame).towards, moves, shutter, clock, depth: scene.depth, deep: [scene.near, scene.far], grid: frame.size, pixel: 2 / frame.projection[5] / frame.size[1] }
+      const day = wrap(frame.time, DAY)                 // the sheets have no seam to close: they thin out for a moment once a day
       over(scene)
-      if (it.veil && amount > 0) veil.use().set({ ...shared, ...cubes, corner: basis(frame), mean, drift: mean.map(v => v * clock), reach: it.veil, amount }).whole()
+      if (it.veil && amount > 0) veil.use().set({ ...shared, ...cubes, corner: basis(frame), mean, drift: mean.map(v => v * day), reach: it.veil, amount: amount * Math.min(1, day / 4, (DAY - day) / 4) }).whole()
       gl.bindVertexArray(empty)
       for (const [box, many, stands] of [...it.boxes].reverse()) {
         const steady = mean.map(v => whole(v, box))
