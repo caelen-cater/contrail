@@ -371,18 +371,50 @@ impl Stage {
             .title
             .map(|title| clean(&title, MAX_TITLE))
             .filter(|title| !title.is_empty());
+        let session = self.begin(request.sid, request.mode, from, name, title);
+        session.first_media_by = Some(now + FIRST_MEDIA);
+        Ok(over)
+    }
+
+    /// A cast that came in another way than this protocol, and plays already. Its owner is
+    /// `id`, which is the receiver itself, so nobody can act for it here. It asks nobody
+    /// whether it may replace something, so it does not: then this is refused.
+    pub fn open_other(
+        &mut self,
+        id: &DeviceId,
+        sid: SessionId,
+        name: &str,
+    ) -> Result<Option<Over>, Refusal> {
+        if let Some(session) = self.session.as_ref().filter(|session| !session.is_over()) {
+            return Err(busy(&session.owner_name));
+        }
+        let over = self.end(CloseReason::Replaced);
+        let session = self.begin(sid, Mode::Mirror, id, name, None);
+        session.state = PlaybackState::Playing;
+        session.rtc.connected();
+        Ok(over)
+    }
+
+    fn begin(
+        &mut self,
+        sid: SessionId,
+        mode: Mode,
+        owner: &DeviceId,
+        owner_name: &str,
+        title: Option<String>,
+    ) -> &mut Session {
         self.orders.push_back(PlayerOrder::Open {
-            sid: request.sid.clone(),
-            mode: request.mode.clone(),
-            owner: from.clone(),
-            owner_name: name.to_owned(),
+            sid: sid.clone(),
+            mode: mode.clone(),
+            owner: owner.clone(),
+            owner_name: owner_name.to_owned(),
             title: title.clone(),
         });
-        self.session = Some(Session {
-            sid: request.sid,
-            mode: request.mode,
-            owner: from.clone(),
-            owner_name: name.to_owned(),
+        self.session.insert(Session {
+            sid,
+            mode,
+            owner: owner.clone(),
+            owner_name: owner_name.to_owned(),
             title,
             state: PlaybackState::Connecting,
             error: None,
@@ -391,12 +423,11 @@ impl Stage {
             wants_play: true,
             ordered: None,
             seek_later: None,
-            first_media_by: Some(now + FIRST_MEDIA),
+            first_media_by: None,
             over_at: None,
             still_since: None,
             data_by: None,
-        });
-        Ok(over)
+        })
     }
 
     pub fn load(

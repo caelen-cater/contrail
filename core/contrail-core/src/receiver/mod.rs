@@ -16,7 +16,7 @@ use crate::{
     discovery::Advertisement,
     envelope::{Envelope, EnvelopeError, HandshakeBody, Hint, HintReason, PakeBody, VERSION, kind},
     identity::{Identity, PeerKeys, check_payload},
-    ids::{ChannelId, DeviceId},
+    ids::{ChannelId, DeviceId, SessionId},
     message::{
         ApprovalMethod, Body, ByeReason, Caps, CloseReason, DenyReason, DeviceKind, ErrorCode,
         Hello, PairState, PlaybackState, Profile, RawMessage, Refusal, RtcDescription, RtcIce,
@@ -605,6 +605,32 @@ impl Receiver {
             self.end_grant(&owner);
         }
         self.after(now);
+    }
+
+    /// Someone casts in another way than this protocol, such as AirPlay, and there is
+    /// something to see already. From here on it is like any other cast: senders see it in
+    /// `status`, can end it, and have to ask before they replace it. The player gets
+    /// [`PlayerOrder::Open`] with this receiver as the owner, and later a
+    /// [`PlayerOrder::Close`]. `name` is what people see in place of a sender's name.
+    ///
+    /// Gives `false` when somebody else is casting, whom nobody has asked.
+    pub fn other_cast(&mut self, now: Millis, name: &str) -> bool {
+        let sid = SessionId::random(&mut self.rng);
+        let id = self.identity.id().clone();
+        let opened = self.stage.open_other(&id, sid, &clean(name, MAX_NAME));
+        let has_opened = opened.is_ok();
+        self.session_over(now, opened.ok().flatten(), false);
+        self.after(now);
+        has_opened
+    }
+
+    /// That cast is over, by itself. Nothing happens when there is none.
+    pub fn other_cast_over(&mut self, now: Millis) {
+        if self.stage.owner() == Some(self.identity.id()) {
+            let over = self.stage.end(CloseReason::Ended);
+            self.session_over(now, over, false);
+            self.after(now);
+        }
     }
 
     /// A page from the local API covers the display, or is gone (section 11).

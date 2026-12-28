@@ -1045,6 +1045,62 @@ fn an_answer_comes_before_the_status_that_shows_it() {
     assert!(answer.unwrap() < status.unwrap());
 }
 
+/// Someone with an iPhone, say. Senders see it like any other cast.
+#[test]
+fn a_cast_from_another_system_is_a_cast_like_any_other() {
+    let mut world = stage(23, &["Alice"]);
+    let shown = |world: &World| {
+        let status = world.senders[0].status().unwrap();
+        let session = status.session.as_ref()?;
+        let title = status.media.as_ref().map(|media| media.live);
+        Some((session.owner_name.clone(), session.sid.clone(), title))
+    };
+    assert!(world.receiver.engine.other_cast(world.now, "AirPlay"));
+    world.run(SECOND);
+    let (owner, other, live) = shown(&world).unwrap();
+    assert_eq!((owner.as_str(), live), ("AirPlay", Some(true)));
+    assert_eq!(state(&world), PlaybackState::Playing);
+    let first = world.receiver.orders().pop();
+    assert!(matches!(
+        first,
+        Some(PlayerOrder::Open { owner, .. }) if owner == *world.receiver.engine.id()
+    ));
+    // It lasts, whatever a mirror of a sender would need by now.
+    world.run(120 * SECOND);
+    assert_eq!(state(&world), PlaybackState::Playing);
+
+    let refusal = refused(world.ask(0, open("alice-01", Mode::Url, None)));
+    assert_eq!(
+        (refusal.code, refusal.owner.as_deref()),
+        (ErrorCode::Busy, Some("AirPlay"))
+    );
+    let replace = open("alice-01", Mode::Url, Some(other.as_str()));
+    world.ask(0, replace).unwrap();
+    // It cannot ask whether it may replace something, so it may not.
+    assert!(!world.receiver.engine.other_cast(world.now, "AirPlay"));
+    world.receiver.engine.other_cast_over(world.now);
+    world.run(SECOND);
+    assert_eq!(shown(&world).unwrap().1, sid("alice-01"));
+    world.ask(0, close("alice-01")).unwrap();
+
+    assert!(world.receiver.engine.other_cast(world.now, "AirPlay"));
+    world.run(SECOND);
+    assert_eq!(world.ask(0, Body::Stop { sid: None }), Ok(Body::Ok));
+    assert_eq!(shown(&world), None);
+
+    assert!(world.receiver.engine.other_cast(world.now, "AirPlay"));
+    world.receiver.engine.other_cast_over(world.now);
+    world.run(SECOND);
+    assert_eq!(shown(&world), None);
+    assert!(matches!(
+        world.receiver.orders().pop(),
+        Some(PlayerOrder::Close {
+            reason: CloseReason::Ended,
+            ..
+        })
+    ));
+}
+
 #[test]
 fn ending_a_cast_on_the_receiver_is_told_to_its_owner() {
     let mut world = stage(22, &["Alice", "Bob"]);
