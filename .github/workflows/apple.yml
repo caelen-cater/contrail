@@ -33,7 +33,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: core/contrail-ffi/generated/apple
-          key: apple-core-2-${{ hashFiles('core/**', 'Cargo.lock') }}
+          key: apple-core-2-${{ hashFiles('core/build-bindings.sh', 'core/contrail-core/src/**', 'core/contrail-core/Cargo.toml', 'core/contrail-ffi/src/**', 'core/contrail-ffi/*.toml', 'Cargo.lock') }}
       - if: steps.made.outputs.cache-hit != 'true'
         run: rustup toolchain install $RUST_VERSION --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-tvos,aarch64-apple-tvos-sim,aarch64-apple-darwin,x86_64-apple-darwin && rustup default $RUST_VERSION
       - if: steps.made.outputs.cache-hit != 'true'
