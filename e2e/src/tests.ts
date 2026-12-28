@@ -47,6 +47,8 @@ export async function run(tests: Tests): Promise<never> {
         failed = true
         failures++
         console.log(`FAIL  ${name}\n      ${error instanceof Error ? error.message : error}\n${world.logs(40)}`)
+        // The whole of them, where the pictures go.
+        if (process.env['SHOTS']) world.keepLogs(join(process.env['SHOTS'], `logs of ${name.replaceAll(/[^\w ]/g, '')}`))
       }
     }
     await world.close(failed || Boolean(process.env['KEEP']))

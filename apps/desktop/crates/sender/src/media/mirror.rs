@@ -47,6 +47,7 @@ pub struct MirrorOptions {
 /// The parts that a pause closes, and the encoder.
 pub(super) struct Held {
     video: gst::Element,
+    encode: gst::Element,
     audio: Option<gst::Element>,
     pub(super) work: Arc<Work>,
 }
@@ -61,9 +62,14 @@ impl Held {
         if let Some(audio) = &self.audio {
             audio.set_property("mute", held);
         }
-        if !held && let Some(pad) = self.video.static_pad("src") {
+        if !held && let Some(pad) = self.encode.static_pad("src") {
             // What comes next has nothing before it to build on, as far as people can tell.
-            pad.push_event(gst_video::DownstreamForceKeyUnitEvent::builder().build());
+            // This goes in at the end of the encoder. From its front it would wait for the
+            // picture before it, and that waits for the connection, which our caller makes.
+            let fresh = gst_video::UpstreamForceKeyUnitEvent::builder()
+                .all_headers(true)
+                .build();
+            pad.send_event(fresh);
         }
     }
 }
@@ -213,6 +219,7 @@ pub(super) fn fill(
     }
     Ok(Held {
         video: video_gate,
+        encode,
         audio: audio_gate,
         work,
     })

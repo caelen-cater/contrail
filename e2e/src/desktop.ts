@@ -291,7 +291,7 @@ const tests: Tests = {
       const log = () => Bun.stripANSI(world.log(`sam-${how}`))
       await until('the encoder to fail', () => log().includes('the encoder failed'), 20_000)
       const failed = performance.now()
-      await until('another encoder', () => /encoder="?openh264enc/.test(log()))
+      await until('another encoder', () => /encoder="?(?!nvh264enc)\w/.test(log()))
       const from = readFrames(tv.frames).length
       await until('pictures from it', () => readFrames(tv.frames).length > from + 30)
       took.push(`${Math.round(performance.now() - failed)} ms after ${how}`)

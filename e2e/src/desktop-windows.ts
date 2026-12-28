@@ -237,7 +237,9 @@ const tests: Tests = {
     await world.run('stop', [APP, '--stop'], env).exited
     await tv.waitFor('the home screen', ({ showing }) => showing === 'home')
     const link = (await other.status()).pairing.url!.replace(/^https?:\/\/[^/]+\//, 'contrail://')
+    // Windows starts the program for it, and says nothing of when that has handed it over.
     await world.run('link', ['rundll32', 'url.dll,FileProtocolHandler', link], env).exited
+    await Bun.sleep(3000)
     await world.run('share', [APP, '--share', 'screen'], env).exited
     await other.waitFor('a picture', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'mirror', 20_000)
     await world.run('quit', [APP, '--quit'], env).exited

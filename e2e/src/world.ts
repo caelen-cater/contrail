@@ -1,6 +1,6 @@
 /** Starts what a cast needs, each part as its own process, the way people run it. */
 import { type Subprocess, spawn } from 'bun'
-import { appendFileSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -72,6 +72,11 @@ export class World {
 
   log(name: string): string {
     return readFileSync(join(this.folder, `${name}.log`), 'utf8')
+  }
+
+  keepLogs(folder: string): void {
+    mkdirSync(folder, { recursive: true })
+    for (const file of readdirSync(this.folder).filter(file => file.endsWith('.log'))) copyFileSync(join(this.folder, file), join(folder, file))
   }
 
   /** The last lines of every log, for a test that failed. */

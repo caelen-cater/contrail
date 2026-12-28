@@ -76,13 +76,14 @@ jobs:
       - name: Sending, against a relay and a display
         run: bun src/desktop.ts
         working-directory: e2e
-        env: { LATENCY_LIMIT: 250 }
+        env: { LATENCY_LIMIT: 250, SHOTS: '${{ runner.temp }}/shots' }
       - name: Sending, from a network that comes and goes
         run: sudo -E env "PATH=$PATH" bun src/desktop.ts "network is gone"
         working-directory: e2e
       - name: What comes out of the speakers of a display
         run: bun src/speakers.ts
         working-directory: e2e
+        env: { SHOTS: '${{ runner.temp }}/shots' }
       - name: The conformance suite, as a sender
         run: bun src/desktop-conformance.ts
         working-directory: e2e
@@ -238,7 +239,7 @@ jobs:
         if: '!cancelled()'
         run: bun src/desktop.ts
         working-directory: e2e
-        env: { LATENCY_LIMIT: 250 }
+        env: { LATENCY_LIMIT: 250, SHOTS: '${{ runner.temp }}/shots' }
       - name: The web sender, to a display on Windows
         if: '!cancelled()'
         run: bun src/run.ts
@@ -248,6 +249,7 @@ jobs:
         if: '!cancelled()'
         run: bun src/speakers.ts
         working-directory: e2e
+        env: { SHOTS: '${{ runner.temp }}/shots' }
       - name: The screen of this computer
         if: '!cancelled()'
         run: bun src/desktop-windows.ts
@@ -339,6 +341,7 @@ jobs:
       - name: The installed app and the installed display
         run: bun src/desktop-windows.ts menu
         working-directory: e2e
+        env: { SHOTS: '${{ runner.temp }}/shots' }
       - name: The web sender and the installed display
         if: '!cancelled()'
         run: bun src/run.ts "mirror by typed code" && bun src/run.ts "MP4 and HLS" && bun src/run.ts "a file" && bun src/run.ts "a picture"
@@ -385,7 +388,10 @@ jobs:
           cd e2e; bunx playwright install chromium
       - run: bun src/across.ts
         working-directory: e2e
-        env: { CONTRAIL_LINUX: ubuntu, CONTRAIL_SEND: '${{ github.workspace }}\sender\send.exe', LATENCY_LIMIT: 250 }
+        env: { CONTRAIL_LINUX: ubuntu, CONTRAIL_SEND: '${{ github.workspace }}\sender\send.exe', LATENCY_LIMIT: 250, SHOTS: '${{ runner.temp }}/shots' }
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: from-windows-to-linux, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
 
   hosted:
     name: Sending through a relay on the internet
