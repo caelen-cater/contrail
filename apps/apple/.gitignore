@@ -1,0 +1,7 @@
+Contrail.xcodeproj/
+.build/
+.swiftpm/
+build/
+TV/Info.plist
+Mac/Info.plist
+Mac/Contrail.entitlements

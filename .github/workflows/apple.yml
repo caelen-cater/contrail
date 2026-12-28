@@ -17,6 +17,8 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_VERSION: 1.100.1
+  # On GitHub's image for Xcode 27, macOS 27 on an M1 with three cores.
+  DERIVED: build/derived
 
 jobs:
   core:
@@ -25,26 +27,47 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - name: What this machine has
+      - id: made
+        uses: actions/cache@v6
+        with:
+          path: core/contrail-ffi/generated/apple
+          key: apple-core-1-${{ hashFiles('core/**', 'Cargo.lock') }}
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: rustup toolchain install $RUST_VERSION --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-tvos,aarch64-apple-tvos-sim,aarch64-apple-darwin,x86_64-apple-darwin && rustup default $RUST_VERSION
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: core/build-bindings.sh apple
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: core/contrail-ffi/tests/run.sh swift
+
+  build:
+    name: ${{ matrix.name }}
+    needs: core
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Apple TV, scheme: ContrailTV, destination: 'generic/platform=tvOS Simulator' }
+          - { name: Mac, scheme: ContrailMac, destination: 'generic/platform=macOS' }
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        with:
+          path: core/contrail-ffi/generated/apple
+          key: apple-core-1-${{ hashFiles('core/**', 'Cargo.lock') }}
+          fail-on-cache-miss: true
+      - run: node scripts/tokens.mjs --check
+      - run: brew install --quiet xcodegen && scripts/generate.sh
+      - name: Build
         run: |
-          sw_vers; uname -m; sysctl -n hw.ncpu hw.memsize; df -h / | tail -1
-          ls -d /Applications/Xcode*; xcodebuild -version; swift --version
-          xcodebuild -showsdks
-          xcrun simctl list devices available
-          which xcodegen tuist bun ffmpeg create-dmg swiftlint swiftformat || true
-          brew info xcodegen | head -3 || true
-          system_profiler SPDisplaysDataType | head -30
-      - run: rustup toolchain install $RUST_VERSION --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-tvos,aarch64-apple-tvos-sim,aarch64-apple-darwin,x86_64-apple-darwin && rustup default $RUST_VERSION
-      - uses: Swatinem/rust-cache@v2
-      - run: core/build-bindings.sh apple
-      - run: core/contrail-ffi/tests/run.sh swift
-      - name: The package builds for every platform
-        working-directory: core/contrail-ffi/generated/apple
-        run: |
-          du -sh ContrailCoreFFI.xcframework ContrailCoreFFI.xcframework/*
-          for d in 'generic/platform=macOS' 'generic/platform=iOS' 'generic/platform=iOS Simulator' 'generic/platform=tvOS' 'generic/platform=tvOS Simulator'; do
-            echo "::group::$d"; xcodebuild build -quiet -scheme ContrailCore -destination "$d" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO; echo "::endgroup::"; echo "built for $d"
-          done
-      - run: tar cf contrail-core.tar -C core/contrail-ffi/generated apple
-      - uses: actions/upload-artifact@v7
-        with: { name: contrail-core, path: contrail-core.tar, retention-days: 3 }
+          set -o pipefail
+          xcodebuild build -project Contrail.xcodeproj -scheme ${{ matrix.scheme }} -destination '${{ matrix.destination }}' \
+            -derivedDataPath $DERIVED ARCHS=arm64 CODE_SIGN_IDENTITY=- -skipPackagePluginValidation -showBuildTimingSummary > build.log 2>&1 \
+            && tail -30 build.log || { grep -E 'error:|warning: unre|fatal' build.log | sort -u | head -80; exit 1; }
+          grep -E '\bwarning:' build.log | grep -v SourcePackages | sort -u | head -40 || true
