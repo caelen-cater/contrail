@@ -27,7 +27,7 @@ pub enum Said {
 pub struct Link {
     engine: SenderLink,
     wire: Wire,
-    inbox: mpsc::UnboundedReceiver<WireEvent>,
+    inbox: mpsc::Receiver<WireEvent>,
     started: Instant,
     /// Where the open sockets lead.
     open: HashMap<SocketId, String>,
@@ -49,8 +49,7 @@ impl Link {
             Target::Paired { pairing, .. } => pairing.relay.clone(),
         };
         let host = relay.as_ref().map(RelayAddress::host_value);
-        let (events, inbox) = mpsc::unbounded_channel();
-        let wire = Wire::new(events, host.as_deref(), None)?;
+        let (wire, inbox) = Wire::new(host.as_deref(), None)?;
         let mut engine = SenderLink::new(identity, profile, target, 0);
         if hold {
             engine.hold();
@@ -110,7 +109,12 @@ impl Link {
                     self.open.insert(socket, url.clone());
                     self.wire.open(socket, url);
                 }
-                SenderOutput::Send { socket, frame } => self.wire.send(socket, frame),
+                SenderOutput::Send { socket, frame } => {
+                    if !self.wire.send(socket, frame) {
+                        self.open.remove(&socket);
+                        self.engine.closed(self.now(), socket, None);
+                    }
+                }
                 SenderOutput::Close { socket, code } => {
                     self.open.remove(&socket);
                     self.wire.close(socket, code);
