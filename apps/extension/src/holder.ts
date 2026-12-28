@@ -6,6 +6,7 @@ import { version } from '../package.json' with { type: 'json' }
 import { answer, mark } from './asks.ts'
 import { hostOf } from './host.ts'
 import { serve } from './line.ts'
+import { storage } from './settings.ts'
 import { Stage } from './stage.ts'
 import { findWindow } from './window.ts'
 
@@ -14,11 +15,15 @@ const SIGN_OF_LIFE = 20_000
 
 let stage: Stage | null = null
 let opening: Promise<Stage> | null = null
+const open = () => opening ??= Stage.open(hostOf(true, answer), `contrail-extension/${version}`).then(open => stage = open)
 
-serve(() => opening ??= Stage.open(hostOf(true, answer), `contrail-extension/${version}`).then(open => stage = open), 'background')
+serve(open, 'background')
 setInterval(() => stage?.isBusy && void chrome.runtime.getPlatformInfo(), SIGN_OF_LIFE)
 
 // The window for sharing takes its cast with it when somebody closes it, and may have no time to say so.
 chrome.windows.onRemoved.addListener(async () => {
-  if (!stage?.isBusy && (await findWindow()) === null) await mark(null)
+  if (stage?.isBusy || (await findWindow()) !== null) return
+  await mark(null)
+  // A link that was sent from there plays on.
+  if (await Stage.hasLeftOne(storage)) await (await open()).findAgain()
 })

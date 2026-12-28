@@ -58,4 +58,4 @@ const view = mount(document.getElementById('app')!, {
   allow: () => view.update({ tabs: 'yes' }),
 })
 view.connect(lineTo(stage))
-Object.assign(window, { stage, client, marks, kept })
+Object.assign(window, { stage, client, marks, kept, view })

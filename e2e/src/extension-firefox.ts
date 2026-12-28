@@ -169,14 +169,18 @@ interface Stage {
   screen: Screen
 }
 
-/** From the icon to a whole screen on a display that has never seen this browser. */
-async function sendScreen(user: User, receiver: Receiver, world: World, screen: Screen): Promise<void> {
+/** From the icon to a whole screen on a display. `isKnown`: the display knows this browser. */
+async function sendScreen(user: User, receiver: Receiver, world: World, screen: Screen, isKnown = false): Promise<void> {
   const { name } = await receiver.status()
   await user.open()
-  await user.reads('popup', 'Type the code on the display')
-  await user.type(receiver)
-  await until('the window', () => user.inside('window', `return Boolean(content.document.querySelector('h1'))`))
-  await receiver.approve()
+  if (isKnown) {
+    await user.click('popup', name)
+  } else {
+    await user.reads('popup', 'Type the code on the display')
+    await user.type(receiver)
+    await until('the window', () => user.inside('window', `return Boolean(content.document.querySelector('h1'))`))
+    await receiver.approve()
+  }
   await user.reads('window', `Now choose what goes on ${name}`)
   await screen.shot(join(world.folder, 'window.png'))
   await user.click('window', 'Choose a window or screen')
@@ -200,6 +204,21 @@ async function sendScreen(user: User, receiver: Receiver, world: World, screen: 
   await Bun.sleep(1500)
   await screen.shot(join(world.folder, 'question.png'))
   await user.press(await until('"Allow"', () => answer('allow')))
+}
+
+/** Our line in the menu of the right mouse button, on a link to a film. */
+async function pointAtLink(user: User, media: MediaServer, world: World, screen: Screen): Promise<void> {
+  await user.firefox.goto(`${media.origin}/links.html`)
+  await Bun.sleep(1000)
+  await user.press(await user.firefox.run<Point>('browser', `
+    const { x, y } = gBrowser.selectedBrowser.getBoundingClientRect()
+    return { x: Math.round(mozInnerScreenX + x + 30), y: Math.round(mozInnerScreenY + y + 26) }`), 3)
+  await screen.shot(join(world.folder, 'menu.png'))
+  await user.press(await until('our line in the menu', () => user.firefox.run<Point | null>('browser', `
+    const item = [...document.querySelectorAll('#contentAreaContextMenu menuitem')].find(({ label }) => label === 'Send link to Contrail')
+    const { width, height } = item?.getBoundingClientRect() ?? {}
+    return width ? { x: Math.round(item.screenX + width / 2), y: Math.round(item.screenY + height / 2) } : null`)))
+  await user.popup()
 }
 
 const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
@@ -251,18 +270,33 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn to decoded`
   },
 
-  async 'closing the window for sharing ends the cast, and the icon says so'({ world, relay, screen }) {
+  async 'closing the window for sharing ends the cast, and the icon says so'({ world, relay, media, screen }) {
     const receiver = await world.receiver('Hall', relay)
     const user = await User.arrive(world, screen, relay)
     await sendScreen(user, receiver, world, screen)
     await receiver.waitFor('the screen', ({ cast }) => cast.state === 'playing')
     await until('the icon to say so', async () => (await user.icon()).title === 'Contrail: on Hall')
     // Firefox asks whether that is meant. This is the answer to it.
-    await user.firefox.run('browser', `
+    const shut = () => user.firefox.run('browser', `
       const { gBrowser } = [...Services.wm.getEnumerator('navigator:browser')].find(({ toolbar }) => !toolbar.visible)
       gBrowser.removeTab(gBrowser.selectedTab, { skipPermitUnload: true })`)
+    await shut()
     await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
     await until('the icon to go back', async () => (await user.icon()).title === 'Send to Contrail')
+
+    // A link that takes the place of the screen does not end with the window.
+    await sendScreen(user, receiver, world, screen, true)
+    await receiver.waitFor('the screen again', ({ cast }) => cast.state === 'playing')
+    await user.firefox.run('browser', `[...Services.wm.getEnumerator('navigator:browser')].find(({ toolbar }) => toolbar.visible).focus()`)
+    await pointAtLink(user, media, world, screen)
+    await user.click('popup', 'Send this link instead')
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing' && cast.media?.title === 'film')
+    await user.close()
+    await shut()
+    await until('the icon to be on again', async () => (await user.icon()).title === 'Contrail: on Hall')
+    expect((await receiver.status()).cast.state === 'playing', 'the film ended with the window')
+    await receiver.end()
+    await until('the icon to go back again', async () => (await user.icon()).title === 'Send to Contrail')
   },
 
   async 'the video on a page, which goes on without the popup'({ world, relay, media, screen }) {
@@ -333,17 +367,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
   async 'a link, with the right mouse button'({ world, relay, media, screen }) {
     const receiver = await world.receiver('Porch', relay, '[policy]\napproval = "open"\n')
     const user = await User.arrive(world, screen, relay)
-    await user.firefox.goto(`${media.origin}/links.html`)
-    await Bun.sleep(1000)
-    await user.press(await user.firefox.run<Point>('browser', `
-      const { x, y } = gBrowser.selectedBrowser.getBoundingClientRect()
-      return { x: Math.round(mozInnerScreenX + x + 30), y: Math.round(mozInnerScreenY + y + 26) }`), 3)
-    await screen.shot(join(world.folder, 'menu.png'))
-    await user.press(await until('our line in the menu', () => user.firefox.run<Point | null>('browser', `
-      const item = [...document.querySelectorAll('#contentAreaContextMenu menuitem')].find(({ label }) => label === 'Send link to Contrail')
-      const { width, height } = item?.getBoundingClientRect() ?? {}
-      return width ? { x: Math.round(item.screenX + width / 2), y: Math.round(item.screenY + height / 2) } : null`)))
-    await user.popup()
+    await pointAtLink(user, media, world, screen)
     await user.type(receiver)
     const { cast } = await receiver.waitFor('the film', status => status.cast.state === 'playing')
     expect(cast.media?.title === 'film' && cast.session!.mode === 'url', `it plays ${JSON.stringify(cast.media)}`)

@@ -67,7 +67,8 @@ export function mount(root: HTMLElement, { here: at, first, allow, launch, setti
   const gear = h('button', { type: 'button', class: 'round', 'aria-label': 'Settings', title: 'Settings', onclick: () => go('settings') }, icon(ICONS.settings))
   const logo = document.importNode((document.getElementById('logo') as HTMLTemplateElement).content, true)
   const top = h('header', {}, h('span', { class: 'brand' }, logo), back, gear)
-  const instead = h('button', { type: 'button', class: 'quiet', onclick: () => tell({ do: 'change', what: whatOf('tab')! }) }, 'Send this tab instead')
+  let other: 'tab' | 'link' | null = null
+  const instead = h('button', { type: 'button', class: 'quiet', onclick: () => tell({ do: 'change', what: whatOf(other!)! }) })
 
   const code = codeBox(
     text => tell({ do: 'type', code: text, what: whatOf(chosen())! }),
@@ -239,10 +240,17 @@ export function mount(root: HTMLElement, { here: at, first, allow, launch, setti
     })
     const said = heading(shown, document.body.dataset['open'] === 'share')
     setWords(isRemote && covers ? { ...said, body: '' } : said, isRemote ? covers : '')
-    // From another tab, one press moves the picture over.
-    const other = isRemote && here.tabs === 'yes' && here.tab?.can && !(shown.what?.kind === 'tab' && shown.what.tabId === here.tab.id && shown.live)
-    if (other) panel.append(instead)
-    else instead.remove()
+    other = isRemote ? another() : null
+    if (!other) return instead.remove()
+    setText(instead, `Send this ${other} instead`)
+    panel.append(instead)
+  }
+
+  /** What one press puts in the place of what is on: a link that somebody has just pointed at, or the tab when it is another. */
+  function another(): 'tab' | 'link' | null {
+    const { what, live } = shown
+    if (here.wish && !(what?.kind === 'media' && what.url === here.wish.url)) return 'link'
+    return here.tabs === 'yes' && here.tab?.can && !(what?.kind === 'tab' && what.tabId === here.tab.id && live) ? 'tab' : null
   }
 
   /** The keyboard goes where the person has to act next, and otherwise to the heading. */

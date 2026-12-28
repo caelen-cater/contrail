@@ -84,12 +84,22 @@ export class Stage extends Emitter<{ news: News }> {
   async #begin(): Promise<this> {
     this.#host.mark(null)
     await this.#use(this.#client)
+    await this.findAgain()
+    return this
+  }
+
+  static async hasLeftOne(storage: ContrailStorage): Promise<boolean> {
+    return JSON.parse((await storage.get(CAST)) ?? '[]').length > 0
+  }
+
+  /** Takes on a cast that some other document has left on a display. */
+  async findAgain(): Promise<void> {
+    if (this.isBusy) return
     const [cast, lent] = await Promise.all([this.#host.storage.get(CAST), this.#host.visits.get(LENT)])
     const [sid, id] = JSON.parse(cast ?? '[]') as string[]
     const [of, what] = JSON.parse(lent ?? '[]') as [string?, Media?]
     const device = this.#client.devices.find(device => device.id === id)
     if (sid && device) this.#resume(sid, device, of === sid && what ? what : null)
-    return this
   }
 
   async #use(client: Client): Promise<void> {
@@ -173,6 +183,7 @@ export class Stage extends Emitter<{ news: News }> {
       const { url, title, poster } = what
       await session.cast({ url, title, ...(poster && { poster }), ...(at && { startAt: Math.round(at) }) }, options)
       this.#host.player(what, null)
+      this.#release()
       return this.#lend(session, what)
     }
     // The question about replacing somebody's cast has to come before the browser's own: the popup that shows it goes away with that.

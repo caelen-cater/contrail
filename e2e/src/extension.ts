@@ -328,7 +328,15 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     expect(cast.media?.title === 'film' && cast.session!.mode === 'url', `it plays ${JSON.stringify(cast.media)}`)
     await until('pictures', () => readFrames(receiver.frames).length > 30)
     await reads(popup, 'Playing on Porch')
-    await click(popup, 'Stop')
+    await popup.close()
+
+    // The next link takes its place with one press.
+    await user.point(`${media.origin}/plan.png`)
+    const again = await user.press(page)
+    await click(again, 'Send this link instead')
+    await receiver.waitFor('the picture', status => status.cast.media?.mime === 'image/png' && status.cast.state === 'playing')
+    await reads(again, 'Showing on Porch')
+    await click(again, 'Stop')
     await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
   },
 }

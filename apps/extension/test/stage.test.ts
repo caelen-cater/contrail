@@ -159,6 +159,15 @@ describe('a film', () => {
     expect(players).toHaveLength(2)
   })
 
+  it('takes the place of a tab, which is let go of', async () => {
+    const { stage, streams, pick } = await start('known')
+    stage.obey(pick(TAB))
+    await pass(3000)
+    stage.obey({ do: 'change', what: { kind: 'media', from: 'link', url: 'https://example.org/other.mp4', title: 'Other' } })
+    await pass(3000)
+    expect([stage.shown.scene, stage.shown.live, streams[0]!.isOver, stage.shown.status?.media?.title]).toEqual(['remote', null, true, 'Other'])
+  })
+
   it('does not keep anybody waiting for a display that is off', async () => {
     const { client } = await start('known')
     const kept = storage({ 'contrail.cast': JSON.stringify(['x', client.devices[0]!.id]) })
