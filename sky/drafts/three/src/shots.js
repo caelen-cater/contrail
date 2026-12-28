@@ -22,11 +22,11 @@ export const along = (t, points) => {
 
 export const SHOTS = {
   'ground-noon': {
-    sun: towards(118, 54), wind: [8, 1.5], scene: 'fair', seed: 7, icy: 0.3,
+    sun: towards(118, 54), wind: [8, 1.5], scene: 'fair', seed: 9, icy: 0.3,
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   'ground-evening': {
-    exposure: 6, sun: towards(78, 4), wind: [8, 1.5], scene: 'fair', seed: 7, icy: 0.3,
+    exposure: 7.5, sun: towards(78, 4), wind: [8, 1.5], scene: 'fair', seed: 9, icy: 0.3,
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   cruise: {

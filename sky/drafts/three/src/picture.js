@@ -103,6 +103,7 @@ void main() {
     vec3 above = texture(veilMirror, uv).rgb;
     vec3 halfway = normalize(sunTowards - ray); float facing = max(0.0, dot(halfway, normal)), rough = 0.045;
     float lean = (1.0 - facing * facing) / (facing * facing + 1e-4), glint = exp(-lean / rough) / (PI * rough * pow(facing, 4.0) + 1e-3);
+    mirror *= 0.75 + 0.5 * hills(at.xz * vec2(1.0, 2.4) / 2600.0 + place / 2600.0, log2(2600.0 / wide));
     back += ground.a * (mirror * above + sun * glint * 0.02 / (4.0 * slope + 0.1));
     back = back * texture(veilLeft, uv).rgb + texture(veilAir, uv).rgb * shaft;
   } else {
@@ -119,8 +120,8 @@ void main() {
       float thickness = icy * ice.r * (0.55 + 0.9 * fine.b) * min(2.4, 1.0 / max(0.12, ray.y));
       vec3 sky, sun = GetSunAndSkyScalarIrradiance((at + centre) * METER_TO_LENGTH_UNIT, sunTowards, sky), t2;
       t2 = through;
-      vec3 glow = sun * (0.55 * lobe(0.78, cosine) + 0.45 * lobe(0.1, cosine)) * 1.15 + sky / 12.566;
-      back = back * exp(-thickness) + glow * t2 * (1.0 - exp(-thickness));
+      vec3 glow = sun * (0.5 * lobe(0.78, cosine) + 1.1 * lobe(0.1, cosine)) + sky / 6.283;
+      back = back * (0.85 + 0.15 * exp(-thickness)) + glow * t2 * (1.0 - exp(-thickness)); // most of the blue lies in front of it
     }
   }
   light = vec4(back * (1.0 - clouds.a) + clouds.rgb, 1.0);

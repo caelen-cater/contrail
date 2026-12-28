@@ -25,7 +25,7 @@ float depthAt(vec3 q, vec2 e, float wide, bool near, out float soft, out float c
   if (near && wide < 12.0) {
     vec3 swirl = (b.gba) * mix(14.0, 60.0, torn);
     vec4 s = textureLod(billows, (q.zyx + vec3(31.0, 7.0, 13.0) + swirl) * (164.0 / 32000.0), log2(max(wide, 0.05) / 1.52)) - 0.74;
-    float show = mix(0.6, 1.0, calm) * smoothstep(12.0, 6.0, wide);
+    float show = mix(0.2, 1.0, calm) * smoothstep(12.0, 6.0, wide);
     crease += show * (0.7 * s.r + 0.6 * s.g);
     d += show * (dot(s, vec4(24.0, 14.0, 8.0, 4.5)) - torn * 34.0 * (s.g + s.b));
     if (wide < 1.6) {
@@ -175,6 +175,8 @@ layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
 // the cloud alone, without its cover, or the rims would turn dark.
 vec4 flat4(vec4 c) { float l = 1.0 + 6.0 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 1e-4); return vec4(c.rgb / l, c.a); }
 vec4 full4(vec4 c) { float l = 1.0 - 6.0 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 1e-4); return vec4(c.rgb / max(l, 0.02), c.a); }
+// No light without cover, which the curve below can make up.
+vec4 tame(vec4 c) { float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); c.a = clamp(c.a, 0.0, 1.0); return vec4(c.rgb * min(1.0, 0.155 * c.a / max(l, 1e-6)), c.a); }
 vec4 sharp(sampler2D map, vec2 at, vec2 size) {
   vec2 p = at * size, m = floor(p - 0.5) + 0.5, f = p - m;
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
@@ -213,13 +215,13 @@ void main() {
     vec4 middle = mean, room = spread * 1.6 + 0.02 * mean + 0.0004;
     vec4 kept = clamp(old, middle - room, middle + room);
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
-    old = kept; count *= clamp(1.0 - off * 6.0, 0.15, 1.0);
+    old = tame(kept); count *= clamp(1.0 - off * 6.0, 0.15, 1.0);
     shade = mix(shade, oldPlace.g, 0.9);
   }
   // Until enough has gathered, what lies round about helps out.
   float share = best / (count + best);
   vec4 seen = mix(rough, now, clamp(count * 0.5, 0.0, 1.0) * step(0.02, best));
   if (count < 0.5) share = 1.0;
-  result = full4(mix(old, seen, share));
+  result = full4(tame(mix(old, seen, share)));
   place = vec4(spot.r, shade, min(count + best, KEEP), 1.0);
 }`, { ...shared }, { KEEP: '14.0' })
