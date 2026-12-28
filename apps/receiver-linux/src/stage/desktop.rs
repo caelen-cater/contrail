@@ -18,8 +18,10 @@ const APP_ID: &str = "sh.contrail.Receiver";
 
 pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
     gstgtk4::plugin_register_static().context("could not register the video sink")?;
+    // WebKit names its sandboxes after us, and a Flatpak may only use names of its own.
+    let id = std::env::var("FLATPAK_ID").unwrap_or_else(|_| APP_ID.into());
     let app = gtk::Application::builder()
-        .application_id(APP_ID)
+        .application_id(id)
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     let options = RefCell::new(Some(options));
