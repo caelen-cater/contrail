@@ -1,6 +1,7 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SqlCodes, type Sql } from "@contrail/relay-core";
 import type { ContrailRegistry } from "../../src/registry.ts";
 import { call, Device, Line } from "./helpers.ts";
 
@@ -17,6 +18,38 @@ describe("codes", () => {
     expect(ttl).toBe(600);
     await evictDurableObject(env.CONTRAIL_REGISTRY.getByName("contrail"));
     expect(await (await call(`/v1/pair/code/${code}`)).json()).toEqual({ deviceId: tv.id });
+  });
+});
+
+describe("what codes cost", () => {
+  // README.md works out from these what a day costs. On the free plan they decide how many displays there can be.
+  it("is one row for a renewal, and no more than six for a new code and the end of the old one", async () => {
+    const cost = await runInDurableObject(fresh(), (_, { storage }) => {
+      let rows = 0;
+      const sql: Sql = {
+        all(query, ...values) {
+          const cursor = storage.sql.exec(query, ...values);
+          const found = cursor.toArray();
+          rows += cursor.rowsWritten;
+          return found;
+        },
+        transaction: (work) => storage.transactionSync(work),
+      };
+      let now = Date.now();
+      const codes = new SqlCodes(sql, { now: () => now, ticks: () => now });
+      const { code } = codes.pick("tv", true);
+      rows = 0;
+      codes.keep("tv", code);
+      const renewal = rows;
+      rows = 0;
+      for (let hour = 0; hour < 24; hour++) {
+        now += 3_600_000;
+        codes.keep("tv", codes.pick("tv", true).code);
+      }
+      return { renewal, change: rows / 24 };
+    });
+    expect(cost.renewal).toBe(1);
+    expect(cost.change).toBeLessThanOrEqual(6);
   });
 });
 

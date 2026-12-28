@@ -119,6 +119,12 @@ describe("with a site", () => {
     expect((await get("/")).headers.get("Refresh")).toBeNull();
   });
 
+  it("tells browsers to come back over https only", async () => {
+    for (const path of ["/", `/c/${"a".repeat(20)}`]) {
+      expect((await get(path)).headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+    }
+  });
+
   it("keeps the address for tests out of search engines", async () => {
     expect((await get("/", "contrail.caelen.workers.dev")).headers.get("X-Robots-Tag")).toBe("noindex");
     expect((await get("/")).headers.get("X-Robots-Tag")).toBeNull();

@@ -17,14 +17,15 @@ export default {
     const url = new URL(request.url);
     const { pathname } = url;
     const [main] = relayConfig(env).names;
-    if (main !== undefined && url.host === `www.${main}`) {
-      return Response.redirect(`https://${main}${pathname}${url.search}`, 301);
+    if (main !== undefined && (url.host === `www.${main}` || url.protocol === "http:")) {
+      return Response.redirect(`https://${url.host.replace(/^www\./, "")}${pathname}${url.search}`, 301);
     }
     // Files are served without this Worker, so what else comes here is not there.
     if (!/^\/(v1|c|\.well-known)\//.test(pathname)) return env.ASSETS.fetch(request);
 
     const connection: Connection = {
       address: request.headers.get("CF-Connecting-IP") ?? "",
+      // Only "wrangler dev" gets this far without encryption.
       scheme: url.protocol === "http:" ? "http" : "https",
     };
     try {

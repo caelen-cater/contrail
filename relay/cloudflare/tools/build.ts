@@ -76,6 +76,8 @@ writeFileSync(
     // Every file gets the headers of a page. Which names are pages is up to the site, and no page may go without them.
     rule("/*", page),
     ...kept.map((path) => rule(`/${path}`, { "Cache-Control": hashed["Cache-Control"]! }, unlikePages)),
+    // Files are sent without encryption to whoever asks that way. A browser does it once at most.
+    rule(`https://${main}/*`, { "Strict-Transport-Security": "max-age=31536000" }),
     // The Worker redirects this name, but it does not run for files.
     rule(`https://www.${main}/*`, { Refresh: `0; url=https://${main}/:splat` }),
     rule("https://:worker.:account.workers.dev/*", { "X-Robots-Tag": "noindex" }),
