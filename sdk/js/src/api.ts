@@ -207,7 +207,8 @@ export interface CastEnd {
   readonly mode: Mode
   /**
    * `done`: this sender ended it, or the stream it was mirroring stopped.
-   * `ended`: the media was over. `replaced`: `by` shows something now.
+   * `ended`: the media was over. `replaced`: something else took its place, which is
+   * this sender's own when there is no `by`.
    * `stopped`: another sender pressed stop. `receiver`: someone ended it at the display.
    * `timeout`: it was paused or unchanged for an hour. `error`: it failed, see `error`.
    * That one comes as soon as `status` says so, although the display keeps the

@@ -196,13 +196,16 @@ export class Stage extends Emitter<{ news: News }> {
     this.#release()
     this.#live = live
     // A pause of a live picture is made here, and no status tells of it.
-    const over = [session.on('end', () => done()), session.on('closed', () => done()), session.on('mine', () => this.#tell())]
+    // Until this one is up, an end is that of what was there before.
+    let isUp = false
+    const over = [session.on('end', () => isUp && done()), session.on('closed', () => done()), session.on('mine', () => this.#tell())]
     const done = () => {
       over.splice(0).forEach(stop => stop())
       if (this.#live === live) this.#release()
     }
     try {
       await session.mirror(live.stream, { ...options, ...(what.kind === 'tab' && { title: what.title }), prefer: what.kind === 'tab' && what.moves ? 'smooth' : 'sharp' })
+      isUp = true
     } catch (thrown) {
       done()
       throw thrown

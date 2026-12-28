@@ -497,13 +497,19 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     if (!caps.modes.includes(mode)) throw new ContrailError('not_supported', { mode })
     // An address needs none, so whoever has switched it off can still send one.
     if (mode !== 'url' && typeof RTCPeerConnection !== 'function') throw new ContrailError('browser_too_old', { message: 'this browser has no WebRTC' })
-    if (this.#showing) this.#drop(this.#showing)
+    const before = this.#showing
+    if (before) this.#drop(before)
     const showing: Showing = { sid: newSid(), mode, open: false, up: false }
     this.#showing = showing
+    // Said now, because whatever becomes of the new one, the old one is over.
+    if (before?.up) this.#finish({ mode: before.mode, reason: 'replaced' })
     try {
       await this.#driver.request('session.open', { sid: showing.sid, mode, title, takeover })
     } catch (thrown) {
       if (this.#showing === showing) this.#showing = null
+      // The display has kept what was there before: an address plays on, and anything else has nothing left to show.
+      if (before && before.mode !== 'url') this.#close(before)
+      else if (before && this.status) this.#adopt(this.status)
       throw this.#busy(ContrailError.from(thrown), mode)
     }
     // Cancelled, or something newer was started, while the display was thinking.
@@ -639,8 +645,9 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     const waiting = this.#failing.get(showing)
     this.#drop(showing)
     if (waiting) return waiting(new ContrailError('nothing_on', { message: 'the session is not in status' }))
-    const by = session && session.owner.id !== this.#me ? session.owner.name : undefined
-    this.#finish({ mode: showing.mode, reason: by ? 'replaced' : 'ended', ...(by && { by }) })
+    if (!session) return this.#finish({ mode: showing.mode, reason: 'ended' })
+    const { id, name } = session.owner
+    this.#finish({ mode: showing.mode, reason: 'replaced', ...(id !== this.#me && { by: name }) })
   }
 
   /** A cast from an address goes on without us, so it may be ours from before this page was loaded. */

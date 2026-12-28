@@ -390,6 +390,7 @@ class MockSession extends Emitter<SessionEvents> implements Session {
     const { session, state } = this.#display.status
     const running = session && session.owner.id !== ME.id && !['ended', 'error'].includes(state)
     if (running && options.takeover !== session.sid) throw new ContrailError('busy', { owner: session.owner.name, sid: session.sid })
+    if (this.mine) this.#finish({ mode: this.mine.mode, reason: 'replaced' })
     const sid = `mock-${Math.random().toString(36).slice(2, 12)}`
     this.#display.set({ state: 'connecting', session: { sid, mode, owner: ME }, media: undefined, error: undefined, hidden: undefined })
     try {
