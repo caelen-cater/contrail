@@ -200,6 +200,8 @@ struct Media {
 #[derive(Default)]
 struct Rtc {
     generation: u64,
+    /// The fingerprint in this receiver's last answer, which names the connection behind it.
+    key: Option<String>,
     /// Candidates that came before the offer they belong to.
     early: Vec<RtcIce>,
     up: bool,
@@ -602,8 +604,11 @@ impl Stage {
             session.enter(now, PlaybackState::Connecting);
             session.rtc.was_up = false;
         }
-        if !session.rtc.was_up && !session.is_over() {
-            session.rtc.fail_at = Some(now + RTC_FIRST);
+        if !session.is_over() {
+            let limit = now + RTC_FIRST;
+            // A connection that is down already does not get more time by another offer.
+            let lost = session.rtc.fail_at.filter(|_| session.rtc.was_up);
+            session.rtc.fail_at = Some(lost.map_or(limit, |at| at.min(limit)));
         }
         let early = std::mem::take(&mut session.rtc.early);
         let (now_due, still_early) = early
@@ -616,6 +621,23 @@ impl Stage {
         self.orders
             .extend(now_due.into_iter().map(PlayerOrder::RtcIce));
         Ok(())
+    }
+
+    /// The player has answered the current offer.
+    pub fn answered(&mut self, sdp: &str) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let rtc = &mut session.rtc;
+        let key = fingerprint(sdp);
+        if key.is_none() || key != rtc.key {
+            rtc.up = false;
+        } else if rtc.up {
+            // The player goes on with the connection it had, which never went down, so
+            // there is nothing that it will report.
+            rtc.fail_at = None;
+        }
+        rtc.key = key;
     }
 
     pub fn ice(&mut self, from: &DeviceId, ice: RtcIce) -> Answer {
@@ -780,7 +802,8 @@ impl Stage {
         if up {
             session.rtc.connected();
         } else if std::mem::replace(&mut session.rtc.up, false) {
-            session.rtc.fail_at = Some(now + RTC_DOWN);
+            let limit = now + RTC_DOWN;
+            session.rtc.fail_at = Some(session.rtc.fail_at.map_or(limit, |at| at.min(limit)));
         }
         if session.mode == Mode::Mirror && session.rtc.was_up {
             session.enter(
@@ -946,6 +969,14 @@ impl Rtc {
         self.was_up = true;
         self.fail_at = None;
     }
+}
+
+/// The key of a peer connection, which is another one for each connection.
+fn fingerprint(sdp: &str) -> Option<String> {
+    let line = sdp
+        .lines()
+        .find_map(|line| line.strip_prefix("a=fingerprint:"))?;
+    Some(line.trim().to_ascii_lowercase())
 }
 
 /// Whether a URL is one the receiver may be asked to fetch.

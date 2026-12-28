@@ -1015,6 +1015,70 @@ fn a_mirror_that_does_not_connect_or_stays_away_fails() {
     assert_eq!(error(&world), Some(ErrorCode::RtcFailed));
 }
 
+/// A mirror that has been up for a while, whose sender then makes another offer.
+fn offered_again(seed: u64, second_answer: &str) -> World {
+    let mut world = stage(seed, &["Alice"]);
+    world.autoplay = false;
+    world.ask(0, open("alice-01", Mode::Mirror, None)).unwrap();
+    for (generation, answer) in [(1, "a=fingerprint:sha-256 AA:01\r\n"), (2, second_answer)] {
+        world.senders[0]
+            .engine
+            .send(world.now, offer("alice-01", generation));
+        world.run(SECOND);
+        let now = world.now;
+        let engine = &mut world.receiver.engine;
+        engine.rtc_answer(now, generation, answer.to_owned());
+        if generation == 1 {
+            engine.rtc_connected(now, true);
+            world.player(PlayerState::Playing);
+            world.run(MINUTE);
+        }
+    }
+    world
+}
+
+#[test]
+fn a_mirror_whose_second_connection_never_comes_up_fails() {
+    let second = "a=fingerprint:sha-256 AA:02\r\n";
+    let mut world = offered_again(26, second);
+    world.cut_sender(0, None);
+    world.run(28 * SECOND);
+    assert_eq!(state(&world), PlaybackState::Playing);
+    world.run(2 * SECOND);
+    let status = world.receiver.engine.status(world.now);
+    assert_eq!(status.state, PlaybackState::Error);
+    assert_eq!(status.error.unwrap().0, ErrorCode::RtcFailed);
+    world.run(MINUTE);
+    assert_eq!(state(&world), PlaybackState::Idle);
+
+    // One that does come up plays on.
+    let mut world = offered_again(27, second);
+    world.run(20 * SECOND);
+    world.receiver.engine.rtc_connected(world.now, true);
+    world.run(10 * MINUTE);
+    assert_eq!(state(&world), PlaybackState::Playing);
+    // It was down for 10 seconds when the next offer came, so 5 are left.
+    world.receiver.engine.rtc_connected(world.now, false);
+    world.run(10 * SECOND);
+    world.senders[0]
+        .engine
+        .send(world.now, offer("alice-01", 3));
+    world.run(4 * SECOND);
+    assert_eq!(state(&world), PlaybackState::Buffering);
+    world.run(2 * SECOND);
+    assert_eq!(state(&world), PlaybackState::Error);
+}
+
+#[test]
+fn a_connection_that_is_only_renewed_does_not_have_to_come_up_again() {
+    let mut world = offered_again(28, "a=fingerprint:sha-256 aa:01\r\n");
+    world.run(10 * MINUTE);
+    assert_eq!(state(&world), PlaybackState::Playing);
+    world.receiver.engine.rtc_connected(world.now, false);
+    world.run(16 * SECOND);
+    assert_eq!(state(&world), PlaybackState::Error);
+}
+
 #[test]
 fn a_file_cast_needs_its_connection() {
     let mut world = stage(19, &["Alice"]);

@@ -711,6 +711,7 @@ impl Receiver {
             .pending_offer
             .take_if(|offer| offer.description.1 == generation)
         {
+            self.stage.answered(&sdp);
             let sid = offer.description.0;
             let answer = Body::RtcAnswer(RtcDescription {
                 sid,

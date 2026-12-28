@@ -38,6 +38,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A goodbye because the receiver is switched off is an event, and the link goes on trying.** The person should read that it was switched off and not that the connection is being mended, and a receiver that only restarts is back by itself.
 - **Swift and Kotlin have `isSwitchedOff()` in place of that event.** Another kind of event would stop every app that lists them all from compiling.
 - **A first contact gives up 5 seconds after the relay has said that the receiver is not there, not 10.** Somebody has just typed a code and is watching. A receiver that restarts is back by then.
+- **A new media connection has 30 seconds to come up, the second as much as the first, and the fingerprint in the receiver's own answer says whether it is new.** A mirror whose sender was gone after its second offer stayed on the display for ever as playing. A player that only renews the connection it has reports nothing, because nothing went down.
 - **`ring`, not `aws-lc-rs`, for TLS.** It builds for a Raspberry Pi without cmake or a C++ compiler.
 - **The Swift and Kotlin bindings leave sockets to the app.** URLSession and OkHttp know the platform's certificates, proxies and permission for the local network. A Rust client would have to learn all of it, badly.
 - **UniFFI, although it is MPL-2.0.** It binds only its own files, and writing two bindings by hand would be the bigger risk. Apps have to name it in their list of licences.
