@@ -175,6 +175,8 @@ They were read for how the protocol works. No code was copied. The clips in `sen
 cargo test -p contrail-interop-cast -p contrail-interop-serve -p contrail-send
 ```
 
+These run on Linux, Windows and macOS. Finding devices with mDNS is only tested on Linux.
+
 The stand-in speaks the protocol with code of its own, fetches what it is told to play and reads its length. It does not decode anything.
 
 With a real display for Linux beside it, `contrail-send` lists both and plays the same film on both, with the same words typed:

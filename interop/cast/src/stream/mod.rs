@@ -31,6 +31,8 @@ const REPORT_EVERY: Duration = Duration::from_millis(500);
 /// A device that says nothing for this long is gone.
 const SILENCE: Duration = Duration::from_secs(15);
 const LEAST_BITRATE: u32 = 300_000;
+/// How long an encoder may take to make a key frame before it is asked again.
+const KEY_FRAME: Duration = Duration::from_secs(1);
 /// Room for a second of sound and pictures.
 const QUEUE: usize = 128;
 
@@ -243,7 +245,7 @@ pub async fn run(device: IpAddr, agreed: Agreed, delay: Duration, mut feed: Feed
     let (mut heard, mut has_begun) = (start, false);
     let mut next_bunch = start;
     let mut next_report = start;
-    let mut has_asked = false;
+    let mut asked = None;
     let mut packet = [0; MAX_PACKET];
     loop {
         let now = start.elapsed();
@@ -322,11 +324,14 @@ pub async fn run(device: IpAddr, agreed: Agreed, delay: Duration, mut feed: Feed
                 next_bunch = Instant::now() + BUNCH_EVERY;
             }
         }
+        // An encoder may miss the question, or be between two pictures.
         let wants_key = picture.as_ref().is_some_and(Track::wants_key);
-        if wants_key && !has_asked {
+        if !wants_key {
+            asked = None;
+        } else if asked.is_none_or(|asked: Instant| asked.elapsed() > KEY_FRAME) {
+            asked = Some(Instant::now());
             let _ = feed.events.send(MirrorEvent::KeyFrame);
         }
-        has_asked = wants_key;
     }
 }
 
