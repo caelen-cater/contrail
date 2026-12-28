@@ -14,13 +14,14 @@ The display shows a code. Whoever wants to share scans it, or opens the page and
 | [Chrome, Edge and Firefox](apps/extension), with an extension: a tab with its sound, or the video on a page | In testing |
 | [Linux](apps/desktop), with an app in the tray | In testing |
 | [Mac](apps/apple), with an app in the menu bar | In testing |
-| [Windows](apps/desktop), [iPhone and iPad](apps/apple), [Android](apps/android) | Being built |
+| [Android](apps/android) phones and tablets | In testing |
+| [Windows](apps/desktop), [iPhone and iPad](apps/apple) | Being built |
 
 | Show on | How far it is |
 | --- | --- |
 | [Linux PC](apps/receiver-linux) | Works today |
 | [Raspberry Pi](apps/receiver-linux/packaging) | In testing, and not yet on a real board |
-| [Google TV and Fire TV](apps/android) | In testing |
+| [Google TV, Fire TV, and Android tablets](apps/android) | In testing |
 | [Roku](apps/roku), for links | In testing |
 | [Google Cast devices](interop) and [AirPlay devices](interop/airplay), from the command line | In testing |
 | [Apple TV](apps/apple), [Windows and Mac](apps/desktop) | Being built |
