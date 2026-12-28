@@ -289,7 +289,8 @@ test('where the day has 24 hours, so have the clocks, and the display has no hal
   await ready(page)
   assert.deepEqual(await page.locator('.clock time').allTextContents(), ['18:24', '12:30', '18:24', '19:12'])
   assert.equal(await page.locator('.face-half').isVisible(), false)
-  assert.equal(await page.locator('.face-time').textContent(), '7:18')
+  // Engines differ on whether a German clock writes a nought before the seven.
+  assert.match((await page.locator('.face-time').textContent()) ?? '', /^0?7:18$/)
 }, { context: { locale: 'de-DE', viewport: { width: 1440, height: 900 } } })
 
 test('the whole page under the policy of the service: the live sky, every plate, and nothing from anywhere else', async ({ page, base, requests }) => {
