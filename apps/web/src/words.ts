@@ -322,7 +322,7 @@ export function heading(scene: Scene, state: State): { title: string; body: stri
     case 'approve':
       return { title: `Say yes on ${tv}`, body: `It is asking about ${state.me}. Use its remote or touch the screen.${meanwhile(state)}` }
     case 'number':
-      return { title: `Type the number on ${tv}`, body: `It shows two digits for ${state.me}.${meanwhile(state)}` }
+      return { title: `Type the number ${tv} shows`, body: `Two digits, for ${state.me}.${meanwhile(state)}` }
     case 'replace':
       return { title: `${state.replace!.owner} is showing something on ${tv}. Replace it?`, body: '' }
     case 'sending':

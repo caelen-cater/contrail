@@ -8,11 +8,20 @@
 }
 [data-sky="day"] {
   --air: linear-gradient(#276dc7, #307ad1 20%, #458ddc 40%, #64a4e5 60%, #90bfed 80%, #b7d3ee);
-  --veil: linear-gradient(rgb(9 38 105 / .46), rgb(9 38 105 / .4) 56%, rgb(9 38 105 / 0) 90%);
+  --veil: linear-gradient(rgb(9 38 105 / .46) 62%, rgb(9 38 105 / 0) 94%);
 }
 [data-sky="dusk"] { --air: linear-gradient(#233d7b, #2b4988 20%, #445d94 40%, #697397 60%, #a78787 80%, #ce7346); }
 [data-sky="dawn"] { --air: linear-gradient(#223d7b, #2c4988 20%, #455b95 40%, #66709e 60%, #a7889f 80%, #cc7369); }
 [data-sky="dusk"], [data-sky="dawn"] { --veil: linear-gradient(rgb(255 224 190 / 0) 82%, rgb(255 224 190 / .2)), linear-gradient(rgb(10 18 60 / .4), rgb(10 18 60 / .3) 46%, rgb(10 18 60 / 0) 74%); }
+/* On an upright window the code stands higher on the sky than on a wide one, and the pale air under dark ink begins higher too. */
+@media (orientation: portrait) {
+  :root:is(:not([data-sky]), [data-sky="gold"]) { --veil: linear-gradient(rgb(14 40 92 / .44), rgb(14 40 92 / 0) 17%), linear-gradient(rgb(255 242 220 / 0) 9%, rgb(255 242 220 / .44) 22%, rgb(255 242 220 / .3) 74%, rgb(255 242 220 / 0)); }
+}
+/* In a low window, such as a phone on its side, the code and what is under it reach nearly to the foot, and so does the depth. */
+@media (max-height: 33rem) {
+  [data-sky="day"] { --veil: linear-gradient(rgb(9 38 105 / .46) 80%, rgb(9 38 105 / 0)); }
+  [data-sky="dusk"], [data-sky="dawn"] { --veil: linear-gradient(rgb(255 224 190 / 0) 90%, rgb(255 224 190 / .2)), linear-gradient(rgb(10 18 60 / .4), rgb(10 18 60 / .36) 76%, rgb(10 18 60 / 0) 96%); }
+}
 [data-sky="night"] { --air: linear-gradient(#0b1022, #0c1328 20%, #0f172f 40%, #121c38 60%, #152141 80%, #172445); --veil: none; }
 
 .sky { position: fixed; z-index: 0; inset: 0; overflow: hidden; background: var(--air) center / cover no-repeat; }

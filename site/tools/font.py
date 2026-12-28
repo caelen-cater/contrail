@@ -28,7 +28,7 @@ RESERVED = "mona"
 
 # What the stylesheet uses: light figures to wide semibold capitals, the text cut and the display cut.
 AXES = {"wght": (300, 680), "wdth": (100, 112), "opsz": (16, 72)}
-LETTERS = "".join(chr(point) for point in range(0x20, 0x7F)) + "\u00a0\u00a9\u00b0\u00b7\u2018\u2019\u201c\u201d\u2026\u2192\u2197"
+LETTERS = "".join(chr(point) for point in range(0x20, 0x7F)) + "\u00a0\u00a9\u00b0\u00b7\u2018\u2019\u201c\u201d\u2026\u2192\u2197\u2212"
 AXIS_NAMES = {"wght": "Weight", "wdth": "Width", "opsz": "Optical Size"}
 FEATURES = ["kern", "mark", "ccmp", "liga", "locl", "case", "tnum"]
 

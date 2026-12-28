@@ -13,6 +13,8 @@ bun run build         # dist/, with addresses from the root and hashed names
 
 `/send` is the start page as well, for a site that has `/` for itself. `/send#code=K7QM2X` starts with that code and goes on as if somebody had typed it: no box is shown for it, only the way to the display. The code can be written with a gap or a hyphen, and it leaves the address at once.
 
+A scanned link leaves the address at once as well, key and all: what stays is `/c/<deviceId>`. The tab keeps the link (`sessionStorage`, `contrail.ways`) until the display remembers the browser, so a reload still finds a display that asks nobody or has not said yes yet, and the history and a screenshot never have the key. A reload after a typed code that the display has not answered goes back to the box for codes: a code is good for one try.
+
 The build needs `bun` on the path and two folders besides its own: `site/` and `apps/receiver-linux/ui/screens/sky/scene` (see "Sky").
 
 ## Files
@@ -67,11 +69,12 @@ A thin picture of the display is on the card only when there is something to mat
 - The sky's colours are in the stylesheet. Its picture is named once the client is in (`has-sky`), or from the start in a browser that notes it has had that picture.
 - The live scene is fetched only on the code and on the choice of what to show, after the page has been still for a moment. It stops while something is picked, sent or shared, and when the page is not seen. A cast never shares the computer with it.
 - It never starts for people who asked for less motion or less data, on a computer with little memory or two cores, or where the graphics are drawn in software. `?live=0` keeps the still, `?live=1` forces the scene, `?sky=dusk` picks an hour.
-- What stands on the sky takes its ink from the hour (`data-code`, `data-foot`, as on the landing page). `test/browser.mjs` measures it against pictures of every sky.
+- What stands on the sky takes its ink from the hour (`data-sky`, `data-code`, `data-foot`, as on the landing page), and the hour is looked at again every minute (`site/src/wear.ts`), with the live sky or without it: a page left open through an afternoon changes its picture, its ink and the colour of the browser around it. Not during a cast.
+- `test/browser.mjs` measures what stands on the sky against pictures of it: every still sky in five window sizes, where every letter has to stand at 4.5 to what is behind it, and the live sky with the clock set to fourteen hours of a winter day, the turns between the skies among them. There a cloud may drift under a word, so the middle of each text has to stand at 4.5 and its faintest twentieth at 3.
 
 ## Type
 
-The landing page's cut of Mona Sans ("Contrail Sans", `site/tools/font.py`, 64 KB) for everything, the whole of Mona Sans for letters that the cut does not have, and Mona Sans Mono for the box that takes an address. The whole typeface is 308 KB, and `unicode-range` keeps it away from everybody whose display has an English name.
+The landing page's cut of Mona Sans ("Contrail Sans", `site/tools/font.py`, 65 KB) for everything, the whole of Mona Sans for letters that the cut does not have, and Mona Sans Mono for the box that takes an address. The whole typeface is 308 KB, and `unicode-range` keeps it away from everybody whose display has an English name.
 
 - A code is set as the display sets it: capitals of the wide cut (`font-stretch: 112%`, weight 640, figures of one width), and between the two groups a short trail with a teal light at its head. `code-text.ts` makes it as large as its place allows by measuring it, because no two letters are as wide as each other. The gap is still a space in the text.
 - The line to type a code on is a plain text box in the same type. The trail over its gap belongs to a copy of the code that lies on top of it with its letters unseen.

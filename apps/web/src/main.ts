@@ -24,8 +24,8 @@ const mock = import.meta.env.DEV || import.meta.env.MODE === 'mock' ? query.get(
  * Both are asked for here, at the first line that runs, and not from the head of the page: there they would share
  * the line with the stylesheet and this script, and the first picture would be later for it.
  */
-const client = mock === null ? import('./contrail/client.ts') : null
-client?.catch(() => {})
+let early = mock === null ? import('./contrail/client.ts') : null
+early?.catch(() => {})
 const core = document.querySelector<HTMLMetaElement>('meta[name="contrail-core"]')?.content
 if (mock === null && core) {
   document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', type: 'application/wasm', href: core, crossOrigin: 'anonymous' }))
@@ -38,7 +38,10 @@ async function load(): Promise<Contrail> {
   }
   try {
     // A file of its own, so that the page is there before WebAssembly is.
-    const loading = (client ?? import('./contrail/client.ts')).then(({ createContrail }) => createContrail({
+    // The early one is for the first try. Had it failed, another try with it would fail the same way without asking again.
+    const asked = early ?? import('./contrail/client.ts')
+    early = null
+    const loading = asked.then(({ createContrail }) => createContrail({
       relay: location.host,
       app: `contrail-web/${__APP_VERSION__}`,
       iceTransportPolicy: query.get('ice') === 'relay' ? 'relay' : 'all',
@@ -58,9 +61,27 @@ async function tools(): Promise<Tools> {
   }
   if ((import.meta.env.DEV || import.meta.env.MODE === 'mock') && mock !== null) {
     const { mockCapture } = await import('./contrail/mock.ts')
-    return { ...mockCapture(mock || 'first', Number(query.get('pace') ?? 1)), visit }
+    return { ...mockCapture(mock || 'first', Number(query.get('pace') ?? 1)), visit, ways }
   }
-  return { can: captureSupport(), captureScreen, captureCamera, visit }
+  return { can: captureSupport(), captureScreen, captureCamera, visit, ways }
+}
+
+/** Kept with the tab, and gone with it. Only the last few: a tab is not a list of displays. */
+const WAYS = 'contrail.ways'
+const ways: NonNullable<Tools['ways']> = {
+  get(id) {
+    try {
+      return (JSON.parse(sessionStorage.getItem(WAYS) ?? '[]') as [string, string | null][]).find(([kept]) => kept === id)?.[1]
+    } catch {
+      return undefined
+    }
+  },
+  set(id, way) {
+    try {
+      const others = (JSON.parse(sessionStorage.getItem(WAYS) ?? '[]') as [string, string | null][]).filter(([kept]) => kept !== id)
+      sessionStorage.setItem(WAYS, JSON.stringify((way === undefined ? others : [[id, way], ...others]).slice(0, 8)))
+    } catch { /* a browser that keeps nothing: a reload then needs the code again */ }
+  },
 }
 
 /** Links open one display each and are nobody else's business. */

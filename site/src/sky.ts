@@ -12,6 +12,8 @@ interface Scene {
   frost(panes: { x: number; y: number; width: number; height: number; radius: number; opacity: number }[]): boolean
 }
 
+/** How bright the scene says its foot is where dark ink begins to read better on it than light ink. Measured on pictures of both. */
+const FOOT_TURNS = 0.37
 /** How often the scene is told the time, as the display tells it. */
 const FOLLOW = 20_000
 
@@ -47,7 +49,7 @@ export function startSky(calm: MediaQueryList, day: Day): void {
     const look = (): void => {
       if (!on) return
       const { left, right } = scene.look().corners ?? {}
-      if (left && right) document.documentElement.dataset.foot = (left.mean + right.mean) / 2 > 0.5 ? 'dark' : 'light'
+      if (left && right) document.documentElement.dataset.foot = (left.mean + right.mean) / 2 > FOOT_TURNS ? 'dark' : 'light'
     }
     try {
       const made = (await import(address)) as { default: (host: HTMLElement, options: object) => Scene }

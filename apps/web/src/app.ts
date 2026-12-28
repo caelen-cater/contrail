@@ -12,6 +12,12 @@ export interface Tools {
   captureCamera(): Promise<Capture>
   /** Changes the address bar. `replace` leaves no way back to the old address. */
   visit(path: string, how: 'push' | 'replace'): void
+  /**
+   * How this tab came to displays that do not know the browser yet, by their IDs: the scanned link, or `null` for a
+   * typed code. It is kept for the tab and no longer, so that the link can leave the address at once and a reload
+   * still finds the display.
+   */
+  readonly ways?: { get(id: string): string | null | undefined; set(id: string, way: string | null | undefined): void }
 }
 
 /** What a display screen starts from. */
@@ -75,11 +81,25 @@ export class App {
       this.#start()
       return this.store.set({ givenCode: code })
     }
-    const link = new URLSearchParams(address.hash.slice(1)).has('k') ? address.href : null
-    this.#goTo({ id, name: null, known: false }, link, client => {
+    const given = new URLSearchParams(address.hash.slice(1)).has('k') ? address.href : null
+    const kept = this.#tools.ways?.get(id)
+    // Before anything else happens. A link left in the address would end up in the history and in screenshots.
+    if (given) {
+      this.#tools.ways?.set(id, given)
+      this.#tools.visit(`/c/${id}`, 'replace')
+    }
+    this.#goTo({ id, name: null, known: false }, given ?? kept ?? null, client => {
       const known = client.devices.find(device => device.id === id)
-      if (link) return client.pair(link)
+      if (given) return client.pair(given)
       if (known) return Promise.resolve(known)
+      if (kept) return client.pair(kept)
+      if (kept === null) {
+        // It came by a typed code, which cannot be used twice. The display has a new one by now.
+        this.#tools.ways?.set(id, undefined)
+        this.#tools.visit('/', 'replace')
+        this.#start()
+        throw new ContrailError('cancelled')
+      }
       throw new ContrailError('bad_link')
     })
   }
@@ -87,7 +107,8 @@ export class App {
   openLink(link: string): void {
     const url = new URL(link)
     const id = /c\/([a-z2-7]{20})/.exec(link)?.[1] ?? ''
-    this.#tools.visit(`/c/${id}${url.search}${url.hash}`, 'push')
+    this.#tools.ways?.set(id, url.href)
+    this.#tools.visit(`/c/${id}`, 'push')
     this.#goTo({ id, name: null, known: false }, link, client => client.pair(link))
   }
 
@@ -121,6 +142,7 @@ export class App {
       const client = await this.#client()
       const device = await client.pairCode(code, relay)
       if (visit !== this.#visit) return
+      this.#tools.ways?.set(device.id, null)
       this.#tools.visit(`/c/${device.id}`, 'push')
       this.#goTo(device, null, () => Promise.resolve(device))
       this.store.set({ code })
@@ -213,8 +235,8 @@ export class App {
       if (!current()) return
       this.store.set({ approval, numberWrong: false, checkingNumber: false })
       if (approval.state === 'denied') this.#fail(approval.error)
-      // The link has done its work. Left in the address bar it would end up in the history and in screenshots.
-      if (approval.state === 'accepted' && approval.remembered) this.#tools.visit(`/c/${session.device.id}`, 'replace')
+      // The display knows this browser from now on, and how it came there has done its work.
+      if (approval.state === 'accepted' && approval.remembered) this.#tools.ways?.set(session.device.id, undefined)
     })
     session.on('caps', caps => current() && this.store.set({ caps }))
     session.on('status', status => current() && this.store.set({ status }))
@@ -434,6 +456,7 @@ export class App {
     const { device } = this.#state
     this.goHome()
     if (!device) return
+    this.#tools.ways?.set(device.id, undefined)
     const client = await this.#client()
     await client.forget(device).catch(() => {}) // It is forgotten here, whatever the display says.
   }

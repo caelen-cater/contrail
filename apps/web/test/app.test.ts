@@ -29,7 +29,7 @@ class FakeStream {
   getAudioTracks() { return [] }
 }
 
-function start(name: string | Scenario, { picks = () => Promise.resolve() as Promise<void>, address = LINK } = {}) {
+function start(name: string | Scenario, { picks = () => Promise.resolve() as Promise<void>, address = LINK, kept = new Map<string, string | null>() } = {}) {
   const client = new MockContrail(typeof name === 'string' ? scenario(name) : name)
   const streams: FakeStream[] = []
   const visits: string[] = []
@@ -44,10 +44,11 @@ function start(name: string | Scenario, { picks = () => Promise.resolve() as Pro
     captureScreen: () => capture('window'),
     captureCamera: () => capture('camera'),
     visit: path => visits.push(path),
+    ways: { get: id => kept.get(id), set: (id, way) => void (way === undefined ? kept.delete(id) : kept.set(id, way)) },
   }
   const app = new App(() => Promise.resolve(client), tools, 'contrail.sh')
   app.open(new URL(address))
-  return { app, client, streams, visits, scene: () => sceneOf(app.store.value), state: () => app.store.value }
+  return { app, client, streams, visits, kept, scene: () => sceneOf(app.store.value), state: () => app.store.value }
 }
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
@@ -79,6 +80,37 @@ describe('from a scanned link to a shared screen', () => {
     expect(state().approval).toEqual({ state: 'accepted', remembered: true })
     // The secret in the link is gone from the address bar.
     expect(visits.at(-1)).toBe('/c/mfrggzdfmztwq2lknnwg')
+  })
+
+  it('takes the link out of the address before anything else, and keeps it with the tab until the display knows the browser', async () => {
+    const { app, kept, visits, state } = start('first')
+    expect(visits).toEqual(['/c/mfrggzdfmztwq2lknnwg'])
+    expect(kept.get('mfrggzdfmztwq2lknnwg')).toBe(LINK)
+    expect(state().link).toBe(LINK)
+    void app.shareScreen()
+    await pass(12 * SECONDS)
+    expect(state().approval).toEqual({ state: 'accepted', remembered: true })
+    expect(kept.size).toBe(0)
+  })
+
+  it('finds the display again after a reload, though the address has no link any more', async () => {
+    const { kept } = start('open')
+    const again = start('open', { address: 'https://contrail.sh/c/mfrggzdfmztwq2lknnwg', kept })
+    await pass(30 * SECONDS)
+    expect([again.scene(), again.state().found, again.state().link]).toEqual(['ready', true, LINK])
+    expect(again.visits).toEqual([])
+  })
+
+  it('goes back to the box for codes when a typed one is reloaded before the display said yes', async () => {
+    const first = start('first', { address: 'https://contrail.sh/' })
+    await pass(1 * SECONDS)
+    void first.app.submitCode('K74M9X')
+    await pass(2 * SECONDS)
+    expect(first.scene()).toBe('ready')
+    const again = start('first', { address: `https://contrail.sh${first.visits.at(-1)}`, kept: first.kept })
+    await pass(5 * SECONDS)
+    expect([again.scene(), again.state().trouble, again.visits]).toEqual(['code', null, ['/']])
+    expect(first.kept.size).toBe(0)
   })
 
   it('takes the number, after a wrong one too', async () => {

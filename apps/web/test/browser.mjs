@@ -14,7 +14,7 @@ const POLICY = [
   "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "font-src 'self'", "img-src 'self' https: data: blob:", "media-src 'self' blob:",
   "connect-src 'self' https: wss:", "worker-src 'self'", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ')
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp' }
+const TYPES = { '.wasm': 'application/wasm', '.txt': 'text/plain', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp' }
 const LINK = '/c/mfrggzdfmztwq2lknnwg?r=contrail.sh'
 const SECRET = '#k=3q2-7wAAAAAAAAAAAAAAAA'
 const AT_ONCE = 3
@@ -24,16 +24,20 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const built = mkdtempSync(join(tmpdir(), 'contrail-web-'))
 const build = (mode, out) => execFileSync(process.execPath, [join(root, 'node_modules/vite/bin/vite.js'), 'build', '--mode', mode, '--outDir', out, '--emptyOutDir', '--logLevel', 'warn'], { cwd: root, stdio: 'inherit' })
 
-const server = createServer((request, response) => {
+const serve = folder => createServer((request, response) => {
   const path = new URL(request.url, 'http://x').pathname
   const file = extname(path) ? path : '/index.html'
   try {
-    const body = readFileSync(join(built, 'mock', file))
+    const body = readFileSync(join(built, folder, file))
     response.writeHead(200, { 'content-type': TYPES[extname(file)], 'content-security-policy': POLICY }).end(body)
   } catch {
     response.writeHead(404).end()
   }
 })
+const server = serve('mock')
+/** The page as people get it, built once. */
+let real
+const forPeople = () => (real ??= (build('production', join(built, 'real')), join(built, 'real')))
 
 const tests = []
 const test = (name, run, options = {}) => tests.push({ name, run, options })
@@ -88,7 +92,36 @@ test('sends a typed code by itself when it is complete', async ({ page, open }) 
   await scene(page, 'code')
   await page.keyboard.type('x')
   await scene(page, 'ready')
+  await page.waitForSelector('.card h1')
   assert.match(await heading(page), /^Share to /)
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H1', 'the keyboard fell off the page when the display was found')
+})
+
+test('puts the keyboard on the heading when a known display is found, and after another try', async ({ page, open }) => {
+  await open('/?mock=start&pace=0.2')
+  await button(page, 'Kitchen TV').click()
+  await page.waitForSelector('.card h1')
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H1')
+  await open(link('offline'))
+  await scene(page, 'trouble')
+  await button(page, 'Try again').click()
+  await scene(page, 'trouble')
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H1')
+})
+
+test('answers Enter on an empty box and on half a code', async ({ page, open }) => {
+  await open('/?mock=empty&pace=0.2')
+  await page.waitForTimeout(150)
+  await page.locator('#code').focus()
+  await page.keyboard.press('Enter')
+  assert.equal(await page.locator('#code-message').innerText(), 'Type the code that the display shows.')
+  await page.keyboard.type('k74m')
+  assert.equal(await page.locator('#code-message').innerText(), '')
+  await page.keyboard.press('Enter')
+  assert.equal(await page.locator('#code-message').innerText(), 'That is not the whole code yet. It has two groups, and four characters in the second.')
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'code')
+  await page.keyboard.type('9x')
+  await scene(page, 'ready')
 })
 
 for (const [size, viewport] of Object.entries({ 'a phone': { width: 390, height: 844 }, 'a desk': { width: 1440, height: 900 } })) {
@@ -168,11 +201,16 @@ test('shows no box for a code that came with the address, only the way to the di
 
 test('goes from a scanned link straight to finding the display, and then to what can be shown', async ({ page, open }) => {
   await open(link('first', 3))
+  assert.equal(new URL(page.url()).hash, '', 'the link is still in the address')
   assert.equal(await heading(page), 'Finding the display')
   assert.equal(await page.locator('#code').isVisible(), false)
   assert.equal(await page.locator('.card').count(), 0)
   await button(page, 'Share this screen').waitFor()
   assert.equal(await page.locator('#code').count(), 0)
+  // The tab keeps the link, so the display is still there after a reload.
+  await page.reload()
+  await button(page, 'Share this screen').waitFor()
+  assert.equal(new URL(page.url()).hash, '')
 })
 
 test('reads letters of full width as the letters they are', async ({ page, open }) => {
@@ -273,6 +311,47 @@ test('is a remote for two people at once', async ({ page, open }) => {
   await button(page, 'Switch the sound on').waitFor()
   await button(page, 'Pause').waitFor({ timeout: 6000 }) // Sam plays it on.
 })
+
+test('calls a screen a screen, whoever shares it', async ({ page, open }) => {
+  await open(known('busy-screen', 0.3))
+  await scene(page, 'remote')
+  assert.equal(await page.locator('.tv-caption').innerText(), 'Sam’s screen')
+})
+
+test('needs no more than the cut of the typeface for a remote', async ({ page, open }) => {
+  const fonts = []
+  page.on('request', request => { if (request.url().endsWith('.woff2')) fonts.push(new URL(request.url()).pathname) })
+  await open(known('playing'))
+  await scene(page, 'remote')
+  await button(page, 'Back 10 seconds').waitFor()
+  await settled(page)
+  await page.waitForLoadState('networkidle')
+  assert.ok(fonts.length > 0 && fonts.every(path => /contrail-sans/.test(path)), `asked for ${fonts.join(', ')}`)
+})
+
+for (const [size, viewport, letters] of [['a phone with letters twice as large', { width: 390, height: 844 }, 200], ['a narrow phone with large letters', { width: 320, height: 568 }, 150], ['a small phone', { width: 360, height: 640 }, 100]]) {
+  test(`keeps Stop and Pause on a line each and inside the card, on ${size}`, async ({ page, open }) => {
+    await open(link('open'))
+    await page.evaluate(letters => (document.documentElement.style.fontSize = `${letters}%`), letters)
+    await page.locator('[data-source=camera]').click()
+    await scene(page, 'mirror')
+    await settled(page)
+    const found = await page.evaluate(() => {
+      const card = document.querySelector('.card').getBoundingClientRect()
+      const line = parseFloat(getComputedStyle(document.querySelector('.pair button')).fontSize) * 1.2
+      return {
+        wide: document.documentElement.scrollWidth - innerWidth,
+        buttons: [...document.querySelectorAll('.pair button')].map(node => {
+          const box = node.getBoundingClientRect()
+          return { name: node.textContent, out: Math.max(card.left - box.left, box.right - card.right), lines: Math.round(node.querySelector('span').getBoundingClientRect().height / line) }
+        }),
+      }
+    })
+    assert.ok(found.wide <= 0, `the page is ${found.wide} px too wide`)
+    assert.deepEqual(found.buttons.map(({ name }) => name), ['Stop camera', 'Pause'])
+    for (const { name, out, lines } of found.buttons) assert.ok(out <= 0 && lines === 1, `${name}: ${out} px out of the card, ${lines} lines`)
+  }, { viewport, hasTouch: true, isMobile: true })
+}
 
 test('leaves a slider alone while a finger is on it', async ({ page, open }) => {
   await open(known('busy', 0.3))
@@ -390,15 +469,62 @@ for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844
 
 // What stands on the sky has no plain ground under it, so it is measured on pictures: one with the letters and one
 // without, and where the first is ink, the second says what is behind it. WCAG asks 4.5 of text and 3 of large text.
-for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desk: { width: 1440, height: 900 } })) {
+const ON_THE_SKY = '.stage :is(h1, h2, p, label, .text-button, .code-input)'
+
+/** Every text on the sky that is in the window: what it says, and how it stands to what is behind its letters. */
+async function onTheSky(page, bench, viewport) {
+  const texts = await page.evaluate(selector => [...document.querySelectorAll(selector)]
+    .filter(node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && (node.value ?? node.textContent).trim() && !node.closest('.known, .code-shadow'))
+    .map((node, at) => {
+      node.dataset.measured = String(at)
+      const style = getComputedStyle(node)
+      const box = node.getBoundingClientRect()
+      const px = parseFloat(style.fontSize)
+      return {
+        at, text: (node.value ?? node.textContent).trim().slice(0, 30), ink: style.color.match(/[\d.]+/g).slice(0, 3).map(Number),
+        large: px >= 24 || (px >= 18.66 && Number(style.fontWeight) >= 700),
+        clip: { x: Math.max(0, Math.floor(box.x)), y: Math.max(0, Math.floor(box.y)), width: Math.ceil(Math.min(box.width, innerWidth - box.x)), height: Math.ceil(box.height) },
+      }
+    }), ON_THE_SKY)
+  const found = []
+  for (const text of texts) {
+    if (text.clip.y + text.clip.height > viewport.height || text.clip.width < 2) continue
+    const hide = on => page.evaluate(([at, on]) => {
+      const node = document.querySelector(`[data-measured="${at}"]`)
+      node.style.webkitTextFillColor = on ? 'transparent' : ''
+      // The box for the code has its trail in a layer of its own, and the two go together.
+      if (node.matches('input')) for (const part of [node, document.querySelector('.code-shadow')]) part.style.visibility = on ? 'hidden' : ''
+      node.style.textDecorationColor = on ? 'transparent' : ''
+    }, [text.at, on])
+    const withInk = await page.screenshot({ clip: text.clip })
+    await hide(true)
+    const without = await page.screenshot({ clip: text.clip })
+    await hide(false)
+    const stands = await bench.evaluate(compare, [withInk.toString('base64'), without.toString('base64'), text.ink])
+    if (stands) found.push({ ...text, ...stands })
+  }
+  return found
+}
+
+const SIZES_OF_THE_SKY = {
+  phone: { width: 390, height: 844 }, desk: { width: 1440, height: 900 }, 'small phone': { width: 320, height: 568 },
+  'phone on its side': { width: 844, height: 390 }, 'laptop at 200%': { width: 640, height: 400 },
+}
+for (const [size, viewport] of Object.entries(SIZES_OF_THE_SKY)) {
   test(`can be read on every sky, on a ${size}`, async ({ page, open, bench }) => {
     for (const sky of ['dawn', 'day', 'gold', 'dusk', 'night']) {
+      const unknown = async () => {
+        await page.waitForTimeout(150)
+        await page.locator('#code').fill('RR4M9X')
+        await page.getByText('does not know this code').waitFor()
+      }
       const places = [
         [`/send?mock=start&sky=${sky}`, async () => { await page.locator('#code').fill('K74M') }],
+        [`/send?mock=empty&pace=0.2&sky=${sky}`, unknown],
         [`/send?mock=empty&pace=0.2&sky=${sky}`, async () => {
-          await page.waitForTimeout(150)
-          await page.locator('#code').fill('RR4M9X')
-          await page.getByText('does not know this code').waitFor()
+          await unknown()
+          await button(page, 'The display names another site').click()
+          await page.locator('#site').blur()
         }],
         [`/send?mock=empty&pace=40&sky=${sky}#code=K74M9X`, () => page.waitForSelector('.is-finding')],
       ]
@@ -408,42 +534,108 @@ for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844
         await settled(page)
         await page.waitForFunction(() => document.documentElement.classList.contains('has-sky'))
         await page.waitForLoadState('networkidle')
-        const texts = await page.evaluate(() => [...document.querySelectorAll('.stage :is(h1, h2, p, label, .text-button, .code-input)')]
-          .filter(node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && (node.value ?? node.textContent).trim() && !node.closest('.known, .code-shadow'))
-          .map((node, at) => {
-            node.dataset.measured = String(at)
-            const style = getComputedStyle(node)
-            const box = node.getBoundingClientRect()
-            const px = parseFloat(style.fontSize)
-            return {
-              at, text: (node.value ?? node.textContent).trim().slice(0, 30), ink: style.color.match(/[\d.]+/g).slice(0, 3).map(Number),
-              large: px >= 24 || (px >= 18.66 && Number(style.fontWeight) >= 700),
-              clip: { x: Math.max(0, Math.floor(box.x)), y: Math.max(0, Math.floor(box.y)), width: Math.ceil(Math.min(box.width, innerWidth - box.x)), height: Math.ceil(box.height) },
-            }
-          }))
+        const texts = await onTheSky(page, bench, viewport)
         assert.ok(texts.length >= 3, `${address} has nothing on the sky`)
-        for (const text of texts) {
-          if (text.clip.y + text.clip.height > viewport.height || text.clip.width < 2) continue
-          const hide = on => page.evaluate(([at, on]) => {
-            const node = document.querySelector(`[data-measured="${at}"]`)
-            node.style.webkitTextFillColor = on ? 'transparent' : ''
-            // The box for the code has its trail in a layer of its own, and the two go together.
-            if (node.matches('input')) for (const part of [node, document.querySelector('.code-shadow')]) part.style.visibility = on ? 'hidden' : ''
-            node.style.textDecorationColor = on ? 'transparent' : ''
-          }, [text.at, on])
-          const withInk = await page.screenshot({ clip: text.clip })
-          await hide(true)
-          const without = await page.screenshot({ clip: text.clip })
-          await hide(false)
-          const low = await bench.evaluate(compare, [withInk.toString('base64'), without.toString('base64'), text.ink])
-          if (low !== null) assert.ok(low >= (text.large ? 3 : 4.5), `${sky}, ${address}: "${text.text}" stands at ${low.toFixed(2)} to its sky`)
-        }
+        for (const { text, large, low } of texts) assert.ok(low >= (large ? 3 : 4.5), `${sky}, ${address}: "${text}" stands at ${low.toFixed(2)} to its sky`)
       }
     }
   }, { viewport })
 }
 
-/** Runs in a page of its own. The contrast that all but the faintest twentieth of the letters' pixels have. */
+// The live sky comes over the still one where a graphics card can paint it, with clouds that the pictures do not
+// have. Its hours are those of the clock, so the clock is set: the turns of the day, and the middle of each sky.
+// A cloud may drift under a word, so the middle of each text has to stand at 4.5 and its faintest twentieth at 3.
+const HOURS_OF_THE_LIVE_SKY = { dawn: [7.25, 7.75], gold: [8, 9, 9.7, 14.3, 16], day: [9.85, 12.25, 14.15], dusk: [16.25, 17], night: [6.75, 22] }
+for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desk: { width: 1280, height: 800 } })) {
+  for (const [sky, hours] of Object.entries(HOURS_OF_THE_LIVE_SKY)) {
+    test(`can be read on the live sky of the ${sky}, on a ${size}`, async ({ page, origin, bench }) => {
+      for (const hour of hours) {
+        await page.clock.setSystemTime(new Date(Date.UTC(2026, 11, 28) + hour * 3_600_000))
+        await page.goto('about:blank')
+        await page.goto(`${origin}/send?mock=start&live=1`)
+        await page.waitForSelector('.sky-live.on', { timeout: 120_000 })
+        await settled(page)
+        // The live sky fades in over the picture.
+        await page.waitForTimeout(1800)
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.sky), sky, `at ${hour}`)
+        const texts = await onTheSky(page, bench, viewport)
+        assert.ok(texts.length >= 4, `at ${hour} there is nothing on the sky`)
+        for (const { text, large, low, middle } of texts) {
+          assert.ok(middle >= (large ? 3 : 4.5) && low >= 3, `${sky} at ${hour}: "${text}" stands at ${middle.toFixed(2)} to its sky, and its faintest part at ${low.toFixed(2)}`)
+        }
+      }
+    }, { viewport, timezoneId: 'Europe/London' })
+  }
+}
+
+test('changes the sky and its ink with the hours, on a page that stays open', async ({ page, origin }) => {
+  const at = async (hour, minute) => {
+    await page.clock.setSystemTime(new Date(Date.UTC(2026, 11, 28, hour, minute)))
+    // The page looks at the clock once a minute.
+    await page.clock.runFor(61_000)
+    return page.evaluate(() => ({ ...document.documentElement.dataset, top: document.querySelector('meta[name="theme-color"]').content }))
+  }
+  await page.clock.install({ time: new Date(Date.UTC(2026, 11, 28, 15, 10)) })
+  await page.goto(`${origin}/send?mock=start&live=0`)
+  await scene(page, 'code')
+  assert.deepEqual(await at(15, 10), { sky: 'gold', code: 'dark', foot: 'dark', top: '#3f70a9' })
+  assert.deepEqual(await at(19, 30), { sky: 'night', code: 'light', foot: 'light', top: '#0b1022' })
+  assert.deepEqual(await at(6, 0), { sky: 'night', code: 'light', foot: 'light', top: '#0b1022' })
+  assert.deepEqual(await at(11, 30), { sky: 'day', code: 'light', foot: 'dark', top: '#2161b8' })
+  assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('.sky')).backgroundImage), /sky-day-/)
+}, { timezoneId: 'Europe/London' })
+
+test('sets known displays off from the night sky in the dark scheme', async ({ page, open, bench }) => {
+  await open('/send?mock=start&sky=night')
+  await settled(page)
+  await page.waitForFunction(() => document.documentElement.classList.contains('has-sky'))
+  await page.waitForLoadState('networkidle')
+  const slips = await page.evaluate(() => [...document.querySelectorAll('.known button')].map(node => {
+    const box = node.getBoundingClientRect()
+    return { x: Math.round(box.x + box.width / 2 - 20), top: box.y, bottom: box.bottom, ink: getComputedStyle(node).color.match(/[\d.]+/g).slice(0, 3).map(Number) }
+  }))
+  assert.equal(slips.length, 3)
+  for (const { x, top, bottom, ink } of slips) {
+    // A strip from above the slip to its middle: the sky, the edge, the fill.
+    const strip = await page.screenshot({ clip: { x, y: Math.floor(top) - 6, width: 40, height: Math.ceil((bottom - top) / 2) + 6 } })
+    const { sky, edge, fill, text } = await bench.evaluate(async ([data, ink]) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+      context.drawImage(bitmap, 0, 0)
+      const light = (...rgb) => rgb.map(c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((sum, c, at) => sum + c * [0.2126, 0.7152, 0.0722][at], 0)
+      const row = y => { const d = context.getImageData(0, y, bitmap.width, 1).data; let sum = 0; for (let p = 0; p < d.length; p += 4) sum += light(d[p], d[p + 1], d[p + 2]); return sum / bitmap.width }
+      const rows = Array.from({ length: bitmap.height }, (_, y) => row(y))
+      const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      return { sky: rows[1], edge: Math.max(...rows.slice(4, 9)), fill: rows[13], text: ratio(light(...ink), rows[13]) }
+    }, [strip.toString('base64'), slips[0].ink])
+    const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    assert.ok(ratio(edge, sky) >= 1.5, `the edge of a slip stands at ${ratio(edge, sky).toFixed(2)} to the night sky`)
+    assert.ok(ratio(fill, sky) >= 1.15, `the fill of a slip stands at ${ratio(fill, sky).toFixed(2)} to the night sky`)
+    assert.ok(text >= 7, `the name on a slip stands at ${text.toFixed(2)} to it`)
+  }
+}, { viewport: { width: 390, height: 844 }, colorScheme: 'dark' })
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`says at the top of the page that it needs scripts, in the ${colorScheme} scheme`, async ({ page, origin }) => {
+    await page.goto(`${origin}/send`)
+    const found = await page.evaluate(() => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')
+      const light = colour => {
+        canvas.fillStyle = colour
+        canvas.fillRect(0, 0, 1, 1)
+        return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map(c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((sum, c, at) => sum + c * [0.2126, 0.7152, 0.0722][at], 0)
+      }
+      const sentence = document.querySelector('noscript')
+      const [ink, ground] = [light(getComputedStyle(sentence).color), light(getComputedStyle(document.documentElement).backgroundColor)]
+      return { text: sentence.innerText, bottom: sentence.getBoundingClientRect().bottom, ratio: (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05) }
+    })
+    assert.match(found.text, /needs JavaScript/)
+    assert.ok(found.bottom > 0 && found.bottom < 400, `the sentence ends at ${found.bottom}`)
+    assert.ok(found.ratio >= 4.5, `the sentence stands at ${found.ratio.toFixed(2)} to the page`)
+  }, { javaScriptEnabled: false, colorScheme })
+}
+
+/** Runs in a page of its own. How the letters' pixels stand to what is behind them: all but the faintest twentieth, and the middle. */
 async function compare([withInk, without, ink]) {
   const read = async data => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
@@ -460,7 +652,7 @@ async function compare([withInk, without, ink]) {
     ratios.push((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05))
   }
   ratios.sort((x, y) => x - y)
-  return ratios.length ? ratios[Math.floor(ratios.length * 0.05)] : null
+  return ratios.length ? { low: ratios[Math.floor(ratios.length * 0.05)], middle: ratios[ratios.length >> 1] } : null
 }
 
 /** Waits until fonts are there and everything that moves for a moment has arrived. */
@@ -523,9 +715,34 @@ function inspect() {
   return { problems, text: document.body.innerText + document.title }
 }
 
+test('asks again for the part that connects when it did not come', async ({ page }) => {
+  forPeople()
+  const people = serve('real')
+  await new Promise(resolve => people.listen(0, '127.0.0.1', resolve))
+  try {
+    let asked = 0
+    let comes = false
+    await page.route('**/assets/client-*.js', route => {
+      asked++
+      return comes ? route.continue() : route.abort()
+    })
+    await page.goto(`http://127.0.0.1:${people.address().port}/send`)
+    await scene(page, 'code')
+    await page.locator('#code').fill('K74M9X')
+    await page.keyboard.press('Enter')
+    await page.getByText('Part of this page did not load').waitFor()
+    comes = true
+    await page.locator('#code').focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => !/did not load/.test(document.querySelector('#code-message').textContent))
+    assert.ok(asked >= 2, `the file was asked for ${asked} time`)
+  } finally {
+    people.close()
+  }
+}, { complains: true })
+
 test('leaves the mock out of the build for people', () => {
-  const out = join(built, 'real')
-  build('production', out)
+  const out = forPeople()
   const scripts = readdirSync(join(out, 'assets')).filter(name => name.endsWith('.js'))
   for (const name of scripts) assert.doesNotMatch(readFileSync(join(out, 'assets', name), 'utf8'), /Big Buck Bunny|createMock/)
   const html = readFileSync(join(out, 'index.html'), 'utf8')
@@ -554,7 +771,8 @@ try {
 process.exitCode = failed ? 1 : 0
 
 async function attempt(browser, origin, { name, run, options }) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options })
+  const { complains, ...asked } = options
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...asked })
   const page = await context.newPage()
   page.setDefaultTimeout(8000)
   const complaints = []
@@ -567,8 +785,8 @@ async function attempt(browser, origin, { name, run, options }) {
   }
   const started = performance.now()
   try {
-    await run({ page, context, open, bench })
-    assert.deepEqual(complaints, [])
+    await run({ page, context, open, bench, origin })
+    if (!options.complains) assert.deepEqual(complaints, [])
     console.log(`ok    ${name} (${Math.round(performance.now() - started)} ms)`)
   } catch (error) {
     failed++

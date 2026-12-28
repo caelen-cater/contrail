@@ -11,13 +11,13 @@ test('the sun is high at noon and far down at midnight', () => {
   expect(sunHeight(at('2026-12-21T12:00:00Z', 'Europe/London', 0))).toBeLessThan(25)
 })
 
-test('a day goes through all five skies, in their order', () => {
+test('a day goes through all five skies, with the low sun on either side of the day', () => {
   const seen: string[] = []
   for (let minute = 0; minute < 24 * 60; minute += 5) {
     const sky = tone(at(new Date(Date.UTC(2026, 2, 20, 0, minute)).toISOString(), 'Europe/Berlin', 0))
     if (seen.at(-1) !== sky) seen.push(sky)
   }
-  expect(seen).toEqual(['night', 'dawn', 'day', 'gold', 'dusk', 'night'])
+  expect(seen).toEqual(['night', 'dawn', 'gold', 'day', 'gold', 'dusk', 'night'])
 })
 
 test('the sky goes by the clock of the place, not by UTC', () => {

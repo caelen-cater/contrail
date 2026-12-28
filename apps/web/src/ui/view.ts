@@ -1,6 +1,6 @@
 import type { App } from '../app.ts'
 import { appLink } from '../link.ts'
-import { holdsThePicture, sceneOf, type Scene, type State } from '../state.ts'
+import { holdsThePicture, isOurs, sceneOf, type Scene, type State } from '../state.ts'
 import { coveredBy, explain, heading, type Around } from '../words.ts'
 import { codeField } from './code-field.ts'
 import { fadeIn, h, setText, show, type Part } from './dom.ts'
@@ -59,9 +59,9 @@ export function mountPage(root: HTMLElement, app: App): void {
   let device: string | undefined
   let onSky = true
 
-  /** Moves what both grounds show to the one that is seen. */
-  function arrange(sky: boolean): void {
-    if (sky === onSky) return
+  /** Moves what both grounds show to the one that is seen. Returns whether that was another one. */
+  function arrange(sky: boolean): boolean {
+    if (sky === onSky) return false
     onSky = sky
     if (sky) {
       way.replaceChildren(title, code.row, code.line, code.message, body, code.more)
@@ -72,6 +72,7 @@ export function mountPage(root: HTMLElement, app: App): void {
       main.replaceChildren(card)
       fadeIn(card, 14)
     }
+    return true
   }
 
   function draw(): void {
@@ -79,10 +80,12 @@ export function mountPage(root: HTMLElement, app: App): void {
     if (app.store.value.givenCode !== null) code.take()
     const state = app.store.value
     const next = sceneOf(state)
-    const changed = next !== scene || state.device?.id !== device
     const finding = next === 'code' ? state.checkingCode : next === 'ready' && !state.found
     const text = next === 'trouble' ? explain(state.trouble!, around()) : heading(next, state)
-    arrange(next === 'code' || finding)
+    // From the sky to the card is a new page to whoever cannot see it, though the scene has the same name. And the
+    // heading moves with it, which drops the focus it had.
+    const moved = arrange(next === 'code' || finding)
+    const changed = moved || next !== scene || state.device?.id !== device
     main.dataset['scene'] = next
     way.classList.toggle('is-finding', finding)
     way.classList.toggle('has-code', next === 'code' && code.filled())
@@ -158,9 +161,13 @@ function titleOf(scene: Scene, { device }: State, text: string): string {
   return name ? `${name} · Send to Contrail` : 'Send to Contrail'
 }
 
-/** What is on the display, by its name. */
-function captionFor({ status }: State): string {
-  return status?.session ? status.media?.title ?? '' : ''
+/** What is on the display, by its name. A screen has none, and is called what it is: nobody should take it for a film. */
+function captionFor(state: State): string {
+  const session = state.status?.session
+  if (!session) return ''
+  if (state.status?.media?.title) return state.status.media.title
+  if (session.mode !== 'mirror') return ''
+  return isOurs(state) ? 'Your screen, from another tab' : `${session.owner.name}’s screen`
 }
 
 /** Quiet things: the name of this browser, the app, and forgetting a display. */

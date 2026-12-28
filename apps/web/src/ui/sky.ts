@@ -2,6 +2,7 @@ import { SCENE } from 'virtual:shared'
 import type { App } from '../app.ts'
 import { holdsThePicture, sceneOf, type State } from '../state.ts'
 import { reducedMotion } from './dom.ts'
+import { followSky } from '../../../../site/src/wear.ts'
 
 interface World { now: Date; hour: number | null; place: null; weather: null; lite: boolean; freeze: number | null; motion: string | null }
 interface Scene {
@@ -13,6 +14,8 @@ interface Scene {
   frost(panes: { x: number; y: number; width: number; height: number; radius: number; opacity: number }[]): boolean
 }
 
+/** How bright the scene says its foot is where dark ink begins to read better on it than light ink. Measured on pictures of both. */
+const FOOT_TURNS = 0.37
 /** How often the scene is told the time, as the display tells it. */
 const FOLLOW = 20_000
 /** The live sky waits until the page has been at rest for this long. Nothing that a person is waiting for waits for it. */
@@ -71,6 +74,19 @@ const busy = (state: State): boolean =>
  * browser is sharing a screen or a camera: a cast must not lose a frame to a sky.
  */
 export function startSky(host: HTMLElement, app: App): void {
+  let scene: Scene | null = null
+  let on = false
+
+  /** The scene says how bright its foot is, and what stands there takes its ink from that, once the live sky is what is seen. */
+  function look(): void {
+    if (!on || !scene) return
+    const { left, right } = scene.look().corners ?? {}
+    if (left && right) root.dataset['foot'] = (left.mean + right.mean) / 2 > FOOT_TURNS ? 'dark' : 'light'
+  }
+
+  // The hours go by on a page that stays open, with the live sky or without it. Not during a cast: that is not looked at here.
+  followSky(look, () => !holdsThePicture(app.store.value))
+
   const query = new URLSearchParams(location.search)
   const browser = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }
   const forced = query.get('live') === '1'
@@ -82,21 +98,12 @@ export function startSky(host: HTMLElement, app: App): void {
   const freeze = query.has('t') ? Number(query.get('t')) : null
   const world = (): World => ({ now: new Date(), hour, place: null, weather: null, lite: false, freeze, motion: null })
 
-  let scene: Scene | null = null
   let asked = false
   let running = false
   let clock: ReturnType<typeof setInterval> | undefined
   let rest: ReturnType<typeof setTimeout> | undefined
 
   const wanted = (): boolean => !document.hidden && !busy(app.store.value)
-  let on = false
-
-  /** The scene says how bright its foot is, and what stands there takes its ink from that, once the live sky is what is seen. */
-  function look(): void {
-    if (!on || !scene) return
-    const { left, right } = scene.look().corners ?? {}
-    if (left && right) root.dataset['foot'] = (left.mean + right.mean) / 2 > 0.5 ? 'dark' : 'light'
-  }
 
   /** The low sun keeps out of the way of the code, as it keeps out of the way of the display's own words. */
   function clear(): void {

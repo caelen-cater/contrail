@@ -65,6 +65,9 @@ h1:focus-visible { outline: none; }
 /* ------------------------------------------------------------ The page */
 
 #app { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
+/* Without scripts there is one sentence, at the top and in the ink that the ground of the page takes. */
+#app:empty { min-height: 0; }
+noscript { display: block; padding: 2rem var(--edge); color: var(--colour-text-on-ink); }
 .top {
   position: absolute; z-index: 3; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center;
   padding: max(clamp(1.25rem, 3.4vh, 2.5rem), env(safe-area-inset-top)) var(--edge) 0; color: rgb(var(--light));
@@ -79,7 +82,8 @@ main { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: c
 .stage { flex: 1; display: flex; flex-direction: column; padding: 0 var(--edge) var(--foot); color: rgb(var(--ink)); --ink: var(--light); }
 html[data-code="dark"] .stage { --ink: var(--dark); }
 /* The one shadow: a breath of the sky's own dark behind small light letters, for the cloud that drifts under them. */
-html:not([data-code="dark"]) .stage :is(h1, h2, p, label) { text-shadow: 0 0 1em rgb(6 20 60 / .28); }
+.stage { --shade: 0 0 .3em rgb(6 20 60 / .36), 0 0 1em rgb(6 20 60 / .4); }
+html:not([data-code="dark"]) .stage :is(h1, h2, p, label, .text-button) { text-shadow: var(--shade); }
 .code { width: min(100%, calc(var(--size) * 7.4)); margin-top: var(--high); }
 .stage h1 { font-size: clamp(1.0625rem, 1rem + .5vw, 1.375rem); font-weight: 560; line-height: 1.5; letter-spacing: -.005em; }
 .code-row { display: flex; align-items: center; gap: .75rem; margin-top: .1em; }
@@ -95,7 +99,10 @@ html:not([data-code="dark"]) .stage :is(h1, h2, p, label) { text-shadow: 0 0 1em
   color: inherit; caret-color: currentColor; outline: none; appearance: none;
 }
 .code-input:focus-visible { outline: none; }
-.code-input::selection { background: rgb(var(--ink) / .28); }
+/* A code that was wrong is selected. The tint lightens the sky under it on every ink, and keeps clear of the line. */
+.code-input { clip-path: inset(12% 0 14%); }
+.code-input::selection { background: rgb(255 255 255 / .16); }
+html[data-code="dark"] .code-input::selection { background: rgb(255 255 255 / .4); }
 /* An empty box says so: nothing stands in it but the stroke that waits for the first character. */
 .code-input:placeholder-shown { caret-color: transparent; }
 .code-caret { display: none; position: absolute; left: 0; top: 19%; bottom: 17%; width: max(2px, calc(var(--size) * .045)); border-radius: 1px; background: currentColor; pointer-events: none; }
@@ -168,15 +175,22 @@ html:not([data-code="dark"]) .stage :is(h1, h2, p, label) { text-shadow: 0 0 1em
   font-size: .9375rem; font-weight: 600; font-stretch: 106%; line-height: 1.2; overflow-wrap: anywhere;
 }
 .known .icon { width: 1rem; height: 1rem; color: var(--soft); }
+/* Ink on the night sky has almost the sky's own value. It stands off as the dark card does: a little lifted, with a hairline. */
+@media (prefers-color-scheme: dark) {
+  [data-sky="night"] .known button {
+    background: linear-gradient(rgb(255 255 255 / .08), rgb(255 255 255 / .08)), var(--paper);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18), 0 .5rem 1.25rem -.5rem rgb(0 0 0 / .5);
+  }
+}
 
 /* What this browser is called, at the foot of the sky where the landing page says what Contrail is. */
 .stage footer { margin-top: auto; padding-top: 2rem; --ink: var(--light); color: rgb(var(--ink)); }
 html[data-foot="dark"] .stage footer { --ink: var(--dark); }
-html[data-foot="dark"] .stage footer p, html[data-foot="dark"] .stage footer label { text-shadow: none; }
-html:not([data-foot="dark"]) .stage footer :is(p, label) { text-shadow: 0 0 1em rgb(6 20 60 / .28); }
+html[data-foot="dark"] .stage footer :is(p, label, .text-button) { text-shadow: none; }
+html:not([data-foot="dark"]) .stage footer :is(p, label, .text-button) { text-shadow: var(--shade); }
 footer { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5rem; font-size: .875rem; line-height: 1.45; }
 footer strong { font-weight: 600; }
-footer .links { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+footer .links { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.25rem; }
 footer form { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .75rem; max-width: 24rem; }
 footer label { grid-column: 1 / -1; font-weight: 500; }
 .stage footer p { font-weight: 500; }
@@ -231,11 +245,12 @@ main:has(> .card) { padding-top: 5.5rem; }
 .stop .icon { color: var(--problem); width: 1rem; height: 1rem; }
 .primary:active, .quiet:active, .sources button:active, .known button:active { transform: translateY(1px); }
 .text-button {
-  display: inline-block; min-height: 44px; padding: .6rem 0; border: 0; background: none; color: inherit; font-weight: 560;
+  display: inline-flex; align-items: center; min-height: 44px; padding: .6rem 0; border: 0; background: none; color: inherit; font-weight: 560;
   justify-self: start; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em;
 }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .625rem; }
-.pair > * { padding-inline: .5rem; font-size: .9375rem; }
+/* Side by side where both fit on a line each, and one above the other where letters are set large. */
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: .625rem; }
+.pair > * { padding-inline: .5rem; font-size: .9375rem; white-space: nowrap; }
 
 .choice { display: grid; gap: .625rem; }
 .sources { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .625rem; }
@@ -322,6 +337,13 @@ main:has(> .card) { padding-top: 5.5rem; }
 .tv.is-dim .tv-picture { opacity: .35; }
 .tv.has-picture .tv-name { display: none; }
 /* How the picture comes: the light crosses the screen once, and the picture is there. */
+/* At night the display is navy with stars, and so is its picture. On dark paper a dark frame is no frame: there it is a hairline of light. */
+[data-sky="night"] .tv-screen { background: linear-gradient(rgb(4 8 20 / .06), rgb(4 8 20 / .3)), var(--air); }
+.has-sky[data-sky="night"] .tv-screen { background: linear-gradient(rgb(4 8 20 / .06), rgb(4 8 20 / .3)), url("/shared/sky-night-wide.webp") center / cover, var(--air); }
+@media (prefers-color-scheme: dark) {
+  .tv { padding: 1px; background: rgb(255 255 255 / .22); box-shadow: 0 1rem 2rem -1rem rgb(0 0 0 / .6); }
+  .tv-screen { border-radius: 11px; }
+}
 .flight { left: -8px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--colour-signal); box-shadow: 0 0 10px 1px rgb(20 184 166 / .7); z-index: 1; pointer-events: none; }
 
 /* The question, on the smoked glass that the display asks it on: light falls on it from the upper left, and the edge that faces up catches it. */

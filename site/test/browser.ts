@@ -327,6 +327,23 @@ test('where the day has 24 hours, so have the clocks, and the display has no hal
   assert.match((await page.locator('.face-time').textContent()) ?? '', /^0?7:18$/)
 }, { context: { locale: 'de-DE', viewport: { width: 1440, height: 900 } } })
 
+test('the sky of the first screen and its ink go with the hours while the page stays open', async ({ page, base }) => {
+  const at = async (hour: number, minute: number): Promise<Record<string, string | undefined>> => {
+    await page.clock.setSystemTime(new Date(Date.UTC(2026, 11, 28, hour, minute)))
+    // The page looks at the clock once a minute.
+    await page.clock.runFor(61_000)
+    return page.evaluate(() => ({ ...document.documentElement.dataset, top: document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content }))
+  }
+  await page.clock.install({ time: new Date(Date.UTC(2026, 11, 28, 15, 10)) })
+  await page.goto(`${base}/?live=0`)
+  await ready(page)
+  assert.deepEqual(await at(15, 10), { sky: 'gold', code: 'dark', foot: 'dark', ink: 'light', top: '#3f70a9' })
+  assert.deepEqual(await at(19, 30), { sky: 'night', code: 'light', foot: 'light', ink: 'light', top: '#0b1022' })
+  assert.deepEqual(await at(8, 30), { sky: 'gold', code: 'dark', foot: 'dark', ink: 'light', top: '#3f70a9' })
+  assert.deepEqual(await at(11, 30), { sky: 'day', code: 'light', foot: 'dark', ink: 'light', top: '#2161b8' })
+  assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('.plate-now .sky')!).backgroundImage), /sky-day-/)
+}, { context: { timezoneId: 'Europe/London', viewport: { width: 1440, height: 900 } } })
+
 test('the whole page under the policy of the service: the live sky, every plate, and nothing from anywhere else', async ({ page, base, requests }) => {
   // `live=1` takes a graphics card that draws in software too, which is all a machine for tests has.
   await page.goto(`${base}/?live=1`)

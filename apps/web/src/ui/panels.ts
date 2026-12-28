@@ -140,7 +140,7 @@ const stopButton = (label: string, app: App) =>
 
 function mirrorControls(app: App): Panel {
   const camera = app.store.value.showing?.source === 'camera'
-  const stop = stopButton(camera ? 'Stop the camera' : 'Stop sharing', app)
+  const stop = stopButton(camera ? 'Stop camera' : 'Stop sharing', app)
   const paused = h('span', {})
   const [pause, play] = [icon('pause'), icon('play')]
   const hold = h('button', { type: 'button', class: 'quiet', onclick: () => app.store.value.mine?.held ? app.play() : app.pause() }, pause, play, paused)

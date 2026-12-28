@@ -3,6 +3,7 @@ import { startDay } from './day.ts'
 import { showKnown } from './known.ts'
 import { clockParts, clockText } from './hours.ts'
 import { startSky } from './sky.ts'
+import { followSky } from './wear.ts'
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -13,6 +14,7 @@ startClock()
 localTimes()
 const day = startDay(calm)
 startSky(calm, day)
+followSky()
 document.documentElement.classList.add('ready')
 
 /** The first sky is the visitor's own, and so is its clock. */

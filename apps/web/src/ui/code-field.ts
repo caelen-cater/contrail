@@ -45,6 +45,12 @@ export function codeField(app: App, problem: () => string | null): CodeField {
     autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false',
     inputmode: 'text', enterkeyhint: 'go', 'aria-labelledby': 'title', 'aria-describedby': 'code-message', maxlength: 400,
     oninput: read,
+    // A form whose only button is switched off is not sent, and Enter on half a code deserves an answer.
+    onkeydown: (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.isComposing || !button.disabled || app.store.value.checkingCode) return
+      event.preventDefault()
+      send()
+    },
     oncompositionstart: () => (composing = true),
     oncompositionend: () => {
       composing = false

@@ -41,7 +41,7 @@ There is no light or dark theme: the light is the hour.
 | `src/platforms.json`, `src/platforms.ts` | What exists, how far it is and how to build it, and the lists made from it |
 | `src/site.css` | The whole look, on `design/tokens.css` |
 | `shared.ts` | The files that the web sender has too, under the names both builds give them |
-| `src/hours.ts`, `src/first.ts` | Which still sky stands in for the live one at this hour, and which ink stands on it. `first.ts` runs before the first picture |
+| `src/hours.ts`, `src/wear.ts`, `src/first.ts` | Which still sky stands in for the live one at this hour, and which ink stands on it. `first.ts` runs before the first picture, and `wear.ts` looks at the clock again every minute, here and on the page that sends |
 | `src/code-field.ts`, `src/code-logic.ts` | The code box, on `apps/web/src/code.ts`, so that both pages read a code the same way |
 | `src/day.ts`, `src/story.ts` | The skies that follow one another as the page is moved, and the moments of the display |
 | `src/sky.ts` | Fetches the scene from `apps/receiver-linux/ui/screens/sky/scene` and runs it while it can be seen |
