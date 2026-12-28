@@ -19,18 +19,20 @@ env:
   CARGO_INCREMENTAL: 0
   RUST_VERSION: 1.100.1
 
+# GitHub has few machines with macOS 27 (xcode-27), and a job that waits 15 minutes for one is given up. So the tests run
+# on macOS 26, which has plenty, and only what is to be shipped is built with the newest Xcode.
 jobs:
   core:
-    name: Core for Apple platforms
-    runs-on: xcode-27
-    timeout-minutes: 45
+    name: The core and what the apps share
+    runs-on: macos-26
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
       - id: made
         uses: actions/cache@v6
         with:
           path: core/contrail-ffi/generated/apple
-          key: apple-core-1-${{ hashFiles('core/**', 'Cargo.lock') }}
+          key: apple-core-2-${{ hashFiles('core/**', 'Cargo.lock') }}
       - if: steps.made.outputs.cache-hit != 'true'
         run: rustup toolchain install $RUST_VERSION --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-tvos,aarch64-apple-tvos-sim,aarch64-apple-darwin,x86_64-apple-darwin && rustup default $RUST_VERSION
       - if: steps.made.outputs.cache-hit != 'true'
@@ -39,6 +41,22 @@ jobs:
         run: core/build-bindings.sh apple
       - if: steps.made.outputs.cache-hit != 'true'
         run: core/contrail-ffi/tests/run.sh swift
+      # The apps do not have to wait for the tests below.
+      - uses: actions/upload-artifact@v7
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple, retention-days: 1 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: node apps/apple/scripts/tokens.mjs --check
+      # The sky is translated from the one of the receiver for Linux. When that one changes, this one has to follow.
+      - run: node apps/apple/scripts/sky-shader.mjs --check
+      - run: node apps/apple/scripts/sky-fixtures.mjs && git diff --exit-code -- apps/apple/ContrailKit/Tests
+      - run: swift test --package-path apps/apple/ContrailKit
+      - run: bun install --frozen-lockfile
+      - name: The conformance suite against the package
+        run: |
+          probe=$(swift build --package-path apps/apple/ContrailKit --show-bin-path)/contrail-probe
+          bun apps/apple/scripts/conformance.ts receiver --media https://example.org/film.mp4 -- "$probe"
+          bun apps/apple/scripts/conformance.ts sender -- "$probe"
 
   media:
     name: Films to cast
@@ -57,76 +75,39 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: media, path: media, retention-days: 1 }
 
-  kit:
-    name: What the apps share
-    needs: core
-    runs-on: xcode-27
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: apps/apple
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/cache/restore@v6
-        with:
-          path: core/contrail-ffi/generated/apple
-          key: apple-core-1-${{ hashFiles('core/**', 'Cargo.lock') }}
-          fail-on-cache-miss: true
-      - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.4.5 }
-      - run: node scripts/tokens.mjs --check
-      # The sky is translated from the one of the receiver for Linux. When that one changes, this one has to follow.
-      - run: node scripts/sky-shader.mjs --check
-      - run: node scripts/sky-fixtures.mjs && git diff --exit-code -- ContrailKit/Tests
-      - run: swift test --package-path ContrailKit
-      - run: bun install --frozen-lockfile
-        working-directory: .
-      - run: bun scripts/conformance.ts receiver --media https://example.org/film.mp4 -- $(swift build --package-path ContrailKit --show-bin-path)/contrail-probe
-      - run: bun scripts/conformance.ts sender -- $(swift build --package-path ContrailKit --show-bin-path)/contrail-probe
-
   apps:
-    name: ${{ matrix.name }}
+    name: The apps, running
     needs: [core, media]
-    runs-on: xcode-27
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Apple TV, test: tv }
-          - { name: Mac, test: mac }
+    runs-on: macos-26
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: apps/apple
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache/restore@v6
-        with:
-          path: core/contrail-ffi/generated/apple
-          key: apple-core-1-${{ hashFiles('core/**', 'Cargo.lock') }}
-          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
       # Starting a simulator for the first time takes minutes, so it begins now.
-      - if: matrix.test == 'tv'
-        run: xcrun simctl boot "$TV" || true
-        env: { TV: 'Apple TV 4K (3rd generation) (at 1080p)' }
+      - run: xcrun simctl boot 'Apple TV 4K (3rd generation) (at 1080p)' || xcrun simctl list devices available tvOS
       - run: brew install --quiet xcodegen && scripts/generate.sh
-      - name: Build the Mac app
-        run: scripts/build.sh ContrailMac generic/platform=macOS
-      # The Mac app is what casts to the one for Apple TV.
-      - if: matrix.test == 'tv'
-        name: Build the Apple TV app
-        run: scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator'
+      - run: scripts/build.sh ContrailMac generic/platform=macOS
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
         working-directory: .
       - uses: actions/download-artifact@v8
         with: { name: media, path: apps/apple/build/media }
-      - name: Run it
-        run: scripts/try-${{ matrix.test }}.sh
+      - name: The Mac app
+        run: scripts/try-mac.sh
+      - if: success() || failure()
+        run: scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator'
+      # The Mac app is what casts to it.
+      - if: success() || failure()
+        name: The Apple TV app
+        run: scripts/try-tv.sh
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: 'pictures-${{ matrix.test }}', path: apps/apple/build/pictures, retention-days: 7 }
+        with: { name: pictures, path: apps/apple/build/pictures, retention-days: 7 }
 
   release:
     name: As they would ship
@@ -138,11 +119,8 @@ jobs:
         working-directory: apps/apple
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache/restore@v6
-        with:
-          path: core/contrail-ffi/generated/apple
-          key: apple-core-1-${{ hashFiles('core/**', 'Cargo.lock') }}
-          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
       - run: brew install --quiet xcodegen && scripts/generate.sh
       - run: scripts/build.sh ContrailTV generic/platform=tvOS -configuration Release CODE_SIGNING_ALLOWED=NO
       - run: scripts/build.sh ContrailMac generic/platform=macOS -configuration Release CODE_SIGNING_ALLOWED=NO

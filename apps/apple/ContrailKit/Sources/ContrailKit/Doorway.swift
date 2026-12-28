@@ -222,7 +222,7 @@ public enum HomeNetwork {
             var text = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             guard getnameinfo(address, socklen_t(address.pointee.sa_len), &text, socklen_t(text.count), nil, 0, NI_NUMERICHOST) == 0
             else { continue }
-            let ip = String(cString: text)
+            let ip = text.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
             if !ip.hasPrefix("169.254.") { found.append("\(ip):\(port)") }
         }
         return found

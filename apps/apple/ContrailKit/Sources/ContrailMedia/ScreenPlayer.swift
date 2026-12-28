@@ -257,7 +257,6 @@ final class ChannelLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked S
         }
         // Small steps at the start of a jump, or a seek would wait for four megabytes that nobody needs.
         let length = min(to - from, 1 << 20)
-        nonisolated(unsafe) let request = request, wanted = wanted
         reading[ObjectIdentifier(request)] = files.read(file: file, offset: from, length: length) { [queue] data in
             queue.async { if !request.isCancelled { wanted.respond(with: data) } }
         } done: { [self] error in

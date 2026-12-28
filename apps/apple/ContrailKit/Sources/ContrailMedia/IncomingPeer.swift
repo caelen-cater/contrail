@@ -51,8 +51,9 @@ final class IncomingPeer {
         let answer = try await connection.answer()
         try await connection.use(local: answer)
         isAnswered = true
-        for candidate in held { connection.add(candidate) { _ in } }
+        let early = held
         held = []
+        for candidate in early { try? await connection.add(candidate) }
         return answer.sdp
     }
 

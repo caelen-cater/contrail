@@ -52,7 +52,7 @@ extension LKRTCPeerConnection {
 
     @MainActor
     private func description(
-        _ ask: (@escaping (LKRTCSessionDescription?, (any Error)?) -> Void) -> Void
+        _ ask: (@escaping @Sendable (LKRTCSessionDescription?, (any Error)?) -> Void) -> Void
     ) async throws -> LKRTCSessionDescription {
         try await withCheckedThrowingContinuation { continuation in
             ask { description, error in

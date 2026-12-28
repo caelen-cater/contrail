@@ -130,7 +130,7 @@ private final class Resolver {
                 var text = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                 guard getnameinfo(address, socklen_t(address.pointee.sa_len), &text, socklen_t(text.count), nil, 0, NI_NUMERICHOST) == 0
                 else { return }
-                let isThere = flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0, ip = String(cString: text)
+                let isThere = flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0, ip = text.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
                 let resolver = Unmanaged<Resolver>.fromOpaque(context)
                 MainActor.assumeIsolated { resolver.takeUnretainedValue().hear(ip, isThere) }
             }, context

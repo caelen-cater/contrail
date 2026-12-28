@@ -85,7 +85,7 @@ final class Desk {
         sysctlbyname("hw.model", nil, &size, nil, 0)
         var model = [CChar](repeating: 0, count: max(1, size))
         sysctlbyname("hw.model", &model, &size, nil, 0)
-        return String(cString: model).contains("Book") ? .laptop : .desktop
+        return model.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }.contains("Book") ? .laptop : .desktop
     }
 
     // MARK: Finding a display
