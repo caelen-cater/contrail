@@ -48,12 +48,13 @@ struct Display {
 }
 
 /// A port that the program can have again and again. One that the system hands out would do
-/// once: by the next time, somebody's connection may have been given it.
+/// once: by the next time, somebody's connection may have been given it. The real UxPlay
+/// takes the two after it as well.
 fn free_port() -> u16 {
     static NEXT: AtomicU32 = AtomicU32::new(0);
-    let start = std::process::id() * 16;
+    let start = std::process::id() * 32;
     loop {
-        let port = 12_000 + (start + NEXT.fetch_add(1, Ordering::Relaxed)) % 18_000;
+        let port = 12_000 + (start + NEXT.fetch_add(4, Ordering::Relaxed)) % 18_000;
         let port = u16::try_from(port).unwrap();
         if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
             return port;

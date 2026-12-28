@@ -115,6 +115,12 @@ impl AirPlay {
     /// there for the taking, or taken by AirPlay itself.
     pub fn settle(&mut self, now: Millis, settings: &config::Settings, is_free: bool) {
         let wanted = settings.airplay.enabled && is_free;
+        if let Now::Failed { again_at, .. } = &mut self.now
+            && !wanted
+        {
+            // It is not tried while somebody casts, so nothing is due either.
+            *again_at = (*again_at).max(now + TRY_AGAIN);
+        }
         let is_time = match &self.now {
             Now::Off => true,
             Now::Failed { again_at, .. } => now >= *again_at,
@@ -593,6 +599,29 @@ mod tests {
         assert_eq!(arguments(|_| {}, (1080, 1920))[8], "1080x1920");
         assert_eq!(arguments(|_| {}, (1366, 768))[8], "1366x768");
         assert_eq!(arguments(|_| {}, (2560, 1080))[8], "1920x810");
+    }
+
+    #[tokio::test]
+    async fn a_problem_waits_quietly_while_somebody_else_casts() {
+        let (events, _) = mpsc::unbounded_channel();
+        let mut settings = config::Settings::default();
+        settings.airplay.enabled = true;
+        let mut airplay = AirPlay::new("/nowhere".into(), (1920, 1080), events);
+        airplay.fail(0, "it did not work".into());
+        for now in [1, TRY_AGAIN, 5 * TRY_AGAIN] {
+            airplay.settle(now, &settings, false);
+            assert!(airplay.problem().is_some());
+            assert!(
+                airplay.deadline() > Some(now),
+                "or the display never sleeps"
+            );
+        }
+        airplay.settle(7 * TRY_AGAIN, &settings, true);
+        assert_eq!(airplay.state(&settings.airplay), "starting");
+        settings.airplay.enabled = false;
+        airplay.settle(7 * TRY_AGAIN, &settings, true);
+        assert_eq!(airplay.state(&settings.airplay), "off");
+        airplay.finish().await;
     }
 
     #[test]
