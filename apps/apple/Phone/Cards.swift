@@ -12,7 +12,7 @@ struct CardContent: View {
         let view = pocket.view
         Group {
             switch pocket.page {
-            case .main, .code: MainCard(pocket: pocket, view: view, isLow: room.isLow)
+            case .main, .code: MainCard(pocket: pocket, view: view, room: room)
             case .scan: ScanCard(pocket: pocket)
             case .address: AddressCard(pocket: pocket)
             case .settings, .name, .site, .displays, .about, .licences: SettingsCard(pocket: pocket)
@@ -36,7 +36,7 @@ struct CardContent: View {
 }
 
 private struct MainCard: View {
-    let pocket: Pocket, view: SendView, isLow: Bool
+    let pocket: Pocket, view: SendView, room: Room
 
     var body: some View {
         switch view.scene {
@@ -44,8 +44,8 @@ private struct MainCard: View {
         case .finding: EmptyView()
         case .ready: ReadyCard(pocket: pocket, view: view)
         case .asking, .queue, .sending: WaitingCard(view: view) { pocket.leave() }
-        case .approve(let until): AskingCard(pocket: pocket, view: view, until: until, hasNumber: false, isLow: isLow)
-        case .number(let until): AskingCard(pocket: pocket, view: view, until: until, hasNumber: true, isLow: isLow)
+        case .approve(let until): AskingCard(pocket: pocket, view: view, until: until, hasNumber: false, room: room)
+        case .number(let until): AskingCard(pocket: pocket, view: view, until: until, hasNumber: true, room: room)
         case .replace: ReplaceCard(pocket: pocket, view: view)
         case .mirror(let isHeld): MirrorCard(pocket: pocket, view: view, isHeld: isHeld)
         case .remote(let playing): RemoteCard(pocket: pocket, view: view, playing: playing)
@@ -108,17 +108,18 @@ private struct WaitingCard: View {
 
 /// The display asks about us. What it shows can be seen here too, so that the two can be matched at a glance.
 private struct AskingCard: View {
-    let pocket: Pocket, view: SendView, until: Date, hasNumber: Bool, isLow: Bool
+    let pocket: Pocket, view: SendView, until: Date, hasNumber: Bool, room: Room
     @State private var digits = DigitEntry()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if isLow, hasNumber {
+            if room.isLow, hasNumber {
                 // A phone on its side with its keyboard up has room for the two digits and nothing else.
                 Heading(Words.heading(view).title)
                 Digits(digits, line: Paper.track, wrong: Paper.problem, answer: answer).padding(.horizontal, margin).padding(.top, 6)
             } else {
-                Heading(view)
+                // The keyboard of the smallest iPhones leaves no room for the sentence.
+                if hasNumber, room.whole.height < 700 { Heading(Words.heading(view).title) } else { Heading(view) }
                 AskPicture(view: view, sky: pocket.scene.backdrop.map { Color($0) }, until: until, digits: hasNumber ? digits : nil, answer: answer).padding(.horizontal, margin).padding(.top, 18)
                 // Over the keyboard of a phone there is no room for it, and the way back is at the top.
                 if !hasNumber || Pocket.isPad { Button("Cancel") { pocket.leave() }.buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 14) }

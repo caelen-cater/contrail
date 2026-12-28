@@ -185,17 +185,23 @@ final class TouchTests: XCTestCase {
         if !send.waitForExistence(timeout: 40) { print(app.debugDescription) }
         sleep(2)
         picture("share-sheet")
-        tap(send)
-        let choice = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Meeting room'")).firstMatch
-        if !choice.waitForExistence(timeout: 30) { print(app.debugDescription) }
+        // The sheet is another program's, and says of nothing in it that it can be pressed.
+        send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+        if !app.staticTexts["Send to Contrail"].waitForExistence(timeout: 40) {
+            picture("missing-extension")
+            print(app.debugDescription)
+        }
         sleep(1)
         picture("send-choose")
-        tap(choice)
+        // The app behind it has a button for the same display.
+        let choices = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Meeting room'")).allElementsBoundByIndex
+        let choice = try XCTUnwrap(choices.min { $0.frame.minY < $1.frame.minY })
+        choice.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         _ = try display.until("the film") { $0["phase"] as? String == "live" && ($0["cast"] as? [String: Any])?["state"] as? String == "playing" ? true : nil }
         wait(for: app.buttons["Done"].firstMatch)
         sleep(1)
         picture("send-done")
-        tap(app.buttons["Done"].firstMatch)
+        app.buttons["Done"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(3)
         XCTAssertEqual((try display.tell("state")["cast"] as? [String: Any])?["state"] as? String, "playing", "the film goes on without the sheet")
         try display.tell("end")

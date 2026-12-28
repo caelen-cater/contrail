@@ -43,7 +43,8 @@ await step('a tab of the browser, live', async person => {
   await live('the tab')
   await Bun.sleep(3000)
   await picture('web-tab')
-  await person.click(/Stop sharing/)
+  // The button goes as soon as it is pressed, and on a slow computer Playwright then waits for it in vain.
+  await person.click(/Stop sharing/).catch(() => {})
   await home()
 })
 await step('a film and a picture from their addresses', async person => {
