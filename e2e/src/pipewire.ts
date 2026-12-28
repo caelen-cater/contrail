@@ -2,7 +2,7 @@
 import { $, spawn, type Subprocess } from 'bun'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { NotRun, TARGET, until, type World } from './world.ts'
+import { environment, NotRun, TARGET, until, type World } from './world.ts'
 
 export const SPEAKERS = 'speakers'
 export const TV = 'tv'
@@ -27,11 +27,10 @@ export class PipeWire {
     mkdirSync(config, { recursive: true, mode: 0o700 })
     // It wants a login manager for the radios, and ends without one.
     await Bun.write(join(config, '51-none.lua'), 'bluez_monitor.enabled = false\nbluez_midi_monitor.enabled = false\nbluez_monitor.properties["with-logind"] = false\n')
-    const env = {
-      ...(process.env as Record<string, string>), XDG_RUNTIME_DIR: folder, XDG_CONFIG_HOME: join(folder, 'config'), XDG_STATE_HOME: join(folder, 'state'),
+    const env = environment({
+      ...process.env, WAYLAND_DISPLAY: undefined, DISPLAY: undefined, XDG_RUNTIME_DIR: folder, XDG_CONFIG_HOME: join(folder, 'config'), XDG_STATE_HOME: join(folder, 'state'),
       DBUS_SESSION_BUS_ADDRESS: `unix:path=${folder}/bus`, PULSE_SERVER: `unix:${folder}/pulse/native`,
-    }
-    for (const name of ['WAYLAND_DISPLAY', 'DISPLAY']) delete (env as Record<string, string | undefined>)[name]
+    })
     const audio = new PipeWire(world, env)
     audio.run('bus', ['dbus-daemon', '--session', `--address=${env.DBUS_SESSION_BUS_ADDRESS}`, '--nofork'])
     await until('the bus', () => Bun.file(`${folder}/bus`).stat().then(() => true))
@@ -49,7 +48,7 @@ export class PipeWire {
   }
 
   run(name: string, command: string[], env: Record<string, string> = {}): Subprocess {
-    return this.#world.run(name, command, { ...this.env, ...env })
+    return this.#world.run(name, command, { WAYLAND_DISPLAY: undefined, DISPLAY: undefined, ...this.env, ...env })
   }
 
   /** A tone out of the usual speakers. */

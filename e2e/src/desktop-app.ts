@@ -147,7 +147,11 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await view.reads(/Which window/)
     await shot(view, '6-windows')
     await view.click('Contrail test pattern')
-    await view.reads(/Your window is on Office/)
+    try {
+      await view.reads(/Your window is on Office/)
+    } catch (error) {
+      throw browser.isConnected() ? error : new Error('the browser with the window ended by itself', { cause: error })
+    }
     await Bun.sleep(4000)
     await shot(view, '7-window')
     const frames = readFrames(tv.frames)

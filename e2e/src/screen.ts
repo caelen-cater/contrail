@@ -3,15 +3,18 @@ import { $, spawn, type Subprocess } from 'bun'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
-import { NotRun, until, type World } from './world.ts'
+import { environment, NotRun, until, type World } from './world.ts'
 
 export class Screen {
+  /** Everything a program on this desktop gets. */
   readonly env: Record<string, string>
   readonly #world: World
+  readonly #own: Record<string, string | undefined>
 
-  private constructor(world: World, env: Record<string, string>) {
+  private constructor(world: World, own: Record<string, string | undefined>) {
     this.#world = world
-    this.env = env
+    this.#own = own
+    this.env = environment({ ...process.env, ...own })
   }
 
   /** `dark` is what the desktop says about its colours. */
@@ -27,23 +30,23 @@ export class Screen {
     // Named as short as can be: WebKit makes sockets in it, and their names may only have 107 characters.
     const run = join(world.folder, 'r')
     mkdirSync(run, { mode: 0o700 })
-    const env: Record<string, string> = {
-      ...(process.env as Record<string, string>), XDG_RUNTIME_DIR: run, DISPLAY: display, HOME: home, GDK_BACKEND: 'x11', GSETTINGS_BACKEND: 'keyfile', XDG_CURRENT_DESKTOP: 'GNOME',
+    const own: Record<string, string | undefined> = {
+      XDG_RUNTIME_DIR: run, DISPLAY: display, HOME: home, GDK_BACKEND: 'x11', GSETTINGS_BACKEND: 'keyfile', XDG_CURRENT_DESKTOP: 'GNOME',
       // There is no graphics card here.
       LIBGL_ALWAYS_SOFTWARE: '1', WEBKIT_DISABLE_DMABUF_RENDERER: '1',
+      WAYLAND_DISPLAY: undefined, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, XDG_DATA_HOME: undefined, XDG_CACHE_HOME: undefined, DBUS_SESSION_BUS_ADDRESS: undefined,
     }
-    for (const name of ['WAYLAND_DISPLAY', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'DBUS_SESSION_BUS_ADDRESS']) delete env[name]
     // What the bus starts, the portal for one, gets the environment of the bus.
-    const bus = spawn(['dbus-daemon', '--session', '--print-address=1', '--nofork'], { env, stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
+    const bus = spawn(['dbus-daemon', '--session', '--print-address=1', '--nofork'], { env: environment({ ...process.env, ...own }), stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
     world.keep('bus', bus)
-    env['DBUS_SESSION_BUS_ADDRESS'] = (await firstLine(bus)).trim()
-    const screen = new Screen(world, env)
+    own['DBUS_SESSION_BUS_ADDRESS'] = (await firstLine(bus)).trim()
+    const screen = new Screen(world, own)
     screen.run('windows', ['openbox'])
     return screen
   }
 
   run(name: string, command: string[], env: Record<string, string> = {}): Subprocess {
-    return this.#world.run(name, command, { ...this.env, ...env })
+    return this.#world.run(name, command, { ...this.#own, ...env })
   }
 
   /** The test pattern in a window of its own, `whole` of the screen or 1280 by 720. */

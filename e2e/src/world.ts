@@ -27,13 +27,18 @@ export interface ReceiverStatus {
 }
 
 /** Processes and folders that go away with the test. */
+export function environment(all: Record<string, string | undefined>): Record<string, string> {
+  return Object.fromEntries(Object.entries(all).filter((entry): entry is [string, string] => entry[1] !== undefined))
+}
+
 export class World {
   readonly folder = mkdtempSync(join(tmpdir(), 'contrail-e2e-'))
   readonly #processes: { name: string; process: Subprocess }[] = []
 
-  run(name: string, command: string[], env: Record<string, string> = {}): Subprocess {
+  /** On top of our own environment. What is undefined in `env` is taken out of it. */
+  run(name: string, command: string[], env: Record<string, string | undefined> = {}): Subprocess {
     const log = openSync(join(this.folder, `${name}.log`), 'a')
-    const process_ = spawn(command, { cwd: ROOT, env: { ...process.env, ...env } as Record<string, string>, stdout: log, stderr: log, stdin: 'ignore' })
+    const process_ = spawn(command, { cwd: ROOT, env: environment({ ...process.env, ...env }), stdout: log, stderr: log, stdin: 'ignore' })
     closeSync(log)
     this.#processes.push({ name, process: process_ })
     return process_
