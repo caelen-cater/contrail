@@ -5,8 +5,15 @@
 //! and a channel with what it has to say. [`Net::run_hub`] does the same for a whole
 //! [`Hub`](crate::backend::Hub).
 
-use std::{io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    io,
+    net::{Ipv6Addr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 
+use socket2::{Domain, Type};
 use thiserror::Error;
 use tokio::{
     io::{AsyncRead, AsyncWrite},
@@ -195,8 +202,22 @@ fn socket_config() -> WebSocketConfig {
 
 async fn listener(port: u16) -> io::Result<TcpListener> {
     // One socket for both families where the system allows it.
-    match TcpListener::bind(("::", port)).await {
+    match both_families(port) {
         Ok(listener) => Ok(listener),
         Err(_) => TcpListener::bind(("0.0.0.0", port)).await,
     }
+}
+
+/// Windows has to be told that a socket for IPv6 may take IPv4 too. Without that, nobody
+/// on most home networks could reach the port.
+fn both_families(port: u16) -> io::Result<TcpListener> {
+    let socket = socket2::Socket::new(Domain::IPV6, Type::STREAM, None)?;
+    socket.set_only_v6(false)?;
+    // On Windows this would let another program take the port over.
+    #[cfg(not(windows))]
+    socket.set_reuse_address(true)?;
+    socket.set_nonblocking(true)?;
+    socket.bind(&SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)).into())?;
+    socket.listen(1024)?;
+    TcpListener::from_std(socket.into())
 }
