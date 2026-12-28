@@ -423,8 +423,8 @@ public final class DisplayModel {
         if director.isVideoOn != isVideoOn {
             isVideoOn = director.isVideoOn
             if !isVideoOn {
-                player.forget()
                 if cast == nil { player.stop() }
+                player.forget()
             }
         }
         if let deadline = director.deadline {

@@ -50,7 +50,7 @@ struct HomeFace: View {
             ZStack {
                 if let name = content.name, !name.isEmpty {
                     let mona = Mona(2.4 * vmin, weight: 560, width: 106, cut: 28, spacing: 0.012)
-                    Text(name).lineLimit(1).truncationMode(.tail).capitals(mona)
+                    Text(name).capitals(mona).lineLimit(1).truncationMode(.tail)
                         .standsOnSky(isLight: ink.isNameLight, halo: ink.nameHalo, size: mona.size, shade: ink.nameShade, reach: CGSize(width: 8 * vmin, height: 3.5 * vmin))
                         .animation(.linear(duration: 1.4), value: ink.isNameLight)
                         .frame(maxWidth: min(96 * vmin, box.size.width - 2 * edge), alignment: .leading)
@@ -90,7 +90,7 @@ private struct NowBlock: View {
             let now = moment(line.date)
             VStack(alignment: .leading, spacing: 0) {
                 if content.showsDate {
-                    Text(now, format: .dateTime.weekday(.wide).day().month(.wide)).lineLimit(1).capitals(more).padding(.bottom, 2.5 * vmin)
+                    Text(now, format: .dateTime.weekday(.wide).day().month(.wide)).capitals(more).lineLimit(1).padding(.bottom, 2.5 * vmin)
                 }
                 HStack(alignment: .lastTextBaseline, spacing: 0) {
                     if content.showsClock { ClockText(now, size: 7 * vmin, isLight: ink.isDark, small: 2.4 * vmin) }

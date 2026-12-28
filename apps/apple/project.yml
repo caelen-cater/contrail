@@ -84,6 +84,19 @@ targets:
         COMBINE_HIDPI_IMAGES: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
+  # Holds a place for the app for iPhone and iPad, so that a change that breaks it is seen before there is one.
+  ContrailPhoneParts:
+    type: framework
+    platform: iOS
+    sources: [Phone]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: sh.contrail.parts
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - { package: ContrailKit, products: [ContrailKit, ContrailMedia, ContrailLook, ContrailSky] }
+
 schemes:
+  ContrailPhoneParts: { build: { targets: { ContrailPhoneParts: all } } }
   ContrailTV: { build: { targets: { ContrailTV: all } }, run: { config: Debug }, archive: { config: Release } }
   ContrailMac: { build: { targets: { ContrailMac: all } }, run: { config: Debug }, archive: { config: Release } }

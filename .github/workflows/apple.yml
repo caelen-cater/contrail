@@ -127,3 +127,25 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'pictures-${{ matrix.test }}', path: apps/apple/build/pictures, retention-days: 7 }
+
+  release:
+    name: As they would ship
+    needs: core
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        with:
+          path: core/contrail-ffi/generated/apple
+          key: apple-core-1-${{ hashFiles('core/**', 'Cargo.lock') }}
+          fail-on-cache-miss: true
+      - run: brew install --quiet xcodegen && scripts/generate.sh
+      - run: scripts/build.sh ContrailTV generic/platform=tvOS -configuration Release CODE_SIGNING_ALLOWED=NO
+      - run: scripts/build.sh ContrailMac generic/platform=macOS -configuration Release CODE_SIGNING_ALLOWED=NO
+      # There is no app for iPhone and iPad yet. What it will be made of has to build all the same.
+      - run: scripts/build.sh ContrailPhoneParts generic/platform=iOS -configuration Release CODE_SIGNING_ALLOWED=NO
+      - run: du -sh build/derived/Build/Products/*/Contrail.app

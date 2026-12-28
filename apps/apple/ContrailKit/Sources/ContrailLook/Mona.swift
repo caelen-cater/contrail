@@ -25,7 +25,9 @@ public struct Mona: Hashable, Sendable {
     /// How tall a capital is, as a share of the size.
     public static let capital: CGFloat = 0.729
 
-    private static let plain = descriptor("MonaSans"), mono = descriptor("MonaSansMono")
+    // Core Text's descriptors never change once they are made.
+    nonisolated(unsafe) private static let plain = descriptor("MonaSans")
+    nonisolated(unsafe) private static let mono = descriptor("MonaSansMono")
 
     private static func descriptor(_ name: String) -> CTFontDescriptor {
         guard let file = Bundle.module.url(forResource: name, withExtension: "ttf"),
@@ -73,9 +75,9 @@ extension Text {
 extension AttributedString {
     init(_ words: String, _ mona: Mona, _ colour: Color) {
         self.init(words)
-        font = Font(mona.ct)
-        tracking = mona.spacing * mona.size
-        foregroundColor = colour
+        self.font = Font(mona.ct)
+        self.tracking = mona.spacing * mona.size
+        self.foregroundColor = colour
     }
 }
 
