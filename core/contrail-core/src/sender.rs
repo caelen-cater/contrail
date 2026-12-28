@@ -525,6 +525,14 @@ impl SenderLink {
         self.after(now);
     }
 
+    /// The receiver's address, as `<address>:<port>`, while messages go straight to it.
+    pub fn direct_address(&self) -> Option<&str> {
+        let socket = self.channel.as_ref()?.socket?;
+        let mut ways = self.direct.iter();
+        ways.find(|direct| direct.socket == socket)
+            .map(|direct| direct.address.as_str())
+    }
+
     /// When [`SenderLink::tick`] is due.
     pub fn deadline(&self) -> Option<Millis> {
         if self.phase == Phase::Ended {

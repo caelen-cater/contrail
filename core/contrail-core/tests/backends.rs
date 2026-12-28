@@ -46,6 +46,7 @@ impl Bulb {
                 level: 100,
                 muted: false,
             },
+            error: None,
         };
         self.events
             .push_back(BackendEvent::Playback(connection.clone(), playback));

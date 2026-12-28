@@ -4,17 +4,32 @@
 #![cfg(feature = "net")]
 #![allow(clippy::unwrap_used)]
 
-use std::{convert::Infallible, net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    convert::Infallible,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use contrail_core::{
+    Millis,
     address::RelayAddress,
     api::HttpRequest,
+    backend::{
+        Backend, BackendError, BackendEvent, Cast, Command, Connection, ConnectionState, Device,
+        Hub, Playback, Wake, contrail,
+    },
+    discovery::Discovered,
     identity::Identity,
     ids::SessionId,
-    message::{Body, ByeReason, Mode, PairState, SessionOpen},
-    net::{Net, ReceiverHandle, SenderHandle, SenderUpdate, TlsOptions, bind, serve_direct},
+    message::{Body, ByeReason, ErrorCode, Mode, PairState, PlaybackState, SessionOpen},
+    net::{
+        HubUpdate, Net, ReceiverHandle, SenderHandle, SenderUpdate, TlsOptions, bind, serve_direct,
+    },
     pairing::PairingLink,
-    receiver::{Approval, Policy, Receiver, ReceiverEvent, Settings},
+    receiver::{
+        Approval, PlayerOrder, PlayerState, PlayerUpdate, Policy, Receiver, ReceiverEvent, Settings,
+    },
     sender::{Failure, Path, Phase, SenderEvent, SenderLink, Target},
 };
 use contrail_testkit::profile;
@@ -406,4 +421,136 @@ async fn a_self_signed_relay_is_believed_only_on_request() {
         .is_err()
     );
     std::fs::remove_file(file).unwrap();
+}
+
+/// A system with a thread of its own, which has news without being asked.
+struct Clockwork(Arc<Mutex<Vec<BackendEvent>>>);
+
+impl Backend for Clockwork {
+    fn system(&self) -> &str {
+        "clockwork"
+    }
+    fn devices(&self) -> Vec<Device> {
+        vec![]
+    }
+    fn connect(&mut self, _: Millis, _: &str, _: Option<&str>) -> Result<Connection, BackendError> {
+        Err(BackendError::NotFound)
+    }
+    fn command(&mut self, _: Millis, _: &Connection, _: Command) -> Result<(), BackendError> {
+        Err(BackendError::NotFound)
+    }
+    fn disconnect(&mut self, _: Millis, _: &Connection) {}
+    fn poll(&mut self) -> Option<BackendEvent> {
+        self.0.lock().unwrap().pop()
+    }
+    fn tick(&mut self, _: Millis) {}
+    fn deadline(&self) -> Option<Millis> {
+        None
+    }
+    fn wake_with(&mut self, wake: Wake) {
+        let events = self.0.clone();
+        std::thread::spawn(move || {
+            let itself = Connection {
+                system: "clockwork".into(),
+                id: 1,
+            };
+            let gone = ConnectionState::Ended(BackendError::Unreachable);
+            events
+                .lock()
+                .unwrap()
+                .push(BackendEvent::Connection(itself, gone));
+            wake();
+        });
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hub_with_its_sockets() {
+    let net = Net::new(&TlsOptions::default()).unwrap();
+    let listener = bind(0).await.unwrap();
+    let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let (receiver, mut orders) = receiver(&net, listener.local_addr().unwrap().port());
+    let server = tokio::spawn(serve_direct(listener, receiver.clone()));
+    let (link, advertisement) = receiver
+        .with(|receiver, _| (receiver.offer().url.unwrap(), receiver.advertisement()))
+        .await
+        .unwrap();
+
+    let (backend, io) = contrail(Identity::generate(), profile("phone"), vec![]);
+    let mut hub = Hub::new();
+    hub.add(backend);
+    let (hub, mut updates) = net.run_hub(hub, io.clone());
+    let event = |update| match update {
+        HubUpdate::Event(event) => Some(event),
+        _ => None,
+    };
+
+    // News from outside of the loop that has the hub.
+    io.found(Discovered::from_txt("", &advertisement.txt(), &[address]).unwrap());
+    let news = wait(&mut updates, event).await;
+    assert_eq!(news, BackendEvent::Devices);
+    let clockwork = Clockwork(Arc::default());
+    hub.with(|hub, _| hub.add(Box::new(clockwork))).await;
+    let news = wait(&mut updates, event).await;
+    assert!(matches!(news, BackendEvent::Connection(connection, _) if connection.id == 1));
+
+    let connection = hub
+        .with(move |hub, now| {
+            let device = hub.devices()[0].key.clone();
+            hub.connect(now, &device, Some(&link))
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    wait(&mut updates, |update| {
+        let ready = BackendEvent::Connection(connection.clone(), ConnectionState::Ready);
+        (update == HubUpdate::Event(ready)).then_some(())
+    })
+    .await;
+    let on = connection.clone();
+    let direct = hub.with(move |hub, _| hub.direct_address(&on)).await;
+    assert_eq!(direct, Some(Some(IpAddr::V4(Ipv4Addr::LOCALHOST))));
+
+    let cast = Command::Cast {
+        cast: Cast::Url {
+            url: "https://media.example/film.mp4".into(),
+            mime: None,
+            title: Some("Film".into()),
+            poster: None,
+            start_at: 0,
+        },
+        replace: false,
+    };
+    let on = connection.clone();
+    let sent = hub.with(move |hub, now| hub.command(now, &on, cast)).await;
+    assert_eq!(sent, Some(Ok(())));
+    let load = |event| match event {
+        ReceiverEvent::Player(PlayerOrder::Load(_)) => Some(()),
+        _ => None,
+    };
+    wait(&mut orders, load).await;
+    let broken = PlayerState::Error {
+        code: ErrorCode::Drm,
+        message: "protected".into(),
+    };
+    receiver
+        .with(|receiver, now| receiver.player(now, PlayerUpdate::new(broken)))
+        .await
+        .unwrap();
+    let shown = wait(&mut updates, |update| match update {
+        HubUpdate::Event(BackendEvent::Playback(_, playback))
+            if playback.state == PlaybackState::Error =>
+        {
+            Some(playback)
+        }
+        _ => None,
+    });
+    let Playback { error, own, .. } = shown.await;
+    assert_eq!((error, own), (Some(ErrorCode::Drm), true));
+
+    // Without its last handle the hub ends what it has open.
+    drop(hub);
+    let gone = async { while updates.recv().await.is_some() {} };
+    timeout(PATIENCE, gone).await.unwrap();
+    server.abort();
 }

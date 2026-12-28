@@ -2,7 +2,8 @@
 //!
 //! [`Net`] opens connections. [`Net::run_sender`] and [`Net::run_receiver`] take an
 //! engine, give it a clock and the sockets it asks for, and hand back a [`Handle`]
-//! and a channel with what it has to say.
+//! and a channel with what it has to say. [`Net::run_hub`] does the same for a whole
+//! [`Hub`](crate::backend::Hub).
 
 use std::{io, path::PathBuf, sync::Arc, time::Duration};
 
@@ -27,11 +28,13 @@ use crate::{
 mod dial;
 mod drive;
 mod http;
+mod hub;
 mod listen;
 mod tls;
 
 pub use dial::dial;
 pub use drive::{Handle, ReceiverHandle, SenderHandle, SenderUpdate};
+pub use hub::{HubHandle, HubUpdate, RunningHub};
 pub use listen::{bind, serve_direct};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);

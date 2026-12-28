@@ -102,6 +102,16 @@ serve_direct(bind(27272).await?, receiver.clone()).await?;
 receiver.accept(websocket);                           // or one that another HTTP server has upgraded
 ```
 
+Everything at once, whatever system it speaks:
+
+```rust
+let (backend, io) = backend::contrail(identity, profile, pairings);
+let mut hub = Hub::new();
+hub.add(backend);                                     // and any others
+let (hub, updates) = net.run_hub(hub, io.clone());    // `io.found` and `io.lost` are for discovery
+let devices = hub.with(|hub, _| hub.devices()).await;
+```
+
 An engine says goodbye and stops when its last handle is dropped. TLS trusts the system's authorities, plus an authority of your own or one pinned certificate for a self-hosted relay. `ws` and `http` are used only for direct connections and where section 5.1 of the protocol says so. There is no support for HTTP proxies.
 
 ### On the local network: feature `mdns`
@@ -114,7 +124,7 @@ An engine says goodbye and stops when its last handle is dropped. TLS trusts the
 
 ## Other casting systems
 
-`backend::Backend` is the one interface for finding devices, asking what they can do and running a cast. `backend::Hub` merges any number of backends into one device list and one set of commands. `backend::contrail` makes the first backend, over `SenderLink`s, and a `ContrailIo` for the program that has the sockets. AirPlay and Google Cast become others. Nothing in the protocol or the engines knows about them.
+`backend::Backend` is the one interface for finding devices, asking what they can do and running a cast. `backend::Hub` merges any number of backends into one device list and one set of commands. `backend::contrail` makes the first backend, over `SenderLink`s, and a `ContrailIo` for the program that has the sockets, which can be `Net::run_hub`. Google Cast and AirPlay are in [`interop/`](../interop). Nothing in the protocol or the engines knows about them.
 
 ## What the crate leaves to its caller
 

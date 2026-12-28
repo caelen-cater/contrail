@@ -7,9 +7,11 @@
 //!
 //! A backend does its own I/O. The one for Contrail has none, like everything in this
 //! crate, and so it comes with a [`ContrailIo`] for the program that has the sockets.
+//! The `net` feature has them too: `Net::run_hub` runs a whole hub.
 
 use std::{
     collections::{BTreeMap, VecDeque},
+    net::{IpAddr, SocketAddr},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
@@ -181,6 +183,8 @@ pub struct Playback {
     pub seekable: bool,
     /// The volume.
     pub volume: Volume,
+    /// What went wrong, when `state` is [`PlaybackState::Error`].
+    pub error: Option<ErrorCode>,
 }
 
 /// What a backend has to say.
@@ -229,6 +233,10 @@ pub enum BackendError {
     Other(String),
 }
 
+/// Tells whoever polls a [`Hub`] that there is something to hear. It may be called from
+/// any thread, and must not call the hub itself.
+pub type Wake = Arc<dyn Fn() + Send + Sync>;
+
 /// A casting system.
 pub trait Backend: Send {
     /// Its name, which never changes.
@@ -265,12 +273,28 @@ pub trait Backend: Send {
 
     /// When [`Backend::tick`] is due.
     fn deadline(&self) -> Option<Millis>;
+
+    /// A backend with threads or tasks of its own calls `wake` when they have put
+    /// something in the way of [`Backend::poll`]. One that only does something when it is
+    /// called has no use for it.
+    fn wake_with(&mut self, wake: Wake) {
+        let _ = wake;
+    }
+
+    /// The device's address, when a connection goes straight to it over the local
+    /// network. A program that serves a file over HTTP needs to know (PROTOCOL.md
+    /// section 13).
+    fn direct_address(&self, connection: &Connection) -> Option<IpAddr> {
+        let _ = connection;
+        None
+    }
 }
 
 /// All systems together. A device that speaks two of them is in the list twice.
 #[derive(Default)]
 pub struct Hub {
     backends: Vec<Box<dyn Backend>>,
+    wake: Option<Wake>,
 }
 
 impl Hub {
@@ -280,8 +304,19 @@ impl Hub {
     }
 
     /// Adds a system.
-    pub fn add(&mut self, backend: Box<dyn Backend>) {
+    pub fn add(&mut self, mut backend: Box<dyn Backend>) {
+        if let Some(wake) = &self.wake {
+            backend.wake_with(wake.clone());
+        }
         self.backends.push(backend);
+    }
+
+    /// Whom to tell when a system has something to say. See [`Backend::wake_with`].
+    pub fn wake_with(&mut self, wake: Wake) {
+        for backend in &mut self.backends {
+            backend.wake_with(wake.clone());
+        }
+        self.wake = Some(wake);
     }
 
     fn backend(&mut self, system: &str) -> Result<&mut Box<dyn Backend>, BackendError> {
@@ -331,6 +366,14 @@ impl Hub {
         }
     }
 
+    /// The device's address. See [`Backend::direct_address`].
+    pub fn direct_address(&self, connection: &Connection) -> Option<IpAddr> {
+        let mut backends = self.backends.iter();
+        backends
+            .find(|backend| backend.system() == connection.system)?
+            .direct_address(connection)
+    }
+
     /// The next thing that any system has to say.
     pub fn poll(&mut self) -> Option<BackendEvent> {
         self.backends.iter_mut().find_map(|backend| backend.poll())
@@ -378,6 +421,7 @@ pub fn contrail(
         rng: Rng::system(),
         events: VecDeque::new(),
         io: VecDeque::new(),
+        wake: None,
     }));
     (
         Box::new(ContrailBackend(shared.clone())),
@@ -395,6 +439,7 @@ struct Contrail {
     rng: Rng,
     events: VecDeque<BackendEvent>,
     io: VecDeque<(u32, SenderOutput)>,
+    wake: Option<Wake>,
 }
 
 struct Link {
@@ -428,14 +473,24 @@ impl ContrailIo {
     pub fn found(&self, device: Discovered) {
         let mut contrail = lock(&self.0);
         contrail.nearby.insert(device.id.clone(), device);
-        contrail.events.push_back(BackendEvent::Devices);
+        self.nearby_changed(contrail);
     }
 
     /// A receiver is no longer on the network.
     pub fn lost(&self, device: &DeviceId) {
         let mut contrail = lock(&self.0);
         if contrail.nearby.remove(device).is_some() {
-            contrail.events.push_back(BackendEvent::Devices);
+            self.nearby_changed(contrail);
+        }
+    }
+
+    /// Discovery runs beside the loop that has the hub, which has to hear of this.
+    fn nearby_changed(&self, mut contrail: MutexGuard<'_, Contrail>) {
+        contrail.events.push_back(BackendEvent::Devices);
+        let wake = contrail.wake.clone();
+        drop(contrail);
+        if let Some(wake) = wake {
+            wake();
         }
     }
 
@@ -704,6 +759,7 @@ fn playback(status: &Status, own: Option<&SessionId>) -> Playback {
         duration: media.and_then(|media| media.duration),
         seekable: media.is_some_and(|media| media.seekable),
         volume: status.volume,
+        error: status.error.as_ref().map(|(code, _)| code.clone()),
     }
 }
 
@@ -830,5 +886,19 @@ impl Backend for ContrailBackend {
             .values()
             .filter_map(|link| link.engine.deadline())
             .min()
+    }
+
+    fn wake_with(&mut self, wake: Wake) {
+        lock(&self.0).wake = Some(wake);
+    }
+
+    fn direct_address(&self, connection: &Connection) -> Option<IpAddr> {
+        let contrail = lock(&self.0);
+        let address = contrail
+            .links
+            .get(&connection.id)?
+            .engine
+            .direct_address()?;
+        Some(address.parse::<SocketAddr>().ok()?.ip())
     }
 }

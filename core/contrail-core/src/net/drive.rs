@@ -134,24 +134,25 @@ impl Engine for Receiver {
     }
 }
 
-type Call<E> = Box<dyn FnOnce(&mut E, Millis) + Send>;
+pub(crate) type Call<E> = Box<dyn FnOnce(&mut E, Millis) + Send>;
 /// Gives a socket that the caller has opened to the task, which has a name for it.
-type Adopt<E> = Box<dyn FnOnce(&mut E, Millis) -> (SocketId, Start) + Send>;
-type Start = Box<dyn FnOnce(SocketId, mpsc::Sender<Input>, mpsc::Receiver<Write>) + Send>;
+pub(crate) type Adopt<E> = Box<dyn FnOnce(&mut E, Millis) -> (SocketId, Start) + Send>;
+pub(crate) type Start =
+    Box<dyn FnOnce(SocketId, mpsc::Sender<Input>, mpsc::Receiver<Write>) + Send>;
 
-enum Command<E> {
+pub(crate) enum Command<E> {
     Call(Call<E>),
     Adopt(Adopt<E>),
 }
 
-enum Input {
+pub(crate) enum Input {
     Opened(SocketId),
     Frame(SocketId, Frame),
     Closed(SocketId, Option<u16>),
     Http(u64, Option<HttpResponse>),
 }
 
-enum Write {
+pub(crate) enum Write {
     Frame(Frame),
     Close(u16),
 }
@@ -159,7 +160,7 @@ enum Write {
 /// Talks to a running engine. The engine says goodbye and stops when the last handle
 /// is gone.
 pub struct Handle<E> {
-    commands: mpsc::UnboundedSender<Command<E>>,
+    pub(crate) commands: mpsc::UnboundedSender<Command<E>>,
 }
 
 /// Talks to a running [`SenderLink`].
@@ -235,7 +236,7 @@ impl Net {
         self.run(make, store)
     }
 
-    fn run<E: Engine>(
+    pub(crate) fn run<E: Engine>(
         &self,
         make: impl FnOnce(Millis) -> E,
         store: impl FnMut(Vec<u8>) + Send + 'static,
