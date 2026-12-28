@@ -63,6 +63,9 @@ fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
     if !given.is_empty() {
         settings.set(&given)?;
     }
+    if let Some(relay) = options.usual_relay {
+        settings.usual_relay(relay);
+    }
     let state = StateFolder::open(&paths.state)?;
     let api_token: Arc<str> = state.api_key()?.into();
     let ui_key: Arc<str> = Rng::system()

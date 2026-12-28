@@ -8,8 +8,9 @@
 
 # The relay that finds this display when someone types its code, and that serves
 # the page people share from. A host, or a full http:// address for a test set-up.
-# "" for none: then only apps on the same network can cast.
-relay = "contrail.sh"
+# "" for none: then only apps on the same network can cast. Left out, it is
+# contrail.sh, or the one that the desktop app uses if that has started this display.
+# relay = "contrail.sh"
 
 # The certificate of a relay that made its own.
 # relay_ca = "/etc/contrail/relay-ca.pem"

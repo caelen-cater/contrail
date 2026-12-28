@@ -532,6 +532,7 @@ pub struct Store {
     path: PathBuf,
     document: DocumentMut,
     settings: Settings,
+    usual_relay: Option<String>,
 }
 
 impl Store {
@@ -561,7 +562,24 @@ impl Store {
             path: path.to_owned(),
             document,
             settings,
+            usual_relay: None,
         })
+    }
+
+    /// The relay to use as long as the file names none. It is not written there, because
+    /// nobody has chosen it for this display.
+    pub fn usual_relay(&mut self, relay: String) {
+        self.usual_relay = Some(relay);
+        self.settings = self.fill_in(&self.document, self.settings.clone());
+    }
+
+    fn fill_in(&self, document: &DocumentMut, mut settings: Settings) -> Settings {
+        if let Some(relay) = &self.usual_relay
+            && !document.contains_key("relay")
+        {
+            settings.relay.clone_from(relay);
+        }
+        settings
     }
 
     pub fn settings(&self) -> &Settings {
@@ -632,7 +650,7 @@ impl Store {
                 *item.decor_mut() = decor;
             }
         }
-        let settings = parse(&document)?;
+        let settings = self.fill_in(&document, parse(&document)?);
         let temporary = self.path.with_extension("toml.new");
         std::fs::write(&temporary, document.to_string())?;
         std::fs::rename(&temporary, &self.path)
@@ -825,6 +843,25 @@ mod tests {
         store.set_place(None).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
         assert_eq!(store.settings().place(), None);
+    }
+
+    #[test]
+    fn the_relay_of_whoever_starts_it_gives_way_to_its_own() {
+        let (_folder, path) = file();
+        let mut store = Store::open(&path).unwrap();
+        store.usual_relay("relay.example.org".into());
+        assert_eq!(store.settings().relay, "relay.example.org");
+        store.set(&[("volume", 30.into())]).unwrap();
+        assert_eq!(store.settings().relay, "relay.example.org");
+        assert_eq!(Store::open(&path).unwrap().settings().relay, "contrail.sh");
+        // "" is a choice too: none at all.
+        for own in ["", "box.lan"] {
+            store.set(&[("relay", own.into())]).unwrap();
+            assert_eq!(store.settings().relay, own);
+            let mut store = Store::open(&path).unwrap();
+            store.usual_relay("relay.example.org".into());
+            assert_eq!(store.settings().relay, own);
+        }
     }
 
     #[test]

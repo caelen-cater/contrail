@@ -30,6 +30,7 @@ contrail-receiver forget <id>          forget one of them
 
 Options
   --relay <host>                        the relay to use, such as 192.168.1.5:8443. Remembered
+  --usual-relay <host>                  the relay to use if the settings name none. Not remembered
   --name <name>                         what people see when they pick this display. Remembered
   --display auto|window|kiosk|headless  where to show things (auto)
   --windowed                            a window instead of the full screen
@@ -86,6 +87,7 @@ pub struct Options {
     pub windowed: bool,
     pub until_input_ends: bool,
     pub relay: Option<String>,
+    pub usual_relay: Option<String>,
     pub name: Option<String>,
 }
 
@@ -103,6 +105,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Result<(C
         windowed: false,
         until_input_ends: false,
         relay: None,
+        usual_relay: None,
         name: None,
     };
     let (mut config, mut state) = (None, None);
@@ -114,6 +117,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Result<(C
             Long("windowed") => options.windowed = true,
             Long("until-input-ends") => options.until_input_ends = true,
             Long("relay") => options.relay = Some(parser.value()?.string()?),
+            Long("usual-relay") => options.usual_relay = Some(parser.value()?.string()?),
             Long("name") => options.name = Some(parser.value()?.string()?),
             Long("config") => config = Some(PathBuf::from(parser.value()?)),
             Long("state") => state = Some(PathBuf::from(parser.value()?)),
@@ -579,6 +583,7 @@ mod tests {
                 windowed: false,
                 until_input_ends: false,
                 relay: None,
+                usual_relay: None,
                 name: None
             })
         );
@@ -587,10 +592,11 @@ mod tests {
             windowed: true,
             until_input_ends: false,
             relay: Some("box.lan:8443".into()),
+            usual_relay: Some("contrail.sh".into()),
             name: Some("Den".into()),
         };
         assert_eq!(
-            command("--display headless --windowed --relay box.lan:8443 --name Den").unwrap(),
+            command("--display headless --windowed --relay box.lan:8443 --usual-relay contrail.sh --name Den").unwrap(),
             Command::Run(chosen)
         );
         assert_eq!(
