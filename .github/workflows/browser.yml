@@ -16,6 +16,7 @@ on:
       - 'e2e/src/extension*.ts'
       - 'e2e/src/inspector.ts'
       - 'e2e/src/marionette.ts'
+      - 'e2e/src/pattern.ts'
       - 'e2e/src/browser.ts'
       - 'e2e/src/screen.ts'
       - 'e2e/src/world.ts'
@@ -141,5 +142,5 @@ jobs:
         if: '!cancelled()'
         working-directory: e2e
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: failure() || cancelled()
         with: { name: what-went-wrong, path: '/tmp/contrail-e2e-*/*.png', retention-days: 7 }

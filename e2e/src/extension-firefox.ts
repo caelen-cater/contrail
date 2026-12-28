@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { measure, readFrames } from './frames.ts'
 import { Firefox } from './marionette.ts'
 import { serveMedia, type MediaServer } from './media.ts'
+import { untilPattern } from './pattern.ts'
 import { Screen } from './screen.ts'
 import { type Receiver, type Relay, ROOT, until, World } from './world.ts'
 
@@ -101,7 +102,14 @@ class User {
   }
 
   async click(where: Place, name: string): Promise<void> {
-    await this.press(await until(`"${name}"`, () => this.inside<Point | null>(where, FIND, name)))
+    // A popup grows and moves while it opens.
+    let last: Point | null = null
+    await this.press(await until(`"${name}" to keep still`, async () => {
+      const [before, now] = [last, (last = await this.inside<Point | null>(where, FIND, name))]
+      if (now && before?.x === now.x && before.y === now.y) return now
+      await Bun.sleep(150)
+      return null
+    }))
   }
 
   async reads(where: Place, title: string): Promise<void> {
@@ -188,7 +196,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
       main.focus()
       main.fullScreen = args[0]`, whole)
     await fill(true)
-    await Bun.sleep(4000)
+    await untilPattern(receiver.frames)
     const before = readFrames(receiver.frames).length
     await Bun.sleep(5000)
     const seen = measure(readFrames(receiver.frames).slice(before))

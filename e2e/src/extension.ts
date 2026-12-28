@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { choose, click, reads, User } from './extension-user.ts'
 import { measure, readFrames } from './frames.ts'
 import { serveMedia, type MediaServer } from './media.ts'
+import { untilPattern } from './pattern.ts'
 import { Screen } from './screen.ts'
 import { type Receiver, type Relay, ROOT, until, World } from './world.ts'
 
@@ -143,7 +144,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
       bounds: { windowState: 'fullscreen' },
     })
     await until('the pattern to fill the screen', () => page.evaluate(() => innerHeight === window.screen.height))
-    await Bun.sleep(2500)
+    await untilPattern(receiver.frames)
     const picture = await check(receiver)
     await receiver.end()
     await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
