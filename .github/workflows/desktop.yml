@@ -348,7 +348,8 @@ jobs:
       - run: core/without-paths.sh --check target/release/{contrail,contrail-receiver,contrail-fetch}.exe
         shell: bash
       # For the job that sends to a Linux.
-      - run: cargo build --release --locked -p contrail-sender --example send
+      - run: core/without-paths.sh cargo build --release --locked -p contrail-sender --example send
+        shell: bash
       - uses: actions/upload-artifact@v7
         with: { name: sender-for-tests, path: target/release/examples/send.exe, retention-days: 1 }
       - run: if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis --yes --no-progress; Add-Content $env:GITHUB_PATH 'C:\Program Files (x86)\NSIS' }
