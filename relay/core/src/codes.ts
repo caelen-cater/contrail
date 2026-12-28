@@ -52,15 +52,20 @@ export class SqlCodes implements CodeStore {
     );
     sql.all("CREATE INDEX IF NOT EXISTS codes_device ON codes (device)");
     sql.all("CREATE INDEX IF NOT EXISTS codes_length ON codes (length)");
-    sql.all("CREATE INDEX IF NOT EXISTS codes_ends ON codes (ends)");
+    // A display renews its code every five minutes. With an index on `ends` that would write two rows, not one.
+    sql.all("DROP INDEX IF EXISTS codes_ends");
   }
 
   keep(device: string, code: string): CodeGrant | null {
     return this.sql.transaction(() => {
-      this.#purge();
       const current = this.#current(device);
       if (current !== null) return this.#extend(current);
-      const [own] = this.sql.all("SELECT code FROM codes WHERE code = ? AND device = ? AND released = 0", code, device);
+      const [own] = this.sql.all(
+        "SELECT code FROM codes WHERE code = ? AND device = ? AND released = 0 AND ends > ?",
+        code,
+        device,
+        this.clock.now() - this.rest * 1000,
+      );
       return own ? this.#extend(code) : null;
     });
   }
