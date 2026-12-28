@@ -86,6 +86,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: pictures-mac, path: apps/apple/build/pictures, retention-days: 7 }
       - if: success() || failure()
+        name: Build the Mac app as it would ship
+        run: ARCHS='arm64 x86_64' apps/apple/scripts/build.sh ContrailMac generic/platform=macOS -configuration Release && lipo -archs apps/apple/build/derived/Build/Products/Release/Contrail.app/Contents/MacOS/Contrail && du -sh apps/apple/build/derived/Build/Products/Release/Contrail.app && ! strings apps/apple/build/derived/Build/Products/Release/Contrail.app/Contents/MacOS/Contrail | grep CONTRAIL_PUPPET
+      - if: success() || failure()
         name: Build the Apple TV app as it would ship
         run: apps/apple/scripts/build.sh ContrailTV generic/platform=tvOS -configuration Release CODE_SIGNING_ALLOWED=NO
       # There is no app for iPhone and iPad yet. What it will be made of has to build all the same.
