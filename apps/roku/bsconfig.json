@@ -1,0 +1,8 @@
+{
+  "rootDir": "channel",
+  "files": ["manifest", "source/**/*", "components/**/*", "images/**/*", "fonts/**/*"],
+  "createPackage": false,
+  "copyToStaging": false,
+  "autoImportComponentScript": false,
+  "plugins": ["@rokucommunity/bslint"]
+}
