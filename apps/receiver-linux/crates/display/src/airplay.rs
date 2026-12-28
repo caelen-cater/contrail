@@ -28,6 +28,7 @@ const OLDEST: (u32, u32) = (1, 68);
 /// After something went wrong. The owner may be installing it right now.
 const TRY_AGAIN: Millis = 30_000;
 const TO_START: Duration = Duration::from_secs(15);
+const TO_STOP: Duration = Duration::from_millis(1500);
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// What fits into the address of a socket.
 const LONGEST_SOCKET: usize = 107;
@@ -432,14 +433,18 @@ impl Plan {
     }
 }
 
-/// At once: whoever takes the display does not wait, and does not want to hear it either.
+/// Asks first, because the program may have something to write down, such as who has typed
+/// the code. It takes about half a second, which nobody waits for.
 async fn stop(child: &mut Child) {
     #[cfg(target_os = "linux")]
     if let Some(group) = child
         .id()
         .and_then(|pid| rustix::process::Pid::from_raw(pid.cast_signed()))
     {
-        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+        use rustix::process::{Signal, kill_process_group};
+        let _ = kill_process_group(group, Signal::TERM);
+        let _ = tokio::time::timeout(TO_STOP, child.wait()).await;
+        let _ = kill_process_group(group, Signal::KILL);
     }
     let _ = child.kill().await;
 }

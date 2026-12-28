@@ -259,7 +259,7 @@ contrail-receiver status                       # says whether it is in the list,
 - The display is then in the AirPlay list of devices on the same network, under its own name, whenever nothing else is being cast.
 - Mirroring is a cast like any other. It fades in and out, apps see it in the status under the name "AirPlay", can end it, and are asked before they replace it. When it is over, the home screen comes back. While somebody else casts, UxPlay does not run, so a phone cannot break in.
 - UxPlay's own sound goes to the speakers directly, so the volume is that of the phone. Music without a picture plays while the home screen stays.
-- New devices are asked for a code of four digits, which is on the settings page. That is UxPlay's `-pin`. It keeps guests out and nothing more: `tvpipe`, which does not ask people for a code, was let in without one. With `airplay.code` set to `""`, nobody is asked.
+- New devices are asked for a code of four digits, which is on the settings page. That is UxPlay's `-pin`: `pyatv` in place of a phone was refused with a wrong code and let in with the right one. It keeps guests out and nothing more, because UxPlay leaves it to the device to ask. `tvpipe` never does, and was let in without a code. With `airplay.code` set to `""`, nobody is asked.
 - Films from Netflix and other protected video do not come through.
 - `airplay.arguments` in the settings file takes more of UxPlay's options, such as `["-p", "7000"]` for fixed ports behind a firewall. Only the file can name another program: neither the settings page nor the local API can.
 
