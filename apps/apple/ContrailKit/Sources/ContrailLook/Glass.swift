@@ -82,23 +82,24 @@ struct QuestionCard: View {
     }
 
     private func button(_ words: String, _ number: Int, isPrimary: Bool = false, _ act: @escaping () -> Void) -> some View {
-        Button(words, action: act).buttonStyle(PillStyle(vmin: vmin, isPrimary: isPrimary)).focused($focus, equals: number)
+        Button(words, action: act).buttonStyle(PillStyle(vmin: vmin, isPrimary: isPrimary, hasFocus: focus == number)).focused($focus, equals: number)
     }
 }
 
 /// A round button that a remote, a key or a pointer can reach. The one that has the focus wears a ring.
 public struct PillStyle: ButtonStyle {
-    let vmin: CGFloat, isPrimary: Bool
-    public init(vmin: CGFloat, isPrimary: Bool = false) {
+    let vmin: CGFloat, isPrimary: Bool, hasFocus: Bool
+    /// - Parameter hasFocus: said from outside, because on a Mac everything in a window that has the focus believes to have it.
+    public init(vmin: CGFloat, isPrimary: Bool = false, hasFocus: Bool) {
         self.vmin = vmin
         self.isPrimary = isPrimary
+        self.hasFocus = hasFocus
     }
 
-    public func makeBody(configuration: Configuration) -> some View { Pill(configuration: configuration, vmin: vmin, isPrimary: isPrimary) }
+    public func makeBody(configuration: Configuration) -> some View { Pill(configuration: configuration, vmin: vmin, isPrimary: isPrimary, isFocused: hasFocus) }
 
     private struct Pill: View {
-        let configuration: Configuration, vmin: CGFloat, isPrimary: Bool
-        @Environment(\.isFocused) private var isFocused
+        let configuration: Configuration, vmin: CGFloat, isPrimary: Bool, isFocused: Bool
 
         var body: some View {
             configuration.label.mona(Mona(4.3 * vmin, weight: 560, width: 104, cut: 44)).lineLimit(1)

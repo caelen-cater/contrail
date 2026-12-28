@@ -14,9 +14,19 @@ function talk(send: (line: string) => void) {
   let text = ''
   return {
     tell: (command: string) => new Promise<State>((resolve, reject) => {
-      waiting.set(++count, { command, resolve, reject })
-      send(`${count} ${command}\n`)
+      const number = ++count, limit = setTimeout(() => { waiting.delete(number); reject(new Error(`${command}: no answer in 40 seconds`)) }, 40_000)
+      waiting.set(number, {
+        command,
+        resolve: state => { clearTimeout(limit); resolve(state) },
+        reject: error => { clearTimeout(limit); reject(error) },
+      })
+      send(`${number} ${command}\n`)
     }),
+    /** The app is gone, and will answer nothing any more. */
+    end() {
+      for (const { command, reject } of waiting.values()) reject(new Error(`${command}: the app is gone`))
+      waiting.clear()
+    },
     read(chunk: string) {
       const lines = (text + chunk).split('\n')
       text = lines.pop()!
@@ -33,10 +43,14 @@ function talk(send: (line: string) => void) {
 
 export async function onPort(port: number): Promise<Puppet> {
   return until('the app to answer', async () => {
-    let read: (chunk: string) => void = () => {}
-    const socket = await Bun.connect({ hostname: '127.0.0.1', port, socket: { data: (_, data) => read(data.toString()) } })
-    const talking = talk(line => void socket.write(line))
+    let read: (chunk: string) => void = () => {}, end = () => {}, isGone = false
+    const socket = await Bun.connect({
+      hostname: '127.0.0.1', port,
+      socket: { data: (_, data) => read(data.toString()), close: () => { isGone = true; end() }, error: () => { isGone = true; end() } },
+    })
+    const talking = talk(line => { if (isGone) setTimeout(end); else socket.write(line) })
     read = talking.read
+    end = talking.end
     await Promise.race([talking.tell('state'), Bun.sleep(5000).then(() => { socket.end(); throw new Error('no answer') })])
     return { tell: talking.tell, close: () => socket.end() }
   }, 90)

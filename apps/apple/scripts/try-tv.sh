@@ -45,4 +45,5 @@ start
 bun scripts/conformance.ts receiver --port $display --site http://localhost:$relay --media http://127.0.0.1:$films/film.mp4 || failed=1
 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
 tail -20 build/mac.log
+scripts/post-mortem.sh $pids
 exit $failed

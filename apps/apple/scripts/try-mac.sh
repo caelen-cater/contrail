@@ -38,4 +38,5 @@ PICTURE
 chmod +x build/picture.sh
 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
 tail -20 build/sender.log build/panel.log build/display.log
+scripts/post-mortem.sh $pids
 exit $failed
