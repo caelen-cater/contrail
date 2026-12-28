@@ -1,11 +1,15 @@
 # Putting it into the shops
 
+The two files come out of every green run of the workflow [Browser](https://github.com/caelen-cater/contrail/actions/workflows/browser.yml): open the last one and download the artifact `extension`. It has `contrail-chrome-<version>.zip`, for Chrome and for Edge, and `contrail-firefox-<version>.zip`, just as they were tested there in Google Chrome, Microsoft Edge and Firefox.
+
+To make them yourself:
+
 ```bash
 bun install && core/build-wasm.sh
 cd apps/extension && bun run zip
 ```
 
-makes `dist/contrail-chrome-<version>.zip`, for Chrome and for Edge, and `dist/contrail-firefox-<version>.zip`. Two builds of the same source give the same files, byte for byte. The workflow **Browser** keeps them too, as the artifact `extension`. The version is the one in `apps/extension/package.json`, and each upload needs a higher one.
+They are then in `dist/`. Two builds of the same source give the same files, byte for byte. The version is the one in `apps/extension/package.json`, and each upload needs a higher one.
 
 Before the first time, `https://contrail.sh` has to answer, because it is where codes are looked up, and the privacy text below has to be on a page of its own, such as `https://contrail.sh/privacy`.
 
