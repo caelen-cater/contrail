@@ -46,6 +46,9 @@ export function makeEngine({ renderer, camera, tables, shot, quality, seed, lap 
       for (const t of few.textures) t.minFilter = t.magFilter = NearestFilter
       u.full.value.set(w, h); u.few.value.set(few.width, few.height); u.fresh.value = 1
     },
+    // How far a camera is inside a cloud, 0 to 1, and how far it has come since the last frame.
+    within: t => { const { x, y, z } = camera.position, d = shell.depth(x - shot.wind[0] * t, y, z - shot.wind[1] * t); const s = Math.min(1, Math.max(0, (d + 10) / 110)); return s * s * (3 - 2 * s) },
+    moved: u.moved.value,
     // Forgets what has gathered, after a jump.
     forget() { u.fresh.value = 1 },
     draw(t) {

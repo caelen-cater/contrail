@@ -31,6 +31,7 @@ function look(t) {
   camera.updateMatrixWorld()
 }
 
+const exposure = Number(ask.get('light') ?? shot.exposure ?? 4.5)
 const film = { canvas, took: {} }
 let clouds, veil, veils, picture, develop, glare, last = -9, light
 film.ready = (async () => {
@@ -59,7 +60,6 @@ film.ready = (async () => {
   ;['veilSky', 'veilAir', 'veilLeft', 'veilMirror'].forEach((name, i) => { picture.uniforms[name].value = veils.textures[i] })
   glare = makeGlare(); glare.size(width, height)
   develop = makeFilm()
-  develop.uniforms.exposure.value = Number(ask.get('light') ?? shot.exposure ?? 4.5)
   develop.uniforms.night.value = shot.night ?? 0
   lap('picture')
   if (ask.has('took')) console.warn(JSON.stringify(film.took))
@@ -74,10 +74,13 @@ function frame(t) {
   p.eye.value.set(0, camera.position.y, 0)
   p.place.value = [camera.position.x, camera.position.z]
   p.high.value = [9500, 22 * t]
+  const within = clouds.within?.(t) ?? 0
+  p.within.value = within; p.gone.value = clouds.moved ?? [0, 0, 0]
   veil.draw(renderer, veils)
   picture.draw(renderer, light)
   develop.uniforms.light.value = light.texture
   develop.uniforms.glare.value = glare.draw(renderer, light.texture)
+  develop.uniforms.all.value = glare.all; develop.uniforms.within.value = within; develop.uniforms.exposure.value = exposure
   develop.draw(renderer)
 }
 film.draw = t => {

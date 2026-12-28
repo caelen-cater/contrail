@@ -8,19 +8,20 @@ const chance = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul
 
 // A cloud is a low plate with an uneven edge, and on it towers in groups, the highest near the middle.
 function cumulus(towers, random, x, z, wide, tall, lean = 0.12) {
+  const least = towers.least ?? 110
   const turn = random() * Math.PI, long = 1 + random() * 0.8
   const put = (u, v, round, high) => towers.push({ x: x + u * Math.cos(turn) - v * Math.sin(turn), z: z + u * Math.sin(turn) + v * Math.cos(turn), round, high, lean })
   const plate = Math.round(5 + wide / 130)
   for (let i = 0; i < plate; i++) {
-    const out = Math.sqrt(random()), way = random() * 6.2832, round = Math.max(90, wide * (0.22 + 0.2 * random()))
+    const out = Math.sqrt(random()), way = random() * 6.2832, round = Math.max(least, wide * (0.22 + 0.2 * random()))
     put(Math.cos(way) * out * wide * 1.05 * long, Math.sin(way) * out * wide * 1.05 / long, round, Math.min(tall * 0.5, round * (0.55 + 0.5 * random())))
   }
   const groups = Math.max(1, Math.round(wide / 330 * (0.7 + 0.6 * random())))
   for (let g = 0; g < groups; g++) {
     const out = g ? 0.25 + 0.55 * random() : 0.12, way = random() * 6.2832, cu = Math.cos(way) * out * wide * long, cv = Math.sin(way) * out * wide / long
-    const high = tall * (g ? 0.4 + 0.45 * random() : 1), across = Math.max(130, wide * (0.28 + 0.16 * random()), high * 0.34)
+    const high = tall * (g ? 0.4 + 0.45 * random() : 1), across = Math.max(least * 1.2, wide * (0.28 + 0.16 * random()), high * 0.34)
     for (let i = 0, many = Math.round(3 + across / 70); i < many; i++) {
-      const o = Math.sqrt(random()), w = random() * 6.2832, round = Math.max(80, across * (0.4 + 0.3 * random()) * (1.05 - 0.4 * o))
+      const o = Math.sqrt(random()), w = random() * 6.2832, round = Math.max(least, across * (0.4 + 0.3 * random()) * (1.05 - 0.4 * o))
       put(cu + Math.cos(w) * o * across, cv + Math.sin(w) * o * across, round, Math.max(round * 0.7, high * (1 - 0.55 * o * o) * (0.72 + 0.28 * random())))
     }
   }
@@ -54,12 +55,12 @@ export const SCENES = {
   deck: {
     across: 48000, bottom: 1550, top: 5150, base: 1600, grid: 384, floors: 48,
     fill(random) {
-      const towers = [], cell = 2400, n = this.across / cell, turn = 6.2832 / this.across
+      const towers = Object.assign([], { least: 150 }), cell = 2400, n = this.across / cell, turn = 6.2832 / this.across
       // Where the deck is closed and where it opens.
       const open = (x, z) => Math.sin(x * turn * 2 + 1 + 1.3 * Math.sin(z * turn * 3)) + Math.sin(z * turn * 3 + 2 + 1.6 * Math.sin(x * turn * 2 + 4)) + 0.8 * Math.sin((x + 2 * z) * turn * 3)
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
         const x = (i + 0.5 + (random() - 0.5)) * cell, z = (j + 0.5 + (random() - 0.5)) * cell, luck = random(), gap = open(x, z)
-        if (luck < 0.18 + 0.27 * gap) { if (random() < 0.35) cumulus(towers, random, x, z, 180 + 260 * random(), 150 + 250 * random()); continue }
+        if (luck < 0.18 + 0.27 * gap) { if (random() < 0.35) cumulus(towers, random, x, z, 260 + 260 * random(), 220 + 250 * random()); continue }
         const large = luck > 0.93 - 0.05 * gap
         const wide = large ? 1300 + 700 * random() : 700 + 900 * random()
         cumulus(towers, random, x, z, wide, large ? 1900 + 1400 * random() : 420 + wide * (0.35 + 0.45 * random()), 0.16)

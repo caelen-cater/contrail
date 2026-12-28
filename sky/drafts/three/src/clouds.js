@@ -86,6 +86,7 @@ void main() {
     skyLow /= 6.2831853; skyHigh /= 6.2831853; // onto a level surface
     vec3 fromBelow = 0.16 * (sunLow * max(0.0, sunTowards.y) * 0.6 + skyLow) * 0.318;
     float hs, hc, depthHere = eye.y > box.y && eye.y < box.z ? depthAt(vec3(drift.x, eye.y, drift.y), shellAt(vec3(drift.x, eye.y, drift.y)), 0.1, true, hs, hc) : -1.0;
+    vec3 paleLow = mix(sunLow, vec3(dot(sunLow, vec3(0.3, 0.5, 0.2))), 0.6), paleHigh = mix(sunHigh, vec3(dot(sunHigh, vec3(0.3, 0.5, 0.2))), 0.6);
     float tones[8]; float spread = 1.0;
     for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= 0.52; }
 
@@ -123,10 +124,11 @@ void main() {
       }
       vec4 known = textureLod(lamp, inBox(q), 0.0);
       cloud += textureLod(lamp, inBox(q + sunTowards * way), 0.0).r;
-      float a = 1.0, b = 1.0, sunlight = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(0.66, 1.06, smoothstep(-0.7, 0.3, crease));
-      for (int n = 0; n < 8; n++) { sunlight += a * tones[n] * exp(-b * cloud) * (n == 0 ? 1.0 : inside); a *= 0.76; b *= 0.52; }
+      float a = 1.0, b = 1.0, first = 0.0, deep = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(0.66, 1.06, smoothstep(-0.7, 0.3, crease));
+      for (int n = 0; n < 8; n++) { float l = a * tones[n] * exp(-b * cloud); if (n < 3) first += l * (n == 0 ? 1.0 : inside); else deep += l * inside; a *= 0.76; b *= 0.52; }
+      deep += 0.022 * inside / (1.0 + 0.03 * cloud);
       float rise = clamp((y - box.y) / (box.z - box.y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
-      vec3 source = mix(sunLow, sunHigh, rise) * sunlight
+      vec3 source = mix(sunLow, sunHigh, rise) * first + mix(paleLow, paleHigh, rise) * deep
         + mix(skyLow, skyHigh, rise) * 0.318 * known.g * open
         + fromBelow * known.b * open;
       float left = exp(-dense * step);
@@ -137,13 +139,9 @@ void main() {
       t += step;
     }
   }
-  if (sum > 0.0) {
-    float cover = clamp((1.0 - through) / 0.988, 0.0, 1.0); far /= sum;
-    vec3 thinned, air = GetSkyRadianceToPoint((eye + centre) * METER_TO_LENGTH_UNIT, (eye + ray * far + centre) * METER_TO_LENGTH_UNIT, 0.0, sunTowards, thinned);
-    light = vec4(glow * thinned + air * cover, cover); where.r = far * 0.001;
-  }
   // How much of the air in front lies in the shade of clouds: the shafts of light.
-  float end = sum > 0.0 && light.a > 0.5 ? far : 60000.0;
+  if (sum > 0.0) far /= sum;
+  float end = through < 0.5 ? min(far, 60000.0) : 60000.0;
   float b = ray.y * (EARTH + eye.y), line = b * b - eye.y * (2.0 * EARTH + eye.y);
   if (b < 0.0 && line > 0.0) end = min(end, -b - sqrt(line));
   float shade = 0.0, weight = 0.0;
@@ -153,6 +151,11 @@ void main() {
     shade += w * (1.0 - shadeAt(vec3(p.x + drift.x, p.y, p.z + drift.y))); weight += w;
   }
   where.g = shade / max(weight, 1e-4);
+  if (sum > 0.0) {
+    float cover = clamp((1.0 - through) / 0.988, 0.0, 1.0); 
+    vec3 thinned, air = GetSkyRadianceToPoint((eye + centre) * METER_TO_LENGTH_UNIT, (eye + ray * far + centre) * METER_TO_LENGTH_UNIT, 0.0, sunTowards, thinned);
+    light = vec4(glow * thinned + air * cover * (1.0 - 0.55 * where.g), cover); where.r = far * 0.001;
+  }
 }`, {
   ...airUniforms(tables), ...shared,
 }, { ...airDefines, STEPS: quality.steps, LIGHTS: quality.lights, SHAFTS: quality.shafts })
@@ -181,7 +184,7 @@ void main() {
     ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most);
     vec4 s = flat4(texelFetch(light, c, 0)), w = texelFetch(where, c, 0);
     vec2 off = (vec2(here + ivec2(x, y)) * often + nudge) - gl_FragCoord.xy; float d2 = dot(off, off);
-    float k = exp(-d2 * 1.4), r = exp(-d2 * 1.1 / (often * often));
+    float k = exp(-d2 * 1.4), r = exp(-d2 * 0.7 / (often * often));
     sum += s * k; all += k; best = max(best, k); rough += s * r; allRough += r; shade += w.g * r;
     mean += s; square += s * s;
     if (w.r < spot.r) spot = w;
@@ -201,7 +204,7 @@ void main() {
     old = flat4(sharp(before, then, full));
     count = oldPlace.b;
     float apart = abs(oldPlace.r - was.w * 0.001) / max(spot.r, 0.02);
-    vec4 middle = mean, room = spread * 1.6 + 0.004;
+    vec4 middle = mean, room = spread * 1.6 + 0.02 * mean + 0.0004;
     vec4 kept = clamp(old, middle - room, middle + room);
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
     old = kept; count *= clamp(1.0 - off * 6.0, 0.15, 1.0);

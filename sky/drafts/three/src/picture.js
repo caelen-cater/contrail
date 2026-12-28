@@ -59,9 +59,9 @@ void main() {
 // and how much they cover.
 export const makePicture = (tables, clouds, shared) => new Pass('Picture', `
 ${airShader}
-${clouds ? cloudShader : 'uniform vec3 sunTowards; const float EARTH = 6371000.0; float shadeAt(vec3 q) { return 1.0; }'}
+${clouds ? cloudShader : 'uniform sampler3D billows; uniform vec3 sunTowards; const float EARTH = 6371000.0; float shadeAt(vec3 q) { return 1.0; }'}
 ${groundShader}
-uniform sampler2D cloudsLight, cloudsWhere, cirrus, veilSky, veilAir, veilLeft, veilMirror; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 drift, place, full, high; uniform float night, icy, spin;
+uniform sampler2D cloudsLight, cloudsWhere, cirrus, veilSky, veilAir, veilLeft, veilMirror; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 drift, place, full, high; uniform float night, icy, spin, within; uniform vec3 gone;
 layout(location = 0) out vec4 light;
 float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
 
@@ -88,7 +88,7 @@ void main() {
   float pixel = 2.0 * fromClip[1][1] / full.y, cosine = dot(ray, sunTowards);
   float b = ray.y * (EARTH + eye.y), c = eye.y * (2.0 * EARTH + eye.y), d = b * b - c;
   vec4 clouds = texture(cloudsLight, uv);
-  float shaft = 1.0 - 0.8 * texture(cloudsWhere, uv).g;
+  float shaft = 1.0 - 0.55 * texture(cloudsWhere, uv).g;
   vec3 through, back;
   float hit = d > 0.0 && b < 0.0 ? -b - sqrt(d) : -1.0;
   if (hit > 0.0) {
@@ -124,8 +124,21 @@ void main() {
     }
   }
   light = vec4(back * (1.0 - clouds.a) + clouds.rgb, 1.0);
+  // In a cloud: vapour that passes the lens, as long as the shutter is open.
+  if (within > 0.0) {
+    float mist = 0.0, all = 0.0;
+    for (int k = 0; k < 3; k++) {
+      float far = k == 0 ? 7.0 : k == 1 ? 17.0 : 38.0, w = k == 0 ? 0.7 : 1.0;
+      vec3 q = eye + ray * far; q.xz += drift;
+      for (int i = 0; i < 6; i++) {
+        vec4 b = textureLod(billows, (q - gone * (float(i) + 0.5) / 12.0) * (k == 0 ? 984.0 : k == 1 ? 492.0 : 164.0) / 32000.0, 1.0);
+        mist += w * (b.r + 0.6 * b.g + 0.35 * b.b - 1.44); all += w;
+      }
+    }
+    light.rgb *= 1.0 + within * clouds.a * clamp(mist / all, -0.6, 0.6) * 1.3;
+  }
 }`, {
-  ...airUniforms(tables), ...shared, cloudsLight: { value: null }, cloudsWhere: { value: null }, cirrus: { value: null }, veilSky: { value: null }, veilAir: { value: null }, veilLeft: { value: null }, veilMirror: { value: null }, night: { value: 0 }, icy: { value: 0 }, spin: { value: 0 }, high: { value: [9500, 0] }, place: { value: [0, 0] },
+  within: { value: 0 }, gone: { value: [0, 0, 0] }, ...airUniforms(tables), ...shared, cloudsLight: { value: null }, cloudsWhere: { value: null }, cirrus: { value: null }, veilSky: { value: null }, veilAir: { value: null }, veilLeft: { value: null }, veilMirror: { value: null }, night: { value: 0 }, icy: { value: 0 }, spin: { value: 0 }, high: { value: [9500, 0] }, place: { value: [0, 0] },
 }, airDefines)
 
 // The glare of a lens: the light once more, smaller and smaller, and back up again.
@@ -150,6 +163,7 @@ export function makeGlare(steps = 6) {
       let from = light, size = [light.image.width, light.image.height]
       downs.forEach((t, i) => { down.uniforms.light.value = from; down.uniforms.first.value = i ? 0 : 1; down.uniforms.texel.value = [1 / size[0], 1 / size[1]]; down.draw(renderer, t); from = t.texture; size = [t.width, t.height] })
       for (let i = steps - 2; i >= 0; i--) { const small = i === steps - 2 ? downs[steps - 1] : ups[i + 1]; up.uniforms.small.value = small.texture; up.uniforms.light.value = downs[i].texture; up.uniforms.texel.value = [1 / small.width, 1 / small.height]; up.draw(renderer, ups[i]) }
+      this.all = downs[steps - 1].texture
       return ups[0].texture
     },
   }
@@ -157,12 +171,18 @@ export function makeGlare(steps = 6) {
 
 // The film: exposure, white balance, the curve of the tones, and a grain too fine to see, against bands.
 export const makeFilm = () => new Pass('Film', `
-uniform sampler2D light, glare; uniform float exposure, night;
+uniform sampler2D light, glare, all; uniform float exposure, night, within;
 layout(location = 0) out vec4 colour;
 // Straight in the shadows and the middle, with a long shoulder, so that a white cloud keeps its forms.
 vec3 curve(vec3 x) { const float start = 0.5, most = 1.0; vec3 over = max(x - start, 0.0) / (most - start); return mix(x, start + (most - start) * over / (1.0 + over), step(start, x)); }
 void main() {
   vec3 c = mix(texture(light, uv).rgb, texture(glare, uv).rgb, 0.055) * exposure * vec3(0.87, 1.0, 1.1);
+  if (within > 0.0) {
+    // The eye opens in the dim light inside a cloud, until it is white there.
+    float level = 0.0;
+    for (int i = 0; i < 9; i++) level += dot(textureLod(all, vec2(float(i % 3), float(i / 3)) / 3.0 + 0.1667, 0.0).rgb, vec3(0.185, 0.715, 0.08)) / 9.0;
+    c *= mix(1.0, clamp(0.85 / max(level * exposure, 1e-4), 0.7, 14.0), within);
+  }
   float bright = dot(c, vec3(0.2126, 0.7152, 0.0722));
   // Eyes see little colour by moonlight, and that is blue.
   c = mix(c, mix(c, bright * vec3(0.62, 0.82, 1.32), 0.62), night);
@@ -172,4 +192,4 @@ void main() {
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   colour = vec4(clamp(c, 0.0, 1.0) + (grain - 0.5) / 255.0, 1.0);
-}`, { light: { value: null }, glare: { value: null }, exposure: { value: 1 }, night: { value: 0 } })
+}`, { light: { value: null }, glare: { value: null }, all: { value: null }, within: { value: 0 }, exposure: { value: 1 }, night: { value: 0 } })
