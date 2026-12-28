@@ -427,6 +427,14 @@ async fn a_real_display_and_pretend_ones_in_one_list() {
         .await
         .unwrap();
     other.announce("Studio").unwrap();
+    // It has to be asked what it is.
+    let mut terse = airplay::StandIn::start(airplay::Options {
+        is_terse: true,
+        ..airplay::Options::default()
+    })
+    .await
+    .unwrap();
+    terse.announce("Attic").unwrap();
     let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     drop(listener);
@@ -468,6 +476,11 @@ async fn a_real_display_and_pretend_ones_in_one_list() {
 
     let state = folder.path().join("sender");
     let mut list = Sender::start(&state, &["list"]);
+    let attic = list.says("Attic").await;
+    assert!(
+        attic.contains("AirPlay") && attic.contains("live pictures"),
+        "{attic}"
+    );
     let first = list.says("Kitchen").await;
     assert!(
         first.contains("Contrail") && first.contains("needs its code"),

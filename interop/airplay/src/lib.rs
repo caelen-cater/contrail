@@ -35,6 +35,7 @@ use contrail_core::{
         Wake,
     },
     message::DeviceKind,
+    text::clean,
 };
 use mdns_sd::ServiceEvent;
 use thiserror::Error;
@@ -200,11 +201,34 @@ impl Shared {
         }
     }
 
+    /// The same for a service, by its full name. One that was asked itself may have had
+    /// another name until its record came.
+    fn serves(&self, names: &mut BTreeMap<String, String>, service: String, found: Found) {
+        let old = names.insert(service, found.id.clone());
+        if let Some(old) = old.filter(|old| !names.values().any(|id| id == old)) {
+            self.lost(&old);
+        }
+        self.found(found);
+    }
+
     fn lost(&self, id: &str) {
         if self.lock().known.remove(id).is_some() {
             self.tell(BackendEvent::Devices);
         }
     }
+}
+
+/// Asks a device for what is usually in its record.
+async fn ask(mut device: Found) -> Option<Found> {
+    let mut rng = contrail_core::rng::Rng::system();
+    let trace = Trace::default();
+    let control = control::Control::dial(&device.addresses, trace, &mut rng).await;
+    let info = control.ok()?.info().await.ok()?;
+    device.about.update(&info);
+    if let Some(id) = info.text("deviceID") {
+        device.id = clean(id, 64);
+    }
+    device.about.features.has_picture().then_some(device)
 }
 
 /// What a link sees of the backend.
@@ -259,15 +283,33 @@ impl AirPlayIo {
         runtime.spawn(async move {
             // The device behind each service, because a goodbye has only its name.
             let mut names = BTreeMap::new();
-            while let Ok(event) = events.recv_async().await {
-                let Some(shared) = shared.upgrade().map(Shared) else {
+            let (asked, mut answers) = mpsc::unbounded_channel();
+            loop {
+                let event = tokio::select! {
+                    event = events.recv_async() => event,
+                    Some((service, found)) = answers.recv() => {
+                        if let Some(shared) = shared.upgrade().map(Shared)
+                            && !names.contains_key(&service)
+                        {
+                            shared.serves(&mut names, service, found);
+                        }
+                        continue;
+                    }
+                };
+                let (Ok(event), Some(shared)) = (event, shared.upgrade().map(Shared)) else {
                     break;
                 };
                 match event {
                     ServiceEvent::ServiceResolved(service) => {
                         if let Some(found) = device::found(&service) {
-                            names.insert(service.fullname.clone(), found.id.clone());
-                            shared.found(found);
+                            shared.serves(&mut names, service.fullname.clone(), found);
+                        } else if let Some(unknown) = device::unknown(&service) {
+                            let asked = asked.clone();
+                            tokio::spawn(async move {
+                                if let Some(found) = ask(unknown).await {
+                                    let _ = asked.send((service.fullname.clone(), found));
+                                }
+                            });
                         }
                     }
                     ServiceEvent::ServiceRemoved(_, name) => {

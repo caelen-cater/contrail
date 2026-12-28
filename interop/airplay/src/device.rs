@@ -179,15 +179,41 @@ pub fn found(service: &ResolvedService) -> Option<Found> {
     read(&instance, txt, addresses.collect(), service.port)
 }
 
-fn read<'a>(
-    instance: &str,
-    txt: impl Fn(&str) -> Option<&'a str>,
-    mut addresses: Vec<IpAddr>,
-    port: u16,
-) -> Option<Found> {
+/// A device whose record has not come with its name and address, or never does.
+pub fn unknown(service: &ResolvedService) -> Option<Found> {
+    let instance = service.fullname.strip_suffix(SERVICE)?;
+    let instance = instance_name_unescaped(instance.trim_end_matches('.'));
+    let is_known = service
+        .txt_properties
+        .get_property_val_str("features")
+        .is_some();
+    let addresses = service.addresses.iter().map(|address| address.to_ip_addr());
+    let addresses = sorted(addresses.collect(), service.port);
+    (!is_known && !addresses.is_empty()).then(|| Found {
+        id: clean(&instance, 64),
+        name: clean(&instance, MAX_NAME),
+        about: About::default(),
+        addresses,
+    })
+}
+
+fn sorted(mut addresses: Vec<IpAddr>, port: u16) -> Vec<SocketAddr> {
     // Those only mean something together with an interface.
     addresses.retain(|address| !matches!(address, IpAddr::V6(v6) if v6.is_unicast_link_local()));
     addresses.sort();
+    let addresses = addresses.into_iter();
+    addresses
+        .map(|address| SocketAddr::new(address, port))
+        .collect()
+}
+
+fn read<'a>(
+    instance: &str,
+    txt: impl Fn(&str) -> Option<&'a str>,
+    addresses: Vec<IpAddr>,
+    port: u16,
+) -> Option<Found> {
+    let addresses = sorted(addresses, port);
     let features = txt("features").and_then(Features::read)?;
     if addresses.is_empty() || !features.has_picture() {
         return None;
@@ -216,10 +242,7 @@ fn read<'a>(
             version: text("srcvers"),
             is_private: txt("acl") == Some("1") || txt("act") == Some("2"),
         },
-        addresses: addresses
-            .into_iter()
-            .map(|address| SocketAddr::new(address, port))
-            .collect(),
+        addresses,
     })
 }
 

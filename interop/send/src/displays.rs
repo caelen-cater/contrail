@@ -21,8 +21,8 @@ use tokio::{sync::mpsc, time::timeout};
 
 use crate::store::Store;
 
-/// Long enough for a display that sleeps between two questions.
-const PATIENCE: Duration = Duration::from_secs(6);
+/// Everybody is asked at once, and again after one, three and seven seconds.
+const PATIENCE: Duration = Duration::from_secs(8);
 
 pub struct Displays {
     pub hub: HubHandle,

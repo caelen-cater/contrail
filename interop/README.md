@@ -206,6 +206,7 @@ They were read for how the protocol works. No code was copied. The clips in `sen
 - **Volume** is refused with `NotSupported` where the device does not give it away. An Apple TV may leave it to the television.
 - **Protected films do not play.** The device's player says so, and it becomes `ErrorCode::Drm`.
 - **Speakers are not in the list.** They take sound as a stream, and a link means nothing to them.
+- **A device that announces its name and address and nothing else** is asked what it is. Otherwise it would never be in the list, because nobody asks for its record a second time.
 
 **How devices let others in**
 
@@ -280,7 +281,7 @@ Some of the test casts from `tvpipe`, on some runs every second one, never showe
 cargo test -p contrail-interop-airplay -p contrail-interop-cast -p contrail-interop-serve -p contrail-send
 ```
 
-These run on Linux, Windows and macOS, the last in a workflow of its own. Finding devices with mDNS is only tested on Linux.
+These run on Linux and Windows in one workflow, and on macOS in another, on whichever Mac GitHub has. Finding devices with mDNS is only tested on Linux.
 
 The stand-ins speak the protocols with code of their own, fetch what they are told to play and read its length. They do not decode anything.
 

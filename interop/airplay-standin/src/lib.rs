@@ -56,6 +56,8 @@ pub struct Options {
     /// Whether what it announces says that a code is needed.
     pub says_so: bool,
     pub model: String,
+    /// It announces its name and its address, and nothing about itself.
+    pub is_terse: bool,
     /// It cannot reach the sender, as when that has a firewall.
     pub is_shut_out: bool,
 }
@@ -68,6 +70,7 @@ impl Default for Options {
             has_queue: true,
             says_so: true,
             model: "AppleTV14,1".to_owned(),
+            is_terse: false,
             is_shut_out: false,
         }
     }
@@ -86,6 +89,7 @@ type Shared = Arc<Mutex<Device>>;
 
 struct Device {
     options: Options,
+    id: String,
     identity: Identity,
     /// The connection that it shows its code for.
     showing: Option<u32>,
@@ -176,8 +180,10 @@ impl StandIn {
     pub async fn start(options: Options) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, options.port)).await?;
         let address = listener.local_addr()?;
+        let [high, low] = address.port().to_be_bytes();
         let device = Arc::new(Mutex::new(Device {
             options,
+            id: format!("02:11:22:33:{high:02X}:{low:02X}"),
             identity: Identity::new(),
             showing: None,
             decibels: -10.0,
@@ -219,28 +225,10 @@ impl StandIn {
 
     /// Lets others on the network find it.
     pub fn announce(&mut self, name: &str) -> Result<(), mdns_sd::Error> {
-        let (features, flags, key, model) = {
-            let device = lock(&self.device);
-            (
-                device.features(),
-                device.flags(),
-                device.identity.public(),
-                device.options.model.clone(),
-            )
-        };
-        let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
-        let record = [
-            ("deviceid", "02:11:22:33:44:55".to_owned()),
-            (
-                "features",
-                format!("0x{:X},0x{:X}", features & 0xffff_ffff, features >> 32),
-            ),
-            ("flags", format!("0x{flags:x}")),
-            ("model", model),
-            ("srcvers", "980.77.2".to_owned()),
-            ("pk", hex),
-            ("acl", "0".to_owned()),
-        ];
+        let mut record = lock(&self.device).record();
+        if lock(&self.device).options.is_terse {
+            record.clear();
+        }
         let host = format!("standin-{}.local.", self.address.port());
         let service = ServiceInfo::new(
             "_airplay._tcp.local.",
@@ -343,6 +331,21 @@ impl Drop for StandIn {
 }
 
 impl Device {
+    /// What it announces about itself.
+    fn record(&self) -> Vec<(&'static str, String)> {
+        let (features, key) = (self.features(), self.identity.public());
+        let (low, high) = (features & 0xffff_ffff, features >> 32);
+        vec![
+            ("deviceid", self.id.clone()),
+            ("features", format!("0x{low:X},0x{high:X}")),
+            ("flags", format!("0x{:x}", self.flags())),
+            ("model", self.options.model.clone()),
+            ("srcvers", "980.77.2".to_owned()),
+            ("pk", key.iter().map(|byte| format!("{byte:02x}")).collect()),
+            ("acl", "0".to_owned()),
+        ]
+    }
+
     fn features(&self) -> u64 {
         // As real ones have it: what a television of another maker says, with video in
         // the first way where it is known.
@@ -376,7 +379,7 @@ impl Device {
         list([
             ("displays", Value::Array(vec![Value::Dictionary(display)])),
             ("supportedFormats", Value::Dictionary(sound)),
-            ("deviceID", "02:11:22:33:44:55".into()),
+            ("deviceID", self.id.as_str().into()),
             ("features", Value::from(self.features() as i64)),
             ("statusFlags", Value::from(u64::from(self.flags()))),
             ("model", self.options.model.as_str().into()),
