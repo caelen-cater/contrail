@@ -64,11 +64,16 @@ void main() {
 const BALL = `
 in vec3 vTo; flat in vec2 vBall; out vec4 ink;
 void main() { float near = exp(-clamp(length(vTo) - vBall.x, -400.0, 500.0) / ${MELT}.0); ink = vec4(near, near * vBall.y, 0.0, 0.0); }`
+// Read back a little bent and swollen, so that nobody can tell that these were balls.
 const MELTED = `
-uniform sampler2D uHeap; in vec2 vAt; out vec4 ink;
+uniform sampler2D uHeap; uniform sampler3D uDetail; uniform float uSize, uHigh; in vec2 vAt; out vec4 ink;
 void main() {
-  vec2 near = textureLod(uHeap, vAt, 0.0).rg;
+  vec3 at = vec3(vAt, uHigh / uSize);
+  vec2 bend = vec2(textureLod(uDetail, at * 19.0, 0.0).b, textureLod(uDetail, at * 19.0 + vec3(0.37, 0.61, 0.13), 0.0).b) - 0.5;
+  bend += (vec2(textureLod(uDetail, at * 47.0, 0.0).b, textureLod(uDetail, at * 47.0 + vec3(0.71, 0.23, 0.53), 0.0).b) - 0.5) * 0.45;
+  vec2 near = textureLod(uHeap, vAt + bend * 330.0 / uSize, 0.0).rg;
   float d = near.x > 0.0 ? -log(near.x) * ${MELT}.0 : 500.0;
+  d += (0.62 - textureLod(uDetail, at * 13.0, 1.0).r) * 120.0;
   ink = vec4(clamp((d + ${LOW}.0) / ${WIDE}.0, 0.0, 1.0), near.x > 0.0 ? near.y / near.x : 0.5, 0.0, 1.0);
 }`
 
@@ -87,19 +92,20 @@ vec2 shapeAt(vec3 at, float h, float lod) {
   return vec2(s.x * ${WIDE}.0 - ${LOW}.0 - swellAt(at.xz), s.y);
 }
 // Shape in, shape out: x is the distance to the carved rim, y how much a point sticks out (1) or lies in a crease (0),
-// z how torn the rim is there. A cloud grows and dissolves at the same time, in different places.
-vec3 carve(vec3 at, float h, vec2 s, float px) {
+// z how torn the rim is there, w how dense the cloud is inside. A cloud grows and dissolves at the same time, in different places.
+vec4 carve(vec3 at, float h, vec2 s, float px) {
   vec3 q = vec3(at.xz - uDrift.xy, h - uDrift.z) * uField.x;
   vec4 a = textureLod(uDetail, q * ${FINE[0]}.0, max(0.0, log2(px * ${(FINE[0] * 128 / 32768).toFixed(6)})));
-  float kind = clamp(s.y + smoothstep(0.52, 0.8, a.b) * 0.55, 0.0, 1.0), eat = mix(1.0 - a.r, 1.0 - a.g, kind * 0.8) * uBody.y * mix(1.0, 1.2, kind), relief = a.r;
+  float kind = clamp(s.y + smoothstep(0.52, 0.8, a.b) * 0.55, 0.0, 1.0), eat = mix(1.0 - a.r, 1.0 - a.g, kind * 0.8) * uBody.y * mix(1.0, 1.2, kind), relief = a.r, full = 0.55 + 0.45 * smoothstep(0.2, 0.7, a.g);
   if (px < 5.0) {
     vec4 b = textureLod(uDetail, q * ${FINE[1]}.0 + (a.bgr - 0.5) * vec3(0.35, 0.12, 0.2), max(0.0, log2(px * ${(FINE[1] * 128 / 32768).toFixed(6)})));
-    float fine = smoothstep(5.0, 2.0, px);
+    float fine = 1.0 - smoothstep(2.0, 5.0, px);
     eat += mix(1.0 - b.r, 1.0 - b.g, kind * 0.7) * uBody.y * mix(0.24, 0.4, kind) * fine;
     relief = mix(relief, b.r, 0.35 * fine);
+    full *= mix(1.0, 0.3 + 0.9 * b.g, fine);
   }
   float d = s.x + eat, foot = uField.w + (a.b - 0.5) * 60.0 - h;
-  return vec3(max(d, foot), relief, kind);
+  return vec4(max(d, foot), relief, kind, full);
 }
 // Extinction per metre.
 float bodyAt(float d, float kind, float h, float px) {
@@ -186,8 +192,8 @@ void main() {
     if (h > roof + 1.0 && t > 1.0 && dot(ray, upAt(at)) > 0.0) break;
     vec2 s = shapeAt(at, h, max(0.0, log2(px / 64.0)));
     if (s.x > 0.0) { wasAt = t; wasOut = s.x; t += max(s.x * 0.9, fine * 0.7); open = true; continue; }
-    vec3 c = carve(at, h, s, px);
-    float body = c.x < 0.0 ? bodyAt(c.x, c.z, h, px) : 0.0;
+    vec4 c = carve(at, h, s, px);
+    float body = c.x < 0.0 ? bodyAt(c.x, c.z, h, px) * c.w : 0.0;
     if (body < 1e-5) { wasAt = t; wasOut = max(c.x, 0.0); t += max(c.x * 0.6, fine * 0.5); open = true; continue; }
     // Every ray meets the rim at another depth of its first step, or the steps would show as rings.
     if (open) { open = false; t = mix(wasAt, t, wasOut / (wasOut - c.x)) + dither * fine; continue; }
@@ -204,10 +210,10 @@ void main() {
       vec3 there = at + uKey * way;
       float hh = h + uKey.y * way;
       reachTo += wide;
-      vec2 ss = shapeAt(there, hh, 0.0); vec3 cc = vec3(ss.x + uBody.y * 0.45, 0.5, ss.y);
+      vec2 ss = shapeAt(there, hh, 0.0); vec4 cc = vec4(ss.x + uBody.y * 0.45, 0.5, ss.y, 0.7);
       if (ss.x < 0.0) {
         if (k < 3) cc = carve(there, hh, ss, max(px, wide * 0.35));
-        depthTo += bodyAt(cc.x, cc.z, hh, px) * wide;
+        depthTo += bodyAt(cc.x, cc.z, hh, px) * cc.w * wide;
       }
       if (k < 3) slope += clamp((cc.x - c.x) / max(way, 5.0), -1.0, 1.0) * (k == 1 ? 0.4 : 0.3);
     }
@@ -215,10 +221,10 @@ void main() {
     depthTo += litSun(textureLod(uLit, inField(beyond, h + uKey.y * reachTo), 0.0));
     vec4 lit = textureLod(uLit, inField(at, h), 0.0);
     // How squarely the sun meets the rim here: light that is scattered often remembers that, and little else.
-    float facing = 0.32 + 0.68 * smoothstep(-0.35, 1.0, slope);
-    float built = 3.4 * facing * mix(0.6, 1.0, smoothstep(0.0, 50.0, -c.x)) * mix(0.75, 1.0, c.y);
+    float deep = smoothstep(20.0, 110.0, -c.x), facing = mix(0.32 + 0.68 * smoothstep(-0.35, 1.0, slope), 0.62, deep);
+    float crease = mix(c.y, 0.7, deep), built = 3.4 * facing * mix(0.6, 1.0, smoothstep(0.0, 50.0, -c.x)) * mix(0.75, 1.0, crease);
     vec3 light = sun * (tight * exp(-depthTo) + 0.45 * loose * exp(-depthTo * 0.3) + even * built / (1.0 + KAPPA * depthTo))
-      + (over * pow(lit.g, 0.7) + under * pow(lit.b, 0.7)) * 0.31831 * 0.55 * mix(0.55, 1.0, c.y);
+      + (over * pow(lit.g, 0.7) + under * pow(lit.b, 0.7)) * 0.31831 * 0.55 * mix(0.55, 1.0, crease);
     float stay = exp(-body * width);
     sum += left * (1.0 - stay) * light;
     way += left * (1.0 - stay) * t; ways += left * (1.0 - stay);
@@ -234,7 +240,7 @@ void main() {
   }
 #if SHAFTS > 0
   // The air was lit as if there were no clouds. What they keep from it is taken away again: shafts, and dusk under a deck.
-  float ends = min(left < 0.03 ? far : min(floorAt, 90e3), 90e3), stay = 1.0, thinly = phaseThin(turn), thickly = phaseThick(min(turn, 0.985));
+  float ends = min(left < 0.03 ? far : floorAt, 45e3), stay = 1.0, thinly = phaseThin(turn), thickly = phaseThick(min(turn, 0.985));
   vec3 less = vec3(0.0), lessFar = vec3(0.0), gone = vec3(0.0);
   for (int i = 0; i < SHAFTS; i++) {
     float s = (float(i) + dither) / float(SHAFTS), t = ends * s * s, width = ends * 2.0 * s / float(SHAFTS);
@@ -244,13 +250,13 @@ void main() {
       vec3 thin, lost; float thick;
       medium(h * 1e-3, thin, thick, lost);
       float angle = dot(upAt(at), uKey), dark = 1.0 - exp(-overAt(at));
-      less += exp(-gone) * width * 1e-3 * dark * (lightAt(h * 1e-3, angle) * (thin * thinly + thick * thickly) + 0.5 * many(h * 1e-3, angle) * (thin + thick));
+      less += exp(-gone - t * 5e-5) * width * 1e-3 * dark * (lightAt(h * 1e-3, angle) * (thin * thinly + thick * thickly) + 0.5 * many(h * 1e-3, angle) * (thin + thick));
       gone += lost * width * 1e-3;
     }
     if (t < far) lessFar = less;
   }
   // Light comes into such air from the sides too, which nobody counts here: some of it always stays.
-  ink.rgb -= min(uKeyLight * lessFar, airTo(uEye + ray * max(far, 1.0)).rgb * 0.5) * (1.0 - left) + min(uKeyLight * less, domeTo(ray) * 0.5) * left;
+  ink.rgb -= min(uKeyLight * lessFar, airTo(uEye + ray * max(far, 1.0)).rgb * 0.4) * (1.0 - left) + min(uKeyLight * less, domeTo(ray) * 0.4) * left;
 #endif
 }`
 
@@ -265,7 +271,7 @@ export function clouds(kit, { seed, weather, fineness }) {
   mips(uDetail)
 
   const uShape = texture({ kind: 'rg8', width: across, height: across, deep: tall, wrap: 'repeat', tall: true, mips: true })
-  const heap = texture({ kind: 'rg16f', width: across, height: across }), ball = program('ball', BALL, BALL_CORNER), melted = program('melted', MELTED)
+  const heap = texture({ kind: 'rg16f', width: across, height: across, wrap: 'repeat' }), ball = program('ball', BALL, BALL_CORNER), melted = program('melted', MELTED)
   const heaps = gl.createVertexArray(), plain = gl.createVertexArray(), room = gl.createBuffer()
   gl.bindVertexArray(heaps)
   gl.bindBuffer(gl.ARRAY_BUFFER, room)
@@ -292,7 +298,7 @@ export function clouds(kit, { seed, weather, fineness }) {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length / 5)
     gl.disable(gl.BLEND)
     gl.bindVertexArray(plain)
-    into([uShape, i]); melted.use({ uHeap: heap }); cover()
+    into([uShape, i]); melted.use({ uHeap: heap, uDetail, uSize: size, uHigh: y }); cover()
   }
   mips(uShape)
   drop(heap); gl.deleteBuffer(room); gl.deleteVertexArray(heaps)

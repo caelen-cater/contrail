@@ -36,17 +36,17 @@ vec3 starsTo(vec3 ray) {
   vec3 luck = vec3(v & 0xffffu) / 65535.0;
   vec2 spot = cell + 0.15 + 0.7 * luck.xy;
   vec3 to = normalize(vec3((spot / CELLS * 2.0 - 1.0), sign(r.z)));
-  float off = length(cross(to, normalize(r))) / uPlace.z, big = pow(luck.z, 14.0);
+  float off = length(cross(to, normalize(r))) / uPlace.z, big = pow(luck.z, 40.0);
   vec3 tint = mix(vec3(1.0, 0.82, 0.62), vec3(0.72, 0.84, 1.0), fract(luck.x * 17.0));
-  return tint * (0.004 + big) * exp(-off * off * 0.9) * smoothstep(0.45, 0.6, luck.z);
+  return tint * (0.03 * luck.z * luck.z + 1.3 * big) * exp(-off * off * 1.3);
 }
 // The moon: a grey ball with dark seas, lit from the side of uMoonSun.
 vec3 moonTo(vec3 ray, float off, vec3 far, vec3 back) {
-  const float SIZE = 0.0056;
+  const float SIZE = 0.0115;           // twice its size, as it seems to be
   if (off > SIZE * 1.2) return back;
   vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), uKey)), up = cross(uKey, side);
   vec2 at = vec2(dot(ray, side), dot(ray, up)) / SIZE;
-  float r = length(at), rim = smoothstep(1.0, 1.0 - 2.2 * uPlace.z / SIZE, r), z = sqrt(max(0.0, 1.0 - r * r));
+  float r = length(at), rim = 1.0 - smoothstep(1.0 - 2.2 * uPlace.z / SIZE, 1.0, r), z = sqrt(max(0.0, 1.0 - r * r));
   vec3 normal = vec3(at, z);
   float lit = smoothstep(-0.03, 0.32, dot(normal, uMoonSun));
   float seas = smoothstep(0.42, 0.62, textureLod(uForms, at * 0.13 / (0.6 + 0.4 * z) + 0.31, 2.0).r), craters = textureLod(uForms, at * 0.6 + 0.7, 1.0).g;
@@ -55,8 +55,8 @@ vec3 moonTo(vec3 ray, float off, vec3 far, vec3 back) {
 vec3 heavenTo(vec3 ray, vec3 back) {
   float turn = dot(ray, uKey), off = acos(clamp(turn, -1.0, 1.0));
   vec3 far = through(uHeight, dot(ray, uUp));
-  if (uNight < 0.5) back += smoothstep(0.00505, 0.00445, off) * far * uKeyLight * 60.0;
-  else back = moonTo(ray, off, far, back + starsTo(ray) * far * uNight * smoothstep(0.004, 0.02, off));
+  if (uNight < 0.5) back += (1.0 - smoothstep(0.00445, 0.00505, off)) * far * uKeyLight * 60.0;
+  else back = moonTo(ray, off, far, back + starsTo(ray) * far * uNight * smoothstep(0.012, 0.03, off));
   vec4 ice = iceTo(ray);
   return back * ice.a + ice.rgb;
 }

@@ -49,9 +49,32 @@ void main() {
   ink = mix(old, now, max(1.0 / (uCount + 1.0), 0.12) * sure);
 }`
 
-const COMPOSE = CLOUD + GROUND + HEAVEN + `
+// Inside a cloud nothing is left to be seen but the vapour that passes the lens. How deep the eye is in it is asked once.
+const COMPOSE_CORNER = CLOUD + `
+out vec2 vAt; flat out float vIn;
+void main() {
+  float h = heightOf(uEye), d = 100.0;
+  if (h > uField.w && h < uField.y + 1.0 / uField.z) { vec2 s = shapeAt(uEye, h, 0.0); d = s.x > 0.0 ? s.x : carve(uEye, h, s, 6.0).x; }
+  vIn = 1.0 - smoothstep(-45.0, 5.0, d);
+  vec2 at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0; vAt = at; gl_Position = vec4(at * 2.0 - 1.0, 0.0, 1.0);
+}`
+const VAPOUR = `
+uniform vec4 uFlow; uniform float uWay;  // where the camera goes, how fast, and how far it has come
+float vapourTo(vec3 ray) {
+  float ahead = dot(ray, uFlow.xyz);
+  vec3 side = normalize(cross(uFlow.xyz, vec3(0.31, 0.17, 0.93))), up = cross(uFlow.xyz, side);
+  float turn = atan(dot(ray, up), dot(ray, side)) / 6.2831853, open = sqrt(max(1.0 - ahead * ahead, 1e-6)), sum = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float r = 1.6 * exp2(float(i) * 1.1), z = ahead / open * r, longer = r * 30.0 + uFlow.w * 0.12, here = 1.0 - smoothstep(r * 1.0, r * 7.0, abs(z));
+    vec2 at = vec2(turn + float(i) * 0.37, (z + uWay) / longer);
+    sum += (textureLod(uForms, at, 4.0).g + textureLod(uForms, at * vec2(2.0, 1.7) + 0.2, 4.0).r - 1.0) * here;
+  }
+  return sum;
+}
+`
+const COMPOSE = CLOUD + GROUND + HEAVEN + VAPOUR + `
 uniform sampler2D uClouds; uniform mat3 uLook;
-in vec2 vAt; out vec4 ink;
+in vec2 vAt; flat in float vIn; out vec4 ink;
 void main() {
   vec3 ray = normalize(uLook * vec3(vAt * 2.0 - 1.0, 1.0));
   float mu = dot(ray, uUp);
@@ -61,7 +84,9 @@ void main() {
   float down = mu < edgeOf(uHeight) ? reach(uHeight, mu, 0.0, false) * 1e3 : -1.0;
   if (down > 0.0) { vec3 at = uEye + ray * down; back += groundAt(at, ray, down) * leftOf(at); }
   else back = heavenTo(ray, back);
-  ink = vec4(max(back * cloud.a + cloud.rgb, 0.0), 1.0);
+  vec3 all = max(back * cloud.a + cloud.rgb, 0.0);
+  if (vIn > 0.0) all *= (1.0 + 0.45 * vIn) * (1.0 + 0.22 * vapourTo(ray) * vIn * smoothstep(0.0, 60.0, uFlow.w));
+  ink = vec4(all, 1.0);
 }`
 
 const SMALLER = `
@@ -79,8 +104,17 @@ void main() {
   vec3 soft = at(0.0, 0.0) * 4.0 + (at(-1.0, 0.0) + at(1.0, 0.0) + at(0.0, -1.0) + at(0.0, 1.0)) * 2.0 + at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0);
   ink = vec4(mix(textureLod(uOver, vAt, 0.0).rgb, soft / 16.0, uShare), 1.0);
 }`
+// The eye gets used to what it sees, a little: worked out from this very picture, so that it can never lag behind.
+const PRINT_CORNER = `
+uniform sampler2D uFew; uniform vec2 uAdapt; out vec2 vAt; flat out float vOpen;
+void main() {
+  float sum = 0.0;
+  for (int y = 0; y < 5; y++) for (int x = 0; x < 9; x++) sum += log2(0.002 + dot(textureLod(uFew, (vec2(x, y) + 0.5) / vec2(9.0, 5.0), 0.0).rgb, vec3(0.21, 0.72, 0.07)));
+  vOpen = clamp(pow(uAdapt.x / exp2(sum / 45.0), uAdapt.y), 0.6, 3.0);
+  vec2 at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0; vAt = at; gl_Position = vec4(at * 2.0 - 1.0, 0.0, 1.0);
+}`
 const PRINT = `
-uniform sampler2D uPicture, uGlare, uBlue; uniform float uExposure, uFrame, uGlow; in vec2 vAt; out vec4 ink;
+uniform sampler2D uPicture, uGlare, uBlue; uniform float uExposure, uFrame, uGlow; in vec2 vAt; flat in float vOpen; out vec4 ink;
 vec3 film(vec3 c) {
   // Colours that are far too bright run into each other before the curve, as they do on film, so that nothing turns neon.
   const mat3 mixIn = mat3(0.88, 0.06, 0.06, 0.07, 0.87, 0.06, 0.05, 0.05, 0.90), mixOut = mat3(1.156, -0.078, -0.078, -0.091, 1.168, -0.077, -0.065, -0.065, 1.13);
@@ -89,7 +123,7 @@ vec3 film(vec3 c) {
   return clamp(mixOut * c, 0.0, 1.0);
 }
 void main() {
-  vec3 c = mix(textureLod(uPicture, vAt, 0.0).rgb, textureLod(uGlare, vAt, 0.0).rgb, uGlow) * uExposure;
+  vec3 c = mix(textureLod(uPicture, vAt, 0.0).rgb, textureLod(uGlare, vAt, 0.0).rgb, uGlow) * uExposure * vOpen;
   c = film(c);
   c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   float grain = texelFetch(uBlue, ivec2(gl_FragCoord.xy) & 63, 0).r + texelFetch(uBlue, (ivec2(gl_FragCoord.xy) + 23) & 63, 0).r - 1.0;
@@ -102,7 +136,7 @@ export function picture(kit, { width, height, share }) {
   const fresh = texture({ kind, width: low[0], height: low[1] }), freshDepth = texture({ kind, width: low[0], height: low[1], near: true })
   let past = texture({ kind, width, height }), next = texture({ kind, width, height })
   const whole = texture({ kind, width, height })
-  const resolve = program('resolve', RESOLVE), compose = program('compose', COMPOSE), smaller = program('smaller', SMALLER), larger = program('larger', LARGER), print = program('print', PRINT)
+  const resolve = program('resolve', RESOLVE), compose = program('compose', COMPOSE, COMPOSE_CORNER), smaller = program('smaller', SMALLER), larger = program('larger', LARGER), print = program('print', PRINT, PRINT_CORNER)
   const steps = []
   for (let w = width, h = height; steps.length < 7 && h > 12;) { w = Math.ceil(w / 2); h = Math.ceil(h / 2); steps.push({ down: texture({ kind, width: w, height: h }), up: texture({ kind, width: w, height: h }) }) }
   const part = ({ width, height }) => [width, height, 1 / width, 1 / height]
@@ -118,7 +152,7 @@ export function picture(kit, { width, height, share }) {
       let from = whole
       for (const { down } of steps) { into(down); smaller.use({ uFrom: from, uPart: part(from) }); cover(); from = down }
       for (let i = steps.length - 2; i >= 0; i--) { into(steps[i].up); larger.use({ uFrom: from, uOver: steps[i].down, uPart: part(from), uShare: 0.62 }); cover(); from = steps[i].up }
-      into(); print.use(values, { uPicture: whole, uGlare: from }); cover()
+      into(); print.use(values, { uPicture: whole, uGlare: from, uFew: steps[steps.length - 1].down }); cover()
     },
   }
 }
