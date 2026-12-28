@@ -444,6 +444,7 @@ private struct Track: View {
     var body: some View {
         GeometryReader { box in
             let grip: CGFloat = 14, reach = box.size.width - grip, x = reach * min(1, max(0, value))
+            let share = { (at: CGFloat) in Double(min(1, max(0, (at - grip / 2) / max(1, reach)))) }
             ZStack(alignment: .leading) {
                 Capsule().fill(Ground.line).frame(height: 4)
                 Capsule().fill(Ground.ink).frame(width: x + grip / 2, height: 4)
@@ -453,8 +454,6 @@ private struct Track: View {
             .gesture(DragGesture(minimumDistance: 0).onChanged { moved(share($0.location.x)) }.onEnded { done(share($0.location.x)) })
             .accessibilityElement().accessibilityLabel(label).accessibilityValue("\(Int(value * 100)) per cent")
             .accessibilityAdjustableAction { done(min(1, max(0, value + ($0 == .increment ? 0.05 : -0.05)))) }
-
-            func share(_ at: CGFloat) -> Double { Double(min(1, max(0, (at - grip / 2) / max(1, reach)))) }
         }
         .frame(height: 20)
     }

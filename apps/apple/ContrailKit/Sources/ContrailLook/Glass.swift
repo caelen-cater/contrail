@@ -71,8 +71,7 @@ struct QuestionCard: View {
             TimeLeft(from: question.asked, until: question.until, vmin: vmin).padding(.top, 3.6 * vmin).padding(.bottom, 3.2 * vmin)
         }
         .padding(.horizontal, 5.6 * vmin).padding(.top, 4.4 * vmin)
-        .frame(minWidth: 104 * vmin, maxWidth: 128 * vmin, alignment: .leading)
-        .fixedSize(horizontal: true, vertical: true)
+        .frame(width: 104 * vmin, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         .smokedGlass(radius: 4.4 * vmin, vmin: vmin)
         #if os(tvOS)
         .focusSection()

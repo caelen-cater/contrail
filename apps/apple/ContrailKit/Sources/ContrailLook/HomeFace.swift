@@ -246,15 +246,18 @@ private struct InviteCard: View {
         func text(_ size: CGFloat) -> Text {
             let plain = Mona(size, weight: 460, width: 102, cut: 28, spacing: 0.008), strong = Mona(size, weight: 640, width: 106, cut: 28)
             let address = Mona(size * 0.86, weight: 560, spacing: -0.02, isMono: true)
-            return words.lines.enumerated().reduce(Text("")) { all, line in
-                line.element.reduce(line.offset == 0 ? all : all + Text(line.element.isEmpty ? "" : words.breaks ? "\n" : " ")) { line, piece in
+            var all = AttributedString()
+            for (i, line) in words.lines.enumerated() {
+                if i > 0 { all += AttributedString(words.breaks ? "\n" : " ", plain, colour) }
+                for piece in line {
                     switch piece {
-                    case .plain(let words): line + Text(words).mona(plain).foregroundStyle(colour.opacity(0.76))
-                    case .strong(let words): line + Text(words).mona(strong).foregroundStyle(colour)
-                    case .site(let site): line + Text(site).mona(Reading.isAddress(site) ? address : strong).foregroundStyle(colour)
+                    case .plain(let words): all += AttributedString(words, plain, colour.opacity(0.76))
+                    case .strong(let words): all += AttributedString(words, strong, colour)
+                    case .site(let site): all += AttributedString(site, Reading.isAddress(site) ? address : strong, colour)
                     }
                 }
             }
+            return Text(all)
         }
         let first = words.lines.first?.reduce(0) { sum, piece in
             switch piece {

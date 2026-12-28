@@ -43,7 +43,9 @@ public struct Mona: Hashable, Sendable {
         }
         var attributes: [CFString: Any] = [kCTFontVariationAttribute: axes]
         // An address is copied letter by letter, so nothing in it is drawn together.
-        if isMono { attributes[kCTFontFeatureSettingsAttribute] = [[kCTFontOpenTypeFeatureTag: "liga", kCTFontOpenTypeFeatureValue: 0], [kCTFontOpenTypeFeatureTag: "calt", kCTFontOpenTypeFeatureValue: 0]] }
+        if isMono {
+            attributes[kCTFontFeatureSettingsAttribute] = ["liga", "calt"].map { [kCTFontOpenTypeFeatureTag: $0, kCTFontOpenTypeFeatureValue: 0] as [CFString: Any] }
+        }
         let wanted = CTFontDescriptorCreateCopyWithAttributes(isMono ? Self.mono : Self.plain, attributes as CFDictionary)
         return CTFontCreateWithFontDescriptor(wanted, size, nil)
     }
@@ -66,6 +68,15 @@ public struct Mona: Hashable, Sendable {
 
 extension Text {
     public func mona(_ mona: Mona) -> Text { font(Font(mona.ct)).tracking(mona.spacing * mona.size) }
+}
+
+extension AttributedString {
+    init(_ words: String, _ mona: Mona, _ colour: Color) {
+        self.init(words)
+        font = Font(mona.ct)
+        tracking = mona.spacing * mona.size
+        foregroundColor = colour
+    }
 }
 
 extension View {

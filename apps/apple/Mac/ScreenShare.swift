@@ -56,7 +56,7 @@ final class ScreenShare {
         settings.height = Int(height * fit / 2) * 2
         settings.minimumFrameInterval = CMTime(value: 1, timescale: Self.perSecond)
         settings.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        settings.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
+        settings.colorMatrix = kCVImageBufferYCbCrMatrix_ITU_R_709_2
         settings.showsCursor = true
         settings.queueDepth = 4
         return settings
