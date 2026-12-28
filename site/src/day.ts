@@ -21,7 +21,7 @@ const DRIFT = 18
 /** How many windows ahead a sky's picture is fetched. */
 const AHEAD = 2.4
 /** Where the light in the code on the display's card is, as shares of its screen. */
-const CARD_LIGHT = [0.877, 0.89] as const
+const CARD_LIGHT = [0.888, 0.892] as const
 
 export function startDay(calm: MediaQueryList): Day {
   const root = document.documentElement
@@ -94,7 +94,7 @@ export function startDay(calm: MediaQueryList): Day {
     // Beside the words it leaves from the line that says so. Under them it comes in from the edge of the window,
     // over the display's own sky, so that it crosses no word.
     const beside = from.bottom > screen.top
-    const x = beside ? from.right + 14 : -20, y = beside ? from.top + from.height * 0.55 : screen.top + screen.height * 0.3
+    const x = beside ? from.right + 30 : -20, y = beside ? from.top + from.height * 0.5 : screen.top + screen.height * 0.3
     const dx = screen.left + screen.width * CARD_LIGHT[0] - x, dy = screen.top + screen.height * CARD_LIGHT[1] - y
     trail.style.transform = `translate(${x}px, ${y}px) rotate(${Math.atan2(dy, dx)}rad)`
     trail.style.setProperty('--reach', `${Math.hypot(dx, dy)}px`)

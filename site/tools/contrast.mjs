@@ -44,7 +44,7 @@ for (const name of asked.length ? asked : ['phone', 'desk']) {
       const texts = await page.evaluate(i => {
         const words = document.querySelectorAll('.plate')[i].querySelector('.words')
         for (const el of document.querySelectorAll('[data-measured]')) delete el.dataset.measured
-        const found = [...words.querySelectorAll('h2, p, label, time, a')].concat(i === 0 ? [...document.querySelectorAll('.top a')] : [])
+        const found = [...words.querySelectorAll('h1, h2, p, label, time, a')].concat(i === 0 ? [...document.querySelectorAll('.top a')] : [])
         return found.filter(el => el.getClientRects().length && el.textContent.trim() && !el.closest('.unseen, noscript, .display') && !(el.tagName === 'P' && el.querySelector('time, a')))
           .map((el, n) => {
             el.dataset.measured = String(n)

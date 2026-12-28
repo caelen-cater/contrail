@@ -15,6 +15,9 @@ const SIZES = {
   tablet: { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2 },
   laptop: { viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1 },
   side: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  // A phone with its keyboard open, and a desk window with the page made twice as large.
+  keys: { viewport: { width: 390, height: 480 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  twice: { viewport: { width: 720, height: 450 }, deviceScaleFactor: 2 },
 }
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
@@ -23,7 +26,7 @@ const want = part => !only || only.split(',').some(name => part.startsWith(name)
 for (const size of asked.length ? asked : ['phone', 'desk', 'wide']) {
   const context = await browser.newContext(SIZES[size])
   const page = await context.newPage()
-  const snap = name => page.screenshot({ path: `${out}/${size}-${name}.png` })
+  const snap = name => page.screenshot({ path: `${out}/${size}-${name}.png` }).catch(error => console.log(`${size}-${name}: ${String(error).split('\n')[0]}`))
   const open = async query => { await page.goto(`${base}/?${query}`); await page.waitForFunction(() => document.documentElement.classList.contains('ready')); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(350) }
   const to = async y => { await page.evaluate(top => scrollTo(0, top), y); await page.waitForTimeout(250) }
   const topOf = name => page.evaluate(sel => document.querySelector(sel).offsetTop, `.plate-${name}`)
@@ -58,11 +61,11 @@ for (const size of asked.length ? asked : ['phone', 'desk', 'wide']) {
     await snap('code-empty')
     await page.locator('#code-input').pressSequentially('k74', { delay: 30 }); await page.waitForTimeout(500); await snap('code-typing')
     await page.locator('#code-input').pressSequentially('0', { delay: 30 }); await page.waitForTimeout(300); await snap('code-wrong')
-    await page.route('**/send', route => new Promise(() => { void route }))
     await page.locator('#code-input').pressSequentially('m9x', { delay: 30 })
-    await page.waitForTimeout(700); await snap('flight-1')
-    await page.waitForTimeout(350); await snap('flight-2')
-    await page.waitForTimeout(450); await snap('flight-3')
+    // The code waits 260 ms and the flight takes a second: three moments of it, before the next page comes.
+    await page.waitForTimeout(420); await snap('flight-1')
+    await page.waitForTimeout(240); await snap('flight-2')
+    await page.waitForTimeout(200); await snap('flight-3')
   }
   if (want('live')) {
     await open('sky=gold&hour=18.3&t=90')

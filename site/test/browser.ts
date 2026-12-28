@@ -130,7 +130,7 @@ test('the display goes through its four moments as the page is moved', async ({ 
   }
   assert.deepEqual(seen, ['1', '2', '3', '4'])
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.playing')!).opacity === '1')
-  assert.match(await page.locator('.display figcaption').innerText(), /contrail\.sh and enter K7 4M9X/)
+  assert.match((await page.locator('.display figcaption').textContent()) ?? '', /contrail\.sh and enter K7 4M9X/)
 })
 
 test('the whole page under the policy of the service: the live sky, every plate, and nothing from anywhere else', async ({ page, base, requests }) => {
