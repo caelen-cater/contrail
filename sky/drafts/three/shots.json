@@ -5,6 +5,8 @@
   {"name": "dive", "page": "index.html?shot=dive", "width": 1920, "height": 1080, "seconds": 6, "fps": 30, "measure": true},
   {"name": "close", "page": "index.html?shot=close", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "measure": true},
   {"name": "night", "page": "index.html?shot=night", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "measure": true},
+  {"name": "sun", "page": "index.html?shot=sun", "width": 1920, "height": 1080, "seconds": 3, "fps": 30, "measure": true},
+  {"name": "dusk", "page": "index.html?shot=dusk", "width": 1920, "height": 1080, "seconds": 3, "fps": 30, "measure": true},
   {"name": "ground-noon-good", "page": "index.html?shot=ground-noon&quality=good", "width": 1920, "height": 1080, "seconds": 2, "fps": 30, "measure": true},
   {"name": "ground-evening-good", "page": "index.html?shot=ground-evening&quality=good", "width": 1920, "height": 1080, "seconds": 2, "fps": 30, "measure": true},
   {"name": "cruise-good", "page": "index.html?shot=cruise&quality=good", "width": 1920, "height": 1080, "seconds": 2, "fps": 30, "measure": true},

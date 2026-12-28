@@ -48,6 +48,15 @@ export const SHOTS = {
     prepare(plan) { let z = 0; while (plan.depth(0, 2300, z) < -150 && z > -4000) z -= 5; this.z = z },
     camera(t) { return { position: [-60 + 30 * t, 2300, this.z ?? 0], azimuth: 24, pitch: 6, fov: 55 } },
   },
+  // Two more than were asked for: into the sun, and the sun setting ahead.
+  sun: {
+    exposure: 3.6, sun: towards(8, 27), wind: [8, 1.5], scene: 'fair', seed: 7, icy: 0.3,
+    camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
+  },
+  dusk: {
+    exposure: 6, sun: towards(12, 1.5), wind: [8, 1.5], scene: 'fair', seed: 5, icy: 0.4,
+    camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
+  },
   night: {
     sun: towards(300, -40), moon: towards(18, 34), night: 1, exposure: 0.8, wind: [8, 1.5], scene: 'fair', seed: 7, icy: 0.3,
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),

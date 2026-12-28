@@ -108,7 +108,7 @@ void main() {
     float r = length(from); through = GetTransmittanceToTopAtmosphereBoundary(ATMOSPHERE, transmittance_texture, r, dot(from, ray) / r);
     float angle = acos(clamp(cosine, -1.0, 1.0));
     float disc = smoothstep(0.004675 + pixel, 0.004675 - pixel, angle);
-    back += through * disc * mix(vec3(120.0), vec3(1.0, 0.95, 0.85) * 60.0, night);
+    back += through * disc * mix(vec3(2600.0), vec3(1.0, 0.95, 0.85) * 160.0, night);
     if (night > 0.0) back += night * through * stars(ray, pixel) * 0.9 * (1.0 - disc);
     if (icy > 0.0 && eye.y < high.x) {
       float h = high.x, far = -b + sqrt(b * b - (eye.y - h) * (2.0 * EARTH + eye.y + h));
@@ -143,7 +143,7 @@ ${clouds ? '' : '}\n/*'}
 // The glare of a lens: the light once more, smaller and smaller, and back up again.
 export function makeGlare(gl, steps = 6) {
   const down = new Pass('Glare down', `uniform sampler2D light; uniform vec2 texel; uniform float first; layout(location = 0) out vec4 glare;
-    vec3 at(float x, float y) { vec3 c = textureLod(light, uv + texel * vec2(x, y), 0.0).rgb; return first > 0.5 ? c * (1.0 / (1.0 + 0.02 * max(c.r, max(c.g, c.b)))) : c; }
+    vec3 at(float x, float y) { vec3 c = textureLod(light, uv + texel * vec2(x, y), 0.0).rgb; return first > 0.5 ? c * (1.0 / (1.0 + 0.0012 * max(c.r, max(c.g, c.b)))) : c; }
     void main() { glare = vec4(at(0.0, 0.0) * 0.25 + (at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0)) * 0.125 + (at(-2.0, 0.0) + at(2.0, 0.0) + at(0.0, -2.0) + at(0.0, 2.0)) * 0.0625, 1.0); }`,
   { light: null, texel: [0, 0], first: 0 })
   const up = new Pass('Glare up', `uniform sampler2D small, light; uniform vec2 texel; uniform float wide; layout(location = 0) out vec4 glare;
@@ -170,12 +170,12 @@ export function makeGlare(gl, steps = 6) {
 
 // The film: exposure, white balance, the curve of the tones, and a grain too fine to see, against bands.
 export const makeFilm = () => new Pass('Film', `
-uniform sampler2D light, glare, all; uniform float exposure, night, within, larger; uniform vec2 inner;
+uniform sampler2D light, glare, all; uniform float exposure, night, eye, larger; uniform vec2 inner;
 layout(location = 0) out vec4 colour;
 // Straight in the shadows and the middle, with a long shoulder, so that a white cloud keeps its forms.
 vec3 curve(vec3 x) { const float start = 0.5, most = 1.0; vec3 over = max(x - start, 0.0) / (most - start); return mix(x, start + (most - start) * over / (1.0 + over), step(start, x)); }
 vec3 seen(vec2 at) {
-  if (larger < 1.01) return texelFetch(light, ivec2(gl_FragCoord.xy), 0).rgb;
+  if (larger < 1.01) return min(texelFetch(light, ivec2(gl_FragCoord.xy), 0).rgb, 60.0);
   // Catmull and Rom's curve, in nine looks.
   vec2 p = at * inner, m = floor(p - 0.5) + 0.5, f = p - m;
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w = w1 + w2;
@@ -186,20 +186,20 @@ vec3 seen(vec2 at) {
 }
 void main() {
   vec3 c = mix(seen(uv), texture(glare, uv).rgb, 0.055) * exposure * vec3(0.87, 1.0, 1.1);
-  if (within > 0.0) {
+  if (eye > 0.0) {
     // The eye opens in the dim light inside a cloud, until it is white there.
     float level = 0.0;
     for (int i = 0; i < 9; i++) level += dot(textureLod(all, vec2(float(i % 3), float(i / 3)) / 3.0 + 0.1667, 0.0).rgb, vec3(0.185, 0.715, 0.08)) / 9.0;
-    c *= mix(1.0, clamp(0.85 / max(level * exposure, 1e-4), 0.7, 14.0), within);
+    c *= mix(1.0, clamp(0.85 / max(level * exposure, 1e-4), 0.7, 14.0), eye);
   }
   float bright = dot(c, vec3(0.2126, 0.7152, 0.0722));
   // Eyes see little colour by moonlight, and that is blue.
   c = mix(c, mix(c, bright * vec3(0.62, 0.82, 1.32), 0.62), night);
-  c = max(mix(vec3(bright), c, 1.14), 0.0);
+  c = max(mix(vec3(bright), c, 1.14 - 0.45 * smoothstep(0.35, 1.6, bright)), 0.0); // what is very bright is white
   bright = dot(c, vec3(0.2126, 0.7152, 0.0722));
   float shown = curve(vec3(bright)).x;
   c = mix(c * shown / max(bright, 1e-5), curve(c), 0.7);
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   colour = vec4(clamp(c, 0.0, 1.0) + (grain - 0.5) / 255.0, 1.0);
-}`, { light: null, glare: null, all: null, within: 0, larger: 1, inner: [1, 1], exposure: 1, night: 0 })
+}`, { light: null, glare: null, all: null, eye: 0, larger: 1, inner: [1, 1], exposure: 1, night: 0 })

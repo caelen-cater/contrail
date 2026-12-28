@@ -91,12 +91,13 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
       ;[now, old] = [old, now]
       last = { position: [...position], way, clip }; frames++
 
-      const deep = plan.depth(position[0] - way[0], position[1], position[2] - way[1]), s = Math.min(1, Math.max(0, (deep + 10) / 110)), within = s * s * (3 - 2 * s)
+      // Within a cloud vapour passes the lens; the eye has begun to open before that.
+      const deep = plan.depth(position[0] - way[0], position[1], position[2] - way[1]), rise = (a, b) => { const s = Math.min(1, Math.max(0, (deep - a) / (b - a))); return s * s * (3 - 2 * s) }, within = rise(-10, 100), eye = rise(-380, 80)
       Object.assign(picture.given, { cloudsLight: old.textures[0], cloudsWhere: old.textures[1], place: [position[0], position[2]], high: [9500, 22 * t], night, within, gone: u.moved.value })
       veil.draw(gl, veils); done('veil')
       picture.draw(gl, light); done('picture')
       then?.(light, old.textures)
-      Object.assign(film.given, { light: light.texture, glare: glare.draw(light.texture), all: glare.all, exposure, night, within }); done('glare')
+      Object.assign(film.given, { light: light.texture, glare: glare.draw(light.texture), all: glare.all, exposure, night, eye }); done('glare')
       film.draw(gl, target, 0, shown); done('film')
     },
 
