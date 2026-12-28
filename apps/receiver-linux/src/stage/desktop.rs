@@ -213,13 +213,11 @@ impl Stage {
                 }
             }
             Order::Video(on) => {
+                self.video.go_on();
                 self.video.set_visible(on);
                 // Nothing under the video needs to keep drawing.
                 if let Some(home) = &self.home {
                     home.set_visible(!on);
-                }
-                if !on {
-                    self.video.set_paintable(None);
                 }
             }
             Order::Overlay(_) | Order::Quit => {}
@@ -276,7 +274,7 @@ impl VideoOutput for PaintableOutput {
                 .property::<Option<gdk::GLContext>>("gl-context")
                 .is_some();
             if let Some(layer) = layer.upgrade() {
-                layer.set_paintable(Some(paintable));
+                layer.take(paintable);
             }
             let wrapper = if has_gl {
                 gst::ElementFactory::make("glsinkbin")
@@ -335,6 +333,8 @@ mod video_layer {
         pub struct VideoLayer {
             pub paintable: RefCell<Option<gdk::Paintable>>,
             pub handlers: RefCell<Vec<glib::SignalHandlerId>>,
+            /// That of the next cast, while the last picture of this one is still there.
+            pub next: RefCell<Option<gdk::Paintable>>,
             pub shown_at: Rc<Cell<Option<i64>>>,
         }
 
@@ -419,28 +419,49 @@ mod video_layer {
     }
 
     impl VideoLayer {
-        pub fn set_paintable(&self, paintable: Option<gdk::Paintable>) {
+        /// Takes the pictures of a pipeline that is being made. What is on stays until
+        /// `go_on`, or until its own pipeline is gone.
+        pub fn take(&self, pictures: gdk::Paintable) {
             let imp = self.imp();
+            imp.next.replace(Some(pictures));
+            if !self.is_visible() || !self.has_picture() {
+                self.go_on();
+            }
+        }
+
+        /// Lets go of the last cast if there is another one. The pictures belong to whoever
+        /// brought them, so a cast that ends never takes away those of the next.
+        pub fn go_on(&self) {
+            let imp = self.imp();
+            let Some(next) = imp.next.take() else { return };
             if let Some(old) = imp.paintable.take() {
                 for handler in imp.handlers.take() {
                     old.disconnect(handler);
                 }
             }
-            if let Some(new) = &paintable {
-                let redraw = |widget: glib::WeakRef<Self>| {
-                    move |_: &gdk::Paintable| {
-                        if let Some(widget) = widget.upgrade() {
-                            widget.queue_draw();
+            let changed = |widget: glib::WeakRef<Self>| {
+                move |_: &gdk::Paintable| {
+                    if let Some(widget) = widget.upgrade() {
+                        widget.queue_draw();
+                        if !widget.has_picture() {
+                            widget.go_on();
                         }
                     }
-                };
-                imp.handlers.replace(vec![
-                    new.connect_invalidate_contents(redraw(self.downgrade())),
-                    new.connect_invalidate_size(redraw(self.downgrade())),
-                ]);
-            }
-            imp.paintable.replace(paintable);
+                }
+            };
+            imp.handlers.replace(vec![
+                next.connect_invalidate_contents(changed(self.downgrade())),
+                next.connect_invalidate_size(changed(self.downgrade())),
+            ]);
+            imp.paintable.replace(Some(next));
             self.queue_draw();
+        }
+
+        fn has_picture(&self) -> bool {
+            let paintable = self.imp().paintable.borrow();
+            paintable
+                .as_ref()
+                .is_some_and(|pictures| pictures.intrinsic_width() > 0)
         }
     }
 }

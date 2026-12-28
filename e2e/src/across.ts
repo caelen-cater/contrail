@@ -35,7 +35,7 @@ async function display(world: World, name: string, relay: Relay): Promise<Receiv
   world.run(name, inside('env', ...Object.entries(env).map(([key, value]) => `${key}=${value}`), 'contrail-receiver', '--display', 'headless', '--config', there(place('toml')), '--state', state))
   const key = await until('the display to write its key', () => spawnSync(inside('cat', `${state}/api-key`), { stderr: 'ignore' }).stdout.toString().trim(), 60_000)
   // Windows passes on what goes to this port of its own.
-  const tv = new Receiver(`http://127.0.0.1:${port}`, key, place('frames'))
+  const tv = new Receiver('Linux', `http://127.0.0.1:${port}`, key, place('frames'))
   await until('a code', async () => (await tv.status()).pairing.code, 30_000)
   return Object.assign(tv, { heard: place('raw') })
 }

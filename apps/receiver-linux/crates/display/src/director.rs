@@ -54,6 +54,8 @@ enum Cast {
 pub struct Director {
     cast: Cast,
     video_on: bool,
+    /// The picture on the display is of the last cast, or of what this one had on before.
+    is_old: bool,
     page: Shown,
     phase: Phase,
     asked_at: Option<u64>,
@@ -71,6 +73,7 @@ impl Director {
         Self {
             cast: Cast::None,
             video_on: false,
+            is_old: false,
             page: Shown::Home,
             phase: Phase::Home,
             asked_at: None,
@@ -91,6 +94,7 @@ impl Director {
 
     pub fn cast_started(&mut self, now: u64) {
         self.cast = Cast::Waiting;
+        self.is_old = self.video_on;
         self.settle(now);
     }
 
@@ -111,8 +115,7 @@ impl Director {
     /// The cast failed or starts over. Its last picture goes, and it is still a cast.
     pub fn picture_gone(&mut self, now: u64) {
         if self.cast != Cast::None {
-            self.cast = Cast::Waiting;
-            self.settle(now);
+            self.cast_started(now);
         }
     }
 
@@ -166,15 +169,22 @@ impl Director {
 
     fn settle(&mut self, now: u64) {
         let wants_video = self.cast == Cast::Ready;
-        if self.page == Shown::Black && self.video_on != wants_video {
-            self.video_on = wants_video;
-            self.orders.push(Order::Video(wants_video));
+        if self.page == Shown::Black {
+            if self.video_on && (self.is_old || !wants_video) {
+                self.video_on = false;
+                self.orders.push(Order::Video(false));
+            }
+            self.is_old = false;
+            if wants_video && !self.video_on {
+                self.video_on = true;
+                self.orders.push(Order::Video(true));
+            }
         }
         let phase = match (self.cast, self.video_on) {
+            (Cast::Ready, true) if !self.is_old => Phase::Live,
+            (_, true) => Phase::Ending,
             (Cast::None, false) => Phase::Home,
-            (Cast::Ready, true) => Phase::Live,
             (Cast::Ready | Cast::Waiting | Cast::SoundOnly, false) => Phase::Starting,
-            (Cast::None | Cast::Waiting | Cast::SoundOnly, true) => Phase::Ending,
         };
         if phase != self.phase {
             self.phase = phase;
@@ -259,8 +269,13 @@ mod tests {
         d.picture_ready(1100);
         assert_eq!(
             (d.phase(), d.take_orders()),
-            (Phase::Live, vec![]),
-            "the new picture came before the page moved"
+            (Phase::Ending, vec![]),
+            "the new picture came first, and waits for black"
+        );
+        d.page_shows(Shown::Black, 1200);
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Live, vec![Order::Video(false), Order::Video(true)])
         );
 
         let mut d = live();
@@ -276,6 +291,21 @@ mod tests {
             (d.phase(), d.take_orders()),
             (Phase::Live, vec![Order::Video(true)])
         );
+    }
+
+    #[test]
+    fn the_next_photo_of_a_cast_goes_through_black_too() {
+        let mut d = live();
+        d.picture_gone(1000);
+        d.picture_ready(1010);
+        assert_eq!((d.phase(), d.take_orders()), (Phase::Ending, vec![]));
+        d.page_shows(Shown::Black, 1200);
+        assert_eq!(
+            (d.phase(), d.take_orders()),
+            (Phase::Live, vec![Order::Video(false), Order::Video(true)])
+        );
+        d.page_shows(Shown::Cast, 1500);
+        assert_eq!(d.deadline(), None);
     }
 
     #[test]

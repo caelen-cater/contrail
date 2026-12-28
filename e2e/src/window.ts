@@ -1,0 +1,200 @@
+/**
+ * What can be seen in the display's own window, on a Linux desktop that nobody sees (Xvfb). The other tests read
+ * what comes out of the decoder, and the way from there to the glass is this program's as well.
+ *
+ *   cargo build -p contrail-receiver && bun run --cwd apps/web build
+ *   bun src/window.ts            everything, or only the tests with some word in their name
+ *   SHOTS=<folder> bun src/window.ts     keeps a picture of the display at every step
+ */
+import { $ } from 'bun'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Browser, Page } from 'playwright'
+import { Person, startBrowser } from './browser.ts'
+import type { MediaServer } from './media.ts'
+import { Screen } from './screen.ts'
+import { expect, GUESTS, run, type Stage, type Tests } from './tests.ts'
+import { type Receiver, until } from './world.ts'
+
+const SHOTS = process.env['SHOTS']
+const COLOURS = { red: 0xc83232, green: 0x28963c, blue: 0x3250c8, yellow: 0xd2be32, violet: 0x9632b4 }
+type Colour = keyof typeof COLOURS
+type Rgb = [number, number, number]
+
+const parts = (colour: number): Rgb => [colour >> 16, (colour >> 8) & 255, colour & 255]
+const hex = (colour: Colour) => COLOURS[colour].toString(16)
+
+/** A film and a photo of each colour, so that one look tells which cast is on. */
+async function paint({ folder }: MediaServer): Promise<void> {
+  for (const colour of Object.keys(COLOURS) as Colour[]) {
+    const film = join(folder, `${colour}.mp4`)
+    if (await Bun.file(film).exists()) continue
+    await $`ffmpeg -loglevel error -y -f lavfi -i color=c=0x${hex(colour)}:size=1280x720:rate=10 -f lavfi -i sine=440:sample_rate=48000 -t 40 -c:v libx264 -preset ultrafast -g 10 -pix_fmt yuv420p -c:a aac -movflags +faststart ${film}`
+    await $`ffmpeg -loglevel error -y -f lavfi -i color=c=0x${hex(colour)}:size=1600x900 -frames:v 1 ${join(folder, `${colour}.png`)}`
+  }
+}
+
+/** A display in a window that fills a desktop of its own. */
+class Tv {
+  readonly receiver: Receiver
+  readonly screen: Screen
+  #shots = 0
+
+  constructor(receiver: Receiver, screen: Screen) {
+    this.receiver = receiver
+    this.screen = screen
+  }
+
+  static async start({ world, relay }: Stage, name: string, settings = GUESTS): Promise<Tv> {
+    const screen = await Screen.start(world)
+    // The board draws nothing that moves, which leaves the processor to the films.
+    const receiver = await world.receiver(name, relay, `${settings}[home]\nscreen = "board"\n`, {}, screen)
+    await until('the window', async () => (await screen.windows('Contrail')).length > 0)
+    return new Tv(receiver, screen)
+  }
+
+  /** The mean colour of the middle of the display, or of another part of it. */
+  async colour(place = '640x360+320+180'): Promise<Rgb> {
+    const bytes = new Uint8Array(await $`import -window root -crop ${place} +repage -resize 1x1! -depth 8 rgb:-`.env(this.screen.env).quiet().arrayBuffer())
+    return [...bytes.subarray(0, 3)] as Rgb
+  }
+
+  /** Waits for a colour in the middle of the display and sees that it stays there. */
+  async shows(colour: Colour, seconds = 2): Promise<void> {
+    let last: Rgb = [0, 0, 0]
+    const wanted = parts(COLOURS[colour])
+    const is = async () => (last = await this.colour()).every((part, at) => Math.abs(part - wanted[at]!) < 25)
+    const what = () => `the display to be ${colour} (${wanted}), and it is ${last}`
+    try {
+      await until(colour, is, 12_000)
+      for (const end = performance.now() + seconds * 1000; performance.now() < end; await Bun.sleep(250)) if (!(await is())) throw new Error('it did not stay')
+    } catch (error) {
+      const { cast } = await this.receiver.status()
+      throw new Error(`${this.receiver.name}: waited for ${what()}. ${(error as Error).message}. The receiver says ${JSON.stringify(cast)}`)
+    } finally {
+      await this.shot(colour)
+    }
+  }
+
+  async shot(name: string): Promise<void> {
+    if (!SHOTS) return
+    mkdirSync(SHOTS, { recursive: true })
+    await this.screen.shot(join(SHOTS, `${this.receiver.name}-${++this.#shots}-${name}.png`))
+  }
+}
+
+async function withBrowser(test: (browser: Browser) => Promise<void>): Promise<void> {
+  const browser = await startBrowser()
+  try {
+    await test(browser)
+  } finally {
+    await browser.close()
+  }
+}
+
+async function pick(person: Person, path: string): Promise<void> {
+  await person.page.getByRole('button', { name: /file|photo or video/i }).first().waitFor()
+  await person.page.locator('input[type=file]').first().setInputFiles(path)
+}
+
+/** Shares a tab that is all of one colour. */
+async function share(person: Person, colour: Colour): Promise<Page> {
+  const tab = await person.openPattern()
+  await tab.setContent(`<title>Contrail test pattern</title><body style="background:#${hex(colour)}"><p id=now></p><script>setInterval(() => { now.textContent = Date.now() }, 100)</script>`)
+  await person.click('Share this screen')
+  return tab
+}
+
+const tests: Tests = {
+  async 'link after link, and a photo after a film'(stage) {
+    await paint(stage.media)
+    const tv = await Tv.start(stage, 'Den')
+    await withBrowser(async browser => {
+      const sam = await Person.arrive(browser)
+      await sam.scan(tv.receiver)
+      for (const [colour, kind] of [['red', 'mp4'], ['green', 'png'], ['blue', 'mp4'], ['yellow', 'mp4'], ['violet', 'png'], ['green', 'png']] as const) {
+        await sam.playLink(`${stage.media.origin}/${colour}.${kind}`)
+        await tv.shows(colour)
+      }
+      await sam.click(/^Stop/)
+      await tv.receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+      await sam.playLink(`${stage.media.origin}/red.mp4`)
+      await tv.shows('red')
+    })
+  },
+
+  async 'a link after a file, and a file after a link'(stage) {
+    await paint(stage.media)
+    const tv = await Tv.start(stage, 'Studio')
+    await withBrowser(async browser => {
+      const { origin, folder } = stage.media
+      const ana = await Person.arrive(browser)
+      await ana.scan(tv.receiver)
+      await pick(ana, `${folder}/green.png`)
+      await tv.shows('green')
+      await ana.playLink(`${origin}/red.mp4`)
+      await tv.shows('red')
+      await pick(ana, `${folder}/blue.mp4`)
+      await tv.shows('blue')
+      await pick(ana, `${folder}/yellow.png`)
+      await tv.shows('yellow')
+      await ana.playLink(`${origin}/violet.png`)
+      await tv.shows('violet')
+    })
+  },
+
+  async 'a link takes the place of a screen, and a screen that of a link'(stage) {
+    await paint(stage.media)
+    const tv = await Tv.start(stage, 'Hall')
+    await withBrowser(async browser => {
+      const [sam, ana] = [await Person.arrive(browser), await Person.arrive(browser)]
+      await sam.scan(tv.receiver)
+      await share(sam, 'violet')
+      await tv.shows('violet')
+      await ana.scan(tv.receiver)
+      await ana.playLink(`${stage.media.origin}/red.mp4`)
+      await ana.click('Replace it')
+      await tv.shows('red')
+      // The page says by now whose it is, so to share is a yes to replacing it.
+      await sam.reads(/is showing something on Hall/)
+      await share(sam, 'green')
+      await tv.shows('green')
+    })
+  },
+
+  async 'a screen stays on when its connection is made again'(stage) {
+    const tv = await Tv.start(stage, 'Terrace')
+    await withBrowser(async browser => {
+      const sam = await Person.arrive(browser)
+      await sam.scan(tv.receiver)
+      const tab = await share(sam, 'violet')
+      await tv.shows('violet')
+      await sam.breakConnection()
+      await tab.evaluate(colour => { document.body.style.background = colour }, `#${hex('blue')}`)
+      await tv.shows('blue')
+    })
+  },
+
+  async 'a photo and a paused film are left alone for a minute'(stage) {
+    await paint(stage.media)
+    const [wall, bedroom] = [await Tv.start(stage, 'Wall'), await Tv.start(stage, 'Bedroom')]
+    await withBrowser(async browser => {
+      const [sam, ana] = [await Person.arrive(browser), await Person.arrive(browser)]
+      await sam.scan(wall.receiver)
+      await pick(sam, `${stage.media.folder}/yellow.png`)
+      await ana.scan(bedroom.receiver)
+      await pick(ana, `${stage.media.folder}/blue.mp4`)
+      await bedroom.shows('blue')
+      await ana.click(/^Pause$/)
+      await bedroom.receiver.waitFor('the pause', ({ cast }) => cast.state === 'paused')
+      await Promise.all([wall.shows('yellow', 60), bedroom.shows('blue', 60)])
+      await ana.click(/^Play$/)
+      const { cast } = await bedroom.receiver.waitFor('the film to go on', ({ cast }) => cast.state === 'playing')
+      await bedroom.receiver.waitFor('it to move', status => status.cast.media!.position > cast.media!.position + 500)
+      await bedroom.shows('blue')
+      expect((await wall.receiver.status()).cast.state === 'playing', 'the photo has gone')
+    })
+  },
+}
+
+await run(tests)

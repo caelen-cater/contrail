@@ -5,6 +5,7 @@ import { createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { Screen } from './screen.ts'
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 export const WINDOWS = process.platform === 'win32'
@@ -163,15 +164,19 @@ export class World {
     await found?.process.exited
   }
 
-  async receiver(name: string, relay: Relay, settings = '', env: Record<string, string> = {}): Promise<Receiver> {
+  /** Without a `screen` the display has no window. What it would show then goes into a file. */
+  async receiver(name: string, relay: Relay, settings = '', env: Record<string, string> = {}, screen?: Screen): Promise<Receiver> {
     const folder = join(this.folder, name)
     const port = await freePort()
     const config = join(this.folder, `${name}.toml`)
     writeFileSync(config, `name = ${JSON.stringify(name)}\nrelay = ${JSON.stringify(relay.host)}\nport = ${port}\n${settings}`)
     const frames = join(this.folder, `${name}.frames`)
-    this.run(name, [RECEIVER, '--display', 'headless', '--config', config, '--state', folder], { CONTRAIL_FRAMES_TO: frames, RUST_LOG: 'info,contrail_receiver=debug,contrail_display=debug,contrail_media=debug', ...env })
+    const command = [RECEIVER, '--display', screen ? 'window' : 'headless', '--config', config, '--state', folder]
+    const more = { ...(!screen && { CONTRAIL_FRAMES_TO: frames }), RUST_LOG: 'info,contrail_receiver=debug,contrail_display=debug,contrail_media=debug', ...env }
+    if (screen) screen.run(name, command, more)
+    else this.run(name, command, more)
     const key = await until('the receiver to write its key', () => readFileSync(join(folder, 'api-key'), 'utf8').trim() || null)
-    const receiver = new Receiver(`http://127.0.0.1:${port}`, key, frames)
+    const receiver = new Receiver(name, `http://127.0.0.1:${port}`, key, frames)
     await until('the receiver to have a code', async () => (await receiver.status()).pairing.code)
     return receiver
   }
@@ -201,11 +206,13 @@ export function privateAddress(): string {
 
 /** A receiver, seen through its local API. */
 export class Receiver {
+  readonly name: string
   readonly address: string
   readonly frames: string
   readonly #key: string
 
-  constructor(address: string, key: string, frames: string) {
+  constructor(name: string, address: string, key: string, frames: string) {
+    this.name = name
     this.address = address
     this.#key = key
     this.frames = frames

@@ -157,8 +157,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/debs
-          key: debs-receiver-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
-      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg coturn bubblewrap
+          key: debs-receiver-2-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg coturn bubblewrap xvfb openbox dbus xdotool imagemagick
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy --locked -p contrail-receiver -p contrail-display -p contrail-media --all-targets -- -D warnings
       - run: cargo test --locked -p contrail-receiver -p contrail-display -p contrail-media
@@ -176,6 +176,14 @@ jobs:
         env:
           # Shared runners have two slow cores, and encoding and decoding take most of the time.
           LATENCY_LIMIT: 250
+      - name: What can be seen in the window of the display
+        run: bun src/window.ts
+        working-directory: e2e
+        env:
+          SHOTS: ${{ runner.temp }}/shots
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: window, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
       - name: The conformance suite against both apps
         run: bun src/conformance.ts
         working-directory: e2e

@@ -53,6 +53,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Rust, GTK 4 and GStreamer.** One program can put the owner's page, the video and our own UI in one window, and use the hardware decoder of a Raspberry Pi.
 - **Our UI is a web page on every stage.** Three home screens with this much typography would be three times the work in GTK, and the settings page shares its parts.
 - **Everything passes through black.** Video can be put in place or taken away behind it without a flash, on hardware that can't fade video.
+- **The next cast waits for black too, even when its picture is there first, and the window keeps the pictures of two casts apart.** The end of the old cast used to wipe the picture of the new one, and the display stayed black while everybody said that it was playing. Now the last picture stays until the page covers it, and nothing is ever taken away but by whoever brought it.
+- **One test looks at the glass.** `e2e/src/window.ts` reads the colours of the real window in Xvfb, because everything else reads what comes out of the decoder and saw nothing wrong.
 - **labwc for the kiosk, not cage.** The small code and the prompt lie over the owner's page, which takes layer-shell, and cage does not have it.
 - **The kiosk's video is a layer-shell surface, not a window.** A browser that restarts would come up on top of a window for a moment.
 - **The kiosk draws the prompt and the small code itself, in Rust.** A second web view for them would take another 150 MB.

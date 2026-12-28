@@ -1,6 +1,6 @@
 /** A Linux desktop that nobody sees: an X server, a window manager, a bus, and browsers to put on it. */
 import { $, spawn, type Subprocess } from 'bun'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { environment, NotRun, until, type World } from './world.ts'
@@ -23,12 +23,18 @@ export class Screen {
     const server = spawn(['Xvfb', '-displayfd', '1', '-screen', '0', `${size}x24`, '-nolisten', 'tcp'], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
     world.keep('screen', server)
     const display = `:${(await firstLine(server)).trim()}`
-    const home = join(world.folder, 'home')
+    const another = (name: string) => {
+      for (let number = 1; ; number++) {
+        const folder = join(world.folder, number === 1 ? name : `${name}${number}`)
+        if (!existsSync(folder)) return folder
+      }
+    }
+    const home = another('home')
     // What programs ask the desktop, and what GTK reads by itself.
     await Bun.write(join(home, '.config/glib-2.0/settings/keyfile'), `[org/gnome/desktop/interface]\ncolor-scheme='${dark ? 'prefer-dark' : 'prefer-light'}'\n`)
     await Bun.write(join(home, '.config/gtk-3.0/settings.ini'), `[Settings]\ngtk-application-prefer-dark-theme=${dark}\ngtk-theme-name=${dark ? 'Adwaita-dark' : 'Adwaita'}\n`)
     // Named as short as can be: WebKit makes sockets in it, and their names may only have 107 characters.
-    const run = join(world.folder, 'r')
+    const run = another('r')
     mkdirSync(run, { mode: 0o700 })
     const own: Record<string, string | undefined> = {
       XDG_RUNTIME_DIR: run, DISPLAY: display, HOME: home, GDK_BACKEND: 'x11', GSETTINGS_BACKEND: 'keyfile', XDG_CURRENT_DESKTOP: 'GNOME',
