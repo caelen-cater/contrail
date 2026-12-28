@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { latency, readFrames } from '../../../e2e/src/frames.ts'
 import { serveMedia } from '../../../e2e/src/media.ts'
 import { suite } from '../../../e2e/src/suite.ts'
+import { PipeWire, TV } from '../../../e2e/src/pipewire.ts'
 import { until, World } from '../../../e2e/src/world.ts'
 import { APP, Phone } from './phone.ts'
 import { look } from './tv.ts'
@@ -42,7 +43,13 @@ const films = Bun.serve({
 /** For the display on this computer. The other one is for a display on the phone. */
 const film = `${made.origin}/film.mp4`
 const filmFromAfar = `http://${here}:${films.port}/film.mp4`
-const tv = await world.receiver('Kitchen TV', relay)
+/** The speakers of the display, which nobody hears but the test. Without them there is no test of the sound. */
+const speakers = await PipeWire.start(world).catch(error => {
+  console.log(`no test of the sound: ${(error as Error).message}`)
+  return undefined
+})
+const { XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS, PULSE_SERVER } = (speakers?.env ?? {}) as Record<string, string>
+const tv = await world.receiver('Kitchen TV', relay, undefined, speakers && { XDG_RUNTIME_DIR: XDG_RUNTIME_DIR!, DBUS_SESSION_BUS_ADDRESS: DBUS_SESSION_BUS_ADDRESS!, PULSE_SERVER: PULSE_SERVER!, PULSE_SINK: TV })
 const phone = await Phone.on(folder)
 const sdk = Number((await phone.shell('getprop', 'ro.build.version.sdk').text()).trim())
 console.log(`A server at ${relay.origin}, Android with API ${sdk}`)
@@ -165,6 +172,26 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.scene('ready')
     const services = await phone.shell('dumpsys', 'activity', 'services', APP).text()
     expect(!services.includes('SharingService') || !/isForeground=true/.test(services), 'the app still films the screen')
+  },
+
+  async 'the sound of the phone plays on the display'() {
+    if (!speakers) return 'not run'
+    await atTheDisplay()
+    await phone.tap('Send the sound too')
+    await phone.tap('Share this screen')
+    await phone.agreeToFilm()
+    await phone.scene('mirror')
+    await phone.picture('mirror-with-sound')
+    await phone.shell('am', 'start', '-W', '-n', `${APP}/sh.contrail.phone.PatternActivity`, '--ei', 'tone', '440')
+    let heard = 0
+    await until('the tone', async () => near(heard = await speakers.listen(TV), 440, 25), 40_000).catch(error => { throw new Error(`${(error as Error).message} What plays has ${heard} Hz`) })
+    await phone.press('BACK')
+    await phone.press('HOME')
+    await phone.say('stop')
+    await idle()
+    await phone.front()
+    await phone.tap('Send the sound too')
+    return `${heard} Hz, of 440`
   },
 
   async 'a locked phone stops sharing, or goes on, and says which'() {

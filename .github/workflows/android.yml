@@ -296,8 +296,8 @@ jobs:
         # GitHub's mirror of Ubuntu is sometimes so slow that these take longer than everything else.
         with:
           path: ~/debs
-          key: debs-android-phone-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
-      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg
+          key: debs-android-phone-with-sound-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg pipewire pipewire-bin pipewire-pulse wireplumber pulseaudio-utils gstreamer1.0-tools
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile
         working-directory: apps/android/e2e
