@@ -51,7 +51,7 @@ export type FailureReason =
   | 'wrong_number'
   /** The number was wrong too often (denied `wrong_number`). */
   | 'too_many_numbers'
-  /** Someone else was turned down, which changes the code for everybody waiting (denied `expired`). */
+  /** The code changed while this sender was waiting: someone else was turned down, or it was too old (denied `expired`). */
   | 'code_replaced'
   /** The visit of a guest is over (message `bye` `expired`). */
   | 'visit_over'

@@ -23,9 +23,9 @@ describe('what went wrong', () => {
 })
 
 it('says what is about to go to the display, and cuts a long name between two words', () => {
-  expect(words.CODE.body('contrail.sh', 'video', 'Film')).toBe('It is next to contrail.sh, in two groups. “Film” comes up right after.')
+  expect(words.CODE.body('contrail.sh', 'video', 'Film')).toBe('It looks like K7\u00a04M9X. The display shows it next to contrail.sh. “Film” comes up right after.')
   expect(words.CODE.body('contrail.sh', 'link', `${'word '.repeat(20)}end`)).toMatch(/ “(word )+word…” comes up right after\.$/)
-  expect(words.CODE.body('contrail.sh', 'tab', '')).toBe('It is next to contrail.sh, in two groups.')
+  expect(words.CODE.body('contrail.sh', 'tab', '')).toBe('It looks like K7\u00a04M9X. The display shows it next to contrail.sh.')
 })
 
 describe('the site next to a code', () => {

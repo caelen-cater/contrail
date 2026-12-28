@@ -52,7 +52,7 @@ export function explain(failure: Failure, around: Around): Message {
     }),
     code_unknown: () => ({
       title: `${site} does not know this code`,
-      body: `Look at the code again, and check that the display says ${site} next to it. If it says something else, change the site in the settings.`,
+      body: `It changes after each use, and every hour. Look again, and check that the display says ${site} next to it. If it says something else, change the site in the settings.`,
       remedies: [TYPE_CODE],
     }),
     too_many_codes: () => ({
@@ -68,6 +68,11 @@ export function explain(failure: Failure, around: Around): Message {
     no_connection: () => ({
       title: `No connection to ${site}`,
       body: 'Check your internet connection. Some work and guest networks block sites like this one.',
+      remedies: [RETRY],
+    }),
+    relay_down: () => ({
+      title: `${site} is out of order`,
+      body: 'That is not on your side. Try again in a while.',
       remedies: [RETRY],
     }),
     relay_busy: () => ({
@@ -123,7 +128,7 @@ export function explain(failure: Failure, around: Around): Message {
     }),
     code_replaced: () => ({
       title: `The code on ${tv} has changed`,
-      body: 'Someone else was turned down, and then the code changes for everybody who was waiting. Type the new one.',
+      body: 'It changes after each use, and every hour. Type the new one.',
       remedies: [TYPE_NEW_CODE],
     }),
     visit_over: () => ({
@@ -219,6 +224,9 @@ export function explain(failure: Failure, around: Around): Message {
   return messages[failure.reason]()
 }
 
+/** What a code looks like, and where on the display it is. */
+const whereCode = (site: string): string => `It looks like K7\u00a04M9X. The display shows it next to ${site}.`
+
 /** What is on its way, where a sentence starts with it. */
 const YOURS: Readonly<Record<Source, string>> = {
   screen: 'Your screen', window: 'Your window', region: 'Part of your screen', file: 'Your file', link: 'Your link',
@@ -230,10 +238,10 @@ export function heading(scene: Scene, view: View): { title: string; body: string
   const wish = view.wish
   switch (scene) {
     case 'home':
-      if (wish) return { title: `Where should ${wish.name ?? YOURS[wish.source].toLowerCase()} go?`, body: view.displays.length ? '' : `Type the code on the display. It is next to ${view.site}, in two groups.` }
+      if (wish) return { title: `Where should ${wish.name ?? YOURS[wish.source].toLowerCase()} go?`, body: view.displays.length ? '' : `Enter the code on your display. ${whereCode(view.site)}` }
       return view.displays.length
         ? { title: view.displays.some(({ known }) => known) ? 'Your displays' : 'Displays on this network', body: '' }
-        : { title: 'Type the code on the display', body: `It is next to ${view.site}, in two groups.` }
+        : { title: 'Enter the code on your display', body: whereCode(view.site) }
     case 'several':
       return { title: 'Which one is it?', body: 'More than one display shows a code like that.' }
     case 'ready':
@@ -254,7 +262,7 @@ export function heading(scene: Scene, view: View): { title: string; body: string
     case 'approve':
       return { title: `Say yes on ${tv}`, body: `It is asking about ${view.me}. Use its remote or touch the screen.${meanwhile(view)}` }
     case 'number':
-      return { title: `Type the number on ${tv}`, body: `It shows two digits for ${view.me}.${meanwhile(view)}` }
+      return { title: `Type the number ${tv} shows`, body: `Two digits, for ${view.me}.${meanwhile(view)}` }
     case 'replace':
       return { title: `${view.replace || 'Someone'} is showing something on ${tv}. Replace it?`, body: '' }
     case 'sending':

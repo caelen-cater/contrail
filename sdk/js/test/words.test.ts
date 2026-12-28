@@ -36,7 +36,7 @@ it('has words for everything that can go wrong, without any of ours', () => {
 it('writes the address of a relay as the display does', () => {
   vi.stubGlobal('navigator', { onLine: true })
   const view = { scene: 'pick', device: null } as View
-  expect(heading(view, { me: '', site: 'https://192.168.1.5:8443', known: false, title: '' }).body).toBe('It is next to 192.168.1.5:8443, in two groups.')
+  expect(heading(view, { me: '', site: 'https://192.168.1.5:8443', known: false, title: '' }).body).toBe('It looks like K7\u00a04M9X. The display shows it next to 192.168.1.5:8443.')
   expect(explain(new ContrailError('no_connection', { relay: 'http://localhost:8080' }), null, 'contrail.sh').title).toBe('No connection to localhost:8080')
   expect(explain(new ContrailError('relay_busy'), null, 'https://contrail.sh').title).toBe('contrail.sh is busy')
   vi.unstubAllGlobals()

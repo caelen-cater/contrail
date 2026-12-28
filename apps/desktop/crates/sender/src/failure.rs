@@ -14,6 +14,7 @@ pub enum Reason {
     TooManyCodes,
     Offline,
     NoConnection,
+    RelayDown,
     RelayBusy,
     Timeout,
     Forgotten,

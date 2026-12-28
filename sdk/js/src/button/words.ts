@@ -18,6 +18,9 @@ export const loadTroubles = (): Promise<void> => import('./troubles.ts').then(lo
 export const explain = (error: ContrailError, name: string | null, site: string): Message =>
   troubles?.explain(error, name, site) ?? { title: 'Part of this page did not load', body: 'Check your internet connection, then try again.', again: 'Try again' }
 
+/** What a code looks like, and where on the display it is. */
+export const whereCode = (site: string): string => `It looks like K7\u00a04M9X. The display shows it next to ${plainSite(site)}.`
+
 const isPicture = ({ status }: View): boolean => status?.media?.mime?.startsWith('image/') ?? false
 
 /** What is happening on the display, in a few words. */
@@ -35,11 +38,11 @@ function happening(view: View): string {
 export function heading(view: View, { me, site, known, title }: { me: string; site: string; known: boolean; title: string }): Message {
   const tv = view.device?.name ?? 'the display'
   switch (view.scene) {
-    case 'pick': return known ? { title: 'Send to a display', body: '' } : { title: 'Type the code on the display', body: `It is next to ${plainSite(site)}, in two groups.` }
+    case 'pick': return known ? { title: 'Send to a display', body: '' } : { title: 'Enter the code on your display', body: whereCode(site) }
     case 'connecting': return { title: view.approval ? `Putting it on ${tv}` : `Finding ${tv}`, body: 'This takes a moment.' }
     case 'queue': return { title: `Waiting for ${tv}`, body: 'It asks about one person at a time. Yours comes up by itself.' }
     case 'approve': return { title: `Say yes on ${tv}`, body: `It is asking about ${me}. Use its remote or touch the screen.` }
-    case 'number': return { title: `Type the number on ${tv}`, body: `It shows two digits for ${me}.` }
+    case 'number': return { title: `Type the number ${tv} shows`, body: `Two digits, for ${me}.` }
     case 'replace': return { title: `${view.replace!.owner} is showing something on ${tv}. Replace it?`, body: '' }
     case 'remote': return { title: view.status?.media?.title || title, body: happening(view) }
     case 'trouble': return explain(view.error!, view.device?.name ?? null, site)
@@ -51,6 +54,7 @@ export function onButton(view: View, title: string): string {
   switch (view.scene) {
     case 'pick': case 'trouble': return ''
     case 'connecting': return 'Connecting'
+    case 'number': return 'Type the number'
     case 'replace': return `${view.device?.name} is in use`
     case 'remote': return happening(view)
     default: return title

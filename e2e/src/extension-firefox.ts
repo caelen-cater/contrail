@@ -176,7 +176,7 @@ async function sendScreen(user: User, receiver: Receiver, world: World, screen: 
   if (isKnown) {
     await user.click('popup', name)
   } else {
-    await user.reads('popup', 'Type the code on the display')
+    await user.reads('popup', 'Enter the code on your display')
     await user.type(receiver)
     await until('the window', () => user.inside('window', `return Boolean(content.document.querySelector('h1'))`))
     await receiver.approve()

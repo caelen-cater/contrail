@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use contrail_core::address::RelayAddress;
+use contrail_core::api::ResolveError;
 use contrail_core::ids::DeviceId;
 use contrail_core::mdns;
 use contrail_core::message::{Caps, DeviceKind, Mode, Profile, VideoCap};
@@ -513,14 +514,9 @@ impl Desk {
             let found = match http(&relay, request).await {
                 Err(error) => Err(Failure::new(Reason::NoConnection).because(error)),
                 Ok(answer) => {
-                    use contrail_core::api::ResolveError as E;
-                    contrail_core::api::resolved_code(&answer).map_err(|error| match error {
-                        E::NoSuchCode => Failure::new(Reason::CodeUnknown),
-                        E::RateLimited { retry_after } => {
-                            Failure::new(Reason::RelayBusy).retry_after(retry_after)
-                        }
-                        E::Failed => Failure::new(Reason::NoConnection),
-                    })
+                    let status = answer.status;
+                    contrail_core::api::resolved_code(&answer)
+                        .map_err(|error| not_found(error, status))
                 }
             };
             let _ = news.send(News::Code(
@@ -1009,6 +1005,19 @@ pub fn web_address(text: &str) -> Option<(String, String)> {
     Some((url.to_string(), title.to_owned()))
 }
 
+/// Why the site has no display for a code. `status` is that of its answer.
+fn not_found(error: ResolveError, status: u16) -> Failure {
+    match error {
+        ResolveError::NoSuchCode => Failure::new(Reason::CodeUnknown),
+        ResolveError::RateLimited { retry_after } => {
+            Failure::new(Reason::RelayBusy).retry_after(retry_after)
+        }
+        // It has answered, so nothing is wrong with the way there.
+        ResolveError::Failed if status >= 500 => Failure::new(Reason::RelayDown),
+        ResolveError::Failed => Failure::new(Reason::NoConnection),
+    }
+}
+
 /// `Big%20Buck` gives `Big Buck`. What makes no sense stays as it is.
 fn decoded(text: &str) -> String {
     let bytes = text.as_bytes();
@@ -1056,6 +1065,24 @@ async fn sleep_until(at: Option<Instant>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_site_that_is_out_of_order_is_not_a_network_that_is() {
+        let reason = |error, status| not_found(error, status).reason;
+        assert_eq!(reason(ResolveError::Failed, 503), Reason::RelayDown);
+        assert_eq!(reason(ResolveError::Failed, 403), Reason::NoConnection);
+        assert_eq!(reason(ResolveError::NoSuchCode, 404), Reason::CodeUnknown);
+        let busy = not_found(
+            ResolveError::RateLimited {
+                retry_after: Some(60),
+            },
+            429,
+        );
+        assert_eq!(
+            (busy.reason, busy.retry_after),
+            (Reason::RelayBusy, Some(60))
+        );
+    }
 
     #[test]
     fn an_address_is_made_whole_and_named() {

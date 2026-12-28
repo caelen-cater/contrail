@@ -5,7 +5,7 @@ import { explain, heading, mirrorHints, receivingHeading } from '../src/words.ts
 
 const NEVER = /\b(relay|peer|pairing|session|webrtc|receiver)\b|\u2014/i
 const REASONS: readonly Reason[] = [
-  'bad_link', 'link_changed', 'bad_code', 'code_unknown', 'too_many_codes', 'offline', 'no_connection', 'relay_busy', 'timeout', 'forgotten', 'wrong_device',
+  'bad_link', 'link_changed', 'bad_code', 'code_unknown', 'too_many_codes', 'offline', 'no_connection', 'relay_down', 'relay_busy', 'timeout', 'forgotten', 'wrong_device',
   'crowded', 'out_of_date', 'declined', 'no_answer', 'not_allowed', 'too_many_numbers', 'code_replaced', 'visit_over', 'switched_off', 'busy', 'not_supported',
   'nothing_on', 'load_failed', 'format', 'protected', 'file_gone', 'no_path', 'connection_lost', 'cancelled', 'no_screen_capture', 'screen_failed',
   'window_closed', 'no_encoder', 'unexpected',

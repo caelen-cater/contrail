@@ -92,7 +92,7 @@ const tests: Tests = {
     const tv = await world.receiver('Kitchen TV', relay)
     const screen = await Screen.start(world, { size: '1600x1000' })
     const view = await WebView.open(screen, APP, await settings(world, relay))
-    await view.reads(/Type the code on the display|Displays on this network/)
+    await view.reads(/Enter the code on your display|Displays on this network/)
     expect(!(await view.run('return matchMedia("(prefers-color-scheme: dark)").matches')), 'the window is dark, and the desktop is not')
     await shot(view, '1-code')
     // Sent as soon as it is whole, as somebody types it.
@@ -101,7 +101,7 @@ const tests: Tests = {
     await shot(view, '2-ready')
     expect((await tv.status()).approval === null, 'the display asked before anyone pressed Share')
     await view.click('Share this screen')
-    await view.reads(/Say yes on Kitchen TV|Type the number on Kitchen TV/)
+    await view.reads(/Say yes on Kitchen TV|Type the number Kitchen TV shows/)
     await shot(view, '3-approve')
     await tv.approve()
     await view.reads(/Your screen is on Kitchen TV/)

@@ -44,7 +44,7 @@ export function mountWindow(root: HTMLElement, store: Store): void {
     if (next === 'address') {
       return { title: `Play a link on ${view.display?.name ?? 'the display'}`, body: 'One that leads straight to a video, a picture or music, such as an address ending in .mp4. Pages with a video in them do not work.' }
     }
-    if (next === 'home' && only) return { title: `Type the code on ${only.name ?? 'the display'}`, body: only.half ? 'The first half is there already. The rest is next to it on the display.' : 'It is on its screen, in two groups.' }
+    if (next === 'home' && only) return { title: `Enter the code on ${only.name ?? 'the display'}`, body: only.half ? 'The first half is there already. The rest is next to it on the display.' : 'It looks like K7\u00a04M9X.' }
     if (next === 'trouble' && view.failure) return explain(view.failure, { display: view.display?.name ?? null, site: view.site, now: new Date() })
     return heading(next, view)
   }

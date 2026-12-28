@@ -1,7 +1,7 @@
 /** What the program behind the window says, and what it can be asked. Both are made in `src/bridge.rs`. */
 
 export type Reason =
-  | 'bad_link' | 'link_changed' | 'bad_code' | 'code_unknown' | 'too_many_codes' | 'offline' | 'no_connection' | 'relay_busy'
+  | 'bad_link' | 'link_changed' | 'bad_code' | 'code_unknown' | 'too_many_codes' | 'offline' | 'no_connection' | 'relay_down' | 'relay_busy'
   | 'timeout' | 'forgotten' | 'wrong_device' | 'crowded' | 'out_of_date'
   | 'declined' | 'no_answer' | 'not_allowed' | 'too_many_numbers' | 'code_replaced' | 'visit_over' | 'switched_off'
   | 'busy' | 'not_supported' | 'nothing_on' | 'load_failed' | 'format' | 'protected' | 'file_gone' | 'no_path' | 'connection_lost'

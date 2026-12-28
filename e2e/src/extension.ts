@@ -61,7 +61,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await screen.keys('Return')
     await Bun.sleep(1500)
     popup = await user.press(page)
-    await reads(popup, 'Type the code on the display')
+    await reads(popup, 'Enter the code on your display')
     await user.type(popup, receiver)
     await until('the question', async () => (await receiver.status()).approval)
     expect(await user.hasPopup(), 'the popup is gone before the display has let anybody in')
@@ -168,7 +168,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     })
     let popup = await user.press(page)
     await choose(popup, 'Video')
-    await reads(popup, 'Type the code on the display')
+    await reads(popup, 'Enter the code on your display')
     await user.type(popup, receiver)
     await receiver.approve()
     const { cast } = await receiver.waitFor('the film', status => status.cast.state === 'playing' && status.cast.media?.title === 'A film on a page')
@@ -312,7 +312,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await choose(popup, 'Video')
     await reads(popup, 'This video only plays here')
     await click(popup, 'Send this tab')
-    await reads(popup, 'Type the code on the display')
+    await reads(popup, 'Enter the code on your display')
     await popup.keyboard.press('Escape')
 
     // As Netflix and Disney+ do it, with the one kind of lock that every browser has.

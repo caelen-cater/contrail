@@ -140,7 +140,7 @@ const tests: Tests = {
     const desktop = Desktop.start(world)
     const tv = await world.receiver('Kitchen TV', relay)
     const { app } = await open(world, relay)
-    await app.reads(/Type the code on the display|Displays on this network/)
+    await app.reads(/Enter the code on your display|Displays on this network/)
     await shot(desktop, '2-app')
     const [{ x, y, width, height }, room] = [(await desktop.windows('Contrail'))[0]!, await desktop.room()]
     const inside = x >= room.x && y >= room.y && x + width <= room.x + room.width && y + height <= room.y + room.height
@@ -149,7 +149,7 @@ const tests: Tests = {
     await app.reads(/Share to Kitchen TV|Share to this display/)
     await shot(desktop, '3-ready')
     await app.click('Share this screen')
-    await app.reads(/Say yes on Kitchen TV|Type the number on Kitchen TV/)
+    await app.reads(/Say yes on Kitchen TV|Type the number Kitchen TV shows/)
     await tv.approve()
     await app.reads(/Your screen is on Kitchen TV/)
     await tv.waitFor('the picture', ({ cast }) => cast.state === 'playing')

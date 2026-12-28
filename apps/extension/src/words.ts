@@ -2,7 +2,7 @@
 import { ContrailError, type FailureReason } from '@contrail/sdk'
 import { plainSite } from '@contrail/sdk/src/error.ts'
 import { explain as elsewhere } from '@contrail/sdk/src/button/troubles.ts'
-import type { Message } from '@contrail/sdk/src/button/words.ts'
+import { whereCode, type Message } from '@contrail/sdk/src/button/words.ts'
 import type { Shown, Trouble, What } from './shown.ts'
 
 export type Source = 'tab' | 'screen' | 'video' | 'link'
@@ -16,9 +16,9 @@ export const SOURCES: Readonly<Record<Source, { tab: string; title: string }>> =
 
 /** `title`: of the video or the link that is about to go there. */
 export const CODE = {
-  title: 'Type the code on the display',
+  title: 'Enter the code on your display',
   body: (site: string, source: Source, title: string) =>
-    `It is next to ${plainSite(site)}, in two groups.${source === 'screen' ? ' You choose a window or your screen after that.' : title && ` “${short(title)}” comes up right after.`}`,
+    `${whereCode(site)}${source === 'screen' ? ' You choose a window or your screen after that.' : title && ` “${short(title)}” comes up right after.`}`,
 }
 const short = (title: string): string => (title.length > 60 ? `${title.slice(0, 58).replace(/\s+\S*$/, '')}…` : title)
 
@@ -48,7 +48,7 @@ export function explain({ reason, details }: Trouble, name: string | null, site:
     not_supported: details.mode === 'mirror'
       ? { title: `${name ?? 'The display'} cannot show a live picture`, body: 'It can play videos from a link. Right-click one, and send that.' }
       : { title: `${name ?? 'The display'} cannot play links`, body: 'It can show the whole tab instead.' },
-    no_path: { title: `This network keeps you and ${tv} apart`, body: 'Guest and office networks often do. Put both on the same home Wi-Fi or on a phone’s hotspot. Videos from a link play even so.', again: 'Try again' },
+    no_path: { title: `This network keeps you and ${tv} apart`, body: 'Guest and office networks often do. Put both on the same home Wi-Fi or on a phone’s hotspot. Links play even so, because the display opens them itself.', again: 'Try again' },
     connection_lost: { title: `The connection to ${tv} broke`, body: 'Nothing is being sent now. If it happens often, move closer to the Wi-Fi.', again: 'Send it again' },
     screen_blocked: isTab
       ? { title: 'The browser did not hand over this tab', body: 'It may have gone to another page since. Open Contrail again on the tab that you want to send.' }
@@ -74,8 +74,8 @@ export function heading(shown: Shown, here = false): Message {
     case 'connecting': return { title: inside ? `Putting it on ${tv}` : `Finding ${tv}`, body: 'This takes a moment.' }
     case 'queue': return { title: `Waiting for ${tv}`, body: 'It asks about one person at a time. Yours comes up by itself.' }
     case 'approve': return { title: `Say yes on ${tv}`, body: `It is asking about ${me}. Use its remote or touch the screen.` }
-    case 'number': return { title: `Type the number on ${tv}`, body: `It shows two digits for ${me}.` }
-    case 'choosing': return { title: 'Choose what to share', body: 'A window or a whole screen. Your browser is asking.' }
+    case 'number': return { title: `Type the number ${tv} shows`, body: `Two digits, for ${me}.` }
+    case 'choosing': return { title: 'Choose what to share', body: 'A screen or a window. Your browser is asking.' }
     case 'choose': return { title: `Now choose what goes on ${tv}`, body: 'Your browser asks which window or screen.' }
     case 'replace': return { title: `${shown.replace!.owner} is showing something on ${tv}. Replace it?`, body: '' }
     case 'trouble': return explain(shown.error!, shown.device?.name ?? null, shown.site, what?.kind === 'tab')
