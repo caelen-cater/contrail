@@ -30,8 +30,8 @@ public final class Finder {
             MainActor.assumeIsolated { self?.take(results) }
         }
         browser.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
             MainActor.assumeIsolated {
-                guard let self else { return }
                 switch state {
                 case .waiting(.dns(DNSServiceErrorType(kDNSServiceErr_PolicyDenied))): isBlocked = true
                 case .ready: isBlocked = false
@@ -112,10 +112,8 @@ private final class Resolver {
         let context = Unmanaged.passUnretained(self).toOpaque()
         let status = DNSServiceResolve(&service, 0, 0, name, type, domain, { _, _, interface, error, _, host, port, _, _, context in
             guard error == kDNSServiceErr_NoError, let host, let context else { return }
-            let host = String(cString: host), port = UInt16(bigEndian: port)
-            MainActor.assumeIsolated {
-                Unmanaged<Resolver>.fromOpaque(context).takeUnretainedValue().find(host, port, interface)
-            }
+            let name = String(cString: host), port = UInt16(bigEndian: port), resolver = Unmanaged<Resolver>.fromOpaque(context)
+            MainActor.assumeIsolated { resolver.takeUnretainedValue().find(name, port, interface) }
         }, context)
         if status == kDNSServiceErr_NoError { DNSServiceSetDispatchQueue(service, .main) }
     }
@@ -133,9 +131,8 @@ private final class Resolver {
                 guard getnameinfo(address, socklen_t(address.pointee.sa_len), &text, socklen_t(text.count), nil, 0, NI_NUMERICHOST) == 0
                 else { return }
                 let isThere = flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0, ip = String(cString: text)
-                MainActor.assumeIsolated {
-                    Unmanaged<Resolver>.fromOpaque(context).takeUnretainedValue().hear(ip, isThere)
-                }
+                let resolver = Unmanaged<Resolver>.fromOpaque(context)
+                MainActor.assumeIsolated { resolver.takeUnretainedValue().hear(ip, isThere) }
             }, context
         )
         if status == kDNSServiceErr_NoError { DNSServiceSetDispatchQueue(lookUp, .main) }

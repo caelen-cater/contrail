@@ -39,8 +39,9 @@ public final class Doorway {
         }
         listener.service = service
         listener.stateUpdateHandler = { [weak self, weak listener] state in
+            guard let self, let listener else { return }
             MainActor.assumeIsolated {
-                guard let self, let listener, listener === self.listener else { return }
+                guard listener === self.listener else { return }
                 switch state {
                 case .ready:
                     port = listener.port?.rawValue
@@ -58,9 +59,8 @@ public final class Doorway {
             }
         }
         listener.newConnectionHandler = { [weak self] connection in
-            MainActor.assumeIsolated {
-                if let self { greet(connection) } else { connection.cancel() }
-            }
+            guard let self else { return connection.cancel() }
+            MainActor.assumeIsolated { greet(connection) }
         }
         self.listener = listener
         listener.start(queue: .main)
@@ -88,8 +88,8 @@ public final class Doorway {
         let key = ObjectIdentifier(connection)
         visitors[key] = connection
         connection.stateUpdateHandler = { [weak self, weak connection] state in
+            guard let self, let connection else { return }
             MainActor.assumeIsolated {
-                guard let self, let connection else { return }
                 switch state {
                 case .ready:
                     guard let socket = accept() else { return connection.cancel() }
@@ -145,8 +145,9 @@ public final class DisplayWire: Wire {
 
     private func receive(_ socket: Int64, _ connection: NWConnection) {
         connection.receiveMessage { [weak self] data, context, _, error in
+            guard let self else { return }
             MainActor.assumeIsolated {
-                guard let self, self.visitors[socket] === connection else { return }
+                guard self.visitors[socket] === connection else { return }
                 let kind = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
                 guard error == nil, let kind else { return self.end(socket, nil) }
                 switch kind.opcode {

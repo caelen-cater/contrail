@@ -69,6 +69,6 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build -project Contrail.xcodeproj -scheme ${{ matrix.scheme }} -destination '${{ matrix.destination }}' \
-            -derivedDataPath $DERIVED ARCHS=arm64 CODE_SIGN_IDENTITY=- -skipPackagePluginValidation -showBuildTimingSummary > build.log 2>&1 \
+            -derivedDataPath $DERIVED ARCHS=arm64 CODE_SIGN_IDENTITY=- -IDEBuildingContinueBuildingAfterErrors=YES -skipMacroValidation > build.log 2>&1 \
             && tail -30 build.log || { grep -E 'error:|warning: unre|fatal' build.log | sort -u | head -80; exit 1; }
           grep -E '\bwarning:' build.log | grep -v SourcePackages | sort -u | head -40 || true
