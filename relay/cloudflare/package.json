@@ -9,7 +9,7 @@
     "check": "tsc && tsc -p test && tsc -p test/files && tsc -p tools",
     "test": "bun test tools && vitest run",
     "dev": "bun tools/build.ts --http && wrangler dev --var HOSTS: --infer-origin-from-routes=false",
-    "deploy": "bun tools/build.ts && bun tools/keep.ts && wrangler deploy"
+    "deploy": "bun tools/build.ts && bun tools/deploy.ts"
   },
   "dependencies": { "@contrail/relay-core": "workspace:*", "hono": "5.0.5" },
   "devDependencies": {

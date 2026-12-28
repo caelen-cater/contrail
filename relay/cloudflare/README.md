@@ -58,7 +58,7 @@ openssl rand -base64 48 | bunx wrangler secret put TOKEN_SECRET
 
 Nobody notices a deployment. Rooms are asleep nearly all the time, and take up the new code when they wake, with their sockets still open: a display that was visited every half minute kept its connection through three deployments. Should Cloudflare restart a room all the same, its devices dial again by themselves. Casts that are running go on in any case, because video does not go through here.
 
-`bun run deploy` also takes along the files that earlier deployments had in `/assets`, for a week after they were last part of a build (`tools/keep.ts`). Without that, a page that is still the old one for some seconds, or one that has been open for hours, would ask for files that are gone. `/files.json` holds the list.
+A deployment does not arrive everywhere at once: for up to half a minute one computer of Cloudflare's has the new pages while the next one has none of their files, and the other way round. So `bun run deploy` goes in two steps when there are new files, first those with the old pages, and half a minute later the new pages (`tools/deploy.ts`). It also takes along the files that earlier deployments had in `/assets`, for a week after they were last part of a build, for pages that have been open for hours. `/files.json` holds the list.
 
 ### The address
 
