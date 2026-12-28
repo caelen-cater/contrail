@@ -657,6 +657,13 @@ describe('known displays', () => {
     expect(scenes).toEqual(['code', 'ready'])
   })
 
+  it('have their name on the page before the client is there', () => {
+    const known = [{ id: 'mfrggzdfmztwq2lknnwg', name: 'Kitchen TV', known: true }]
+    const app = new App(() => new Promise(() => {}), { can: { secure: true, screen: true, tab: true, camera: true }, visit() {} } as unknown as Tools, 'contrail.sh', known)
+    app.open(new URL('https://contrail.sh/c/mfrggzdfmztwq2lknnwg'))
+    expect(heading('ready', app.store.value).title).toBe('Finding Kitchen TV')
+  })
+
   it('that are off are looked for by name, with a word after a while, and can then be forgotten', async () => {
     const { app, client, scene, state } = start('known-off', { address: 'https://contrail.sh/' })
     await pass(1 * SECONDS)

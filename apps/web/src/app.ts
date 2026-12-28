@@ -108,7 +108,8 @@ export class App {
       this.#tools.visit(`/c/${id}`, 'replace')
     }
     const way = given ?? kept
-    this.#goTo({ id, name: null, known: false }, way ?? null, client => {
+    const friend = this.#state.known.find(device => device.id === id)
+    this.#goTo(friend ?? { id, name: null, known: false }, way ?? null, client => {
       const known = client.devices.find(device => device.id === id)
       if (given) return client.pair(given)
       if (known) return Promise.resolve(known)
