@@ -43,6 +43,8 @@
   {"name": "f-close", "page": "index.html?files&shot=close", "width": 640, "height": 360, "seconds": 1, "fps": 30},
   {"name": "f-dive", "page": "index.html?files&shot=dive", "width": 640, "height": 360, "seconds": 6, "fps": 30},
   {"name": "f-night", "page": "index.html?files&shot=night", "width": 640, "height": 360, "seconds": 1, "fps": 30},
+  {"name": "f-noon-2", "page": "index.html?files&shot=ground-noon&seed=2", "width": 640, "height": 360, "stills": [1]},
+  {"name": "f-noon-9", "page": "index.html?files&shot=ground-noon&seed=9", "width": 640, "height": 360, "stills": [1]},
   {"name": "p-ground-noon", "page": "index.html?files&shot=ground-noon&crop=700,440", "width": 640, "height": 360, "seconds": 1, "fps": 30},
   {"name": "p-ground-evening", "page": "index.html?files&shot=ground-evening&crop=700,440", "width": 640, "height": 360, "seconds": 1, "fps": 30},
   {"name": "p-cruise", "page": "index.html?files&shot=cruise&crop=640,640", "width": 640, "height": 360, "seconds": 1, "fps": 30},

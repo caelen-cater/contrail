@@ -41,7 +41,7 @@ float denseAt(float d, float soft) { return thick * smoothstep(0.0, soft, d); }
 float shadeAt(vec3 q) {
   if (q.y > box.z) return 1.0;
   if (q.y < box.y) q += sunTowards * ((box.y - q.y) / max(0.03, sunTowards.y));
-  return exp(-0.5 * textureLod(lamp, inBox(q), 0.0).r);
+  return textureLod(lamp, inBox(q), 0.0).a;
 }
 `
 

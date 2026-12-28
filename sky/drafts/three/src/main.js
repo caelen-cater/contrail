@@ -31,7 +31,7 @@ function look(t) {
   camera.updateMatrixWorld()
 }
 
-const exposure = Number(ask.get('light') ?? shot.exposure ?? 4.5)
+const exposure = Number(ask.get('light') ?? shot.exposure ?? 5)
 const film = { canvas, took: {} }
 let clouds, veil, veils, picture, develop, glare, last = -9, light
 film.ready = (async () => {

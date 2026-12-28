@@ -1,5 +1,5 @@
 import { DataTexture, Matrix4, NearestFilter, RedFormat, RepeatWrapping, UnsignedByteType, Vector2, Vector3, Vector4 } from 'three'
-import { makeBillows, makeLamp } from './billows.js'
+import { bendShell, makeBillows, makeLamp } from './billows.js'
 import { makeClouds, makeSettle, makeTarget } from './clouds.js'
 import { blueNoise } from './noise.js'
 import { makeShell, SCENES } from './weather.js'
@@ -16,9 +16,11 @@ const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += 
 export function makeEngine({ renderer, camera, tables, shot, quality, seed, lap = () => {} }) {
   const scene = SCENES[shot.scene], q = typeof quality === 'string' ? QUALITY[quality] : quality, sun = new Vector3(...(shot.night ? shot.moon : shot.sun))
   const shell = makeShell(scene, seed ?? shot.seed ?? 11, shot.hero)
-  shot.prepare?.(shell)
   lap('shell')
-  const billows = makeBillows(renderer), lamp = makeLamp(renderer, shell, scene.grid / 2, scene.floors)
+  const billows = makeBillows(renderer)
+  bendShell(renderer, shell, billows)
+  shot.prepare?.(shell)
+  const lamp = makeLamp(renderer, shell, scene.grid / 2, scene.floors)
   lap('billows')
   lamp.bake(sun)
   lap('lamp')

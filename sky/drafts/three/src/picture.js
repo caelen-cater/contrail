@@ -186,6 +186,7 @@ void main() {
   float bright = dot(c, vec3(0.2126, 0.7152, 0.0722));
   // Eyes see little colour by moonlight, and that is blue.
   c = mix(c, mix(c, bright * vec3(0.62, 0.82, 1.32), 0.62), night);
+  c = max(mix(vec3(bright), c, 1.14), 0.0);
   bright = dot(c, vec3(0.2126, 0.7152, 0.0722));
   float shown = curve(vec3(bright)).x;
   c = mix(c * shown / max(bright, 1e-5), curve(c), 0.7);
