@@ -57,7 +57,7 @@
       "how": {
         "needs": "Windows 10 or 11 with Visual Studio’s C++ tools, Rust, Bun 1.4, Git and NSIS, in a copy of the repository.",
         "from": ["apps/desktop/packaging/windows/README.md"],
-        "run": ["apps\\desktop\\packaging\\windows\\get-gstreamer.ps1 C:\\gstreamer    # once, and set what it prints", "bun install; bun run --cwd apps/desktop build", "cargo build --release -p contrail-desktop -p contrail-receiver -p contrail-fetch", "apps\\desktop\\packaging\\windows\\build-installer.ps1 dist"],
+        "run": ["apps\\desktop\\packaging\\windows\\get-gstreamer.ps1 C:\\gstreamer    # once, and set what it prints", "bun install; bun run --cwd apps/desktop build", "bash core/without-paths.sh cargo build --release -p contrail-desktop -p contrail-receiver -p contrail-fetch", "apps\\desktop\\packaging\\windows\\build-installer.ps1 dist"],
         "then": "The installer is in dist. It is not signed, so Windows warns about it: press More info, then Run anyway."
       }
     },
