@@ -197,7 +197,8 @@ paths:
         really is. From then on the weather service of the settings is asked about
         every 15 minutes, and is told the latitude and the longitude with two
         decimals and nothing else about the display. Until a place is set, nobody is
-        asked anything.
+        asked anything, nor while the home screen shows no weather: `home.weather`
+        is `off`, or the screen is not the sky.
       requestBody:
         required: true
         content:
@@ -296,7 +297,8 @@ components:
         How much of the weather the sky shows. `simple` is a small picture of the sky
         and the temperature. `detailed` adds the sky in words, today's high and low,
         and the place. This is what the owner wants to see, not whether there is
-        any: nothing shows before the display has a place, whatever this says.
+        any: nothing shows before the display has a place, whatever this says. With
+        `off` nobody is asked for the weather, and the sky has fair weather of its own.
       type: string
       enum: ["off", simple, detailed]
       default: simple
@@ -477,9 +479,14 @@ components:
           required: [unit]
           properties:
             unit: { $ref: "#/components/schemas/Unit" }
+            asks:
+              type: boolean
+              description: >
+                Whether the weather service is asked at all: there is a place, and
+                the home screen shows the weather
             now:
               description: >
-                Null without a place, until the first answer, and when the last
+                Null when nobody is asked, until the first answer, and when the last
                 answer is more than two hours old.
               oneOf: [{ $ref: "#/components/schemas/Weather" }, { type: "null" }]
             problem:
