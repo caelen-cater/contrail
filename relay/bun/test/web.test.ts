@@ -35,6 +35,19 @@ test("the web sender comes with the right types and a way to ask whether it chan
   expect((await (await fetch(`${relay.http}/.well-known/contrail`)).json() as { features: string[] }).features).toContain("web");
 });
 
+test("only a TURN server is listed as one, and the log says the same", async () => {
+  const has = async (env: Record<string, string>) => {
+    const relay = await start(env);
+    const { features } = (await (await fetch(`${relay.http}/.well-known/contrail`)).json()) as { features: string[] };
+    const { fields } = relay.logs.find(({ event }) => event === "started")!;
+    expect(fields["turn"]).toBe(features.includes("turn"));
+    return features.includes("turn");
+  };
+  expect(await has({})).toBe(false);
+  expect(await has({ TURN_URLS: "stun:t.example:3478" })).toBe(false);
+  expect(await has({ TURN_URLS: "stun:t.example:3478,turn:t.example:3478", TURN_SECRET: "x" })).toBe(true);
+});
+
 test("nothing outside the folder can be had", async () => {
   const relay = await start({ WEB_DIR: webFolder() });
   for (const path of ["/../secret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2f..%2fsecret.txt", "/.hidden", "/assets", "/assets/"]) {

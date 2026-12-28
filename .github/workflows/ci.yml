@@ -139,7 +139,7 @@ jobs:
       - name: Conformance
         run: |
           cp relay/cloudflare/.dev.vars.example relay/cloudflare/.dev.vars
-          (cd relay/cloudflare && exec bun run wrangler dev --port 8787 --var HOSTS:) &
+          (cd relay/cloudflare && exec bun run dev --port 8787) &
           curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://localhost:8787/.well-known/contrail
           bun spec/conformance/src/main.ts relay http://localhost:8787 --limits --slow
 

@@ -220,7 +220,7 @@ describe("TURN over HTTP", () => {
 
   test("whoever gives out credentials learns which device asks, and from where", async () => {
     const asked: string[][] = [];
-    const { call, tokenFor } = setUp({ turn: { issue: (...who) => (asked.push(who), { iceServers: [], ttl: 3600 }) } });
+    const { call, tokenFor } = setUp({ turn: { hasServer: true, issue: (...who) => (asked.push(who), { iceServers: [], ttl: 3600 }) } });
     const { id } = new Device();
     await call("POST", "/v1/turn", { token: tokenFor("receiver", id), address: "2001:db8::7" });
     expect(asked).toEqual([[id, "2001:db8:0:0::/64"]]);
@@ -240,6 +240,12 @@ describe("about the relay", () => {
     const bare = setUp({ assets: null, turn: new SharedSecretTurn(["turn:t.example"], "s", new FakeClock(), 3600) });
     expect((await bare.call("GET", "/.well-known/contrail")).json["features"]).toEqual(["pair-code", "turn"]);
     expect(errorOf(await bare.call("GET", "/"))).toEqual([404, "not_found", "string"]);
+  });
+
+  test("a STUN server is no TURN server", async () => {
+    const { call, tokenFor } = setUp({ turn: new SharedSecretTurn(["stun:s.example"], "", new FakeClock(), 3600) });
+    expect((await call("GET", "/.well-known/contrail")).json["features"]).not.toContain("turn");
+    expect((await call("POST", "/v1/turn", { token: tokenFor("sender") })).json).toEqual({ iceServers: [{ urls: ["stun:s.example"] }], ttl: 3600 });
   });
 
   test("the name is the one that was asked for, if it is one of its own", async () => {

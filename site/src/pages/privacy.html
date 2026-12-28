@@ -22,13 +22,13 @@
       <dt>It does not learn</dt>
       <dd>Names of people or displays, the secret half of a code, the address of anything that is played, or anything else about what is sent.</dd>
       <dt>It keeps</dt>
-      <dd>Nothing that says who sent what. A code is kept with the ID of its display. Ten minutes after the code ends it may be deleted, and it is deleted when a display next asks for a new code, which on a quiet service can be much later.</dd>
+      <dd>Nothing that says who sent what. A code is kept with the ID of its display, and deleted between ten and fifteen minutes after it ends.</dd>
       <dt>It counts</dt>
       <dd>How often one network address asks, so that nobody can flood it. A first guard, which is Cloudflare’s, counts by the address itself for a minute. The service’s own counter does not hold the address but a number that only the service can work out from it, and its count is deleted when the limits have filled up again.</dd>
       <dt>Its logs</dt>
       <dd>Hold warnings and errors, with no code, no token, no network address and no whole device ID. A sign-in that is turned down is noted with the start of the device ID and the name and version of the app.</dd>
     </dl>
-    <p>A service that gives out access to a server that hands video on also counts who got it that day, by device ID and by the same number in place of the address. It deletes that count the next time somebody asks for access on a later day.</p>
+    <p>A service that gives out access to a server that hands video on also counts who got it that day, by device ID and by the same number in place of the address. It deletes that count at midnight UTC. How often access was given out in all, by day, stays until the month is over.</p>
     <p class="links"><a href="{{gh:relay/cloudflare/README.md#what-the-relay-keeps}}" rel="noopener">The same in the service’s own words</a><a href="{{gh:spec/PROTOCOL.md#17-security-notes}}" rel="noopener">Section 17 of the protocol</a></p>
   </div>
 </section>

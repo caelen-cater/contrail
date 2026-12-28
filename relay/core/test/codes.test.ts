@@ -190,3 +190,25 @@ test("a second server on the same database knows everything the first did", () =
   expect(after.resolve(released)).toBeNull();
   expect(after.keep("tv", code)?.code).toBe(code);
 });
+
+describe("clearing up", () => {
+  test("a code goes when its rest is over, and each time says when to come back", () => {
+    const { clock, codes, sql } = setUp();
+    expect(codes.sweep()).toBeNull();
+    const started = clock.now();
+    codes.pick("tv", true);
+    clock.advance(MINUTE);
+    codes.pick("tv", true);
+    // The first one ended when the second was picked, and the second lasts for ten minutes.
+    expect(codes.sweep()).toBe(started + 11 * MINUTE);
+    clock.advance(10 * MINUTE - 1);
+    codes.sweep();
+    expect(sql.all("SELECT 1 FROM codes")).toHaveLength(2);
+    clock.advance(1);
+    expect(codes.sweep()).toBe(started + 21 * MINUTE);
+    expect(sql.all("SELECT 1 FROM codes")).toHaveLength(1);
+    clock.advance(10 * MINUTE);
+    expect(codes.sweep()).toBeNull();
+    expect(sql.all("SELECT 1 FROM codes")).toHaveLength(0);
+  });
+});

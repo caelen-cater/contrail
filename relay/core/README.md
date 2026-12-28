@@ -16,6 +16,8 @@ Everything about a relay that is the same on every host, written once. It uses o
 
 `Relay.fetch` answers every request. When one is a good WebSocket upgrade, it calls back with an `Admission`: plain data that says which room it is for. The adapter opens the socket there and gives it to `Room.open`, then passes on what happens to it: `message`, `closed`, and `alarm` when the time given to `wakeBy` has come.
 
+`SqlCodes.sweep` deletes the codes that are over, and says when the next one will be. Call it every few minutes, or when that time has come: nothing else does on a relay that nobody uses.
+
 A `Room` keeps nothing that matters in memory, so it can be thrown away and made again between two calls. The tests do that after every single one.
 
 With Durable Objects, each room is one object, all codes are in one object, and a third class counts the rate limits. A trial adapter of 90 lines passed the conformance suite in `workerd`. What it needed:

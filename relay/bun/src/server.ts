@@ -66,13 +66,16 @@ export async function startRelay(settings: Settings, log: Log): Promise<RunningR
   const limiter = new MemoryLimiter(limits.rates, clock);
   const tokens = new Tokens(secret, clock, TOKEN_TTL);
   const rooms = new Rooms({ config, clock, limiter, tokens, log });
+  const codes = new SqlCodes(store, clock);
+  const turnServer =
+    turn && new SharedSecretTurn(turn.urls, typeof turn.secret === "string" ? turn.secret : secretFile(turn.secret.file), clock, TURN_TTL);
   const relay = new Relay({
     config,
     clock,
-    codes: new SqlCodes(store, clock),
+    codes,
     limiter,
     tokens,
-    turn: turn && new SharedSecretTurn(turn.urls, typeof turn.secret === "string" ? turn.secret : secretFile(turn.secret.file), clock, TURN_TTL),
+    turn: turnServer,
     assets: web,
     associations: settings.associations,
     log,
@@ -197,6 +200,7 @@ export async function startRelay(settings: Settings, log: Log): Promise<RunningR
 
   const chores = [
     setInterval(() => limiter.sweep(), 10 * 60_000),
+    setInterval(() => void codes.sweep(), 5 * 60_000),
     setInterval(() => void refreshCertificate(), HOUR),
   ];
 
@@ -205,7 +209,7 @@ export async function startRelay(settings: Settings, log: Log): Promise<RunningR
     http: plain?.port,
     https: secure?.server.port,
     names: names.join(" ") || "local only",
-    turn: turn !== null,
+    turn: turnServer?.hasServer ?? false,
     web: web !== null,
   });
 

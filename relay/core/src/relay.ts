@@ -15,7 +15,7 @@ export interface RelayDeps {
   readonly codes: CodeStore;
   readonly limiter: RateLimiter;
   readonly tokens: Tokens;
-  /** Null when the relay has no TURN server. */
+  /** Null when the relay has neither a TURN server nor a STUN server to name. */
   readonly turn: TurnProvider | null;
   /** Null when the relay does not serve the web sender. */
   readonly assets: Assets | null;
@@ -157,7 +157,7 @@ export class Relay {
         software: config.software,
         protocol: PROTOCOLS,
         host: relayName(config, requested) ?? requested ?? "",
-        features: ["pair-code", ...(turn ? ["turn"] : []), ...(assets ? ["web"] : [])],
+        features: ["pair-code", ...(turn?.hasServer ? ["turn"] : []), ...(assets ? ["web"] : [])],
         maxEnvelope: MAX_ENVELOPE,
         codeLength: (await codes.longest()) + SECRET_HALF,
       });

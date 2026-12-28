@@ -1,4 +1,4 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SqlCodes, type Sql } from "@contrail/relay-core";
@@ -53,6 +53,64 @@ describe("what codes cost", () => {
   });
 });
 
+describe("clearing up", () => {
+  const MINUTE = 60_000;
+
+  /** A day of displays that are online, each with a new code every hour, minute by minute. */
+  const dayOf = (displays: number) =>
+    runInDurableObject(fresh(), async (registry: ContrailRegistry, { storage }) => {
+      const held = new Map<string, string>();
+      let [alarms, latest] = [0, 0];
+      const pass = async (display: (id: string, minute: number, number: number) => void, minutes: number) => {
+        for (let minute = 0; minute < minutes; minute++) {
+          vi.setSystemTime(Date.now() + MINUTE);
+          for (let number = 0; number < displays; number++) display(`tv${number}`, minute, number);
+          if (((await storage.getAlarm()) ?? Infinity) <= Date.now()) {
+            alarms++;
+            await storage.deleteAlarm();
+            registry.alarm();
+          }
+          const [oldest] = storage.sql.exec("SELECT MIN(ends) AS ends FROM codes").toArray();
+          if (oldest?.["ends"]) latest = Math.max(latest, Date.now() - Number(oldest["ends"]));
+        }
+      };
+      await pass((id, minute, number) => {
+        if ((minute + number * 7) % 60 === 0 || !held.has(id)) held.set(id, registry.pick(id, true).code);
+        else if ((minute + number) % 5 === 0) registry.keep(id, held.get(id)!);
+      }, 1440);
+      const aDay = alarms;
+      await pass(() => {}, 40);
+      return { aDay, latest: latest / MINUTE, left: storage.sql.exec("SELECT * FROM codes").toArray(), alarm: await storage.getAlarm() };
+    });
+
+  // README.md and the site's page on privacy name these times, and README.md the number for a day.
+  for (const [displays, most] of [[1, 150], [40, 288]] as const) {
+    it(`leaves no code longer than 15 minutes after its end, with ${displays} online, and sleeps when they have gone`, async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 0, 14) });
+      const { aDay, latest, left, alarm } = await dayOf(displays);
+      expect(latest).toBeLessThanOrEqual(15);
+      expect(aDay).toBeLessThanOrEqual(most);
+      expect({ left, alarm }).toEqual({ left: [], alarm: null });
+    });
+  }
+
+  it("comes back after the registry was put away, and sets one alarm for all displays", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 0, 14) });
+    const registry = fresh();
+    await registry.pick("tv", true);
+    const alarmOf = () => runInDurableObject(registry, (_, { storage }) => storage.getAlarm());
+    const first = await alarmOf();
+    expect(first).toBe(Date.now() + 15 * MINUTE);
+    await evictDurableObject(registry);
+    vi.setSystemTime(Date.now() + MINUTE);
+    await registry.pick("another", true);
+    expect(await alarmOf()).toBe(first);
+    vi.setSystemTime(Date.now() + 30 * MINUTE);
+    expect(await runDurableObjectAlarm(registry)).toBe(true);
+    expect(await alarmOf()).toBeNull();
+  });
+});
+
 describe("the share of TURN credentials", () => {
   const rowsOf = (registry: DurableObjectStub<ContrailRegistry>) =>
     runInDurableObject(registry, (_, { storage }) => storage.sql.exec("SELECT day, who, given FROM credentials").toArray());
@@ -70,6 +128,28 @@ describe("the share of TURN credentials", () => {
       { day: "2027-01-15", who: "a", given: 1 },
       { day: "2027-01-15", who: "home", given: 1 },
     ]);
+  });
+
+  it("is forgotten at midnight UTC for devices and addresses, and with the month for everybody together", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 11, 30, 23) });
+    const registry = fresh();
+    await registry.share("a", "home");
+    // The alarm for a code comes first, and must not make the registry forget to come back at midnight.
+    await registry.pick("tv", true);
+    const alarmOf = () => runInDurableObject(registry, (_, { storage }) => storage.getAlarm());
+    expect(await alarmOf()).toBe(Date.UTC(2027, 11, 30, 23, 15));
+    vi.setSystemTime(Date.UTC(2027, 11, 30, 23, 45));
+    expect(await runDurableObjectAlarm(registry)).toBe(true);
+    expect(await rowsOf(registry)).toHaveLength(3);
+    expect(await alarmOf()).toBe(Date.UTC(2027, 11, 31));
+    vi.setSystemTime(Date.UTC(2027, 11, 31));
+    expect(await runDurableObjectAlarm(registry)).toBe(true);
+    expect(await rowsOf(registry)).toEqual([{ day: "2027-12-30", who: "", given: 1 }]);
+    expect(await alarmOf()).toBe(Date.UTC(2028, 0, 1));
+    vi.setSystemTime(Date.UTC(2028, 0, 1));
+    expect(await runDurableObjectAlarm(registry)).toBe(true);
+    expect(await rowsOf(registry)).toEqual([]);
+    expect(await alarmOf()).toBeNull();
   });
 
   it("ends for an address after 4 a day, however many devices it makes up", async () => {

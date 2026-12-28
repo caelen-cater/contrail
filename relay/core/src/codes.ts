@@ -108,6 +108,13 @@ export class SqlCodes implements CodeStore {
     return this.#taken(length) * 4 >= CODE_ALPHABET.length ** length;
   }
 
+  /** Forgets the codes whose rest is over. Returns when the next one's will be, or null when no code is left. */
+  sweep(): number | null {
+    this.#purge();
+    const ends = this.sql.all("SELECT MIN(ends) AS ends FROM codes")[0]?.["ends"] ?? null;
+    return ends === null ? null : Number(ends) + this.rest * 1000;
+  }
+
   #current(device: string): string | null {
     const [row] = this.sql.all(
       "SELECT code FROM codes WHERE device = ? AND released = 0 AND ends > ?",

@@ -24,6 +24,10 @@ export class SharedSecretTurn implements TurnProvider {
     if (this.#turn.length > 0 && secret === "") throw new Error("the TURN secret is empty");
   }
 
+  get hasServer(): boolean {
+    return this.#turn.length > 0;
+  }
+
   issue(device: string): TurnGrant {
     if (this.#turn.length === 0) return { iceServers: this.#stun, ttl: this.ttl };
     const username = `${Math.floor(this.clock.now() / 1000) + this.ttl}:${device}`;

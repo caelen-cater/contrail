@@ -49,7 +49,7 @@ export function words(asked: Asked): Told {
       if (typeof info.codeLength === 'number') facts.push(['Its codes have', `${info.codeLength} characters.`])
       facts.push(['Video that finds no direct way', info.features?.includes('turn')
         ? 'may go through a server that passes it on, still encrypted. The service says it has one. This page cannot try it.'
-        : 'has no server here to pass it on. Most homes need none. Some offices and mobile networks do.'])
+        : 'has no server here to pass it on. Devices on the same network need none. From another network, a screen or a file can fail to arrive, and on a display with Ubuntu 24.04 or Debian 13 it usually does. Links play all the same.'])
       const software = typeof info.software === 'string' ? info.software : [info.software?.name, info.software?.version].filter(Boolean).join(' ')
       if (software) facts.push(['It runs', software])
       return {

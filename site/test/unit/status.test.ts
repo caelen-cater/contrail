@@ -24,7 +24,10 @@ test('a service without a server for video says so, and a slow one is called slo
   const told = words(await ask(answering({ protocol: [1], features: ['pair-code'] }), clock(0, 2600)))
   expect(told.facts[0]![1]).toStartWith('2.6 seconds')
   expect(told.more).toContain('took its time')
-  expect(told.facts.find(([name]) => name.startsWith('Video'))![1]).toContain('no server here')
+  const video = told.facts.find(([name]) => name.startsWith('Video'))![1]
+  expect(video).toContain('no server here')
+  // Displays on Linux are the ones that need it most (relay/cloudflare/README.md, "TURN").
+  expect(video).toContain('From another network')
   expect(told.facts.some(([name]) => name === 'Its codes have')).toBe(false)
 })
 

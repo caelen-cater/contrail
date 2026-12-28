@@ -104,7 +104,7 @@ describe("with a site", () => {
   });
 
   it("answers for the API and the well-known files itself", async () => {
-    expect(JSON.parse((await get("/.well-known/contrail")).text)).toMatchObject({ host: "contrail.sh", features: ["pair-code", "turn", "web"] });
+    expect(JSON.parse((await get("/.well-known/contrail")).text)).toMatchObject({ host: "contrail.sh", features: ["pair-code", "web"] });
     for (const path of ["/v1/nothing", "/.well-known/assetlinks.json", "/.well-known/apple-app-site-association"]) {
       expect(JSON.parse((await get(path)).text)).toMatchObject({ error: { code: "not_found" } });
     }

@@ -52,6 +52,13 @@ describe("TURN from Cloudflare", () => {
     expect(await turn("good", { allowed: false, measure: null }).provider.issue("device", "192.0.2.1")).toEqual(STUN_ONLY);
   });
 
+  it("is something the relay says it has only with both halves of a key", async () => {
+    expect((await (await call("/.well-known/contrail")).json<{ features: string[] }>()).features).toEqual(["pair-code", "web"]);
+    expect(turn("").provider.hasServer).toBe(false);
+    expect(turn("good", undefined, { TURN_KEY_API_TOKEN: "" }).provider.hasServer).toBe(false);
+    expect(turn("good").provider.hasServer).toBe(true);
+  });
+
   for (const key of ["revoked", "odd", "silent"]) {
     it(`falls back to STUN within the two seconds that devices wait when the service is ${key}`, async () => {
       const { provider, logged } = turn(key);

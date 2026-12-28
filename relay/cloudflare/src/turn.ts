@@ -29,11 +29,15 @@ export class CloudflareTurn implements TurnProvider {
     private readonly log: Log,
   ) {}
 
+  get hasServer(): boolean {
+    return Boolean(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN);
+  }
+
   async issue(device: string, client: string): Promise<TurnGrant> {
     const { STUN_URLS, TURN_API, TURN_KEY_ID, TURN_KEY_API_TOKEN } = this.env;
     // Free, and often enough: it shows two devices behind home routers a way to each other.
     const stunOnly = { iceServers: [{ urls: STUN_URLS.split(" ") }], ttl: TURN_TTL };
-    if (!TURN_KEY_ID || !TURN_KEY_API_TOKEN) return stunOnly;
+    if (!this.hasServer) return stunOnly;
     const { allowed, measure } = await this.ledger().share(device, numberOf(this.env, client));
     if (measure !== null) waitUntil(this.#measure(measure));
     if (!allowed) return stunOnly;

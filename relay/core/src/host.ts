@@ -98,6 +98,8 @@ export interface TurnGrant {
 }
 
 export interface TurnProvider {
+  /** Whether there is a TURN server behind this, and not STUN alone. Only then does the relay say that it has one. */
+  readonly hasServer: boolean;
   /**
    * An empty list is a valid answer, for example when a budget is used up.
    * `client` is what rate limits count the client as, for a provider that has one.

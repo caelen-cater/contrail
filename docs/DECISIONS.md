@@ -142,6 +142,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Rooms are reached by number, not by name.** Cloudflare's analytics keep the names for 90 days, minute by minute, and a room's name was the device ID of its display.
 - **Sockets remember a number for the address they came from, not the address.** A display's socket stays open for days.
 - **A room starts again when a device goes on sending on a socket that is closed.** On Cloudflare only the device can end the connection, and each frame it sends until then is paid for. The others lose a second, and that address an hour.
+- **The registry wakes to clear away codes and TURN counts, at most every five minutes.** Before that they went only when a display asked for a new code, and the page on privacy could not name a time. An alarm for each code would have been exact, and would have cost a request for every one of them.
+- **`turn` is listed only with a TURN key.** With STUN alone the relay said that it had a server to pass video on, and people read that on the status page.
 - **There is a switch that closes every socket.** Neither a spending limit nor a firewall rule reaches a socket that is already open.
 
 ## Site
