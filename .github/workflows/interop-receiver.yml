@@ -1,0 +1,35 @@
+name: Interop, Open Screen's receiver
+
+# Builds the receiver that interop-reference.yml tries live screens with, and leaves it in
+# the cache. By itself, because a push to the sender would otherwise stop it half way.
+on:
+  push:
+    branches: [main]
+    paths: ['interop/reference/build.sh', '.github/workflows/interop-receiver.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: interop-receiver-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build it
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - id: receiver
+        uses: actions/cache@v6
+        with:
+          path: ~/cast
+          key: cast-receiver-${{ hashFiles('interop/reference/build.sh') }}
+      - if: steps.receiver.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libsdl2-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev
+          interop/reference/build.sh ~/cast
