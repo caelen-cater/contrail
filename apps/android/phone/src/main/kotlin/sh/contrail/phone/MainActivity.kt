@@ -226,13 +226,21 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The volume keys are for the display while it plays something. While it shows this screen, they are for this device. */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val up = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
-        val playing = phone.desk.view.value.takeIf { it.scene == Scene.REMOTE }?.playing
-        if (!up && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN || playing == null || playing.isPicture) return super.dispatchKeyEvent(event)
-        if (event.action == KeyEvent.ACTION_DOWN) phone.desk.volume(((if (playing.muted) 0 else playing.level) + if (up) 5 else -5).coerceIn(0, 100), false)
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val playing = playingThere() ?: return super.onKeyDown(keyCode, event)
+        val by = when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> 5
+            KeyEvent.KEYCODE_VOLUME_DOWN -> -5
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        phone.desk.volume(((if (playing.muted) 0 else playing.level) + by).coerceIn(0, 100), false)
         return true
     }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        (playingThere() != null && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) || super.onKeyUp(keyCode, event)
+
+    private fun playingThere() = phone.desk.view.value.takeIf { it.scene == Scene.REMOTE }?.playing?.takeUnless { it.isPicture }
 
     private companion object {
         const val PAGE = "page"

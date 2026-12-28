@@ -18,7 +18,9 @@ import { type Receiver, type Relay, ROOT, until, World } from '../../../e2e/src/
 import { look, scan, Television } from './tv.ts'
 
 const [apk, folder = 'pictures', release] = process.argv.slice(2)
-const only = process.env['ONLY'] ?? ''
+/** Several with commas between them. */
+const only = (process.env['ONLY'] ?? '').split(',').map(words => words.trim())
+const isWanted = (name: string) => only.some(words => name.includes(words))
 const times = Number(process.env['TIMES'] || 1)
 if (!apk) throw new Error('Give the APK to test')
 
@@ -299,9 +301,9 @@ if (release) {
 let failed = 0
 // The first step tells the app which server it has, and the others count on that.
 const [[first, setUp]] = Object.entries(steps) as [[string, () => Promise<unknown>]]
-if (!first.includes(only)) await setUp()
+if (!isWanted(first)) await setUp()
 for (const [name, step] of Array.from({ length: times }, () => Object.entries(steps)).flat()) {
-  if (!name.includes(only)) continue
+  if (!isWanted(name)) continue
   const began = performance.now()
   try {
     const said = await step()

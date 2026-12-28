@@ -145,7 +145,7 @@ class SharingService : Service() {
         fun does(action: String) = PendingIntent.getService(this, 0, Intent(this, SharingService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(sh.contrail.shared.R.drawable.icon_small)
+            .setSmallIcon(R.drawable.icon_small)
             .setColor(Tokens.Colour.signalStrong.toArgb())
             .setContentTitle(notice(view))
             .setContentText(view.showing?.name)

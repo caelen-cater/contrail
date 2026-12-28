@@ -8,6 +8,14 @@
             android:name=".Puppet"
             android:exported="true"
             tools:ignore="ExportedReceiver" />
+
+        <activity
+            android:name=".PatternActivity"
+            android:exported="true"
+            android:screenOrientation="userLandscape"
+            android:taskAffinity="sh.contrail.pattern"
+            android:theme="@style/Display"
+            tools:ignore="DiscouragedApi" />
     </application>
 
 </manifest>

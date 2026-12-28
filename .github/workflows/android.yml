@@ -3,11 +3,11 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ['apps/android/**', 'core/**', 'design/**', '.github/workflows/android.yml', '.github/android-sdk.sh']
+    paths: ['apps/android/**', 'core/**', 'design/**', '.github/workflows/android.yml', '.github/android-*.sh']
   workflow_dispatch:
     inputs:
       only:
-        description: Only the steps on the televisions with these words in their name
+        description: Only the steps on the emulators with these words in their name, several with commas between them
         default: ''
       times:
         description: How many times each of them runs
@@ -75,17 +75,18 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -qy libegl1 libegl-mesa0 libgles2
           ./gradlew :engine:test :sky:test :sky:paint
-          ./gradlew :tv:testDebugUnitTest
+          ./gradlew :sky:paint -Psize=720x1560
+          ./gradlew :tv:testDebugUnitTest :phone:testDebugUnitTest
       - name: Lint
         working-directory: apps/android
-        run: ./gradlew :shared:lintDebug :tv:lintDebug
+        run: ./gradlew :shared:lintDebug :tv:lintDebug :phone:lintDebug
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: pictures-of-screens
           path: |
             apps/android/tv/build/pictures
-            apps/android/sky/build/pictures
+            apps/android/phone/build/pictures
           retention-days: 14
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -95,7 +96,7 @@ jobs:
           retention-days: 7
 
   app:
-    name: The app
+    name: The apps
     needs: core
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -109,23 +110,44 @@ jobs:
         with: { name: core }
       - run: .github/android-sdk.sh "platforms;android-37.2" "build-tools;37.0.0" "ndk;$NDK_VERSION"
       - working-directory: apps/android
-        run: ./gradlew :tv:assembleDebug :tv:assembleRelease -PsignForTests
-      - name: Nothing of Google Play services in it
+        run: ./gradlew :tv:assembleDebug :phone:assembleDebug
+      - name: The builds that people get
+        # With the key in the secrets of the repository, if it is there. Without one they take the key that every computer has, so that they can be tested.
+        working-directory: apps/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          CONTRAIL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CONTRAIL_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'contrail' }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            printf %s "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/contrail.jks"
+            CONTRAIL_KEYSTORE="$RUNNER_TEMP/contrail.jks" ./gradlew --no-configuration-cache :tv:assembleRelease :phone:assembleRelease :phone:bundleRelease
+            rm "$RUNNER_TEMP/contrail.jks"
+            echo "Signed with the key of the owner."
+          else
+            ./gradlew :tv:assembleRelease :phone:assembleRelease -PsignForTests
+            echo "There is no key in the secrets, so these are signed for tests only."
+          fi
+      - name: Nothing of Google Play services in them
         working-directory: apps/android
         run: |
-          ./gradlew -q :tv:dependencies --configuration releaseRuntimeClasspath > dependencies.txt
-          if grep -E 'com\.google\.android\.(gms|play)|com\.google\.(firebase|mlkit)' dependencies.txt; then exit 1; fi
-          grep -c -- '--- ' dependencies.txt
-      - name: Libraries with 16 KB pages, and arm64 for televisions
-        working-directory: apps/android/tv/build/outputs/apk/release
+          for app in tv phone; do
+            ./gradlew -q :$app:dependencies --configuration releaseRuntimeClasspath > dependencies.txt
+            if grep -E 'com\.google\.android\.(gms|play)|com\.google\.(firebase|mlkit)' dependencies.txt; then exit 1; fi
+            grep -c -- '--- ' dependencies.txt
+          done
+      - name: Libraries with 16 KB pages, and arm64
+        working-directory: apps/android
         run: |
-          ls -l
-          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 tv-arm64-v8a-release.apk
-          unzip -o -q tv-universal-release.apk 'lib/*' -d "$RUNNER_TEMP/apk"
-          ls "$RUNNER_TEMP"/apk/lib/*
-          for library in "$RUNNER_TEMP"/apk/lib/arm64-v8a/*.so "$RUNNER_TEMP"/apk/lib/x86_64/*.so; do
-            for page in $(readelf -lW "$library" | awk '$1 == "LOAD" { print $NF }'); do
-              [ $((page)) -ge 16384 ] || { echo "$library has pages of $page"; exit 1; }
+          for app in tv phone; do
+            ls -l $app/build/outputs/apk/release
+            "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 $app/build/outputs/apk/release/$app-arm64-v8a-release.apk
+            unzip -o -q $app/build/outputs/apk/release/$app-universal-release.apk 'lib/*' -d "$RUNNER_TEMP/$app"
+            ls "$RUNNER_TEMP"/$app/lib/*
+            for library in "$RUNNER_TEMP"/$app/lib/arm64-v8a/*.so "$RUNNER_TEMP"/$app/lib/x86_64/*.so; do
+              for page in $(readelf -lW "$library" | awk '$1 == "LOAD" { print $NF }'); do
+                [ $((page)) -ge 16384 ] || { echo "$library has pages of $page"; exit 1; }
+              done
             done
           done
       - uses: actions/upload-artifact@v7
@@ -135,6 +157,26 @@ jobs:
             apps/android/tv/build/outputs/apk/debug/tv-universal-debug.apk
             apps/android/tv/build/outputs/apk/release/*.apk
           retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: phone-apk
+          path: |
+            apps/android/phone/build/outputs/apk/debug/phone-universal-debug.apk
+            apps/android/phone/build/outputs/apk/release/*.apk
+          retention-days: 14
+
+  receiver:
+    name: The receiver for Linux to cast to
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt)
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p contrail-receiver
+      - uses: actions/upload-artifact@v7
+        with: { name: receiver, path: target/debug/contrail-receiver, retention-days: 1 }
 
   web:
     name: The web sender to cast from
@@ -184,37 +226,9 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -qy ffmpeg
       - run: bunx playwright install --with-deps chromium
         working-directory: e2e
-      - name: Let the emulator use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
       - name: Start the television
         timeout-minutes: 12
-        run: |
-          image="system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}"
-          .github/android-sdk.sh platform-tools emulator "$image"
-          # The two tools do not agree by themselves where a device is kept.
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n television -k "$image" -d tv_1080p
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          # Makes the key of this computer, which the television is given when it starts and not later.
-          adb start-server
-          nohup "$ANDROID_HOME/emulator/emulator" -avd television -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ inputs.gpu || matrix.gpu }} -memory 3072 -cores 4 > emulator.log 2>&1 &
-          emulator=$!
-          for i in $(seq 100); do
-            up=$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
-            [ "$up" = 1 ] && break
-            kill -0 $emulator || break
-            [ $((i % 10)) = 0 ] && { echo "after $((i * 4)) seconds: $(adb devices | tail -n +2 | head -n 1)"; tail -n 3 emulator.log; }
-            sleep 4
-          done
-          [ "$up" = 1 ] || { cat emulator.log; exit 1; }
-          sleep 10
-          adb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000'
-          adb shell 'getprop ro.build.fingerprint; wm size; wm density; pm list packages | grep -c com.google.android.gms' || true
+        run: .github/android-emulator.sh television tv_1080p "system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}" ${{ inputs.gpu || matrix.gpu }}
       - name: Cast to it
         timeout-minutes: 35
         env:
@@ -229,7 +243,7 @@ jobs:
           timeout 60 adb logcat -d > logcat-all.txt || true
           # Where every thread was when an app stopped answering.
           timeout 60 adb shell dumpsys dropbox --print data_app_anr > not-answering.txt || true
-          tail -n 150 logcat.txt; tail -n 20 emulator.log
+          tail -n 150 logcat.txt; tail -n 20 television.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -239,5 +253,60 @@ jobs:
             logcat.txt
             logcat-all.txt
             not-answering.txt
-            emulator.log
+            television.log
+          retention-days: 14
+
+  phone:
+    name: ${{ matrix.name }} with API ${{ matrix.api }} (${{ matrix.image }})
+    needs: [app, web, receiver]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # As it is sold now, without anything of Google's, and a tablet that stands somewhere as a display.
+          - { name: Phone, api: 36, image: google_apis, abi: x86_64, device: pixel_7 }
+          - { name: Phone, api: 30, image: default, abi: x86_64, device: pixel_4 }
+          - { name: Tablet, api: 35, image: google_apis, abi: x86_64, device: pixel_tablet, only: 'the first start,typed code,as a display,in the dark' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: apps/android/e2e
+      - uses: actions/download-artifact@v8
+        with: { name: web, path: apps/web/dist }
+      - uses: actions/download-artifact@v8
+        with: { name: phone-apk, path: apk }
+      - uses: actions/download-artifact@v8
+        with: { name: receiver, path: target/debug }
+      - name: Start the phone
+        timeout-minutes: 12
+        run: chmod +x target/debug/contrail-receiver && .github/android-emulator.sh phone ${{ matrix.device }} "system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}" ${{ inputs.gpu || 'swangle_indirect' }} 5554 -camera-back emulated -camera-front emulated
+      - name: Cast from it
+        timeout-minutes: 45
+        env:
+          ONLY: ${{ inputs.only || matrix.only }}
+          TIMES: ${{ inputs.times }}
+        run: bun apps/android/e2e/phone-run.ts apk/debug/phone-universal-debug.apk pictures apk/release/phone-universal-release.apk
+      - name: What it said
+        if: always()
+        run: |
+          timeout 30 adb logcat -d -s Contrail:V AndroidRuntime:E libc:F DEBUG:F > logcat.txt || true
+          timeout 60 adb logcat -d > logcat-all.txt || true
+          timeout 60 adb shell dumpsys dropbox --print data_app_anr > not-answering.txt || true
+          tail -n 200 logcat.txt; tail -n 20 phone.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.name }}-${{ matrix.api }}
+          path: |
+            pictures
+            logcat.txt
+            logcat-all.txt
+            not-answering.txt
+            phone.log
           retention-days: 14

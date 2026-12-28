@@ -1,5 +1,6 @@
 package sh.contrail.shared.media.sending
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.view.TextureView
@@ -27,6 +28,7 @@ fun CameraPicture(feed: CameraFeed, media: SendingMedia, modifier: Modifier = Mo
 )
 
 /** The pictures of a feed in a view that can fade and be covered like any other. WebRTC's own view is a hole in the window. */
+@SuppressLint("ViewConstructor") // No layout file has it.
 private class FeedView(context: Context, egl: EglBase.Context) : TextureView(context), TextureView.SurfaceTextureListener, VideoSink {
     private val renderer = EglRenderer("camera").apply { init(egl, EglBase.CONFIG_PLAIN, GlRectDrawer()) }
 

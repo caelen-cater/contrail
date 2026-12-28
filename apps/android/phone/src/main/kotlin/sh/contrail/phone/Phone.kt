@@ -32,7 +32,7 @@ import sh.contrail.shared.logToSystem
 import sh.contrail.shared.media.sending.SendingMedia
 
 /** Everything of the app that lives longer than its screens. There is one, for as long as the process lives. */
-class Phone private constructor(private val context: Context) {
+class Phone private constructor(context: Context) {
     val kind = if (context.resources.configuration.smallestScreenWidthDp >= 600) DeviceKind.Tablet else DeviceKind.Phone
     val app = "contrail-android/${BuildConfig.VERSION_NAME}"
     val settings = Device.settings(context)
