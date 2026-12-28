@@ -315,15 +315,23 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.tap('Show the camera')
     await phone.scene('mirror')
     await tv.waitFor('the camera', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'mirror')
-    const before = readFrames(tv.frames).length
-    // The room that this camera looks into is drawn without a graphics card.
-    await until('pictures of the camera', () => readFrames(tv.frames).length > before + 2, 60_000)
+    const arrived = () => readFrames(tv.frames).length
+    const before = arrived()
+    // An old Android gives a picture of the room behind this camera only every twenty seconds.
+    await until('a picture of the camera', () => arrived() > before, 60_000)
     await Bun.sleep(1500)
     await phone.picture('camera')
-    const { width, height } = readFrames(tv.frames).at(-1)!
+    const back = readFrames(tv.frames).at(-1)!
+    // The other camera looks at a pattern, which costs the emulator nothing.
+    await phone.tap('Turn')
+    await Bun.sleep(2000)
+    const turned = arrived()
+    await until('pictures of the other camera', () => arrived() > turned + 15, 30_000)
+    await phone.picture('camera-turned')
+    const front = readFrames(tv.frames).at(-1)!
     await phone.tap('Stop the camera')
     await idle()
-    return `${width}x${height}`
+    return `${back.width}x${back.height}, turned ${front.width}x${front.height}`
   },
 
   async 'the scanner reads the code that hangs in front of the camera'() {
@@ -495,6 +503,7 @@ for (const [name, step] of Array.from({ length: times }, () => Object.entries(st
     await Bun.sleep(1000)
   }
 }
+writeFileSync(join(folder, 'display.txt'), world.log('Kitchen TV'))
 console.log(failed ? `${failed} failed` : 'All passed')
 phone.close()
 made.close()

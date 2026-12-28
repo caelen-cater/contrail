@@ -104,10 +104,12 @@ internal class LivePeer(
             val video = all.firstOrNull { it.type == "outbound-rtp" && it.members["kind"] == "video" } ?: return@getStats
             val pair = all.firstOrNull { it.type == "candidate-pair" && it.members["nominated"] == true }
             Log.info(
-                "sending: %.0fx%.0f at %.0f, %s, %.0f ms to encode, %.0f kbit/s, %.0f ms there and back".format(
+                "sending: %.0fx%.0f at %.0f, %s, %.0f ms to encode, %.0f kbit/s, %.0f ms there and back, %.0f pictures so far, %.0f of them whole, %.0f whole ones asked for, %.0f of %.0f packets sent again".format(
                     Locale.ROOT, video.number("frameWidth"), video.number("frameHeight"), video.number("framesPerSecond"), video.members["encoderImplementation"] ?: "no encoder yet",
                     video.number("totalEncodeTime") / video.number("framesEncoded").coerceAtLeast(1.0) * 1000, video.number("targetBitrate") / 1000,
                     (pair?.number("currentRoundTripTime") ?: .0) * 1000,
+                    video.number("framesEncoded"), video.number("keyFramesEncoded"), video.number("pliCount") + video.number("firCount"),
+                    video.number("retransmittedPacketsSent"), video.number("packetsSent"),
                 ),
             )
         }
