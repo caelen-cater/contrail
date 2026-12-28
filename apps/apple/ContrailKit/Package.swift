@@ -21,7 +21,7 @@ let package = Package(
     targets: [
         .target(name: "ContrailKit", dependencies: [.product(name: "ContrailCore", package: "ContrailCore")]),
         .target(name: "ContrailSky", resources: [.process("Resources")]),
-        .executableTarget(name: "contrail-probe", dependencies: ["ContrailKit"]),
+        .executableTarget(name: "contrail-probe", dependencies: ["ContrailKit", "ContrailSky"]),
         .testTarget(name: "ContrailKitTests", dependencies: ["ContrailKit"]),
         .testTarget(name: "ContrailSkyTests", dependencies: ["ContrailSky"], resources: [.copy("Fixtures")]),
     ]

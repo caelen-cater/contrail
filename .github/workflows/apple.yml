@@ -8,7 +8,8 @@ on:
 
 concurrency:
   group: apple-${{ github.ref }}
-  cancel-in-progress: true
+  # The core changes often, and a run that is nearly done says more than one that has just begun. The next one waits.
+  cancel-in-progress: false
 
 permissions:
   contents: read
