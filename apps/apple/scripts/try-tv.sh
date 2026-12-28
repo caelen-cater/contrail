@@ -27,15 +27,22 @@ PICTURE
 chmod +x build/picture.sh
 
 failed=0
-for hour in 8 13 18.5 20.2 23; do
-  start CONTRAIL_PLACE=41.88,-87.63 CONTRAIL_HOUR=$hour CONTRAIL_CLOCK=90
+home() { # the name of the picture, and how to start
+  name=$1
+  shift
+  start CONTRAIL_PLACE=41.88,-87.63 CONTRAIL_CLOCK=90 "$@"
   bun scripts/tell.ts $display link > /dev/null || failed=1
   sleep 6
-  build/picture.sh "home-$hour" 2>/dev/null
-done
+  build/picture.sh "$name" 2>/dev/null
+}
+home home-day CONTRAIL_HOUR=13 CONTRAIL_WEATHER=2,48,14
+home home-evening CONTRAIL_HOUR=18.5 CONTRAIL_WEATHER=2,48,14
+home home-night CONTRAIL_HOUR=23 CONTRAIL_WEATHER=0,5,9
+home home-rain CONTRAIL_HOUR=16 CONTRAIL_WEATHER=63,100,8
+home home-wide CONTRAIL_HOUR=19.4 CONTRAIL_WEATHER=2,40,12 CONTRAIL_CARD=wide CONTRAIL_DETAIL=detailed
 
 start
 bun scripts/conformance.ts receiver --port $display --site http://localhost:$relay --media http://127.0.0.1:$films/film.mp4 || failed=1
-FILE=$PWD/build/media/film.mp4 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
+bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
 tail -20 build/mac.log
 exit $failed

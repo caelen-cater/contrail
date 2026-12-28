@@ -8,7 +8,7 @@ scheme=$1 destination=$2
 shift 2
 mkdir -p build
 if ! xcodebuild build -project Contrail.xcodeproj -scheme "$scheme" -destination "$destination" -derivedDataPath build/derived \
-  ARCHS=arm64 CODE_SIGN_IDENTITY=- -IDEBuildingContinueBuildingAfterErrors=YES "$@" > build/build.log 2>&1; then
+  ARCHS=${ARCHS:-arm64} CODE_SIGN_IDENTITY=- -IDEBuildingContinueBuildingAfterErrors=YES "$@" > build/build.log 2>&1; then
   grep -E 'error:' build/build.log | grep -vE 'no such file|Clang dependency scanning' | sort -u | head -90
   exit 1
 fi

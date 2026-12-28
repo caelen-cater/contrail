@@ -51,7 +51,7 @@ await step('its volume changes', async () => { await sender.tell('volume 35'); a
 await step('a stream plays', async () => { await sender.tell(`play ${films}/hls/index.m3u8`); await live(); await moves(); await picture('stream') })
 await step('a picture is shown', async () => { await sender.tell(`play ${films}/plan.png`); await live(); await Bun.sleep(500); await picture('picture') })
 await step('what is not there is said', async () => { await sender.tell(`play ${films}/missing.mp4`); await until('the notice', async () => (await look()).notice, 45); await Bun.sleep(600); await picture('notice') })
-if (process.env['FILE']) await step('a file of this computer plays', async () => { await sender.tell(`file ${process.env['FILE']}`); await live(); await moves(); await picture('file') })
+await step('a file of this computer plays', async () => { await sender.tell(`file ${films}/film.mp4`); await live(); await moves(); await picture('file') })
 await step('a mirror shows', async () => { void sender.tell('mirror').catch(() => {}); await until('the mirror', async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === 'playing' && /mirror/.test(String((await sender.tell('state')).mine)) }, 45); await Bun.sleep(2500); await picture('mirror') })
 await step('the code comes over it', async () => { await display.tell('input'); await Bun.sleep(700); await picture('mirror-code') })
 await step('it ends', async () => { await sender.tell('stop'); await until('home', async () => { const { phase, cast } = await look(); return phase === 'home' && !cast }); await Bun.sleep(1500); await picture('home-again') })

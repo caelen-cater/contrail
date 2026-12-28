@@ -5,8 +5,8 @@ import Network
 /// How a test starts an app, from the environment. Only debug builds look.
 ///
 /// `CONTRAIL_PUPPET` a port of this machine to take commands on (`Puppet`), `CONTRAIL_FORGET` keep nothing,
-/// `CONTRAIL_SITE`, `CONTRAIL_NAME`, `CONTRAIL_PLACE` (`41.88,-87.63`), and for pictures `CONTRAIL_HOUR` and
-/// `CONTRAIL_CLOCK`, which hold the time and the sky there.
+/// `CONTRAIL_SITE`, `CONTRAIL_NAME`, `CONTRAIL_PLACE` (`41.88,-87.63`), and for pictures `CONTRAIL_WEATHER` (the code, the
+/// cloud and the temperature: `2,48,14`), `CONTRAIL_HOUR` and `CONTRAIL_CLOCK`, which hold the time and the sky there.
 @MainActor
 public final class Staged {
     private let given = ProcessInfo.processInfo.environment
@@ -25,6 +25,18 @@ public final class Staged {
             if let name = given["CONTRAIL_NAME"] { $0.name = name }
             if let site = given["CONTRAIL_SITE"] { $0.site = site }
             if let place = given["CONTRAIL_PLACE"].flatMap(Place.init(numbers:)) { $0.place = place }
+            if let card = given["CONTRAIL_CARD"].flatMap(DisplaySettings.CardShape.init) { $0.card = card }
+            if let shown = given["CONTRAIL_DETAIL"].flatMap(DisplaySettings.WeatherShown.init) {
+                $0.weather = shown
+                $0.showsDate = shown == .detailed
+            }
+        }
+        let weather = given["CONTRAIL_WEATHER"]?.split(separator: ",").compactMap { Double($0) } ?? []
+        if weather.count == 3 {
+            let isDay = hour.map { $0 > 6 && $0 < 19 } ?? true
+            model.stage(WeatherReport(
+                code: Int(weather[0]), isDay: isDay, temperature: weather[2], high: weather[2] + 3, low: weather[2] - 6, cloud: weather[1]
+            ))
         }
     }
 

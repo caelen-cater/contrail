@@ -19,13 +19,14 @@ env:
   CARGO_INCREMENTAL: 0
   RUST_VERSION: 1.100.1
 
-# GitHub has few machines with macOS 27 (xcode-27), and a job that waits 15 minutes for one is given up. So the tests run
-# on macOS 26, which has plenty, and only what is to be shipped is built with the newest Xcode.
+# GitHub is often short of machines with Apple's own processors, and gives up a job that has waited 15 minutes for one. So
+# everything that can runs on Intel, and only the simulator of Apple TV, which the core has no Intel build for, does not.
 jobs:
-  core:
-    name: The core and what the apps share
-    runs-on: macos-26
-    timeout-minutes: 50
+  mac:
+    name: The core, the package and the Mac app
+    needs: media
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - id: made
@@ -39,24 +40,76 @@ jobs:
         uses: Swatinem/rust-cache@v2
       - if: steps.made.outputs.cache-hit != 'true'
         run: core/build-bindings.sh apple
-      - if: steps.made.outputs.cache-hit != 'true'
-        run: core/contrail-ffi/tests/run.sh swift
-      # The apps do not have to wait for the tests below.
       - uses: actions/upload-artifact@v7
         with: { name: contrail-core, path: core/contrail-ffi/generated/apple, retention-days: 1 }
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: core/contrail-ffi/tests/run.sh swift
+
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
       - run: node apps/apple/scripts/tokens.mjs --check
       # The sky is translated from the one of the receiver for Linux. When that one changes, this one has to follow.
       - run: node apps/apple/scripts/sky-shader.mjs --check
       - run: node apps/apple/scripts/sky-fixtures.mjs && git diff --exit-code -- apps/apple/ContrailKit/Tests
-      - run: swift test --package-path apps/apple/ContrailKit
-      - run: bun install --frozen-lockfile
-      - name: The conformance suite against the package
+
+      - run: brew install --quiet xcodegen && apps/apple/scripts/generate.sh
+      - name: Build the Mac app
+        run: ARCHS=x86_64 apps/apple/scripts/build.sh ContrailMac generic/platform=macOS
+      - if: success() || failure()
+        name: Build the Apple TV app as it would ship
+        run: apps/apple/scripts/build.sh ContrailTV generic/platform=tvOS -configuration Release CODE_SIGNING_ALLOWED=NO
+      # There is no app for iPhone and iPad yet. What it will be made of has to build all the same.
+      - if: success() || failure()
+        name: Build what an iPhone app will need
+        run: apps/apple/scripts/build.sh ContrailPhoneParts generic/platform=iOS -configuration Release CODE_SIGNING_ALLOWED=NO
+      - if: success() || failure()
+        name: Unit tests
+        run: swift test --package-path apps/apple/ContrailKit
+      - if: success() || failure()
+        name: The conformance suite against the package
         run: |
           probe=$(swift build --package-path apps/apple/ContrailKit --show-bin-path)/contrail-probe
           bun apps/apple/scripts/conformance.ts receiver --media https://example.org/film.mp4 -- "$probe"
           bun apps/apple/scripts/conformance.ts sender -- "$probe"
+      - uses: actions/download-artifact@v8
+        with: { name: media, path: apps/apple/build/media }
+      - name: Run the Mac app
+        run: apps/apple/scripts/try-mac.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: pictures-mac, path: apps/apple/build/pictures, retention-days: 7 }
+
+  tv:
+    name: The Apple TV app in a simulator
+    needs: mac
+    if: success() || failure()
+    runs-on: macos-26
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
+      # Starting a simulator for the first time takes minutes, so it begins now.
+      - run: xcrun simctl boot 'Apple TV 4K (3rd generation) (at 1080p)' || xcrun simctl list devices available tvOS
+      - run: brew install --quiet xcodegen && scripts/generate.sh
+      - run: scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator'
+      # The Mac app is what casts to it.
+      - run: scripts/build.sh ContrailMac generic/platform=macOS
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - uses: actions/download-artifact@v8
+        with: { name: media, path: apps/apple/build/media }
+      - name: Run it
+        run: scripts/try-tv.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: pictures-tv, path: apps/apple/build/pictures, retention-days: 7 }
 
   media:
     name: Films to cast
@@ -74,56 +127,3 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && bun apps/apple/scripts/media.ts make $PWD/media
       - uses: actions/upload-artifact@v7
         with: { name: media, path: media, retention-days: 1 }
-
-  apps:
-    name: The apps, running
-    needs: [core, media]
-    runs-on: macos-26
-    timeout-minutes: 50
-    defaults:
-      run:
-        working-directory: apps/apple
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
-      # Starting a simulator for the first time takes minutes, so it begins now.
-      - run: xcrun simctl boot 'Apple TV 4K (3rd generation) (at 1080p)' || xcrun simctl list devices available tvOS
-      - run: brew install --quiet xcodegen && scripts/generate.sh
-      - run: scripts/build.sh ContrailMac generic/platform=macOS
-      - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.4.5 }
-      - run: bun install --frozen-lockfile
-        working-directory: .
-      - uses: actions/download-artifact@v8
-        with: { name: media, path: apps/apple/build/media }
-      - name: The Mac app
-        run: scripts/try-mac.sh
-      - if: success() || failure()
-        run: scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator'
-      # The Mac app is what casts to it.
-      - if: success() || failure()
-        name: The Apple TV app
-        run: scripts/try-tv.sh
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: pictures, path: apps/apple/build/pictures, retention-days: 7 }
-
-  release:
-    name: As they would ship
-    needs: core
-    runs-on: xcode-27
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: apps/apple
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
-      - run: brew install --quiet xcodegen && scripts/generate.sh
-      - run: scripts/build.sh ContrailTV generic/platform=tvOS -configuration Release CODE_SIGNING_ALLOWED=NO
-      - run: scripts/build.sh ContrailMac generic/platform=macOS -configuration Release CODE_SIGNING_ALLOWED=NO
-      # There is no app for iPhone and iPad yet. What it will be made of has to build all the same.
-      - run: scripts/build.sh ContrailPhoneParts generic/platform=iOS -configuration Release CODE_SIGNING_ALLOWED=NO
-      - run: du -sh build/derived/Build/Products/*/Contrail.app

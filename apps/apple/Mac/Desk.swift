@@ -248,7 +248,17 @@ final class Desk {
             let feed = share.feed
             try await link.mirror { try MirrorPeer(feed, servers: $0, capabilities: $1) }
         }
-        puppet.more["file"] = { [weak self] path in self?.show(file: URL(filePath: path)) }
+        puppet.more["open"] = { [weak self] link in
+            guard let self else { return }
+            await reach { await self.sender.open(link: link) }
+        }
+        // The app may read no file that nobody has given it, so a test gives it an address and it makes a file of that.
+        puppet.more["file"] = { [weak self] address in
+            guard let url = URL(string: address) else { return }
+            let file = URL.temporaryDirectory.appending(path: url.lastPathComponent)
+            try await URLSession.shared.data(from: url).0.write(to: file)
+            self?.show(file: file)
+        }
         staged.obey(puppet)
     }
     #endif

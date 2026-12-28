@@ -27,6 +27,9 @@ public struct FaceContent: Equatable, Sendable {
         place = settings.place?.name
         card = settings.card
         invitation = model.invitation
+        #if DEBUG
+        hour = Staging.hour
+        #endif
     }
 }
 

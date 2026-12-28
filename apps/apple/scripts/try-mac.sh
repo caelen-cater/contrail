@@ -36,6 +36,6 @@ cat > build/picture.sh <<PICTURE
 screencapture -x "$pictures/mac-\$1.png"
 PICTURE
 chmod +x build/picture.sh
-FILE=$PWD/build/media/film.mp4 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
+bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
 tail -20 build/sender.log build/panel.log build/display.log
 exit $failed

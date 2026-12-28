@@ -416,6 +416,14 @@ public final class DisplayModel {
 
     // MARK: The display
 
+    #if DEBUG
+    /// Weather that a test has made up.
+    func stage(_ report: WeatherReport) {
+        watch.changed = nil
+        weather = report
+    }
+    #endif
+
     private func direct(_ change: (inout Director, Int64) -> Void) {
         guard let clock = engine?.clock else { return }
         change(&director, clock.now)
