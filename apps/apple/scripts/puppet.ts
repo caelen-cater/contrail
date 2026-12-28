@@ -51,7 +51,8 @@ export async function onPort(port: number): Promise<Puppet> {
     const talking = talk(line => { if (isGone) setTimeout(end); else socket.write(line) })
     read = talking.read
     end = talking.end
-    await Promise.race([talking.tell('state'), Bun.sleep(5000).then(() => { socket.end(); throw new Error('no answer') })])
+    const limit = setTimeout(() => socket.end(), 5000)
+    await talking.tell('state').finally(() => clearTimeout(limit))
     return { tell: talking.tell, close: () => socket.end() }
   }, 90)
 }
