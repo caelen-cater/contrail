@@ -224,6 +224,7 @@ export function mount(root: HTMLElement, { here: at, first, allow, launch, setti
   function drawCast(): void {
     const isRemote = shown.scene === 'remote'
     setPart(isRemote && shown.live ? scenes.live : PARTS[shown.scene as Exclude<Scene, 'pick'>])
+    code.clear()
     display.hold(null)
     display.ask(shown)
     const covers = covered(shown)

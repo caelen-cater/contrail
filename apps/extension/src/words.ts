@@ -71,7 +71,7 @@ export function heading(shown: Shown, here = false): Message {
     case 'approve': return { title: `Say yes on ${tv}`, body: `It is asking about ${me}. Use its remote or touch the screen.` }
     case 'number': return { title: `Type the number on ${tv}`, body: `It shows two digits for ${me}.` }
     case 'choosing': return { title: 'Choose what to share', body: 'A window or a whole screen. Your browser is asking.' }
-    case 'choose': return { title: `Now choose what goes on ${tv}`, body: 'Your browser asks which window or screen it is.' }
+    case 'choose': return { title: `Now choose what goes on ${tv}`, body: 'Your browser asks which window or screen.' }
     case 'replace': return { title: `${shown.replace!.owner} is showing something on ${tv}. Replace it?`, body: '' }
     case 'trouble': return explain(shown.error!, shown.device?.name ?? null, shown.site, what?.kind === 'tab')
     case 'remote': return shown.live ? sending(shown, tv, here) : playing(shown, tv)

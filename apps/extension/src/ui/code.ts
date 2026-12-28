@@ -10,6 +10,8 @@ export interface CodeBox {
   readonly box: HTMLElement
   readonly form: HTMLElement
   readonly input: HTMLInputElement
+  /** The code has done its work. It is good for one time. */
+  clear(): void
   update(state: { label: string; checking: boolean; problem: string; longest: number | null }): void
 }
 
@@ -86,6 +88,13 @@ export function codeBox(type: (code: string) => void, open: (link: string) => vo
   document.fonts.addEventListener('loadingdone', fit)
   return {
     box, form, input,
+    clear() {
+      if (!typed.chars) return
+      input.value = ''
+      typed = readCode('', 0)
+      hint = ''
+      draw()
+    },
     update(next) {
       const failed = next.problem !== '' && next.problem !== state.problem
       const late = state.longest === null && next.longest !== null
