@@ -1,0 +1,26 @@
+{
+  "name": "@contrail/extension",
+  "version": "0.1.0",
+  "description": "Send a tab, a window, your screen or a video to a Contrail display",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "zip": "node scripts/build.mjs --zip",
+    "icons": "node scripts/icons.mjs",
+    "test": "vitest run",
+    "test:looks": "node test/looks.mjs"
+  },
+  "dependencies": {
+    "@contrail/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "playwright": "1.63.0",
+    "rolldown": "1.5.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

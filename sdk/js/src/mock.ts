@@ -292,7 +292,10 @@ class MockSession extends Emitter<SessionEvents> implements Session {
   async askIn(): Promise<void> {
     const ask = this.device.known ? 'nobody' : this.#scenario.ask ?? 'screen'
     await this.#clock.wait(120)
-    if (ask === 'queue') await this.#clock.wait(3500)
+    if (ask === 'queue') {
+      this.#decide({ state: 'waiting' })
+      await this.#clock.wait(3500)
+    }
     if (this.#over) return
     if (ask === 'nobody') return this.#accept(this.device.known)
     this.#decide({ state: 'asking', method: ask === 'number' ? 'number' : 'screen', until: performance.now() + 60_000 })

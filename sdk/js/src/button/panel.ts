@@ -109,7 +109,7 @@ function pick({ caster, client, codeLength }: Around): Part {
 }
 
 /** A line with a light on it. `until` is on the clock of `performance.now()`. */
-function trail(): { el: HTMLElement; set(until: number | null): void } {
+export function trail(): { el: HTMLElement; set(until: number | null): void } {
   const light = h('b')
   const el = h('div', { part: 'progress', class: 'trail', 'aria-hidden': 'true' }, light)
   let shown: number | null | undefined
@@ -207,7 +207,7 @@ const STEP = 10
  * A slider that follows the display, which may change because of someone else, except while
  * a finger is on it and for a moment after, until the display has caught up.
  */
-function slider(part: string, label: string, send: (value: number) => void, live: boolean) {
+export function slider(part: string, label: string, send: (value: number) => void, live: boolean) {
   let wanted: number | null = null
   let until = 0
   let sent = 0

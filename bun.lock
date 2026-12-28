@@ -18,6 +18,20 @@
         "vitest": "5.1.2",
       },
     },
+    "apps/extension": {
+      "name": "@contrail/extension",
+      "version": "0.1.0",
+      "dependencies": {
+        "@contrail/sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/chrome": "0.3.10",
+        "playwright": "1.63.0",
+        "rolldown": "1.5.1",
+        "typescript": "7.1.2",
+        "vitest": "5.1.2",
+      },
+    },
     "apps/web": {
       "name": "@contrail/web",
       "version": "0.1.0",
@@ -138,6 +152,8 @@
     "@contrail/desktop": ["@contrail/desktop@workspace:apps/desktop"],
 
     "@contrail/e2e": ["@contrail/e2e@workspace:e2e"],
+
+    "@contrail/extension": ["@contrail/extension@workspace:apps/extension"],
 
     "@contrail/relay-bun": ["@contrail/relay-bun@workspace:relay/bun"],
 
@@ -325,9 +341,13 @@
 
     "@types/chai": ["@types/chai@5.2.3", "", { "dependencies": { "@types/deep-eql": "*", "assertion-error": "^2.0.1" } }, "sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA=="],
 
+    "@types/chrome": ["@types/chrome@0.3.10", "", { "dependencies": { "@types/har-format": "*" } }, "sha512-hDbSZEGS5M89m2NiUliZNYjaLE9f2cKuJnjlk3gVMwtvTNvPA3xm3K8t0Pa6V5X9xsrvqJz3A5lGqUdaccoslw=="],
+
     "@types/deep-eql": ["@types/deep-eql@4.0.2", "", {}, "sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw=="],
 
     "@types/estree": ["@types/estree@1.0.11", "", {}, "sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg=="],
+
+    "@types/har-format": ["@types/har-format@1.2.16", "", {}, "sha512-fluxdy7ryD3MV6h8pTfTYpy/xQzCFC7m89nOH9y94cNqJ1mDIDPut7MnRHI3F6qRmh/cT2fUjG1MLdCNb4hE9A=="],
 
     "@types/node": ["@types/node@26.6.12", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
 

@@ -1,5 +1,5 @@
 /** Everything the button can do, without a page: from a click to a film on a display, and its remote control. */
-import type { Approval, CastEnd, Contrail, Device, Media, Session, Status } from '../api.ts'
+import type { Approval, CastEnd, Contrail, Device, Media, Session, ShowOptions, Status } from '../api.ts'
 import { Emitter } from '../emitter.ts'
 import { ContrailError, type FailureReason } from '../error.ts'
 
@@ -49,10 +49,13 @@ export const plain = (name: string): string => name.replace(/[\p{Cc}\u200e\u200f
 /** After these, the same display cannot be tried again without a new code. */
 const NEEDS_CODE: readonly FailureReason[] = ['bad_code', 'link_changed', 'code_replaced', 'forgotten', 'declined', 'no_answer', 'too_many_numbers', 'visit_over', 'not_allowed', 'wrong_device']
 
+/** For what is more than an address, such as a live picture: puts it on the display by itself. */
+export type Show = (session: Session, options: ShowOptions) => Promise<void>
+
 export class Caster extends Emitter<CasterEvents> {
   view: View = NOTHING
   readonly #client: () => Contrail
-  readonly #media: () => Media
+  readonly #media: () => Media | Show
   readonly #own: OwnCast
   #session: Session | null = null
   #abort: AbortController | null = null
@@ -60,7 +63,7 @@ export class Caster extends Emitter<CasterEvents> {
   #try = 0
 
   /** `media` is asked at the last moment, because a player on the page goes on until the display takes over. */
-  constructor(client: () => Contrail, media: () => Media, own: OwnCast = { sid: null }) {
+  constructor(client: () => Contrail, media: () => Media | Show, own: OwnCast = { sid: null }) {
     super()
     this.#client = client
     this.#media = media
@@ -128,11 +131,12 @@ export class Caster extends Emitter<CasterEvents> {
     const now = this.#try
     try {
       const media = this.#media()
-      await session.cast(media, takeover === undefined ? {} : { takeover })
+      const options = takeover === undefined ? {} : { takeover }
+      await (typeof media === 'function' ? media(session, options) : session.cast(media, options))
       if (now !== this.#try) return
       this.#own.sid = session.mine?.sid ?? null
       this.#set({ scene: 'remote', replace: null, status: session.status })
-      this.emit('cast', { device: session.device, media })
+      if (typeof media !== 'function') this.emit('cast', { device: session.device, media })
     } catch (thrown) {
       if (now !== this.#try) return
       const error = ContrailError.from(thrown)
@@ -184,6 +188,20 @@ export class Caster extends Emitter<CasterEvents> {
     }
     this.#leave()
     this.#set({ ...NOTHING, note: notes[end.reason] })
+  }
+
+  /** Something else on the same display, after what `media` says has changed. */
+  async change(): Promise<void> {
+    const session = this.#session
+    if (!session) return
+    const now = this.#try
+    this.#set({ scene: 'connecting', note: null })
+    await this.#cast(session).catch(thrown => {
+      if (now !== this.#try) return
+      // Never mind, then: what was there is still on.
+      if (session.mine && ContrailError.from(thrown).reason === 'cancelled') this.#set({ scene: 'remote' })
+      else this.#fail(thrown)
+    })
   }
 
   /** Yes to "Replace it?". */

@@ -30,15 +30,16 @@ const FASTEST_PERSON = 250
 /**
  * Opens the browser's screen picker. Call it straight from a click: browsers
  * refuse it without one. Rejects with `cancelled` when the person closes the picker.
+ * `first` is what the picker shows first, in browsers that can be told.
  */
-export async function captureScreen(): Promise<Capture> {
+export async function captureScreen({ first }: { first?: 'monitor' | 'window' | 'browser' } = {}): Promise<Capture> {
   const support = captureSupport()
   if (!support.screen) throw new ContrailError(support.secure ? 'no_screen_capture' : 'insecure_page')
   const asked = performance.now()
   try {
     // The last three are newer than TypeScript's own types.
     const options: DisplayMediaStreamOptions & Record<string, unknown> = {
-      video: { frameRate: { ideal: 30, max: 60 } },
+      video: { frameRate: { ideal: 30, max: 60 }, ...(first && { displaySurface: first }) },
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       selfBrowserSurface: 'exclude',
       surfaceSwitching: 'include',
