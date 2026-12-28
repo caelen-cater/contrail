@@ -243,6 +243,28 @@ paths:
         "200": { $ref: "#/components/responses/Status" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
+  /v1/airplay:
+    put:
+      operationId: setAirPlay
+      summary: Whether Apple's devices can cast here with AirPlay
+      description: >
+        For receivers that run the owner's own UxPlay beside them. Which program that
+        is cannot be changed here. A change ends what is being cast with AirPlay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                enabled: { type: boolean }
+                code: { $ref: "#/components/schemas/AirPlayCode" }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     token: { type: http, scheme: bearer }
@@ -356,6 +378,13 @@ components:
         corner: { type: string, enum: [top-left, top-right, bottom-left, bottom-right] }
         size: { type: string, enum: [small, medium, large] }
         duringCast: { type: boolean, default: false, description: Keep the code in its corner while something is cast }
+    AirPlayCode:
+      type: string
+      pattern: "^([0-9]{4})?$"
+      description: >
+        What a device has to know the first time. Empty lets in every device on the
+        same network. A receiver makes one up when AirPlay is switched on before
+        anybody has said.
     PairedDevice:
       type: object
       required: [id, name, kind, pairedAt, lastSeenAt]
@@ -385,6 +414,32 @@ components:
           properties:
             code: { type: [string, "null"], description: "The typed code, such as K74M9X" }
             url: { type: [string, "null"], description: What the QR code holds }
+        airplay:
+          description: Null on a receiver that has no way to take part in AirPlay
+          type: [object, "null"]
+          required: [enabled, code, state, problem]
+          properties:
+            enabled: { type: boolean, default: false }
+            code:
+              oneOf: [{ $ref: "#/components/schemas/AirPlayCode" }, { type: "null" }]
+            state:
+              type: string
+              enum: ["off", starting, ready, casting, waiting, failed]
+              description: >
+                Ready is in the list of devices nearby. Waiting is not, because
+                something else is being cast.
+            problem:
+              description: Why it failed. The receiver tries again every half minute.
+              type: [object, "null"]
+              required: [kind]
+              properties:
+                kind:
+                  type: string
+                  enum: [missing, old, unable, ended]
+                  description: >
+                    The program is not installed, it is too old, this computer cannot
+                    pass pictures from one program to another, or the program ended.
+                detail: { type: string, description: "Its version when it is old, and its last words when it ended" }
         cast:
           description: The same as the body of the protocol's `status` message
           type: object
