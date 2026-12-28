@@ -70,7 +70,7 @@ impl Playback {
             playbin.set_property("video-filter", turn);
         }
         let turn = turn.map(|turn| turn.downgrade());
-        let traffic = Arc::new(AtomicBool::new(false));
+        let traffic = Arc::new(Traffic::default());
         let seen = traffic.clone();
         playbin.connect("source-setup", false, move |values| {
             let source = values.get(1)?.get::<gst::Element>().ok()?;
@@ -83,7 +83,7 @@ impl Playback {
                 upright::by_the_file(&data, &turn);
             }
             data.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
-                seen.store(true, Ordering::Relaxed);
+                seen.seen();
                 gst::PadProbeReturn::Ok
             });
             None
@@ -207,11 +207,25 @@ pub(super) fn audio_sink() -> anyhow::Result<gst::Element> {
     Ok(bin.upcast())
 }
 
+/// What has come from where the media is.
+#[derive(Default)]
+struct Traffic {
+    ever: AtomicBool,
+    lately: AtomicBool,
+}
+
+impl Traffic {
+    fn seen(&self) {
+        self.ever.store(true, Ordering::Relaxed);
+        self.lately.store(true, Ordering::Relaxed);
+    }
+}
+
 struct Worker {
     playbin: gst::Element,
     shared: Arc<Shared>,
     report: Reporter,
-    traffic: Arc<AtomicBool>,
+    traffic: Arc<Traffic>,
     still: bool,
 }
 
@@ -251,7 +265,7 @@ impl Worker {
                     }
                 }
                 None => {
-                    if self.traffic.swap(false, Ordering::Relaxed) && self.waiting() {
+                    if self.traffic.lately.swap(false, Ordering::Relaxed) && self.waiting() {
                         self.report.send(MediaEvent::Data);
                     }
                     let progress = self.progress();
@@ -288,13 +302,25 @@ impl Worker {
                 false
             }
             MessageView::Error(error) => {
-                let failure = classify(&error.error(), error.debug().as_deref());
+                let mut failure = classify(&error.error(), error.debug().as_deref());
+                // A source that gets no connection calls that a broken stream.
+                let is_from_the_source = message
+                    .src()
+                    .and_then(|source| source.downcast_ref::<gst::Element>())
+                    .is_some_and(|source| {
+                        source.element_flags().contains(gst::ElementFlags::SOURCE)
+                    });
+                if failure.kind == FailureKind::Format
+                    && (is_from_the_source || !self.traffic.ever.load(Ordering::Relaxed))
+                {
+                    failure.kind = FailureKind::Load;
+                }
                 tracing::warn!(detail = %failure.detail, kind = ?failure.kind, "playback failed");
                 self.report.send(MediaEvent::Failed(failure));
                 true
             }
             MessageView::Buffering(buffering) => {
-                self.traffic.store(true, Ordering::Relaxed);
+                self.traffic.lately.store(true, Ordering::Relaxed);
                 self.buffering(buffering.percent());
                 false
             }
@@ -432,5 +458,94 @@ fn classify(error: &glib::Error, debug: Option<&str>) -> Failure {
     Failure {
         kind: if encrypted { FailureKind::Drm } else { kind },
         detail,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{RunEvent, Source};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use tokio::sync::mpsc::unbounded_channel;
+
+    struct Nowhere;
+
+    impl VideoOutput for Nowhere {
+        fn sink(&self) -> anyhow::Result<gst::Element> {
+            Ok(gst::ElementFactory::make("fakesink").build()?)
+        }
+    }
+
+    /// Why an address cannot be played.
+    fn failure(uri: &str) -> FailureKind {
+        gst::init().unwrap();
+        let (sender, mut events) = unbounded_channel();
+        let request = LoadRequest {
+            source: Source::Url(uri.to_owned()),
+            start_at: 0,
+            paused: false,
+            still: false,
+        };
+        let volume = Volume {
+            level: 0,
+            muted: true,
+        };
+        let report = Reporter { run: 1, sender };
+        let _playback = Playback::start(uri, &request, volume, &Nowhere, report).unwrap();
+        while let Some(RunEvent { event, .. }) = events.blocking_recv() {
+            if let MediaEvent::Failed(failure) = event {
+                return failure.kind;
+            }
+        }
+        panic!("it ended without a word")
+    }
+
+    /// A web server that has one answer for everything.
+    fn server(answer: Vec<u8>) -> String {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                let mut stream = stream.unwrap();
+                let _ = stream.read(&mut [0; 4096]);
+                let _ = stream.write_all(&answer);
+            }
+        });
+        format!("http://{address}/film.mp4")
+    }
+
+    fn answer(head: &str, body: &[u8]) -> Vec<u8> {
+        let head = format!(
+            "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        [head.as_bytes(), body].concat()
+    }
+
+    #[test]
+    fn an_address_that_cannot_be_reached_is_no_matter_of_the_format() {
+        // Nobody has this port any more.
+        let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr();
+        let closed = format!("http://{}/film.mp4", closed.unwrap());
+        assert_eq!(failure(&closed), FailureKind::Load);
+        assert_eq!(
+            failure("http://does-not-exist.invalid/film.mp4"),
+            FailureKind::Load
+        );
+        let missing = server(answer("404 Not Found", b"<h1>Not here</h1>"));
+        assert_eq!(failure(&missing), FailureKind::Load);
+        // It hangs up without a word.
+        assert_eq!(failure(&server(Vec::new())), FailureKind::Load);
+    }
+
+    #[test]
+    fn what_is_not_media_is_a_matter_of_the_format() {
+        let page = b"<!doctype html><title>Films</title><p>Here is one.";
+        let page = answer("200 OK\r\nContent-Type: text/html", page);
+        assert_eq!(failure(&server(page)), FailureKind::Format);
+        let noise: Vec<u8> = (0..200_000u32).map(|n| (n * 7919 >> 3) as u8).collect();
+        let noise = answer("200 OK\r\nContent-Type: video/mp4", &noise);
+        assert_eq!(failure(&server(noise)), FailureKind::Format);
     }
 }
