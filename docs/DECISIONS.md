@@ -182,6 +182,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A small HTTP server of our own** takes the sockets of devices nearby and serves files. Android has none, and the two requests it has to know are fewer lines than a library's setup.
 - **Any certificate is accepted from a server on a private address**, and nowhere else, as on Linux. Nobody could give it a real one, and what passes through it is sealed.
 - **A television takes casts only while the app is on it, without a background service.** Android lets no app come to the front by itself, so a cast to an app in the background would play where nobody sees it.
+- **A number turns into buttons at the first press of the remote.** The number is there to show that somebody is in the room, and a remote in the hand shows that too.
 - **Mirrors are shown as soon as they are decoded.** WebRTC would hold pictures back to space them evenly, and a mirror that lags is worse than one that is a little uneven.
 
 ## Apple
