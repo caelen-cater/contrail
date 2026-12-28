@@ -3,16 +3,15 @@ name = "contrail"
 account_id = "aebdd8a687ff3190ad9a6f49262b3935"
 main = "src/worker.ts"
 compatibility_date = "2026-12-01"
-# Has to be false as soon as the routes below are on. This address reaches the same relay, and none of what
-# protects the zone of contrail.sh stands in front of it.
-workers_dev = true
+# An address on workers.dev would reach the same relay, and none of what protects the zone of contrail.sh
+# would stand in front of it.
+workers_dev = false
 preview_urls = false
 
-# contrail.sh goes live with the first deployment after these lines are switched on.
-# routes = [
-#   { pattern = "contrail.sh/*", zone_name = "contrail.sh" },
-#   { pattern = "www.contrail.sh/*", zone_name = "contrail.sh" },
-# ]
+routes = [
+  { pattern = "contrail.sh/*", zone_name = "contrail.sh" },
+  { pattern = "www.contrail.sh/*", zone_name = "contrail.sh" },
+]
 
 # Files that are there are served without running the Worker, which costs nothing.
 # tools/build.ts makes the folder, and the headers that go with it.
@@ -25,7 +24,7 @@ run_worker_first = ["/v1/*", "/c/*", "/.well-known/*"]
 
 [vars]
 # The names people reach this relay by, the main one first. A device signs the name it dialled.
-HOSTS = "contrail.sh contrail.caelen.workers.dev"
+HOSTS = "contrail.sh"
 LOG_LEVEL = "warn"
 # With true, everything but the files answers 503, and every open socket is closed within four minutes.
 SWITCHED_OFF = false

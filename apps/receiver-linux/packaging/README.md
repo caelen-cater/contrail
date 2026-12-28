@@ -19,11 +19,13 @@ It runs on **Raspberry Pi OS Lite (64-bit)** or **Debian 13** without a desktop.
    cd contrail-receiver-arm64
    ```
 
-3. **Install.** The display needs a relay, the small server that helps others find it. The one at contrail.sh is not running yet, so [start your own](../../../relay/bun) first, on a computer that stays on. Then use its address here:
+3. **Install.** The display needs a relay, the small server that helps others find it. Without another word it uses the one at contrail.sh:
 
    ```
-   sudo ./install.sh --name "Kitchen TV" --relay 192.168.1.5:8443
+   sudo ./install.sh --name "Kitchen TV"
    ```
+
+   For [a relay of your own](../../../relay/bun), add its address: `--relay 192.168.1.5:8443`.
 
    The screen goes black for a few seconds, and then shows the code.
 

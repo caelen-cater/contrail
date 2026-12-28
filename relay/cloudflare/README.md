@@ -58,17 +58,13 @@ openssl rand -base64 48 | bunx wrangler secret put TOKEN_SECRET
 
 Nobody notices a deployment. Rooms are asleep nearly all the time, and take up the new code when they wake, with their sockets still open: a display that was visited every half minute kept its connection through three deployments. Should Cloudflare restart a room all the same, its devices dial again by themselves. Casts that are running go on in any case, because video does not go through here.
 
-### Switch contrail.sh on
+### The address
 
-Until then the relay is at `https://contrail.caelen.workers.dev`. For the real name, change three things in one commit, and deploy:
+The relay is at `https://contrail.sh`, through the two `routes` in `wrangler.toml`. They need records for `contrail.sh` and `www.contrail.sh` in the zone that go through Cloudflare. The records do not have to lead anywhere, because the Worker answers first. To take the relay off the address, delete the two routes in the dashboard (Workers & Pages, contrail, Settings, Domains & Routes): a deployment without them does not remove them.
 
-1. In `wrangler.toml`, take the `#` away from `routes`.
-2. There too, set `workers_dev = false`, and take `contrail.caelen.workers.dev` out of `HOSTS`. That address is in this public repository and leads to the same relay and the same bill, but nothing that you set up for the zone stands in front of it: no rate limiting rule, no blocked address, no "Under Attack Mode".
-3. In [`relay.yml`](../../.github/workflows/relay.yml), write `https://contrail.sh` in the two places that have the old address. Start that workflow after the deployment.
+`workers_dev` stays `false`. An address on `workers.dev` leads to the same relay and the same bill, but nothing that you set up for the zone stands in front of it: no rate limiting rule, no blocked address, no "Under Attack Mode". For a try-out under such an address, put it into `HOSTS` as well, because devices sign the name that they dialled.
 
-The zone already has records for `contrail.sh` and `www.contrail.sh` that go through Cloudflare, which routes need. To go back, undo the three changes and delete the two routes in the dashboard (Workers & Pages, contrail, Settings, Domains & Routes), because a deployment without them does not remove them.
-
-A zone can turn requests away for reasons of its own, and we could not try that. If displays get 403 and browsers do not, look under Security, Events in the zone: it names the rule. Cloudflare's Browser Integrity Check, which people often suspect, looks at everything on `workers.dev` too, and displays pass it there.
+A zone can turn requests away for reasons of its own. If displays get 403 and browsers do not, look under Security, Events in the zone: it names the rule.
 
 Two settings of the zone make it better, and both are free. They are in the dashboard, not here:
 
@@ -208,7 +204,7 @@ We recommend the paid plan, and with it three things. None of them is a wall.
 
 **Someone floods it.** Block the address or the network under Security, WAF. That keeps out new sockets and leaves open ones alone, so close those as well, as below. If there are many addresses, "Under Attack Mode" shows a check to browsers, and displays and apps cannot pass it, so it is a last resort.
 
-**Switch everything off.** Deleting the routes is not enough: `workers.dev` may still be on, and open sockets stay open.
+**Switch everything off.** Deleting the routes is not enough, because open sockets stay open.
 
 ```bash
 bunx wrangler deploy --var SWITCHED_OFF:true
@@ -216,4 +212,4 @@ bunx wrangler deploy --var SWITCHED_OFF:true
 
 From then on `/v1/*`, `/c/*` and `/.well-known/*` answer 503, and each room closes its sockets when it next wakes up, which takes four minutes at most. When we tried it, a test display was cut off after less than three. Only the site and `/send` stay. Casts that are running go on. `bun run deploy` switches it on again, and everybody comes back by themselves: devices keep trying, at most every 30 seconds each. To close every socket once and go on, do one after the other, with five minutes in between.
 
-To take the site away too, set `workers_dev = false`, deploy, and delete the routes in the dashboard.
+To take the site away too, delete the routes in the dashboard.

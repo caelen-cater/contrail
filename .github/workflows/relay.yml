@@ -6,7 +6,7 @@ on:
     inputs:
       relay:
         description: Its address
-        default: https://contrail.caelen.workers.dev
+        default: https://contrail.sh
       turn:
         description: Also cast through nothing but TURN
         type: boolean
@@ -28,7 +28,7 @@ permissions:
   actions: read
 
 env:
-  RELAY: ${{ inputs.relay || 'https://contrail.caelen.workers.dev' }}
+  RELAY: ${{ inputs.relay || 'https://contrail.sh' }}
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_VERSION: 1.100.1

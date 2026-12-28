@@ -1,7 +1,7 @@
 /**
  * Stays connected to a relay as a display does, for a day unless told otherwise, and says how that went.
  *
- *   bun tools/soak.ts https://contrail.caelen.workers.dev [hours] [minutes between visits]
+ *   bun tools/soak.ts https://contrail.sh [hours] [minutes between visits]
  *
  * Every half hour, unless told otherwise, somebody looks up the display's code, enters its room and sends it something.
  * Each line of the log is one JSON object. The last one is the verdict, and so is the exit code.
