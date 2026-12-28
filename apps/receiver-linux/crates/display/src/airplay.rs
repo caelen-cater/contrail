@@ -28,7 +28,6 @@ const OLDEST: (u32, u32) = (1, 68);
 /// After something went wrong. The owner may be installing it right now.
 const TRY_AGAIN: Millis = 30_000;
 const TO_START: Duration = Duration::from_secs(15);
-const TO_STOP: Duration = Duration::from_millis(1500);
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// What fits into the address of a socket.
 const LONGEST_SOCKET: usize = 107;
@@ -442,6 +441,7 @@ async fn stop(child: &mut Child) {
         .and_then(|pid| rustix::process::Pid::from_raw(pid.cast_signed()))
     {
         use rustix::process::{Signal, kill_process_group};
+        const TO_STOP: Duration = Duration::from_millis(1500);
         let _ = kill_process_group(group, Signal::TERM);
         let _ = tokio::time::timeout(TO_STOP, child.wait()).await;
         let _ = kill_process_group(group, Signal::KILL);
