@@ -77,6 +77,9 @@ jobs:
         run: bun src/desktop.ts
         working-directory: e2e
         env: { LATENCY_LIMIT: 250 }
+      - name: Sending, from a network that comes and goes
+        run: sudo -E env "PATH=$PATH" bun src/desktop.ts "network is gone"
+        working-directory: e2e
       - name: What comes out of the speakers of a display
         run: bun src/speakers.ts
         working-directory: e2e
