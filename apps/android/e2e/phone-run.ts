@@ -507,10 +507,13 @@ const steps: Record<string, () => Promise<string | void>> = {
     const pick = async (name: string) => {
       await Bun.sleep(1500)
       await phone.picture(name)
-      // A tap that comes while the list is still being filled is lost.
-      for (let i = 0; i < 4 && phone.view?.scene === 'ready'; i++) {
-        await phone.tap(/^plan\.png|^(photo|image|picture|media)\b.*\d/i, 40_000).catch(error => { if (phone.view?.scene === 'ready') throw error })
-        await Bun.sleep(1500)
+      // A tap that comes while the list is still being filled is lost, and Android 11 takes none on the name.
+      for (let i = 0; i < 6 && phone.view?.scene === 'ready'; i++) {
+        const found = await phone.find(/^plan\.png|^(photo|image|picture|media)\b.*\d/i, 40_000).catch(error => { if (phone.view?.scene === 'ready') throw error })
+        if (!found) break
+        const above = i % 2 && found.bounds[3] - found.bounds[1] < 200 ? 240 : 0
+        await phone.shell('input', 'tap', String(Math.round(found.x)), String(Math.round(found.y - above)))
+        await Bun.sleep(2500)
         const more = (await phone.nodes()).find(({ text }) => /^(Done|Add|Select|Open)\b/i.test(text))
         if (more) await phone.tap(more.text)
       }
