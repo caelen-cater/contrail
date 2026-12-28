@@ -198,10 +198,9 @@ impl Reader<'_> {
                     4 => Value::Data(rest.get(..count)?.to_vec()),
                     5 => Value::Text(rest.get(..count)?.iter().copied().map(char::from).collect()),
                     6 => {
-                        let units = rest.get(..count.checked_mul(2)?)?.chunks_exact(2);
-                        let units: Vec<_> = units
-                            .map(|unit| u16::from_be_bytes([unit[0], unit[1]]))
-                            .collect();
+                        let (units, _) = rest.get(..count.checked_mul(2)?)?.as_chunks();
+                        let units = units.iter().copied().map(u16::from_be_bytes);
+                        let units: Vec<_> = units.collect();
                         Value::Text(String::from_utf16_lossy(&units))
                     }
                     0xa => Value::List(self.members(rest, 0, count, depth)?),
