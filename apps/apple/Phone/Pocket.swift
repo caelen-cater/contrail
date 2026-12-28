@@ -310,7 +310,7 @@ final class Pocket {
             try await URLSession.shared.data(from: url).0.write(to: file)
             self?.show(file: file)
         }
-        puppet.more["look"] = { [weak self] _ in self?.finder.start() }
+        if let address = staged.value("SHARE").flatMap(URL.init) { offer(address) }
         puppet.more["scene"] = { [weak self] name in self?.stage(name) }
         puppet.more["turn"] = { way in
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
@@ -318,6 +318,17 @@ final class Pocket {
             }
         }
         staged.obey(puppet)
+    }
+
+    /// The system's own share sheet, as another app would open it.
+    private func offer(_ address: URL) {
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene, let front = scene.keyWindow?.rootViewController else { return }
+            let sheet = UIActivityViewController(activityItems: [address], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = front.view
+            front.present(sheet, animated: true)
+        }
     }
 
     private func stage(_ name: String) {

@@ -38,6 +38,14 @@ PICTURE
 chmod +x build/picture.sh
 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
 
+# A display without a site: its code works only for somebody who finds it on the network and goes straight there.
+CONTRAIL_SITE= CONTRAIL_PUPPET=9105 CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME=Kitchen "$app" > build/kitchen.log 2>&1 &
+kitchen=$!
+pids="$pids $kitchen"
+bun scripts/nearby.ts $sender 9105 http://127.0.0.1:$films || failed=1
+dns-sd -B _contrail._tcp local. > build/found.txt 2>&1 & one=$!; sleep 3; kill $one; cat build/found.txt
+kill $kitchen 2>/dev/null || true
+
 # The panel once more, and the settings, in both appearances.
 for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1"; do
   set -- $look

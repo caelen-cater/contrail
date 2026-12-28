@@ -27,7 +27,7 @@ public struct DisplayStage<Picture: View>: View {
                 if let name = label {
                     CastLabel(name: name, vmin: vmin).transition(.opacity.animation(.easeOut(duration: Tokens.Motion.base).delay(0.35)))
                 }
-                over(vmin).padding(6 * vmin)
+                over(vmin, box.size.width / vmin - 12).padding(6 * vmin)
             }
             .frame(width: box.size.width, height: box.size.height)
         }
@@ -50,8 +50,9 @@ public struct DisplayStage<Picture: View>: View {
         return cast.isSoundOnly ? cast.title ?? cast.by : cast.by
     }
 
+    /// - Parameter room: how wide it may be, in hundredths of the shorter side.
     @ViewBuilder
-    private func over(_ vmin: CGFloat) -> some View {
+    private func over(_ vmin: CGFloat, _ room: CGFloat) -> some View {
         ZStack {
             if model.showsCodeOverCast, model.phase == .live, model.question == nil, model.invitation.problem == nil {
                 CornerCode(invitation: model.invitation, vmin: vmin).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -65,7 +66,8 @@ public struct DisplayStage<Picture: View>: View {
                     .padding(-6 * vmin).transition(.opacity)
             }
             if let question = model.question {
-                QuestionCard(question: question, vmin: vmin) { model.answer(question, allow: $0, remember: $1) }
+                // On an iPad that stands upright it is as wide as there is room for, and everything on it is a little smaller.
+                QuestionCard(question: question, vmin: vmin * min(1, room / QuestionCard.width)) { model.answer(question, allow: $0, remember: $1) }
                     .id(question.id).frame(maxHeight: .infinity, alignment: .bottom)
                     .transition(.offset(y: 24 * vmin).combined(with: .opacity))
             }

@@ -140,38 +140,46 @@ final class TouchTests: XCTestCase {
         wait(for: app.buttons["Scan the code"])
     }
 
-    /// A picture in Safari, its share sheet, and "Send to Contrail" in it. The extension is a process of its own and finds the
-    /// display in the keychain that it shares with the app.
-    func testSendToContrailFromSafari() throws {
-        let app = start([:])
-        if app.buttons["Type the code"].waitForExistence(timeout: 20) { try letIn(app) } else { app.staticTexts["Your displays"].tap() }
-        app.terminate()
+    /// The page that sends offers "Open in the app", which is a link like this one.
+    func testALinkOpensTheApp() throws {
+        let app = start()
+        wait(for: app.buttons["Scan the code"])
+        let link = try XCTUnwrap(URLComponents(string: try display.until("a link") { $0["link"] as? String }))
+        var ours = URLComponents()
+        (ours.scheme, ours.host, ours.path, ours.fragment) = ("contrail", "c", "/" + (link.path as NSString).lastPathComponent, link.fragment)
+        ours.queryItems = [URLQueryItem(name: "r", value: "http://localhost:8391")]
+        app.open(try XCTUnwrap(ours.url))
+        _ = try display.until("the question") { $0["question"] as? [String: Any] }
+        wait(for: text(app, "Say yes on"))
+        try display.tell("allow")
+        wait(for: text(app, "Share to"))
+    }
 
-        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-        safari.launch()
-        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
-        safari.open(URL(string: "\(Self.films)/plan.png")!)
-        sleep(6)
-        picture("safari")
-        let share = safari.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label == 'Share'")).firstMatch
-        if !share.waitForExistence(timeout: 10) { safari.buttons.matching(NSPredicate(format: "label CONTAINS 'More' OR identifier CONTAINS 'More'")).firstMatch.tap() }
-        tap(share)
-        sleep(4)
-        picture("share-sheet")
-        let send = safari.cells.matching(NSPredicate(format: "label CONTAINS 'Contrail'")).firstMatch
-        if !send.waitForExistence(timeout: 10) { print(safari.debugDescription) }
-        tap(send)
-        sleep(4)
-        picture("send-choose")
-        let choice = safari.buttons.matching(NSPredicate(format: "label CONTAINS 'Meeting room'")).firstMatch
-        if !choice.waitForExistence(timeout: 15) { print(safari.debugDescription) }
-        tap(choice)
-        _ = try display.until("the picture") { $0["phase"] as? String == "live" && ($0["cast"] as? [String: Any])?["state"] as? String == "playing" ? true : nil }
+    /// The system's share sheet, and "Send to Contrail" in it. The extension is a process of its own and finds the display in
+    /// the keychain that it shares with the app.
+    func testSendToContrail() throws {
+        let first = start([:])
+        if first.buttons["Type the code"].waitForExistence(timeout: 20) { try letIn(first) }
+        first.terminate()
+
+        let app = start(["CONTRAIL_SHARE": "\(Self.films)/film.mp4"])
+        let send = app.cells.matching(NSPredicate(format: "label CONTAINS 'Contrail'")).firstMatch
+        if !send.waitForExistence(timeout: 40) { print(app.debugDescription) }
         sleep(2)
+        picture("share-sheet")
+        tap(send)
+        let choice = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Meeting room'")).firstMatch
+        if !choice.waitForExistence(timeout: 30) { print(app.debugDescription) }
+        sleep(1)
+        picture("send-choose")
+        tap(choice)
+        _ = try display.until("the film") { $0["phase"] as? String == "live" && ($0["cast"] as? [String: Any])?["state"] as? String == "playing" ? true : nil }
+        wait(for: app.buttons["Done"].firstMatch)
+        sleep(1)
         picture("send-done")
-        safari.buttons["Done"].firstMatch.tap()
+        tap(app.buttons["Done"].firstMatch)
         sleep(3)
-        XCTAssertEqual((try display.tell("state")["cast"] as? [String: Any])?["state"] as? String, "playing", "the picture stays without the sheet")
+        XCTAssertEqual((try display.tell("state")["cast"] as? [String: Any])?["state"] as? String, "playing", "the film goes on without the sheet")
         try display.tell("end")
     }
 }

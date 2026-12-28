@@ -37,18 +37,6 @@ PICTURE
 chmod +x build/picture.sh
 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
 
-step 'a link of the app, as the web page offers it'
-link=$(bun scripts/tell.ts $display link)
-xcrun simctl openurl "$phone" "$(echo "$link" | sed -E "s|^https?://[^/]*/c/([a-z2-7]+)[^#]*#|contrail://c/\1?r=http%3A%2F%2Flocalhost%3A$relay#|")"
-bun scripts/nearby.ts $sender $display opened http://127.0.0.1:$films || failed=1
-
-step 'a display without a site, which is found on the network'
-CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_SITE= CONTRAIL_PUPPET=9105 CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME="Kitchen" "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/kitchen.log 2>&1 &
-kitchen=$!
-pids="$pids $kitchen"
-bun scripts/nearby.ts $sender 9105 typed http://127.0.0.1:$films || failed=1
-kill $kitchen 2>/dev/null || true
-
 step 'what a finger does'
 rm -rf build/touch.xcresult build/touch
 xcodebuild test -project Contrail.xcodeproj -scheme ContrailPhone -destination "id=$phone" -derivedDataPath build/derived \
@@ -66,7 +54,7 @@ scripts/gallery.sh $app "$phone" phone-across 13 light large across start home c
 xcrun simctl shutdown "$phone"
 
 small=$(scripts/simulator.sh iOS 'iPhone SE (3rd generation)')
-scripts/gallery.sh $app "$small" small 13 light large upright start home code-typed scan ready address approve number mirror remote photo settings trouble || failed=1
+scripts/gallery.sh $app "$small" small 13 light large upright number start home code-typed scan ready address approve number mirror remote photo settings trouble || failed=1
 xcrun simctl shutdown "$small"
 
 step 'an iPad'

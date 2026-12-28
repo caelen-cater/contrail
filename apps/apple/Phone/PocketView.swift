@@ -34,9 +34,16 @@ struct PocketView: View {
     /// Whether something is written on the sky itself.
     private var isOnSky: Bool { pocket.page == .code || pocket.view.scene == .finding && pocket.page == .main }
 
+    /// Whether the screen has just gone to the display.
+    private var isFlying: Bool {
+        guard case .mirror(isHeld: false) = pocket.view.scene, pocket.page == .main else { return false }
+        return pocket.view.source != .camera
+    }
+
     private func content(_ room: Room) -> some View {
         ZStack(alignment: room.card) {
             Color.clear
+            if isFlying { Flight().transition(.opacity) }
             if isOnSky {
                 SkyCode(pocket: pocket, room: room, ink: ink).transition(.opacity)
             } else {
@@ -168,6 +175,49 @@ private struct TopBar: View {
     }
 }
 
+/// How the screen gets to the display: a light crosses the sky once, with its trail behind it.
+private struct Flight: View {
+    @State private var part: CGFloat = 0
+    @State private var isGone = false
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+
+    var body: some View {
+        ZStack {
+            Trail(part: part).stroke(LinearGradient(colors: [.white.opacity(0), .white.opacity(0.9)], startPoint: .bottomLeading, endPoint: .topTrailing), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            Head(part: part).fill(Tokens.Colour.signal).shadow(color: Tokens.Colour.signal.opacity(0.7), radius: 6)
+        }
+        .opacity(isGone || isCalm ? 0 : 1).allowsHitTesting(false).accessibilityHidden(true)
+        .task {
+            try? await Task.sleep(for: .milliseconds(250))
+            withAnimation(.timingCurve(0.45, 0, 0.3, 1, duration: 1.5)) { part = 1 }
+            try? await Task.sleep(for: .milliseconds(1_450))
+            withAnimation(.easeOut(duration: 0.7)) { isGone = true }
+        }
+    }
+
+    nonisolated private static func way(_ box: CGRect) -> Path {
+        Path {
+            $0.move(to: CGPoint(x: box.minX - 12, y: box.height * 0.6))
+            $0.addQuadCurve(to: CGPoint(x: box.width + 12, y: box.height * 0.1), control: CGPoint(x: box.width * 0.62, y: box.height * 0.5))
+        }
+    }
+
+    private struct Trail: Shape {
+        var part: CGFloat
+        var animatableData: CGFloat { get { part } set { part = newValue } }
+        func path(in box: CGRect) -> Path { way(box).trimmedPath(from: max(0, part - 0.62), to: max(0.0001, part)) }
+    }
+
+    private struct Head: Shape {
+        var part: CGFloat
+        var animatableData: CGFloat { get { part } set { part = newValue } }
+        func path(in box: CGRect) -> Path {
+            guard part > 0.001, let at = way(box).trimmedPath(from: 0, to: part).currentPoint else { return Path() }
+            return Path(ellipseIn: CGRect(x: at.x - 4.5, y: at.y - 4.5, width: 9, height: 9))
+        }
+    }
+}
+
 /// The way to a display, written on the sky as the landing page writes it: one small label, the code in the display's own
 /// type, the line that it stands on, one sentence.
 private struct SkyCode: View {
@@ -201,8 +251,8 @@ private struct SkyCode: View {
         .padding(.horizontal, room.isWide ? 34 : 24).padding(.top, room.high)
         .background {
             // A breath of the sky's own dark, or of its light, for the cloud that drifts under the words.
-            LinearGradient(colors: [shade.opacity(0.26), shade.opacity(0.2), shade.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .padding(.bottom, -90).padding(.trailing, -room.whole.width).ignoresSafeArea().allowsHitTesting(false)
+            LinearGradient(stops: [.init(color: shade.opacity(0.28), location: 0), .init(color: shade.opacity(0.28), location: 0.68), .init(color: shade.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .padding(.bottom, -150).padding(.trailing, -room.whole.width).ignoresSafeArea().allowsHitTesting(false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

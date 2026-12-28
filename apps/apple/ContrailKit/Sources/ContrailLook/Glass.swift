@@ -36,6 +36,7 @@ struct QuestionCard: View {
     @FocusState private var focus: Int?
     @State private var since = Date()
 
+    static let width: CGFloat = 104
     /// A press that was on its way to something else must not let anyone in.
     private static let tooSoon = 0.7
 
@@ -71,7 +72,7 @@ struct QuestionCard: View {
             TimeLeft(from: question.asked, until: question.until, vmin: vmin).padding(.top, 3.6 * vmin).padding(.bottom, 3.2 * vmin)
         }
         .padding(.horizontal, 5.6 * vmin).padding(.top, 4.4 * vmin)
-        .frame(width: 104 * vmin, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        .frame(width: Self.width * vmin, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         .smokedGlass(radius: 4.4 * vmin, vmin: vmin)
         #if os(tvOS)
         .focusSection()
