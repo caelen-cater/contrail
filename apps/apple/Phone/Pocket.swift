@@ -27,8 +27,8 @@ final class Pocket {
     private(set) var isPreparing = false
 
     private let screen: (any ScreenSource)?
-    @ObservationIgnored private let finder = Finder()
-    @ObservationIgnored private let vault: any Vault, drawer: Drawer
+    private let finder = Finder()
+    private let vault: any Vault, drawer: Drawer
     /// What has to be kept for as long as it is shown.
     @ObservationIgnored private var held: URL?
     /// The clock and the battery at the top, whoever draws them.
@@ -38,7 +38,7 @@ final class Pocket {
     private var stagedView: SendView?
     private(set) var stagedBackdrop: String?
     #if DEBUG
-    @ObservationIgnored private let staged = Staged(), pattern = TestPicture()
+    private let staged = Staged(), pattern = TestPicture()
     #endif
 
     static let isPad = UIDevice.current.userInterfaceIdiom == .pad

@@ -10,8 +10,8 @@ final class Scanner {
     /// Why nothing can be seen.
     private(set) var failure: ShareFailure?
     private(set) var isOn = false
-    @ObservationIgnored let session = AVCaptureSession()
-    @ObservationIgnored private let eyes = CodeEyes(), queue = DispatchQueue(label: "sh.contrail.scan")
+    let session = AVCaptureSession()
+    private let eyes = CodeEyes(), queue = DispatchQueue(label: "sh.contrail.scan")
 
     /// - Parameter found: told once, with the link of a display.
     func start(_ found: @escaping @MainActor (String) -> Void) async {

@@ -413,7 +413,7 @@ private struct Trouble: View {
         case .typeCode: desk.leave()
         case .replace: desk.replace()
         case .somethingElse: desk.dismiss()
-        case .openPrivacySettings: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+        case .openPrivacySettings, .openSettings: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
         case .tryAgain:
             if desk.display?.ended == nil, desk.display != nil { desk.dismiss() }
             else if let known = desk.sender.known.first(where: { $0.id == desk.display?.id }) ?? desk.sender.known.first { desk.open(known) }

@@ -101,7 +101,7 @@ struct DisplaySettingsCard: View {
                 }
             case .place:
                 Heading("Where is this display?", "A town. Its name goes to Open-Meteo, and then its position, for the weather. Nothing else does.")
-                field("Town", "Chicago", look)
+                field("Town", "Chicago") { look($0) }
                 if let towns, !towns.isEmpty {
                     rows { ForEach(towns) { town in row(town.place.name, town.region, isLast: town.id == towns.last?.id) {
                         model.change { $0.place = town.place }

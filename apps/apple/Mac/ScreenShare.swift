@@ -17,7 +17,7 @@ final class ScreenShare {
     @ObservationIgnored private var ears: Ears?
     @ObservationIgnored private var choice: CheckedContinuation<SCContentFilter?, any Error>?
     #if DEBUG
-    @ObservationIgnored private let test = TestPicture()
+    private let test = TestPicture()
     #endif
 
     /// The largest picture that is worth sending, and how often.

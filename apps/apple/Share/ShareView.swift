@@ -80,7 +80,7 @@ struct ShareView: View {
         }
     }
 
-    private func quiet(_ words: String, _ icon: Icon?, _ act: @escaping () -> Void) -> some View {
+    private func quiet(_ words: String, _ icon: Icon?, _ act: @escaping @MainActor () -> Void) -> some View {
         Button(words, action: act).buttonStyle(BroadStyle(.quiet, icon: icon)).padding(.horizontal, margin).padding(.top, 20)
     }
 

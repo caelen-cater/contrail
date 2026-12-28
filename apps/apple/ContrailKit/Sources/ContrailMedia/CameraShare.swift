@@ -6,16 +6,17 @@ import SwiftUI
 /// The camera of this device as live pictures, which stand upright however it is held. Nobody is asked for the microphone.
 @MainActor @Observable
 public final class CameraShare {
-    @ObservationIgnored public let feed = MirrorFeed(isScreen: false)
+    public let feed = MirrorFeed(isScreen: false)
     public private(set) var isOn = false
     public private(set) var isFront = false
     /// Whether there is a camera on the other side as well.
     public var canTurn: Bool { Self.camera(.front) != nil && Self.camera(.back) != nil }
 
-    @ObservationIgnored fileprivate let session = AVCaptureSession()
-    @ObservationIgnored private let output = AVCaptureVideoDataOutput(), eyes = Eyes()
-    @ObservationIgnored private let queue = DispatchQueue(label: "sh.contrail.camera", qos: .userInteractive)
-    @ObservationIgnored private var level: AVCaptureDevice.RotationCoordinator?, watch: NSKeyValueObservation?
+    fileprivate let session = AVCaptureSession()
+    private let output = AVCaptureVideoDataOutput(), eyes = Eyes()
+    private let queue = DispatchQueue(label: "sh.contrail.camera", qos: .userInteractive)
+    @ObservationIgnored private var level: AVCaptureDevice.RotationCoordinator?
+    @ObservationIgnored private var watch: NSKeyValueObservation?
 
     public init() { eyes.feed = feed }
 
