@@ -17,12 +17,15 @@ renderer.setSize(width, height, false)
 const camera = new PerspectiveCamera(55, width / height, 1, 4e5)
 
 function look(t) {
-  const { position, azimuth, pitch, fov } = shot.camera(t)
+  let { position, azimuth, pitch, fov } = shot.camera(t)
+  if (ask.has('fov')) { fov = Number(ask.get('fov')); azimuth += Number(ask.get('turn') ?? 0); pitch = Number(ask.get('pitch') ?? pitch) }
   camera.fov = fov
   camera.position.set(...position)
   camera.up.set(0, 1, 0)
   const [x, y, z] = towards(azimuth, pitch)
   camera.lookAt(position[0] + x, position[1] + y, position[2] + z)
+  // A piece of the whole picture, for a close look on a machine without a graphics card.
+  if (ask.has('crop')) { const [x, y] = ask.get('crop').split(',').map(Number); camera.aspect = 16 / 9; camera.setViewOffset(1920, 1080, x, y, width, height) }
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
 }
@@ -36,12 +39,13 @@ film.ready = (async () => {
   lap('air')
   look(0)
   clouds = ask.get('engine') === 'stock' ? makeStock({ renderer, camera, tables, shot, preset: ask.get('preset') ?? 'high' })
-    : makeEngine({ renderer, camera, tables, shot, quality: ask.get('quality') ?? 'best' })
+    : makeEngine({ renderer, camera, tables, shot, quality: ask.get('quality') ?? 'best', seed: ask.has('seed') ? Number(ask.get('seed')) : undefined })
   clouds.size(width, height)
   light = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
   picture = makePicture(tables)
   develop = makeFilm()
   lap('scene')
+  if (ask.has('took')) console.warn(JSON.stringify(film.took))
 })()
 
 function frame(t) {
@@ -56,7 +60,7 @@ function frame(t) {
   p.size.value = new Vector2(width, height)
   picture.draw(renderer, light)
   develop.uniforms.light.value = light.texture
-  develop.uniforms.exposure.value = shot.exposure ?? 10
+  develop.uniforms.exposure.value = Number(ask.get('light') ?? shot.exposure ?? 4.5)
   develop.draw(renderer)
 }
 film.draw = t => {

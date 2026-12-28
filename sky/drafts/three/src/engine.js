@@ -12,16 +12,17 @@ export const QUALITY = {
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
 
-export function makeEngine({ renderer, camera, tables, shot, quality }) {
+export function makeEngine({ renderer, camera, tables, shot, quality, seed }) {
   const scene = SCENES[shot.scene], q = typeof quality === 'string' ? QUALITY[quality] : quality, sun = new Vector3(...(shot.night ? shot.moon : shot.sun))
-  const shell = makeShell(scene, shot.seed ?? 11, shot.hero)
+  const shell = makeShell(scene, seed ?? shot.seed ?? 11, shot.hero)
+  shot.prepare?.(shell)
   const billows = makeBillows(renderer), lamp = makeLamp(renderer, shell, scene.grid, scene.floors)
   lamp.bake(sun)
   const noise = new DataTexture(Uint8Array.from(blueNoise(), v => v >> 4), 64, 64, RedFormat, UnsignedByteType)
   noise.minFilter = noise.magFilter = NearestFilter; noise.wrapS = noise.wrapT = RepeatWrapping; noise.needsUpdate = true
   const u = {
     shell: { value: shell.texture }, billows: { value: billows.texture }, lamp: { value: lamp.texture }, grain: { value: noise },
-    box: { value: new Vector4(scene.across, scene.bottom, scene.top, scene.base) }, thick: { value: 0.06 }, sunTowards: { value: sun },
+    box: { value: new Vector4(scene.across, scene.bottom, scene.top, scene.base) }, thick: { value: 0.09 }, sunTowards: { value: sun },
     fromClip: { value: camera.projectionMatrixInverse }, fromView: { value: new Matrix4() }, eye: { value: new Vector3() }, drift: { value: new Vector2() },
     full: { value: new Vector2() }, few: { value: new Vector2() }, nudge: { value: new Vector2() }, often: { value: q.often }, turn: { value: 0 }, ground: { value: 0.1 },
     clipBefore: { value: new Matrix4() }, moved: { value: new Vector3() }, fresh: { value: 1 },

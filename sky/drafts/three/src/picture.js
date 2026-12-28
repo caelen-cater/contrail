@@ -43,10 +43,13 @@ void main() {
 export const makeFilm = () => new Pass('Film', `
 uniform sampler2D light; uniform float exposure; uniform vec3 shift;
 layout(location = 0) out vec4 colour;
-vec3 curve(vec3 x) { return (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14); }
+// Straight in the shadows and the middle, with a long shoulder, so that a white cloud keeps its forms.
+vec3 curve(vec3 x) { const float start = 0.5, most = 1.0; vec3 over = max(x - start, 0.0) / (most - start); return mix(x, start + (most - start) * over / (1.0 + over), step(start, x)); }
 void main() {
-  vec3 c = texture(light, uv).rgb * exposure;
-  c = curve(c * 0.6);
+  vec3 c = texture(light, uv).rgb * exposure * vec3(0.87, 1.0, 1.1);
+  float bright = dot(c, vec3(0.2126, 0.7152, 0.0722)), shown = curve(vec3(bright)).x;
+  vec3 kept = c * shown / max(bright, 1e-5), each = curve(c);
+  c = mix(kept, each, 0.7);
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   colour = vec4(clamp(c, 0.0, 1.0) + (grain - 0.5) / 255.0, 1.0);
