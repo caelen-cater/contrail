@@ -50,14 +50,17 @@ modules:
       - type: archive
         url: https://github.com/cisco/openh264/archive/refs/tags/v2.6.0.tar.gz
         sha256: 558544ad358283a7ab2930d69a9ceddf913f4a51ee9bf1bfb9e377322af81a69
-  # One plugin of many, in the version of the runtime's GStreamer.
+  # One plugin of many, in the version of the runtime's GStreamer. Unlike most of the others it
+  # is not under the LGPL: Ericsson wrote it, and its files say BSD-2-Clause.
   - name: gst-openh264
     buildsystem: simple
     build-commands:
       - meson setup build --prefix=/app --libdir=lib --auto-features=disabled -Dopenh264=enabled
       - ninja -C build ext/openh264/libgstopenh264.so
       - install -Dm755 -t /app/lib/gstreamer-1.0 build/ext/openh264/libgstopenh264.so
-      - install -Dm644 -t /app/share/licenses/sh.contrail.Desktop/gst-openh264 COPYING
+      - grep -q '"BSD"' ext/openh264/gstopenh264plugin.c
+      - sed '/\*\//q' ext/openh264/gstopenh264plugin.c > LICENSE.openh264-plugin
+      - install -Dm644 -t /app/share/licenses/sh.contrail.Desktop/gst-openh264 LICENSE.openh264-plugin
     sources:
       - type: archive
         url: https://gstreamer.freedesktop.org/src/gst-plugins-bad/gst-plugins-bad-1.28.6.tar.xz

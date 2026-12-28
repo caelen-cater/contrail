@@ -1,9 +1,11 @@
+import { VERSION } from './wheels.ts'
+
 /**
- * Everything of others that goes into the installer for Windows: which plugins of GStreamer, what for, and under
- * which licence each library is. `stage.ts` puts nothing in that is not listed here, so a new one needs a line first.
+ * Everything of others that Contrail uses on Windows: which plugins of GStreamer, what for, and under which licence
+ * each library is. `stage.ts` takes nothing that is not listed here, so a new one needs a line first.
  *
- * GPL and AGPL may not be here. The LGPL is all right for a library that stays a file of its own, which people can
- * replace, and whose licence and source are named. That is why none of these is linked into our programs.
+ * GPL and AGPL may not be here. Nothing under the LGPL goes into our installer either: that fetches GStreamer from its
+ * own project while it installs, and each library stays a file of its own that people can replace.
  */
 
 /** Plugins by the name of their file: `gst<name>.dll`. */
@@ -64,7 +66,9 @@ export const plugins: Record<string, string> = {
 }
 
 interface Project {
+  version: string
   licence: string
+  /** The archive that it was built from. */
   source: string
   /** Its libraries, without the endings that count versions. */
   libraries: RegExp
@@ -72,41 +76,47 @@ interface Project {
   texts?: string
 }
 
-/** By the names that GStreamer's own build has for them. */
+const gst = (name: string) => ({ version: VERSION, source: `https://gstreamer.freedesktop.org/src/${name}/${name}-${VERSION}.tar.xz` })
+const gnome = (name: string, version: string) => ({ version, source: `https://download.gnome.org/sources/${name}/${version.split('.').slice(0, 2).join('.')}/${name}-${version}.tar.xz` })
+const xiph = (folder: string, name: string, version: string, ending = 'xz') => ({ version, source: `https://downloads.xiph.org/releases/${folder}/${name}-${version}.tar.${ending}` })
+/** What GStreamer's own build changes in some of them is next to its recipes. */
+export const RECIPES = `https://gitlab.freedesktop.org/gstreamer/cerbero/-/tree/${VERSION}/recipes`
+
+/** By the names that GStreamer's own build has for them, in the versions that its recipes have. */
 export const projects: Record<string, Project> = {
-  'gstreamer-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gstreamer/', libraries: /^gst(reamer|base|net)-1\.0$/ },
-  'gst-plugins-base-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-base/', libraries: /^gst(app|audio|gl|pbutils|riff|rtp|sdp|tag|video)-1\.0$/ },
-  'gst-plugins-bad-1.0': { licence: 'LGPL-2.1-or-later, with parts under BSD-3-Clause (usrsctp) and MIT (the headers of NVIDIA, AMD and Intel)', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-bad/', libraries: /^gst(adaptivedemux|codecparsers|codecs|cuda|d3d11|d3d12|d3dshader|dxva|mpegts|sctp|uridownloader|webrtc|webrtcnice|winrt)-1\.0$/ },
-  'gst-plugins-good-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-good/', libraries: /^$/, texts: 'gst-plugins-base-1.0' },
-  'gst-libav-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gst-libav/', libraries: /^$/, texts: 'gst-plugins-base-1.0' },
-  'gst-plugins-rs': { licence: 'MIT or Apache-2.0', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-rs/', libraries: /^$/, texts: 'openssl' },
-  ffmpeg: { licence: 'LGPL-2.1-or-later', source: 'https://ffmpeg.org/releases/', libraries: /^(avcodec|avfilter|avformat|avutil|swresample|swscale)$/ },
-  glib: { licence: 'LGPL-2.1-or-later', source: 'https://download.gnome.org/sources/glib/', libraries: /^(gio|glib|gmodule|gobject)-2\.0$/ },
-  'glib-networking': { licence: 'LGPL-2.1-or-later, with an exception for OpenSSL', source: 'https://download.gnome.org/sources/glib-networking/', libraries: /^gioopenssl$/, texts: 'glib' },
-  'proxy-libintl': { licence: 'LGPL-2.0-or-later', source: 'https://github.com/frida/proxy-libintl', libraries: /^intl$/ },
-  libsoup: { licence: 'LGPL-2.0-or-later', source: 'https://download.gnome.org/sources/libsoup/', libraries: /^soup-3\.0$/ },
-  libnice: { licence: 'LGPL-2.1-or-later or MPL-1.1', source: 'https://libnice.freedesktop.org/releases/', libraries: /^nice$/ },
-  mpg123: { licence: 'LGPL-2.1-or-later', source: 'https://www.mpg123.de/download/', libraries: /^libmpg123$/ },
-  openssl: { licence: 'Apache-2.0', source: 'https://www.openssl.org/source/', libraries: /^lib(crypto|ssl)-3$/ },
-  openh264: { licence: 'BSD-2-Clause', source: 'https://github.com/cisco/openh264', libraries: /^openh264$/ },
-  libvpx: { licence: 'BSD-3-Clause', source: 'https://chromium.googlesource.com/webm/libvpx', libraries: /^$/ },
-  dav1d: { licence: 'BSD-2-Clause', source: 'https://code.videolan.org/videolan/dav1d', libraries: /^dav1d$/ },
-  opus: { licence: 'BSD-3-Clause', source: 'https://opus-codec.org/downloads/', libraries: /^opus$/ },
-  libogg: { licence: 'BSD-3-Clause', source: 'https://xiph.org/downloads/', libraries: /^ogg$/ },
-  libvorbis: { licence: 'BSD-3-Clause', source: 'https://xiph.org/downloads/', libraries: /^vorbis(enc)?$/ },
-  flac: { licence: 'BSD-3-Clause', source: 'https://xiph.org/downloads/', libraries: /^flac$/ },
-  libsrtp: { licence: 'BSD-3-Clause', source: 'https://github.com/cisco/libsrtp', libraries: /^srtp2$/ },
-  orc: { licence: 'BSD-3-Clause', source: 'https://gstreamer.freedesktop.org/src/orc/', libraries: /^orc-0\.4$/ },
-  pcre2: { licence: 'BSD-3-Clause', source: 'https://github.com/PCRE2Project/pcre2', libraries: /^pcre2-8$/ },
-  libffi: { licence: 'MIT', source: 'https://github.com/libffi/libffi', libraries: /^ffi$/ },
-  libxml2: { licence: 'MIT', source: 'https://download.gnome.org/sources/libxml2/', libraries: /^xml2$/ },
-  libpsl: { licence: 'MIT', source: 'https://github.com/rockdaboot/libpsl', libraries: /^psl$/ },
-  nghttp2: { licence: 'MIT', source: 'https://github.com/nghttp2/nghttp2', libraries: /^nghttp2$/ },
-  sqlite3: { licence: 'in the public domain', source: 'https://www.sqlite.org/download.html', libraries: /^sqlite3$/ },
-  zlib: { licence: 'Zlib', source: 'https://zlib.net/', libraries: /^z$/ },
-  bzip2: { licence: 'bzip2-1.0.6', source: 'https://sourceware.org/bzip2/', libraries: /^bz2$/ },
-  libpng: { licence: 'libpng', source: 'http://www.libpng.org/pub/png/libpng.html', libraries: /^png16$/ },
-  'libjpeg-turbo': { licence: 'IJG and BSD-3-Clause', source: 'https://github.com/libjpeg-turbo/libjpeg-turbo', libraries: /^jpeg8$/ },
+  'gstreamer-1.0': { ...gst('gstreamer'), licence: 'LGPL-2.1-or-later', libraries: /^gst(reamer|base|net)-1\.0$/ },
+  'gst-plugins-base-1.0': { ...gst('gst-plugins-base'), licence: 'LGPL-2.1-or-later', libraries: /^gst(app|audio|gl|pbutils|riff|rtp|sdp|tag|video)-1\.0$/ },
+  'gst-plugins-bad-1.0': { ...gst('gst-plugins-bad'), licence: 'LGPL-2.1-or-later, with parts under BSD-3-Clause (usrsctp) and MIT (the headers of NVIDIA, AMD and Intel)', libraries: /^gst(adaptivedemux|codecparsers|codecs|cuda|d3d11|d3d12|d3dshader|dxva|mpegts|sctp|uridownloader|webrtc|webrtcnice|winrt)-1\.0$/ },
+  'gst-plugins-good-1.0': { ...gst('gst-plugins-good'), licence: 'LGPL-2.1-or-later', libraries: /^$/, texts: 'gst-plugins-base-1.0' },
+  'gst-libav-1.0': { ...gst('gst-libav'), licence: 'LGPL-2.1-or-later', libraries: /^$/, texts: 'gst-plugins-base-1.0' },
+  'gst-plugins-rs': { version: `0.15.4 (gstreamer-${VERSION})`, source: `https://gitlab.freedesktop.org/gstreamer/gst-plugins-rs/-/archive/gstreamer-${VERSION}/gst-plugins-rs-gstreamer-${VERSION}.tar.bz2`, licence: 'MIT or Apache-2.0', libraries: /^$/, texts: 'openssl' },
+  ffmpeg: { version: '7.1', source: 'https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz', licence: 'LGPL-2.1-or-later', libraries: /^(avcodec|avfilter|avformat|avutil|swresample|swscale)$/ },
+  glib: { ...gnome('glib', '2.82.4'), licence: 'LGPL-2.1-or-later', libraries: /^(gio|glib|gmodule|gobject)-2\.0$/ },
+  'glib-networking': { ...gnome('glib-networking', '2.90.0'), licence: 'LGPL-2.1-or-later, with an exception for OpenSSL', libraries: /^gioopenssl$/, texts: 'glib' },
+  'proxy-libintl': { version: '0.5', source: 'https://github.com/frida/proxy-libintl/archive/refs/tags/0.5.tar.gz', licence: 'LGPL-2.0-or-later', libraries: /^intl$/ },
+  libsoup: { ...gnome('libsoup', '3.6.6'), licence: 'LGPL-2.0-or-later', libraries: /^soup-3\.0$/ },
+  libnice: { version: '0.1.24', source: 'https://libnice.freedesktop.org/releases/libnice-0.1.24.tar.gz', licence: 'LGPL-2.1-or-later or MPL-1.1', libraries: /^nice$/ },
+  mpg123: { version: '1.32.7', source: 'https://www.mpg123.de/download/mpg123-1.32.7.tar.bz2', licence: 'LGPL-2.1-or-later', libraries: /^libmpg123$/ },
+  openssl: { version: '3.5.0', source: 'https://github.com/openssl/openssl/releases/download/openssl-3.5.0/openssl-3.5.0.tar.gz', licence: 'Apache-2.0', libraries: /^lib(crypto|ssl)-3$/ },
+  openh264: { version: '2.6.0', source: 'https://github.com/cisco/openh264/archive/v2.6.0.tar.gz', licence: 'BSD-2-Clause', libraries: /^openh264$/ },
+  libvpx: { version: '1.14.1', source: 'https://github.com/webmproject/libvpx/archive/v1.14.1.tar.gz', licence: 'BSD-3-Clause', libraries: /^$/ },
+  dav1d: { version: '1.4.1', source: 'https://download.videolan.org/pub/videolan/dav1d/1.4.1/dav1d-1.4.1.tar.xz', licence: 'BSD-2-Clause', libraries: /^dav1d$/ },
+  opus: { ...xiph('opus', 'opus', '1.5.2', 'gz'), licence: 'BSD-3-Clause', libraries: /^opus$/ },
+  libogg: { ...xiph('ogg', 'libogg', '1.3.5'), licence: 'BSD-3-Clause', libraries: /^ogg$/ },
+  libvorbis: { ...xiph('vorbis', 'libvorbis', '1.3.7'), licence: 'BSD-3-Clause', libraries: /^vorbis(enc)?$/ },
+  flac: { ...xiph('flac', 'flac', '1.4.3'), licence: 'BSD-3-Clause', libraries: /^flac$/ },
+  libsrtp: { version: '2.8.0', source: 'https://github.com/cisco/libsrtp/archive/v2.8.0.tar.gz', licence: 'BSD-3-Clause', libraries: /^srtp2$/ },
+  orc: { version: '0.4.42', source: 'https://gstreamer.freedesktop.org/src/orc/orc-0.4.42.tar.xz', licence: 'BSD-3-Clause', libraries: /^orc-0\.4$/ },
+  pcre2: { version: '10.42', source: 'https://github.com/PhilipHazel/pcre2/releases/download/pcre2-10.42/pcre2-10.42.tar.bz2', licence: 'BSD-3-Clause', libraries: /^pcre2-8$/ },
+  libffi: { version: '3.2.9999.5', source: 'https://gitlab.freedesktop.org/gstreamer/meson-ports/libffi/-/archive/meson-3.2.9999.5/libffi-meson-3.2.9999.5.tar.bz2', licence: 'MIT', libraries: /^ffi$/ },
+  libxml2: { ...gnome('libxml2', '2.14.5'), licence: 'MIT', libraries: /^xml2$/ },
+  libpsl: { version: '0.21.5', source: 'https://github.com/rockdaboot/libpsl/releases/download/0.21.5/libpsl-0.21.5.tar.gz', licence: 'MIT', libraries: /^psl$/ },
+  nghttp2: { version: '1.61.0', source: 'https://github.com/nghttp2/nghttp2/releases/download/v1.61.0/nghttp2-1.61.0.tar.gz', licence: 'MIT', libraries: /^nghttp2$/ },
+  sqlite3: { version: '3.49.1', source: 'https://sqlite.org/2025/sqlite-amalgamation-3490100.zip', licence: 'in the public domain', libraries: /^sqlite3$/ },
+  zlib: { version: '1.3.1', source: 'https://zlib.net/fossils/zlib-1.3.1.tar.gz', licence: 'Zlib', libraries: /^z$/ },
+  bzip2: { version: '1.0.8', source: 'https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz', licence: 'bzip2-1.0.6', libraries: /^bz2$/ },
+  libpng: { version: '1.6.56', source: 'https://download.sourceforge.net/libpng/libpng-1.6.56.tar.xz', licence: 'libpng', libraries: /^png16$/ },
+  'libjpeg-turbo': { version: '3.1.0', source: 'https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.0/libjpeg-turbo-3.1.0.tar.gz', licence: 'IJG and BSD-3-Clause', libraries: /^jpeg8$/ },
 }
 
 /** Microsoft's own, for whatever is built with its compiler. Its licence lets everyone pass them on with a program. */

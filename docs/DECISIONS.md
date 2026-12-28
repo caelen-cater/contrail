@@ -274,13 +274,23 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The part of the screen to share is drawn on a still picture.** Wayland tells no program where its windows are, and on a picture that does not matter.
 - **OpenH264 where there is no hardware encoder, and never x264.** x264 is under the GPL. OpenH264 is under BSD, and on the four cores of a laptop it keeps up with 1080p30.
 - **An encoder has to encode three pictures before it is used.** Drivers are installed on machines whose cards cannot do it.
+- **An encoder that fails later, or stops giving anything for three seconds, is replaced by the next one in the middle of the cast.** It is left alone for ten minutes, because a card may only have been busy with a game.
+- **A picture that is too small for the encoder is enlarged, and gets bars if that is not enough.** Chips begin at up to 160 pixels, and each says at how many.
+- **The sound of a mirror comes out of a pipeline of its own.** Speakers come and go, and an error there would otherwise end the picture too.
+- **The answer to the desktop's question is only kept for a screen, never for a window.** Plasma does not look at what it was for, and would share the old window when somebody asks for the screen.
+- **Waking up and another network are noticed by looking at the clock and the addresses every two seconds.** It is the same few lines on every system, where each has another service to ask.
+- **Without a tray the program ends when it has nothing to do.** Nobody could find it or end it there.
 - **The app paces the pictures and repeats the last one itself.** A desktop gives none while nothing moves, and a display that has just connected would stay black. One place does it for every source, and it does not depend on which PipeWire a system has.
 - **A connection through a TURN server is made anew at three quarters of the life of its credentials.** Otherwise a long cast would end in the middle of a film.
 - **The keys that stop sharing are only taken while something is shared.** The rest of the time they belong to other programs.
+- **On Windows those keys are Ctrl+Shift+F9.** Windows takes AltGr for Ctrl and Alt together, and Ctrl+Alt+S is how people in Poland write an ś.
+- **The display uses the app's site only as long as nobody has chosen one for it.** It is the same display when it is started without the app, and "none" is a choice too.
 - **The `.deb` is put together by a script of our own.** It holds two programs, file manager menus and an AppArmor profile, and needs no download of a bundler.
 - **On Windows the video is a window under a WebView2 with a clear background.** Windows draws the two together, so the pages of the Linux display work as they are.
-- **The Windows installer has GStreamer in it, which is under the LGPL.** Nothing else plays and sends all that we need. Its libraries are files of their own that anyone can replace, a list names each with its licence and source, and the build stops at one that is not on it. Nothing in there is under the GPL.
-- **GStreamer for Windows comes from its own project's installer, with its hash written down.** Building it would take hours and nobody could compare the result.
+- **The Windows installer fetches GStreamer, and does not bring it.** Most of it is under the LGPL, and nothing under that licence is handed out by us. GStreamer's own project publishes the same libraries as packages on PyPI, and the installer takes the 109 files that our programs need out of them, 28 MB, each with the hash that it had when ours was built. The price is that the installation takes the internet. One file with everything in it would need the owner's word first, because of the licence.
+- **A list names every library that we use on Windows, with its version, licence and source archive, and the build stops at one that is not on it.** None is under the GPL.
+- **What fetches them has no TLS of its own.** It leaves the network to the curl that comes with Windows, which goes by the certificates of the system. A second TLS library in the workspace would have changed how every other program here is built.
+- **GStreamer to build with comes from its own project's installer, with its hash written down.** Building it would take hours and nobody could compare the result.
 - **The installer for Windows asks nothing and needs no administrator.** There is nothing worth asking, and what it changes belongs to the person who runs it.
 - **"Send to Contrail" is a plain entry in the registry.** Windows 11 shows it under "Show more options". The short menu takes a signed package.
 - **The level of a mirror is written into the offer, and webrtcbin does not know it.** It would hold the encoder to it, and Media Foundation's then takes the lowest level there is and refuses the picture.

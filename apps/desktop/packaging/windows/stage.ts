@@ -1,54 +1,61 @@
 /**
- * Puts the programs and the libraries that they need into one folder, as the installer lays it out, with the licences
- * of all of it. Next to the folder, with `.nsh` after its name, comes the list of the files for the uninstaller.
+ * Puts together what the installer brings along: our programs, Microsoft's runtime for them, and the licences of
+ * everything. GStreamer is not in there. The installer fetches it from GStreamer's own packages, by a list that this
+ * writes, of exactly the files that our programs need and their hashes.
  *
  *   bun apps/desktop/packaging/windows/stage.ts <folder with our programs> <folder of GStreamer> <folder to make>
  *
- * The folder of the C++ runtime is `VC_RUNTIME`, or found through Visual Studio.
+ * Next to the folder, with `.list` after its name, comes that list, and with `.nsh` one of all files, for the
+ * uninstaller. The folder of GStreamer is the one of `get-gstreamer.ps1`, for the texts of the licences. The folder of
+ * the C++ runtime is `VC_RUNTIME`, or found through Visual Studio.
  */
 import { spawnSync } from 'bun'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { plugins, projects, runtime, windows } from './libraries.ts'
+import { plugins, projects, RECIPES, runtime, windows } from './libraries.ts'
 import { imports } from './pe.ts'
+import { gstreamer, line, type Packed, VERSION } from './wheels.ts'
 
-const [built, gstreamer, out] = process.argv.slice(2)
-if (!built || !gstreamer || !out) throw new Error('stage.ts <folder with our programs> <folder of GStreamer> <folder to make>')
+const [built, installed, out] = process.argv.slice(2)
+if (!built || !installed || !out) throw new Error('stage.ts <folder with our programs> <folder of GStreamer> <folder to make>')
 const root = fileURLToPath(new URL('../../../..', import.meta.url))
 const PROGRAMS = ['contrail.exe', 'contrail-receiver.exe']
 /** Reads websites with TLS, for the plugin `soup`. */
 const TLS = 'lib/gio/modules/gioopenssl.dll'
 
-const libraries = new Map(readdirSync(join(gstreamer, 'bin')).filter(name => /\.dll$/i.test(name)).map(name => [name.toLowerCase(), name]))
-/** What goes where, and which licences come with it. */
-const files = new Map<string, string>()
+if (!readFileSync(new URL('get-gstreamer.ps1', import.meta.url), 'utf8').includes(`'${VERSION}'`)) throw new Error(`the programs are not built with GStreamer ${VERSION}`)
+const theirs = await gstreamer(`${out}.packages`)
+/** What the installer brings, by where it goes, and what it fetches. */
+const ours = new Map<string, string>()
+const fetched = new Map<string, Packed>()
 const used = new Set<string>()
 const wrong = new Set<string>()
 
 /** `avcodec` for `avcodec-61.dll`, and `glib-2.0` for `glib-2.0-0.dll`. */
 const plain = (name: string) => name.toLowerCase().replace(/\.dll$/, '').replace(/-x64$/, '').replace(/^(?!lib(?:crypto|ssl)|orc-0\.4$|pcre2-8$)(.+)-\d+$/, '$1')
 
-function follow(path: string): void {
-  for (const wanted of imports(path)) {
-    if (windows.test(wanted) || files.has(wanted)) continue
+/** Which other files this one needs. */
+function follow(name: string, file: Buffer): void {
+  for (const wanted of imports(name, file)) {
+    if (windows.test(wanted) || ours.has(wanted) || fetched.has(wanted)) continue
     if (runtime.includes(wanted)) {
-      files.set(wanted, join(visualRuntime(), wanted))
+      ours.set(wanted, join(visualRuntime(), wanted))
       continue
     }
-    const name = libraries.get(wanted)
-    if (!name) {
-      wrong.add(`${basename(path)} needs ${wanted}, and there is none`)
+    const library = theirs(`bin/${wanted}`)
+    if (!library) {
+      wrong.add(`${name} needs ${wanted}, and there is none`)
       continue
     }
-    const project = Object.entries(projects).find(([, { libraries }]) => libraries.test(plain(name)))?.[0]
+    const project = Object.entries(projects).find(([, { libraries }]) => libraries.test(plain(wanted)))?.[0]
     if (!project) {
-      wrong.add(`${name}, which ${basename(path)} needs, is not in libraries.ts. Look at its licence first`)
+      wrong.add(`${wanted}, which ${name} needs, is not in libraries.ts. Look at its licence first`)
       continue
     }
     used.add(project)
-    files.set(wanted, join(gstreamer!, 'bin', name))
-    follow(join(gstreamer!, 'bin', name))
+    fetched.set(wanted, library)
+    follow(wanted, library.bytes)
   }
 }
 
@@ -64,44 +71,52 @@ function visualRuntime(): string {
 }
 
 for (const program of PROGRAMS) {
-  files.set(program, join(built, program))
-  follow(join(built, program))
+  ours.set(program, join(built, program))
+  follow(program, readFileSync(join(built, program)))
 }
 for (const plugin of Object.keys(plugins)) {
-  const path = join(gstreamer, 'lib/gstreamer-1.0', `gst${plugin}.dll`)
-  if (!existsSync(path)) throw new Error(`GStreamer has no plugin ${plugin}`)
+  const name = `lib/gstreamer-1.0/gst${plugin}.dll`
+  const file = theirs(name)
+  if (!file) throw new Error(`GStreamer has no plugin ${plugin}`)
   // Every plugin says its licence in a word of its own. FFmpeg says it in a sentence, and leaves the GPL out only if it is built so.
-  if (readFileSync(path).includes('\0GPL\0')) wrong.add(`the plugin ${plugin} is under the GPL`)
-  files.set(`lib/gstreamer-1.0/gst${plugin}.dll`, path)
-  follow(path)
+  if (file.bytes.includes('\0GPL\0')) wrong.add(`the plugin ${plugin} is under the GPL`)
+  fetched.set(name, file)
+  follow(name, file.bytes)
 }
-for (const [name, path] of files) {
-  if (/^(av|sw)[a-z]+-\d+\.dll$/.test(name) && !readFileSync(path).includes('license: LGPL version')) wrong.add(`${name} is not under the LGPL alone`)
+for (const [name, { bytes }] of fetched) {
+  if (/^(av|sw)[a-z]+-\d+\.dll$/.test(name) && !bytes.includes('license: LGPL version')) wrong.add(`${name} is not under the LGPL alone`)
 }
-files.set(TLS, join(gstreamer, TLS))
-follow(join(gstreamer, TLS))
+const tls = theirs(TLS)
+if (!tls) throw new Error('GStreamer has nothing for TLS')
+fetched.set(TLS, tls)
+follow(TLS, tls.bytes)
 // Their code is in the plugins, which are files of their own.
 for (const project of ['gst-plugins-good-1.0', 'gst-libav-1.0', 'gst-plugins-rs', 'glib-networking', 'libvpx']) used.add(project)
 
 if (wrong.size) throw new Error([...wrong].join('\n'))
 
 rmSync(out, { recursive: true, force: true })
-let size = 0
-for (const [to, from] of files) {
-  mkdirSync(dirname(join(out, to)), { recursive: true })
-  copyFileSync(from, join(out, to))
-  size += statSync(from).size
-}
+mkdirSync(out, { recursive: true })
+for (const [to, from] of ours) copyFileSync(from, join(out, to))
 writeFileSync(join(out, 'Licences.txt'), licences().replaceAll(/\r?\n/g, '\r\n'))
-writeFileSync(`${out}.nsh`, removal([...files.keys(), 'Licences.txt']))
-console.log(`${files.size} files, ${(size / 1e6).toFixed(0)} MB, out of ${used.size} projects`)
+writeFileSync(`${out}.list`, list())
+writeFileSync(`${out}.nsh`, removal([...ours.keys(), ...fetched.keys(), 'Licences.txt']))
+const size = (sizes: number[]) => `${(sizes.reduce((sum, one) => sum + one, 0) / 1e6).toFixed(1)} MB`
+const all = [...fetched.values()]
+console.log(`${ours.size} files with ${size([...ours.values()].map(path => statSync(path).size))} come along, and ${all.length} with ${size(all.map(({ bytes }) => bytes.length))} are fetched, as ${size(all.map(({ packed }) => packed))}`)
+
+/** By archive, for `crates/fetch`. */
+function list(): string {
+  const urls = new Set([...fetched.values()].map(({ url }) => url))
+  return [...urls].flatMap(from => [`@${from}`, ...[...fetched].filter(([, { url }]) => url === from).map(([to, file]) => line(file, to))]).join('\n') + '\n'
+}
 
 /** For the uninstaller: each file, and then the folders if they are empty. */
 function removal(names: string[]): string {
-  const theirs = (path: string) => `"$INSTDIR\\${path.replaceAll('/', '\\')}"`
+  const place = (path: string) => `"$INSTDIR\\${path.replaceAll('/', '\\')}"`
   const folders = new Set(names.flatMap(name => name.split('/').slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join('/'))))
   const inside = [...folders].sort((a, b) => b.length - a.length)
-  return [...names.map(name => `Delete ${theirs(name)}`), ...inside.map(folder => `RMDir ${theirs(folder)}`), ''].join('\r\n')
+  return [...names.map(name => `Delete ${place(name)}`), ...inside.map(folder => `RMDir ${place(folder)}`), ''].join('\r\n')
 }
 
 function licences(): string {
@@ -112,19 +127,24 @@ function licences(): string {
     `The typefaces Mona Sans and Mona Sans Mono\n\n${text('design/fonts/LICENSE-Mona-Sans.txt')}`,
     `Libraries
 
-Each of these is a file of its own next to the program, as the GStreamer project built it for
-its installer, unchanged. Anyone may replace one with another version. The source of each is at
-the address below, and how they were built is at
-https://gitlab.freedesktop.org/gstreamer/cerbero
+These are the work of others, and are not part of Contrail. While it installed, Contrail's
+installer fetched them for you from where the GStreamer project publishes them, unchanged:
 
-${[...used].sort().map(name => `${name}\n  Licence: ${projects[name]!.licence}\n  Source:  ${projects[name]!.source}`).join('\n')}
+${[...new Set([...fetched.values()].map(({ url }) => url))].map(url => `  ${url}`).join('\n')}
+
+Each is a file of its own next to the program, and anyone may replace one with another
+version. Below is the source that each was built from. The recipes for that, with the changes
+that GStreamer makes to some of them, are at
+${RECIPES}
+
+${[...used].sort().map(name => `${name} ${projects[name]!.version}\n  Licence: ${projects[name]!.licence}\n  Source:  ${projects[name]!.source}`).join('\n')}
 
 Microsoft Visual C++ Runtime (${runtime.join(', ')})
   Licence: https://visualstudio.microsoft.com/license-terms/`,
   ]
   const seen = new Map<string, string>()
   for (const name of [...used].sort()) {
-    const folder = join(gstreamer!, 'share/licenses', projects[name]!.texts ?? name)
+    const folder = join(installed!, 'share/licenses', projects[name]!.texts ?? name)
     if (!existsSync(folder)) throw new Error(`there is no text of the licence of ${name}`)
     for (const file of readdirSync(folder, { recursive: true, encoding: 'utf8' })) {
       const path = join(folder, file)
@@ -136,7 +156,7 @@ Microsoft Visual C++ Runtime (${runtime.join(', ')})
       parts.push(`${name}: ${file}\n\n${same ? `The same text as for ${same}.` : content}`)
     }
   }
-  for (const crate of ['contrail-desktop', 'contrail-receiver']) parts.push(`Inside ${crate}\n\n${notices(crate)}`)
+  for (const crate of ['contrail-desktop', 'contrail-receiver', 'contrail-fetch']) parts.push(`Inside ${crate}\n\n${notices(crate)}`)
   return parts.join(rule)
 }
 

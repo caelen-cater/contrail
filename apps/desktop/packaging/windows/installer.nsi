@@ -1,11 +1,14 @@
 ; The installer: for one person, without an administrator and without questions. It shows
 ; how far it is, and then the program.
 ;
-;   makensis -DVERSION=0.1.0 -DFOLDER=<folder> -DFILES=<list> -DOUT=<file> installer.nsi
+;   makensis -DVERSION=0.1.0 -DFOLDER=<folder> -DFILES=<list> -DLIST=<list> -DFETCH=<program>
+;            -DOUT=<file> installer.nsi
 ;
-; `stage.ts` makes the folder and the list. All three have to be whole paths.
+; `stage.ts` makes the folder and the two lists: `.nsh`, for the uninstaller, and `.list`, of
+; what is not in here and what contrail-fetch gets. All of these have to be whole paths.
 ;
-; /S installs without a window, and /D=<folder>, last on the line, says where.
+; /S installs without a window, and /D=<folder>, last on the line, says where. It ends with 3
+; when there is no network, and with 4 when a Contrail that is running does not end.
 
 Unicode true
 ManifestDPIAware true
@@ -62,6 +65,7 @@ Caption "Contrail"
 UninstallCaption "Contrail"
 
 Function .onInit
+    InitPluginsDir
     ${IfNot} ${RunningX64}
     ${OrIfNot} ${AtLeastWin10}
         MessageBox MB_ICONSTOP "Contrail needs Windows 10 or 11 on a 64-bit computer." /SD IDOK
@@ -88,7 +92,8 @@ Function ${UN}EndIt
         ${EndIf}
         ${If} $1 > 40
             MessageBox MB_ICONSTOP "Contrail is still running. Quit it from its icon in the taskbar, then start this again." /SD IDOK
-            Abort
+            SetErrorLevel 4
+            Quit
         ${EndIf}
         Sleep 250
         IntOp $1 $1 + 1
@@ -101,7 +106,43 @@ FunctionEnd
 !insertmacro END_IT ""
 !insertmacro END_IT "un."
 
+; GStreamer is not ours to pass on, so it comes from its own project. What an older version has
+; is taken from there.
+Function Fetch
+    SetOutPath "$PLUGINSDIR"
+    File "/oname=contrail-fetch.exe" "${FETCH}"
+    File "/oname=libraries.list" "${LIST}"
+    ; Most of the time goes into this, so it gets most of the bar. What NSIS itself moves it by
+    ; is then only the end of it.
+    StrCpy $R1 0
+    ${IfNot} ${Silent}
+        FindWindow $R0 "#32770" "" $HWNDPARENT
+        GetDlgItem $R1 $R0 1004
+        SendMessage $R1 ${PBM_SETRANGE32} -112500 30000
+    ${EndIf}
+    ${Do}
+        nsExec::ExecToStack '"$PLUGINSDIR\contrail-fetch.exe" "$PLUGINSDIR\libraries.list" "$PLUGINSDIR\parts" --have "$INSTDIR" --bar $R1 -112500 1500'
+        Pop $R2
+        Pop $R3
+        ${If} $R2 == 0
+            ${ExitDo}
+        ${EndIf}
+        FileOpen $R4 "$TEMP\Contrail-setup.log" w
+        FileWrite $R4 "$R2 $R3"
+        FileClose $R4
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Contrail could not get everything that it needs from the internet.$\r$\n$\r$\nCheck the connection, then try again." /SD IDCANCEL IDRETRY again
+        SetErrorLevel 3
+        Quit
+        again:
+    ${Loop}
+FunctionEnd
+
 Section
+    SetDetailsPrint textonly
+    DetailPrint "Getting what plays video and sound"
+    SetDetailsPrint none
+    ; Before anything is changed: without a network the older version stays as it is.
+    Call Fetch
     SetDetailsPrint textonly
     DetailPrint "Installing Contrail"
     SetDetailsPrint none
@@ -112,6 +153,7 @@ Section
     ${EndIf}
     SetOutPath "$INSTDIR"
     File /r "${FOLDER}\*.*"
+    CopyFiles /SILENT "$PLUGINSDIR\parts\*.*" "$INSTDIR"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 
     nsExec::Exec '"$INSTDIR\${PROGRAM}" --register'
@@ -145,6 +187,21 @@ Section
     ${EndIf}
 SectionEnd
 
+; What the browser in the windows has kept. It lets go of it a moment after the program ends.
+!macro FORGET FOLDER
+    StrCpy $1 0
+    ${DoWhile} ${FileExists} "${FOLDER}\*.*"
+        RMDir /r "${FOLDER}"
+        ${If} $1 > 40
+            ${ExitDo}
+        ${EndIf}
+        IntOp $1 $1 + 1
+        ${If} ${FileExists} "${FOLDER}\*.*"
+            Sleep 250
+        ${EndIf}
+    ${Loop}
+!macroend
+
 Section Uninstall
     SetDetailsPrint textonly
     DetailPrint "Removing Contrail"
@@ -159,11 +216,12 @@ Section Uninstall
         Delete "$SMPROGRAMS\Contrail.lnk"
         DeleteRegKey HKCU "${KEY}"
         Delete "$INSTDIR\Uninstall.exe"
+        !insertmacro FORGET "$LOCALAPPDATA\sh.contrail.Desktop"
+        !insertmacro FORGET "$LOCALAPPDATA\Contrail\Browser"
         ; Someone who installs it again wants to find their displays.
         MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Forget the settings and the displays that this computer knows as well?" /SD IDNO IDNO kept
         RMDir /r "$APPDATA\Contrail"
         RMDir /r "$LOCALAPPDATA\Contrail"
-        RMDir /r "$LOCALAPPDATA\sh.contrail.Desktop"
         kept:
     ${EndIf}
     ; A list of exactly what was put there. The folder may have something of somebody else's.

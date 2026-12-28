@@ -1,8 +1,8 @@
-# Puts the desktop app, the display that it starts and the libraries that they need into one
-# installer. It needs NSIS, and GStreamer from get-gstreamer.ps1.
+# Puts the desktop app and the display that it starts into one installer, with the list of the
+# libraries that it fetches. It needs NSIS, and GStreamer from get-gstreamer.ps1.
 #
 #   bun install; bun run --cwd apps/desktop build
-#   cargo build --release -p contrail-desktop -p contrail-receiver
+#   cargo build --release -p contrail-desktop -p contrail-receiver -p contrail-fetch
 #   apps\desktop\packaging\windows\build-installer.ps1 [folder for the installer]
 #
 # CONTRAIL_SIGN is a command that signs the file whose name comes after it. README.md says
@@ -18,14 +18,15 @@ $out = (Resolve-Path $To).Path
 
 bun "$here\stage.ts" "$target\release" $env:GSTREAMER_ROOT "$target\windows"
 if ($LASTEXITCODE) { throw 'the files could not be put together' }
+$fetch = "$target\release\contrail-fetch.exe"
 $options = @()
 if ($env:CONTRAIL_SIGN) {
-    foreach ($program in 'contrail.exe', 'contrail-receiver.exe') {
-        cmd /c "$env:CONTRAIL_SIGN `"$target\windows\$program`""
+    foreach ($program in "$target\windows\contrail.exe", "$target\windows\contrail-receiver.exe", $fetch) {
+        cmd /c "$env:CONTRAIL_SIGN `"$program`""
         if ($LASTEXITCODE) { throw "$program could not be signed" }
     }
     $options += "/DSIGN=$env:CONTRAIL_SIGN"
 }
-makensis /V2 @options "/DVERSION=$version" "/DFOLDER=$target\windows" "/DFILES=$target\windows.nsh" "/DOUT=$out\Contrail-$version-setup.exe" "$here\installer.nsi"
+makensis /V2 @options "/DVERSION=$version" "/DFOLDER=$target\windows" "/DFILES=$target\windows.nsh" "/DLIST=$target\windows.list" "/DFETCH=$fetch" "/DOUT=$out\Contrail-$version-setup.exe" "$here\installer.nsi"
 if ($LASTEXITCODE) { throw 'the installer could not be made' }
 Get-Item "$out\*.exe" | Format-Table Name, Length

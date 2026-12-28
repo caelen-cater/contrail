@@ -6,7 +6,7 @@ apps/desktop/packaging/flatpak/build.sh dist
 flatpak install --user dist/Contrail-0.1.0-x86_64.flatpak
 ```
 
-GTK, WebKit and GStreamer come with GNOME's runtime. It has no free encoder for H.264, so OpenH264 and its plugin are in the package next to our own programs. `try-flatpak.sh` installs it on a computer that has never seen it, and has it show a picture on a display.
+GTK, WebKit and GStreamer come with GNOME's runtime. It has no free encoder for H.264, so OpenH264 and its plugin are in the package next to our own programs. Both are under BSD-2-Clause. `try-flatpak.sh` installs it on a computer that has never seen it, and has it show a picture on a display.
 
 What is different in the sandbox:
 

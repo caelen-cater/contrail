@@ -22,13 +22,20 @@ function Wait-For([string]$what, [scriptblock]$test, [int]$seconds = 60) {
     throw "waited $seconds seconds for: $what"
 }
 
+# With a way to the internet that leads nowhere.
+$env:HTTPS_PROXY = 'http://127.0.0.1:9'
+$alone = Start-Process $Installer '/S' -PassThru -Wait
+Remove-Item Env:HTTPS_PROXY
+Check 'without the internet it gives up' ($alone.ExitCode -eq 3)
+Check 'and leaves nothing behind' (-not ((Test-Path $home_) -or (Test-Path $key)))
+
 Check 'no GStreamer on this computer' (-not (Get-Command gst-inspect-1.0 -ErrorAction SilentlyContinue))
 $setup = Start-Process $Installer -PassThru
 Start-Sleep -Milliseconds 1800
 Shot 'installer-1'
-Start-Sleep -Milliseconds 1500
-Shot 'installer-2'
-Wait-For 'the installer ends' { $setup.HasExited }
+foreach ($i in 2..6) { Start-Sleep -Milliseconds 1500; if (-not $setup.HasExited) { Shot "installer-$i" } }
+Wait-For 'the installer ends' { $setup.HasExited } 180
+if ($setup.ExitCode) { Get-Content "$env:TEMP\Contrail-setup.log" -ErrorAction SilentlyContinue }
 Check 'the installer was content' ($setup.ExitCode -eq 0)
 Wait-For 'the window of the app' { (Get-Process contrail -ErrorAction SilentlyContinue).MainWindowTitle -eq 'Contrail' }
 Start-Sleep 5
@@ -39,6 +46,10 @@ Check 'it is in the list of programs' ((Get-ItemProperty $key).DisplayName -eq '
 Check 'it opens contrail:// links' ((Get-ItemProperty 'HKCU:\Software\Classes\contrail\shell\open\command').'(default)' -like '*contrail.exe" "%1"')
 Check 'the licences are there' ((Get-Item "$home_\Licences.txt").Length -gt 100000)
 '{0} files, {1:n0} MB' -f (Get-ChildItem $home_ -Recurse -File).Count, ((Get-ChildItem $home_ -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+
+# It makes a browser of its own too, once it is a display.
+Start-Process "$home_\contrail.exe" '--display' -Wait
+Wait-For 'the browser of the display' { Test-Path "$env:LOCALAPPDATA\Contrail\Browser\*" }
 
 # A person can have switched on "Start with the computer".
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
@@ -54,6 +65,8 @@ if ($Leave) { return }
 $gone = Start-Process "$home_\Uninstall.exe" '/S' -PassThru -Wait
 Check 'the uninstaller was content' ($gone.ExitCode -eq 0)
 Wait-For 'the folder is gone' { -not (Test-Path $home_) } 20
+Check 'its browser has left nothing' (-not ((Test-Path "$env:LOCALAPPDATA\sh.contrail.Desktop") -or (Test-Path "$env:LOCALAPPDATA\Contrail\Browser")))
+Check 'the settings and the known displays are kept' (Test-Path "$env:LOCALAPPDATA\Contrail\*")
 Check 'the list of programs has forgotten it' (-not (Test-Path $key))
 Check 'nothing opens contrail:// any more' (-not (Test-Path 'HKCU:\Software\Classes\contrail'))
 Check 'it does not start with the computer any more' (-not (Get-ItemProperty $run).Contrail)

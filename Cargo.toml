@@ -9,6 +9,7 @@ members = [
   "apps/receiver-linux/crates/display",
   "apps/receiver-linux/crates/media",
   "apps/desktop",
+  "apps/desktop/crates/fetch",
   "apps/desktop/crates/sender",
   "interop/airplay",
   "interop/airplay-standin",

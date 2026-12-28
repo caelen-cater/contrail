@@ -1,9 +1,7 @@
 /** Which libraries a program or library for Windows asks for, out of its own headers. */
-import { readFileSync } from 'node:fs'
 
 /** Names in lower case, as Windows does not tell them apart. */
-export function imports(path: string): string[] {
-  const file = readFileSync(path)
+export function imports(path: string, file: Buffer): string[] {
   const header = file.readUInt32LE(0x3c)
   if (file.toString('latin1', header, header + 4) !== 'PE\0\0') throw new Error(`${path} is no program or library`)
   const optional = header + 24

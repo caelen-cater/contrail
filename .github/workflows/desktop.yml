@@ -16,6 +16,7 @@ on:
       - 'e2e/src/tests.ts'
       - 'e2e/src/windows*'
       - 'e2e/src/pipewire.ts'
+      - 'e2e/src/speakers.ts'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
     inputs:
@@ -41,6 +42,7 @@ jobs:
   linux:
     if: ${{ !inputs.relay }}
     name: Linux
+    needs: web
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -62,16 +64,21 @@ jobs:
       - name: The pages in the window
         run: bun run check && bun run test && bun run build
         working-directory: apps/desktop
-      - run: cargo fmt --check -p contrail-desktop -p contrail-sender
-      - run: cargo clippy --locked -p contrail-desktop -p contrail-sender --all-targets -- -D warnings
-      - run: cargo test --locked -p contrail-desktop -p contrail-sender
+      - run: cargo fmt --check -p contrail-desktop -p contrail-sender -p contrail-fetch
+      - run: cargo clippy --locked -p contrail-desktop -p contrail-sender -p contrail-fetch --all-targets -- -D warnings
+      - run: cargo test --locked -p contrail-desktop -p contrail-sender -p contrail-fetch
       - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender -p contrail-desktop --examples
-      - run: bunx playwright install --with-deps chromium && mkdir -p ../apps/web/dist
+      - run: bunx playwright install --with-deps chromium
         working-directory: e2e
+      - uses: actions/download-artifact@v8
+        with: { name: web, path: apps/web/dist }
       - name: Sending, against a relay and a display
         run: bun src/desktop.ts
         working-directory: e2e
         env: { LATENCY_LIMIT: 250 }
+      - name: What comes out of the speakers of a display
+        run: bun src/speakers.ts
+        working-directory: e2e
       - name: The conformance suite, as a sender
         run: bun src/desktop-conformance.ts
         working-directory: e2e
@@ -152,7 +159,7 @@ jobs:
 
   web:
     if: ${{ !inputs.relay }}
-    name: The web sender, to try with Windows
+    name: The web sender, to try with
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -211,15 +218,18 @@ jobs:
         working-directory: e2e
       - uses: actions/download-artifact@v8
         with: { name: web, path: apps/web/dist }
-      # Speakers that nobody hears. The computer has none of its own.
+      # Speakers that nobody hears, and a microphone that hears them. The computer has none of its own.
       - uses: LABSN/sound-ci-helpers@v1
-      # Windows 11 lets programs leave out the line around what they capture. This one does not, until it is told.
+      # Windows 11 lets programs leave out the line around what they capture. This one does not, until it is told, and
+      # the microphone is the same matter.
       - run: |
-          $consent = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\graphicsCaptureWithoutBorder'
-          Get-ItemProperty $consent, "$consent\NonPackaged" -ErrorAction SilentlyContinue | Format-List Value
-          foreach ($key in $consent, "$consent\NonPackaged") { New-Item $key -Force | Out-Null; Set-ItemProperty $key Value Allow }
+          foreach ($what in 'graphicsCaptureWithoutBorder', 'microphone') {
+            $consent = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$what"
+            Get-ItemProperty $consent, "$consent\NonPackaged" -ErrorAction SilentlyContinue | Format-List Value
+            foreach ($key in $consent, "$consent\NonPackaged") { New-Item $key -Force | Out-Null; Set-ItemProperty $key Value Allow }
+          }
       - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --examples
-      - run: cargo test --locked --no-fail-fast -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop
+      - run: cargo test --locked --no-fail-fast -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop -p contrail-fetch
       - name: Sending, against a relay and a display
         if: '!cancelled()'
         run: bun src/desktop.ts
@@ -230,6 +240,10 @@ jobs:
         run: bun src/run.ts
         working-directory: e2e
         env: { LATENCY_LIMIT: 250, JOBS: 2 }
+      - name: What comes out of the speakers of a display
+        if: '!cancelled()'
+        run: bun src/speakers.ts
+        working-directory: e2e
       - name: The screen of this computer
         if: '!cancelled()'
         run: bun src/desktop-windows.ts
@@ -247,7 +261,7 @@ jobs:
         if: always()
         with: { name: windows, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
       - if: '!cancelled()'
-        run: cargo clippy --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop --all-targets -- -D warnings
+        run: cargo clippy --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop -p contrail-fetch --all-targets -- -D warnings
 
   windows-package:
     if: ${{ !inputs.relay }}
@@ -275,7 +289,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
-      - run: cargo build --release --locked -p contrail-desktop -p contrail-receiver
+      - run: cargo build --release --locked -p contrail-desktop -p contrail-receiver -p contrail-fetch
       - run: if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis --yes --no-progress; Add-Content $env:GITHUB_PATH 'C:\Program Files (x86)\NSIS' }
       - run: apps/desktop/packaging/windows/build-installer.ps1 dist
       - uses: actions/upload-artifact@v7
@@ -303,7 +317,7 @@ jobs:
         run: |
           if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1280 -Height 720 -Force }
           apps/desktop/packaging/windows/try-installer.ps1 (Get-Item dist/*.exe).FullName "$env:RUNNER_TEMP\shots"
-      # There is no GStreamer here but the one in the installer, so this shows that nothing is missing in it.
+      # There is no GStreamer here but what the installer has fetched, so this shows that nothing is missing.
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - uses: actions/download-artifact@v8

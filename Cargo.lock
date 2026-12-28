@@ -1002,6 +1002,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "contrail-fetch"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "data-encoding",
+ "flate2",
+ "sha2",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "contrail-ffi"
 version = "0.1.0"
 dependencies = [
