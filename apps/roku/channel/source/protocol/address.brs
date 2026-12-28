@@ -104,3 +104,18 @@ function linkBuild(device as string, relay as dynamic, direct as object, secret 
     end for
     return url + "#k=" + bytesToBase64Url(secret)
 end function
+
+' Whether a relay stands in somebody's own network. Such a relay has made its own certificate, and nobody else
+' can vouch for it: it is taken as it is, which costs nothing that the protocol does not protect by itself.
+function addressIsPrivate(address as object) as boolean
+    host = address.host
+    if addressIsLoopback(host) or Right(host, 6) = ".local" or Instr(1, host, ".") = 0 then return true
+    parts = host.Split(".")
+    if parts.Count() <> 4 or not textIsMadeOf(host, "0123456789.") then return false
+    first = Val(parts[0], 10)
+    second = Val(parts[1], 10)
+    if first = 10 or first = 127 then return true
+    if first = 192 and second = 168 then return true
+    if first = 172 and second >= 16 and second <= 31 then return true
+    return (first = 169 and second = 254) or (first = 100 and second >= 64 and second <= 127)
+end function

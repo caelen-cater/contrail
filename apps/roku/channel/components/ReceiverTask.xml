@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Runs the receiver on a thread of its own: its sockets, its clock and what it keeps in the registry. -->
+<component name="ReceiverTask" extends="Task">
+    <interface>
+        <!-- What someone on this side wants: { do: "answer" | "player" | "end" | ..., see ReceiverTask.brs }. -->
+        <field id="command" type="assocarray" alwaysNotify="true" />
+        <!-- What has happened, in order: the items of rx.out that are for the screen, see receiver/engine.brs. -->
+        <field id="news" type="array" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/ReceiverTask.brs" />
+    <script type="text/brightscript" uri="pkg:/source/settings.brs" />
+    <script type="text/brightscript" uri="pkg:/source/net/server.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/bytes.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/random.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/hash.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/field.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/x25519.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/chachapoly.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/curve.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/scalar.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/ed25519.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/ristretto.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/cpace.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/selfcheck.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/text.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/cbor.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/identity.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/address.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/pairing.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/envelope.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/noise.brs" />
+    <script type="text/brightscript" uri="pkg:/source/receiver/engine.brs" />
+    <script type="text/brightscript" uri="pkg:/source/receiver/link.brs" />
+    <script type="text/brightscript" uri="pkg:/source/receiver/offers.brs" />
+    <script type="text/brightscript" uri="pkg:/source/receiver/contact.brs" />
+    <script type="text/brightscript" uri="pkg:/source/receiver/approval.brs" />
+    <script type="text/brightscript" uri="pkg:/source/receiver/channels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/receiver/stage.brs" />
+    <script type="text/brightscript" uri="pkg:/source/picture/qr.brs" />
+    <script type="text/brightscript" uri="pkg:/source/picture/trails.brs" />
+    <script type="text/brightscript" uri="pkg:/source/picture/png.brs" />
+</component>

@@ -1,0 +1,78 @@
+{
+  "fair-0000": {
+    "dark": false,
+    "brightness": 0.18
+  },
+  "fair-0436": {
+    "dark": false,
+    "brightness": 0.17
+  },
+  "fair-0530": {
+    "dark": false,
+    "brightness": 0.42
+  },
+  "fair-0615": {
+    "dark": true,
+    "brightness": 0.73
+  },
+  "fair-0712": {
+    "dark": true,
+    "brightness": 0.87
+  },
+  "fair-0900": {
+    "dark": true,
+    "brightness": 0.82
+  },
+  "fair-1130": {
+    "dark": true,
+    "brightness": 0.8
+  },
+  "fair-1400": {
+    "dark": true,
+    "brightness": 0.8
+  },
+  "fair-1630": {
+    "dark": true,
+    "brightness": 0.83
+  },
+  "fair-1742": {
+    "dark": true,
+    "brightness": 0.87
+  },
+  "fair-1830": {
+    "dark": true,
+    "brightness": 0.79
+  },
+  "fair-1906": {
+    "dark": false,
+    "brightness": 0.59
+  },
+  "fair-1945": {
+    "dark": false,
+    "brightness": 0.31
+  },
+  "fair-2048": {
+    "dark": false,
+    "brightness": 0.12
+  },
+  "fair-2230": {
+    "dark": false,
+    "brightness": 0.12
+  },
+  "grey-0600": {
+    "dark": false,
+    "brightness": 0.54
+  },
+  "grey-1200": {
+    "dark": true,
+    "brightness": 0.78
+  },
+  "grey-1845": {
+    "dark": true,
+    "brightness": 0.68
+  },
+  "grey-2300": {
+    "dark": false,
+    "brightness": 0.29
+  }
+}
