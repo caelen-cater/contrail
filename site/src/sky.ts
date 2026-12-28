@@ -15,12 +15,16 @@ interface Scene {
 /** How often the scene is told the time, as the display tells it. */
 const FOLLOW = 20_000
 
-function canPaint(): boolean {
+/** Whether a graphics card can paint it. `anyhow` also takes one that draws in software, which holds the page up while the scene starts. */
+function canPaint(anyhow: boolean): boolean {
   try {
     const canvas = document.createElement('canvas')
-    return Boolean(canvas.getContext('webgl') ?? canvas.getContext('experimental-webgl'))
+    return Boolean(canvas.getContext('webgl', { failIfMajorPerformanceCaveat: !anyhow }))
   } catch { return false }
 }
+
+/** How long after the last key the scene waits before it starts. Starting it is work that typing should not wait for. */
+const QUIET = 2500
 
 export function startSky(calm: MediaQueryList, day: Day): void {
   const host = document.querySelector<HTMLElement>('.sky-live')
@@ -29,7 +33,7 @@ export function startSky(calm: MediaQueryList, day: Day): void {
   if (!host || !address || query.get('live') === '0') return
   const browser = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }
   // Whoever asked for less data, or has a very small computer, keeps the picture.
-  if (browser.connection?.saveData || (browser.deviceMemory ?? 8) <= 1 || !canPaint()) return
+  if (browser.connection?.saveData || (browser.deviceMemory ?? 8) <= 1 || !canPaint(query.get('live') === '1')) return
 
   // For pictures of the page: an hour of the scene's model day, and its own clock held still.
   const hour = query.has('hour') ? Number(query.get('hour')) : null
@@ -95,8 +99,16 @@ export function startSky(calm: MediaQueryList, day: Day): void {
     addEventListener('resize', () => { scene.resize(); clear() })
   }
 
-  // After the first picture, and after whatever the page still has to do for the code.
-  const later = (): void => { setTimeout(() => { void begin() }, 200) }
+  // After the first picture, and never while somebody is typing a code: whoever has one is about to leave anyway.
+  const input = document.querySelector<HTMLInputElement>('#code-input')
+  let lastKey = 0
+  input?.addEventListener('keydown', () => { lastKey = performance.now() })
+  const quiet = (): void => {
+    const wait = lastKey ? QUIET - (performance.now() - lastKey) : 0
+    if (input?.value || wait > 0) setTimeout(quiet, Math.max(500, wait))
+    else void begin()
+  }
+  const later = (): void => { setTimeout(quiet, 200) }
   if (document.readyState === 'complete') later()
   else addEventListener('load', later, { once: true })
 }

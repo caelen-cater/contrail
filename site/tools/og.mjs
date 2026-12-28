@@ -11,7 +11,7 @@ const logo = readFileSync(`${here}../design/icons/contrail-logo.svg`, 'utf8')
 const html = `<!doctype html><style>
   body { margin: 0; width: 1200px; height: 630px; overflow: hidden; color: #fff;
     background: linear-gradient(rgb(10 18 60 / .42), rgb(10 18 60 / .2) 50%, rgb(10 18 60 / 0) 78%), url(${data(`${here}skies/raw/dusk-wide.png`, 'image/png')}) center 100% / cover; }
-  svg { position: absolute; left: 84px; top: 214px; height: 148px; width: auto; }
+  svg { position: absolute; left: 84px; top: 196px; height: 118px; width: auto; }
 </style>${logo}`
 
 const browser = await chromium.launch()

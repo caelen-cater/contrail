@@ -7,7 +7,7 @@
   <h2>What you send</h2>
   <div>
     <p>A screen, a file, a photo or a camera goes straight from your device to the display, and only those two have the keys. The service in the middle does not carry it and cannot look inside.</p>
-    <p>Where a firewall prevents a direct way, the video passes through a server that hands it on, still encrypted. That server sees the two network addresses and how much goes through, and nothing of the picture.</p>
+    <p>Where a firewall prevents a direct way, the video may pass through a server that hands it on, still encrypted, if the service has one. The hosted service has none switched on today. Such a server sees the two network addresses and how much goes through, and nothing of the picture.</p>
     <p>A link is different in one way: the display fetches it by itself. So the site that holds the film sees the display’s network address, as it would see any visitor’s. The display sends that site no cookies and no sign of who asked.</p>
   </div>
 </section>
@@ -18,17 +18,17 @@
     <p>To bring two devices together it has to know a little. This is all of it:</p>
     <dl class="facts">
       <dt>It learns</dt>
-      <dd>The ID each device makes for itself, the network addresses, when a device is online, which devices talk to each other, and the size and timing of their sealed messages.</dd>
+      <dd>The ID each device makes for itself, the name and version of the app it runs, the network addresses, when a device is online, which devices talk to each other, and the size and timing of their sealed messages.</dd>
       <dt>It does not learn</dt>
       <dd>Names of people or displays, the secret half of a code, the address of anything that is played, or anything else about what is sent.</dd>
       <dt>It keeps</dt>
-      <dd>Nothing that says who sent what. A code is kept with the ID of its display until ten minutes after the code ends.</dd>
+      <dd>Nothing that says who sent what. A code is kept with the ID of its display. Ten minutes after the code ends it may be deleted, and it is deleted when a display next asks for a new code, which on a quiet service can be much later.</dd>
       <dt>It counts</dt>
-      <dd>How often one network address asks, so that nobody can flood it. The counter does not hold the address itself but a number that only the service can work out from it, and the count is deleted when the limits have filled up again.</dd>
+      <dd>How often one network address asks, so that nobody can flood it. A first guard, which is Cloudflare’s, counts by the address itself for a minute. The service’s own counter does not hold the address but a number that only the service can work out from it, and its count is deleted when the limits have filled up again.</dd>
       <dt>Its logs</dt>
-      <dd>Hold warnings and errors, with no code, no token, no network address and no whole device ID.</dd>
+      <dd>Hold warnings and errors, with no code, no token, no network address and no whole device ID. A sign-in that is turned down is noted with the start of the device ID and the name and version of the app.</dd>
     </dl>
-    <p>When the service gives out access to the server that hands video on, it also counts who got it that day, by device ID and by the same number in place of the address, and forgets that the next day.</p>
+    <p>A service that gives out access to a server that hands video on also counts who got it that day, by device ID and by the same number in place of the address. It deletes that count the next time somebody asks for access on a later day.</p>
     <p class="links"><a href="{{gh:relay/cloudflare/README.md#what-the-relay-keeps}}" rel="noopener">The same in the service’s own words</a><a href="{{gh:spec/PROTOCOL.md#17-security-notes}}" rel="noopener">Section 17 of the protocol</a></p>
   </div>
 </section>
@@ -37,8 +37,8 @@
   <h2>Who runs the machines</h2>
   <div>
     <p>The hosted service runs on Cloudflare. Every request to it passes through their network, as with any site that is hosted somewhere, and what they do with it is for their own privacy policy to say.</p>
-    <p>What we know they keep about this service: for 90 days, numbers on when each of its parts was awake and how much it did. The part that belongs to a display is known there by a number, not by the display’s ID.</p>
-    <p>Two devices find a direct way to each other by asking a server what their address looks like from outside. The hosted service names Cloudflare’s server for that, and the server that hands video on is Cloudflare’s as well. Both see network addresses. Neither sees a picture.</p>
+    <p>What we know they keep about this service: for 90 days, numbers on when each of its parts was awake and how much it did. The part that belongs to a display is known there by a number, not by the display’s ID. They can restore what the service stored to any moment of the last 30 days, deleted things included, and they keep its log for at most 7 days.</p>
+    <p>Two devices find a direct way to each other by asking a server what their address looks like from outside. The hosted service names Cloudflare’s server for that, and a server that hands video on would be Cloudflare’s as well. Both see network addresses. Neither sees a picture.</p>
     <p>If that is one company too many, <a href="/self-host">run your own</a>. Then the only one in the middle is you.</p>
   </div>
 </section>
@@ -48,7 +48,7 @@
   <div>
     <p>A display tells nobody where it is. Until its owner names a place, it shows no weather and asks nobody anything.</p>
     <p>Once a place is set, the display asks Open-Meteo for the weather about every 15 minutes. It sends the latitude and the longitude with two decimals, which is about a kilometre, and the unit. It sends neither its name nor its ID. Open-Meteo sees the network address the question comes from, as every website does.</p>
-    <p>Naming a place by a town’s name looks that town up, at Open-Meteo too, with the name that was typed. An owner who wants neither can give the place as two numbers, or point both questions at a copy of the weather service that they run themselves.</p>
+    <p>Naming a place by a town’s name looks that town up, at Open-Meteo too, with the name that was typed. Two numbers in place of a name leave out that look-up. To ask nobody about the weather, leave the place empty, or point both questions at a copy of the weather service that you run yourself.</p>
     <p>A display on Linux can also take the screen of an iPhone, iPad or Mac through a program called UxPlay. That is off until the owner installs it and switches it on, and it is not part of Contrail.</p>
     <p class="links"><a href="{{gh:apps/receiver-linux/README.md#the-weather-and-the-clock}}" rel="noopener">The weather, in the display’s own page</a></p>
   </div>
@@ -58,7 +58,7 @@
   <h2>What stays on your devices</h2>
   <div>
     <p>A device proves who it is with a key that it made itself, and the private half never leaves it. A display remembers the devices its owner has let in, on the display. Its owner can remove them there. There is no list of them anywhere else.</p>
-    <p>A browser keeps its own key and the displays it knows in the browser’s storage for the page that sends. A display it only visited once is forgotten when the tab closes. Clearing the site’s data in the browser removes all of it.</p>
+    <p>A browser keeps its own key and the displays it knows in the browser’s storage for the page that sends. A display that let it in just this once is forgotten when the tab closes. Clearing the site’s data in the browser removes all of it.</p>
   </div>
 </section>
 

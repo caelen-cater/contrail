@@ -1,15 +1,28 @@
 // The built page in a real browser, served as the hosted service serves it: `bun test/browser.ts [filter]`.
+// BROWSER=firefox or BROWSER=webkit runs it in that engine (`npx playwright install --with-deps <engine>` first).
 // Build first (`bun run build`). A script, a style or a request that the service's policy does not allow fails here.
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright'
+import { chromium, firefox, webkit, type Browser, type BrowserContextOptions, type Page } from 'playwright'
 import { serve } from '../tools/serve.ts'
 
 if (!existsSync(join(import.meta.dir, '../dist/index.html'))) throw new Error('There is no dist/. Build it: bun run build')
 
 interface World { page: Page; base: string; requests: string[]; trouble: string[] }
-interface Options { context?: BrowserContextOptions; codeLength?: number | null; /** Trouble that the test makes on purpose. */ allow?: RegExp }
+const ENGINES = { chromium, firefox, webkit }
+type Engine = keyof typeof ENGINES
+const engine = (process.env.BROWSER ?? 'chromium') as Engine
+if (!(engine in ENGINES)) throw new Error(`BROWSER is chromium, firefox or webkit, and not ${engine}`)
+
+interface Options {
+  context?: BrowserContextOptions
+  codeLength?: number | null
+  /** Trouble that the test makes on purpose. */
+  allow?: RegExp
+  /** The engines that can do what the test needs: a clipboard that a page may be given, or a keyboard that composes. */
+  only?: Engine[]
+}
 const tests: { name: string; run: (world: World) => Promise<void>; options: Options }[] = []
 const test = (name: string, run: (world: World) => Promise<void>, options: Options = {}): void => { tests.push({ name, run, options }) }
 
@@ -72,6 +85,84 @@ test('a pasted code goes by itself', async ({ page, base }) => {
   assert.equal(new URL(page.url()).hash, '#code=K74M9X')
 })
 
+const ID = 'abcdefghij234567abcd'
+const KEY = 'k=ABCDEFGHIJKLMNOPQRSTUV'
+/** Puts text on the clipboard and pastes it with the keyboard, as a person does. */
+async function paste(page: Page, text: string): Promise<void> {
+  await page.evaluate(what => navigator.clipboard.writeText(what), text)
+  await field(page).focus()
+  await page.keyboard.press('ControlOrMeta+V')
+}
+const CLIPBOARD: Options = { context: { permissions: ['clipboard-read', 'clipboard-write'] }, only: ['chromium'] }
+
+test('the whole link from a QR code, pasted, opens that display and makes no code of itself', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0`)
+  await ready(page)
+  await paste(page, `${base}/c/${ID}?a=192.168.1.5:27272#${KEY}`)
+  await page.waitForURL(url => url.pathname === `/c/${ID}`)
+  assert.equal(new URL(page.url()).search, '?a=192.168.1.5:27272')
+  assert.equal(new URL(page.url()).hash, `#${KEY}`, 'the secret stays in the fragment')
+}, CLIPBOARD)
+
+test('a pasted link for the app opens the same display, and one to the page that sends gives up its code', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0`)
+  await ready(page)
+  await paste(page, `contrail://c/${ID}?r=contrail.sh#${KEY}`)
+  await page.waitForURL(url => url.pathname === `/c/${ID}`)
+  await page.goto(`${base}/?live=0`)
+  await ready(page)
+  await paste(page, 'https://contrail.sh/send#code=K74M9X')
+  await arrived(page)
+  assert.equal(new URL(page.url()).hash, '#code=K74M9X')
+}, CLIPBOARD)
+
+test('a pasted address that is no link of ours is refused, and the arrow is off until it is mended', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0`)
+  await ready(page)
+  await paste(page, 'https://contrail.sh/apps')
+  await page.waitForFunction(() => document.querySelector('#code-says')?.textContent !== '')
+  assert.equal(await page.locator('.code-go').isDisabled(), true, 'the arrow offers to send what was refused')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(500)
+  assert.equal(new URL(page.url()).pathname, '/')
+  await field(page).fill('')
+  await field(page).pressSequentially('k74m9x', { delay: 20 })
+  assert.equal(await page.locator('.code-go').isDisabled(), false)
+}, { ...CLIPBOARD, codeLength: null })
+
+test('letters and figures of full width are read as the code they are', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0`)
+  await ready(page)
+  await field(page).focus()
+  await page.keyboard.insertText('\uff4b\uff17\uff14\uff4d\uff19\uff58')
+  await arrived(page)
+  assert.equal(new URL(page.url()).hash, '#code=K74M9X')
+})
+
+test('a keyboard that composes is left alone until it has finished', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0`)
+  await ready(page)
+  await field(page).focus()
+  const keys = await page.context().newCDPSession(page)
+  let text = ''
+  for (const char of 'k74m9x') {
+    text += char
+    await keys.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+  }
+  assert.equal(await field(page).inputValue(), 'k74m9x', 'the box was rewritten under the keyboard')
+  await keys.send('Input.insertText', { text })
+  await arrived(page)
+  assert.equal(new URL(page.url()).hash, '#code=K74M9X')
+}, { only: ['chromium'] })
+
+test('what the box has to say is where a screen reader already knows it', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0`)
+  await ready(page)
+  assert.equal(await page.getByRole('status').count(), 1, 'the place for the message is not there while it is empty')
+  const empty = await page.locator('#code-says').evaluate(el => el.getBoundingClientRect().height)
+  assert.equal(empty, 0, 'the empty message takes room')
+})
+
 test('a wrong character is refused in words, and a short code does not leave', async ({ page, base }) => {
   await page.goto(`${base}/?live=0`)
   await ready(page)
@@ -123,27 +214,96 @@ test('the display goes through its four moments as the page is moved', async ({ 
   const top = await fog.evaluate(el => (el as HTMLElement).offsetTop)
   const height = page.viewportSize()!.height
   const seen: (string | null)[] = []
-  for (const past of [0.02, 0.7, 1.3, 1.9]) {
+  for (const past of [0.02, 0.4, 0.9, 1.4]) {
     await page.evaluate(y => scrollTo(0, y), top + past * height)
     await page.waitForFunction(step => document.querySelector('.plate-fog')?.getAttribute('data-step') === step, String(seen.length + 1))
     seen.push(await fog.getAttribute('data-step'))
   }
   assert.deepEqual(seen, ['1', '2', '3', '4'])
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.playing')!).opacity === '1')
+  // What plays is somebody's own screen, and the one who sends is told so.
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.shared')!).opacity === '1' && getComputedStyle(document.querySelector('.sent')!).opacity === '1', null, { timeout: 8000 })
+  assert.match(await page.locator('.shared').innerText(), /Lemon drizzle cake/)
+  assert.equal(await page.locator('.sent').innerText(), 'Your screen is on Kitchen TV')
+  // The question covered no half of a number: the face was out of the way.
+  assert.equal(await page.locator('.face-card').evaluate(el => getComputedStyle(el).opacity), '0')
   assert.match((await page.locator('.display figcaption').textContent()) ?? '', /contrail\.sh and enter K7 4M9X/)
 })
 
-test('the whole page under the policy of the service: the live sky, every plate, and nothing from anywhere else', async ({ page, base, requests }) => {
-  await page.goto(base)
+test('the first turn of the wheel already brings the display, and one link on the first screen leads to it', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0`)
   await ready(page)
-  await page.waitForFunction(() => document.querySelector('.sky-live canvas') !== null, null, { timeout: 30_000 })
+  const height = page.viewportSize()!.height
+  await page.evaluate(y => scrollTo(0, y), height * 0.4)
+  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.plate-fog .words')!).opacity) > 0.5)
+  await page.evaluate(() => scrollTo(0, 0))
+  await page.getByRole('link', { name: 'See how it works' }).click()
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.plate-fog .words')!).opacity === '1' && scrollY > 0)
+  assert.equal(await page.locator('.plate-fog').getAttribute('data-step'), '1')
+  assert.equal(await page.locator('.display .screen').isVisible(), true)
+}, { context: { viewport: { width: 1440, height: 900 } } })
+
+for (const [width, height] of [[390, 844], [1024, 768], [1440, 900]] as const) {
+  test(`over the last plate the top takes no click at ${width} wide, and every row of the list is one line`, async ({ page, base }) => {
+    await page.goto(`${base}/?live=0`)
+    await ready(page)
+    const first = page.locator('.where .name').first()
+    // The first row, right under where the logo and the links were.
+    await page.evaluate(() => { const row = document.querySelector('.where .name')!; scrollTo(0, scrollY + row.getBoundingClientRect().top - 40) })
+    await page.waitForFunction(() => document.querySelector('.top')!.classList.contains('gone'))
+    assert.equal(await page.locator('.top').isVisible(), false)
+    const hit = await first.evaluate(el => { const box = el.getBoundingClientRect(); return document.elementFromPoint(box.left + 8, box.top + box.height / 2) === el })
+    assert.equal(hit, true, 'something unseen lies over the list')
+    const under = await page.locator('.top a').evaluateAll(all => all.map(el => { const b = el.getBoundingClientRect(); return Boolean(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.top')) }))
+    assert.ok(!under.includes(true), 'a link that cannot be seen takes clicks')
+    const rows = await page.locator('.where li').evaluateAll(all => all.map(el => el.getBoundingClientRect().height))
+    assert.ok(Math.max(...rows) < 44, `a row of the list is ${Math.max(...rows)} px tall`)
+    await first.click()
+    await page.waitForURL(url => url.pathname === '/apps')
+    assert.equal(new URL(page.url()).hash, '#browser')
+  }, { context: { viewport: { width, height } } })
+}
+
+for (const width of [1024, 1440, 1920]) {
+  test(`every plate says its thing at one size at ${width} wide, and the list ends at the page's margin`, async ({ page, base }) => {
+    await page.goto(`${base}/?live=0`)
+    await ready(page)
+    const sizes = await page.locator('.plate:not(.plate-night) h2').evaluateAll(all => all.map(el => getComputedStyle(el).fontSize))
+    assert.equal(sizes.length, 4)
+    assert.equal(new Set(sizes).size, 1, `the plates' headlines are ${sizes.join(', ')}`)
+    assert.ok(parseFloat(sizes[0]!) <= 56, 'a headline is larger than anything else on the page')
+    const edges = await page.evaluate(() => [[document.querySelector('.top nav')!], [...document.querySelectorAll('.where .state')]].map(all => Math.round(Math.max(...all.map(el => el.getBoundingClientRect().right)))))
+    assert.equal(edges[1], edges[0], 'the list does not end where the top ends')
+  }, { context: { viewport: { width, height: Math.round(width * 0.5625) } } })
+}
+
+test('the hours of the day are written as the visitor writes the time', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0&hour=18.4`)
+  await ready(page)
+  assert.deepEqual(await page.locator('.clock time').allTextContents(), ['6:24', '12:30', '6:24', '7:12'])
+  assert.equal(await page.locator('.face-now').innerText().then(text => text.replace(/\s+/g, ' ').trim()), '7:18 am 9°')
+}, { context: { locale: 'en-US', viewport: { width: 1440, height: 900 } } })
+
+test('where the day has 24 hours, so have the clocks, and the display has no half of the day', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0&hour=18.4`)
+  await ready(page)
+  assert.deepEqual(await page.locator('.clock time').allTextContents(), ['18:24', '12:30', '18:24', '19:12'])
+  assert.equal(await page.locator('.face-half').isVisible(), false)
+  assert.equal(await page.locator('.face-time').textContent(), '7:18')
+}, { context: { locale: 'de-DE', viewport: { width: 1440, height: 900 } } })
+
+test('the whole page under the policy of the service: the live sky, every plate, and nothing from anywhere else', async ({ page, base, requests }) => {
+  // `live=1` takes a graphics card that draws in software too, which is all a machine for tests has.
+  await page.goto(`${base}/?live=1`)
+  await ready(page)
+  if (engine === 'chromium') await page.waitForFunction(() => document.querySelector('.sky-live canvas') !== null, null, { timeout: 30_000 })
+  else await page.waitForTimeout(1500)
   const length = await page.evaluate(() => document.documentElement.scrollHeight)
   for (let y = 0; y < length; y += 300) {
     await page.evaluate(top => scrollTo(0, top), y)
     await page.waitForTimeout(40)
   }
   await page.waitForLoadState('networkidle')
-  assert.ok(requests.some(url => url.includes('/assets/sky.')), 'the scene was never asked for')
+  if (engine === 'chromium') assert.ok(requests.some(url => url.includes('/assets/sky.')), 'the scene was never asked for')
   assert.ok(requests.some(url => url.includes('sky-night')), 'the last sky was never asked for')
   const where = await page.locator('.where li').count()
   assert.ok(where >= 10, 'the list of what exists is on the page')
@@ -245,7 +405,7 @@ test('a sample of code can be copied, whole and as it is', async ({ page, base }
   assert.equal(copied, '<script type="module" src="/contrail/button.js"></script>\n\n<contrail-button src="https://example.org/film.mp4" title="Film"></contrail-button>')
   assert.equal(await page.locator('figure.code button').count(), await page.locator('figure.code').count())
   assert.ok(await page.locator('figure.code .s').count() > 5, 'the samples are not coloured')
-}, { context: { permissions: ['clipboard-read', 'clipboard-write'] } })
+}, { context: { permissions: ['clipboard-read', 'clipboard-write'] }, only: ['chromium'] })
 
 test('/apps has every part with its state, and how to build it is folded away', async ({ page, base }) => {
   await page.goto(`${base}/apps`)
@@ -314,9 +474,10 @@ const only = process.argv[2]
 let browser: Browser | undefined
 let failed = 0
 try {
-  browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+  browser = await ENGINES[engine].launch(engine === 'chromium' ? { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } : {})
   for (const { name, run, options } of tests) {
     if (only && !name.includes(only)) continue
+    if (options.only && !options.only.includes(engine)) { console.log(`skip  ${name} (not in ${engine})`); continue }
     const served = serve(0, options.codeLength === undefined ? 6 : options.codeLength)
     const base = `http://127.0.0.1:${served.port}`
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...options.context })

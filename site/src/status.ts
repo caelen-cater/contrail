@@ -48,7 +48,7 @@ export function words(asked: Asked): Told {
       if (info.protocol?.length) facts.push(['It speaks', `version ${info.protocol.join(' and ')} of the protocol.`])
       if (typeof info.codeLength === 'number') facts.push(['Its codes have', `${info.codeLength} characters.`])
       facts.push(['Video that finds no direct way', info.features?.includes('turn')
-        ? 'can go through a server that passes it on, still encrypted.'
+        ? 'may go through a server that passes it on, still encrypted. The service says it has one. This page cannot try it.'
         : 'has no server here to pass it on. Most homes need none. Some offices and mobile networks do.'])
       const software = typeof info.software === 'string' ? info.software : [info.software?.name, info.software?.version].filter(Boolean).join(' ')
       if (software) facts.push(['It runs', software])

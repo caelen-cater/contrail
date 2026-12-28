@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { NO_CODE, isComplete, readCode, showCode, type TypedCode } from '../../../apps/web/src/code.ts'
-import { NO_CODE_YET, REJECTED, TOO_SHORT, addressFor, longestFrom } from '../../src/code-logic.ts'
+import { NO_CODE_YET, REJECTED, TOO_SHORT, addressFor, linkIn, longestFrom } from '../../src/code-logic.ts'
 
 /** Types `text` one character at a time, as a person does. */
 function typed(text: string): TypedCode {
@@ -51,4 +51,32 @@ test('every character that no code has is answered in words a person can use', (
     expect(said).toMatch(/\.$/)
     expect(said).not.toMatch(/relay|pairing|peer|session|invalid|error/i)
   }
+})
+
+const ID = 'abcdefghij234567abcd'
+const KEY = 'k=ABCDEFGHIJKLMNOPQRSTUV'
+
+test('the link of a display opens that display, with its secret still in the fragment', () => {
+  expect(linkIn(`https://contrail.sh/c/${ID}?a=192.168.1.5:27272#${KEY}`, 'contrail.sh')).toEqual({ kind: 'display', address: `/c/${ID}?a=192.168.1.5:27272#${KEY}` })
+  expect(linkIn(`Look: https://contrail.sh/c/${ID}#${KEY} `, 'contrail.sh')).toEqual({ kind: 'display', address: `/c/${ID}#${KEY}` })
+  expect(linkIn(`contrail://c/${ID}?r=contrail.sh#${KEY}`, 'contrail.sh')).toEqual({ kind: 'display', address: `/c/${ID}?r=contrail.sh#${KEY}` })
+})
+
+test('a link to a display of another service is left to that service', () => {
+  expect(linkIn(`https://relay.example.org/c/${ID}#${KEY}`, 'contrail.sh')).toEqual({ kind: 'display', address: `https://relay.example.org/c/${ID}#${KEY}` })
+})
+
+test('a link to the page that sends gives up its code', () => {
+  expect(linkIn('https://contrail.sh/send#code=K74M9X', 'contrail.sh')).toEqual({ kind: 'code', code: 'K74M9X' })
+  expect(linkIn('/send#code=K7%204M9X', 'contrail.sh')).toEqual({ kind: 'code', code: 'K7 4M9X' })
+})
+
+test('what is no link of ours is read as a code, as before', () => {
+  for (const text of ['K7 4M9X', 'https://example.org/film.mp4', 'https://contrail.sh/apps', 'contrail.sh/send', '']) expect(linkIn(text, 'contrail.sh')).toBeNull()
+})
+
+test('letters and figures of full width are the same characters', () => {
+  const reading = readCode('\uff4b\uff17\uff14\uff4d\uff19\uff58'.normalize('NFKC'), 6, NO_CODE)
+  expect(reading.code.chars).toBe('K74M9X')
+  expect(reading.rejected).toBeNull()
 })

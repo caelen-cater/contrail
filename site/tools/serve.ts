@@ -20,7 +20,7 @@ export function serve(port = 0, codeLength: number | null = 6, dist = DIST): Ser
       const answer = (body: BodyInit, type: string, status = 200, as = '/any.html'): Response =>
         new Response(body, { status, headers: { ...webHeaders(as, 'http'), 'Content-Type': type } })
       if (pathname === '/.well-known/contrail') return Response.json(codeLength === null ? { protocol: [1] } : { protocol: [1], codeLength })
-      if (pathname === '/send') return answer(SEND, 'text/html; charset=utf-8')
+      if (pathname === '/send' || /^\/c\/[a-z2-7]{20}$/.test(pathname)) return answer(SEND, 'text/html; charset=utf-8')
       const path = normalize(pathname)
       if (path.includes('..')) return answer('', 'text/plain', 400)
       for (const name of path === '/' ? ['/index.html'] : [path, `${path}.html`]) {

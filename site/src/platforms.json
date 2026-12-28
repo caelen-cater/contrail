@@ -9,8 +9,8 @@
   "platforms": [
     {
       "id": "browser", "name": "A browser", "sends": true, "state": "today",
-      "note": "Tested in Chromium, tried in Firefox on Linux, not yet in Safari. A browser on a phone sends files, links, photos and the camera.",
-      "does": "Shares a screen, a window or a tab from a computer. Plays a link, sends a file or a photo and shows the camera, from a computer or a phone. Nothing to install.",
+      "note": "Tested in Chromium and tried in Firefox, both on Linux. Not yet tried in Safari, or on a real phone.",
+      "does": "Shares a screen, a window or a tab from a computer. Plays a link, sends a file or a photo and shows the camera. Nothing to install. A browser on a phone cannot share the phone’s whole screen.",
       "folder": "apps/web", "get": "/send", "getName": "Open the page that sends"
     },
     {
@@ -27,7 +27,7 @@
     },
     {
       "id": "linux", "name": "Linux", "sends": true, "state": "testing",
-      "note": "An app in the tray. Its tests run the whole app on Linux, on a desktop that nobody looks at. Nobody has used it day to day.",
+      "note": "An app in the tray. Its tests run the whole app on Linux without a screen. Nobody has used it day to day.",
       "does": "Sends a screen, a window, a part of the screen, a file or a link, and can make the computer a display itself.",
       "folder": "apps/desktop", "get": null,
       "how": {
@@ -39,7 +39,7 @@
     },
     {
       "id": "mac", "name": "Mac", "sends": true, "state": "testing",
-      "note": "Lives in the menu bar. Built and run by its tests on a Mac of GitHub's. Nobody has used it by hand yet.",
+      "note": "Lives in the menu bar. Built and run by its tests on a hosted Mac. Nobody has used it by hand yet.",
       "does": "Shares a screen, a window, an app, a link or a file.",
       "folder": "apps/apple", "get": null,
       "how": {
@@ -57,12 +57,12 @@
     },
     {
       "id": "iphone", "name": "iPhone and iPad", "sends": true, "state": "building",
-      "note": "An app, for the whole screen as well, which a browser there cannot share. Until it is there, a browser on the phone sends files, links, photos and the camera.",
+      "note": "An app, for the whole screen as well, which a browser there cannot share. Until it is there, a browser on the phone may do for files, links and photos. Nobody has tried that on an iPhone yet.",
       "folder": "apps/apple", "get": null
     },
     {
       "id": "android", "name": "Android", "sends": true, "state": "building",
-      "note": "An app for phones and tablets. It follows the app for televisions. Until it is there, a browser on the phone sends files, links, photos and the camera.",
+      "note": "An app for phones and tablets. It follows the app for televisions. Until it is there, a browser on the phone may do for files, links and photos. Nobody has tried that on a real phone yet.",
       "folder": "apps/android", "get": null
     },
 

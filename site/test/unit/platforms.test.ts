@@ -55,9 +55,8 @@ test('an entry leads to what one can get, and until then to its source', () => {
 })
 
 test('names are written into the page as text', () => {
-  const html = render(one({ name: '<contrail-button>', code: true, note: 'Fish & chips.' }))
-  expect(html).toContain('<code>&lt;contrail-button&gt;</code>')
-  expect(html).toContain('Fish &amp; chips.')
+  const html = render(one({ name: '<contrail-button> & more', code: true }))
+  expect(html).toContain('<code>&lt;contrail-button&gt; &amp; more</code>')
   expect(html).toContain('data-state="building"')
   expect(html).toContain('Being built')
 })
@@ -66,4 +65,16 @@ test('a change of state is a change of one word in one file', () => {
   const lifted: Platforms = { ...platforms, platforms: platforms.platforms.map(item => (item.id === 'roku' ? { ...item, state: 'today' } : item)) }
   expect(problems(lifted, inRepository)).toEqual([])
   expect(render(lifted)).toMatch(/<li data-state="today">\s*<a class="name"[^>]*>Roku<\/a>/)
+})
+
+test('the list on the landing page is a name and a state on one line, and leads to where the rest is said', () => {
+  const html = render(platforms)
+  expect(html.match(/<li /g)).toHaveLength(platforms.platforms.length)
+  for (const item of platforms.platforms) expect(html).not.toContain(item.note)
+  expect(html).toContain('<a class="name" href="/apps#roku">Roku</a><span class="state">In testing</span>')
+})
+
+test('nothing promises that a phone can send until somebody has tried it on one', () => {
+  for (const item of platforms.platforms) expect(`${item.note} ${item.does ?? ''}`).not.toMatch(/on the phone sends|or a phone\b/)
+  expect(platforms.platforms.find(item => item.id === 'iphone')!.note).toContain('Nobody has tried')
 })

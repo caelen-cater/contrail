@@ -12,6 +12,8 @@
 :root {
   --font: "Contrail Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --edge: clamp(1.5rem, 6vw, 7rem);
+  /* Every plate says its one thing at this size. */
+  --head: clamp(2.125rem, 1.25rem + 2.2vw, 3.5rem);
   --foot: max(clamp(1.5rem, 4.5vh, 3rem), env(safe-area-inset-bottom));
   --light: 255 255 255;
   --dark: 12 24 38;
@@ -41,12 +43,15 @@ h1, h2, h3, p, ul, figure { margin: 0; }
   padding: clamp(1.25rem, 3.4vh, 2.5rem) var(--edge) 0; color: rgb(var(--ink, var(--light)));
   opacity: var(--top, 1);
 }
+/* Faded out over the last plate, it is not there for a click either. */
+.top.gone { visibility: hidden; }
 .logo { display: block; color: inherit; }
 .logo svg { display: block; height: 1.875rem; width: auto; margin-left: -.42rem; }
 .top nav { display: flex; gap: clamp(1.25rem, 2.4vw, 2.5rem); font-size: .9375rem; font-weight: 540; }
 .top nav a, footer nav a { text-decoration: none; }
 .top nav a:hover, footer nav a:hover { text-decoration: underline; }
-@media (max-width: 639px) { .top nav { display: none; } }
+/* A phone has room for one of them. The others are at the foot of the page. */
+@media (max-width: 639px) { .top nav a:not(:first-child) { display: none; } }
 
 /* ---- A plate: one sky and what is said under it ---- */
 .plate { position: relative; min-height: 100vh; min-height: 100svh; color: rgb(var(--ink)); }
@@ -97,7 +102,7 @@ h1, h2, h3, p, ul, figure { margin: 0; }
 
 /* ---- What is said ---- */
 h1, h2 {
-  font-size: clamp(2.125rem, 1.4rem + 2.9vw, 3.75rem); font-weight: 560; line-height: 1.07; letter-spacing: -.022em;
+  font-size: var(--head); font-weight: 560; line-height: 1.07; letter-spacing: -.022em;
   font-variation-settings: "opsz" 72; text-wrap: balance;
 }
 .words p { max-width: 30em; margin-top: 1.5em; font-size: clamp(1.0625rem, 1rem + .36vw, 1.3125rem); font-weight: 450; line-height: 1.5; text-wrap: pretty; }
@@ -166,11 +171,18 @@ html[data-code="dark"] .code :is(p, label), html:not([data-sky]) .code :is(p, la
 .code-go:disabled { visibility: hidden; opacity: 0; transform: scale(.6); transition-delay: 0s, 0s, var(--motion-base); }
 .code-go:focus-visible { outline-color: currentColor; }
 .words .code-says, .words .code-hint { margin-top: .9em; font-size: .9375rem; line-height: 1.45; font-weight: 500; max-width: none; }
-.code-says:empty { display: none; }
+/* Empty, it takes no room but stays where a screen reader knows it, so that what it says later is read out. */
+.words .code-says:empty { margin-top: 0; }
 .code-says:not(:empty) ~ .code-hint { display: none; }
-.words .about { margin-top: auto; padding-top: 2rem; max-width: min(19em, 100% - 7.5rem); font-size: clamp(1.125rem, 1rem + .6vw, 1.5rem); font-weight: 540; line-height: 1.3; letter-spacing: -.008em; font-variation-settings: normal; text-wrap: pretty; }
+.foot { margin-top: auto; padding-top: 2rem; max-width: min(28.5rem, 100% - 7.5rem); font-size: clamp(1.125rem, 1rem + .6vw, 1.5rem); }
+.words .about { font-size: inherit; font-weight: 540; line-height: 1.3; letter-spacing: -.008em; font-variation-settings: normal; text-wrap: pretty; }
+/* The one sign that the page goes on. */
+.words .below { margin-top: .85rem; font-size: .9375rem; font-weight: 540; line-height: 1.3; }
+.below a { text-decoration: none; }
+.below a:hover { text-decoration: underline; }
+.below svg { margin-left: .5em; vertical-align: -.08em; }
 /* What stands at the foot of a bright sky is dark. */
-:is(html[data-foot="dark"], html:not([data-sky])) .plate-now .words :is(.clock, .about) { color: rgb(var(--dark)); text-shadow: none; }
+:is(html[data-foot="dark"], html:not([data-sky])) .plate-now .words :is(.clock, .foot) { color: rgb(var(--dark)); text-shadow: none; }
 
 /* The trail that takes a finished code away: from the light in the code to the far corner of the sky. Behind it the
    sky gives way to the ground of the page that sends, so that the next page is already there when it comes. */
@@ -191,26 +203,44 @@ body::after { content: ""; position: fixed; z-index: 3; inset: 0; background: va
 @keyframes fly { to { transform: translateX(var(--reach, 100vw)); } }
 
 /* ---- The second plate: the display, and what happens on it ---- */
-.plate-fog .words { display: grid; align-content: start; gap: clamp(1.75rem, 5vh, 3rem); padding-top: clamp(5.5rem, 14vh, 8rem); padding-bottom: var(--foot); }
-.plate-fog .tell { container-type: inline-size; }
-.plate-fog h2 { font-size: clamp(1.5rem, 8.1cqw, 3.5rem); text-wrap: nowrap; }
-.plate-fog h2 span { display: block; width: fit-content; transition: color var(--motion-base) linear; }
-.plate-fog .tell p { max-width: 24em; }
-.plate-fog[data-step] h2 span { color: rgb(var(--ink) / .5); }
-.plate-fog[data-step="1"] h2 span:nth-child(1), .plate-fog[data-step="2"] h2 span:nth-child(2),
-.plate-fog[data-step="3"] h2 span:nth-child(3), .plate-fog[data-step="4"] h2 span:nth-child(4) { color: rgb(var(--ink)); }
-@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
-  .plate-fog .words { grid-template-columns: minmax(0, 40fr) minmax(0, 60fr); align-content: center; align-items: center; column-gap: clamp(2rem, 4vw, 5rem); padding-top: clamp(5rem, 12vh, 8rem); padding-bottom: clamp(3rem, 9vh, 6rem); min-height: 100vh; min-height: 100svh; }
-  .display { justify-self: end; width: 100%; max-width: calc((100vh - 15rem) * 16 / 9); }
+.plate-fog .words { display: grid; align-content: start; gap: clamp(1.5rem, 4.5vh, 2.75rem); padding-top: clamp(5.5rem, 14vh, 8rem); padding-bottom: var(--foot); }
+.plate-fog .half, .plate-fog .half > span { display: block; width: fit-content; }
+/* Every sentence keeps its line, on the narrowest phone too. */
+.plate-fog h2 { font-size: min(var(--head), (100vw - 2 * var(--edge)) / 11.5); text-wrap: nowrap; }
+.plate-fog h2 [data-at] { transition: color var(--motion-base) linear; }
+.plate-fog[data-step] h2 [data-at] { color: rgb(var(--ink) / .5); }
+.plate-fog[data-step="1"] h2 [data-at="1"], .plate-fog[data-step="2"] h2 [data-at="2"],
+.plate-fog[data-step="3"] h2 [data-at="3"], .plate-fog[data-step="4"] h2 [data-at="4"] { color: rgb(var(--ink)); }
+.words .aside { margin-top: 0; max-width: 24em; }
+.display { width: 100%; max-width: min(40rem, 44vh * 16 / 9); }
+/* What the one who sends is told, under the display, once it plays. */
+.display figcaption { position: relative; }
+.sent { display: block; margin-top: .8rem; font-size: .9375rem; font-weight: 540; line-height: 1.3; opacity: 0; transition: opacity var(--motion-base) linear; }
+.sent::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .6em; border-radius: 50%; background: var(--colour-signal-strong); vertical-align: .08em; }
+.plate-fog[data-step="4"] .sent { opacity: 1; transition-delay: 2300ms; }
+/* A wide window: the words in two lines over the display, and what else there is to say at its foot. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) and (min-height: 600px) {
+  .plate-fog .words {
+    grid-template-columns: auto minmax(0, 1fr); column-gap: clamp(2rem, 4vw, 4.5rem); align-content: center; row-gap: clamp(1.75rem, 5vh, 3rem);
+    min-height: 100vh; min-height: 100svh; padding-top: clamp(5.5rem, 13vh, 8rem); padding-bottom: clamp(1.5rem, 5vh, 3rem);
+  }
+  .plate-fog h2 { grid-column: 1 / -1; font-size: var(--head); }
+  .plate-fog .half > span { display: inline; }
+  .display { width: min(62rem, (100vh - 24rem) * 16 / 9, 100vw - 2 * var(--edge) - 20rem); max-width: none; }
+  .words .aside { align-self: end; max-width: 19em; margin-bottom: 2.6rem; }
 }
-@media not ((min-width: 900px) and (min-aspect-ratio: 5/4)) {
-  .display { width: 100%; max-width: min(40rem, 46vh * 16 / 9); }
+/* A low window, as a phone on its side has: the words beside the display. */
+@media (min-width: 640px) and (max-height: 599px) {
+  .plate-fog .words { grid-template-columns: auto minmax(0, 1fr); column-gap: 2.5rem; row-gap: 1rem; }
+  .plate-fog h2 { grid-column: 1; font-size: var(--head); }
+  .words .aside { grid-column: 1; max-width: 17em; }
+  .display { grid-column: 2; grid-row: 1 / span 2; justify-self: end; max-width: calc((100vh - 9rem) * 16 / 9); }
 }
 
 /* A display: a thin dark frame around its screen, standing in the same morning. Everything on the screen is counted
    in hundredths of its height, as the display itself counts, so the face is the real one at any size. */
-.display {
-  --u: .5625cqw;
+.display { --u: .5625cqw; }
+.frame {
   padding: clamp(3px, .4vw, 7px); border-radius: clamp(6px, .75vw, 12px); background: #0a0e14;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / .07), 0 2.2rem 4.5rem -1.6rem rgb(52 66 92 / .42), 0 .6rem 1.4rem -.6rem rgb(52 66 92 / .3);
 }
@@ -218,6 +248,11 @@ body::after { content: ""; position: fixed; z-index: 3; inset: 0; background: va
 .screen > * { position: absolute; inset: 0; font-size: calc(2.4 * var(--u)); line-height: 1; }
 .screen p { margin: 0; max-width: none; font-size: inherit; line-height: inherit; font-weight: inherit; }
 .home { background: #cfd6df center / cover no-repeat; transform-origin: 100% 100%; transition: transform 900ms var(--motion-ease-both); }
+.home > * { transition: opacity var(--motion-base) linear; }
+/* While the display asks, and after, its face is out of the way, so that the question covers no half of a number. */
+.plate-fog:is([data-step="3"], [data-step="4"]) .home > * { opacity: 0; }
+/* The name and the clock of a display this small could not be read. It has neither, in every moment. */
+@media (max-width: 899px) { .display .screen :is(.face-name, .face-now) { display: none; } }
 :is(.plate-fog .sky.lit ~ .words, html:not([data-sky])) .home { background-image: url("../assets/sky-fog-wide.webp"); }
 .home > * { position: absolute; }
 .screen .face-name { left: calc(7 * var(--u)); top: calc(7 * var(--u)); font-weight: 560; font-stretch: 106%; letter-spacing: .012em; }
@@ -254,15 +289,40 @@ body::after { content: ""; position: fixed; z-index: 3; inset: 0; background: va
 .ask-time::after { content: ""; position: absolute; left: 88%; top: 0; width: calc(1.3 * var(--u)); height: calc(1.3 * var(--u)); margin-left: calc(-.65 * var(--u)); border-radius: 50%; background: var(--colour-signal); }
 /* What plays: out of black, as the display itself comes to a cast. */
 .playing { background: #000; opacity: 0; transition: opacity var(--motion-base) linear; }
-.playing::after { content: ""; position: absolute; inset: 0; background: center / cover no-repeat; opacity: 0; transition: opacity var(--motion-base) linear; }
-.plate-fog:is([data-step="3"], [data-step="4"]) .playing::after { background-image: url("../assets/sky-dawn-wide.webp"); }
+/* Who is about to share, under the trail and the light, as the display names them. */
+.screen .playing-by {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; padding-top: calc(5.6 * var(--u));
+  font-size: calc(6 * var(--u)); line-height: 1.16; font-weight: 600; font-stretch: 112%; font-variation-settings: "opsz" 72; color: rgb(244 248 251); opacity: 0;
+}
+.playing-by::before { content: ""; position: absolute; left: 50%; top: calc(1.3 * var(--u)); margin-left: calc(-5.2 * var(--u)); border: solid transparent; border-width: calc(.3 * var(--u)) calc(8.6 * var(--u)) calc(.3 * var(--u)) 0; border-right-color: rgb(244 248 251 / .72); }
+.playing-by::after { content: ""; position: absolute; left: 50%; top: calc(.95 * var(--u)); width: calc(1.3 * var(--u)); height: calc(1.3 * var(--u)); margin-left: calc(3.2 * var(--u)); border-radius: 50%; background: var(--colour-signal); }
+/* What plays is somebody's own screen: a page they have open, and their pointer on it. */
+.shared { position: absolute; inset: 0; background: #fbfaf6; color: #17212e; opacity: 0; }
+.screen .shared-tab { height: calc(7.4 * var(--u)); padding: calc(1.5 * var(--u)) 0 0 calc(2.4 * var(--u)); background: #dfe4ea; font-size: calc(2.3 * var(--u)); font-weight: 520; }
+.shared-tab span { display: inline-block; height: 100%; padding: calc(1.7 * var(--u)) calc(5 * var(--u)) 0 calc(2.2 * var(--u)); border-radius: calc(1.5 * var(--u)) calc(1.5 * var(--u)) 0 0; background: #fbfaf6; }
+.shared-tab span::before { content: ""; display: inline-block; width: .8em; height: .8em; margin-right: .7em; border-radius: 50%; background: #f1c84b; vertical-align: -.08em; }
+.shared-page { position: absolute; left: calc(13 * var(--u)); top: calc(24 * var(--u)); width: calc(70 * var(--u)); }
+.screen .shared-title { font-size: calc(10.5 * var(--u)); line-height: 1; font-weight: 600; letter-spacing: -.028em; font-variation-settings: "opsz" 72; }
+.screen .shared-page p + p { margin-top: calc(3 * var(--u)); font-size: calc(3.5 * var(--u)); line-height: 1.42; font-weight: 440; color: #445063; }
+.screen .shared-title + p { margin-top: calc(5 * var(--u)); }
+/* Half a lemon, cut across, at the edge of the page. */
+.shared-lemon {
+  position: absolute; right: calc(-14 * var(--u)); top: calc(18 * var(--u)); width: calc(84 * var(--u)); height: calc(84 * var(--u)); border-radius: 50%;
+  background:
+    radial-gradient(closest-side, #fff7d2 0 5%, rgb(255 247 210 / 0) 6%),
+    repeating-conic-gradient(from 8deg, #fff7d2 0 2.2deg, rgb(255 247 210 / 0) 2.6deg 44.6deg, #fff7d2 45deg),
+    radial-gradient(closest-side, #f6d75a 0 78%, #fff7d2 79% 87%, #efbf2f 88%);
+}
+.shared-pointer { position: absolute; left: calc(74 * var(--u)); top: calc(74 * var(--u)); width: calc(3.8 * var(--u)); height: auto; overflow: visible; }
 
 .plate-fog:is([data-step="3"], [data-step="4"]) .ask { opacity: 1; }
 .plate-fog:is([data-step="3"], [data-step="4"]) .ask-card { transform: none; }
 .plate-fog[data-step="4"] .ask-yes { transform: scale(.94); }
 .plate-fog[data-step="4"] .ask-card { transform: translateY(40%); transition: transform var(--motion-base) var(--motion-ease-in) 220ms; }
 .plate-fog[data-step="4"] .playing { opacity: 1; transition: opacity var(--motion-depart) var(--motion-ease-in) 300ms; }
-.plate-fog[data-step="4"] .playing::after { opacity: 1; transition: opacity var(--motion-arrive) var(--motion-ease-out) 1000ms; }
+.plate-fog[data-step="4"] .playing-by { animation: named 1500ms linear 700ms both; }
+.plate-fog[data-step="4"] .shared { opacity: 1; transition: opacity var(--motion-arrive) var(--motion-ease-out) 2000ms; }
+@keyframes named { 0% { opacity: 0; } 18%, 82% { opacity: 1; } 100% { opacity: 0; } }
 /* On a small screen the first moment is close to the card, where the code is. */
 @media (max-width: 899px) { .plate-fog[data-step="1"] .home { transform: scale(1.75); } }
 /* The code somebody typed arrives as a trail, and its light is the light in the code on the card. */
@@ -277,20 +337,25 @@ body::after { content: ""; position: fixed; z-index: 3; inset: 0; background: va
 @keyframes gone { to { visibility: hidden; } }
 @keyframes landed { 0% { box-shadow: 0 0 0 0 rgb(20 184 166 / .55); } 100% { box-shadow: 0 0 0 1.4em rgb(20 184 166 / 0); } }
 
-/* ---- Noon: four things, said large ---- */
-.plate-day h2 { font-size: clamp(2.75rem, 1.2rem + 6.4vw, 6.5rem); line-height: 1; letter-spacing: -.03em; }
-.plate-day .words { padding-top: clamp(6rem, 17vh, 11rem); }
-@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
-  .plate-day .words { display: grid; grid-template-columns: minmax(0, 52fr) minmax(0, 48fr); align-content: start; align-items: end; column-gap: clamp(2rem, 4vw, 5rem); }
-  .plate-day .words > p:not(.clock) { margin: 0 0 .9em; max-width: 25em; }
+/* ---- Noon: four things ---- */
+.plate-day .words > p:not(.clock) { max-width: 27em; }
+.plate-day .words > .can + p { margin-top: .9em; }
+/* On a phone, four lines this short can be larger: nothing stands beside them. */
+@media (max-width: 639px) and (min-height: 600px) { .plate-day h2 { font-size: 2.75rem; line-height: 1.02; letter-spacing: -.028em; } }
+@media (min-width: 640px) and (max-height: 599px) {
+  .plate-day .words { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 3rem; align-content: start; }
+  .plate-day h2 { grid-row: 1 / span 2; }
+  .plate-day .words > .can { margin-top: .3em; }
 }
 
 /* ---- The evening: low, on the light of the sun ---- */
 .plate-gold .words { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100vh; min-height: 100svh; padding-bottom: calc(var(--foot) + 1rem); }
 .plate-gold h2 { max-width: 11em; }
+/* The picture is a little larger here and held by its left foot, which takes its small clouds out from behind the words. */
+@media (orientation: landscape) { .plate-gold .sky { background-size: max(118%, 118vh * 16 / 9) auto, cover; background-position: 0 100%, center; } }
 .plate-gold .words > p:not(.clock, .links) { max-width: 27em; }
 .plate-gold .links { padding-right: 8rem; }
-@media (orientation: portrait) { .plate-gold .words { padding-bottom: 27vh; } }
+@media (orientation: portrait) { .plate-gold .words { padding-bottom: 27vh; } .plate-gold .links { padding-right: 0; } }
 
 /* ---- Dusk: the sky has the plate ---- */
 .plate-dusk h2 { max-width: 12em; }
@@ -299,31 +364,35 @@ body::after { content: ""; position: fixed; z-index: 3; inset: 0; background: va
 
 /* ---- The night: where it works, and the rest ---- */
 .plate-night .words { padding-top: 0; padding-bottom: var(--foot); }
-.part { max-width: 74rem; padding-top: clamp(6rem, 20vh, 11rem); scroll-margin-top: -2rem; }
+.part { padding-top: clamp(6rem, 20vh, 11rem); scroll-margin-top: -2rem; }
 .part .lede { max-width: 31em; color: rgb(var(--ink) / .8); }
-.where { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); column-gap: 2rem; margin-top: 2.6rem; padding-top: 1.5rem; border-top: 1px solid rgb(var(--ink) / .16); }
-.where:first-of-type { margin-top: clamp(3rem, 8vh, 4.5rem); }
-.where h3 { padding-top: .5rem; font-size: var(--type-body); font-weight: 450; line-height: 1.5; color: rgb(var(--ink) / .72); }
-.where ul { list-style: none; padding: 0; }
-.where li { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) 7.25rem; column-gap: 2rem; align-items: baseline; padding: .5rem 0; }
-.where .name { font-size: clamp(1.1875rem, 1.1rem + .35vw, 1.375rem); font-weight: 540; letter-spacing: -.008em; line-height: 1.3; text-decoration: none; }
+/* Behind the list the night is deeper and plainer, so that the lights that say what works are the only ones there. */
+body:not(.lost) .plate-night { --veil: linear-gradient(rgb(9 13 28 / .3), rgb(9 13 28 / .74) 30%); }
+/* Three lists, as a board has them: a name, and how far it is. */
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(2.5rem, 5vw, 6rem); align-items: start; margin-top: clamp(3rem, 8vh, 4.5rem); }
+.where h3 { padding-bottom: .8rem; border-bottom: 1px solid rgb(var(--ink) / .2); font-size: .9375rem; font-weight: 500; line-height: 1.4; color: rgb(var(--ink) / .7); }
+.where ul { list-style: none; margin: .45rem 0 0; padding: 0; }
+.where li { display: flex; justify-content: space-between; align-items: baseline; column-gap: 1rem; padding: .42rem 0; }
+.where .name { font-size: 1.125rem; font-weight: 540; letter-spacing: -.006em; line-height: 1.35; text-decoration: none; }
 .where .name:hover { text-decoration: underline; }
-.where .note { font-size: 1rem; line-height: 1.45; color: rgb(var(--ink) / .74); }
-.where .state { font-size: .9375rem; font-weight: 500; white-space: nowrap; }
-.where li[data-state="building"] :is(.name, .state) { font-weight: 450; color: rgb(var(--ink) / .78); }
-/* The light is on where it works. */
-.where .state::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .6em; border-radius: 50%; vertical-align: .08em; }
-.where li[data-state="today"] .state::before { background: var(--colour-signal); box-shadow: 0 0 .6em rgb(20 184 166 / .8); }
-.where li[data-state="testing"] .state::before { box-shadow: inset 0 0 0 1.5px var(--colour-signal); }
-.where li[data-state="building"] .state::before { box-shadow: inset 0 0 0 1.5px rgb(var(--ink) / .34); }
+.where .state { flex: none; font-size: .875rem; font-weight: 500; white-space: nowrap; color: rgb(var(--ink) / .86); }
+.where li[data-state="building"] :is(.name, .state) { font-weight: 450; color: rgb(var(--ink) / .7); }
+/* The light is on where it works. The lights stand in one line down the edge. */
+.where .state::after { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-left: .7em; border-radius: 50%; vertical-align: .04em; }
+.where li[data-state="today"] .state::after { background: var(--colour-signal); box-shadow: 0 0 .6em rgb(20 184 166 / .8); }
+.where li[data-state="testing"] .state::after { box-shadow: inset 0 0 0 1.5px var(--colour-signal); }
+.where li[data-state="building"] .state::after { box-shadow: inset 0 0 0 1.5px rgb(var(--ink) / .4); }
 .where code { font: inherit; }
-@media (max-width: 1099px) {
-  .where { grid-template-columns: minmax(0, 1fr); }
-  .where h3 { padding: 0 0 .4rem; }
-  .where li { grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding: .7rem 0; }
-  .where .note { grid-column: 1 / -1; grid-row: 2; margin-top: .2rem; }
+@media (max-width: 1199px) {
+  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 2.75rem; }
+  .where:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (max-width: 699px) {
+  .board { grid-template-columns: minmax(0, 1fr); }
+  .where:nth-child(2) { grid-column: auto; grid-row: auto; }
 }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: clamp(4rem, 12vh, 6rem) clamp(3rem, 8vw, 8rem); }
+.pair { max-width: 74rem; }
 .pair > div { scroll-margin-top: 6rem; max-width: 30rem; }
 .pair h2 { font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem); }
 
@@ -334,7 +403,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5
 
 /* ---- With scripts: the skies stand still and follow one another as the page is moved ---- */
 .pinned .top { position: fixed; transition: color var(--motion-base) linear; }
-.pinned .plate { height: 135vh; min-height: 0; }
+.pinned .plate { height: 115vh; min-height: 0; }
 .pinned .plate-now { height: 100vh; height: 100lvh; }
 .pinned .plate-night { height: auto; min-height: 100vh; }
 .pinned .sky { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; opacity: var(--lit, 0); will-change: opacity; }
@@ -348,6 +417,18 @@ footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5
 .pinned .plate-night .words { padding-top: 28vh; }
 .pinned .plate-night .part:first-child { padding-top: 0; }
 
+/* ---- Without scripts the first plate ends a little short of the window, so that the next one is seen to follow ---- */
+@media (min-width: 768px) and (min-height: 600px) {
+  html:not([data-sky]) .plate-now, html:not([data-sky]) .plate-now .words { min-height: 90vh; min-height: 90svh; }
+}
+/* ---- A low window: every plate says its thing smaller ---- */
+@media (max-height: 599px) {
+  :root { --head: 2rem; }
+  .words { padding-top: 4.75rem; }
+  .plate-fog .words { padding-top: 4.75rem; }
+  .plate-gold .words > p:not(.clock, .links) { max-width: 40em; }
+}
+
 /* ---- An address with nothing at it ---- */
 .lost .words { min-height: 100vh; min-height: 100svh; padding-top: clamp(7rem, 24vh, 15rem); }
 .lost h1 { max-width: 13em; }
@@ -356,7 +437,7 @@ html .lost .code { --ink: var(--light); --size: clamp(2.25rem, 9vw, 4rem); margi
 
 @media (prefers-reduced-motion: reduce) {
   .code-dash::before, .code-dash::after, .code-box input:placeholder-shown ~ .code-caret { animation: none; }
-  .sky-live, .code-go, .code-line, .home, .plate-fog h2 span { transition: none; }
+  .sky-live, .code-go, .code-line, .home, .home > *, .plate-fog h2 [data-at] { transition: none; }
 }
 @media (forced-colors: active) {
   .code-shadow { visibility: hidden; }

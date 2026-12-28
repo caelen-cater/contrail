@@ -52,9 +52,14 @@ export const INKS: Readonly<Record<Tone, { code: 'light' | 'dark'; foot: 'light'
   night: { code: 'light', foot: 'light' },
 }
 
-/** The time as the display writes it: by the clock of this place, and without the half of the day, which the sky says. */
-export function clockText(now: Date, locale?: string): string {
-  return new Intl.DateTimeFormat(locale ?? [], { hour: 'numeric', minute: '2-digit' }).formatToParts(now)
-    .filter(part => part.type === 'hour' || part.type === 'minute' || (part.type === 'literal' && part.value.trim() !== ''))
-    .map(part => part.value).join('')
+/** The time by the clock of this place, as the display writes it: the digits, and the half of the day where a place counts in twelves. */
+export function clockParts(now: Date, locale?: string): { digits: string; half: string } {
+  const parts = new Intl.DateTimeFormat(locale ?? [], { hour: 'numeric', minute: '2-digit' }).formatToParts(now)
+  return {
+    digits: parts.filter(part => part.type === 'hour' || part.type === 'minute' || (part.type === 'literal' && part.value.trim() !== '')).map(part => part.value).join(''),
+    half: parts.find(part => part.type === 'dayPeriod')?.value.toLowerCase() ?? '',
+  }
 }
+
+/** The same without the half of the day, which the sky says. */
+export const clockText = (now: Date, locale?: string): string => clockParts(now, locale).digits

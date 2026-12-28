@@ -44,7 +44,7 @@
         <label id="code-label" for="code-input">Enter the code on your display</label>
         <div class="code-row">
           <div class="code-box">
-            <input id="code-input" class="code-type" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="40" placeholder=" " aria-describedby="code-says code-hint" autofocus>
+            <input id="code-input" class="code-type" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="400" placeholder=" " aria-describedby="code-says code-hint" autofocus>
             <i class="code-caret" aria-hidden="true"></i>
             <div class="code-shadow code-type" aria-hidden="true"><span class="code-run"><span></span><span class="code-dash" hidden> </span><span></span></span></div>
           </div>
@@ -57,7 +57,10 @@
         <p class="code-hint" id="code-hint">It looks like K7&nbsp;4M9X. Or point your camera at the QR code on the display.</p>
         <noscript><p class="code-hint">Sending needs JavaScript. Switch it on and load this page again, or go on to <a href="/send">the page that sends</a>.</p></noscript>
       </form>
-      <h1 class="about">Contrail puts your screen, a file, a link or a photo on any display.</h1>
+      <div class="foot">
+        <h1 class="about">Contrail puts your screen, a file, a link or a photo on any display.</h1>
+        <p class="below"><a href="#how">See how it works<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 1.5v8.4M2.4 6.4 6 10l3.6-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
+      </div>
       <p class="clock"><span class="unseen">The sky at </span><time></time></p>
     </div>
     <div class="flight" aria-hidden="true"><i class="flight-trail"></i><i class="flight-light"></i></div>
@@ -66,12 +69,9 @@
   <section class="plate plate-fog" data-ink="dark" aria-labelledby="how">
     <div class="sky"></div>
     <div class="words">
-      <div class="tell">
-        <h2 id="how"><span>The display shows a code.</span> <span>You type it here.</span> <span>Its owner says yes.</span> <span>It plays.</span></h2>
-        <p>All you need is a browser. There is nothing to install on the thing you send from, and no account to make.</p>
-      </div>
+      <h2 id="how"><span class="half"><span data-at="1">The display shows a code.</span> <span data-at="2">You type it here.</span></span> <span class="half"><span data-at="3">Its owner says yes.</span> <span data-at="4">It plays.</span></span></h2>
       <figure class="display">
-        <div class="screen" aria-hidden="true">
+        <div class="frame"><div class="screen" aria-hidden="true">
           <div class="home">
             <p class="face-name">Kitchen TV</p>
             <p class="face-now"><span class="face-time">7:18</span><span class="face-half">am</span>{{weather}}<span class="face-temp">9°</span></p>
@@ -84,15 +84,31 @@
           <div class="ask">
             <div class="ask-card">
               <p class="ask-kicker">Someone new</p>
-              <p class="ask-title"><b>Sam’s phone</b> wants to share here</p>
+              <p class="ask-title"><b>Sam’s laptop</b> wants to share here</p>
               <p class="ask-buttons"><span class="ask-yes">Allow</span><span>Just this once</span><span>Don’t allow</span></p>
               <span class="ask-time"></span>
             </div>
           </div>
-          <div class="playing"></div>
-        </div>
-        <figcaption class="unseen">A Contrail display. Its home screen is the sky of a foggy morning, with its name, the time and the weather, and a small card with a QR code and the words: go to contrail.sh and enter K7 4M9X. When somebody types that code, the display asks: Sam’s phone wants to share here. Allow, just this once, or don’t allow. After Allow, the photo plays.</figcaption>
+          <div class="playing">
+            <p class="playing-by">Sam’s laptop</p>
+            <div class="shared">
+              <p class="shared-tab"><span>Lemon drizzle cake</span></p>
+              <div class="shared-page">
+                <p class="shared-title">Lemon drizzle cake</p>
+                <p>Butter, sugar, eggs, flour and two lemons.</p>
+                <p>Bake until a skewer comes out clean. Pour the juice over while it is still warm.</p>
+              </div>
+              <i class="shared-lemon"></i>
+              <svg class="shared-pointer" viewBox="0 0 12 18" aria-hidden="true"><path d="M1 1v13.2l3.3-3 2.3 5.3 2-.9-2.3-5.2H11z" fill="#0c1826" stroke="#fff" stroke-width="1" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>
+          <span class="unseen">A Contrail display. Its home screen is the sky of a foggy morning, with its name, the time and the weather, and a small card with a QR code and the words: go to contrail.sh and enter K7 4M9X. When somebody types that code, the display asks: Sam’s laptop wants to share here. Allow, just this once, or don’t allow. After Allow, the screen of Sam’s laptop is on the display: a recipe for lemon drizzle cake. The laptop says:</span>
+          <span class="sent">Your screen is on Kitchen TV</span>
+        </figcaption>
       </figure>
+      <p class="aside">All you need is a browser. There is nothing to install on the thing you send from, and no account to make.</p>
     </div>
     <i class="arrive" aria-hidden="true"><i class="flight-trail"></i><i class="flight-light"></i></i>
   </section>
@@ -101,8 +117,9 @@
     <div class="sky"></div>
     <div class="words">
       <h2 id="what">Your screen.<br>A file.<br>A link.<br>A photo.</h2>
-      <p>On the same network, or across the internet. A browser on a phone cannot share the phone’s whole screen, so from there it is files, links, photos and the camera. Protected video, such as Netflix or Disney+, cannot be cast.</p>
-      <p class="clock" aria-hidden="true"><time>12:30</time></p>
+      <p class="can">On the same network. Across the internet a link plays today, and a screen or a file does not get through everywhere yet.</p>
+      <p>A browser on a phone cannot share the phone’s whole screen, so from there it is files, links, photos and the camera. Protected video, such as Netflix or Disney+, cannot be cast.</p>
+      <p class="clock" aria-hidden="true"><time datetime="12:30">12:30</time></p>
     </div>
   </section>
 
@@ -110,9 +127,9 @@
     <div class="sky"></div>
     <div class="words">
       <h2 id="private">Only the two ends can&nbsp;see&nbsp;it.</h2>
-      <p>What you send is encrypted between your device and the display. The service in the middle passes it along and cannot look inside. No accounts, no trackers. The source is open, under Apache-2.0.</p>
+      <p>What you send is encrypted between your device and the display. Video goes straight from one to the other. The service in the middle only introduces them, and cannot look inside. No accounts, no trackers. The source is open, under Apache-2.0.</p>
       <p class="links"><a href="{{privacy}}">What is known, and by whom</a><a href="{{source}}" rel="noopener">Read the source</a></p>
-      <p class="clock" aria-hidden="true"><time>18:24</time></p>
+      <p class="clock" aria-hidden="true"><time datetime="18:24">18:24</time></p>
     </div>
   </section>
 
@@ -120,8 +137,8 @@
     <div class="sky"></div>
     <div class="words">
       <h2 id="sky">A display that waits shows&nbsp;the&nbsp;sky.</h2>
-      <p>The sun, the moon and the stars stand where they really are. The clouds follow the weather. Now and then an aircraft crosses and leaves a trail, which is where the name comes from.</p>
-      <p class="clock" aria-hidden="true"><time>19:12</time></p>
+      <p>Tell it where it is, and the sun, the moon and the stars stand where they really are, and the clouds follow the weather. Now and then an aircraft crosses and leaves a trail, which is where the name comes from.</p>
+      <p class="clock" aria-hidden="true"><time datetime="19:12">19:12</time></p>
     </div>
   </section>
 
@@ -129,14 +146,16 @@
     <div class="sky"></div>
     <div class="words">
       <div class="part" id="where">
-        <h2>Where it works</h2>
-        <p class="lede">Nothing is in a store yet, and there is nothing to download: everything is built from source. This list says how far each part is, and <a href="{{apps}}">Apps</a> says how to build it.</p>
+        <h2>Where it works.</h2>
+        <p class="lede">Nothing is in a store yet, and there is nothing to download: everything is built from source. <a href="{{apps}}">Apps</a> says what each part does and how to build it.</p>
+        <div class="board">
 {{platforms}}
+        </div>
       </div>
       <div class="part pair">
         <div id="own">
           <h2>Run your own.</h2>
-          <p>The service in the middle is small. It introduces two devices to each other and, where they cannot reach one another directly, passes the encrypted stream along. Run it yourself with Docker, or on Cloudflare.</p>
+          <p>The service in the middle is small. It introduces two devices to each other and passes their sealed messages. Video goes straight from one to the other. Run it yourself with Docker, or on Cloudflare.</p>
           <p class="links"><a href="{{own}}#docker">With Docker</a><a href="{{own}}#cloudflare">On Cloudflare</a></p>
         </div>
         <div id="build">

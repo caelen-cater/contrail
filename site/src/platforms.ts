@@ -94,24 +94,19 @@ export const address = (data: Platforms, item: Platform): string => item.get ?? 
 /** Where an entry is told about on this site. */
 export const place = (item: Platform): string => (item.builds ? '/developers' : `/apps#${item.id}`)
 
+/** The list on the landing page: a name and how far it is, one line each. What it does and how to build it stand at its place on /apps. */
 export function render(data: Platforms): string {
   const row = (item: Platform): string => {
     const name = item.code ? `<code>${escaped(item.name)}</code>` : escaped(item.name)
-    return [
-      `            <li data-state="${item.state}">`,
-      `              <a class="name" href="${place(item)}">${name}</a>`,
-      `              <span class="note">${escaped(item.note)}</span>`,
-      `              <span class="state">${escaped(data.states[item.state])}</span>`,
-      '            </li>',
-    ].join('\n')
+    return `              <li data-state="${item.state}"><a class="name" href="${place(item)}">${name}</a><span class="state">${escaped(data.states[item.state])}</span></li>`
   }
   return groups(data).map(group => [
-    '        <div class="where">',
-    `          <h3>${escaped(group.title)}</h3>`,
-    '          <ul>',
+    '          <div class="where">',
+    `            <h3>${escaped(group.title)}</h3>`,
+    '            <ul>',
     ...group.items.map(row),
-    '          </ul>',
-    '        </div>',
+    '            </ul>',
+    '          </div>',
   ].join('\n')).join('\n')
 }
 

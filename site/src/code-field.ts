@@ -1,7 +1,7 @@
 // The box for the code. It works as a plain text box before this has loaded: this sets the code as the display
 // sets it, says what is wrong with a character that no code has, and sends a finished code on its way.
 import { NO_CODE, isComplete, readCode, showCode, type TypedCode } from '../../apps/web/src/code.ts'
-import { NO_CODE_YET, REJECTED, TOO_SHORT, addressFor, longestFrom } from './code-logic.ts'
+import { NO_CODE_YET, REJECTED, TOO_SHORT, addressFor, linkIn, longestFrom } from './code-logic.ts'
 
 /** Long enough to see the last character arrive. */
 const BEFORE_LEAVING = 260
@@ -23,6 +23,10 @@ export function startCode(calm: MediaQueryList): void {
   let longest: number | null = null
   let leaving: ReturnType<typeof setTimeout> | undefined
   let gone = false
+  /** The last thing put in held a character that no code has. The arrow waits until that is mended. */
+  let refused = false
+  /** An input method is still putting a character together, and the box is its own until it has. */
+  let composing = false
 
   function draw(): void {
     const shown = showCode(code)
@@ -30,7 +34,7 @@ export function startCode(calm: MediaQueryList): void {
     first.textContent = gap === -1 ? shown : shown.slice(0, gap)
     second.textContent = gap === -1 ? '' : shown.slice(gap + 1)
     dash.hidden = gap === -1
-    button!.disabled = isComplete(code, longest) === 'no'
+    button!.disabled = refused || isComplete(code, longest) === 'no'
     fit()
   }
 
@@ -42,10 +46,30 @@ export function startCode(calm: MediaQueryList): void {
     if (room && full > room) form!.style.setProperty('--fit', String(Math.floor((room / full) * 1000) / 1000))
   }
 
-  function read(): void {
+  /** A whole link in place of a code: the one from a display's QR code opens that display, and one to the page that sends gives up its code. */
+  function follow(text: string): boolean {
+    const link = linkIn(text, location.host)
+    if (!link) return false
+    if (link.kind === 'code') {
+      input!.value = link.code
+      read()
+      return true
+    }
     clearTimeout(leaving)
-    const reading = readCode(input!.value, input!.selectionStart ?? input!.value.length, code)
+    gone = true
+    input!.value = ''
+    location.assign(link.address)
+    return true
+  }
+
+  function read(): void {
+    if (composing) return
+    clearTimeout(leaving)
+    if (/[:/]/.test(input!.value) && follow(input!.value)) return
+    // Letters and figures of full width, as a Japanese keyboard gives them, are the same characters.
+    const reading = readCode(input!.value.normalize('NFKC'), input!.selectionStart ?? input!.value.length, code)
     code = reading.code
+    refused = reading.rejected !== null
     if (input!.value !== reading.value) {
       input!.value = reading.value
       input!.setSelectionRange(reading.caret, reading.caret)
@@ -53,7 +77,7 @@ export function startCode(calm: MediaQueryList): void {
     says!.textContent = reading.rejected ? REJECTED[reading.rejected] : ''
     input!.setAttribute('aria-invalid', String(Boolean(reading.rejected)))
     draw()
-    if (isComplete(code, longest) === 'yes') leaving = setTimeout(leave, BEFORE_LEAVING)
+    if (!refused && isComplete(code, longest) === 'yes') leaving = setTimeout(leave, BEFORE_LEAVING)
   }
 
   function leave(): void {
@@ -64,6 +88,8 @@ export function startCode(calm: MediaQueryList): void {
       input!.focus()
       return
     }
+    // What was refused stays said, and nothing that held it is sent.
+    if (refused) return input!.focus()
     gone = true
     const there = addressFor(code.chars)
     if (calm.matches || !flight || !fly(flight)) return location.assign(there)
@@ -83,6 +109,11 @@ export function startCode(calm: MediaQueryList): void {
   }
 
   input.addEventListener('input', read)
+  input.addEventListener('compositionstart', () => { composing = true })
+  input.addEventListener('compositionend', () => { composing = false; read() })
+  input.addEventListener('paste', event => {
+    if (follow(event.clipboardData?.getData('text') ?? '')) event.preventDefault()
+  })
   form.addEventListener('submit', event => { event.preventDefault(); leave() })
   // A form whose button is switched off does not send itself, and Enter on a code that is too short deserves an answer.
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && button.disabled) leave() })

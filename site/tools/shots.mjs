@@ -39,6 +39,8 @@ for (const size of asked.length ? asked : ['phone', 'desk', 'wide']) {
   if (want('plate')) {
     await open('live=0&sky=day&hour=12.5')
     for (const name of ['fog', 'day', 'gold', 'dusk']) { await to(await topOf(name)); await page.waitForTimeout(500); await snap(`plate-${name}`) }
+    // The first turns of the wheel, and the way from one plate to the next.
+    for (const part of [0.12, 0.3, 0.5, 0.7]) { await to(h * part); await snap(`between-${String(part).slice(2)}`) }
     const night = await topOf('night')
     await to(night - h * 0.5); await snap('into-night')
     await to(night + h * 0.1); await snap('night-1')
@@ -50,11 +52,11 @@ for (const size of asked.length ? asked : ['phone', 'desk', 'wide']) {
     await open('live=0&sky=day&hour=12.5')
     const fog = await topOf('fog')
     await to(fog + 2); await page.waitForTimeout(1200); await snap('story-1')
-    await to(fog + h * 0.62); await page.waitForTimeout(450); await snap('story-2-arriving')
+    await to(fog + h * 0.34); await page.waitForTimeout(450); await snap('story-2-arriving')
     await page.waitForTimeout(1500); await snap('story-2')
-    await to(fog + h * 1.22); await page.waitForTimeout(900); await snap('story-3')
-    await to(fog + h * 1.82); await page.waitForTimeout(700); await snap('story-4-black')
-    await page.waitForTimeout(1800); await snap('story-4')
+    await to(fog + h * 0.84); await page.waitForTimeout(900); await snap('story-3')
+    await to(fog + h * 1.34); await page.waitForTimeout(1300); await snap('story-4-named')
+    await page.waitForTimeout(2600); await snap('story-4')
   }
   if (want('code')) {
     await open('live=0&sky=day&hour=12.5')

@@ -36,11 +36,13 @@ docker compose logs relay
     <p>The log says which address to open. On the computer that runs the relay, that is <code>http://localhost:8080</code>. From any other, it is <code>https://&lt;address&gt;:8443</code>, because browsers only share a screen from an <code>https</code> page. The relay made the certificate for that address itself, so the browser warns the first time. The log shows the certificate’s fingerprint, to compare with what the browser shows.</p>
     <p>No setting is needed to start. Copy <code>.env.example</code> to <code>.env</code> to change one. Each is explained there.</p>
     <h3>On the internet</h3>
-    <p>Point a domain at the machine, open ports 80 and 443, and set two lines in <code>.env</code>. <code>PUBLIC_HOST</code> is the name people reach the relay by: a device signs the name it dialled, and the relay turns down any other, so that nobody can stand in between.</p>
+    <p>Point a domain at the machine, open ports 80 and 443, and set three lines in <code>.env</code>. <code>PUBLIC_HOST</code> is the name people reach the relay by: a device signs the name it dialled, and the relay turns down any other, so that nobody can stand in between.</p>
     <pre data-lang="toml">
 PUBLIC_HOST=relay.example.org
 BIND=127.0.0.1
+TURN_URLS=stun:relay.example.org:3478,turn:relay.example.org:3478?transport=udp,turn:relay.example.org:3478?transport=tcp
 </pre>
+    <p>The third line is what lets a screen or a file through from another network. Its first address names the server that tells a device what its own address looks like from outside, and no app has such a server of its own. Without the line only devices on the same network can send a screen or a file. Links still play, because the display fetches those itself. It also switches on the TURN server that <a href="#turn">is described below</a>, and both need ports 3478 for UDP and TCP and 49160 to 49659 for UDP to be open.</p>
     <pre data-lang="bash" data-from="relay/bun/README.md">
 docker compose --profile caddy up -d
 </pre>
@@ -58,9 +60,14 @@ docker compose up -d --build
 <section id="cloudflare">
   <h2>On Cloudflare</h2>
   <div>
-    <p>The hosted relay is one Worker that answers for everything, and you can deploy the same one to an account of your own. Build the page that sends once, then deploy from <code>relay/cloudflare</code>. <code>wrangler</code> needs a login, and the account and the names it answers to are in <code>wrangler.toml</code>.</p>
+    <p>The hosted relay is one Worker that answers for everything, and you can deploy the same one to an account of your own. You need Bun, Rust with its WebAssembly target, and a Cloudflare account that <code>wrangler</code> is logged in to.</p>
+    <p>First put your own values into <code>relay/cloudflare/wrangler.toml</code>. As it stands it names our account: replace <code>account_id</code> and <code>ACCOUNT_ID</code> with yours, and <code>HOSTS</code> with the names your relay will answer to.</p>
+    <p>Then build the page that sends, once, in the root of the repository:</p>
     <pre data-lang="bash" data-from="relay/cloudflare/README.md README.md">
 bun install && core/build-wasm.sh && bun run --cwd apps/web build
+</pre>
+    <p>And deploy, in the folder <code>relay/cloudflare</code>:</p>
+    <pre data-lang="bash" data-from="relay/cloudflare/README.md">
 bun run deploy
 </pre>
     <p>The first time, the relay also needs a secret to sign its tokens with:</p>
@@ -73,10 +80,10 @@ openssl rand -base64 48 | bunx wrangler secret put TOKEN_SECRET
 </section>
 
 <section id="turn">
-  <h2>TURN, in two sentences</h2>
+  <h2>STUN and TURN, briefly</h2>
   <div>
-    <p>Video goes straight from one device to the other, and behind most home routers the two find a way by themselves. Where a firewall prevents that, as in some offices and on some mobile networks, the video goes through a TURN server, which passes it on still encrypted and has to be paid for by whoever runs it.</p>
-    <p>At home you do not need one. The Docker setup has one ready, <code>coturn</code>, which waits without opening a port until <code>TURN_URLS</code> is set. On Cloudflare it is a key from their Realtime TURN service, and limits so that the bill cannot run away.</p>
+    <p>Video goes straight from one device to the other. Two devices on the same network find each other by themselves. From different networks, behind most home routers, they find a way with the help of a STUN server, which only tells each what its address looks like from outside. Where a firewall prevents even that, as in some offices and on some mobile networks, the video goes through a TURN server, which passes it on still encrypted and has to be paid for by whoever runs it.</p>
+    <p>On one network at home you need neither. The Docker setup has one ready, <code>coturn</code>, which waits without opening a port until <code>TURN_URLS</code> is set. On Cloudflare it is a key from their Realtime TURN service, and limits so that the bill cannot run away.</p>
     <p class="links"><a href="{{gh:relay/bun/README.md#turn}}" rel="noopener">TURN with Docker</a><a href="{{gh:relay/cloudflare/README.md#turn}}" rel="noopener">TURN on Cloudflare</a></p>
   </div>
 </section>

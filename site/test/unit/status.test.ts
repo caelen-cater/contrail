@@ -16,6 +16,8 @@ test('a service that answers is said to answer, with how long it took and what i
   expect(told.facts[0]![1]).toStartWith('84 ms')
   expect(told.facts.map(([name]) => name)).toEqual(['It answered in', 'It speaks', 'Its codes have', 'Video that finds no direct way', 'It runs'])
   expect(told.facts[3]![1]).toContain('still encrypted')
+  // The service only says so. Whether the server is really there, this page cannot find out.
+  expect(told.facts[3]![1]).toContain('cannot try it')
 })
 
 test('a service without a server for video says so, and a slow one is called slow', async () => {
