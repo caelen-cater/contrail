@@ -1,0 +1,328 @@
+' Puts the parts together. What people see is one of three things: the home screen, black, or the cast. Every way
+' between two of them goes through black, because that is where a video can be put in place or taken away.
+
+sub init()
+    for each id in ["stage", "sky", "drift", "face", "hint", "black", "sign", "signName", "signMore", "settings", "prompt", "receiver", "weather"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.colours = tokenColours()
+    m.top.backgroundColor = m.colours.black
+    m.top.backgroundUri = ""
+    m.values = settingsRead()
+
+    ink = "0xf4f8fbff"
+    m.hint.font = uiFont("label", 26)
+    m.hint.color = ink
+    uiPlace(m.hint, 74, 134)
+    m.signName.font = uiFont("name", 60)
+    m.signName.color = ink
+    m.signMore.font = uiFont("text", 34)
+    m.signMore.color = uiAlpha(ink, 0.72)
+    m.top.findNode("signTrail").blendColor = uiAlpha(ink, 0.72)
+    m.top.findNode("signDot").blendColor = m.colours.signal
+
+    ' "start", "home", "black" or "cast".
+    m.shown = "start"
+    m.moving = false
+    m.orders = []
+
+    m.receiver.observeField("news", "onNews")
+    m.weather.observeField("weather", "onWeather")
+    m.weather.observeField("towns", "onTowns")
+    m.stage.observeField("report", "onReport")
+    m.stage.observeField("data", "onData")
+    m.stage.observeField("ready", "onReady")
+    m.prompt.observeField("answer", "onAnswer")
+    m.settings.observeField("wish", "onWish")
+    m.settings.observeField("open", "onSettings")
+    m.face.observeField("minute", "onMinute")
+    m.sky.observeField("dark", "onInk")
+    for each id in ["depart", "arrive", "cover", "uncover"]
+        m.top.findNode(id).observeField("state", "onMoved")
+    end for
+    m.top.findNode("minute").observeField("fire", "onDrift")
+    m.top.findNode("minute").control = "start"
+
+    m.face.name = m.values.name
+    m.settings.values = m.values
+    m.settings.devices = []
+    onMinute()
+    onInk()
+    m.weather.control = "run"
+    askForWeather()
+    m.receiver.control = "run"
+    move("arrive")
+    m.top.setFocus(true)
+    m.top.signalBeacon("AppLaunchComplete")
+end sub
+
+sub command(order as object)
+    m.receiver.command = order
+end sub
+
+' ------------------------------------------------------------------ what the receiver says
+
+sub onNews()
+    for each item in m.receiver.news
+        what = item.what
+        if what = "offer"
+            m.face.offer = item
+        else if what = "prompt"
+            m.prompt.question = item
+        else if what = "promptClosed"
+            m.prompt.question = invalid
+            focus()
+        else if what = "player"
+            m.orders.push(item)
+            proceed()
+        else if what = "status"
+            onStatus(item.status)
+        else if what = "devices"
+            m.settings.devices = item.devices
+        else if what = "check"
+            m.settings.times = item.times
+            for each time in item.times
+                print "check: "; time.name; ", "; time.ms; " ms, "; time.right
+            end for
+        else if what = "broken"
+            m.broken = true
+            m.face.offer = { site: "This Roku", problem: "offline" }
+        end if
+    end for
+end sub
+
+' Does the orders one after the other. The ones that need a way through black wait for it.
+sub proceed()
+    while m.orders.Count() > 0 and not m.moving
+        order = m.orders[0]
+        if order.order = "open"
+            if m.shown = "home"
+                sign(order.owner, "")
+                move("depart")
+                return
+            end if
+            m.orders.Shift()
+            sign(order.owner, "")
+        else if order.order = "close"
+            if m.shown = "cast"
+                move("cover")
+                return
+            end if
+            m.orders.Shift()
+            m.stage.order = order
+            if m.orders.Count() = 0
+                m.sign.opacity = 0
+                move("arrive")
+                return
+            end if
+        else
+            m.orders.Shift()
+            if order.order = "load" and m.shown = "cast" then m.stage.ready = false
+            m.stage.order = order
+        end if
+    end while
+    if not m.moving and m.shown = "black" and m.stage.ready then move("uncover")
+end sub
+
+sub move(way as string)
+    m.moving = true
+    if way = "arrive"
+        m.sky.visible = true
+        m.drift.visible = true
+        m.sky.active = true
+    end if
+    m.way = way
+    m.top.findNode(way).control = "start"
+end sub
+
+sub onMoved()
+    if not m.moving then return
+    if m.top.findNode(m.way).state <> "stopped" then return
+    m.moving = false
+    if m.way = "arrive"
+        m.shown = "home"
+    else if m.way = "uncover"
+        m.shown = "cast"
+        m.sign.opacity = 0
+    else
+        m.shown = "black"
+        m.sky.active = false
+        m.sky.visible = false
+        m.drift.visible = false
+        if m.settings.open then m.settings.open = false
+    end if
+    focus()
+    proceed()
+end sub
+
+' Who is about to share, or what went wrong, on black.
+sub sign(name as string, more as string)
+    m.top.findNode("tell").control = "stop"
+    m.sign.opacity = 0
+    uiName(m.signName, name, "name", 60)
+    m.signMore.text = more
+    m.top.findNode("tell").control = "start"
+end sub
+
+sub onStatus(status as object)
+    if status.state <> "error" or status.error = invalid then return
+    words = {
+        load_failed: ["This could not be opened", "The address may be wrong, or only work where you are signed in."],
+        format: ["This Roku cannot play that", "MP4 videos, MP3 music and JPEG or PNG pictures nearly always work."],
+        drm: ["This video is protected", "Its makers do not let it leave their own apps. Try their app on this Roku."]
+    }
+    says = words[status.error.code]
+    if says = invalid then says = ["Something went wrong", "Share it again."]
+    if m.shown = "cast"
+        m.black.opacity = 1
+        m.shown = "black"
+    end if
+    m.stage.ready = false
+    sign(says[0], says[1])
+end sub
+
+' ------------------------------------------------------------------ what the player says
+
+sub onReport()
+    command({ do: "player", report: m.stage.report })
+end sub
+
+sub onData()
+    ' Once a second is enough to say that it is not stuck.
+    if m.dataSaid = invalid then m.dataSaid = CreateObject("roTimespan")
+    if m.dataSaid.TotalMilliseconds() < 1000 then return
+    m.dataSaid.Mark()
+    command({ do: "data" })
+end sub
+
+sub onReady()
+    proceed()
+end sub
+
+' ------------------------------------------------------------------ the remote
+
+sub focus()
+    if m.prompt.visible
+        m.prompt.setFocus(true)
+    else if m.settings.open
+        m.settings.setFocus(true)
+    else if m.shown = "cast"
+        m.stage.findNode("video").setFocus(true)
+    else
+        m.top.setFocus(true)
+    end if
+end sub
+
+sub onAnswer()
+    command({ do: "answer", id: m.prompt.answer.id, answer: m.prompt.answer.answer })
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    if m.shown = "cast" or m.shown = "black"
+        if key <> "back" then return false
+        command({ do: "end" })
+        return true
+    end if
+    ' Back from here leaves the channel, as on every Roku.
+    if key = "back" then return false
+    if key = "OK" or key = "options"
+        m.settings.open = true
+    else
+        m.top.findNode("hintShow").control = "start"
+    end if
+    return true
+end function
+
+sub onSettings()
+    if m.settings.open then m.hint.opacity = 0 else focus()
+end sub
+
+sub onWish()
+    wish = m.settings.wish
+    if wish.do = "name" or wish.do = "approval" or wish.do = "relay" or wish.do = "place"
+        m.values[wish.do] = wish.value
+        settingsWrite(wish.do, wish.value)
+        m.settings.values = m.values
+    end if
+    if wish.do = "name" then m.face.name = wish.value
+    if wish.do = "place"
+        askForWeather()
+    else if wish.do = "towns"
+        m.weather.wish = { do: "towns", text: wish.value }
+    else if wish.do = "forget"
+        command({ do: "forget", id: wish.value })
+    else
+        command({ do: wish.do, value: wish.value })
+    end if
+end sub
+
+sub onCheck()
+    if not m.top.check then return
+    m.settings.open = true
+    m.settings.wish = { do: "check", value: "" }
+end sub
+
+' ------------------------------------------------------------------ the sky and the weather
+
+sub askForWeather()
+    place = invalid
+    if m.values.place <> "" then place = ParseJson(m.values.place)
+    m.weather.wish = { do: "weather", place: place }
+end sub
+
+sub onTowns()
+    m.settings.towns = m.weather.towns
+end sub
+
+sub onWeather()
+    weather = m.weather.weather
+    if weather = invalid
+        m.face.weather = invalid
+        m.sky.grey = false
+    else
+        drawings = weatherPictures()[weather.code.ToStr()]
+        picture = invalid
+        if drawings <> invalid
+            if weather.day then picture = drawings[0] else picture = drawings[1]
+        end if
+        m.face.weather = { temp: weather.temp, picture: picture }
+        m.sky.grey = weather.code = 3 or weather.code >= 45
+    end if
+    onMinute()
+end sub
+
+' Where the sun is up from 6:06 to 18:54, as in the pictures of the sky, while it is up from sunrise to sunset here.
+' Without a place there is no sunrise, and the clock has to do.
+sub onMinute()
+    minute = m.face.minute
+    if minute < 0 then return
+    weather = m.weather.weather
+    if weather <> invalid
+        rise = weather.sunrise
+        sets = weather.sunset
+        if rise >= 0 and sets > rise
+            if minute >= rise and minute <= sets
+                minute = 366 + (minute - rise) * 768 / (sets - rise)
+            else
+                since = minute - sets
+                if since < 0 then since = since + 1440
+                minute = (1134 + since * 672 / (1440 - sets + rise)) mod 1440
+            end if
+        end if
+    end if
+    m.sky.minute = minute
+end sub
+
+sub onInk()
+    m.face.dark = m.sky.dark
+end sub
+
+sub onDrift()
+    steps = [[0, 0], [6, 3], [3, 8], [-5, 5], [-7, -2], [-2, -7], [5, -5]]
+    if m.step = invalid then m.step = 0
+    from = steps[m.step]
+    m.step = (m.step + 1) mod steps.Count()
+    m.top.findNode("moveBy").keyValue = [from, steps[m.step]]
+    m.top.findNode("move").control = "start"
+end sub

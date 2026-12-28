@@ -65,7 +65,7 @@ export function forbidOverflow() {
   }
 }
 
-const defaults = {
+export const defaults = {
   ...brs.DefaultDeviceInfo,
   developerId: 'dev',
   deviceModel: '4800X',

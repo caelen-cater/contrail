@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="MainScene" extends="Scene">
+    <interface>
+        <!-- Goes straight to "Check this Roku" and prints the result to the debug console. -->
+        <field id="check" type="boolean" value="false" onChange="onCheck" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+    <script type="text/brightscript" uri="pkg:/source/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/source/look.brs" />
+    <script type="text/brightscript" uri="pkg:/source/settings.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/bytes.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/text.brs" />
+    <children>
+        <Stage id="stage" />
+        <Sky id="sky" />
+        <Group id="drift">
+            <Face id="face" />
+        </Group>
+        <Label id="hint" text="Press OK for settings" opacity="0" />
+        <Rectangle id="black" width="1920" height="1080" color="0x000000ff" />
+        <Group id="sign" opacity="0">
+            <Poster id="signTrail" uri="pkg:/images/fade.png" width="93" height="6" translation="[904, 484]" />
+            <Poster id="signDot" uri="pkg:/images/dot.png" width="14" height="14" translation="[995, 480]" />
+            <Label id="signName" width="1560" translation="[180, 520]" horizAlign="center" />
+            <Label id="signMore" width="1200" translation="[360, 612]" horizAlign="center" wrap="true" lineSpacing="6" />
+        </Group>
+        <Settings id="settings" />
+        <Prompt id="prompt" />
+
+        <!-- 520 ms to black when a cast begins, and 620 ms back. In between only the video comes and goes. -->
+        <Animation id="depart" duration="0.52" easeFunction="inQuad">
+            <FloatFieldInterpolator fieldToInterp="black.opacity" key="[0, 1]" keyValue="[0, 1]" />
+            <FloatFieldInterpolator fieldToInterp="drift.opacity" key="[0, 0.75, 1]" keyValue="[1, 0, 0]" />
+            <Vector2DFieldInterpolator fieldToInterp="face.translation" key="[0, 0.75, 1]" keyValue="[[0, 0], [0, 12], [0, 12]]" />
+        </Animation>
+        <Animation id="arrive" duration="0.62" easeFunction="outQuad">
+            <FloatFieldInterpolator fieldToInterp="black.opacity" key="[0, 1]" keyValue="[1, 0]" />
+            <FloatFieldInterpolator fieldToInterp="drift.opacity" key="[0, 0.2, 1]" keyValue="[0, 0, 1]" />
+            <Vector2DFieldInterpolator fieldToInterp="face.translation" key="[0, 1]" keyValue="[[0, 14], [0, 0]]" />
+        </Animation>
+        <Animation id="cover" duration="0.26" easeFunction="linear">
+            <FloatFieldInterpolator fieldToInterp="black.opacity" key="[0, 1]" keyValue="[0, 1]" />
+        </Animation>
+        <Animation id="uncover" duration="0.26" easeFunction="linear">
+            <FloatFieldInterpolator fieldToInterp="black.opacity" key="[0, 1]" keyValue="[1, 0]" />
+        </Animation>
+        <Animation id="tell" duration="0.26" delay="0.35" easeFunction="linear">
+            <FloatFieldInterpolator fieldToInterp="sign.opacity" key="[0, 1]" keyValue="[0, 1]" />
+        </Animation>
+        <Animation id="hintShow" duration="5" easeFunction="linear">
+            <FloatFieldInterpolator fieldToInterp="hint.opacity" key="[0, 0.05, 0.85, 1]" keyValue="[0, 0.9, 0.9, 0]" />
+        </Animation>
+        <!-- A few pixels every minute or so, for displays that remember what stands still. -->
+        <Animation id="move" duration="4" easeFunction="inOutQuad">
+            <Vector2DFieldInterpolator id="moveBy" fieldToInterp="drift.translation" key="[0, 1]" keyValue="[[0, 0], [0, 0]]" />
+        </Animation>
+        <Timer id="minute" duration="70" repeat="true" />
+
+        <ReceiverTask id="receiver" />
+        <WeatherTask id="weather" />
+    </children>
+</component>

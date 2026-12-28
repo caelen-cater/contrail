@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Asks Open-Meteo for the weather, and for towns. It asks nothing until someone has named a place. -->
+<component name="WeatherTask" extends="Task">
+    <interface>
+        <!-- { do: "weather", place: { lat, lon, country } } or { do: "towns", text }. -->
+        <field id="wish" type="assocarray" alwaysNotify="true" />
+        <!-- { code, day, temp, sunrise, sunset }, the last two in minutes of the local day, or invalid. -->
+        <field id="weather" type="assocarray" />
+        <!-- [{ name, region, country, lat, lon }] -->
+        <field id="towns" type="array" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/WeatherTask.brs" />
+</component>

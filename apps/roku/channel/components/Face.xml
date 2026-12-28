@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What stands in front of the sky: the name of this display, the time and the weather, and the way in. -->
+<component name="Face" extends="Group">
+    <interface>
+        <field id="name" type="string" onChange="drawName" />
+        <!-- The "offer" of receiver/engine.brs, with the QR code as a file. -->
+        <field id="offer" type="assocarray" onChange="drawCard" />
+        <!-- { temp, picture }, or invalid while there is none. -->
+        <field id="weather" type="assocarray" onChange="drawTime" />
+        <!-- Whether the words at the foot need dark ink. The card is then paper, and smoked glass otherwise. -->
+        <field id="dark" type="boolean" value="true" onChange="draw" />
+        <!-- The minute that is shown, for whoever sets the sky. -->
+        <field id="minute" type="integer" value="-1" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/Face.brs" />
+    <script type="text/brightscript" uri="pkg:/source/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/source/look.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/bytes.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/text.brs" />
+    <children>
+        <Group id="name" />
+        <Group id="time" />
+        <Group id="card" />
+        <Timer id="second" duration="1" repeat="true" />
+    </children>
+</component>

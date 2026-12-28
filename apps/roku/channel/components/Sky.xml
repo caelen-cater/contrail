@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sky: a picture for the time of day, which goes over into the next one, and an aircraft now and then. -->
+<component name="Sky" extends="Group">
+    <interface>
+        <!-- A minute of the day of look.brs, on which the sun is up from 6:06 to 18:54. -->
+        <field id="minute" type="integer" value="720" onChange="show" />
+        <field id="grey" type="boolean" value="false" onChange="show" />
+        <!-- Whether anybody sees it. -->
+        <field id="active" type="boolean" value="false" onChange="onActive" />
+        <!-- Whether the words at the foot need dark ink. -->
+        <field id="dark" type="boolean" value="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/Sky.brs" />
+    <script type="text/brightscript" uri="pkg:/source/look.brs" />
+    <children>
+        <Poster id="now" width="1920" height="1080" loadSync="true" />
+        <Poster id="next" width="1920" height="1080" opacity="0" />
+        <Group id="flight" opacity="0">
+            <Poster id="trail" uri="pkg:/images/trail.png" width="2400" height="28" scaleRotateCenter="[0, 14]" />
+            <Poster id="craft" uri="pkg:/images/craft.png" width="16" height="16" />
+        </Group>
+        <Animation id="turn" duration="45" easeFunction="linear">
+            <FloatFieldInterpolator fieldToInterp="next.opacity" key="[0, 1]" keyValue="[0, 1]" />
+        </Animation>
+        <Animation id="fly" duration="95" easeFunction="linear">
+            <Vector2DFieldInterpolator fieldToInterp="trail.scale" key="[0, 1]" keyValue="[[0, 1], [1, 1]]" />
+            <Vector2DFieldInterpolator fieldToInterp="craft.translation" key="[0, 1]" keyValue="[[10, 6], [2410, 6]]" />
+        </Animation>
+        <Animation id="spread" duration="150" easeFunction="linear">
+            <FloatFieldInterpolator fieldToInterp="flight.opacity" key="[0, 0.35, 1]" keyValue="[1, 0.7, 0]" />
+            <Vector2DFieldInterpolator fieldToInterp="trail.scale" key="[0, 1]" keyValue="[[1, 1], [1, 2.2]]" />
+        </Animation>
+        <Timer id="pause" duration="14" />
+    </children>
+</component>

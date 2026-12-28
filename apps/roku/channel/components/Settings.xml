@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The settings of this display: a list that is walked through with the remote, and a sentence about each line. -->
+<component name="Settings" extends="Group">
+    <interface>
+        <!-- As settingsRead has them. -->
+        <field id="values" type="assocarray" onChange="draw" />
+        <!-- [{ id, name }]: who gets in without being asked about. -->
+        <field id="devices" type="array" onChange="draw" />
+        <!-- The answer to the look-up of a town, and to the check. -->
+        <field id="towns" type="array" alwaysNotify="true" onChange="onTowns" />
+        <field id="times" type="array" alwaysNotify="true" onChange="onTimes" />
+        <!-- What someone wants: { do, value }. -->
+        <field id="wish" type="assocarray" alwaysNotify="true" />
+        <field id="open" type="boolean" value="false" onChange="onOpen" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/Settings.brs" />
+    <script type="text/brightscript" uri="pkg:/source/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/source/look.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/bytes.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/text.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/address.brs" />
+    <children>
+        <Poster id="dim" uri="pkg:/images/dim.png" width="1920" height="1080" />
+        <Group id="page" />
+    </children>
+</component>

@@ -17,3 +17,12 @@ end function
 function cpaceChannel(sender as string, receiver as string, publicHalf as string) as object
     return cborLabelled("contrail cpace v1", [sender, receiver, publicHalf])
 end function
+
+' size characters, each picked at random.
+function textRandom(size as integer, letters as string) as string
+    out = ""
+    for i = 1 to size
+        out = out + Mid(letters, randomBelow(Len(letters)) + 1, 1)
+    end for
+    return out
+end function

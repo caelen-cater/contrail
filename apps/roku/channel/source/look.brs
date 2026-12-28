@@ -26,25 +26,25 @@ function tokenColours() as object
 end function
 
 ' The skies by the minute of a day on which the sun is up from 6:06 to 18:54. dark: the words at the foot need
-' dark ink.
+' dark ink. trail: the light on an aircraft and its trail. Under a grey sky none is seen.
 function skyPictures() as object
     return {
         fair: [
-            { file: "fair-0000", minute: 0, dark: false },
-            { file: "fair-0436", minute: 276, dark: false },
-            { file: "fair-0530", minute: 330, dark: false },
-            { file: "fair-0615", minute: 375, dark: true },
-            { file: "fair-0712", minute: 432, dark: true },
-            { file: "fair-0900", minute: 540, dark: true },
-            { file: "fair-1130", minute: 690, dark: true },
-            { file: "fair-1400", minute: 840, dark: true },
-            { file: "fair-1630", minute: 990, dark: true },
-            { file: "fair-1742", minute: 1062, dark: true },
-            { file: "fair-1830", minute: 1110, dark: true },
-            { file: "fair-1906", minute: 1146, dark: false },
-            { file: "fair-1945", minute: 1185, dark: false },
-            { file: "fair-2048", minute: 1248, dark: false },
-            { file: "fair-2230", minute: 1350, dark: false }
+            { file: "fair-0000", minute: 0, dark: false, trail: "0x6b7aa8ff" },
+            { file: "fair-0436", minute: 276, dark: false, trail: "0x7583adff" },
+            { file: "fair-0530", minute: 330, dark: false, trail: "0xc46a86ff" },
+            { file: "fair-0615", minute: 375, dark: true, trail: "0xffe4c6ff" },
+            { file: "fair-0712", minute: 432, dark: true, trail: "0xffffffff" },
+            { file: "fair-0900", minute: 540, dark: true, trail: "0xffffffff" },
+            { file: "fair-1130", minute: 690, dark: true, trail: "0xffffffff" },
+            { file: "fair-1400", minute: 840, dark: true, trail: "0xffffffff" },
+            { file: "fair-1630", minute: 990, dark: true, trail: "0xffffffff" },
+            { file: "fair-1742", minute: 1062, dark: true, trail: "0xfffaf0ff" },
+            { file: "fair-1830", minute: 1110, dark: true, trail: "0xfff0cfff" },
+            { file: "fair-1906", minute: 1146, dark: false, trail: "0xff9d78ff" },
+            { file: "fair-1945", minute: 1185, dark: false, trail: "0x8a6a92ff" },
+            { file: "fair-2048", minute: 1248, dark: false, trail: "0x4d5c8cff" },
+            { file: "fair-2230", minute: 1350, dark: false, trail: "0x5a699aff" }
         ],
         grey: [
             { file: "grey-0600", minute: 360, dark: false },

@@ -66,7 +66,10 @@ const small = {
   'shadow.9': { ...square('<defs><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="19"/></filter></defs><rect x="60" y="60" width="80" height="80" rx="30" filter="url(#b)"/>', 200), fixed: 98 },
   dash: square('<path d="M0 3 23 .4V5.6Z"/>', 23, 6),
   // Darkens the sky a little behind the name, which is always light.
-  shade: square('<defs><radialGradient id="g"><stop offset=".25" stop-color="#040c1c" stop-opacity=".55"/><stop offset=".6" stop-color="#040c1c" stop-opacity=".22"/><stop offset="1" stop-color="#040c1c" stop-opacity="0"/></radialGradient></defs><rect width="320" height="160" fill="url(#g)"/>', 320, 160),
+  shade: square('<defs><radialGradient id="g"><stop stop-color="#040c1c" stop-opacity=".12"/><stop offset=".5" stop-color="#040c1c" stop-opacity=".06"/><stop offset="1" stop-color="#040c1c" stop-opacity="0"/></radialGradient></defs><rect width="320" height="160" fill="url(#g)"/>', 320, 160),
+  // Behind the question who may cast, and the trail that says how long there is to answer it.
+  dim: square('<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#000" stop-opacity=".34"/><stop offset="1" stop-color="#000" stop-opacity=".74"/></linearGradient></defs><rect width="8" height="540" fill="url(#g)"/>', 8, 540),
+  fade: square('<defs><linearGradient id="g"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><rect width="256" height="4" fill="url(#g)"/>', 256, 4),
   dot: square('<circle cx="12" cy="12" r="12"/>', 24),
   mark: square(mark, 39, 39, markView),
   // Two lines that become one a little way behind the aircraft, wider and fainter the older it is.
@@ -124,12 +127,12 @@ function look() {
     'end function',
     '',
     "' The skies by the minute of a day on which the sun is up from 6:06 to 18:54. dark: the words at the foot need",
-    "' dark ink.",
+    "' dark ink. trail: the light on an aircraft and its trail. Under a grey sky none is seen.",
     'function skyPictures() as object',
     '    return {',
     ...['fair', 'grey'].flatMap((group, g) => [
       `        ${group}: [`,
-      ...skies.filter((s) => s.name.startsWith(group)).map((s, i, all) => `            { file: "${s.name}", minute: ${minutes(s.hour)}, dark: ${inks[s.name].dark} }${i < all.length - 1 ? ',' : ''}`),
+      ...skies.filter((s) => s.name.startsWith(group)).map((s, i, all) => `            { file: "${s.name}", minute: ${minutes(s.hour)}, dark: ${inks[s.name].dark}${s.trail ? `, trail: ${hex(s.trail)}` : ''} }${i < all.length - 1 ? ',' : ''}`),
       `        ]${g === 0 ? ',' : ''}`,
     ]),
     '    }',

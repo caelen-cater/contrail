@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The question whether to let someone in. It is answered with the remote. -->
+<component name="Prompt" extends="Group">
+    <interface>
+        <!-- { id, name, seconds, waiting }, or invalid to take it away. -->
+        <field id="question" type="assocarray" onChange="ask" />
+        <!-- { id, answer: "always" | "once" | "no" } -->
+        <field id="answer" type="assocarray" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/Prompt.brs" />
+    <script type="text/brightscript" uri="pkg:/source/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/source/look.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/bytes.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/text.brs" />
+    <children>
+        <Poster id="dim" uri="pkg:/images/dim.png" width="1920" height="1080" opacity="0" />
+        <Group id="card" opacity="0" />
+        <Animation id="come" duration="0.26" easeFunction="outExpo">
+            <FloatFieldInterpolator fieldToInterp="dim.opacity" key="[0, 1]" keyValue="[0, 1]" />
+            <FloatFieldInterpolator fieldToInterp="card.opacity" key="[0, 0.5, 1]" keyValue="[0, 1, 1]" />
+            <Vector2DFieldInterpolator fieldToInterp="card.translation" key="[0, 1]" keyValue="[[0, 120], [0, 0]]" />
+        </Animation>
+        <Timer id="second" duration="1" repeat="true" />
+    </children>
+</component>

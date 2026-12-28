@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is cast: a video, a sound or a picture. It does what the engine orders and says what happens. -->
+<component name="Stage" extends="Group">
+    <interface>
+        <!-- An order of receiver/stage.brs: load, play, pause, seek, halt or close. -->
+        <field id="order" type="assocarray" alwaysNotify="true" onChange="obey" />
+        <!-- For rxPlayer: { load, state, position, duration, live, seekable, error }. -->
+        <field id="report" type="assocarray" alwaysNotify="true" />
+        <!-- Set each time some media data has come. -->
+        <field id="data" type="boolean" alwaysNotify="true" />
+        <!-- Whether there is something to see. -->
+        <field id="ready" type="boolean" value="false" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/Stage.brs" />
+    <script type="text/brightscript" uri="pkg:/source/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/source/look.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/bytes.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/text.brs" />
+    <children>
+        <Video id="video" width="1920" height="1080" visible="false" notificationInterval="1" />
+        <Poster id="cover" width="560" height="560" loadWidth="560" loadHeight="560" loadDisplayMode="scaleToFit" translation="[680, 190]" visible="false" />
+        <Label id="title" width="1560" translation="[180, 800]" horizAlign="center" visible="false" />
+        <Poster id="picture" width="1920" height="1080" loadWidth="1920" loadHeight="1080" loadDisplayMode="scaleToFit" visible="false" />
+    </children>
+</component>

@@ -1,12 +1,12 @@
 ' What the channel keeps in the registry of the Roku. It survives updates and restarts, and goes when the
 ' channel is removed.
 '
-' Section "settings": name, relay ("none" for no relay), approval, place (JSON), unit, awake.
+' Section "settings": name, relay ("none" for no relay), approval, place (JSON: name, lat, lon, country).
 ' Section "receiver": seed and static (the private keys, in hexadecimal), entropy, state (rxKept).
 
 function settingsRead() as object
     section = CreateObject("roRegistrySection", "settings")
-    settings = { name: "", relay: "contrail.sh", approval: "onscreen", place: "", unit: "", awake: "off" }
+    settings = { name: "", relay: "contrail.sh", approval: "onscreen", place: "" }
     for each key in settings.Keys()
         if section.Exists(key) then settings[key] = section.Read(key)
     end for
