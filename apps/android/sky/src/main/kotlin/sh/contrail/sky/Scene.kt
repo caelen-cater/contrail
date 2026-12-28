@@ -225,7 +225,10 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
         return min(toFrame, toPromote).coerceIn(0.0, 1000.0).toLong()
     }
 
-    /** How long the very first picture took, in milliseconds. Many drivers build a shader only when it is first drawn with. */
+    /**
+     * How long the very first picture took, in milliseconds, and not one after a new start. Some drivers build a shader
+     * only when it is first drawn with, and let nobody else draw meanwhile. It is one call, so nothing can come between.
+     */
     var firstStroke = 0.0
         private set
 
@@ -238,8 +241,9 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
         val began = clock()
         stage.aim(0, columns, rows, painted.values)
         stage.paint(0, 0, rows)
-        firstStroke = clock() - began
-        pixelCost = max(2e-5, firstStroke / (columns * rows))
+        val took = clock() - began
+        if (firstStroke == 0.0) firstStroke = took
+        pixelCost = max(2e-5, took / (columns * rows))
         skyCost = pixelCost
         bands.fill(0.0)
         pressure = 1.0

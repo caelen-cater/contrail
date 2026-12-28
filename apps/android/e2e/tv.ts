@@ -156,7 +156,8 @@ export class Television {
   async choose(line: string): Promise<void> {
     const seen: string[] = []
     for (let i = 0; i < 16; i++) {
-      const focused = await this.focused()
+      // Without a look at the page a step down could go past the line.
+      const focused = await until('something with the focus', () => this.focused(), 60_000)
       if (focused.startsWith(line)) return this.press('DPAD_CENTER')
       seen.push(focused)
       await this.press('DPAD_DOWN')

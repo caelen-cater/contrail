@@ -1,5 +1,6 @@
 package sh.contrail.sky
 
+import java.nio.ByteBuffer
 import java.time.Instant
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -47,6 +48,23 @@ class SceneTest {
         assertTrue("${frames.size} frames in 20 seconds", frames.size in 200..620)
         assertTrue("no gap of a second: ${frames.zipWithNext { a, b -> b - a }.max()}", frames.zipWithNext { a, b -> b - a }.max() < 250)
         assertTrue("${looks.size} skies", looks.size > 5)
+    }
+
+    @Test
+    fun `the time of the first stroke stays when the scene begins again`() {
+        var now = 0.0
+        val slow = object : Gl by card() {
+            var reads = 0
+            override fun read(width: Int, height: Int, y: Int, into: ByteBuffer) {
+                now += if (reads++ == 0) 8_000 else 5
+            }
+        }
+        val scene = Scene(slow, { now }, { now.toLong() })
+        scene.size(320, 180)
+        scene.turn {}
+        scene.size(640, 360)
+        scene.turn {}
+        assertEquals(8_000.0, scene.firstStroke, 1.0)
     }
 
     @Test
