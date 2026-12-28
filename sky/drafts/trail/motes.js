@@ -18,7 +18,7 @@ export const KINDS = {
   rain: { boxes: [[4, 3000, 6], [10, 12000, 13], [28, 20000, 30], [70, 16000, 70]], size: 0.0007, most: 0.0018, fall: 7.4, vary: 2.4, sway: 0.004, soft: 0.0024, body: 0.7, flash: 0, veil: 5200, still: 1 },
   drizzle: { boxes: [[2.5, 4000, 6], [7, 16000, 16], [18, 20000, 45]], size: 0.00028, most: 0.0006, fall: 1.7, vary: 0.9, sway: 0.03, soft: 0.002, body: 0.75, flash: 0, veil: 2400, still: 0.6 },
   mist: { boxes: [[2.5, 1500, 1], [8, 5000, 2]], size: 0.0002, most: 0.0008, fall: 0.12, vary: 0.2, sway: 0.05, soft: 0.004, body: 0.8, flash: 0, veil: 0 },
-  crystals: { boxes: [[8, 2500, 1], [40, 9000, 2], [150, 12000, 5]], size: 0.0005, most: 0.0016, fall: 0.3, vary: 0.25, sway: 0.06, soft: 0.002, body: 0, flash: 1, veil: 0 },
+  crystals: { boxes: [[8, 2500, 1], [40, 9000, 2], [150, 12000, 5]], size: 0.0005, most: 0.0016, fall: 0.3, vary: 0.25, sway: 0.06, soft: 0.002, body: 0, flash: 1, veil: 0, still: 0.05 },
 }
 
 const DROP = air => `${HEAD}
@@ -64,7 +64,7 @@ void main() {
   colour = vec4((glow + sun * (.05 + .35 * hg(cosine, .7))) * solid, solid);
   if (flash > 0.) {
     // plates of ice that lie nearly level and rock: each flashes when it stands right, most often 22 degrees from the sun and right below it
-    float rock = floor(${HOUR}. * (.25 + .9 * c.w)) * 6.2831853 / ${HOUR}., t = pow(max(0., sin(rock * clock + b.w * 6.2831853)), 260.);
+    float rock = floor(${HOUR}. * (.25 + .9 * c.w)) * 6.2831853 / ${HOUR}., t = pow(max(0., sin(rock * clock + b.w * 6.2831853)), 70.);
     float angle = acos(clamp(cosine, -1., 1.)) * 57.29578, ring = exp(-pow((angle - 22.4) / 1.6, 2.)) * step(21.2, angle), pillar = exp(-pow(length(cross(vec3(to_.x, 0., to_.z), vec3(towards.x, 0., towards.z))) / .09, 2.)) * step(0., dot(to_.xz, towards.xz));
     colour = vec4(sun * flash * t * share * (3. + 60. * ring + 26. * pillar + 30. * exp(-angle / 9.)), 0.);
   }

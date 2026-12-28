@@ -137,10 +137,29 @@ vec3 skyTo(vec3 at, vec3 way) {
   return air.rgb + air.w * standLight * leftOf(sea + up * 5.) * vec3(.0016, .005, .0098);
 }
 `
+// a field of small clouds far below, painted flat: only there to show how fast one flies
+const FIELD = `
+uniform sampler3D standGrain; uniform vec2 standField;
+float heaps(vec2 p, float wide) {
+  p += standField;
+  float l = log2(wide / 9000. * 128.);
+  float n = textureLod(standGrain, vec3(p / 9000., .31), max(0., l)).x * .5 + textureLod(standGrain, vec3(p.yx / 2300. + .4, .77), max(0., l + 1.97)).x * .32 + textureLod(standGrain, vec3(p / 640., .12), max(0., l + 3.8)).x * .16;
+  return n + (textureLod(standGrain, vec3(p / 52000., .63), max(0., l - 2.5)).z - .5) * 1.15;
+}
+vec4 field(vec3 way) {
+  vec3 low = standEye - vec3(0., 1400., 0.); if (low.y < 100.) return vec4(0.);
+  float far = ends(low, way).x; if (far < 0.) return vec4(0.);
+  vec3 p = standEye + way * far; float wide = far * standPixel / max(.12, sqrt(-way.y)), n = heaps(p.xz, wide), a = smoothstep(.60, .76, n);
+  if (a <= 0.) return vec4(0.);
+  vec2 s = standSun.xz / max(standSun.y, .25) * 170.; float shade = clamp(.62 + (n - heaps(p.xz + s, wide)) * 2.6, .25, 1.);
+  vec3 c = sunAt(p) / 3.1416 * .8 * shade + skyAt(p, vec3(0., 1., 0.)) * .8; vec4 air = airTo(p);
+  return vec4(c * air.w + air.rgb, 1.) * a;
+}
+`
 const BEHIND = `${HEAD}
 in vec2 at; out vec4 seen;
-uniform vec3 standWay[4]; uniform float standNight, standPixel, standDim; uniform vec4 standDisc, standDull;
-${PHYSICS}${SKY}${LIGHTS}${SEA}
+uniform vec3 standWay[4]; uniform float standNight, standPixel; uniform vec4 standDisc;
+${AIR}${LIGHTS}${SEA}${FIELD}
 uvec3 pcg(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
 vec3 stars(vec3 way) {
   vec3 sum = vec3(0.);
@@ -176,7 +195,7 @@ void main() {
   if (standDim > .5) { seen = vec4(dull(way), 1.); return; }
   vec4 air = textureLod(standAround, toAround(way), 0.); vec2 end = ends(standEye, way);
   vec3 c = air.rgb;
-  if (end.x > 0.) c += air.w * seaAt(standEye + way * end.x, way);
+  if (end.x > 0.) { c += air.w * seaAt(standEye + way * end.x, way); vec4 f = field(way); c = c * (1. - f.a) + f.rgb; }
   else {
     c += stars(way) * standNight * air.w * standDisc.y;
     float off = acos(clamp(dot(way, standSun), -1., 1.));
@@ -185,7 +204,7 @@ void main() {
   seen = vec4(c, 1.);
 }`
 
-export function makeAir(gl) {
+export function makeAir(gl, grain) {
   const left = target(gl, [gl.RGBA16F]).size(256, 64), around = target(gl, [gl.RGBA16F], { wrap: gl.REPEAT }).size(192, 160), soft = target(gl, [gl.RGBA16F], { wrap: gl.REPEAT }).size(48, 24)
   const toLeft = program(gl, WHOLE, LEFT), toAround = program(gl, WHOLE, AROUND), toSoft = program(gl, WHOLE, SOFT), behind = program(gl, WHOLE, BEHIND)
   left.bind(); toLeft.use().whole()
@@ -212,7 +231,7 @@ export function makeAir(gl) {
       const long = Math.hypot(...r), side = r.map(v => v / long), top = [side[1] * forward[2] - side[2] * forward[1], side[2] * forward[0] - side[0] * forward[2], side[0] * forward[1] - side[1] * forward[0]]
       const corner = (x, y) => forward.map((v, i) => v + side[i] * wide * x + top[i] * tall * y)
       const moon = this.values(frame).standLight === frame.moon.light
-      behind.use().set({ ...this.values(frame), standWay: [...corner(-1, -1), ...corner(1, -1), ...corner(-1, 1), ...corner(1, 1)], standNight: frame.night, standPixel: 2 * tall / frame.size[1], standDisc: moon ? [1.6, .05, .12, 0] : [600, 0, 1, frame.dull?.[4] ?? 0] }).whole()
+      behind.use().set({ ...this.values(frame), standWay: [...corner(-1, -1), ...corner(1, -1), ...corner(-1, 1), ...corner(1, 1)], standGrain: grain[0], standField: frame.field ?? [0, 0], standNight: frame.night, standPixel: 2 * tall / frame.size[1], standDisc: moon ? [1.6, .05, .12, 0] : [600, 0, 1, frame.dull?.[4] ?? 0] }).whole()
     },
   }
 }

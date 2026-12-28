@@ -24,9 +24,9 @@ const SHEAR = [0.0042, 0.0025]                         // how much faster the wi
 export const WAKE = { engine: 9.6, nozzle: 1.5, vortex: 23, sink: 1.75 }
 
 /** A stretch of trail by its age in seconds. Metres, and density as the share of light lost in a metre. */
-export function stage(age, { life = 1500, shear = SHEAR, strength = 1, wake = WAKE } = {}) {
+export function stage(age, { life = 1500, shear = SHEAR, strength = 1, bold = 1, wake = WAKE } = {}) {
   const jet = wake.nozzle + 2.3 * (1 - Math.exp(-age / 1.3))
-  const radius = (jet + 0.27 * Math.pow(age, 0.82)) * (1 + 0.8 * smooth(100, 260, age))
+  const radius = (jet + 0.42 * Math.pow(age, 0.78)) * (1 + 0.6 * smooth(100, 260, age)) * bold
   const spin = 2 * Math.PI * age / (15 + age * 0.12), out = (wake.vortex - wake.engine) * Math.exp(-age / 11)
   const sunk = wake.sink * 130 * (1 - Math.exp(-age / 130))
   const apart = wake.vortex - out * Math.cos(spin), below = -2.7 - sunk - out * Math.sin(spin)
@@ -35,7 +35,7 @@ export function stage(age, { life = 1500, shear = SHEAR, strength = 1, wake = WA
   const through = 8 * smooth(0.16, 1.9, age) * (1 - 0.55 * smooth(20, 200, age))
   const thick = through / (1.7 * radius) * (1 - smooth(150, 420, age)) * strength
   const veil = wake.vortex * mix(0.42, 0.75, smooth(20, 160, age)) + radius * 0.4
-  const curtain = 0.75 * smooth(7, 50, age) / (2 * veil) * (1 - smooth(130, 400, age)) * strength
+  const curtain = 0.75 * smooth(9, 70, age) / (2 * veil) * (1 - smooth(130, 400, age)) * strength
   const tall = 0.52 * sunk + radius * 0.9 + 0.05 * Math.sqrt(age) * 6
   const wide = Math.sqrt(34 * 34 + 2 * 11 * age)
   const band = 1.7 * old * leave * (1 - 0.55 * smooth(300, 1500, age)) / (1.5 * tall) * strength
@@ -165,7 +165,7 @@ vec4 grainFor(vec3 q, float size, vec3 off) {
 float normalBelow(float x) { return .5 + .5 * tanh(1.2 * x); }
 
 // the stretch of trail in hand
-vec4 a0, a1, a2, a3, a4, w0, w1, w2; float along, swing, pinch, linked, eaten;
+vec4 a0, a1, a2, a3, a4, w0, w1, w2; float along, swing, pinch, linked, eaten, solid;
 void stretch(float d) {
   float c = column(d), m = mark - d;
   a0 = byAge(c, 0.); a1 = byAge(c, 1.); a2 = byAge(c, 2.); a3 = byAge(c, 3.); a4 = byAge(c, 4.);
@@ -178,6 +178,7 @@ vec3 tube(float side) {
   vec2 stray = side < 0. ? w1.xy : w1.zw;
   float v = a0.y * (1. - swing * w0.x), r = a0.x * (1. + a1.y * linked * (.45 * max(w0.x, 0.) - .3 * max(-w0.x, 0.)));
   float grown = smoothstep(100., 4000., mark - along), wide = smoothstep(6., 14., a0.x), swell = side < 0. ? mix(w2.x, w2.z, wide) : mix(w2.y, w2.w, wide);
+  swell *= mix(1., .3, smoothstep(6., 20., rush));
   r *= 1. + .3 * swell * smoothstep(60., 700., mark - along);
   return vec3(side * (.5 * (v + sqrt(v * v + r * r * .3))) + stray.x * r * .4 * grown, a0.z - 13. * swing * w0.x + stray.y * r * .4 * grown, r);
 }
@@ -258,7 +259,9 @@ void main() {
     eaten = smoothstep(reach.y * .75, reach.y, q.x);
     vec3 tl = tube(-1.), tr = tube(1.);
     // what is finer than a pixel is drawn a pixel wide and that much thinner
-    float grow = 1. + .45 * see * see / (a0.x * a0.x); tl.z *= sqrt(grow); tr.z *= sqrt(grow);
+    float grow = sqrt(1. + see * see / (a0.x * a0.x)), whole = a0.w * 1.7 * a0.x; tl.z *= grow; tr.z *= grow;
+    solid = -log(1. - min((1. - exp(-whole)) / grow, .9995)) / (1.7 * a0.x * grow); a0.w /= grow;      // as thick as before for the light that comes in, as thin as it looks for the eye
+    if (grow < 1.0001) solid = a0.w;
     vec3 here = side < 0. ? tl : tr;
     bool tubes = a0.w > 1e-5, veil = a2.y > 1e-5, band = a3.w > 1e-6;
     // how far everything is, so that empty air is crossed in long strides
@@ -291,7 +294,7 @@ void main() {
     float dens = 0., shade = 0., core = 0., thin = 0., r = 2., near = -1.;
     if (tubes && own < size * .3) {
       vec3 h = here; float f = tubeField(q, side, h, r), soft = a1.w + min(see / h.z, 1.); near = max(near, f);
-      float it = a0.w * smoothstep(0., soft, f) * mix(.55, 1.15, clamp(f, 0., 1.)) / grow;
+      float it = solid * smoothstep(0., soft, f) * mix(.55, 1.15, clamp(f, 0., 1.));
       it *= 1. - .55 * a1.y * linked * max(-w0.x, 0.);
       dens += it;
       if (it > 1e-6) {
@@ -363,8 +366,9 @@ export const QUALITY = { best: { steps: 220, relief: 2, fine: 0.26, share: 1 }, 
 
 /**
  * Trails. `air` is { glsl, values(frame) }: the four functions of the engine and what they need. A flight is
- *   { position, forward, speed, turning, seed, from, until, life, strength, shear, flash }
- * with `position` where the aircraft is now, `flash` what `glow` of aircraft.js gives, `from` and `until` how many seconds behind it its trail begins and ends.
+ *   { position, forward, speed, turning, seed, from, until, life, strength, bold, shear, wind, flash }
+ * with `position` where the aircraft is now, `flash` what `glow` of aircraft.js gives, `from` and `until` how many seconds behind it its trail begins and ends;
+ * `bold` widens its tubes, for a view from so far away that a true one would be a hair.
  */
 export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
   gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float')
@@ -374,7 +378,7 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
   const none = [0, 0, 0, 0, 0, 0, 0, 0, 0]
   const half = table => { const out = new Uint16Array(table.length), f = new Float32Array(1), n = new Uint32Array(f.buffer); for (let i = 0; i < table.length; i++) { f[0] = table[i]; const s = n[0] >> 16 & 0x8000, e = (n[0] >> 23 & 255) - 112, m = n[0] & 0x7fffff; out[i] = e <= 0 ? s : e > 30 ? s | 0x7bff : s | (e << 10) + (m + 0x1000 >> 13) } return out }
   const agesOf = flight => {
-    const kind = { life: flight.life, shear: flight.shear, strength: flight.strength, wake: flight.wake }, key = JSON.stringify(kind)
+    const kind = { life: flight.life, shear: flight.shear, strength: flight.strength, bold: flight.bold, wake: flight.wake }, key = JSON.stringify(kind)
     if (!kinds.has(key)) { for (const k in kind) if (kind[k] === undefined) delete kind[k]; kinds.set(key, texture(gl, AGES, 6, gl.RGBA16F, { data: half(tableOfAges(kind)), of: gl.HALF_FLOAT })) }
     return kinds.get(key)
   }
@@ -412,7 +416,7 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
         light.bind()
         march.use().set({
           ...values, ...air.values(frame), hull: box.textures[0], depth: scene.depth, deep: [scene.near, scene.far], corner: corners, eye: frame.camera.position,
-          grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: Math.abs(dot(drift, at.ahead)) * (frame.shutter ?? 1 / 30),
+          grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: Math.abs(dot(drift, at.ahead)) * 2.6 * (frame.step ?? 1 / 30),
           towards: lit.towards, scatter: 1, a4Lean: flight.shear ?? SHEAR, flashAt: flight.flash ? flight.flash.places.flat() : none, flash: flight.flash ? flight.flash.lights.flat() : none,
         }).whole()
         gl.bindFramebuffer(gl.FRAMEBUFFER, scene.frame); gl.viewport(0, 0, width, height)

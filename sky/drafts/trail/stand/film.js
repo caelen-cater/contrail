@@ -52,7 +52,7 @@ function makeScene() {
 
 let parts
 async function start() {
-  const grain = makeGrain(gl, Number(ask.get('grain') ?? 128)), air = makeAir(gl)
+  const grain = makeGrain(gl, Number(ask.get('grain') ?? 128)), air = makeAir(gl, grain)
   parts = { grain, air, scene: makeScene(), craft: makeAircraft(gl, { air }), trails: makeTrails(gl, { air, grain, quality: { ...QUALITY[ask.get('quality') ?? 'best'], count: ask.has('count') } }), motes: makeMotes(gl, { air, grain }), tone: program(gl, WHOLE, TONE) }
   gl.getError()
 }
@@ -66,7 +66,7 @@ function frameAt(time) {
   const frame = {
     gl, time, step: 1 / 30, seed: 7, view, projection, last: last ?? { view, projection }, size: [width, height], night: now.night ?? 0,
     camera: { position: eye, forward, up: top, fov: angle, near: NEAR, far: FAR, exposure: 0.19 * (now.exposure ?? 1), moves: times(less(eye, before.eye), 60) },
-    sun: { towards: unit(now.sun), light: now.night >= 1 ? [0, 0, 0] : [20, 19.4, 18.6] }, moon: { towards: unit(now.moon ?? [0, 1, 0]), light: now.night ? [0.021, 0.024, 0.030] : [0, 0, 0] }, dull: now.dull,
+    sun: { towards: unit(now.sun), light: now.night >= 1 ? [0, 0, 0] : [20, 19.4, 18.6] }, moon: { towards: unit(now.moon ?? [0, 1, 0]), light: now.night ? [0.021, 0.024, 0.030] : [0, 0, 0] }, dull: now.dull, field: now.field,
   }
   last = { view, projection }
   return { frame, now }

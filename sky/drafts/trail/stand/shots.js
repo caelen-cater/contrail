@@ -38,13 +38,13 @@ export const SHOTS = {
   },
   above(t) {
     const at = craft(t)
-    return { eye: add(at, [760, 1500, -900 - 60 * t]), look: add(at, [-180, 0, 2200]), fov: 50, sun: sunAt(44, 70), flights: [flight(t)] }
+    return { eye: add(at, [760, 1500, -900 - 60 * t]), look: add(at, [-180, 0, 1300]), fov: 60, field: [30000, 20000], sun: sunAt(44, 70), flights: [flight(t, { bold: 1.35 })] }
   },
   ground(t) {
     return {
       eye: [0, 2, 0], look: [-900, HIGH, -4300], fov: 46, exposure: 2, sun: sunAt(40, 200), flights: [
         { position: since([-3000 + 12 * t, HIGH - 900, -4700], [0.97, 0, -0.24], 200, 900), forward: unit([0.97, 0, -0.24]), speed: 200, seed: 12, from: 420, until: 1500, life: 1500, shear: [0.004, 0.003], unseen: true },
-        { position: [1500 - 170 * t, HIGH, -3000 - 163 * t], forward: unit([-0.72, 0, -0.694]), speed: SPEED, seed: 5, until: 260 },
+        { position: [1500 - 170 * t, HIGH, -3000 - 163 * t], forward: unit([-0.72, 0, -0.694]), speed: SPEED, seed: 5, until: 260, bold: 1.2 },
       ],
     }
   },

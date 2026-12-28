@@ -76,7 +76,7 @@ void main() {
   for (int i = 0; i < N; i++) sum += textureLod(from, vec3(at, layer) + along * reach * ((float(i) + .5) / float(N) - .5), level);
   grain = sum / float(N);
   // some of the contrast that was lost comes back: eyes follow what rushes past and see more than a film does
-  grain = (grain - .5) * (1. + .55 * min(1., reach * 2.)) + .5;
+  grain = (grain - .5) * (1. + vec4(.9, 1.7, .55, .9) * min(1., reach * 2.)) + .5;
 }`
 
 export function makeGrain(gl, size = 128) {
