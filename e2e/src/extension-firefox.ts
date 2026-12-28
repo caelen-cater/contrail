@@ -96,7 +96,8 @@ class User {
       }))
       const code = '(async name => {' + body + '})(' + JSON.stringify(name) + ').then(value => sendAsyncMessage(' + channel + ', { value: value ?? null }), error => sendAsyncMessage(' + channel + ', { error: String(error) }))'
       browser.messageManager.loadFrameScript('data:application/javascript;charset=utf-8,' + encodeURIComponent(code), false)
-      const { value, error } = await answer
+      // Firefox puts a popup into another place while it opens it, and what was asked there is lost.
+      const { value, error } = await Promise.race([answer, new Promise(resolve => setTimeout(resolve, 2000, { error: 'there was no answer' }))])
       if (error) throw new Error(error)
       return value`, where, body, name)
   }
