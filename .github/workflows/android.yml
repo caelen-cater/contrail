@@ -185,6 +185,8 @@ jobs:
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n television -k "$image" -d tv_1080p
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          # Makes the key of this computer, which the television is given when it starts and not later.
+          adb start-server
           nohup "$ANDROID_HOME/emulator/emulator" -avd television -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.gpu }} -memory 3072 -cores 4 > emulator.log 2>&1 &
           emulator=$!
           for i in $(seq 100); do

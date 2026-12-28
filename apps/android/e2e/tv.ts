@@ -90,10 +90,24 @@ export class Television {
     }
   }
 
+  /**
+   * Everything on the display, as the system describes it. Old versions of Android give up on a page where something
+   * moves all the time, such as the cursor of a field. Then there is nothing, and never the page from before.
+   */
+  async #tree(): Promise<string> {
+    const file = '/data/local/tmp/ui.xml'
+    for (let i = 0; i < 2; i++) {
+      await $`adb shell rm -f ${file}`.quiet().nothrow()
+      await $`adb shell uiautomator dump ${file}`.quiet().nothrow()
+      const tree = await $`adb exec-out cat ${file}`.quiet().nothrow().text()
+      if (tree.includes('<hierarchy')) return tree
+    }
+    return ''
+  }
+
   /** What has the focus, with everything that is written in it. */
   async focused(): Promise<string> {
-    await $`adb shell uiautomator dump /data/local/tmp/ui.xml`.quiet().nothrow()
-    const tree = await $`adb exec-out cat /data/local/tmp/ui.xml`.quiet().nothrow().text()
+    const tree = await this.#tree()
     const at = tree.indexOf('focused="true"')
     if (at < 0) return ''
     // The node may have its words itself, or in the nodes inside it, which follow it.
@@ -105,8 +119,7 @@ export class Television {
 
   /** Whether these words stand on the display by themselves. */
   async says(words: string): Promise<boolean> {
-    await $`adb shell uiautomator dump /data/local/tmp/ui.xml`.quiet().nothrow()
-    return (await $`adb exec-out cat /data/local/tmp/ui.xml`.quiet().nothrow().text()).includes(`text="${words}"`)
+    return (await this.#tree()).includes(`text="${words}"`)
   }
 
   /** Goes down a list with the remote until the line that begins with these words has the focus, and presses OK. */
