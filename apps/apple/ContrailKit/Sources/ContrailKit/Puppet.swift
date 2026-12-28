@@ -10,6 +10,8 @@ public final class Puppet {
     private let sender: SenderModel?
     /// Commands that only the app itself can carry out, such as sharing a screen.
     public var more: [String: @MainActor (String) async throws -> Void] = [:]
+    /// What only the app itself can measure.
+    public var counts: [String: Double] = [:]
 
     public init(display: DisplayModel? = nil, sender: SenderModel? = nil) {
         self.display = display
@@ -60,6 +62,7 @@ public final class Puppet {
 
     private func state() -> [String: Any] {
         var state: [String: Any] = [:]
+        if !counts.isEmpty { state["counts"] = counts }
         if let display {
             state["name"] = display.name
             state["phase"] = display.phase.rawValue

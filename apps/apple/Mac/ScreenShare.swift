@@ -7,7 +7,7 @@ import ScreenCaptureKit
 /// permission: nobody has to switch anything on in System Settings.
 @MainActor @Observable
 final class ScreenShare {
-    let feed = MirrorFeed()
+    let feed = MirrorFeed(hasSound: true)
     /// What is being shared, in a word.
     private(set) var what: String?
     /// The person has stopped it in the menu bar, or the window is gone.
@@ -59,6 +59,11 @@ final class ScreenShare {
         settings.colorMatrix = kCVImageBufferYCbCrMatrix_ITU_R_709_2
         settings.showsCursor = true
         settings.queueDepth = 4
+        settings.capturesAudio = true
+        settings.sampleRate = 48_000
+        settings.channelCount = 2
+        // Or a cast that this Mac shows as a display would come back to where it came from.
+        settings.excludesCurrentProcessAudio = true
         return settings
     }
 
@@ -68,6 +73,7 @@ final class ScreenShare {
         ears.feed = feed
         do {
             try stream.addStreamOutput(ears, type: .screen, sampleHandlerQueue: DispatchQueue(label: "sh.contrail.screen", qos: .userInteractive))
+            try stream.addStreamOutput(ears, type: .audio, sampleHandlerQueue: DispatchQueue(label: "sh.contrail.sound", qos: .userInteractive))
             try await stream.startCapture()
         } catch let error as SCStreamError where error.code == .userDeclined {
             throw ShareFailure(.screenBlocked, detail: "\(error)")
@@ -147,6 +153,7 @@ final class ScreenShare {
             CVPixelBufferUnlockBaseAddress(buffer, [])
             tick += 1
             feed.put(buffer)
+            if tick % 3 == 0 { feed.sound?.hum(from: tick / 3) }
         }
     }
     #endif
@@ -171,6 +178,7 @@ private final class Ears: NSObject, SCContentSharingPickerObserver, SCStreamDele
     func stream(_: SCStream, didStopWithError _: any Error) { tell { $0.ended() } }
 
     func stream(_: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        if type == .audio { feed?.sound?.put(sample) }
         guard type == .screen, sample.isValid, let buffer = sample.imageBuffer,
               let notes = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let status = notes.first?[.status] as? Int, status == SCFrameStatus.complete.rawValue else { return }

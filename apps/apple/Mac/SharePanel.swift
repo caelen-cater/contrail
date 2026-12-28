@@ -232,7 +232,7 @@ private struct Showing: View {
         return VStack(alignment: .leading, spacing: 16) {
             Heading(
                 title: isHeld ? "Paused on \(tv)" : "\(desk.share.what ?? "Your screen") is on \(tv)",
-                words: isHeld ? "It keeps the last picture. Nobody sees what you do now." : "Sound stays on this Mac. Netflix, Disney+ and other protected video stays black."
+                words: isHeld ? "It keeps the last picture. Nobody sees what you do now." : "\(link.capabilities?.audio.contains("opus") == false ? "Sound stays on this Mac." : "Sound plays there too. Mute this Mac to hear it only there.") Netflix, Disney+ and other protected video stays black."
             )
             Button("Stop sharing") { desk.stop() }.buttonStyle(WideStyle(.stop, symbol: "stop.fill"))
             Button(isHeld ? "Go on" : "Pause") { Task { try? await link.setPaused(!isHeld) } }.buttonStyle(WideStyle(.quiet, symbol: isHeld ? "play.fill" : "pause.fill"))

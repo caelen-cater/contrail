@@ -48,7 +48,9 @@ final class IncomingPeer {
 
     func answer(_ offer: String) async throws -> String {
         try await connection.use(remote: LKRTCSessionDescription(type: .offer, sdp: offer))
-        let answer = try await connection.answer()
+        // Without being asked for two channels, a browser sends one.
+        let made = try await connection.answer()
+        let answer = LKRTCSessionDescription(type: .answer, sdp: made.sdp.setting("opus", "stereo=1;sprop-stereo=1"))
         try await connection.use(local: answer)
         isAnswered = true
         let early = held
@@ -64,6 +66,8 @@ final class IncomingPeer {
         )
         if isAnswered { connection.add(candidate) { _ in } } else { held.append(candidate) }
     }
+
+    func soundCounts() async -> [String: Double] { await connection.soundCounts() }
 
     func close() {
         video?.remove(eye)

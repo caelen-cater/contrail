@@ -22,9 +22,25 @@ enum Rtc {
         )
     }()
 
+    /// For what is sent from here. Its sound comes from `MirrorSound`, and it plays none.
+    nonisolated(unsafe) static let sending: LKRTCPeerConnectionFactory = {
+        LKRTCInitializeSSL()
+        let factory = LKRTCPeerConnectionFactory(
+            audioDeviceModuleType: .audioEngine, bypassVoiceProcessing: true,
+            encoderFactory: LKRTCDefaultVideoEncoderFactory(), decoderFactory: LKRTCDefaultVideoDecoderFactory(),
+            audioProcessingModule: nil
+        )
+        // An engine without a device, which only does what it is told.
+        _ = factory.audioDeviceModule.setManualRenderingMode(true)
+        factory.audioDeviceModule.observer = MirrorSound.shared
+        return factory
+    }()
+
     static let noConstraints = LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
 
-    static func connection(_ servers: [IceServer], _ delegate: any LKRTCPeerConnectionDelegate) throws -> LKRTCPeerConnection {
+    static func connection(
+        _ servers: [IceServer], _ delegate: any LKRTCPeerConnectionDelegate, from factory: LKRTCPeerConnectionFactory = factory
+    ) throws -> LKRTCPeerConnection {
         let settings = LKRTCConfiguration()
         settings.sdpSemantics = .unifiedPlan
         settings.bundlePolicy = .maxBundle
@@ -80,6 +96,22 @@ extension LKRTCPeerConnection {
         }
     }
 
+    /// What WebRTC has counted of the sound that comes in or goes out, for a test.
+    @MainActor
+    func soundCounts() async -> [String: Double] {
+        await withCheckedContinuation { continuation in
+            statistics { report in
+                var counts: [String: Double] = [:]
+                for one in report.statistics.values where one.values["kind"] as? String == "audio" {
+                    for name in ["totalAudioEnergy", "packetsReceived", "packetsSent", "totalSamplesReceived"] {
+                        if let count = one.values[name] as? NSNumber { counts["\(one.type).\(name)"] = count.doubleValue }
+                    }
+                }
+                continuation.resume(returning: counts)
+            }
+        }
+    }
+
     /// Whether the way that is in use leads through a server in between.
     @MainActor
     func usesServer() async -> Bool {
@@ -91,6 +123,22 @@ extension LKRTCPeerConnection {
                 continuation.resume(returning: local.flatMap { all[$0]?.values["candidateType"] as? String } == "relay")
             }
         }
+    }
+}
+
+extension String {
+    /// Adds settings to what a description says about a codec.
+    func setting(_ codec: String, _ settings: String) -> String {
+        let lines = components(separatedBy: "\r\n")
+        let mine = Set(lines.compactMap { line -> String? in
+            guard line.hasPrefix("a=rtpmap:"), line.uppercased().contains(" \(codec.uppercased())/") else { return nil }
+            return line.dropFirst("a=rtpmap:".count).split(separator: " ").first.map(String.init)
+        })
+        return lines.map { line in
+            guard line.hasPrefix("a=fmtp:"), let payload = line.dropFirst("a=fmtp:".count).split(separator: " ").first,
+                  mine.contains(String(payload)) else { return line }
+            return line + ";" + settings
+        }.joined(separator: "\r\n")
     }
 }
 

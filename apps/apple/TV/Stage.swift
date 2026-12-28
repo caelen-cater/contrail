@@ -42,7 +42,9 @@ final class Stage {
         // The person who opened the app had the remote in their hand, so a question may have buttons.
         host.model.input()
         #if DEBUG
-        staged.obey(Puppet(display: host.model))
+        let puppet = Puppet(display: host.model)
+        puppet.more["count"] = { [player, weak puppet] _ in puppet?.counts = await player.soundCounts() }
+        staged.obey(puppet)
         #endif
     }
 

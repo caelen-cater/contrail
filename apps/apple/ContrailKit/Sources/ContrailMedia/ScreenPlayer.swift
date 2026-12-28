@@ -123,6 +123,9 @@ public final class ScreenPlayer: CastPlayer {
     }
     public func seek(to position: Int64) { film?.seek(to: position) }
 
+    /// What has come in of a mirror's sound, for a test.
+    public func soundCounts() async -> [String: Double] { await peer?.soundCounts() ?? [:] }
+
     public func setVolume(_ volume: VolumeLevel) {
         self.volume = volume
         film?.set(volume)

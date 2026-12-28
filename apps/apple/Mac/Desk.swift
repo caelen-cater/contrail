@@ -238,7 +238,15 @@ final class Desk {
             guard let self, let link = display else { return }
             share.pattern()
             let feed = share.feed
-            try await link.mirror { try MirrorPeer(feed, servers: $0, capabilities: $1) }
+            try await link.mirror { [weak self] in
+                let peer = try MirrorPeer(feed, servers: $0, capabilities: $1)
+                self?.testPeer = peer
+                return peer
+            }
+        }
+        puppet.more["count"] = { [weak self, weak puppet] _ in
+            guard let self else { return }
+            puppet?.counts = host == nil ? await testPeer?.soundCounts() ?? [:] : await player.soundCounts()
         }
         puppet.more["open"] = { [weak self] link in
             guard let self else { return }
@@ -268,6 +276,7 @@ final class Desk {
         staging = window
     }
     @ObservationIgnored private var staging: NSWindow?
+    @ObservationIgnored private weak var testPeer: MirrorPeer?
     #endif
 }
 

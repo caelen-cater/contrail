@@ -11,9 +11,13 @@ public final class MirrorFeed: @unchecked Sendable {
     private var last: (buffer: CVPixelBuffer, sentAt: ContinuousClock.Instant)?
     private var size = (width: 0, height: 0)
     var resized: (@Sendable (Int, Int) -> Void)?
+    /// Where the sound goes in, when there is any.
+    public let sound: MirrorSound?
 
-    public init() {
-        source = Rtc.factory.videoSource(forScreenCast: true)
+    /// - Parameter hasSound: whether sound comes with the pictures. There is one source of it for the whole app.
+    public init(hasSound: Bool = false) {
+        sound = hasSound ? .shared : nil
+        source = Rtc.sending.videoSource(forScreenCast: true)
         capturer = LKRTCVideoCapturer(delegate: source)
     }
 
@@ -66,6 +70,7 @@ public final class MirrorPeer: Peer {
     private let ears = ConnectionEars()
     private let connection: LKRTCPeerConnection
     private let track: LKRTCVideoTrack
+    private var sound: LKRTCAudioTrack?
     private let sender: LKRTCRtpSender
     private let limit: VideoCapability
     private var beat: Timer?
@@ -74,8 +79,8 @@ public final class MirrorPeer: Peer {
     public init(_ feed: MirrorFeed, servers: [IceServer], capabilities: Capabilities) throws {
         self.feed = feed
         limit = capabilities.video.first { $0.codec == "h264" } ?? VideoCapability(codec: "h264", width: 1920, height: 1080, fps: 30)
-        connection = try Rtc.connection(servers, ears)
-        track = Rtc.factory.videoTrack(with: feed.source, trackId: "video")
+        connection = try Rtc.connection(servers, ears, from: Rtc.sending)
+        track = Rtc.sending.videoTrack(with: feed.source, trackId: "video")
         let start = LKRTCRtpTransceiverInit()
         start.direction = .sendOnly
         start.streamIds = ["contrail"]
@@ -83,13 +88,22 @@ public final class MirrorPeer: Peer {
         else { throw ShareFailure(.unexpected, detail: "no video could be added") }
         sender = transceiver.sender
         // Every display takes H.264, and Apple's devices encode it in hardware.
-        let all = Rtc.factory.rtpSenderCapabilities(forKind: kLKRTCMediaStreamTrackKindVideo).codecs
+        let all = Rtc.sending.rtpSenderCapabilities(forKind: kLKRTCMediaStreamTrackKindVideo).codecs
         let h264 = all.filter {
             $0.name.uppercased() == "H264" && $0.parameters["packetization-mode"] == "1"
                 && $0.parameters["profile-level-id"]?.lowercased().hasPrefix("42e0") == true
         }
         let helpers = all.filter { ["RTX", "RED", "ULPFEC", "FLEXFEC-03"].contains($0.name.uppercased()) }
         if !h264.isEmpty { try? transceiver.setCodecPreferences(h264 + helpers, error: ()) }
+        if feed.sound != nil, capabilities.audio.contains("opus") {
+            // It is a film and not a voice, so nothing about it is to be improved.
+            let asItIs = ["googEchoCancellation", "googAutoGainControl", "googNoiseSuppression", "googHighpassFilter"]
+            let source = Rtc.sending.audioSource(with: LKRTCMediaConstraints(
+                mandatoryConstraints: Dictionary(uniqueKeysWithValues: asItIs.map { ($0, "false") }), optionalConstraints: nil
+            ))
+            sound = Rtc.sending.audioTrack(with: source, trackId: "audio")
+            if let sound { connection.addTransceiver(with: sound, init: start) }
+        }
         ears.changed = { [weak self] in self?.changed?($0) }
         ears.found = { [weak self] in self?.found?($0, $1, $2) }
         fit(feed.current.width, feed.current.height)
@@ -120,21 +134,10 @@ public final class MirrorPeer: Peer {
     }
 
     public func accept(answer: String) async throws {
-        try await connection.use(remote: LKRTCSessionDescription(type: .answer, sdp: raiseBitrates(answer)))
-    }
-
-    /// WebRTC reads its first bitrate from here.
-    private func raiseBitrates(_ sdp: String) -> String {
-        let lines = sdp.components(separatedBy: "\r\n")
-        let video = Set(lines.compactMap { line -> String? in
-            guard line.hasPrefix("a=rtpmap:"), line.uppercased().contains(" H264/") else { return nil }
-            return line.dropFirst("a=rtpmap:".count).split(separator: " ").first.map(String.init)
-        })
-        return lines.map { line in
-            guard line.hasPrefix("a=fmtp:"), let payload = line.dropFirst("a=fmtp:".count).split(separator: " ").first,
-                  video.contains(String(payload)) else { return line }
-            return line + ";x-google-start-bitrate=\(Self.startKbps);x-google-max-bitrate=\(Self.topKbps)"
-        }.joined(separator: "\r\n")
+        // WebRTC reads its first bitrate from here, and whether sound may have two channels.
+        let prepared = answer.setting("H264", "x-google-start-bitrate=\(Self.startKbps);x-google-max-bitrate=\(Self.topKbps)")
+            .setting("opus", "stereo=1;maxaveragebitrate=160000")
+        try await connection.use(remote: LKRTCSessionDescription(type: .answer, sdp: prepared))
     }
 
     public func add(candidate: String, mid: String?, mline: Int32?) {
@@ -144,7 +147,14 @@ public final class MirrorPeer: Peer {
 
     public func usesServer() async -> Bool { await connection.usesServer() }
 
-    public func hold(_ isHeld: Bool) { track.isEnabled = !isHeld; sender.track = isHeld ? nil : track }
+    public func hold(_ isHeld: Bool) {
+        track.isEnabled = !isHeld
+        sender.track = isHeld ? nil : track
+        sound?.isEnabled = !isHeld
+    }
+
+    /// What has gone out, for a test.
+    public func soundCounts() async -> [String: Double] { await connection.soundCounts() }
 
     public func close() {
         beat?.invalidate()
