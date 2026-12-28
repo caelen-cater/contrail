@@ -40,7 +40,8 @@ show_clock = true
 show_date = false
 # "off", "simple" (a small picture of the sky and the temperature) or "detailed"
 # (also the sky in words, today's high and low, and the place). None of it shows
-# before there is a place, below.
+# before there is a place, below. With "off" nobody is asked for the weather. The sun
+# and the moon still go by the place, and the sky has fair weather of its own.
 weather = "simple"
 # The card with the QR code and the code: "tall" (the code under the QR code) or
 # "wide" (the code beside it).
@@ -63,8 +64,9 @@ card = "tall"
 # "auto", "c" or "f". Auto is Fahrenheit where people use it, going by the country
 # of the place, and Celsius everywhere else and for a place without a country.
 unit = "auto"
-# Where the weather comes from, about every 15 minutes once there is a place. All
-# that is sent is the latitude and the longitude with two decimals, and the unit.
+# Where the weather comes from, about every 15 minutes once there is a place, and only
+# while the home screen shows it: the sky does, unless home.weather is "off". All that
+# is sent is the latitude and the longitude with two decimals, and the unit.
 # Weather data by Open-Meteo.com (CC BY 4.0). It needs no key and no account, and its
 # free service is for non-commercial use: https://open-meteo.com/en/terms
 # For anything else, put the address of your own copy here, or theirs with your key

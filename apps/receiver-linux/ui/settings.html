@@ -55,7 +55,7 @@
     <fieldset id="show-weather">
       <legend>Weather</legend>
       <p id="no-place" hidden>This display has no place yet, so there is no weather to show. <a href="#place-name" id="to-place">Name a place below</a>, and it shows as you choose here.</p>
-      <label class="choice"><input type="radio" name="show-weather" value="off"><span><b>Off</b></span></label>
+      <label class="choice"><input type="radio" name="show-weather" value="off"><span><b>Off</b> Nobody is asked for it, and the sky has fair weather of its own.</span></label>
       <label class="choice"><input type="radio" name="show-weather" value="simple"><span><b>Temperature</b> With a small picture of the sky.</span></label>
       <label class="choice"><input type="radio" name="show-weather" value="detailed"><span><b>Temperature, sky, high and low</b> The sky in words too, such as “Partly cloudy”, and the place.</span></label>
     </fieldset>
@@ -74,7 +74,7 @@
 
   <section aria-labelledby="place-title">
     <h2 id="place-title">Weather and clock</h2>
-    <p>With a place, the home screen shows the weather there, and has the sun and the moon where they really are. This display asks nobody anything until you name one.</p>
+    <p>With a place, the home screen shows the weather there, and has the sun and the moon where they really are. This display asks nobody anything until you name one, or while the weather is off.</p>
     <div id="place" hidden>
       <p><b id="place-is"></b> <span id="place-where"></span><br><span id="place-weather" role="status"></span></p>
       <button id="forget-place" type="button">Forget this place</button>

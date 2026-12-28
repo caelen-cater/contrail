@@ -95,7 +95,7 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
 }
 ```
 
-`weather` is null until the owner has named a place, for the moment between a new place and the first answer about it, and whenever the last answer is more than two hours old. It changes about every 15 minutes:
+`weather` is null until the owner has named a place, while the home screen shows no weather (`show.weather` is `off`, or it is not the sky), for the moment between a new place and the first answer about it, and whenever the last answer is more than two hours old. It changes about every 15 minutes:
 
 ```js
 {

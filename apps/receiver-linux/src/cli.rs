@@ -45,7 +45,8 @@ What the home screen shows: contrail-receiver set <name> <value>
   home.show_name on|off                 the name of this display (on)
   home.show_clock on|off                the time (on)
   home.show_date on|off                 the date (off)
-  home.weather off|simple|detailed      how much of the weather, once it has a place (simple)
+  home.weather off|simple|detailed      how much of the weather, once it has a place (simple).
+                                        Off asks nobody for it
   home.card tall|wide                   the code under the QR code, or beside it (tall)
 
 iPhones, iPads and Macs, with UxPlay, which you install yourself
@@ -506,6 +507,9 @@ fn whereabouts(status: &Value) -> String {
         "" => format!("{lat:.2}, {lon:.2}"),
         name => format!("{name} ({lat:.2}, {lon:.2})"),
     };
+    if status["weather"]["asks"] == false {
+        return format!("\nPlace: {name}. Nobody is asked for the weather there.");
+    }
     let now = &status["weather"]["now"];
     let weather = match (now["temp"].as_f64(), text(&status["weather"]["problem"])) {
         // Rounded as a whole number, or half a degree of frost would be "-0".
@@ -821,6 +825,16 @@ mod tests {
             "{}",
             describe(&placed)
         );
+
+        placed["weather"] = json!({ "unit": "auto", "asks": false, "problem": null, "now": null });
+        assert!(
+            describe(&placed)
+                .ends_with("\nPlace: 41.85, -87.65. Nobody is asked for the weather there."),
+            "{}",
+            describe(&placed)
+        );
+        placed["weather"] =
+            json!({ "unit": "auto", "asks": true, "problem": "silent", "now": null });
 
         // What the home screen shows, in the words that `set` takes.
         placed["home"] = json!({ "showName": true, "showClock": false, "showDate": true, "weather": "detailed", "card": "wide" });

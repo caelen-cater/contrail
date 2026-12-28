@@ -1,9 +1,9 @@
 //! The weather where the display is, and the towns its owner can choose from.
 //!
 //! Both come from Open-Meteo, or from a copy of it that the owner runs. A display
-//! tells nobody where it is, so nothing here asks anything until there is a place.
-//! Then all that is sent is its latitude and longitude with two decimals, and the
-//! unit.
+//! tells nobody where it is, so nothing here asks anything until there is a place,
+//! nor while the home screen shows no weather. Then all that is sent is its
+//! latitude and longitude with two decimals, and the unit.
 //!
 //! [`Watch`] decides when to ask and how old an answer may be. Like the protocol
 //! engine it has no clock and no socket of its own. [`Service`] does the asking.
@@ -384,6 +384,11 @@ impl Watch {
         if self.problem.is_some() && self.asked.is_none() && self.subject.is_some() {
             self.ask_at = Some(now);
         }
+    }
+
+    /// Whether there is anything to ask about. Not that a question is out.
+    pub fn asks(&self) -> bool {
+        self.subject.is_some()
     }
 
     /// The weather, unless nobody knows.

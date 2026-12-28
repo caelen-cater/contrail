@@ -1,6 +1,6 @@
 # Contrail receiver for Linux and Windows
 
-Turns a computer into a display that people can share to. On Windows it is a part of the [desktop app](../desktop), which starts it. The [README](../../README.md) at the top says how to start it. For a Raspberry Pi, or any computer without a desktop, see [`packaging/`](packaging).
+Turns a computer into a display that people can share to. On Windows it is a part of the [desktop app](../desktop), which starts it. The [README](../../README.md#try-it) at the top says how to start it. For a Raspberry Pi, or any computer without a desktop, see [`packaging/`](packaging).
 
 ```
 contrail-receiver --help
@@ -49,6 +49,8 @@ cargo build --release -p contrail-receiver
 
 The program is `target/release/contrail-receiver`, and needs no other files.
 
+Started without a word, it uses the relay at contrail.sh, and people go there to share to it. For [a relay of your own](../../relay/bun), start it with `--relay 192.168.1.5:8443`. It remembers that, and `--relay contrail.sh` goes back. With contrail.sh, a screen, a file or a camera from another network does not arrive on Ubuntu 24.04 or Debian 13, because the relay there has no TURN server yet and libnice, which those two have, [gets no answer from its STUN server](../../relay/cloudflare/README.md#turn). Links play from anywhere.
+
 What it can decode depends on the machine. It asks GStreamer at the start, tells senders only what works, and logs the result: `can decode video=h264 (vah264dec), vp8 (vp8dec)`.
 
 ## The weather and the clock
@@ -63,7 +65,7 @@ This looks the town up, takes the first one the service finds, as a rule the lar
 
 **Weather data by [Open-Meteo.com](https://open-meteo.com/)**, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It needs no key and no account. Their free service is for non-commercial use, as their [terms](https://open-meteo.com/en/terms) say. For anything else they sell a key, and their server is open source and can be run at home. `weather.service` and `weather.lookup` in the settings take either: the address of your own copy, or theirs with `?apikey=...` at its end.
 
-What the display sends, about every 15 minutes: the latitude and the longitude with two decimals, which is about a kilometre, and the unit. Not its name, not its ID. The receiver rounds what it is given, and neither writes nor sends anything finer. The service sees the address the question comes from, as every website does. When no answer comes, the display waits a minute and then twice as long each time, up to half an hour. An answer that is more than two hours old is not shown any more.
+What the display sends, about every 15 minutes while its home screen shows the weather: the latitude and the longitude with two decimals, which is about a kilometre, and the unit. Not its name, not its ID. The receiver rounds what it is given, and neither writes nor sends anything finer. The service sees the address the question comes from, as every website does. When no answer comes, the display waits a minute and then twice as long each time, up to half an hour. An answer that is more than two hours old is not shown any more. The board, the chart and a page of your own show no weather, so with them nobody is asked, as with `home.weather off`.
 
 | Setting | |
 | --- | --- |
@@ -77,7 +79,7 @@ What the home screen shows besides the code is up to you. These are on the setti
 | `home.show_name` | `on` or `off`. The name of the display. On unless you say |
 | `home.show_clock` | `on` or `off`. On unless you say |
 | `home.show_date` | `on` or `off`. Off unless you say |
-| `home.weather` | `off`, `simple` or `detailed`. Simple is a small picture of the sky and the temperature. Detailed adds the sky in words, today's high and low, and the place. Simple unless you say. None of it shows before the display has a place |
+| `home.weather` | `off`, `simple` or `detailed`. Simple is a small picture of the sky and the temperature. Detailed adds the sky in words, today's high and low, and the place. Simple unless you say. None of it shows before the display has a place. With `off` nobody is asked for the weather: the sun and the moon still go by the place, and the sky has fair weather of its own |
 | `home.card` | `tall` or `wide`: the code under the QR code, or beside it. Tall unless you say |
 
 `contrail-receiver set home.show_name off` takes `on`, `off`, `yes`, `no`, `true` and `false`. In the settings file the three switches are `true` or `false`. The clock, the date, the weather and the shape of the card are for `sky`. `board` and `chart` have the name and nothing else of these. `contrail-receiver status` says what is chosen.

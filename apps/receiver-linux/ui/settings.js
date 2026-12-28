@@ -176,7 +176,8 @@ function renderPlace({ place, weather }) {
   const sky = now && SKIES.find(([upTo]) => now.code <= upTo)?.[1]
   $('place-weather').textContent = now
     ? `${String(Math.round(now.temp)).replace('-', '−')} °${now.unit} there now${sky ? `, ${sky}` : ''}.`
-    : NO_WEATHER[weather.problem] ?? 'Asking for the weather there.'
+    : weather.asks === false ? 'The home screen shows no weather, so nobody is asked for it.'
+      : NO_WEATHER[weather.problem] ?? 'Asking for the weather there.'
 }
 
 function showPlaces(places, words = '') {

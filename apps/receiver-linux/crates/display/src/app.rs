@@ -121,6 +121,16 @@ fn home_page(settings: &config::Settings, other_pages: bool) -> Option<String> {
     (other_pages && !url.is_empty()).then(|| url.clone())
 }
 
+/// Whose weather to ask for. The board, the chart and a page of the owner's show none, and `home.weather = "off"`
+/// promises that nobody is asked, the sky included.
+fn weather_of(settings: &config::Settings, other_pages: bool) -> Option<Subject> {
+    let home = &settings.home;
+    let shows_it = home_page(settings, other_pages).is_none()
+        && home.screen == "sky"
+        && home.weather != config::HomeWeather::Off;
+    shows_it.then(|| Subject::of(settings)).flatten()
+}
+
 struct Shown {
     url: String,
     until: Millis,
@@ -138,7 +148,7 @@ impl App {
         }
         let now = parts.started.elapsed().as_millis() as Millis;
         let mut weather = Watch::new(contrail_core::rng::Rng::system());
-        weather.set(now, Subject::of(settings));
+        weather.set(now, weather_of(settings, parts.other_pages));
         Self {
             weather,
             clocks: (now, unix_time()),
@@ -734,9 +744,9 @@ impl App {
         });
     }
 
-    /// After a change of the place, the unit or the weather service.
-    fn place_changed(&mut self) {
-        let subject = Subject::of(self.parts.settings.settings());
+    /// After a change of the place, the unit, the weather service or what the home screen shows.
+    fn weather_changed(&mut self) {
+        let subject = weather_of(self.parts.settings.settings(), self.parts.other_pages);
         self.weather.set(self.now(), subject);
     }
 
@@ -775,6 +785,7 @@ impl App {
                 self.director
                     .set_home(home_page(settings, self.parts.other_pages));
                 self.plan_reload();
+                self.weather_changed();
             }
             Call::Show { seconds: 0, .. } => self.end_show(),
             Call::Show { url, seconds } => {
@@ -871,7 +882,7 @@ impl App {
                     .settings
                     .set_place(place.as_ref())
                     .map_err(|error| ApiError::bad_request(error.to_string()))?;
-                self.place_changed();
+                self.weather_changed();
             }
             Call::Weather(change) => {
                 let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
@@ -879,7 +890,7 @@ impl App {
                 changes.extend(change.service.map(|url| ("weather.service", url.into())));
                 changes.extend(change.lookup.map(|url| ("weather.lookup", url.into())));
                 self.change(&changes)?;
-                self.place_changed();
+                self.weather_changed();
             }
             Call::AirPlay(change) => {
                 let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
@@ -963,6 +974,7 @@ impl App {
             "place": settings.place(),
             "weather": {
                 "unit": settings.weather.unit,
+                "asks": self.weather.asks(),
                 "now": self.weather.now(self.now()),
                 "problem": self.weather.problem(),
             },
@@ -1594,6 +1606,68 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn nobody_is_asked_for_weather_that_the_home_screen_does_not_show() {
+        let fake = Fake::start(Mood::Good(CHICAGO)).await;
+        let settings = "[home]\nweather = \"off\"\n[place]\nname = \"Chicago\"\nlatitude = 41.85\nlongitude = -87.65\n";
+        let mut display = Display::start(&format!("{settings}{}", services(&fake))).await;
+
+        // The place is for the sun and the moon, and stays in the house.
+        let state = display
+            .told("the place", |state| !state["place"].is_null())
+            .await;
+        assert!(state["weather"].is_null());
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(fake.heard().is_empty());
+        let status = display.api(Call::Status).await.unwrap();
+        assert_eq!(
+            status["weather"],
+            json!({ "unit": "auto", "asks": false, "now": null, "problem": null })
+        );
+
+        let only = HomeChange::default;
+        let weather = |weather| HomeChange {
+            weather: Some(weather),
+            ..only()
+        };
+        let screen = |screen: &str| HomeChange {
+            screen: Some(screen.into()),
+            ..only()
+        };
+        let page = |url: Option<&str>| HomeChange {
+            url: Some(url.map(Into::into)),
+            ..only()
+        };
+        let mut change = Some(weather(HomeWeather::Simple));
+        for (asked, (without, with)) in [
+            (weather(HomeWeather::Off), weather(HomeWeather::Detailed)),
+            (screen("board"), screen("sky")),
+            (screen("chart"), screen("sky")),
+            (page(Some("http://127.0.0.1:9/")), page(None)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let status = display.api(Call::Home(change.take().unwrap())).await;
+            assert_eq!(status.unwrap()["weather"]["asks"], true);
+            display
+                .told("the weather", |state| !state["weather"].is_null())
+                .await;
+            assert_eq!(fake.heard().len(), asked + 1);
+
+            let status = display.api(Call::Home(without)).await.unwrap();
+            assert_eq!(status["weather"]["asks"], false);
+            let state = display
+                .told("that there is none", |state| state["weather"].is_null())
+                .await;
+            assert_eq!(state["place"]["name"], "Chicago");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert_eq!(fake.heard().len(), asked + 1);
+            change = Some(with);
+        }
+        display.end().await;
+    }
+
+    #[tokio::test]
     async fn a_display_that_knows_its_place_asks_at_the_start_and_says_when_nobody_answers() {
         let fake = Fake::start(Mood::Away).await;
         let place =
@@ -1613,7 +1687,7 @@ mod tests {
         let status = display.api(Call::Status).await.unwrap();
         assert_eq!(
             status["weather"],
-            json!({ "unit": "auto", "now": null, "problem": "silent" })
+            json!({ "unit": "auto", "asks": true, "now": null, "problem": "silent" })
         );
         assert_eq!(fake.heard().len(), 1);
         // Another place reaches the page although no weather comes with it.
