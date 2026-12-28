@@ -1,0 +1,55 @@
+name: Site
+
+# The site in the three engines that browsers are built on. The job "The relay on Cloudflare" in ci.yml builds
+# and tests it in Chromium as part of what is deployed. This one adds Firefox and WebKit. Neither is Safari on a
+# phone, which stays untried.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'apps/web/src/code.ts'
+      - 'apps/web/src/link.ts'
+      - 'apps/web/public/**'
+      - 'apps/receiver-linux/ui/screens/sky/scene/**'
+      - 'apps/receiver-linux/ui/lib/qr.js'
+      - 'relay/core/src/web.ts'
+      - 'design/tokens.css'
+      - 'design/icons/**'
+      - 'design/fonts/**'
+      - '.github/workflows/site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engines:
+    name: Site in ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: bun install --frozen-lockfile
+      - name: Build, types and the logic
+        run: bun run build && bun run check && bun run test
+        working-directory: site
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        working-directory: site
+      - name: The built pages in ${{ matrix.browser }}, under the relay's policy
+        run: bun run test:browser
+        working-directory: site
+        env:
+          BROWSER: ${{ matrix.browser }}
