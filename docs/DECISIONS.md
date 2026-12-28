@@ -64,6 +64,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The kiosk draws the prompt and the small code itself, in Rust.** A second web view for them would take another 150 MB.
 - **The local port takes 24 connections from one device and 192 in all, and closes silent ones after 10 seconds.** One laptop with a thousand idle connections could otherwise switch the display off.
 - **A prompt takes no key in its first 0.7 seconds.** Someone may be pressing OK for something else at that moment.
+- **An own page that does not load leaves the display its own home screen.** It was an empty white window with a code in its corner, and neither `status` nor the settings page said why. A page that has been there stays when a later load of it fails.
 - **Without WebKit's sandbox, only our own screens are shown.** Ubuntu blocks the sandbox for programs without a profile. Failing to start would lose people in the first minute, and showing other pages without it would be careless.
 - **A certificate that a relay made itself is accepted when the relay is on a private address**, unless `relay_ca` is set. The relay sees nothing but sealed messages, and asking people to copy a certificate to a Raspberry Pi would cost more than it protects.
 - **Still pictures go through GStreamer too.** One path for everything that covers the display.

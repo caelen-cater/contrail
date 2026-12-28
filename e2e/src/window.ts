@@ -57,10 +57,10 @@ class Tv {
     this.screen = screen
   }
 
-  static async start({ world, relay }: Stage, name: string, settings = GUESTS): Promise<Tv> {
+  static async start({ world, relay }: Stage, name: string, settings = GUESTS, home = ''): Promise<Tv> {
     const screen = await Screen.start(world)
     // The board draws nothing that moves, which leaves the processor to the films.
-    const receiver = await world.receiver(name, relay, `${settings}[home]\nscreen = "board"\n`, {}, screen)
+    const receiver = await world.receiver(name, relay, `${settings}[home]\nscreen = "board"\n${home}`, {}, screen)
     await until('the window', async () => (await screen.windows('Contrail')).length > 0)
     return new Tv(receiver, screen)
   }
@@ -210,6 +210,29 @@ const tests: Tests = {
       await until('the code', async () => !(await tv.colour('320x320+930+380')).every((part, at) => Math.abs(part - parts(COLOURS.red)[at]!) < 25))
       await tv.shot('code')
     })
+  },
+
+  async 'an own page that does not load leaves the display its own screen'(stage) {
+    // A dashboard on another computer, which starts later than the display.
+    const serve = (port: number) => Bun.serve({ port, hostname: '127.0.0.1', fetch: () => new Response(`<body style="background:#${hex('violet')}">`, { headers: { 'content-type': 'text/html' } }) })
+    const first = serve(0)
+    const port = first.port!
+    await first.stop(true)
+    const tv = await Tv.start(stage, 'Reception', GUESTS, `url = "http://127.0.0.1:${port}/"\n`)
+    await tv.receiver.waitFor('it to say so', ({ home }) => home.problem === 'not_loaded')
+    // The board is black, with the code in large letters.
+    await tv.shows('black', 2, '600x30+40+680')
+    const board = await tv.colour('1100x300+60+100')
+    expect(board.every(part => part > 20 && part < 200), `there is no home screen of its own, only ${board}`)
+    await tv.shot('not-loaded')
+    const dashboard = serve(port)
+    try {
+      await until('the page', async () => (await tv.receiver.status()).home.problem === null, 20_000)
+      await tv.shows('violet', 1)
+      await tv.shot('loaded')
+    } finally {
+      await dashboard.stop(true)
+    }
   },
 
   async 'the window closes in the middle of a cast, and says goodbye'(stage) {

@@ -41,6 +41,11 @@ pub enum StageEvent {
     /// The same as the UI page's `shown`, while someone else's page is up and the
     /// stage does the transitions.
     Shown(Shown),
+    /// Whether the page that somebody chose as the home screen is there. Not every stage
+    /// can say so.
+    HomePage {
+        loaded: bool,
+    },
     Closed,
 }
 

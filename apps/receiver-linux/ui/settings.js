@@ -79,6 +79,7 @@ function render(status) {
   for (const input of $('screens').querySelectorAll('input')) input.checked = !home.url && input.value === home.screen
   if (document.activeElement !== $('page-url')) $('page-url').value = home.url ?? ''
   $('page-form').classList.toggle('active', Boolean(home.url))
+  $('page-problem').hidden = !home.problem
   choose($('refresh'), String(home.refreshSec), `every ${home.refreshSec} seconds`)
 
   for (const input of $('approval').querySelectorAll('input')) input.checked = input.value === policy.approval

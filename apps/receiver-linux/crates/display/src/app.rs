@@ -660,6 +660,7 @@ impl App {
                 remember,
             } => self.answer_here(&id, allow, remember),
             StageEvent::Shown(what) => self.director.page_shows(what, now),
+            StageEvent::HomePage { loaded } => self.director.home_page(loaded),
             StageEvent::Closed => self.quit = true,
         }
     }
@@ -965,6 +966,7 @@ impl App {
             "home": {
                 "url": (!settings.home.url.is_empty()).then_some(&settings.home.url),
                 "refreshSec": settings.home.refresh_sec,
+                "problem": self.director.home_failed().then_some("not_loaded"),
                 "screen": settings.home.screen,
                 "clock": settings.home.clock,
                 "showName": settings.home.show_name,
@@ -1153,6 +1155,9 @@ impl App {
                 problem(
                     "Your own page can’t be shown on this computer yet. The receiver’s README says why.",
                 )
+            }
+            _ if self.director.home_failed() => {
+                problem("Your own page did not load. Trying again.")
             }
             _ => None,
         }

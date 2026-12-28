@@ -463,6 +463,12 @@ components:
           properties:
             url: { type: [string, "null"] }
             refreshSec: { type: integer }
+            problem:
+              type: [string, "null"]
+              enum: [not_loaded, null]
+              description: >
+                The page at `url` did not load. The receiver tries again every 15
+                seconds, and has a home screen of its own until it does.
             screen: { type: string }
             clock: { $ref: "#/components/schemas/Clock" }
             showName: { type: boolean, default: true }

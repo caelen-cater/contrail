@@ -29,6 +29,7 @@ export interface ReceiverStatus {
     error?: { code: string; message: string }
   }
   approval: { id: string; name: string; method: string; number?: string } | null
+  home: { url: string | null; problem: string | null }
 }
 
 /** Processes and folders that go away with the test. */

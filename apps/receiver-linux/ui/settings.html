@@ -35,6 +35,7 @@
     <form id="page-form">
       <label for="page-url">Or show a web page instead, such as a dashboard</label>
       <div class="line"><input id="page-url" class="copied" type="url" inputmode="url" placeholder="https://"><button>Use this page</button></div>
+      <p id="page-problem" class="error" role="status" hidden>This page did not load. The display tries again every 15 seconds, and has its own home screen until then.</p>
     </form>
     <label class="row">Load the page again
       <select id="refresh">

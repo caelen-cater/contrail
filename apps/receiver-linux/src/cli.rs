@@ -484,6 +484,15 @@ fn home_screen(status: &Value) -> String {
     let [Some(name), Some(clock), Some(date)] = switches else {
         return String::new();
     };
+    if home["problem"] == "not_loaded" {
+        return format!(
+            "\nHome screen: {} did not load. It is tried again every 15 seconds, and until then this display has its own.",
+            text(&home["url"])
+        );
+    }
+    if let Some(url) = home["url"].as_str() {
+        return format!("\nHome screen: {url}.");
+    }
     let on = |on| if on { "on" } else { "off" };
     let weather = text(&home["weather"]);
     // Asked for and not there: the owner would look for it on the display.
@@ -862,6 +871,14 @@ mod tests {
         );
         nowhere["home"]["weather"] = json!("off");
         assert!(describe(&nowhere).ends_with(", weather off, card tall."));
+
+        nowhere["home"]["url"] = json!("https://board.example");
+        assert!(describe(&nowhere).ends_with("\nHome screen: https://board.example."));
+        nowhere["home"]["problem"] = json!("not_loaded");
+        assert!(
+            describe(&nowhere)
+                .contains("\nHome screen: https://board.example did not load. It is tried again")
+        );
 
         let mut tv = idle.clone();
         for (airplay, line) in [

@@ -60,6 +60,8 @@ pub struct Director {
     phase: Phase,
     asked_at: Option<u64>,
     home_url: Option<String>,
+    /// The page of `home_url` did not load, and there is nothing of it to see.
+    home_failed: bool,
     show_url: Option<String>,
     orders: Vec<Order>,
 }
@@ -78,6 +80,7 @@ impl Director {
             phase: Phase::Home,
             asked_at: None,
             home_url,
+            home_failed: false,
             show_url: None,
             orders,
         }
@@ -89,7 +92,16 @@ impl Director {
 
     /// Whether someone else's page is under the UI, which then has to be clear.
     pub fn over_a_page(&self) -> bool {
-        self.show_url.is_some() || self.home_url.is_some()
+        self.show_url.is_some() || self.home_url.is_some() && !self.home_failed
+    }
+
+    /// Until the page of the owner is there, the display has its own home screen.
+    pub fn home_page(&mut self, loaded: bool) {
+        self.home_failed = !loaded && self.home_url.is_some();
+    }
+
+    pub fn home_failed(&self) -> bool {
+        self.home_failed
     }
 
     pub fn cast_started(&mut self, now: u64) {
@@ -137,6 +149,7 @@ impl Director {
     pub fn set_home(&mut self, url: Option<String>) {
         if url != self.home_url {
             self.home_url = url.clone();
+            self.home_failed = false;
             self.orders.push(Order::Home(url));
         }
     }
@@ -354,6 +367,11 @@ mod tests {
         );
         d.set_home(Some("https://a.example".into()));
         assert_eq!(d.take_orders(), vec![]);
+        d.home_page(false);
+        assert!(!d.over_a_page(), "there is nothing of it to see");
+        d.home_page(true);
+        assert!(d.over_a_page());
+        d.home_page(false);
         d.set_home(None);
         d.set_show(Some("https://b.example".into()));
         assert!(d.over_a_page());

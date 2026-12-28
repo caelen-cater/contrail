@@ -62,8 +62,8 @@ enum Asked {
     Input,
     Fullscreen,
     Close,
-    /// The page with this number did not load.
-    Failed(u32),
+    /// Whether the page with this number has loaded.
+    Page(u32, bool),
 }
 
 pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
@@ -112,7 +112,11 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
                 let _ = out.send(StageEvent::Input);
             }
             Event::UserEvent(Asked::Fullscreen) => stage.toggle_fullscreen(),
-            Event::UserEvent(Asked::Failed(page)) => stage.failed(page),
+            Event::UserEvent(Asked::Page(page, loaded)) => {
+                if let Some(loaded) = stage.heard_of(page, loaded) {
+                    let _ = out.send(StageEvent::HomePage { loaded });
+                }
+            }
             Event::UserEvent(Asked::Close)
             | Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
@@ -157,6 +161,7 @@ struct Page {
     url: String,
     view: WebView,
     again: Option<Instant>,
+    is_there: bool,
 }
 
 /// The window that GStreamer puts the picture in.
@@ -287,12 +292,13 @@ impl Stage {
             .with_url(&url)
             .build_as_child(window)?;
         reload_after_a_crash(&view);
-        say_when_it_fails(&view, number, self.asks.clone());
+        say_how_it_went(&view, number, self.asks.clone());
         Ok(Page {
             number,
             url,
             view,
             again: None,
+            is_there: false,
         })
     }
 
@@ -339,11 +345,22 @@ impl Stage {
         [&mut self.home, &mut self.show].into_iter().flatten()
     }
 
-    fn failed(&mut self, number: u32) {
-        if let Some(page) = self.others().find(|page| page.number == number) {
+    /// Gives what is new about the home screen: that somebody's page is there, or nothing
+    /// of it.
+    fn heard_of(&mut self, number: u32, loaded: bool) -> Option<bool> {
+        let page = self.others().find(|page| page.number == number)?;
+        if loaded {
+            page.is_there = true;
+            // White is what a page without a colour of its own expects. Before there is
+            // one, it would be a bright display with nothing on it.
+            let _ = page.view.set_background_color((255, 255, 255, 255));
+        } else {
             tracing::warn!("a page did not load, trying again in 15 seconds");
             page.again = Some(Instant::now() + AGAIN);
         }
+        let is_there = page.is_there;
+        let is_home = self.home.as_ref().is_some_and(|home| home.number == number);
+        is_home.then_some(is_there)
     }
 
     fn next_try(&self) -> Option<Instant> {
@@ -433,16 +450,14 @@ fn reload_after_a_crash(view: &WebView) {
     let _ = unsafe { view.webview().add_ProcessFailed(&handler, &mut token) };
 }
 
-fn say_when_it_fails(view: &WebView, number: u32, asks: EventLoopProxy<Asked>) {
+fn say_how_it_went(view: &WebView, number: u32, asks: EventLoopProxy<Asked>) {
     let handler = NavigationCompletedEventHandler::create(Box::new(move |_, about| {
         let mut worked = BOOL::from(true);
         if let Some(about) = about {
             // SAFETY: the browser calls this on the thread that the page belongs to.
             unsafe { about.IsSuccess(&mut worked)? };
         }
-        if !worked.as_bool() {
-            let _ = asks.send_event(Asked::Failed(number));
-        }
+        let _ = asks.send_event(Asked::Page(number, worked.as_bool()));
         Ok(())
     }));
     let mut token = 0;

@@ -77,6 +77,7 @@ fn build(app: &gtk::Application, options: StageOptions) {
         ui,
         home: None,
         show: None,
+        events: options.events.clone(),
     };
     glib::spawn_future_local(glib::clone!(
         #[weak]
@@ -196,6 +197,7 @@ struct Stage {
     ui: webkit::WebView,
     home: Option<webkit::WebView>,
     show: Option<webkit::WebView>,
+    events: tokio::sync::mpsc::UnboundedSender<StageEvent>,
 }
 
 impl Stage {
@@ -203,7 +205,11 @@ impl Stage {
         match order {
             Order::Home(url) => {
                 self.layers.set_child(None::<&gtk::Widget>);
-                self.home = url.map(|url| page(&url));
+                let events = self.events.clone();
+                let tell = move |loaded| {
+                    let _ = events.send(StageEvent::HomePage { loaded });
+                };
+                self.home = url.map(|url| page(&url, tell));
                 self.layers.set_child(self.home.as_ref());
             }
             Order::ReloadHome => {
@@ -216,7 +222,7 @@ impl Stage {
                     self.layers.remove_overlay(&old);
                 }
                 if let Some(url) = url {
-                    let page = page(&url);
+                    let page = page(&url, |_| {});
                     // The UI stays on top, so it is taken off and put back.
                     self.layers.remove_overlay(&self.ui);
                     self.layers.add_overlay(&page);
@@ -238,17 +244,33 @@ impl Stage {
     }
 }
 
-fn page(url: &str) -> webkit::WebView {
+/// Someone else's page. `tell` hears when it is there, and when there is nothing of it.
+fn page(url: &str, tell: impl Fn(bool) + 'static) -> webkit::WebView {
     let view = web_view(false);
     view.set_can_focus(false);
+    // White is what a page without a colour of its own expects. Before there is one, it
+    // would be a bright display with nothing on it.
+    view.set_background_color(&gdk::RGBA::BLACK);
+    let is_there = Rc::new(Cell::new(false));
+    let tell = Rc::new(tell);
     let retry = Rc::new(Cell::new(None::<glib::SourceId>));
-    let waiting = retry.clone();
+
+    let gone = is_there.clone();
+    view.connect_web_process_terminated(move |view, _| {
+        gone.set(false);
+        view.set_background_color(&gdk::RGBA::BLACK);
+    });
+    let (waiting, there, told) = (retry.clone(), is_there.clone(), tell.clone());
     view.connect_load_failed(move |view, _, url, error| {
         // Something newer took its place.
         if error.matches(webkit::NetworkError::Cancelled) {
             return true;
         }
         tracing::warn!(%error, "a page did not load, trying again in 15 seconds");
+        // A page that was there stays there.
+        if !there.get() {
+            told(false);
+        }
         let (view, url, done) = (view.downgrade(), url.to_owned(), waiting.clone());
         let next = glib::timeout_add_seconds_local_once(15, move || {
             done.take();
@@ -261,12 +283,16 @@ fn page(url: &str) -> webkit::WebView {
         }
         true
     });
-    view.connect_load_changed(move |_, event| {
-        if event == webkit::LoadEvent::Committed
-            && let Some(last) = retry.take()
-        {
+    view.connect_load_changed(move |view, event| {
+        if event != webkit::LoadEvent::Committed {
+            return;
+        }
+        if let Some(last) = retry.take() {
             last.remove();
         }
+        view.set_background_color(&gdk::RGBA::WHITE);
+        is_there.set(true);
+        tell(true);
     });
     view.load_uri(url);
     view
