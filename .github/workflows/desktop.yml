@@ -24,6 +24,15 @@ on:
       relay:
         description: Only try a relay that is running already, such as https://contrail.sh
         default: ''
+      windows:
+        description: Only run the tests of e2e/src/desktop-windows.ts with this in their name
+        default: ''
+      times:
+        description: How often
+        default: '3'
+      debug:
+        description: And with this in GST_DEBUG
+        default: '*:2'
 
 # A run that somebody has asked for goes on when somebody else pushes.
 concurrency:
@@ -41,7 +50,7 @@ env:
 
 jobs:
   linux:
-    if: ${{ !inputs.relay }}
+    if: ${{ !inputs.relay && !inputs.windows }}
     name: Linux
     needs: web
     runs-on: ubuntu-24.04
@@ -99,7 +108,7 @@ jobs:
         with: { name: windows-on-linux, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
 
   package:
-    if: ${{ !inputs.relay }}
+    if: ${{ !inputs.relay && !inputs.windows }}
     name: Package for Debian and Ubuntu
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -129,7 +138,7 @@ jobs:
         with: { name: installed-on-ubuntu, path: seen, if-no-files-found: ignore, retention-days: 7 }
 
   flatpak:
-    if: ${{ !inputs.relay }}
+    if: ${{ !inputs.relay && !inputs.windows }}
     name: Flatpak
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -163,7 +172,7 @@ jobs:
         with: { name: installed-from-flatpak, path: seen, if-no-files-found: ignore, retention-days: 7 }
 
   web:
-    if: ${{ !inputs.relay }}
+    if: ${{ !inputs.relay && !inputs.windows }}
     name: The web sender, to try with
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -200,7 +209,7 @@ jobs:
           path: C:\gstreamer
           key: ${{ steps.gstreamer.outputs.cache-primary-key }}
       - uses: Swatinem/rust-cache@v2
-        with: { cache-on-failure: true }
+        with: { cache-on-failure: true, shared-key: windows-debug }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
@@ -269,8 +278,46 @@ jobs:
       - if: '!cancelled()'
         run: cargo clippy --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop -p contrail-fetch --all-targets -- -D warnings
 
+  one:
+    name: One test on Windows
+    if: ${{ inputs.windows }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $env:RUST_VERSION --profile minimal && rustup default $env:RUST_VERSION
+      - uses: actions/cache/restore@v6
+        with:
+          path: C:\gstreamer
+          key: gstreamer-${{ hashFiles('apps/desktop/packaging/windows/get-gstreamer.ps1') }}
+      - run: apps/desktop/packaging/windows/get-gstreamer.ps1 C:\gstreamer
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: windows-debug }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: |
+          bun install --frozen-lockfile
+          bun run --cwd apps/desktop build
+          cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --examples
+      - uses: LABSN/sound-ci-helpers@v1
+      - run: |
+          choco install ffmpeg --yes --no-progress | Select-Object -Last 3
+          Set-DisplayResolution -Width 1280 -Height 720 -Force
+          cd e2e; bunx playwright install chromium
+      - run: |
+          $failed = 0
+          foreach ($time in 1..$env:TIMES) { $env:SHOTS = "$env:RUNNER_TEMP\shots\$time"; bun src/desktop-windows.ts $env:WANTED; if ($LASTEXITCODE) { $failed++ } }
+          "$failed of $env:TIMES failed"; exit $failed
+        working-directory: e2e
+        env: { LATENCY_LIMIT: 250, WANTED: '${{ inputs.windows }}', TIMES: '${{ inputs.times }}', GST_DEBUG: '${{ inputs.debug }}', GST_DEBUG_NO_COLOR: 1 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: one-test, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
+
   windows-package:
-    if: ${{ !inputs.relay }}
+    if: ${{ !inputs.relay && !inputs.windows }}
     name: Installer for Windows
     runs-on: windows-latest
     timeout-minutes: 90

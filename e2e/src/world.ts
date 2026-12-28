@@ -94,8 +94,15 @@ export class World {
       if (extra) return mine()
       return { origin: new URL(other).origin, host: new URL(other).origin, start: mine, stop: mine }
     }
-    const port = await freePort()
-    return this.#startRelay({ HTTP_PORT: String(port), HTTPS_PORT: 'off', PUBLIC_HOST: `http://localhost:${port}`, ...extra }, `http://localhost:${port}`)
+    // Somebody else on this computer can have taken it for a connection by the time that the relay wants it.
+    for (let tries = 1; ; tries++) {
+      const port = await freePort()
+      try {
+        return await this.#startRelay({ HTTP_PORT: String(port), HTTPS_PORT: 'off', PUBLIC_HOST: `http://localhost:${port}`, ...extra }, `http://localhost:${port}`)
+      } catch (error) {
+        if (tries === 3) throw error
+      }
+    }
   }
 
   /** A relay as another computer sees it: an address on the network, and a certificate the relay made itself. */
