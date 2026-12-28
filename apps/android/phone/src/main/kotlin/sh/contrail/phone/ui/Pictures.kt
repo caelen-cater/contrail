@@ -11,10 +11,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,7 +63,10 @@ internal fun FilePicture(file: OutgoingFile) {
 internal fun StillPicture(picture: ImageBitmap) = BoxWithConstraints(Modifier.fillMaxSize()) {
     if (maxWidth >= 600.dp) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
     // Below the name, and above most of the card.
-    else Box(Modifier.fillMaxWidth().padding(top = 92.dp).aspectRatio(max(picture.width / picture.height.toFloat(), .8f)), Alignment.Center) { Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+    else Box(
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 64.dp).fillMaxWidth().aspectRatio(max(picture.width / picture.height.toFloat(), .8f)),
+        Alignment.Center,
+    ) { Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
 }
 
 private fun look(file: OutgoingFile): ImageBitmap? = try {
