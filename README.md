@@ -21,7 +21,7 @@ The display shows a code. Whoever wants to share scans it, or opens the page and
 | --- | --- |
 | [Linux PC](apps/receiver-linux) | Works today |
 | [Raspberry Pi](apps/receiver-linux/packaging) | In testing, and not yet on a real board |
-| [Google TV, Fire TV, and Android tablets](apps/android) | In testing |
+| [Google TV and Fire TV](apps/android), and Android tablets | In testing |
 | [Roku](apps/roku), for links | In testing |
 | [Google Cast devices](interop) and [AirPlay devices](interop/airplay), from the command line | In testing |
 | [Apple TV](apps/apple), [Windows and Mac](apps/desktop) | Being built |

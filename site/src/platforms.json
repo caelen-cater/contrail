@@ -61,8 +61,9 @@
       "folder": "apps/apple", "get": null
     },
     {
-      "id": "android", "name": "Android", "sends": true, "state": "building",
-      "note": "An app for phones and tablets. It follows the app for televisions. Until it is there, a browser on the phone may do for files, links and photos. Nobody has tried that on a real phone yet.",
+      "id": "android", "name": "Android", "sends": true, "state": "testing",
+      "note": "An app for phones and tablets. Run on emulators, not yet on a real phone.",
+      "does": "Shares the screen, the camera, photos, files and links.",
       "folder": "apps/android", "get": null
     },
 
@@ -80,7 +81,7 @@
     },
     {
       "id": "google-tv", "name": "Google TV and Fire TV", "shows": true, "state": "testing",
-      "note": "One app for Google TV, Android TV and Fire TV. Run on emulators, not yet on a television. The newest Fire TV Sticks run Vega OS, which cannot run it.",
+      "note": "One app for Google TV, Android TV and Fire TV, and the app for phones on a tablet. Run on emulators, not yet on a television. The newest Fire TV Sticks run Vega OS, which cannot run it.",
       "does": "Shows screens, links, files and photos, and is worked with the television's remote.",
       "folder": "apps/android", "get": null,
       "how": {
