@@ -84,13 +84,14 @@ export class Pass {
     gl.useProgram(this.program)
     for (const s of this.slots) if (s.unit >= 0) gl.uniform1i(s.at, s.unit)
   }
-  draw(gl, target = null, floor = 0, size = null) {
+  // how: 'over' lays the result over what is there, by its cover.
+  draw(gl, target = null, floor = 0, size = null, how = Pass.adding ? 'added' : '') {
     if (!this.slots) this.link(gl)
     gl.bindFramebuffer(gl.FRAMEBUFFER, target && target.buffer)
     if (target?.depth) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, target.texture.texture, 0, floor)
     const [w, h] = target ? [target.width, target.height] : size ?? [gl.drawingBufferWidth, gl.drawingBufferHeight]
     gl.viewport(0, 0, w, h)
-    if (Pass.adding) { gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE) } else gl.disable(gl.BLEND)
+    if (how) { gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, how === 'over' ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE) } else gl.disable(gl.BLEND)
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST); gl.colorMask(true, true, true, true)
     gl.useProgram(this.program)
     for (const s of this.slots) {

@@ -188,18 +188,20 @@ vec4 sharp(sampler2D map, vec2 at, vec2 size) {
 void main() {
   ivec2 here = ivec2(gl_FragCoord.xy / often), most = ivec2(few) - 1;
   vec4 sum = vec4(0.0), rough = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), least = vec4(1e4), top = vec4(0.0), spot = vec4(1e4, 0.0, 0.0, 0.0);
-  float all = 0.0, allRough = 0.0, best = 0.0, shade = 0.0;
+  float all = 0.0, allRough = 0.0, best = 0.0, shade = 0.0, way = 0.0, covered = 1e-5;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most);
     vec4 s = flat4(texelFetch(light, c, 0)), w = texelFetch(where, c, 0);
     vec2 off = (vec2(here + ivec2(x, y)) * often + nudge) - gl_FragCoord.xy; float d2 = dot(off, off);
     float k = exp(-d2 * (often > 2.5 ? 0.6 : 1.4)), r = exp(-d2 * 0.7 / (often * often));
     sum += s * k; all += k; best = max(best, k); rough += s * r; allRough += r; shade += w.g * r;
+    float near = (0.02 * r + k) * s.a; way += near * w.r; covered += near;
     mean += s; square += s * s; least = min(least, s); top = max(top, s);
     if (w.r < spot.r) spot = w;
   }
   mean /= 9.0; vec4 spread = sqrt(max(square / 9.0 - mean * mean, 0.0));
   rough /= allRough; shade /= allRough;
+  float distant = covered > 1e-4 ? way / covered : 400.0; // of the cloud that is seen here, for what is drawn among the clouds
   vec4 now = all > 1e-3 ? sum / all : rough;
   vec2 uvHere = gl_FragCoord.xy / full;
   vec4 view = fromClip * vec4(uvHere * 2.0 - 1.0, 1.0, 1.0);
@@ -224,11 +226,12 @@ void main() {
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
     old = mix(tame(kept), rough, other); count *= clamp(1.0 - off * 6.0, 0.15, 1.0) * (1.0 - other);
     shade = mix(shade, oldPlace.g, 0.9 * (1.0 - other));
+    if (oldPlace.a < 390.0 && covered > 1e-4) distant = mix(distant, oldPlace.a, (1.0 - other) * (1.0 - 0.6 * best));
   }
   // Until enough has gathered, what lies round about helps out.
   float share = best / (count + best);
   vec4 seen = mix(rough, now, clamp(count * 0.5, 0.0, 1.0) * step(0.02, best));
   if (count < 0.5) share = 1.0;
   result = full4(tame(mix(old, seen, share)));
-  place = vec4(spot.r, shade, min(count + best, KEEP), 1.0);
+  place = vec4(spot.r, shade, min(count + best, KEEP), distant);
 }`, shared, { KEEP: '14.0' })

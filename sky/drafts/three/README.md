@@ -57,7 +57,8 @@ curve is in every height. The clouds stand still in the air, and the air moves w
 - `parts.shader` has `sunAt`, `skyAt`, `airTo`, `shadeAt3` and `cloudsBefore(uv, place)`, which says how much a place is hidden by clouds;
 - `parts.given` has the values for its uniforms (functions of `card.js` take them as they are), `parts.defines` its definitions.
 
-A trail that lies behind the clouds is drawn with its light and its cover times `1 - cloudsBefore`. The world below replaces
+`src/example.js` is a ball that does all this: `index.html?shot=ground-noon&ball=600,1100,-3000,250`. A trail that lies behind the
+clouds is drawn with its light and its cover times `1 - cloudsBefore`. The world below replaces
 `groundAt` and gets its shade from `shadeAt`. `sky.turnTo(sun)` moves the sun; `sky.plan.depth(x, y, z)` tells a camera's path, in
 metres, how deep inside a cloud a place is.
 

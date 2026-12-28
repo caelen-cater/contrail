@@ -1,5 +1,6 @@
 import { loadAir } from './air.js'
 import { facing, lens } from './card.js'
+import { makeBall } from './example.js'
 import { SHOTS, towards } from './shots.js'
 import { makeSky } from './sky.js'
 
@@ -24,13 +25,14 @@ function frameAt(t) {
 // With ?took and ?passes the page says what its start and each of its passes cost, waiting for the card every time.
 const one = new Uint8Array(4), few = new Float32Array(4), wait = () => { if (gl.getParameter(gl.FRAMEBUFFER_BINDING)) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, few); else gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one) }
 const film = { canvas, took: {}, cost: {} }
-let sky, last = -9, since = 0, frames = 0
+let sky, ball, last = -9, since = 0, frames = 0
 film.ready = (async () => {
   const start = performance.now(); let at = start
   const pause = () => new Promise(next => setTimeout(next))
   sky = await makeSky(gl, { pause, weather: shot, sun: night ? shot.moon : shot.sun, quality: ask.get('quality') ?? 'best', air: ask.has('files') ? await loadAir(gl, 'node_modules/@takram/three-atmosphere/assets') : null, lap: ask.has('took') ? name => { wait(); film.took[name] = Math.round(performance.now() - at); at = performance.now() } : undefined })
   shot.prepare?.(sky.depth)
   sky.size(width, height)
+  if (ask.has('ball')) ball = makeBall(sky, ask.get('ball').split(',').map(Number))
   if (ask.has('took')) console.warn(`took ${JSON.stringify(film.took)}, all ${Math.round(performance.now() - start)} ms`)
 })()
 const done = !ask.has('passes') ? undefined : name => {
@@ -50,7 +52,7 @@ film.draw = t => {
   // With ?day=8 the sun rises by 8 degrees in a second, to see that the light follows without a jump.
   if (ask.has('day')) sky.turnTo(towards(100 + 4 * t, 20 + Number(ask.get('day')) * t))
   // With ?each=8 one call draws eight frames, so that the time spent waiting for the card counts for little.
-  for (let i = Number(ask.get('each') ?? 1) - 1; i >= 0; i--) sky.draw(frameAt(t - i / 240), { done, whole: !!shot.haste })
+  for (let i = Number(ask.get('each') ?? 1) - 1; i >= 0; i--) sky.draw(frameAt(t - i / 240), { done, whole: !!shot.haste, then: ball && (light => ball.draw(gl, light, 0, null, 'over')) })
   last = t
 }
 window.film = film

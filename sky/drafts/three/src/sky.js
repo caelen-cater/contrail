@@ -118,7 +118,7 @@ vec3 sunAt(vec3 at) { vec3 sky; return GetSunAndSkyScalarIrradiance(fromCentre(a
 vec3 skyAt(vec3 at, vec3 normal) { vec3 sky; GetSunAndSkyIrradiance(fromCentre(at), normal, sunTowards, sky); return sky; }
 vec4 airTo(vec3 at) { vec3 left; vec3 air = GetSkyRadianceToPoint(vec3(0.0, eye.y + EARTH, 0.0) * 0.001, fromCentre(at), 0.0, sunTowards, left); return vec4(air, dot(left, vec3(0.3, 0.5, 0.2))); }
 float shadeAt3(vec3 at) { return shadeAt(vec3(at.x - stand.x + drift.x, at.y, at.z - stand.z + drift.y)); }
-float cloudsBefore(vec2 uv, vec3 at) { float far = distance(vec3(at.x - stand.x, at.y, at.z - stand.z), eye) * 0.001; return texture(cloudsWhere, uv).r < far ? texture(cloudsLight, uv).a : 0.0; }
+float cloudsBefore(vec2 uv, vec3 at) { float far = distance(vec3(at.x - stand.x, at.y, at.z - stand.z), eye) * 0.001; return texture(cloudsWhere, uv).a < far ? texture(cloudsLight, uv).a : 0.0; }
 `,
     },
     dispose() { for (const p of [clouds, settle, veil, picture, film]) p.dispose(gl); for (const t of [few, now, old, veils, light, grain, volumes]) t?.dispose() },
