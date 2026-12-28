@@ -41,9 +41,7 @@ modules:
     build-commands:
       - cargo build --release --locked -p contrail-desktop -p contrail-receiver
       - install -Dm755 -t /app/bin target/release/contrail target/release/contrail-receiver
-      # A file that somebody opens with us comes through the portal for documents.
-      - sed 's/^Exec=contrail %U$/Exec=contrail @@u %U @@/' apps/desktop/packaging/linux/sh.contrail.Desktop.desktop > entry
-      - install -Dm644 entry /app/share/applications/sh.contrail.Desktop.desktop
+      - install -Dm644 -t /app/share/applications apps/desktop/packaging/linux/sh.contrail.Desktop.desktop
       - install -Dm644 -t /app/share/metainfo apps/desktop/packaging/linux/sh.contrail.Desktop.metainfo.xml
       - install -Dm644 apps/desktop/icons/128x128.png /app/share/icons/hicolor/128x128/apps/sh.contrail.Desktop.png
       - install -Dm644 'apps/desktop/icons/128x128@2x.png' /app/share/icons/hicolor/256x256/apps/sh.contrail.Desktop.png
