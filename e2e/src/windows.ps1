@@ -19,6 +19,13 @@ public static class Desk {
   [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string name);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
+  public static bool Show(string name, bool on) {
+    var window = FindWindow(null, name);
+    if (window != IntPtr.Zero) ShowWindow(window, on ? 8 : 0);
+    return window != IntPtr.Zero;
+  }
   public static string[] Windows() {
     var all = new List<string>();
     EnumWindows((window, to) => {
@@ -87,6 +94,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
                 if ($found) { $box = $found.Current.BoundingRectangle; Answer @{ x = [int]$box.X; y = [int]$box.Y; width = [int]$box.Width; height = [int]$box.Height; kind = $found.Current.ClassName } }
                 else { Answer @{} }
             }
+            'show' { Answer @{ there = [Desk]::Show($rest[0], $rest[1] -eq 'on') } }
             'verbs' {
                 $file = Get-Item $rest[0]
                 $item = (New-Object -ComObject Shell.Application).NameSpace($file.DirectoryName).ParseName($file.Name)

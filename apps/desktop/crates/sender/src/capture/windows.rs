@@ -3,11 +3,12 @@
 //! others cover.
 
 use std::ffi::c_void;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use anyhow::Context;
+use windows::Graphics::Capture::{GraphicsCaptureAccess, GraphicsCaptureAccessKind};
 use windows_sys::Win32::Devices::Display::{
     DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
     DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
@@ -47,6 +48,7 @@ fn handle(id: u32) -> *mut c_void {
 
 impl Target {
     pub(crate) fn element(&self, fps: u32) -> anyhow::Result<gst::Element> {
+        ask_for_no_border();
         let source = gst::ElementFactory::make("d3d11screencapturesrc")
             .property_from_str("capture-api", "wgc")
             .property("show-cursor", true)
@@ -64,6 +66,19 @@ impl Target {
         let pace = crate::media::filter(&format!("video/x-raw,framerate={fps}/1"))?;
         crate::media::chain(gst::Bin::new(), &[source, pace])
     }
+}
+
+/// Windows draws a yellow line around what is captured. Windows 11 leaves it out for a
+/// program that has asked, and lets every program do that. Our own window and the icon in
+/// the taskbar say that something is shared.
+fn ask_for_no_border() {
+    static ASKED: Once = Once::new();
+    ASKED.call_once(|| {
+        let answer =
+            GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)
+                .and_then(|answer| answer.join());
+        tracing::debug!(?answer, "asked for no yellow line");
+    });
 }
 
 /// Tells when a window has closed. The source goes on with its last picture for a while.

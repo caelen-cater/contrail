@@ -46,13 +46,16 @@ addEventListener('pointerdown', event => {
   document.body.setPointerCapture(event.pointerId)
   draw()
 })
-addEventListener('pointermove', event => {
+const reach = (event: PointerEvent): void => {
   if (!from) return
   area = between(from, { x: event.clientX, y: event.clientY })
   draw()
-})
-addEventListener('pointerup', () => {
+}
+addEventListener('pointermove', reach)
+addEventListener('pointerup', event => {
   if (!from) return
+  // A quick hand lets go somewhere else than where it was last seen.
+  reach(event)
   from = null
   if (area && (area.width < SMALLEST || area.height < SMALLEST)) area = null
   draw()

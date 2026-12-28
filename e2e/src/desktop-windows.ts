@@ -68,7 +68,7 @@ const tests: Tests = {
     expect(seen.unreadable <= seen.frames * 0.05, `${seen.unreadable} of ${seen.frames} pictures were damaged`)
     expect(seen.width === 1280 && seen.height === 720, `the picture is ${seen.width} by ${seen.height}`)
     expect(seen.median < LATENCY_LIMIT, `the picture is ${seen.median} ms late`)
-    return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn in a browser to decoded (95%: ${seen.p95} ms), with ${/encoder="?(\w+)/.exec(world.log('sam'))?.[1]}`
+    return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn in a browser to decoded (95%: ${seen.p95} ms), with ${/encoder="?(\w+)/.exec(Bun.stripANSI(world.log('sam')))?.[1]}`
   },
 
   async 'one window, also when another one covers it'({ world, relay }) {
@@ -168,6 +168,10 @@ const tests: Tests = {
     await app.reads(/A test is showing something here/)
     await Bun.sleep(2500)
     await shot(desktop, '8-cast')
+    // Without the pages, to tell from the pictures which part it is when something is black.
+    await desktop.show('Contrail pages', false)
+    await shot(desktop, '8-cast-video-alone')
+    await desktop.show('Contrail pages', true)
     ana.say('stop')
     await ana.scene('ready')
     ana.say(`play ${media.origin}/film.mp4`)

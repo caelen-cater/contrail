@@ -1,7 +1,8 @@
-//! A window on Windows. From bottom to top it holds the home page someone chose, the
-//! video, a page from the local API, and our own UI on a clear background. Each is a
-//! window inside ours, and the system draws them together, so the UI can fade over live
-//! video. Pages are drawn by the browser that is part of Windows.
+//! The display on Windows. From bottom to top there are the home page someone chose, the
+//! video, a page from the local API, and our own UI on a clear background. The first two
+//! are in one window, and the others in a clear one that lies exactly over it: Windows
+//! blends whole windows with each other, and not the parts of one, so this way the UI can
+//! fade over live video. Pages are drawn by the browser that is part of Windows.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -13,7 +14,9 @@ use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 use tao::platform::run_return::EventLoopExtRunReturn;
-use tao::platform::windows::{EventLoopBuilderExtWindows, WindowExtWindows};
+use tao::platform::windows::{
+    EventLoopBuilderExtWindows, WindowBuilderExtWindows, WindowExtWindows,
+};
 use tao::window::{Fullscreen, Icon, Window, WindowBuilder};
 use webview2_com::NavigationCompletedEventHandler;
 use webview2_com::ProcessFailedEventHandler;
@@ -42,6 +45,11 @@ const AGAIN: Duration = Duration::from_secs(15);
 
 /// Our page is on top and has every key and every touch, so it has to pass them on.
 const LISTEN: &str = "
+addEventListener('DOMContentLoaded', () => {
+  const style = document.createElement('style')
+  style.textContent = '* { cursor: none !important }'
+  document.head.append(style)
+})
 for (const kind of ['keydown', 'pointerdown'])
   addEventListener(kind, event => {
     const quit = event.ctrlKey && event.key === 'q'
@@ -113,13 +121,15 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
                 let _ = out.send(StageEvent::Closed);
             }
             Event::WindowEvent {
-                event: WindowEvent::Resized(size),
+                event: WindowEvent::Resized(_) | WindowEvent::Moved(_),
+                window_id,
                 ..
-            } => stage.resize(size),
+            } if window_id == stage.window.id() => stage.arrange(),
             Event::WindowEvent {
                 event: WindowEvent::Focused(true),
                 ..
             } => {
+                stage.pages.set_focus();
                 let _ = stage.ui.focus();
             }
             _ => {}
@@ -130,13 +140,15 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
 
 struct Stage {
     window: Window,
+    /// The clear one over it.
+    pages: Window,
     video: Video,
     ui: WebView,
     home: Option<Page>,
     show: Option<Page>,
     context: WebContext,
     asks: EventLoopProxy<Asked>,
-    pages: u32,
+    last_page: u32,
 }
 
 /// Someone else's page, or one of the local API's.
@@ -172,6 +184,18 @@ impl Stage {
             .build(events)?;
         window.set_cursor_visible(false);
         let size = window.inner_size();
+        let pages = WindowBuilder::new()
+            // It goes where the other one goes, and is not in the taskbar next to it.
+            .with_owner_window(window.hwnd())
+            .with_title("Contrail pages")
+            .with_decorations(false)
+            .with_undecorated_shadow(false)
+            .with_transparent(true)
+            .with_resizable(false)
+            .with_inner_size(size)
+            .with_position(window.inner_position()?)
+            .build(events)?;
+        pages.set_cursor_visible(false);
         let video = make_video(HWND(window.hwnd() as _), size)?;
         let mut context = WebContext::new(folders::state().map(|folder| folder.join("Browser")));
         let ui = {
@@ -187,20 +211,21 @@ impl Stage {
                     });
                 })
                 .with_url(&options.ui_url)
-                .build_as_child(&window)
+                .build_as_child(&pages)
                 .context("the pages of this display need WebView2, which is part of Windows 11. On Windows 10, install it from microsoft.com/edge/webview2")?
         };
         reload_after_a_crash(&ui);
         let _ = ui.focus();
         Ok(Self {
             window,
+            pages,
             video: Video(video.0 as isize),
             ui,
             home: None,
             show: None,
             context,
             asks,
-            pages: 0,
+            last_page: 0,
         })
     }
 
@@ -215,7 +240,7 @@ impl Stage {
             Order::Home(url) => {
                 self.home = None;
                 if let Some(url) = url {
-                    let page = self.page(url)?;
+                    let page = self.page(url, false)?;
                     place(page.view.hwnd(), HWND_BOTTOM);
                     self.home = Some(page);
                 }
@@ -228,7 +253,7 @@ impl Stage {
             Order::Show(url) => {
                 self.show = None;
                 if let Some(url) = url {
-                    self.show = Some(self.page(url)?);
+                    self.show = Some(self.page(url, true)?);
                     place(self.ui.hwnd(), HWND_TOP);
                 }
             }
@@ -247,15 +272,20 @@ impl Stage {
         Ok(())
     }
 
-    fn page(&mut self, url: String) -> anyhow::Result<Page> {
-        self.pages += 1;
-        let number = self.pages;
+    fn page(&mut self, url: String, over_the_video: bool) -> anyhow::Result<Page> {
+        self.last_page += 1;
+        let number = self.last_page;
+        let window = if over_the_video {
+            &self.pages
+        } else {
+            &self.window
+        };
         let view = web_view(&mut self.context, self.window.inner_size())
             .with_background_color((0, 0, 0, 255))
             // What they keep has nothing to do with our own page.
             .with_profile_name("pages")
             .with_url(&url)
-            .build_as_child(&self.window)?;
+            .build_as_child(window)?;
         reload_after_a_crash(&view);
         say_when_it_fails(&view, number, self.asks.clone());
         Ok(Page {
@@ -266,7 +296,17 @@ impl Stage {
         })
     }
 
-    fn resize(&self, size: PhysicalSize<u32>) {
+    /// Puts everything where the window is now, in its size.
+    fn arrange(&self) {
+        let size = self.window.inner_size();
+        // It is on the taskbar, and has none.
+        if size.width == 0 || size.height == 0 {
+            return;
+        }
+        if let Ok(corner) = self.window.inner_position() {
+            self.pages.set_outer_position(corner);
+        }
+        self.pages.set_inner_size(size);
         // SAFETY: the window is ours and lives as long as the stage.
         let moved = unsafe {
             SetWindowPos(
@@ -295,12 +335,12 @@ impl Stage {
             .set_fullscreen((!now).then_some(Fullscreen::Borderless(None)));
     }
 
-    fn pages(&mut self) -> impl Iterator<Item = &mut Page> {
+    fn others(&mut self) -> impl Iterator<Item = &mut Page> {
         [&mut self.home, &mut self.show].into_iter().flatten()
     }
 
     fn failed(&mut self, number: u32) {
-        if let Some(page) = self.pages().find(|page| page.number == number) {
+        if let Some(page) = self.others().find(|page| page.number == number) {
             tracing::warn!("a page did not load, trying again in 15 seconds");
             page.again = Some(Instant::now() + AGAIN);
         }
@@ -313,7 +353,7 @@ impl Stage {
 
     fn try_again(&mut self) {
         let now = Instant::now();
-        for page in self.pages() {
+        for page in self.others() {
             if page.again.take_if(|at| *at <= now).is_some()
                 && let Err(error) = page.view.load_url(&page.url)
             {

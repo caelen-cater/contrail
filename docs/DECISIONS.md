@@ -226,7 +226,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 
 - **The desktop app shares its media code with the Linux receiver.** Two copies of a WebRTC receiver would drift apart.
 - **The Linux receiver is three crates: the player, being a display, and the display itself.** Windows needs the first two as they are, and only what puts pixels on a screen differs from one system to the next.
-- **On Linux the app starts the receiver as a program of its own.** Tauri draws with GTK 3 and the receiver with GTK 4, and one process cannot have both.
+- **The app starts the receiver as a program of its own.** On Linux Tauri draws with GTK 3 and the receiver with GTK 4, and one process cannot have both. On Windows nothing forces it, but one way for both is less to test, and a film that takes the display down leaves what is being sent alone.
+- **The display ends when its input is closed.** That works on both systems, also when the app crashes, and Windows has no signal that would do it.
 - **Everything about sending is one task without a window.** The tray, the keys, the command line and the page all ask the same thing, and tests run it on a computer without a screen.
 - **The page is told the whole state every time.** It is small, and a page that keeps a state of its own sooner or later shows another one.
 - **The window takes the web sender's stylesheet and icons, and has words of its own.** The two should look like sisters, but a page has to be kept open and an app does not.
@@ -237,6 +238,13 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A connection through a TURN server is made anew at three quarters of the life of its credentials.** Otherwise a long cast would end in the middle of a film.
 - **The keys that stop sharing are only taken while something is shared.** The rest of the time they belong to other programs.
 - **The `.deb` is put together by a script of our own.** It holds two programs, file manager menus and an AppArmor profile, and needs no download of a bundler.
+- **On Windows the video is a window under a WebView2 with a clear background.** Windows draws the two together, so the pages of the Linux display work as they are.
+- **The Windows installer has GStreamer in it, which is under the LGPL.** Nothing else plays and sends all that we need. Its libraries are files of their own that anyone can replace, a list names each with its licence and source, and the build stops at one that is not on it. Nothing in there is under the GPL.
+- **GStreamer for Windows comes from its own project's installer, with its hash written down.** Building it would take hours and nobody could compare the result.
+- **The installer for Windows asks nothing and needs no administrator.** There is nothing worth asking, and what it changes belongs to the person who runs it.
+- **"Send to Contrail" is a plain entry in the registry.** Windows 11 shows it under "Show more options". The short menu takes a signed package.
+- **The level of a mirror is written into the offer, and webrtcbin does not know it.** It would hold the encoder to it, and Media Foundation's then takes the lowest level there is and refuses the picture.
+- **The Flatpak has only our own programs in it.** GNOME's runtime has GStreamer and both versions of GTK and WebKit.
 
 ## Google Cast and AirPlay
 

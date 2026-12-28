@@ -69,6 +69,11 @@ export class Desktop {
     await this.#ask('right', x, y)
   }
 
+  /** Hides a window of ours, or shows it again. */
+  async show(name: string, on: boolean): Promise<boolean> {
+    return (await this.#ask<{ there: boolean }>('show', name, on ? 'on' : 'off')).there
+  }
+
   /** Where something with this name is, on the taskbar or anywhere else. */
   async find(name: string): Promise<Window | null> {
     const found = await this.#ask<Partial<Window>>('find', name)

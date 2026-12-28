@@ -118,8 +118,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils
-      - run: apps/desktop/packaging/flatpak/build.sh dist
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils dbus
+      # The icons are read in a sandbox, and that is asked for over a bus, which a server has none of.
+      - run: dbus-run-session -- apps/desktop/packaging/flatpak/build.sh dist
       - uses: actions/upload-artifact@v7
         with: { name: contrail-flatpak, path: dist/*.flatpak, retention-days: 14 }
 
