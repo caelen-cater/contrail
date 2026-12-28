@@ -107,9 +107,11 @@ class ReceiverHostTest {
         phone.status("the pause", PlaybackState.PAUSED)
         phone.connection.send(Command.Stop())
         bench.until("the end") { it.phase == Phase.ENDING }
+        val stops = bench.player.stops
         bench.host.screensShow(Shown.BLACK)
         val after = bench.until("home and a new code") { it.phase == Phase.HOME && it.pairing.url != home.pairing.url }
         assertNotEquals(home.pairing.url, after.pairing.url)
+        assertEquals("the player lets go of the film once black covers it", stops + 1, bench.player.stops)
         phone.connection.disconnect()
 
         // Without a server, a display is found by what it announces on the network.

@@ -62,7 +62,14 @@ class PretendPlayer : Player {
 
     override fun candidate(candidate: RtcCandidate) {}
 
-    override fun stop() = run { report = null }
+    @Volatile
+    var stops = 0
+        private set
+
+    override fun stop() = run {
+        report = null
+        stops++
+    }
 
     private fun run(work: () -> Unit) = thread.execute(work)
 

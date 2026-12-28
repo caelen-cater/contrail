@@ -148,6 +148,7 @@ class ReceiverHost(
         private var status: CastStatus = engine.status(now)
         private var prompt: Prompt? = null
         private var cast: Cast? = null
+        private var pictured = false
 
         /** An offer waits here for the servers that its answer needs. */
         private var offered: Pair<RtcDescription, MutableList<RtcCandidate>>? = null
@@ -252,6 +253,9 @@ class ReceiverHost(
         fun followUp() {
             if (over) return
             drain()
+            // Black has covered the last picture of a cast that is over, so it can go now.
+            if (pictured && !director.videoOn && cast == null) player.stop()
+            pictured = director.videoOn
             publish()
             val deadline = listOfNotNull(engine.deadline(), director.deadline, weather.deadline, codeUntil, saveVolumeAt, lookAt).min()
             loop.wakeAt(deadline) {
