@@ -10,7 +10,7 @@ import { sky } from './engine/sky.js'
 import { shots, from } from './shots.js'
 const ask = new URLSearchParams(location.search), shot = shots[ask.get('shot') ?? 'ground-noon']
 const canvas = document.querySelector('canvas')
-const fit = () => { canvas.width = innerWidth; canvas.height = innerHeight }
+const scale = Number(ask.get('scale') ?? 1), fit = () => { canvas.width = Math.round(innerWidth * scale); canvas.height = Math.round(innerHeight * scale) }
 fit(); addEventListener('resize', fit)
 const more = Object.fromEntries(['share', 'steps', 'across', 'tall', 'noise', 'warm', 'shafts'].filter(name => ask.has(name)).map(name => [name, Number(ask.get(name))]))
 if (ask.has('lit')) more.lit = ask.get('lit').split(',').map(Number)

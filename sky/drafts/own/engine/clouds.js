@@ -190,7 +190,7 @@ void main() {
   bool open = true; float wasAt = t, wasOut = 0.0;
   for (int i = 0; i < STEPS && t < end; i++) {
     vec3 at = uEye + ray * t;
-    float h = heightOf(at), px = t * uPixel, fine = max(4.0, t * uStride);
+    float h = heightOf(at), px = t * uPixel, fine = max(4.0, t * uStride) * (1.0 + 2.5 * float(i) / float(STEPS));   // who is still under way late has to hurry
     if (h > roof + 1.0 && t > 1.0 && dot(ray, upAt(at)) > 0.0) break;
     vec2 s = shapeAt(at, h, max(0.0, log2(px / uGrain.x)));
     if (s.x > 0.0) { wasAt = t; wasOut = s.x; t += max(s.x * 0.9, fine * 0.7); open = true; continue; }
