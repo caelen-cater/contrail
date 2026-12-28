@@ -11,6 +11,7 @@ import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { serveMedia } from '../../../e2e/src/media.ts'
 import { until, World } from '../../../e2e/src/world.ts'
+import type { PNG } from 'pngjs'
 import { Phone } from './phone.ts'
 import { look, Television } from './tv.ts'
 
@@ -95,12 +96,22 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.agreeToFilm()
     await phone.waitFor('the mirror', view => view.scene === 'mirror', 60_000)
     await tv.waitFor('the mirror', state => state.phase === 'LIVE', 60_000)
-    await phone.shell('am', 'start', '-W', '-n', 'sh.contrail.app/sh.contrail.phone.PatternActivity')
-    await Bun.sleep(8000)
-    const one = await tv.picture('mirror')
-    // The phone has turned, and its picture is as wide as the television. All around the pattern is grey, left and right alike.
-    const grey = (part: [number, number, number, number]) => { const { light, varied } = look(one, part); return Math.abs(light - 0.53) < 0.06 && varied < 0.05 }
-    expect(look(one, [0.1, 0.18, 0.9, 0.34]).varied > 0.3 && grey([0.01, 0.15, 0.055, 0.85]) && grey([0.945, 0.15, 0.99, 0.85]), 'the picture on the television has another shape than the screen of the phone')
+    /** Around the pattern it is grey, left and right alike, when the picture is as wide as the television and nothing is stretched. */
+    const isWhole = (picture: PNG) => {
+      const grey = (part: [number, number, number, number]) => { const { light, varied } = look(picture, part); return Math.abs(light - 0.53) < 0.06 && varied < 0.05 }
+      return look(picture, [0.1, 0.18, 0.9, 0.34]).varied > 0.3 && grey([0.01, 0.15, 0.055, 0.85]) && grey([0.945, 0.15, 0.99, 0.85])
+    }
+    let one!: PNG
+    // The pattern lies on its side, and what is under it stands upright. Not every turn goes wrong when one can.
+    for (let turn = 1; turn <= 4; turn++) {
+      await phone.shell('am', 'start', '-W', '-n', 'sh.contrail.app/sh.contrail.phone.PatternActivity')
+      await Bun.sleep(7000)
+      one = await tv.picture(`mirror-${turn}`)
+      expect(isWhole(one), `after turn ${turn} the picture on the television has another shape than the screen of the phone`)
+      if (turn === 4) break
+      await phone.press('BACK')
+      await Bun.sleep(4000)
+    }
     await Bun.sleep(1500)
     expect(Buffer.compare(one.data, (await tv.picture('mirror-later')).data) !== 0, 'the mirror does not move')
     await tv.press('BACK')

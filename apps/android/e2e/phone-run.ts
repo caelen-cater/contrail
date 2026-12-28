@@ -111,14 +111,18 @@ async function share(): Promise<void> {
   // A display that does not know the phone yet has not said its name.
   if (phone.view?.scene === 'ready') await phone.front()
   else await atTheDisplay()
-  await phone.tap('Share this screen')
-  await phone.agreeToFilm().catch(async () => {
-    // On a slow emulator the part of the system that asks may end instead, right after the start.
-    await phone.front()
-    await phone.scene('ready')
+  // On a slow emulator the part of the system that asks may hang and be ended, and our app with it.
+  for (let i = 1; ; i++) {
     await phone.tap('Share this screen')
-    await phone.agreeToFilm()
-  })
+    try {
+      await phone.agreeToFilm()
+      break
+    } catch (error) {
+      if (i === 4) throw error
+      await phone.front()
+      await phone.scene('ready')
+    }
+  }
   await phone.scene('mirror')
 }
 

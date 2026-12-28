@@ -55,8 +55,18 @@ private fun FilmView(film: Film) {
     )
 }
 
+/**
+ * A phone that is turned gets a view of its own for either way. A surface that is given two sizes in a row, one for the
+ * picture and one for the place that is made for it, may stay at the first, and be stretched over the view for ever.
+ */
 @Composable
 private fun MirrorView(mirror: Mirror) {
+    val turns by mirror.turns.collectAsStateWithLifecycle()
+    key(turns) { MirrorSurface(mirror) }
+}
+
+@Composable
+private fun MirrorSurface(mirror: Mirror) {
     val aspect by mirror.aspect.collectAsStateWithLifecycle()
     AndroidView(
         factory = { context ->

@@ -20,9 +20,6 @@ import sh.contrail.engine.Log
  * projection for one virtual display. That one changes its size when the screen turns, when the app does, and when
  * another television wants another size.
  *
- * Before that, a virtual display that is given another shape may stretch what it shows, and so may a new one that comes
- * while the screen turns. So it is a square there, which never changes, and the screen is cut out of it.
- *
  * [ended] is called when the system ends it: its own button was pressed, or the screen was locked.
  */
 class ScreenFeed(private val context: Context, media: SendingMedia, private val projection: MediaProjection, sound: Boolean, private val ended: (ScreenFeed) -> Unit) : VideoFeed {
@@ -41,13 +38,6 @@ class ScreenFeed(private val context: Context, media: SendingMedia, private val 
     private var part: Pair<Int, Int>? = null
     private var most = Triple(1920, 1080, 30)
     private var size = 0 to 0
-
-    /** The size of the virtual display. */
-    private var filmed = 0 to 0
-
-    /** The screen on the square, and the size that it is sent in. */
-    @Volatile
-    private var cut: Pair<Sizes.Part, Pair<Int, Int>>? = null
 
     // The rest belongs to the thread of the pictures.
     private var gap = 0L
@@ -95,23 +85,22 @@ class ScreenFeed(private val context: Context, media: SendingMedia, private val 
         val next = Sizes.fit(wide, high, most.first, most.second)
         if (next == size && display != null) return
         size = next
-        val side = maxOf(most.first, most.second).coerceAtMost(maxOf(wide, high))
-        if (Build.VERSION.SDK_INT < 34) cut = Sizes.inSquare(wide, high, side) to next
-        film(if (Build.VERSION.SDK_INT >= 34) next else side to side)
-        Log.info("the screen is $wide by $high, and is sent as ${next.first} by ${next.second}")
-    }
-
-    private fun film(next: Pair<Int, Int>) {
-        if (next == filmed) return
-        filmed = next
         val (width, height) = next
         val density = context.resources.configuration.densityDpi
         pictures.setTextureSize(width, height)
         val made = display
-        if (made != null) return made.resize(width, height, density)
-        display = projection.createVirtualDisplay("Contrail", width, height, density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null)
-        pictures.startListening(::picture)
-        pictures.handler.postDelayed(idle, IDLE)
+        if (made != null && Build.VERSION.SDK_INT >= 34) {
+            made.resize(width, height, density)
+        } else {
+            // Older versions can stretch what they show on one that has been given another shape.
+            made?.release()
+            display = projection.createVirtualDisplay("Contrail", width, height, density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null)
+        }
+        if (made == null) {
+            pictures.startListening(::picture)
+            pictures.handler.postDelayed(idle, IDLE)
+        }
+        Log.info("the screen is $wide by $high, and is sent as $width by $height")
     }
 
     /** The screen as it is held now. */
@@ -132,8 +121,7 @@ class ScreenFeed(private val context: Context, media: SendingMedia, private val 
         }
         lastAt = now
         // One that is sent again would carry the time of the first, and would be thrown away for that.
-        val shown = cut?.let { (part, size) -> frame.buffer.cropAndScale(part.x, part.y, part.width, part.height, size.first, size.second) } ?: frame.buffer.apply { retain() }
-        val stamped = VideoFrame(shown, frame.rotation, now)
+        val stamped = VideoFrame(frame.buffer.apply { retain() }, frame.rotation, now)
         source.capturerObserver.onFrameCaptured(stamped)
         stamped.release()
     }

@@ -282,7 +282,6 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A file that was shared stays open for as long as it may be needed.** The permission to open it ends with the screen it was picked on, and a film is longer than that. It is read while the person picks a display, because a photo in the cloud can take a while.
 - **What cannot be read any more counts as missing.** Televisions are switched off at the wall. A display that has to be asked again is a nuisance, and one that never starts again is broken.
 - **A cast gets a new media connection when an address that it went out from is gone.** WebRTC moves to another network by itself, but the displays for Linux and Windows go on answering on the old one, and their picture stood still for ever.
-- **Below Android 14 the screen is filmed on a square, and cut out of it.** A virtual display cannot change its shape there, and a new one that comes while the phone turns sometimes stretches what it shows.
 - **The service that films the screen ends itself, and nothing else ends it.** Android ends an app whose service is stopped before it could show its notification.
 - **On Android 10 to 13 a cast holds the older lock on the Wi-Fi.** The one for low latency works only while the app is in front, and a mirror is mostly of another app. From Android 14 on there is none for that.
 

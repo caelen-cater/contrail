@@ -62,12 +62,19 @@ internal class Mirror(
     /** How many times as wide as high the picture is. */
     val aspect: StateFlow<Float?> = shape.asStateFlow()
 
+    private val turned = MutableStateFlow(0)
+
+    /** How often the picture has gone from upright to lying, or back. */
+    val turns: StateFlow<Int> = turned.asStateFlow()
+
     /** Where the pictures go once there is a view for them. */
     @Volatile
     var screen: VideoSink? = null
     private val sink = VideoSink { frame: VideoFrame ->
         val aspect = frame.rotatedWidth / frame.rotatedHeight.toFloat()
-        if (shape.value != aspect) shape.value = aspect
+        val before = shape.value
+        if (before != null && before > 1 != aspect > 1) turned.value++
+        if (before != aspect) shape.value = aspect
         screen?.onFrame(frame)
     }
 

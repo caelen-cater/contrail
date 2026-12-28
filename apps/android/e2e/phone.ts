@@ -202,7 +202,8 @@ export class Phone {
         continue
       }
       await this.shell('input', 'tap', String(Math.round(next.x)), String(Math.round(next.y)))
-      await Bun.sleep(1300)
+      // Asking what is on the screen is work for whoever has just been tapped, and it has enough of that already.
+      await Bun.sleep(2500)
       if (next === (app ? wanted : go)) return
     }
     throw new Error(`the system did not ask about the screen. There is: ${(await this.nodes()).map(node => node.text || node.label).join(' | ')}`)
