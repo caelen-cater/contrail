@@ -103,9 +103,11 @@ final class ScreenShare {
         }
         // Another window, picked in the menu bar while something is being shared.
         guard let filter, let stream = self.stream else { return }
-        let settings = settings(filter)
+        // Nobody else has these: the picker made the one for us, and the line below the other.
+        nonisolated(unsafe) let wanted = filter
+        nonisolated(unsafe) let settings = settings(filter)
         Task {
-            try? await stream.updateContentFilter(filter)
+            try? await stream.updateContentFilter(wanted)
             try? await stream.updateConfiguration(settings)
         }
     }

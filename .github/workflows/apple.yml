@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: made
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: core/contrail-ffi/generated/apple
           key: apple-core-2-${{ hashFiles('core/**', 'Cargo.lock') }}
@@ -38,8 +38,15 @@ jobs:
         run: rustup toolchain install $RUST_VERSION --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-tvos,aarch64-apple-tvos-sim,aarch64-apple-darwin,x86_64-apple-darwin && rustup default $RUST_VERSION
       - if: steps.made.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
       - if: steps.made.outputs.cache-hit != 'true'
         run: core/build-bindings.sh apple
+      # Now, and not at the end: it takes 20 minutes to make, and whether the apps build has nothing to do with it.
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: core/contrail-ffi/generated/apple
+          key: ${{ steps.made.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         with: { name: contrail-core, path: core/contrail-ffi/generated/apple, retention-days: 1 }
       - if: steps.made.outputs.cache-hit != 'true'
