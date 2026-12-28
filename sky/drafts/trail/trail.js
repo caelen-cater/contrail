@@ -122,7 +122,7 @@ const NEARFAR = `${HEAD}
 in vec3 from; out vec4 way;
 void main() { float t = log2(1. + length(from)); way = vec4(-t, t, 0., 1.); }`
 
-const MARCH = (air, { steps, relief, fine = 0.22, count }) => `${HEAD}
+const MARCH = (air, { steps, relief, fine = 0.22, skim = 0.02, count }) => `${HEAD}
 in vec2 at;
 layout(location = 0) out vec4 light;                    // what comes from the trail, and what is left of what is behind it
 layout(location = 1) out vec4 where;                    // how far away it is
@@ -272,7 +272,7 @@ void main() {
       if (swing > .05) leap = min(leap, 60. / max(abs(wayIn.x), 1e-3));
       vec2 l = q.yz - tl.xy, r = q.yz - tr.xy; float hang = 1. + 1.5 * pinch, skin = 1.08 + .28 * a2.z;
       l.y /= l.y < 0. ? hang : 1.; r.y /= r.y < 0. ? hang : 1.;
-      own = min(length(l) - tl.z * skin, length(r) - tr.z * skin) - see * .5; leap = min(leap, max(own * .92 / across, 0.));
+      own = min(length(l) - tl.z * skin, length(r) - tr.z * skin) - see * .5; leap = min(leap, own > 0. ? max(own * .92, ${skim.toFixed(3)} * here.z) / across : 0.);
     }
     if (veil) {
       vec2 at_ = vec2(q.y - a4.x * (q.z - low), q.z - .5 * (low + 1.27 * (a0.x * .4 - low) + low - a0.x * .4)), half_ = vec2(a2.x * 1.35 + see, .5 * (1.27 * (a0.x * .4 - low) + a0.x * .4));
@@ -292,6 +292,7 @@ void main() {
     float wide = clamp(own < 0. || !band ? size * (own < 0. ? .14 : .5) / max(across, .5) : thickBand * .15, see * (own < 0. ? .4 : 1.), most), dt = wide;
     // short steps where vapour begins, long ones deep inside it and where there is none
     if (slow > 0.) dt = max(wide * mix(.8, ${(fine * 1.4).toFixed(3)}, smoothstep(.1, .6, left) * smoothstep(.2, 2.5, whole) * (1. - .75 * smoothstep(.25, .8, a1.w))), see * .4);
+    dt *= 1. + 3. * smoothstep(.55, 1., float(i) / ${steps}.);    // rather coarse at the end than nothing
     if (own > 0.) dt = min(dt, max(own * .92 / across, here.z * .03));
     dt = min(dt, max(far - t, .01));
     fine_ = max(see, dt * .2);
@@ -381,7 +382,7 @@ void main() {
 const hurry = metres => metres * (0.65 + 0.85 * smooth(3, 8, metres))
 
 /** Steps of quality: how many strides a ray may take, how often it feels for the shade of single lumps, and how many pixels of the picture one ray stands for. */
-export const QUALITY = { best: { steps: 220, relief: 2, fine: 0.26, share: 1 }, good: { steps: 140, relief: 1, fine: 0.36, share: 2 }, plain: { steps: 80, relief: 1, fine: 0.5, share: 3 } }
+export const QUALITY = { best: { steps: 220, relief: 2, fine: 0.26, share: 1 }, good: { steps: 140, relief: 1, fine: 0.36, skim: 0.03, share: 2 }, plain: { steps: 80, relief: 1, fine: 0.5, skim: 0.06, share: 3 }, least: { steps: 48, relief: 0, fine: 0.7, skim: 0.12, share: 4 } }
 
 /**
  * Trails. `air` is { glsl, values(frame) }: the four functions of the engine and what they need. A flight is

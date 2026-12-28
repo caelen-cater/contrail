@@ -134,7 +134,7 @@ void main() {
     float blades = .5 + .5 * sin(a * 22. + r * 2.6 + spin); base = vec3(.17, .175, .18) * mix(.62, 1.2, blades * clamp(.06 / w, 0., 1.)); f0 = vec3(.42, .43, .45); rough = .34; coat = 0.; base *= mix(.35, 1., smoothstep(1.43, 1.2, r));
   } else if (skin == ${SKIN.spinner}) {
     vec2 p = vec2(abs(rest.x) - ${ENGINE[0]}, rest.y - (${ENGINE[1]})); base = vec3(.07); rough = .3;
-    float a = atan(p.y, p.x) / 6.2832 + spin * .16, r = length(p); base = mix(base, vec3(.75), across(abs(fract(a + r * 2.1) - .5) * r * 6. - .22, w * 2.) * across(r - .3, w));
+    float a = (atan(p.y, p.x) + spin) / 6.2831853, r = length(p); base = mix(base, vec3(.75), across(abs(fract(a + r * 2.1) - .5) * r * 6. - .22, w * 2.) * across(r - .3, w));
   } else if (skin == ${SKIN.hot}) { metal = 1.; base = vec3(0.); f0 = mix(vec3(.42, .38, .34), vec3(.34, .25, .19), smoothstep(-3.6, -2.4, rest.z)); rough = .32; coat = 0.;
     glow += vec3(1., .22, .03) * .006 * smoothstep(.62, .2, length(vec2(abs(rest.x) - ${ENGINE[0]}, rest.y - (${ENGINE[1]})))) * night; }
 
@@ -265,7 +265,7 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
         const { strobe, beacon } = flashes(frame.time, flight.seed ?? 1), dark = frame.night, over = turn.slice(3, 6)
         body.use().set({
           ...values, lens, sunLens, turn, stand, flex, open_: shape.open, shade: shadow.depth, eye, towards: lit.towards, over,
-          streak: TEAL.flatMap(linear), ground: linear(GROUND), night: dark, cabin: 0.05 * dark, seed: flight.seed ?? 1, spin: frame.time * 40, brightest: dark > 0.5 ? 0.4 : 16, beam: [beacon * 0.5 * mix(4, 1, dark), strobe * 0.35 * mix(4, 1, dark), 0],
+          streak: TEAL.flatMap(linear), ground: linear(GROUND), night: dark, cabin: 0.05 * dark, seed: flight.seed ?? 1, spin: (frame.time * 40) % (2 * Math.PI), brightest: dark > 0.5 ? 0.4 : 16, beam: [beacon * 0.5 * mix(4, 1, dark), strobe * 0.35 * mix(4, 1, dark), 0],
         })
         gl.bindVertexArray(shape.list); gl.drawElements(gl.TRIANGLES, shape.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null)
       }

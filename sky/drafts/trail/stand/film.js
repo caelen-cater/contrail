@@ -58,13 +58,14 @@ async function start() {
 }
 
 let last = null
+const LATER = Number(ask.get('later') ?? 0)            // to see that all of it still holds after weeks: &later=1735430400
 function frameAt(time) {
   const width = canvas.width, height = canvas.height, now = shot(time), before = shot(time - 1 / 60)
   const { eye, look, fov = 40, up = [0, 1, 0] } = now, forward = unit(less(look, eye)), angle = fov * Math.PI / 180
   const side = unit(cross(forward, up)), top = cross(side, forward)
   const view = looking(eye, forward, up), projection = perspective(angle, width / height, NEAR, FAR)
   const frame = {
-    gl, time, step: 1 / 30, seed: 7, view, projection, last: last ?? { view, projection }, size: [width, height], night: now.night ?? 0,
+    gl, time: time + LATER, step: 1 / 30, seed: 7, view, projection, last: last ?? { view, projection }, size: [width, height], night: now.night ?? 0,
     camera: { position: eye, forward, up: top, fov: angle, near: NEAR, far: FAR, exposure: 0.19 * (now.exposure ?? 1), moves: times(less(eye, before.eye), 60) },
     sun: { towards: unit(now.sun), light: now.night >= 1 ? [0, 0, 0] : [20, 19.4, 18.6] }, moon: { towards: unit(now.moon ?? [0, 1, 0]), light: now.night ? [0.021, 0.024, 0.030] : [0, 0, 0] }, dull: now.dull, field: now.field,
   }
