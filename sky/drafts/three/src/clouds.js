@@ -1,0 +1,195 @@
+import { HalfFloatType, LinearFilter, NearestFilter, RGBAFormat, WebGLRenderTarget } from 'three'
+import { airDefines, airShader, airUniforms, EARTH } from './air.js'
+import { Pass } from './pass.js'
+
+// What a cloud is, for every shader that asks. A place q has metres of air to the east and south in x and z (the air
+// moves with the wind, so clouds stand still in it) and the height above the round earth in y.
+export const cloudShader = `
+uniform sampler3D shell, billows, lamp;
+uniform vec4 box; // how wide the sky is until it repeats, the bottom and the top of the layer, the base of the clouds
+uniform float thick; uniform vec3 sunTowards;
+const float EARTH = ${EARTH}.0;
+const float REACH = 100.0; // the billows move the surface by no more than this
+vec3 inBox(vec3 q) { return vec3(q.xz / box.x, (q.y - box.y) / (box.z - box.y)).xyz; }
+float shellAt(vec3 q) { return textureLod(shell, inBox(q), 0.0).r; }
+
+// How deep a place lies inside a cloud, in metres. 'wide' is what one pixel covers there: finer cells are not drawn.
+float depthAt(vec3 q, float e, float wide, bool near) {
+  float y = q.y - box.w, calm = mix(0.3, 1.0, smoothstep(0.0, 260.0, y));
+  vec4 b = textureLod(billows, q * (20.0 / 32000.0), log2(max(wide, 1.0) / 12.5));
+  float d = e + calm * dot(b - vec4(0.74), vec4(125.0, 66.0, 34.0, 15.0));
+  if (near && wide < 9.0) {
+    vec4 s = textureLod(billows, (q.zyx + vec3(31.0, 7.0, 13.0)) * (328.0 / 32000.0), log2(max(wide, 0.05) / 0.76));
+    d += mix(0.6, 1.0, calm) * smoothstep(9.0, 4.0, wide) * dot(s - vec4(0.74), vec4(9.0, 5.0, 2.6, 1.3));
+  }
+  return d;
+}
+// Over how many metres the rim of the cloud becomes thick: crisp above, soft below.
+float softAt(vec3 q, float wide) { return max(mix(85.0, 24.0, smoothstep(0.0, 420.0, q.y - box.w)), wide * 2.0); }
+
+// How much of the sun reaches a place, past the clouds.
+float shadeAt(vec3 q) {
+  if (q.y > box.z) return 1.0;
+  if (q.y < box.y) q += sunTowards * ((box.y - q.y) / max(0.03, sunTowards.y));
+  return exp(-0.5 * textureLod(lamp, inBox(q), 0.0).r);
+}
+`
+
+export const makeClouds = (tables, shared, quality) => new Pass('Clouds', `
+${airShader}
+${cloudShader}
+uniform sampler2D grain; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 drift, full, nudge; uniform float often, turn, ground;
+layout(location = 0) out vec4 light; layout(location = 1) out vec4 where;
+
+float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
+float phase(float c, float k) { return mix(lobe(0.82 * k, c), lobe(-0.28 * k, c), 0.32); }
+
+void slab(vec3 ray, out float from, out float to) {
+  float b = ray.y * (EARTH + eye.y);
+  float low = b * b - (eye.y - box.y) * (2.0 * EARTH + eye.y + box.y), high = b * b - (eye.y - box.z) * (2.0 * EARTH + eye.y + box.z);
+  float floorLine = b * b - eye.y * (2.0 * EARTH + eye.y);
+  from = 0.0; to = -1.0;
+  if (eye.y < box.y) { if (b < 0.0 && floorLine > 0.0) return; from = -b + sqrt(low); to = -b + sqrt(high); }
+  else if (eye.y < box.z) to = b < 0.0 && low > 0.0 ? -b - sqrt(low) : -b + sqrt(high);
+  else if (b < 0.0 && high > 0.0) { from = -b - sqrt(high); to = low > 0.0 ? -b - sqrt(low) : -b + sqrt(high); }
+}
+
+void main() {
+  vec2 at = (floor(gl_FragCoord.xy) * often + nudge) / full;
+  vec4 view = fromClip * vec4(at * 2.0 - 1.0, 1.0, 1.0);
+  vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
+  float pixel = 2.0 * fromClip[1][1] / full.y;
+  float luck = fract(texelFetch(grain, ivec2(gl_FragCoord.xy) & 63, 0).r + turn * 0.6180339887);
+  float luck2 = fract(texelFetch(grain, (ivec2(gl_FragCoord.xy) + ivec2(29, 13)) & 63, 0).r + turn * 0.7548776662);
+  vec3 centre = vec3(0.0, EARTH, 0.0);
+  float cosine = dot(ray, sunTowards);
+
+  float from, to; slab(ray, from, to);
+  light = vec4(0.0); where = vec4(400.0, 0.0, 0.0, 0.0);
+  float through = 1.0, far = 0.0, sum = 0.0; vec3 glow = vec3(0.0);
+  if (to > from) {
+    to = min(to, 250000.0);
+    // The light at the bottom and at the top of the layer, there where the ray meets it.
+    vec3 about = (ray * mix(from, to, 0.3) + eye), up = normalize(about + centre);
+    vec3 skyLow, skyHigh;
+    vec3 sunLow = GetSunAndSkyScalarIrradiance(up * (EARTH + box.y) * 0.001, sunTowards, skyLow), sunHigh = GetSunAndSkyScalarIrradiance(up * (EARTH + box.z) * 0.001, sunTowards, skyHigh);
+    skyLow /= 6.2831853; skyHigh /= 6.2831853; // onto a level surface
+    vec3 fromBelow = 0.16 * (sunLow * max(0.0, sunTowards.y) * 0.6 + skyLow) * 0.318;
+    float tones[8]; float spread = 1.0;
+    for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= 0.52; }
+
+    float t = from + luck * max(12.0, from * 0.004), stride = 0.0;
+    for (int i = 0; i < STEPS; i++) {
+      if (t > to) break;
+      vec3 p = eye + ray * t;
+      float y = p.y + dot(p.xz, p.xz) / (2.0 * EARTH);
+      vec3 q = vec3(p.x + drift.x, y, p.z + drift.y);
+      float wide = t * pixel, least = max(7.0, t * 0.0035) * (1.0 + float(i) * 0.012);
+      float e = shellAt(q);
+      if (e < -REACH) { t += max(least, (-e - REACH) * 0.85 + 25.0); continue; }
+      float d = depthAt(q, e, wide, true);
+      if (d <= 0.0) { t += max(least, -d * 0.45); continue; }
+      float soft = softAt(q, wide), dense = thick * smoothstep(0.0, soft, d);
+      float step = max(least, soft * 0.3) * (1.0 + 2.0 * (1.0 - through));
+
+      // Towards the sun: a few places near by in full detail, and then what the volume knows.
+      float way = 0.0, cloud = 0.0, reach = max(1.0, wide * 0.12);
+      for (int k = 0; k < LIGHTS; k++) {
+        float next = way + reach * (LIGHTS == 5 ? 11.0 : 18.0) * exp2(float(k) * 1.05), middle = mix(way, next, 0.2 + 0.6 * luck2);
+        vec3 s = q + sunTowards * middle; float se = shellAt(s);
+        if (se > -REACH) cloud += thick * smoothstep(0.0, softAt(s, wide), depthAt(s, se, max(wide, middle * 0.08), k < 2)) * (next - way);
+        way = next;
+      }
+      vec4 known = textureLod(lamp, inBox(q), 0.0);
+      cloud += textureLod(lamp, inBox(q + sunTowards * way), 0.0).r;
+      float a = 1.0, b = 1.0, sunlight = 0.0, inside = 1.0 - exp(-d * 0.045 - 0.35);
+      for (int n = 0; n < 8; n++) { sunlight += a * tones[n] * exp(-b * cloud) * (n == 0 ? 1.0 : inside); a *= 0.78; b *= 0.5; }
+      float rise = clamp((y - box.y) / (box.z - box.y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.014);
+      vec3 source = mix(sunLow, sunHigh, rise) * sunlight
+        + mix(skyLow, skyHigh, rise) * 0.318 * known.g * mix(0.45, 1.0, open)
+        + fromBelow * known.b * mix(0.5, 1.0, open);
+      float left = exp(-dense * step);
+      glow += through * (1.0 - left) * source;
+      through *= left;
+      far += t * through; sum += through;
+      if (through < 0.012) break;
+      t += step;
+    }
+  }
+  if (sum > 0.0) {
+    float cover = clamp((1.0 - through) / 0.988, 0.0, 1.0); far /= sum;
+    vec3 thinned, air = GetSkyRadianceToPoint((eye + centre) * METER_TO_LENGTH_UNIT, (eye + ray * far + centre) * METER_TO_LENGTH_UNIT, 0.0, sunTowards, thinned);
+    light = vec4(glow * thinned + air * cover, cover); where.r = far * 0.001;
+  }
+  // How much of the air in front lies in the shade of clouds: the shafts of light.
+  float end = sum > 0.0 && light.a > 0.5 ? far : 60000.0;
+  float b = ray.y * (EARTH + eye.y), line = b * b - eye.y * (2.0 * EARTH + eye.y);
+  if (b < 0.0 && line > 0.0) end = min(end, -b - sqrt(line));
+  float shade = 0.0, weight = 0.0;
+  for (int i = 0; i < SHAFTS; i++) {
+    float s = (float(i) + luck2) / float(SHAFTS), t = end * s * s, w = s * exp(-t / 22000.0);
+    vec3 p = eye + ray * t; p.y += dot(p.xz, p.xz) / (2.0 * EARTH);
+    shade += w * (1.0 - shadeAt(vec3(p.x + drift.x, p.y, p.z + drift.y))); weight += w;
+  }
+  where.g = shade / max(weight, 1e-4);
+}`, {
+  ...airUniforms(tables), ...shared,
+}, { ...airDefines, STEPS: quality.steps, LIGHTS: quality.lights, SHAFTS: quality.shafts })
+
+export const makeTarget = (width, height, count = 2) => new WebGLRenderTarget(width, height, { count, depthBuffer: false, format: RGBAFormat, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter })
+
+// Puts the few pixels of this frame into the picture that has gathered so far, there where the clouds have moved to.
+export const makeSettle = shared => new Pass('Settle', `
+uniform sampler2D light, where, before, beforeWhere;
+uniform mat4 fromClip, fromView, clipBefore; uniform vec3 moved; uniform vec2 full, few, nudge; uniform float often, fresh;
+layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
+vec4 flat4(vec4 c) { float l = 1.0 + 6.0 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); return vec4(c.rgb / l, c.a); }
+vec4 full4(vec4 c) { float l = 1.0 - 6.0 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); return vec4(c.rgb / max(l, 1e-3), c.a); }
+vec4 sharp(sampler2D map, vec2 at, vec2 size) {
+  vec2 p = at * size, m = floor(p - 0.5) + 0.5, f = p - m;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w = w1 + w2, o = w2 / w, a = (m - 1.0) / size, b = (m + o) / size, c = (m + 2.0) / size;
+  vec4 sum = textureLod(map, vec2(b.x, a.y), 0.0) * w.x * w0.y + textureLod(map, vec2(a.x, b.y), 0.0) * w0.x * w.y + textureLod(map, b, 0.0) * w.x * w.y + textureLod(map, vec2(c.x, b.y), 0.0) * w3.x * w.y + textureLod(map, vec2(b.x, c.y), 0.0) * w.x * w3.y;
+  return max(sum / (w.x * w0.y + w0.x * w.y + w.x * w.y + w3.x * w.y + w.x * w3.y), 0.0);
+}
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy / often), most = ivec2(few) - 1;
+  vec4 sum = vec4(0.0), rough = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), spot = vec4(1e4, 0.0, 0.0, 0.0);
+  float all = 0.0, allRough = 0.0, best = 0.0, shade = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most);
+    vec4 s = flat4(texelFetch(light, c, 0)), w = texelFetch(where, c, 0);
+    vec2 off = (vec2(here + ivec2(x, y)) * often + nudge) - gl_FragCoord.xy; float d2 = dot(off, off);
+    float k = exp(-d2 * 1.4), r = exp(-d2 * 1.1 / (often * often));
+    sum += s * k; all += k; best = max(best, k); rough += s * r; allRough += r; shade += w.g * r;
+    mean += s; square += s * s;
+    if (w.r < spot.r) spot = w;
+  }
+  mean /= 9.0; vec4 spread = sqrt(max(square / 9.0 - mean * mean, 0.0));
+  rough /= allRough; shade /= allRough;
+  vec4 now = all > 1e-3 ? sum / all : rough;
+  vec2 uvHere = gl_FragCoord.xy / full;
+  vec4 view = fromClip * vec4(uvHere * 2.0 - 1.0, 1.0, 1.0);
+  vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
+  vec4 was = clipBefore * vec4(ray * spot.r * 1000.0 + moved, 1.0);
+  vec2 then = was.xy / was.w * 0.5 + 0.5;
+  bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
+  float count = 0.0; vec4 old = rough;
+  if (!lost) {
+    vec4 oldPlace = textureLod(beforeWhere, then, 0.0);
+    old = flat4(sharp(before, then, full));
+    count = oldPlace.b;
+    float apart = abs(oldPlace.r - was.w * 0.001) / max(spot.r, 0.02);
+    vec4 middle = mean, room = spread * 1.6 + 0.004;
+    vec4 kept = clamp(old, middle - room, middle + room);
+    float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
+    old = kept; count *= clamp(1.0 - off * 6.0, 0.15, 1.0);
+    shade = mix(shade, oldPlace.g, 0.9);
+  }
+  // Until enough has gathered, what lies round about helps out.
+  float share = best / (count + best);
+  vec4 seen = mix(rough, now, clamp(count * 0.5, 0.0, 1.0) * step(0.02, best));
+  if (count < 0.5) share = 1.0;
+  result = full4(mix(old, seen, share));
+  place = vec4(spot.r, shade, min(count + best, KEEP), 1.0);
+}`, { ...shared }, { KEEP: '14.0' })

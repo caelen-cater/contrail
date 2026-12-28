@@ -5,5 +5,9 @@
   { "name": "stock-ultra", "page": "index.html?shot=ground-noon&engine=stock&preset=ultra", "width": 1920, "height": 1080, "stills": [0], "measure": true },
   { "name": "stock-low", "page": "index.html?shot=ground-noon&engine=stock&preset=low", "width": 1920, "height": 1080, "stills": [0], "measure": true },
   { "name": "s-ground-noon", "page": "index.html?shot=ground-noon&engine=stock&files", "width": 640, "height": 360, "stills": [0] },
-  { "name": "s-cruise", "page": "index.html?shot=cruise&engine=stock&files", "width": 640, "height": 360, "stills": [0] }
+  { "name": "s-cruise", "page": "index.html?shot=cruise&engine=stock&files", "width": 640, "height": 360, "stills": [0] },
+  { "name": "e-noon", "page": "index.html?shot=ground-noon&files", "width": 640, "height": 360, "stills": [0] },
+  { "name": "e-cruise", "page": "index.html?shot=cruise&files", "width": 640, "height": 360, "stills": [0] },
+  { "name": "e-evening", "page": "index.html?shot=ground-evening&files", "width": 640, "height": 360, "stills": [0] },
+  { "name": "e-close", "page": "index.html?shot=close&files", "width": 640, "height": 360, "stills": [0] }
 ]

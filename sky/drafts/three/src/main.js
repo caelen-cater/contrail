@@ -2,6 +2,7 @@ import { HalfFloatType, LinearFilter, Matrix4, PerspectiveCamera, Vector2, Vecto
 import { loadAir, makeAir } from './air.js'
 import { makeFilm, makePicture } from './picture.js'
 import { SHOTS, towards } from './shots.js'
+import { makeEngine } from './engine.js'
 import { makeStock } from './stock.js'
 
 const ask = new URLSearchParams(location.search)
@@ -34,7 +35,8 @@ film.ready = (async () => {
   const tables = await (ask.has('files') ? loadAir : makeAir)(renderer)
   lap('air')
   look(0)
-  clouds = makeStock({ renderer, camera, tables, shot, preset: ask.get('preset') ?? 'high' })
+  clouds = ask.get('engine') === 'stock' ? makeStock({ renderer, camera, tables, shot, preset: ask.get('preset') ?? 'high' })
+    : makeEngine({ renderer, camera, tables, shot, quality: ask.get('quality') ?? 'best' })
   clouds.size(width, height)
   light = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
   picture = makePicture(tables)
@@ -45,7 +47,8 @@ film.ready = (async () => {
 function frame(t) {
   look(t)
   const p = picture.uniforms
-  p.cloudsLight.value = clouds.draw(t)
+  const [cloudsLight, cloudsWhere] = [clouds.draw(t)].flat()
+  p.cloudsLight.value = cloudsLight
   p.fromClip.value = camera.projectionMatrixInverse
   p.fromView.value = camera.matrixWorld
   p.eye.value = camera.position
