@@ -76,7 +76,7 @@ export function bendShell(gl, weather, straight, billows) {
 // The light that is known beforehand, in a volume as large as the shell. r: how much cloud lies towards the sun,
 // g: how much of the sky is seen, b: how much of the ground is seen, a: how much sunlight is left.
 export function makeLamp(gl, scene, shell, grid, floors) {
-  const target = makeTarget(gl, { width: grid, height: grid, depth: floors, wrap: 'sides' })
+  const make = () => makeTarget(gl, { width: grid, height: grid, depth: floors, wrap: 'sides' })
   const { across, bottom, top } = scene
   const pass = new Pass('Lamp', `
     uniform sampler3D shell; uniform float layer; uniform vec3 sunTowards; uniform vec4 box; uniform float thick; // box: across, bottom, top
@@ -105,5 +105,19 @@ export function makeLamp(gl, scene, shell, grid, floors) {
       lamp = vec4(sun, sky, ground, exp(-0.45 * sun));
     }`,
   { shell, layer: 0, sunTowards: [0, 1, 0], box: [across, bottom, top, 0], thick: 0.065 })
-  return { texture: target.texture, bake(sun) { pass.given.sunTowards = sun; pass.fill(gl, target) } }
+  let now = make(), next = null, floor = 0
+  return {
+    get texture() { return now.texture },
+    bake(sun) { pass.given.sunTowards = sun; pass.fill(gl, now) },
+    // The same for a sun that moves, a few floors in every frame. True when the new light can be used.
+    turn(sun, few = 1) {
+      next ??= make(); if (!floor) pass.given.sunTowards = sun
+      for (let i = 0; i < few && floor < floors; i++, floor++) { pass.given.layer = (floor + 0.5) / floors; pass.draw(gl, next, floor) }
+      if (floor < floors) return false
+      ;[now, next] = [next, now]; floor = 0
+      return true
+    },
+    get sun() { return pass.given.sunTowards },
+    dispose() { now.dispose(); next?.dispose(); pass.dispose(gl) },
+  }
 }

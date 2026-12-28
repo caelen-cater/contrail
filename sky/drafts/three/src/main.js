@@ -27,7 +27,8 @@ const film = { canvas, took: {}, cost: {} }
 let sky, last = -9, since = 0, frames = 0
 film.ready = (async () => {
   const start = performance.now(); let at = start
-  sky = await makeSky(gl, { weather: shot, sun: night ? shot.moon : shot.sun, quality: ask.get('quality') ?? 'best', air: ask.has('files') ? await loadAir(gl, 'node_modules/@takram/three-atmosphere/assets') : null, lap: ask.has('took') ? name => { wait(); film.took[name] = Math.round(performance.now() - at); at = performance.now() } : undefined })
+  const pause = () => new Promise(next => setTimeout(next))
+  sky = await makeSky(gl, { pause, weather: shot, sun: night ? shot.moon : shot.sun, quality: ask.get('quality') ?? 'best', air: ask.has('files') ? await loadAir(gl, 'node_modules/@takram/three-atmosphere/assets') : null, lap: ask.has('took') ? name => { wait(); film.took[name] = Math.round(performance.now() - at); at = performance.now() } : undefined })
   shot.prepare?.(sky.plan)
   sky.size(width, height)
   if (ask.has('took')) console.warn(`took ${JSON.stringify(film.took)}, all ${Math.round(performance.now() - start)} ms`)
@@ -42,6 +43,8 @@ film.draw = t => {
   // After a jump, enough frames before it that the picture is complete.
   if (Math.abs(t - last) > 0.2) { sky.forget(); for (let i = Number(ask.get('warm') ?? 24); i > 0; i--) sky.draw(frameAt(t - i / 30)) }
   if (done) { wait(); since = performance.now() }
+  // With ?day=8 the sun rises by 8 degrees in a second, to see that the light follows without a jump.
+  if (ask.has('day')) sky.turnTo(towards(100 + 4 * t, 20 + Number(ask.get('day')) * t))
   sky.draw(frameAt(t), { done })
   last = t
 }

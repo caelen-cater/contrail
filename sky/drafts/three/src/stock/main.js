@@ -40,7 +40,7 @@ function frame(t) {
   const clouds = stock.draw(t), u = film.u
   const turn = [...camera.matrixWorld.elements]; turn[12] = turn[13] = turn[14] = 0
   u.fromClip.value = invert(camera.projectionMatrix.elements); u.fromView.value = turn; u.eye.value = [0, camera.position.y, 0]
-  Object.assign(picture.given, { cloudsLight: { texture: renderer.properties.get(clouds).__webglTexture }, place: [camera.position.x, camera.position.z], high: [9500, 22 * t] })
+  Object.assign(picture.given, { cloudsLight: { texture: renderer.properties.get(clouds).__webglTexture }, place: [camera.position.x, camera.position.z], high: [9500, 22 * t / 62000] })
   veil.draw(gl, veils); picture.draw(gl, light)
   Object.assign(develop.given, { light: light.texture, glare: glare.draw(light.texture), all: glare.all, exposure: shot.exposure ?? 5 })
   develop.draw(gl)

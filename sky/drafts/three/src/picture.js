@@ -112,8 +112,8 @@ void main() {
     if (night > 0.0) back += night * through * stars(ray, pixel) * 0.9 * (1.0 - disc);
     if (icy > 0.0 && eye.y < high.x) {
       float h = high.x, far = -b + sqrt(b * b - (eye.y - h) * (2.0 * EARTH + eye.y + h));
-      vec3 at = eye + ray * far; vec2 p = (at.xz + place - high.y) / 62000.0; p = mat2(0.83, 0.56, -0.56, 0.83) * p;
-      vec4 ice = texture(cirrus, p), fine = texture(cirrus, p * 3.1 + 0.4);
+      vec3 at = eye + ray * far; vec2 p = mat2(0.83, 0.56, -0.56, 0.83) * (at.xz + place) / 62000.0 - vec2(high.y, 0.0);
+      vec4 ice = texture(cirrus, p), fine = texture(cirrus, p * 3.0 + 0.4);
       float thickness = icy * ice.r * (0.55 + 0.9 * fine.b) * min(2.4, 1.0 / max(0.12, ray.y));
       vec3 sky, sun = GetSunAndSkyScalarIrradiance((at + centre) * METER_TO_LENGTH_UNIT, sunTowards, sky), t2;
       t2 = through;

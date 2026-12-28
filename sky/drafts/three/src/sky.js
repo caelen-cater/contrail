@@ -40,7 +40,7 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
   // What more than one shader asks for. The origin of the shaders lies on the ground under the eye: numbers stay small
   // there, wherever on earth it is. Clouds stand still in the air, and `drift` is where that air has got to.
   const u = {
-    shell, billows, lamp: lamp.texture, box: [scene.across, scene.bottom, scene.top, scene.base], thick: 0.15, sunTowards: { value: sun },
+    shell, billows, lamp: { get value() { return lamp.texture } }, box: [scene.across, scene.bottom, scene.top, scene.base], thick: 0.15, sunTowards: { value: sun },
     fromClip: { value: null }, fromView: { value: null }, eye: { value: [0, 0, 0] }, drift: { value: [0, 0] }, full: { value: [1, 1] },
     grain, few: { value: [1, 1] }, nudge: { value: [0, 0] }, often: q.often, turn: { value: 0 },
     clipBefore: { value: null }, moved: { value: [0, 0, 0] }, fresh: { value: 1 }, light: { value: null }, where: { value: null }, before: { value: null }, beforeWhere: { value: null },
@@ -52,7 +52,7 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
   for (const p of [clouds, settle, veil, picture, film]) { p.link(gl); await pause() }
   lap('shaders')
 
-  let few, now, old, veils, light, shown = [0, 0], frames = 0, last = null
+  let coming = null, haste = 2, few, now, old, veils, light, shown = [0, 0], frames = 0, last = null
   const wrap = x => ((x % scene.across) + scene.across) % scene.across
   const sky = {
     plan, quality: q,
@@ -70,13 +70,15 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
     },
     // Forgets what has gathered, after a jump of the camera.
     forget() { last = null },
-    // The sun has moved on: makes the volume of light anew.
-    light(towards) { u.sunTowards.value = towards; lamp.bake(towards) },
+    // The sun has moved on. The sky follows at once, the shade inside the clouds some frames later: its volume is made anew
+    // beside the pictures, `floors` of it in every frame.
+    turnTo(towards, floors = 2) { u.sunTowards.value = towards; coming = towards; haste = floors },
 
     // frame: { time, view, projection (lists of 16), camera: { position, exposure }, night }. `then` draws what else is in the sky into
     // the light, before the glare and the film; `done` is told when a pass is over.
     draw(frame, { target = null, then = null, done = () => {} } = {}) {
       const { time: t, camera: { position, exposure = 5 }, night = 0 } = frame, way = [wind[0] * t, wind[1] * t]
+      if (coming && lamp.turn(coming, haste) && lamp.sun === coming) coming = null
       const turn = Float64Array.from(frame.view); turn[12] = turn[13] = turn[14] = 0
       u.fromClip.value = invert(frame.projection); u.fromView.value = invert(turn)
       u.eye.value = [0, position[1], 0]; u.drift.value = [wrap(position[0] - way[0]), wrap(position[2] - way[1])]
@@ -93,7 +95,7 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
 
       // Within a cloud vapour passes the lens; the eye has begun to open before that.
       const deep = plan.depth(position[0] - way[0], position[1], position[2] - way[1]), rise = (a, b) => { const s = Math.min(1, Math.max(0, (deep - a) / (b - a))); return s * s * (3 - 2 * s) }, within = rise(-10, 100), eye = rise(-380, 80)
-      Object.assign(picture.given, { cloudsLight: old.textures[0], cloudsWhere: old.textures[1], place: [position[0], position[2]], high: [9500, 22 * t], night, within, gone: u.moved.value })
+      Object.assign(picture.given, { cloudsLight: old.textures[0], cloudsWhere: old.textures[1], place: [position[0], position[2]], high: [9500, (22 * t / 62000) % 1], night, within, gone: u.moved.value })
       veil.draw(gl, veils); done('veil')
       picture.draw(gl, light); done('picture')
       then?.(light, old.textures)
@@ -115,7 +117,7 @@ float shadeAt3(vec3 at) { return shadeAt(vec3(at.x - stand.x + drift.x, at.y, at
 float cloudsBefore(vec2 uv, vec3 at) { float far = distance(vec3(at.x - stand.x, at.y, at.z - stand.z), eye) * 0.001; return texture(cloudsWhere, uv).r < far ? texture(cloudsLight, uv).a : 0.0; }
 `,
     },
-    dispose() { for (const p of [clouds, settle, veil, picture, film]) p.dispose(gl); for (const t of [few, now, old, veils, light, grain, billows, shell, lamp.texture]) t?.dispose() },
+    dispose() { for (const p of [clouds, settle, veil, picture, film]) p.dispose(gl); for (const t of [few, now, old, veils, light, grain, billows, shell, lamp]) t?.dispose() },
   }
   return sky
 }

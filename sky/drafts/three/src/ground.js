@@ -14,7 +14,7 @@ float hills(vec2 p, float finest) {
 }
 // The colour of the ground at a place, where 'wide' is the width of a pixel there in metres; w: 1 where there is sea.
 vec4 groundAt(vec2 at, float wide) {
-  float land = (hills(at / 46000.0 + vec2(3.1, 7.7), log2(46000.0 / wide)) - 0.5) * 34000.0 + at.x * 0.5 - at.y * 0.16 - 3000.0;
+  float land = (hills(at / 46000.0 + vec2(3.1, 7.7), log2(46000.0 / wide)) - 0.5) * 34000.0 + at.x * 0.5 - at.y * 0.16 + 3000.0;
   float shore = clamp(land / max(wide * 1.4, 30.0) + 0.5, 0.0, 1.0);
   vec3 sea = mix(vec3(0.004, 0.017, 0.028), vec3(0.018, 0.06, 0.062), exp(min(land, 0.0) / 1300.0));
   if (shore <= 0.0) return vec4(sea, 1.0);
