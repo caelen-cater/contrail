@@ -396,6 +396,27 @@ const tests: Record<string, Test> = {
     await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing')
   },
 
+  async 'a display that has forgotten a browser asks about it only after a choice'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Veranda', relay)
+    const sam = await Person.arrive(browser)
+    await sam.scan(receiver)
+    await sam.playLink(`${media.origin}/film.mp4`)
+    await receiver.approve()
+    await sam.reads(/^Playing on Veranda/)
+    await sam.click(/^Stop/)
+    await receiver.waitFor('the home screen', ({ showing, pairing }) => showing === 'home' && Boolean(pairing.code))
+    // It is forgotten while its page is somewhere else, so it does not hear about it.
+    await sam.page.goto('about:blank')
+    await receiver.forgetAll()
+    await sam.scan(receiver)
+    await sam.reads(/^Share to Veranda/)
+    await Bun.sleep(1500)
+    expect((await receiver.status()).approval === null, 'the display asked before anything was chosen')
+    await sam.playLink(`${media.origin}/film.mp4`)
+    await receiver.approve()
+    await sam.reads(/^Playing on Veranda/)
+  },
+
   async 'a display that has lost its power is not said to be playing, and comes back by itself'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Attic', relay)
     const ana = await Person.arrive(browser)

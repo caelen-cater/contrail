@@ -44,6 +44,16 @@ export interface ContrailEvents {
   lost: { readonly device: string; readonly error: ContrailError }
 }
 
+export interface ConnectOptions {
+  /** Aborting it rejects with `cancelled` and takes the question off the display. */
+  signal?: AbortSignal
+  /**
+   * `false` for a look at what is on: nothing appears on the display. One that would have to ask somebody first
+   * rejects with `forgotten`. After that, {@link Contrail.pair} and {@link Contrail.pairCode} reach it as a new one.
+   */
+  ask?: boolean
+}
+
 /** Stops the subscription it came from. */
 export type Unsubscribe = () => void
 
@@ -97,10 +107,9 @@ export interface Contrail {
 
   /**
    * Opens a session. Resolves once the display has answered and said its name, which
-   * is before anyone has let this sender in: watch {@link Session.approval}. Aborting
-   * `signal` rejects with `cancelled` and takes the question off the display.
+   * is before anyone has let this sender in: watch {@link Session.approval}.
    */
-  connect(device: Device, options?: { signal?: AbortSignal }): Promise<Session>
+  connect(device: Device, options?: ConnectOptions): Promise<Session>
 
   /** Lets go of a display that `pair` or `pairCode` has reached, when nobody is going to `connect`. */
   release(device: Device): void

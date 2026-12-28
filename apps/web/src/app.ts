@@ -30,6 +30,7 @@ const BLINK = 1000
 const GIVEN_UP = 60_000
 
 type Timer = ReturnType<typeof setTimeout> | undefined
+type Find = (client: Contrail) => Promise<Device>
 
 /** What a display screen starts from. */
 const NOTHING_YET = {
@@ -58,6 +59,8 @@ export class App {
   #wishes = 0
   /** Finds the current display again. `null` for a typed code, which must not be tried twice. */
   #again: (() => void) | null = null
+  /** Reaches it as somebody new, with the link or the code that led here, once it turns out to have forgotten this browser. */
+  #anew: Find | null = null
   #lastSource: Source = 'screen'
   /** The cast of someone else that the person knew about when they opened the form for an address. */
   #agreed: string | undefined
@@ -104,7 +107,8 @@ export class App {
       this.#tools.ways?.set(id, given)
       this.#tools.visit(`/c/${id}`, 'replace')
     }
-    this.#goTo({ id, name: null, known: false }, given ?? kept ?? null, client => {
+    const way = given ?? kept
+    this.#goTo({ id, name: null, known: false }, way ?? null, client => {
       const known = client.devices.find(device => device.id === id)
       if (given) return client.pair(given)
       if (known) return Promise.resolve(known)
@@ -118,7 +122,7 @@ export class App {
       }
       // An address without its key, and a browser that has never been there or has been forgotten.
       throw new ContrailError('forgotten')
-    })
+    }, way ? client => client.pair(way) : null)
   }
 
   openLink(link: string): void {
@@ -126,7 +130,7 @@ export class App {
     const id = /c\/([a-z2-7]{20})/.exec(link)?.[1] ?? ''
     this.#tools.ways?.set(id, url.href)
     this.#tools.visit(`/c/${id}`, 'push')
-    this.#goTo({ id, name: null, known: false }, link, client => client.pair(link))
+    this.#goTo({ id, name: null, known: false }, link, client => client.pair(link), client => client.pair(link))
   }
 
   openDevice(device: Device): void {
@@ -162,7 +166,7 @@ export class App {
       if (visit !== this.#visit) return
       this.#tools.ways?.set(device.id, null)
       this.#tools.visit(`/c/${device.id}`, 'push')
-      this.#goTo(device, null, () => Promise.resolve(device))
+      this.#goTo(device, null, () => Promise.resolve(device), client => client.pairCode(code, relay))
       this.store.set({ code })
       this.#again = null
     } catch (thrown) {
@@ -199,11 +203,16 @@ export class App {
     return this.#loading
   }
 
-  #goTo(device: Device, link: string | null, find: (client: Contrail) => Promise<Device>): void {
+  #goTo(device: Device, link: string | null, find: Find, anew: Find | null = null): void {
     this.#leave()
-    const visit = this.#visit
     this.store.set({ ...NOTHING_YET, place: 'display', device, link, codeTrouble: null })
-    this.#again = () => this.#goTo(device, link, find)
+    this.#again = () => this.#goTo(device, link, find, anew)
+    this.#anew = anew
+    this.#find(find)
+  }
+
+  #find(find: Find): void {
+    const visit = this.#visit
     const finding = this.#client().then(client => {
       if (visit === this.#visit) this.#waitForIt()
       return find(client)
@@ -212,10 +221,10 @@ export class App {
     finding.then(
       found => {
         if (visit !== this.#visit) return
-        this.store.set({ device: cleaned(found) })
+        this.store.set({ device: cleaned({ ...found, name: found.name ?? this.#state.device?.name ?? null }) })
         // One that knows this browser was not asked yet whether it is there. It lets the browser in without asking
         // anybody, so what is on it can be shown right away, and it has answered once it has said that.
-        if (found.known) void this.#join().catch(() => {})
+        if (found.known) this.#look()
         else this.#answered()
       },
       thrown => {
@@ -240,14 +249,24 @@ export class App {
     this.store.set({ found: true })
   }
 
+  /** Finds out what is on a display that knows this browser. Nothing appears on it for that, even if it has forgotten the browser. */
+  #look(): void {
+    const visit = this.#visit
+    this.#join(false).catch(thrown => {
+      if (visit !== this.#visit || ContrailError.from(thrown).reason !== 'forgotten') return
+      if (this.#anew) this.#find(this.#anew)
+      else this.#fail(thrown)
+    })
+  }
+
   /** Asks the display to let this browser in, once. */
-  #join(): Promise<Session> {
+  #join(ask = true): Promise<Session> {
     const visit = this.#visit
     if (this.#joining) return this.#joining
     const abort = (this.#abort = new AbortController())
     this.#joining = (async () => {
       const [client, device] = await Promise.all([this.#client(), this.#finding!])
-      const session = await client.connect(device, { signal: abort.signal })
+      const session = await client.connect(device, { signal: abort.signal, ask })
       if (visit !== this.#visit || abort.signal.aborted) {
         session.end()
         throw new ContrailError('cancelled')
@@ -259,7 +278,7 @@ export class App {
     joining.catch(thrown => {
       if (this.#joining !== joining) return
       this.#joining = null
-      this.#fail(thrown)
+      if (ask || ContrailError.from(thrown).reason !== 'forgotten') this.#fail(thrown)
     })
     return joining
   }
@@ -527,21 +546,12 @@ export class App {
   // ---------------------------------------------------------------- after trouble
 
   retry(): void {
-    const { code, device, found, known, link } = this.#state
+    const { device, known, link } = this.#state
     const friend = known.find(({ id }) => id === device?.id)
-    if (this.#session && friend) {
-      this.#goTo(friend, link, () => Promise.resolve(friend)) // From the start, whatever became of this connection.
-    } else if (code && !this.#session && !friend) {
-      this.goHome() // A typed code cannot be used twice.
-    } else if (found && !this.#joining) {
-      this.#note(null)
-      this.store.set({ trouble: null })
-      void this.#join().catch(() => {})
-    } else if (this.#again) {
-      this.#again()
-    } else {
-      this.goHome()
-    }
+    // From the start, whatever became of the last connection.
+    if (friend) this.#goTo(friend, link, () => Promise.resolve(friend), this.#anew)
+    else if (this.#again) this.#again()
+    else this.goHome() // A typed code cannot be used twice.
   }
 
   /** The last thing again. A file has to be picked again, so that one goes back to the choice. */
@@ -555,11 +565,7 @@ export class App {
   shareOther(): void {
     this.#note(null)
     this.store.set({ trouble: null, wish: null })
-    if (this.#state.found) void this.#rejoinKnown()
-  }
-
-  #rejoinKnown(): Promise<unknown> {
-    return this.#state.device?.known ? this.#join().catch(() => {}) : Promise.resolve()
+    if (this.#state.found && this.#state.device?.known) this.#look()
   }
 
   async forgetDevice(): Promise<void> {
@@ -605,6 +611,7 @@ export class App {
     this.#joining = null
     this.#finding = null
     this.#again = null
+    this.#anew = null
   }
 
   #forgetSession(): void {

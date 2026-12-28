@@ -35,6 +35,9 @@ class Display extends Emitter<LinkEvents> {
   say(event: 'hello' | 'approval' | 'caps' | 'status' | 'session-closed', body: Body): void {
     this.emit(event, { event, body } as never)
   }
+  isReached(): void {
+    this.emit('phase', { event: 'phase', phase: 'reached' })
+  }
   goes(why: string): void {
     this.emit('ended', { event: 'ended', reason: 'closed', why })
   }
@@ -57,8 +60,8 @@ const { createContrail } = await import('../src/client.ts')
 const FILM = { url: 'https://example.org/film.mp4' }
 const file = new File(['x'], 'notes.txt')
 
-async function start() {
-  const kept = new Map([['contrail.displays', JSON.stringify([{ id: 'tv', name: 'Kitchen TV', pairing: 'AAAA', usedAt: 1 }])]])
+async function start(id = 'tv') {
+  const kept = new Map([['contrail.displays', JSON.stringify([{ id, name: 'Kitchen TV', pairing: 'AAAA', usedAt: 1 }])]])
   const wasm = readFileSync(new URL('../../../core/contrail-wasm/pkg/contrail_wasm_bg.wasm', import.meta.url))
   const contrail = await createContrail({ wasm, storage: { get: key => kept.get(key), set: (key, value) => void kept.set(key, value) } })
   const session = await contrail.connect(contrail.devices[0]!)
@@ -79,6 +82,30 @@ beforeEach(() => {
   vi.stubGlobal('addEventListener', window.addEventListener.bind(window))
 })
 afterEach(() => void vi.unstubAllGlobals())
+
+describe('a display that has forgotten this browser', () => {
+  const ID = 'mfrggzdfmztwq2lknnwg'
+  const LINK = `https://contrail.sh/c/${ID}?r=contrail.sh#k=3q2-7wAAAAAAAAAAAAAAAA`
+
+  it('is not asked by a look at what is on, and can be reached as a new one after it', async () => {
+    const { contrail } = await start(ID)
+    const asked = vi.spyOn(Display.prototype, 'proceed').mockImplementationOnce(function (this: Display) { this.goes('forgotten') })
+    const [device] = contrail.devices
+    // The link has just been scanned, so there is a way to ask.
+    expect((await contrail.pair(LINK)).known).toBe(true)
+    expect(await reasonOf(contrail.connect(device!, { ask: false }))).toBe('forgotten')
+    expect([asked.mock.calls.length, contrail.devices]).toEqual([1, []])
+
+    const pairing = contrail.pair(LINK)
+    await Promise.resolve()
+    Display.now.isReached()
+    const again = await pairing
+    expect([again.known, asked.mock.calls.length]).toEqual([false, 1])
+    expect((await contrail.connect(again)).device.name).toBe('Kitchen TV')
+    expect(asked).toHaveBeenCalledTimes(2)
+    asked.mockRestore()
+  })
+})
 
 describe('one thing after another', () => {
   it('says that the first is over before the second is there, and it stays over when the second is refused', async () => {

@@ -230,6 +230,14 @@ export class Receiver {
     return this.call('POST', 'show', { url, durationSec })
   }
 
+  /** Forgets everybody who was let in for good. */
+  async forgetAll(): Promise<void> {
+    const headers = { authorization: `Bearer ${this.#key}` }
+    const { devices } = (await (await fetch(`${this.address}/v1/devices`, { headers })).json()) as { devices: { id: string }[] }
+    if (!devices.length) throw new Error('the display knows nobody')
+    for (const { id } of devices) await fetch(`${this.address}/v1/devices/${id}`, { method: 'DELETE', headers })
+  }
+
   end(): Promise<ReceiverStatus> {
     return this.call('POST', 'session/end')
   }

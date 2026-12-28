@@ -1,5 +1,5 @@
 /** The {@link Contrail} that pages make: small, and there at once. The rest, WebAssembly included, loads when something first needs it. */
-import type { Contrail as Client, ContrailEvents, ContrailOptions, Device } from './api.ts'
+import type { ConnectOptions, Contrail as Client, ContrailEvents, ContrailOptions, Device } from './api.ts'
 import { Emitter } from './emitter.ts'
 import { ContrailError } from './error.ts'
 import { readRelay } from './relay.ts'
@@ -78,7 +78,7 @@ class LazyContrail extends Emitter<ContrailEvents> implements Client {
     return (await this.#ready()).codeLength(relay)
   }
 
-  async connect(device: Device, options?: { signal?: AbortSignal }) {
+  async connect(device: Device, options?: ConnectOptions) {
     return (await this.#ready()).connect(device, options)
   }
 

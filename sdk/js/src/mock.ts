@@ -5,7 +5,7 @@
  * in real life. It is not part of production builds.
  */
 import type {
-  Approval, Caps, CastEnd, Contrail, ContrailEvents, Device, Media, Mine, MirrorOptions, Mode, PlayState, Session,
+  Approval, Caps, CastEnd, ConnectOptions, Contrail, ContrailEvents, Device, Media, Mine, MirrorOptions, Mode, PlayState, Session,
   SessionEvents, ShowOptions, Status,
 } from './api.ts'
 import type { Capture, CaptureSupport } from './capture.ts'
@@ -17,6 +17,8 @@ import { deferred } from './wait.ts'
 export interface Scenario {
   /** The display knows this browser. */
   known?: boolean
+  /** The display has forgotten this browser meanwhile. */
+  forgot?: boolean
   /** Names of displays in the list on the start page. */
   devices?: string[]
   codeLength?: number | null
@@ -41,6 +43,7 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   number: { ask: 'number' },
   queue: { ask: 'queue' },
   known: { known: true },
+  'known-once': { known: true, forgot: true, ask: 'screen' },
   'known-off': { known: true, fail: 'offline' },
   start: { devices: ['Kitchen TV', 'Meeting room 2', 'Door display'] },
   empty: {},
@@ -207,13 +210,17 @@ export class MockContrail extends Emitter<ContrailEvents> implements Contrail {
     return this.#scenario.codeLength === undefined ? CODE.length : this.#scenario.codeLength
   }
 
-  async connect(device: Device, { signal }: { signal?: AbortSignal } = {}): Promise<Session> {
+  async connect(device: Device, { signal, ask = true }: ConnectOptions = {}): Promise<Session> {
     await this.#clock.wait(350)
     // The real client gives a display that it knows some time to come back.
     if (device.known && failing(this.#scenario, 'find')) await this.#clock.wait(8000)
     if (signal?.aborted) throw new ContrailError('cancelled')
     if (this.#typed || device.known) this.#failAt('find')
     this.#failAt('join')
+    if (this.#scenario.forgot && !ask) {
+      await this.forget(device)
+      throw new ContrailError('forgotten')
+    }
     const session = new MockSession({ ...device, name: device.name ?? 'Kitchen TV' }, this, this.#scenario, this.#clock, this.#display)
     void session.askIn()
     return session

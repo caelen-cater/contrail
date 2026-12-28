@@ -661,6 +661,33 @@ describe('known displays', () => {
     expect(scene()).toBe('code')
   })
 
+  it('that have forgotten this browser ask about it only after a choice, like about anybody', async () => {
+    const link = start('known-once')
+    const connect = vi.spyOn(link.client, 'connect')
+    await pass(20 * SECONDS)
+    expect([link.scene(), link.state().found, link.state().approval, link.state().device?.name]).toEqual(['ready', true, null, 'Kitchen TV'])
+    expect(connect).toHaveBeenCalledTimes(1)
+    void link.app.shareScreen()
+    await pass(1 * SECONDS)
+    expect(link.scene()).toBe('approve')
+
+    const code = start('known-once', { address: 'https://contrail.sh/' })
+    void code.app.submitCode('K74M9X')
+    await pass(20 * SECONDS)
+    expect([code.scene(), code.state().found, code.state().approval]).toEqual(['ready', true, null])
+    expect(code.scenes).toEqual(['code', 'ready'])
+    void code.app.shareScreen()
+    await pass(1 * SECONDS)
+    expect(code.scene()).toBe('approve')
+
+    // Without a link or a code there is no way to ask.
+    const list = start('known-once', { address: 'https://contrail.sh/' })
+    await pass(1 * SECONDS)
+    list.app.openDevice(list.state().known[0]!)
+    await pass(2 * SECONDS)
+    expect([list.scene(), list.state().trouble?.reason]).toEqual(['trouble', 'forgotten'])
+  })
+
   it('open from their address without the secret, others do not', async () => {
     const address = 'https://contrail.sh/c/mfrggzdfmztwq2lknnwg'
     const known = start('known', { address })
@@ -705,6 +732,17 @@ describe('failures', () => {
     expect(declined.state().trouble?.reason).toBe('declined')
     expect(log).toHaveBeenCalledTimes(1)
     log.mockRestore()
+  })
+
+  it('does not ask the display again by itself after another try, because nothing is chosen any more', async () => {
+    const { app, client, scene } = start('crowded')
+    const connect = vi.spyOn(client, 'connect')
+    void app.shareScreen()
+    await pass(3 * SECONDS)
+    expect(scene()).toBe('trouble')
+    app.retry()
+    await pass(3 * SECONDS)
+    expect([scene(), connect.mock.calls.length]).toEqual(['ready', 1])
   })
 
   it('goes on from a failure that the display recovered from', async () => {

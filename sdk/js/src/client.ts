@@ -1,6 +1,6 @@
 /** The real {@link Contrail}: the Rust core for the protocol, the browser for sockets and media. */
 import type {
-  Approval, Caps, CastEnd, Contrail, ContrailEvents, ContrailOptions, Device, Media, Mine, MirrorOptions, Mode, Session,
+  Approval, Caps, CastEnd, ConnectOptions, Contrail, ContrailEvents, ContrailOptions, Device, Media, Mine, MirrorOptions, Mode, Session,
   SessionEvents, ShowOptions, Status,
 } from './api.ts'
 import { core, loadCore, type Body, type IceServers, type LinkEvent, type Target } from './core.ts'
@@ -147,8 +147,8 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
     }
   }
 
-  async connect(device: Device, { signal }: { signal?: AbortSignal } = {}): Promise<Session> {
-    const opening = this.#openings.get(device.id)
+  async connect(device: Device, { signal, ask = true }: ConnectOptions = {}): Promise<Session> {
+    const opening = ask && this.#openings.get(device.id)
     if (opening) {
       this.#openings.delete(device.id)
       return this.#open(device, opening, signal)
@@ -166,6 +166,7 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
         this.#changed()
       }
     }
+    if (!ask) throw new ContrailError('forgotten')
     if (!way) throw new ContrailError(device.known ? 'forgotten' : 'link_changed')
     if (!way.scanned) this.#ways.delete(device.id)
     await this.#reach(device.id, way, signal)
