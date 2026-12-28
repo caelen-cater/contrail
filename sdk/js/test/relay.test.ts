@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createContrail } from '../src/client.ts'
+import { Contrail } from '../src/contrail.ts'
 import type { ContrailError } from '../src/error.ts'
 import { toText } from '../src/storage.ts'
 
@@ -128,5 +129,26 @@ describe('a display that this browser knows, on another relay', () => {
   it('or cannot be reached', async () => {
     const contrail = await start('silence')
     expect(await ending(contrail.connect(contrail.devices[0]!))).toMatchObject({ reason: 'no_connection', relay: 'other.example.org' })
+  })
+})
+
+describe('the name of a relay', () => {
+  it('may be written as a browser shows it', async () => {
+    const contrail = await start(404)
+    for (const [relay, url] of [
+      ['https://contrail.sh/', 'https://contrail.sh/v1/pair/code/'], ['contrail.sh/', 'https://contrail.sh/v1/pair/code/'], ['http://localhost:8080/', 'http://localhost:8080/v1/pair/code/'],
+      ['http://[fd00::20]:8080', 'http://[fd00::20]:8080/v1/pair/code/'],
+    ] as const) {
+      asked.length = 0
+      expect(await ending(contrail.pairCode('K74M9X', relay))).toMatchObject({ reason: 'code_unknown', relay: relay.replace(/\/$/, '') })
+      expect(asked[0]).toBe(`${url}K7`)
+    }
+    expect(new Contrail({ relay: 'https://contrail.sh/' }).relay).toBe('https://contrail.sh')
+  })
+
+  it.each(['wss://contrail.sh', 'https://contrail.sh/api', 'my relay', 'https://', 'me@contrail.sh'])('%s is a mistake, and not a wrong code', async relay => {
+    expect(() => new Contrail({ relay })).toThrow(expect.objectContaining({ reason: 'unexpected', message: expect.stringContaining(`"${relay}" is not a relay`) }))
+    const contrail = await start(404)
+    expect((await ending(contrail.pairCode('K74M9X', relay))).reason).toBe('unexpected')
   })
 })

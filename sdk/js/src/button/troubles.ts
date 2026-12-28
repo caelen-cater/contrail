@@ -19,6 +19,7 @@ export function explain({ reason, details }: ContrailError, name: string | null,
   const Tv = name ?? 'The display'
   const host = plainSite(details.relay ?? site)
   const say = (title: string, body: string, again?: string): Message => ({ title, body, ...(again && { again }) })
+  const notSetUp = () => say('This page is not set up to send anything', 'That is not on your side, and trying again does not help. Tell whoever looks after the page.')
   const reasons: Partial<Record<FailureReason, () => Message>> = {
     bad_link: () => say('This link is not complete', 'Part of it is missing. Type the code next to it instead.', 'Type the code'),
     link_changed: () => say(`The code on ${tv} has changed`, 'It changes after each use, and every hour. Type the new one.', CODE),
@@ -52,9 +53,9 @@ export function explain({ reason, details }: ContrailError, name: string | null,
     protected: () => say('This video is protected', 'Its makers do not let it leave their own apps, so it cannot be sent to a display. Try their app on the TV itself.'),
     network_blocked: () => say(`This browser may not reach ${tv}`, 'Allow this page to use devices on your network. The setting is next to the address at the top of the browser.', RETRY),
     browser_too_old: () => say('This browser cannot do that', 'It is too old, or one of its privacy settings is in the way. Update it, or open this page in another browser.'),
-    page_broken: () => details.byPolicy
-      ? say('This page is not set up to send anything', 'That is not on your side, and trying again does not help. Tell whoever looks after the page.')
-      : say('Part of this page did not load', 'Check your internet connection, then try again.', RETRY),
+    page_broken: () => details.byPolicy ? notSetUp() : say('Part of this page did not load', 'Check your internet connection, then try again.', RETRY),
+    // With a relay in it, that is what the page has got wrong.
+    unexpected: () => details.relay !== undefined ? notSetUp() : say(`Something went wrong with ${tv}`, 'Try again. If it keeps happening, switch the display off and on.', RETRY),
   }
-  return reasons[reason]?.() ?? say(`Something went wrong with ${tv}`, 'Try again. If it keeps happening, switch the display off and on.', RETRY)
+  return (reasons[reason] ?? reasons.unexpected!)()
 }

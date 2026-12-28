@@ -306,7 +306,10 @@ export interface ContrailStorage {
 }
 
 export interface ContrailOptions {
-  /** The host that typed codes are looked up on, or its whole address. `contrail.sh` when none is named. */
+  /**
+   * The host that typed codes are looked up on, or its whole address. `contrail.sh` when none is named.
+   * `new Contrail` throws when it is neither.
+   */
   relay?: string
   /** For this sender's keys, its name and the displays that know it. `localStorage` when there is none. */
   storage?: ContrailStorage

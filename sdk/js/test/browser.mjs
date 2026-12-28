@@ -348,6 +348,30 @@ test('tells whoever made the page that its policy is in the way, and does not se
   complaints.length = 0
 })
 
+test('takes the address of a relay as a browser shows it, and does not blame the code for one that is none', async ({ page, open, complaints }) => {
+  const asked = []
+  await page.route('https://one.example.org/**', route => {
+    asked.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: '' })
+  })
+  await open(PLAIN.replace('<contrail-button', '<contrail-button relay="https://one.example.org/"'), '')
+  await opener(page).click()
+  await page.locator('[part=body]').getByText('It is next to one.example.org, in two groups.').waitFor()
+  await page.keyboard.type('k74m9x')
+  await page.keyboard.press('Enter')
+  await page.getByText('one.example.org is out of order').waitFor()
+  assert.ok(asked.some(path => path.startsWith('/v1/')), asked.join())
+  complaints.length = 0
+
+  await open(PLAIN.replace('<contrail-button', '<contrail-button relay="wss://one.example.org/v1"'), '')
+  await opener(page).click()
+  await page.waitForFunction(() => document.querySelector('contrail-button').state === 'failed')
+  assert.equal(await heading(page), 'This page is not set up to send anything')
+  assert.deepEqual(await heard(page, 'failure'), ['unexpected'])
+  assert.deepEqual(complaints.map(text => text.trim()), ['Contrail: "wss://one.example.org/v1" is not a relay. Name its host, such as contrail.sh, or its address, such as https://contrail.sh'])
+  complaints.length = 0
+})
+
 test('needs no WebRTC for an address, and does not call a browser without WebAssembly old', async ({ page, open, complaints }) => {
   await page.route(url => url.hostname === 'contrail.sh', route => route.abort())
   await page.addInitScript(() => { delete window.RTCPeerConnection })

@@ -9,6 +9,7 @@ import { Emitter } from './emitter.ts'
 import { ContrailError, type FailureDetails, type FailureReason } from './error.ts'
 import { noConnection, originOf, relayAddress, seconds, tooBusy, turnedAway } from './network.ts'
 import { positionAt } from './position.ts'
+import { readRelay } from './relay.ts'
 import { FileLink, MirrorLink } from './rtc.ts'
 import { Kept, toBytes, toText } from './storage.ts'
 import { deferred } from './wait.ts'
@@ -122,7 +123,8 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
     return { id: read.receiver, name: null, known: false }
   }
 
-  async pairCode(code: string, relay = this.relay): Promise<Device> {
+  async pairCode(code: string, at = this.relay): Promise<Device> {
+    const relay = readRelay(at)
     const receiver = await this.#lookUp(code, relay)
     const way = { target: { code, receiver, relay: relayAddress(relay) }, scanned: false }
     const known = this.#known.get(receiver)
@@ -137,7 +139,7 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
 
   async codeLength(relay = this.relay): Promise<number | null> {
     try {
-      const answer = await fetch(new URL('/.well-known/contrail', originOf(relay)), { credentials: 'omit', signal: AbortSignal.timeout(LOOK_UP_LIMIT) })
+      const answer = await fetch(new URL('/.well-known/contrail', originOf(readRelay(relay))), { credentials: 'omit', signal: AbortSignal.timeout(LOOK_UP_LIMIT) })
       const { codeLength } = (await answer.json()) as { codeLength?: unknown }
       return typeof codeLength === 'number' && codeLength > SECRET_HALF ? codeLength : null
     } catch {

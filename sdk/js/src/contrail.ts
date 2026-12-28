@@ -2,6 +2,7 @@
 import type { Contrail as Client, ContrailEvents, ContrailOptions, Device } from './api.ts'
 import { Emitter } from './emitter.ts'
 import { ContrailError } from './error.ts'
+import { readRelay } from './relay.ts'
 import { Kept } from './storage.ts'
 import { within } from './wait.ts'
 
@@ -17,8 +18,8 @@ class LazyContrail extends Emitter<ContrailEvents> implements Client {
 
   constructor(options: ContrailOptions = {}) {
     super()
-    this.#options = { ...options, relay: options.relay || 'contrail.sh' }
-    this.relay = this.#options.relay!
+    this.relay = readRelay(options.relay || 'contrail.sh')
+    this.#options = { ...options, relay: this.relay }
     this.#kept = new Kept(options)
     // Once the client is there, it hears of this first and passes it on.
     this.#kept.watch(() => this.#client ?? this.emit('devices', this.devices))

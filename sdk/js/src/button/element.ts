@@ -73,6 +73,8 @@ export class ContrailButton extends Base {
   #client: Client | null = null
   /** The `relay` that the client was made for. `undefined` when the page has set one of its own. */
   #clientOf: string | null | undefined
+  /** What is wrong with the `relay` attribute, if anything is. */
+  #misnamed: ContrailError | null = null
   #codeLength: Promise<number | null> | null = null
   #player: Player | null = null
   #part: Part | null = null
@@ -137,6 +139,7 @@ export class ContrailButton extends Base {
 
   /** `src`, `title`, `poster` and `type`, and what they leave out from the player that `for` names. */
   #media(): Media {
+    if (this.#misnamed) throw this.#misnamed
     const video = this.#video()
     const title = this.getAttribute('title') || video?.title || document.title
     const poster = this.poster || video?.poster
@@ -177,7 +180,13 @@ export class ContrailButton extends Base {
   get contrail(): Client {
     const relay = this.getAttribute('relay')
     if (!this.#client || (this.#clientOf !== undefined && this.#clientOf !== relay && !this.#caster.isBusy)) {
-      this.contrail = clientFor(relay)
+      try {
+        this.contrail = clientFor(relay)
+      } catch (thrown) {
+        // The panel says so, and needs a sender to be drawn with.
+        this.contrail = clientFor(null)
+        this.#misnamed = ContrailError.from(thrown)
+      }
       this.#clientOf = relay
     }
     return this.#client!
@@ -185,6 +194,7 @@ export class ContrailButton extends Base {
 
   set contrail(client: Client) {
     this.#client = client
+    this.#misnamed = null
     this.#clientOf = undefined
     this.#codeLength = null
     this.#partOf = null
