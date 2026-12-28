@@ -292,7 +292,7 @@ jobs:
         with: { name: contrail-windows, path: dist }
       - name: Install it, start it, install it again, take it away
         run: |
-          Set-DisplayResolution -Width 1280 -Height 720 -Force
+          if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1280 -Height 720 -Force }
           apps/desktop/packaging/windows/try-installer.ps1 (Get-Item dist/*.exe).FullName "$env:RUNNER_TEMP\shots"
       # There is no GStreamer here but the one in the installer, so this shows that nothing is missing in it.
       - uses: oven-sh/setup-bun@v2

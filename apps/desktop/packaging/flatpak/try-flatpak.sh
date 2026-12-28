@@ -24,7 +24,7 @@ sleep 1
 dbus-run-session -- bash -c '
   set -euo pipefail
   until_() { for _ in $(seq 1 90); do eval "$2" && { echo "ok    $1"; return; }; sleep 0.5; done; import -window root "$seen/failed.png"; echo "waited for: $1"; tail -n 50 "$seen"/*.log; exit 1; }
-  flatpak run $id 2> "$seen/contrail.log" & app=$!
+  flatpak run --env=RUST_LOG=info,display=debug $id 2> "$seen/contrail.log" & app=$!
   until_ "the window" "xdotool search --onlyvisible --name ^Contrail\$ > /dev/null 2>&1"
   sleep 4
   import -window root "$seen/window.png"

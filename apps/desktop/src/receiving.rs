@@ -144,13 +144,12 @@ async fn run(
             }));
         };
         say(State::Starting, false);
-        let started = Instant::now();
         let mut failed = true;
         match start(&relay).await {
             Ok(mut display) => {
                 page.send_replace(Some(display.page.clone()));
-                let asked = follow(&mut display, &mut asks, &view).await;
-                failed = !asked && started.elapsed() < TOO_SOON;
+                let well = follow(&mut display, &mut asks, &view).await;
+                failed = !well;
                 let log = display.end().await;
                 if failed && let Ok(last) = log.await {
                     tracing::error!(%last, "the display ended by itself");
@@ -252,12 +251,14 @@ fn key() -> Option<String> {
     Some(key.trim().to_owned())
 }
 
-/// Looks at what it is doing until it ends or has to. Says whether it had to.
+/// Looks at what it is doing until it ends or has to. Says whether it ended as it should:
+/// because somebody wanted it to, here or in its own window.
 async fn follow(
     display: &mut Display,
     asks: &mut mpsc::UnboundedReceiver<Ask>,
     view: &watch::Sender<Arc<Receiving>>,
 ) -> bool {
+    let started = Instant::now();
     loop {
         if let Ok(status) = status(&display.page).await {
             let new = Arc::new(describe(&status));
@@ -270,8 +271,10 @@ async fn follow(
         let next = Instant::now() + LOOK_EVERY;
         loop {
             tokio::select! {
-                // The person has closed its window.
-                _ = display.child.wait() => return false,
+                ended = display.child.wait() => {
+                    return ended.is_ok_and(|status| status.success())
+                        && started.elapsed() >= TOO_SOON;
+                }
                 ask = asks.recv() => match ask {
                     Some(Ask::Start { .. }) => {}
                     Some(Ask::Stop) | None => return true,
