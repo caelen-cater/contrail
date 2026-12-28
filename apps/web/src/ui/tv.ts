@@ -59,7 +59,8 @@ function seen(content: Content): boolean {
 function fill(picture: HTMLElement, content: Content): () => void {
   let release = () => {}
   if ('capture' in content) {
-    const video = h('video', { muted: true, playsinline: true, autoplay: true })
+    // Firefox gives a video a stop for the Tab key, though there is nothing to do on this one.
+    const video = h('video', { muted: true, playsinline: true, autoplay: true, tabindex: -1 })
     video.muted = true
     video.srcObject = content.capture.stream
     picture.replaceChildren(video)
