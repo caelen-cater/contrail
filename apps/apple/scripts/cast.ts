@@ -3,14 +3,18 @@
  *
  *   bun apps/apple/scripts/cast.ts <port of the sender> <port of the display> <films> -- <a command that takes a picture of the display and is given its name>
  */
-import { $ } from 'bun'
+import { spawn } from 'bun'
 import { onPort, type State, until } from './puppet.ts'
 
 const [from, to, films, , ...camera] = process.argv.slice(2)
 const [sender, display] = [await onPort(Number(from)), await onPort(Number(to))]
 interface Shown extends State { phase?: string; video?: boolean; cast?: { state: string; position: number; by: string } }
 const look = () => display.tell('state') as Promise<Shown>
-const picture = async (name: string) => { await $`${[...camera, name]}`.quiet().nothrow() }
+/** The system's own camera has been seen to hang, and a test must not wait for it. */
+const picture = async (name: string) => {
+  const run = spawn([...camera, name], { stdout: 'ignore', stderr: 'ignore', timeout: 20_000, killSignal: 'SIGKILL' })
+  if (await run.exited) console.log(`      no picture of ${name}: ${run.signalCode ?? run.exitCode}`)
+}
 
 let failed = 0
 async function step(name: string, work: () => Promise<unknown>): Promise<void> {
