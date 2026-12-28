@@ -93,7 +93,9 @@ pub enum Cast {
         /// Where to start, in milliseconds.
         start_at: Millis,
     },
-    /// A live screen, over WebRTC. The app goes on with [`Command::RtcOffer`].
+    /// A live screen. With Contrail that is WebRTC, and the app goes on with
+    /// [`Command::RtcOffer`]. A system that does it in another way refuses the offer, and
+    /// has a way of its own to take the frames.
     Mirror {
         /// What to show.
         title: Option<String>,
