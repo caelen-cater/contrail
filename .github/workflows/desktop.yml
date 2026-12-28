@@ -18,8 +18,9 @@ on:
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
+# A run that somebody has asked for goes on when somebody else pushes.
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 permissions:
