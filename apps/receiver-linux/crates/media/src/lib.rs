@@ -9,6 +9,7 @@ pub mod peer;
 mod playback;
 mod resolve;
 mod setup;
+mod upright;
 
 pub use caps::{Decoder, Decoders, VideoCodec, probe};
 pub use peer::IceServer;

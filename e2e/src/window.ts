@@ -17,7 +17,7 @@ import { expect, GUESTS, run, type Stage, type Tests } from './tests.ts'
 import { type Receiver, until } from './world.ts'
 
 const SHOTS = process.env['SHOTS']
-const COLOURS = { red: 0xc83232, green: 0x28963c, blue: 0x3250c8, yellow: 0xd2be32, violet: 0x9632b4 }
+const COLOURS = { black: 0, red: 0xc83232, green: 0x28963c, blue: 0x3250c8, yellow: 0xd2be32, violet: 0x9632b4 }
 type Colour = keyof typeof COLOURS
 type Rgb = [number, number, number]
 
@@ -26,12 +26,24 @@ const hex = (colour: Colour) => COLOURS[colour].toString(16)
 
 /** A film and a photo of each colour, so that one look tells which cast is on. */
 async function paint({ folder }: MediaServer): Promise<void> {
-  for (const colour of Object.keys(COLOURS) as Colour[]) {
+  for (const colour of (Object.keys(COLOURS) as Colour[]).filter(colour => COLOURS[colour])) {
     const film = join(folder, `${colour}.mp4`)
     if (await Bun.file(film).exists()) continue
     await $`ffmpeg -loglevel error -y -f lavfi -i color=c=0x${hex(colour)}:size=1280x720:rate=10 -f lavfi -i sine=440:sample_rate=48000 -t 40 -c:v libx264 -preset ultrafast -g 10 -pix_fmt yuv420p -c:a aac -movflags +faststart ${film}`
     await $`ffmpeg -loglevel error -y -f lavfi -i color=c=0x${hex(colour)}:size=1600x900 -frames:v 1 ${join(folder, `${colour}.png`)}`
   }
+}
+
+/** A photo as a phone stores it that was held upright: lying on its left side, with a word on how to turn it. */
+async function phonePhoto({ folder }: MediaServer): Promise<string> {
+  const plain = join(folder, 'lying.jpg')
+  await $`ffmpeg -loglevel error -y -f lavfi -i color=c=0x${hex('green')}:size=800x900 -f lavfi -i color=c=0x${hex('yellow')}:size=800x900 -filter_complex hstack -frames:v 1 ${plain}`
+  const file = Buffer.from(await Bun.file(plain).arrayBuffer())
+  // EXIF with one entry: orientation 6, a quarter turn to the right.
+  const exif = Buffer.from('ffe10022457869660000' + '49492a0008000000' + '0100' + '120103000100000006000000' + '00000000', 'hex')
+  const photo = join(folder, 'phone.jpg')
+  await Bun.write(photo, Buffer.concat([file.subarray(0, 2), exif, file.subarray(2)]))
+  return photo
 }
 
 /** A display in a window that fills a desktop of its own. */
@@ -59,11 +71,11 @@ class Tv {
     return [...bytes.subarray(0, 3)] as Rgb
   }
 
-  /** Waits for a colour in the middle of the display and sees that it stays there. */
-  async shows(colour: Colour, seconds = 2): Promise<void> {
+  /** Waits for a colour in the middle of the display, or in another place, and sees that it stays there. */
+  async shows(colour: Colour, seconds = 2, place?: string): Promise<void> {
     let last: Rgb = [0, 0, 0]
     const wanted = parts(COLOURS[colour])
-    const is = async () => (last = await this.colour()).every((part, at) => Math.abs(part - wanted[at]!) < 25)
+    const is = async () => (last = await this.colour(place)).every((part, at) => Math.abs(part - wanted[at]!) < 25)
     const what = () => `the display to be ${colour} (${wanted}), and it is ${last}`
     try {
       await until(colour, is, 12_000)
@@ -159,6 +171,23 @@ const tests: Tests = {
       await sam.reads(/is showing something on Hall/)
       await share(sam, 'green')
       await tv.shows('green')
+    })
+  },
+
+  async 'a photo from a phone that was held upright is upright'(stage) {
+    const photo = await phonePhoto(stage.media)
+    const tv = await Tv.start(stage, 'Kitchen')
+    await withBrowser(async browser => {
+      const ana = await Person.arrive(browser)
+      await ana.scan(tv.receiver)
+      for (const mode of ['url', 'file']) {
+        if (mode === 'url') await ana.playLink(`${stage.media.origin}/phone.jpg`)
+        else await pick(ana, photo)
+        await tv.receiver.waitFor('the photo', ({ cast }) => cast.session?.mode === mode && cast.state === 'playing')
+        await tv.shows('green', 1, '200x200+540+100')
+        await tv.shows('yellow', 1, '200x200+540+420')
+        await tv.shows('black', 0, '200x500+50+110')
+      }
     })
   },
 

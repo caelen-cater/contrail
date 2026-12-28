@@ -4,8 +4,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use gst::glib;
 use gst::prelude::*;
 
+use super::upright;
 use super::{
     Failure, FailureKind, LoadRequest, MediaEvent, PlayState, Progress, Reporter, VideoOutput,
     Volume,
@@ -56,13 +58,18 @@ impl Playback {
             .property("video-sink", output.sink()?)
             .property("audio-sink", audio_sink()?)
             .build()?;
-        if request.still {
-            // Phones store photographs on their side and say so in the file.
-            let turn = gst::ElementFactory::make("videoflip")
-                .property_from_str("video-direction", "auto")
-                .build()?;
-            playbin.set_property("video-filter", &turn);
+        let turn = request
+            .still
+            .then(|| {
+                gst::ElementFactory::make("videoflip")
+                    .property_from_str("video-direction", "auto")
+                    .build()
+            })
+            .transpose()?;
+        if let Some(turn) = &turn {
+            playbin.set_property("video-filter", turn);
         }
+        let turn = turn.map(|turn| turn.downgrade());
         let traffic = Arc::new(AtomicBool::new(false));
         let seen = traffic.clone();
         playbin.connect("source-setup", false, move |values| {
@@ -71,12 +78,14 @@ impl Playback {
                 source.set_property("user-agent", USER_AGENT);
             }
             let seen = seen.clone();
-            source
-                .static_pad("src")?
-                .add_probe(gst::PadProbeType::BUFFER, move |_, _| {
-                    seen.store(true, Ordering::Relaxed);
-                    gst::PadProbeReturn::Ok
-                });
+            let data = source.static_pad("src")?;
+            if let Some(turn) = turn.as_ref().and_then(glib::WeakRef::upgrade) {
+                upright::by_the_file(&data, &turn);
+            }
+            data.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                seen.store(true, Ordering::Relaxed);
+                gst::PadProbeReturn::Ok
+            });
             None
         });
 
@@ -401,7 +410,7 @@ impl Worker {
     }
 }
 
-fn classify(error: &gst::glib::Error, debug: Option<&str>) -> Failure {
+fn classify(error: &glib::Error, debug: Option<&str>) -> Failure {
     let kind = if let Some(error) = error.kind::<gst::StreamError>() {
         match error {
             gst::StreamError::Decrypt | gst::StreamError::DecryptNokey => FailureKind::Drm,
