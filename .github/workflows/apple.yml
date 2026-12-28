@@ -6,11 +6,6 @@ on:
     paths: ['apps/apple/**', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
   workflow_dispatch:
 
-concurrency:
-  group: apple-${{ github.ref }}
-  # The core changes often, and a run that is nearly done says more than one that has just begun. The next one waits.
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
@@ -20,13 +15,16 @@ env:
   RUST_VERSION: 1.100.1
 
 # GitHub is often short of machines with Apple's own processors, and gives up a job that has waited 15 minutes for one. So
-# everything that can runs on Intel, and only the simulator of Apple TV, which the core has no Intel build for, does not.
+# everything that can runs on Intel, and only the simulator of Apple TV does not: WebRTC has no Intel build for it. When that
+# job was given up, "Re-run failed jobs" tries again.
+#
+# The core changes often, and a job that is nearly done says more than one that has just begun. So the next one waits.
 jobs:
-  mac:
-    name: The core, the package and the Mac app
-    needs: media
+  core:
+    name: The core
     runs-on: macos-26-intel
-    timeout-minutes: 90
+    timeout-minutes: 60
+    concurrency: { group: 'apple-core-${{ github.ref }}', cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v7
       - id: made
@@ -52,6 +50,16 @@ jobs:
       - if: steps.made.outputs.cache-hit != 'true'
         run: core/contrail-ffi/tests/run.sh swift
 
+  mac:
+    name: The package and the Mac app
+    needs: [core, media]
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    concurrency: { group: 'apple-mac-${{ github.ref }}', cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
@@ -68,6 +76,13 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v7
         with: { name: log-mac, path: apps/apple/build/build.log, retention-days: 1 }
+      - uses: actions/download-artifact@v8
+        with: { name: media, path: apps/apple/build/media }
+      - name: Run the Mac app
+        run: apps/apple/scripts/try-mac.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: pictures-mac, path: apps/apple/build/pictures, retention-days: 7 }
       - if: success() || failure()
         name: Build the Apple TV app as it would ship
         run: apps/apple/scripts/build.sh ContrailTV generic/platform=tvOS -configuration Release CODE_SIGNING_ALLOWED=NO
@@ -84,20 +99,13 @@ jobs:
           probe=$(swift build --package-path apps/apple/ContrailKit --show-bin-path)/contrail-probe
           bun apps/apple/scripts/conformance.ts receiver --media https://example.org/film.mp4 -- "$probe"
           bun apps/apple/scripts/conformance.ts sender -- "$probe"
-      - uses: actions/download-artifact@v8
-        with: { name: media, path: apps/apple/build/media }
-      - name: Run the Mac app
-        run: apps/apple/scripts/try-mac.sh
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: pictures-mac, path: apps/apple/build/pictures, retention-days: 7 }
 
   tv:
     name: The Apple TV app in a simulator
-    needs: mac
-    if: success() || failure()
+    needs: [core, media]
     runs-on: macos-26
     timeout-minutes: 50
+    concurrency: { group: 'apple-tv-${{ github.ref }}', cancel-in-progress: false }
     defaults:
       run:
         working-directory: apps/apple
