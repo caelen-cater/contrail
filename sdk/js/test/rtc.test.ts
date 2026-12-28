@@ -7,10 +7,13 @@ import { MirrorLink } from '../src/rtc.ts'
 /** As much of a connection as the link looks at. The test says how it is doing. */
 class Peer {
   static readonly all: Peer[] = []
+  static generateCertificate = async () => 'made before'
+  readonly settings: RTCConfiguration
   connectionState = 'new'
   localDescription = { sdp: 'v=0' }
   onconnectionstatechange = () => {}
-  constructor() {
+  constructor(settings: RTCConfiguration) {
+    this.settings = settings
     Peer.all.push(this)
   }
   addTransceiver() {
@@ -72,4 +75,13 @@ it('mends a connection that comes back, without a word', async () => {
   await vi.advanceTimersByTimeAsync(60_000)
   expect([failed, Peer.all.length]).toEqual([[], 2])
   link.stop()
+})
+
+it('gives each connection its certificate, and does without where the browser makes none', async () => {
+  const { link } = await start(yes)
+  vi.spyOn(Peer, 'generateCertificate').mockRejectedValue(new DOMException('no', 'NotSupportedError'))
+  const { link: other, failed } = await start(yes)
+  expect([Peer.all.map(({ settings }) => settings.certificates), failed]).toEqual([[['made before'], undefined], []])
+  link.stop()
+  other.stop()
 })

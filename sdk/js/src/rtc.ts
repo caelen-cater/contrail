@@ -25,6 +25,19 @@ interface Hooks {
   readonly policy: RTCIceTransportPolicy
 }
 
+/**
+ * A certificate for a connection. Chromium sometimes makes its offer a moment before the connection has one of its own,
+ * and then refuses it: "Fingerprint provided but no identity available".
+ */
+async function certificate(): Promise<RTCCertificate | null> {
+  try {
+    const kind: EcKeyGenParams = { name: 'ECDSA', namedCurve: 'P-256' }
+    return await RTCPeerConnection.generateCertificate(kind)
+  } catch {
+    return null
+  }
+}
+
 /** One cast's worth of peer connections: a new one takes over when the old one breaks. */
 abstract class MediaLink {
   protected readonly driver: LinkDriver
@@ -36,6 +49,7 @@ abstract class MediaLink {
   #answered = false
   #held: Body[] = []
   #ice: IceServers = { servers: [], ttl: 0, at: 0 }
+  #certificate: RTCCertificate | null = null
   #offering = false
   #again = false
   #timer: ReturnType<typeof setTimeout> | undefined
@@ -60,7 +74,7 @@ abstract class MediaLink {
   protected check(_peer: RTCPeerConnection): void {}
 
   async start(ice: Promise<IceServers>): Promise<void> {
-    this.#ice = await ice
+    [this.#ice, this.#certificate] = await Promise.all([ice, certificate()])
     await this.#offer()
     if (this.#over) return
     this.#checks = setInterval(() => this.#watch(), CHECK_EVERY)
@@ -93,6 +107,7 @@ abstract class MediaLink {
       bundlePolicy: 'max-bundle',
       iceServers: this.#ice.servers,
       iceTransportPolicy: this.#hooks.policy,
+      ...(this.#certificate && { certificates: [this.#certificate] }),
     })
     this.#peer = peer
     try {
