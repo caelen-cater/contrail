@@ -1,0 +1,292 @@
+/**
+ * The browser extension in a real Firefox, on a desktop that nobody sees, against a relay and a receiver. Everything a
+ * person would press is pressed with the mouse and the keyboard of that desktop.
+ *
+ *   node apps/extension/scripts/build.mjs && FIREFOX=/path/to/firefox bun e2e/src/extension-firefox.ts [filter]
+ */
+import { $ } from 'bun'
+import { existsSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { measure, readFrames } from './frames.ts'
+import { Firefox } from './marionette.ts'
+import { serveMedia, type MediaServer } from './media.ts'
+import { Screen } from './screen.ts'
+import { type Receiver, type Relay, ROOT, until, World } from './world.ts'
+
+const BUILT = join(ROOT, 'apps/extension/dist/firefox')
+if (!existsSync(join(BUILT, 'manifest.json'))) throw new Error('Run node apps/extension/scripts/build.mjs first')
+const PATTERN = `file://${ROOT}e2e/pages/pattern.html`
+const LATENCY_LIMIT = Number(process.env['LATENCY_LIMIT'] ?? 400)
+const BUTTON = 'extension_contrail_sh'
+
+function expect(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message)
+}
+
+interface Point { x: number; y: number }
+type Place = 'popup' | 'window'
+
+/** Finds what a person would read on a button, a field or a choice, and says where it is on the screen. */
+const FIND = `
+  const shown = node => node.getClientRects().length > 0
+  const nameOf = node => (node.getAttribute('aria-label') || node.labels?.[0]?.textContent || node.textContent || '').trim()
+  const node = [...content.document.querySelectorAll('button, input, a')].find(node => shown(node) && nameOf(node).startsWith(name))
+  if (!node) return null
+  const { left, top, width, height } = node.getBoundingClientRect()
+  return { x: Math.round(content.mozInnerScreenX + left + width / 2), y: Math.round(content.mozInnerScreenY + top + height / 2) }
+`
+
+/** Somebody with the extension in their Firefox. */
+class User {
+  readonly firefox: Firefox
+  readonly #screen: Screen
+
+  private constructor(firefox: Firefox, screen: Screen) {
+    this.firefox = firefox
+    this.#screen = screen
+  }
+
+  static async arrive(world: World, screen: Screen, relay: Relay): Promise<User> {
+    const firefox = await Firefox.start(world, screen)
+    await firefox.install(BUILT)
+    await firefox.run('browser', `
+      const { CustomizableUI } = ChromeUtils.importESModule('moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs')
+      CustomizableUI.addWidgetToArea(args[0] + '-browser-action', CustomizableUI.AREA_NAVBAR)`, BUTTON)
+    const user = new User(firefox, screen)
+    await user.#useSite(relay.host)
+    return user
+  }
+
+  /** The way a person does it, in the settings. */
+  async #useSite(host: string): Promise<void> {
+    await this.open()
+    await this.click('popup', 'Settings')
+    await this.reads('popup', 'Settings')
+    await this.click('popup', 'Site next to the code')
+    await this.#screen.keys('ctrl+a')
+    await this.#type(host.startsWith('localhost') ? `http://${host}` : host)
+    await this.#screen.keys('Return')
+    await until('the site to be kept', () => this.inside<string>('popup', `return content.document.getElementById('site').value`).then(value => value.endsWith(host)))
+    await this.click('popup', 'Back')
+    await this.close()
+  }
+
+  async #type(text: string): Promise<void> {
+    await $`xdotool type --delay 40 ${text}`.env(this.#screen.env).quiet()
+  }
+
+  async press({ x, y }: Point, button = 1): Promise<void> {
+    await $`xdotool mousemove --sync ${x} ${y} click ${button}`.env(this.#screen.env).quiet()
+  }
+
+  /** Runs the body of a function in the popup, or in the window for sharing. `content` is its window there. */
+  inside<T>(where: Place, body: string, name = ''): Promise<T> {
+    return this.firefox.run('browser', `
+      const [where, body, name] = args
+      const windows = [...Services.wm.getEnumerator('navigator:browser')]
+      const browser = where === 'popup'
+        ? windows.map(({ document }) => document.querySelector('.webextension-popup-browser')).find(Boolean)
+        : windows.map(({ gBrowser }) => gBrowser.selectedBrowser).find(({ currentURI }) => currentURI.spec.endsWith('/share.html'))
+      if (!browser) throw new Error('there is no ' + where)
+      const channel = JSON.stringify('contrail:' + Math.random())
+      const answer = new Promise(resolve => browser.messageManager.addMessageListener(JSON.parse(channel), function hear({ data }) {
+        browser.messageManager.removeMessageListener(JSON.parse(channel), hear)
+        resolve(data)
+      }))
+      const code = '(async name => {' + body + '})(' + JSON.stringify(name) + ').then(value => sendAsyncMessage(' + channel + ', { value: value ?? null }), error => sendAsyncMessage(' + channel + ', { error: String(error) }))'
+      browser.messageManager.loadFrameScript('data:application/javascript;charset=utf-8,' + encodeURIComponent(code), false)
+      const { value, error } = await answer
+      if (error) throw new Error(error)
+      return value`, where, body, name)
+  }
+
+  async click(where: Place, name: string): Promise<void> {
+    await this.press(await until(`"${name}"`, () => this.inside<Point | null>(where, FIND, name)))
+  }
+
+  async reads(where: Place, title: string): Promise<void> {
+    let last: string | undefined
+    const read = () => this.inside<string>(where, `return content.document.querySelector('h1').textContent.replace(/\\u00a0/g, ' ')`)
+    await until(`"${title}"`, async () => (last = await read()) === title).catch(error => {
+      throw new Error(`${(error as Error).message}. It says "${last}"`)
+    })
+  }
+
+  /** Presses the icon in the toolbar. */
+  async open(): Promise<void> {
+    await this.press(await until('the icon', () => this.firefox.run<Point | null>('browser', `
+      const box = document.getElementById(args[0] + '-BAP')?.getBoundingClientRect()
+      return box?.width ? { x: Math.round(mozInnerScreenX + box.x + box.width / 2), y: Math.round(mozInnerScreenY + box.y + box.height / 2) } : null`, BUTTON)))
+    await this.popup()
+  }
+
+  async popup(): Promise<void> {
+    await until('the popup', () => this.inside('popup', `return Boolean(content.document.querySelector('h1')?.textContent)`))
+  }
+
+  async close(): Promise<void> {
+    await this.#screen.keys('Escape')
+    await until('the popup to go', () => this.inside('popup', 'return true').then(() => false, () => true))
+  }
+
+  async type(receiver: Receiver): Promise<void> {
+    const code = await until('a code', async () => (await receiver.status()).pairing.code)
+    await until('the box for the code', () => this.inside('popup', `return content.document.activeElement?.id === 'code'`))
+    await until('the popup to have the keyboard', () => this.firefox.run('browser', `return Services.focus.focusedElement?.matches('.webextension-popup-browser') ?? false`))
+    await this.#type(code.replace(/\W/g, '').toLowerCase())
+  }
+}
+
+interface Stage {
+  world: World
+  relay: Relay
+  media: MediaServer
+  screen: Screen
+}
+
+const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
+  async 'the whole screen, from a window that stays'({ world, relay, screen }) {
+    const receiver = await world.receiver('Kitchen TV', relay)
+    const user = await User.arrive(world, screen, relay)
+    await user.firefox.goto(PATTERN)
+    await user.open()
+    await user.reads('popup', 'Type the code on the display')
+    await user.type(receiver)
+    await until('the window', () => user.inside('window', `return Boolean(content.document.querySelector('h1'))`))
+    await receiver.approve()
+    await user.reads('window', 'Now choose what goes on Kitchen TV')
+    await screen.shot(join(world.folder, 'window.png'))
+    await user.click('window', 'Choose a window or screen')
+    // Firefox's own question, with a list of what there is.
+    const answer = (what: 'list' | 'screen' | 'allow') => user.firefox.run<Point | null>('browser', `
+      const window = [...Services.wm.getEnumerator('navigator:browser')].find(({ PopupNotifications }) => PopupNotifications?.panel?.state === 'open')
+      if (!window) return null
+      const { document, mozInnerScreenX, mozInnerScreenY } = window
+      const list = document.getElementById('webRTC-selectWindow-menulist')
+      if (args[0] === 'screen') {
+        const item = [...list.menupopup.children].find(item => item.mediaSource === 'screen')
+        list.selectedItem = item
+        item.doCommand()
+      }
+      const node = args[0] === 'allow' ? document.getElementById('webRTC-shareDevices-notification').button : list
+      if (!node || (args[0] === 'allow' && node.disabled)) return null
+      const { x, y, width, height } = node.getBoundingClientRect()
+      return { x: Math.round(mozInnerScreenX + x + width / 2), y: Math.round(mozInnerScreenY + y + height / 2) }`, what)
+    await until('the question', () => answer('list'))
+    await answer('screen')
+    await Bun.sleep(1500)
+    await screen.shot(join(world.folder, 'question.png'))
+    await user.press(await until('"Allow"', () => answer('allow')))
+    await receiver.waitFor('the screen', ({ cast }) => cast.session?.mode === 'mirror' && cast.state === 'playing')
+    await user.reads('window', 'Your screen is on Kitchen TV')
+    await screen.shot(join(world.folder, 'sending.png'))
+
+    // The pattern has to fill the screen, or its marks are not where they are looked for.
+    const fill = (whole: boolean) => user.firefox.run('browser', `
+      const [main, other] = [true, false].map(bars => [...Services.wm.getEnumerator('navigator:browser')].find(({ toolbar }) => toolbar.visible === bars))
+      if (args[0]) other.minimize()
+      main.focus()
+      main.fullScreen = args[0]`, whole)
+    await fill(true)
+    await Bun.sleep(4000)
+    const before = readFrames(receiver.frames).length
+    await Bun.sleep(5000)
+    const seen = measure(readFrames(receiver.frames).slice(before))
+    await screen.shot(join(world.folder, 'whole.png'))
+    expect(seen.frames > 40, `only ${seen.frames} pictures came out of the decoder in 5 seconds`)
+    expect(seen.unreadable <= seen.frames * 0.05, `${seen.unreadable} of ${seen.frames} pictures were not the pattern`)
+    expect(seen.median < LATENCY_LIMIT, `the picture is ${seen.median} ms late`)
+    await fill(false)
+    await Bun.sleep(1000)
+
+    // The icon opens the remote control for it too.
+    await user.open()
+    await user.reads('popup', 'Your screen is on Kitchen TV')
+    await user.click('popup', 'Pause')
+    await user.reads('popup', 'Paused on Kitchen TV')
+    await user.click('popup', 'Stop')
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+    return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn to decoded`
+  },
+
+  async 'the video on a page, which goes on without the popup'({ world, relay, media, screen }) {
+    const receiver = await world.receiver('Den', relay)
+    const user = await User.arrive(world, screen, relay)
+    await user.firefox.goto(`${media.origin}/page.html`)
+    const player = <T>(body: string) => user.firefox.run<T>('page', `const video = document.querySelector('video'); ${body}`)
+    await player('video.currentTime = 20; await video.play()')
+    await user.open()
+    await user.click('popup', 'Video')
+    await user.type(receiver)
+    await receiver.approve()
+    const { cast } = await receiver.waitFor('the film', status => status.cast.state === 'playing' && status.cast.media?.title === 'A film on a page')
+    expect(cast.media!.position >= 20_000 && cast.session!.mode === 'url', `it starts at ${cast.media!.position}`)
+    await until('the page to stop its player', () => player<boolean>('return video.paused'))
+    await until('pictures', () => readFrames(receiver.frames).length > 60)
+    const { width, height, pixels } = readFrames(receiver.frames).at(-1)!
+    expect(width === 640 && height === 360 && new Set(pixels).size > 40, `the display decodes ${width}x${height} with ${new Set(pixels).size} greys`)
+    await user.reads('popup', 'Playing on Den')
+    await screen.shot(join(world.folder, 'film.png'))
+    await user.close()
+    await Bun.sleep(1500)
+    expect((await receiver.status()).cast.state === 'playing', 'the film stopped with the popup')
+    await user.open()
+    await user.reads('popup', 'Playing on Den')
+    await user.click('popup', 'Pause')
+    await receiver.waitFor('a pause', status => status.cast.state === 'paused')
+    await user.click('popup', 'Stop')
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+  },
+
+  async 'a link, with the right mouse button'({ world, relay, media, screen }) {
+    const receiver = await world.receiver('Porch', relay, '[policy]\napproval = "open"\n')
+    const user = await User.arrive(world, screen, relay)
+    await user.firefox.goto(`${media.origin}/links.html`)
+    await Bun.sleep(1000)
+    await user.press(await user.firefox.run<Point>('browser', `
+      const { x, y } = gBrowser.selectedBrowser.getBoundingClientRect()
+      return { x: Math.round(mozInnerScreenX + x + 30), y: Math.round(mozInnerScreenY + y + 26) }`), 3)
+    await screen.shot(join(world.folder, 'menu.png'))
+    await user.press(await until('our line in the menu', () => user.firefox.run<Point | null>('browser', `
+      const item = [...document.querySelectorAll('#contentAreaContextMenu menuitem')].find(({ label }) => label === 'Send link to Contrail')
+      const { width, height } = item?.getBoundingClientRect() ?? {}
+      return width ? { x: Math.round(item.screenX + width / 2), y: Math.round(item.screenY + height / 2) } : null`)))
+    await user.popup()
+    await user.type(receiver)
+    const { cast } = await receiver.waitFor('the film', status => status.cast.state === 'playing')
+    expect(cast.media?.title === 'film' && cast.session!.mode === 'url', `it plays ${JSON.stringify(cast.media)}`)
+    await until('pictures', () => readFrames(receiver.frames).length > 30)
+    await user.reads('popup', 'Playing on Porch')
+  },
+}
+
+const shared = new World()
+// Making the films takes longer than the tests. `E2E_MEDIA` names a folder that keeps them.
+const media = await serveMedia(process.env['E2E_MEDIA'] ?? `${shared.folder}/media`)
+// A Firefox from Mozilla brings no H.264 of its own.
+if (!existsSync(join(media.folder, 'film.webm'))) await $`ffmpeg -loglevel error -y -i ${media.folder}/film.mp4 -vf scale=640:-2 -c:v libvpx -deadline realtime -cpu-used 8 -b:v 1M -g 30 -c:a libopus ${media.folder}/film.webm`
+writeFileSync(join(media.folder, 'page.html'), '<!doctype html><title>A film on a page</title><video src="film.webm" width="640" height="360" muted controls></video>')
+writeFileSync(join(media.folder, 'links.html'), '<!doctype html><title>Links</title><p><a href="film.webm">Here is a film</a></p>')
+
+const wanted = process.argv[2]?.toLowerCase()
+let failures = 0
+for (const [name, test] of Object.entries(tests).filter(([name]) => !wanted || name.toLowerCase().includes(wanted))) {
+  const world = new World()
+  const screen = await Screen.start(world)
+  const relay = await world.relay()
+  const started = performance.now()
+  let failed = false
+  try {
+    const note = await test({ world, relay, media, screen })
+    console.log(`ok    ${name} (${Math.round(performance.now() - started)} ms)${note ? `\n      ${note}` : ''}`)
+  } catch (error) {
+    failed = true
+    failures++
+    await screen.shot(join(world.folder, 'failed.png'))
+    console.log(`FAIL  ${name}\n      ${error instanceof Error ? error.message : error}\n${world.logs()}`)
+  }
+  await world.close(failed || Boolean(process.env['KEEP']))
+}
+media.close()
+await shared.close(false)
+process.exit(failures ? 1 : 0)

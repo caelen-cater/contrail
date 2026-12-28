@@ -55,6 +55,8 @@ export interface Shown {
     /** Whether its sound is sent, and whether this computer plays it too. `null` where the browser plays it whatever we do. */
     readonly sound: boolean
     readonly here: boolean | null
+    /** The window that people have to leave open. */
+    readonly inWindow: boolean
   } | null
   readonly known: readonly Device[]
   readonly me: string

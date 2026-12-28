@@ -32,11 +32,13 @@
 [hidden] { display: none !important; }
 html { background: var(--page); font-size: 100%; }
 body {
-  /* A popup is as wide as its page. The window that Firefox needs is a little wider, because of its scroll bar. */
+  /* A popup is as wide as its page. */
   width: 22.5rem; min-height: 24rem; margin: 0 auto; color: var(--text);
   font-family: var(--font-text); font-size: .9375rem; font-weight: var(--weight-regular); line-height: 1.45; font-variation-settings: "opsz" 15;
   font-kerning: normal; -webkit-font-smoothing: antialiased;
 }
+/* The window that stays open in Firefox is as wide as people make it. */
+[data-open=share] { width: auto; max-width: 28rem; }
 h1, h2, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 button, input { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
@@ -110,13 +112,13 @@ h2 { font-size: var(--type-small); font-weight: var(--weight-medium); color: var
 .code-input, .code-over {
   position: absolute; left: var(--inset); right: var(--inset); bottom: 1.25rem; width: calc(100% - 2 * var(--inset)); height: 3.75rem; margin: 0;
   font-family: var(--font-code); font-size: calc(2.75rem * var(--fit, 1)); font-weight: var(--weight-wide); font-stretch: var(--wide); font-variant-numeric: tabular-nums; font-variation-settings: "opsz" 72;
-  line-height: 3.75rem; letter-spacing: .03em; word-spacing: .667em; white-space: pre; text-transform: uppercase;
+  line-height: normal; letter-spacing: .03em; word-spacing: .667em; white-space: pre; text-transform: uppercase;
 }
 .code-input { outline: none; caret-color: var(--colour-signal); }
 .code-input:focus-visible { outline: none; }
 .code-input::selection { background: var(--colour-ink-line); color: var(--colour-white); }
-.code-over { pointer-events: none; }
-.code-run { display: inline-block; }
+.code-over { display: flex; align-items: center; pointer-events: none; }
+.code-run { flex: none; }
 .code-run > :not(.code-dash) { visibility: hidden; }
 .code-dash { position: relative; display: inline-block; }
 .code-dash::before, .code-dash::after { content: ""; position: absolute; top: 51.4%; }

@@ -13,10 +13,10 @@ export const SOURCES: Readonly<Record<Source, { tab: string; title: string }>> =
   link: { tab: 'Link', title: 'Send this link to' },
 }
 
-export const CODE = { title: 'Type the code on the display', body: (site: string) => `It is next to ${plainSite(site)}, in two groups.` }
+export const CODE = { title: 'Type the code on the display', body: (site: string, source: Source) => `It is next to ${plainSite(site)}, in two groups.${source === 'screen' ? ' You choose a window or your screen after that.' : ''}` }
 
 /** What stands on the picture of the display before anything is sent. */
-export const COMING = { screen: 'You choose a window or a screen next', tab: 'This tab' }
+export const COMING = { screen: 'You choose a window or your whole screen next' }
 
 export const ALLOW: Message = {
   title: 'Your browser asks once',
@@ -82,7 +82,7 @@ export function heading(shown: Shown): Message {
 function sending({ live, scene }: Shown, tv: string): Message {
   if (live!.held) return { title: `Paused on ${tv}`, body: 'It keeps the last picture. Nobody sees what you do now.' }
   const what = { tab: 'Your tab', window: 'Your window', monitor: 'Your screen', unknown: 'Your screen' }[live!.surface]
-  return { title: `${what} is on ${tv}`, body: live!.surface === 'tab' ? 'It goes on while you use other tabs.' : '' }
+  return { title: `${what} is on ${tv}`, body: live!.inWindow ? 'Leave the window of Contrail open. You can minimise it.' : live!.surface === 'tab' ? 'It goes on while you use other tabs.' : '' }
 }
 
 function playing(shown: Shown, tv: string): Message {

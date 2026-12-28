@@ -138,9 +138,9 @@ abstract class MediaLink {
   #changed(state: RTCPeerConnectionState): void {
     clearTimeout(this.#timer)
     if (state === 'connected') this.#everUp = true
-    else if (state === 'disconnected') this.#timer = setTimeout(() => void this.#renew(), MEND)
+    else if (state === 'disconnected') this.#timer = setTimeout(() => void this.renew(), MEND)
     else if (state === 'failed') {
-      if (this.#everUp) void this.#renew()
+      if (this.#everUp) void this.renew()
       else void this.#giveUp()
     }
   }
@@ -151,7 +151,7 @@ abstract class MediaLink {
   }
 
   /** Another connection for the same cast, with fresh credentials. */
-  async #renew(): Promise<void> {
+  protected async renew(): Promise<void> {
     if (this.#over) return
     this.#ice = await this.driver.iceServers()
     await this.#offer()
@@ -164,7 +164,7 @@ abstract class MediaLink {
     const age = (performance.now() - this.#ice.at) / 1000
     if (this.#ice.ttl > 0 && age > this.#ice.ttl * 0.75) {
       this.#ice.at = performance.now() // Asked once, whatever the answer.
-      void usesTurn(peer).then(relayed => (relayed ? this.#renew() : undefined))
+      void usesTurn(peer).then(relayed => (relayed ? this.renew() : undefined))
     }
   }
 
@@ -188,6 +188,10 @@ const CODECS: Readonly<Record<string, string>> = { h264: 'video/H264', h265: 'vi
 /** What a connection starts at. Browsers begin at 300 kbit/s, which makes the first seconds a blur. */
 const START_KBPS = 6000
 const TOP_KBPS = 20_000
+/** Seconds for which pictures may go into an encoder without anything coming out. */
+const MUTE_LIMIT = 3
+/** Codecs that this browser offers and then makes nothing of. Firefox does that with H.264 on some Linux desktops. */
+const broken = new Set<string>()
 
 export class MirrorLink extends MediaLink {
   readonly #stream: MediaStream
@@ -196,6 +200,8 @@ export class MirrorLink extends MediaLink {
   #sender: RTCRtpSender | undefined
   #size = ''
   #held = false
+  /** For how long nothing has come out of the encoder, in checks. `null` once something has. */
+  #mute: number | null = 0
 
   constructor(driver: LinkDriver, sid: string, hooks: Hooks, stream: MediaStream, caps: Caps, prefer: Prefer) {
     super(driver, sid, hooks)
@@ -211,6 +217,7 @@ export class MirrorLink extends MediaLink {
     const transceiver = peer.addTransceiver(this.#held ? 'video' : video, { direction: 'sendonly', streams: [this.#stream] })
     this.#sender = transceiver.sender
     this.#size = ''
+    this.#mute = 0
     const codecs = await codecOrder(this.#caps.video ?? [])
     if (codecs.length) transceiver.setCodecPreferences?.(codecs)
     const audio = this.#stream.getAudioTracks()[0]
@@ -225,9 +232,26 @@ export class MirrorLink extends MediaLink {
     for (const track of this.#stream.getAudioTracks()) track.enabled = !held
   }
 
-  protected override check(): void {
+  protected override check(peer: RTCPeerConnection): void {
     // People resize the window they share, or pick another one.
     void this.#fit()
+    if (this.#mute !== null && !this.#held) void this.#prove(peer)
+  }
+
+  /** Makes sure that pictures are made, and tries the next codec when they are not. */
+  async #prove(peer: RTCPeerConnection): Promise<void> {
+    const stats = [...(await peer.getStats()).values()]
+    const sent = stats.find(({ type, kind }) => type === 'outbound-rtp' && kind === 'video')
+    if (sent?.framesEncoded > 0) this.#mute = null
+    // A window in which nothing moves gives no pictures to encode.
+    const given = stats.find(({ type, kind }) => type === 'media-source' && kind === 'video')?.frames
+    if (this.#mute === null || !given || ++this.#mute < MUTE_LIMIT) return
+    const codec = stats.find(({ id }) => id === sent?.codecId)?.mimeType?.toLowerCase()
+    const name = Object.keys(CODECS).find(name => CODECS[name]!.toLowerCase() === codec)
+    this.#mute = null
+    if (!name || !this.#caps.video?.some(({ codec }) => codec !== name && !broken.has(codec))) return
+    broken.add(name)
+    await this.renew()
   }
 
   /** Keeps the picture within what the display can take. */
@@ -260,7 +284,7 @@ async function codecOrder(taken: readonly { codec: string; width: number; height
   const all = globalThis.RTCRtpSender?.getCapabilities?.('video')?.codecs ?? []
   const of = (name: string) =>
     all.filter(({ mimeType, sdpFmtpLine = '' }) =>
-      mimeType.toLowerCase() === CODECS[name]?.toLowerCase() &&
+      !broken.has(name) && mimeType.toLowerCase() === CODECS[name]?.toLowerCase() &&
       (name !== 'h264' || (/packetization-mode=1/.test(sdpFmtpLine) && /profile-level-id=42e0/i.test(sdpFmtpLine))))
   const ratings = await Promise.all(taken.filter(({ codec }) => of(codec).length).map(async cap => ({ codec: cap.codec, ...(await rate(cap)) })))
   const fast = ratings.filter(({ hardware, smooth }) => hardware && smooth).map(({ codec }) => codec)

@@ -217,7 +217,7 @@ export function mount(root: HTMLElement, { here: at, first, allow, launch, setti
       longest: shown.codeLength,
     })
     if (message) setWords(message)
-    else if (typing) setWords({ title: CODE.title, body: CODE.body(shown.site) }, shown.note ?? '')
+    else if (typing) setWords({ title: CODE.title, body: CODE.body(shown.site, now) }, shown.note ?? '')
     else setWords({ title: SOURCES[now].title, body: '' }, shown.note ?? (now === 'tab' && here.video?.how === 'protected' ? STAYS_BLACK : ''))
   }
 
@@ -246,6 +246,8 @@ export function mount(root: HTMLElement, { here: at, first, allow, launch, setti
 
   /** The keyboard goes where the person has to act next, and otherwise to the heading. */
   function focus(next: string): void {
+    // Firefox makes the popup before it shows it, and nothing in it can take the keyboard in between.
+    if (!document.hasFocus()) return
     if (next === 'number') display.digits.focus()
     else if (next.startsWith('pick')) (code.input.isConnected ? code.input : title).focus({ preventScroll: true })
     else (part?.focus ?? title).focus({ preventScroll: true })
@@ -260,6 +262,7 @@ export function mount(root: HTMLElement, { here: at, first, allow, launch, setti
   }
 
   draw()
+  addEventListener('focus', () => document.activeElement === document.body && focus(scene))
 
   return {
     connect(next) {

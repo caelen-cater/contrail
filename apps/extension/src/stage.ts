@@ -313,10 +313,11 @@ export class Stage extends Emitter<{ news: News }> {
       error: view.error && plainly(view.error),
       note: view.note,
       live: live && {
-        surface: live.surface,
+        surface: surfaceOf(live),
         held: session?.mine?.held ?? false,
         sound: live.stream.getAudioTracks().length > 0,
         here: live.speaker && live.speaker.isOn,
+        inWindow: this.#host.needsClick,
       },
       known: this.#client.devices,
       me: this.#client.name,
@@ -344,7 +345,7 @@ export class Stage extends Emitter<{ news: News }> {
 
   /** Small pictures of what is being sent, while somebody looks. A whole screen has the popup on it, and a picture of that in it, without end. */
   #film(): void {
-    const stream = this.#watchers && this.#caster.view.scene === 'remote' && this.#live?.surface !== 'monitor' ? this.#live?.stream : undefined
+    const stream = this.#watchers && this.#caster.view.scene === 'remote' && this.#live && surfaceOf(this.#live) !== 'monitor' ? this.#live.stream : undefined
     if (Boolean(stream) === Boolean(this.#camera)) return
     clearInterval(this.#camera)
     this.#camera = undefined
@@ -367,6 +368,14 @@ export class Stage extends Emitter<{ news: News }> {
 function sceneOf(view: View, choosing: 'choosing' | 'choose' | null, resuming: boolean): Shown['scene'] {
   if (resuming) return view.scene === 'remote' ? 'remote' : 'connecting'
   return choosing && view.scene === 'connecting' ? choosing : view.scene
+}
+
+/** Firefox does not say what has been picked. A whole screen is as large as the screen. */
+function surfaceOf({ surface, stream }: Live): Live['surface'] {
+  const { width, height } = stream.getVideoTracks()[0]?.getSettings() ?? {}
+  if (surface !== 'unknown' || !width) return surface
+  const isScreen = width === Math.round(screen.width * devicePixelRatio) && height === Math.round(screen.height * devicePixelRatio)
+  return isScreen ? 'monitor' : 'window'
 }
 
 function someoneElses(status: Status | null, me: string | null): { sid: string; owner: { name: string } } | null {
