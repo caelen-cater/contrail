@@ -47,7 +47,8 @@ export function webHeaders(path: string, scheme: "http" | "https"): Record<strin
   if (path.endsWith(".html")) {
     return {
       ...always,
-      "Cache-Control": "no-cache",
+      // no-transform, because a proxy in front may add things to pages. Cloudflare adds a script that counts visitors.
+      "Cache-Control": "no-cache, no-transform",
       "Content-Security-Policy": contentSecurityPolicy(scheme),
       "Permissions-Policy": PERMISSIONS,
       "X-Frame-Options": "DENY",

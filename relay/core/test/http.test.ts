@@ -322,7 +322,7 @@ describe("the web sender", () => {
     for (const feature of ["display-capture", "camera", "microphone"]) {
       expect(headers.get("Permissions-Policy")).toContain(`${feature}=(self)`);
     }
-    expect(headers.get("Cache-Control")).toBe("no-cache");
+    expect(headers.get("Cache-Control")).toBe("no-cache, no-transform");
     expect(headers.get("Referrer-Policy")).toBe("no-referrer");
     expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
   });

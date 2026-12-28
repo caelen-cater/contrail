@@ -83,7 +83,7 @@ describe("with a site", () => {
       expect(headers.get("Referrer-Policy")).toBe("no-referrer");
       expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
       expect(headers.get("X-Frame-Options")).toBe("DENY");
-      expect(headers.get("Cache-Control")).toBe("no-cache");
+      expect(headers.get("Cache-Control")).toBe("no-cache, no-transform");
     }
   });
 
@@ -100,7 +100,7 @@ describe("with a site", () => {
   it("does not let them remember that one is missing", async () => {
     const { status, headers, text } = await get("/assets/web-gone.js");
     expect({ status, text }).toEqual({ status: 404, text: "no such page" });
-    expect(headers.get("Cache-Control")).toBe("no-cache");
+    expect(headers.get("Cache-Control")).toBe("no-cache, no-transform");
   });
 
   it("answers for the API and the well-known files itself", async () => {
