@@ -53,7 +53,7 @@ function makeScene() {
 let parts
 async function start() {
   const grain = makeGrain(gl, Number(ask.get('grain') ?? 128)), air = makeAir(gl, grain)
-  parts = { grain, air, scene: makeScene(), craft: makeAircraft(gl, { air }), trails: makeTrails(gl, { air, grain, quality: { ...QUALITY[ask.get('quality') ?? 'best'], count: ask.has('count') } }), motes: makeMotes(gl, { air, grain }), tone: program(gl, WHOLE, TONE) }
+  parts = { grain, air, scene: makeScene(), craft: makeAircraft(gl, { air }), trails: makeTrails(gl, { air, grain, quality: { ...QUALITY[ask.get('quality') ?? 'best'], ...Object.fromEntries(['steps', 'relief', 'fine', 'skim', 'share'].filter(k => ask.has(k)).map(k => [k, Number(ask.get(k))])), count: ask.has('count') } }), motes: makeMotes(gl, { air, grain }), tone: program(gl, WHOLE, TONE) }
   gl.getError()
 }
 
