@@ -1,5 +1,6 @@
 /** Every sentence of the extension. What can go wrong is said in the words of the button, except where those speak of a page. */
 import { ContrailError, type FailureReason } from '@contrail/sdk'
+import { plainSite } from '@contrail/sdk/src/error.ts'
 import { explain as elsewhere } from '@contrail/sdk/src/button/troubles.ts'
 import type { Message } from '@contrail/sdk/src/button/words.ts'
 import type { Shown, Trouble, What } from './shown.ts'
@@ -31,8 +32,6 @@ export const PROTECTED: Message = { title: 'This video is protected', body: 'Its
 /** For whoever sends the tab anyway. */
 export const STAYS_BLACK = 'The video on this page is protected and stays black on a display.'
 
-const plainSite = (site: string): string => site.replace(/^https?:\/\//, '')
-
 /** What went wrong and what to do next. */
 export function explain({ reason, details }: Trouble, name: string | null, site: string, isTab: boolean): Message {
   const tv = name ?? 'the display'
@@ -50,13 +49,13 @@ export function explain({ reason, details }: Trouble, name: string | null, site:
       : { title: 'This browser may not share the screen', body: 'It is switched off in its settings, or by your organisation. A tab may still work.' },
     screen_blocked_by_system: { title: 'Your computer is blocking screen sharing', body: 'Look for screen recording in its privacy settings and allow this browser. Then open the browser again.' },
     screen_failed: { title: 'The browser could not start sharing', body: 'Try once more, or choose another window.', again: 'Try again' },
-    browser_too_old: { title: 'This browser is too old', body: 'Update it, then try again.' },
+    browser_too_old: { title: 'This browser cannot do that', body: 'It is too old, or one of its privacy settings is in the way. A link, or a video with an address of its own, may still work.' },
     page_broken: { title: 'Part of Contrail did not start', body: 'Close your browser and open it again. If it goes on, install Contrail again.', again: 'Try again' },
     bad_address: { title: 'This is not a web address', body: 'Only links that start with http can be opened by a display.' },
     load_failed: { title: `${name ?? 'The display'} could not open that`, body: 'The address may only work on this computer, or where you are signed in. The whole tab can be sent instead.' },
     protected: PROTECTED,
   }
-  return ours[reason] ?? elsewhere(new ContrailError(reason, details), name, plainSite(site))
+  return ours[reason] ?? elsewhere(new ContrailError(reason, details), name, site)
 }
 
 const isPicture = ({ status }: Shown): boolean => status?.media?.mime?.startsWith('image/') ?? false

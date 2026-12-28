@@ -1,16 +1,13 @@
 /** What opens from the icon. It is gone as soon as somebody clicks elsewhere, so nothing depends on it. */
-import { version } from '../package.json' with { type: 'json' }
-import { hostOf } from './host.ts'
-import { call, lineTo, type Line } from './line.ts'
-import { look, type Look } from './page.ts'
+import { call, type Line } from './line.ts'
+import { best, look, type Look } from './page.ts'
 import { ORDER, remembered, WISH } from './settings.ts'
 import type { Order, Shown, What } from './shown.ts'
-import { Stage } from './stage.ts'
 import { mount, type Here } from './ui/view.ts'
+import { findWindow, isSharing } from './window.ts'
 
 /** Firefox has no offscreen documents, and no way to capture a tab either. */
 const isFirefox = __BROWSER__ === 'firefox'
-const app = `contrail-extension/${version}`
 const settingsOnly = document.body.dataset['open'] === 'settings'
 
 const [tab, { known, site }, session, allowed] = await Promise.all([
@@ -53,8 +50,8 @@ function launch(order: Order): boolean {
 }
 
 async function moveToWindow(act: (id: number) => Promise<unknown>): Promise<void> {
-  const [there] = await chrome.runtime.getContexts({ contextTypes: ['TAB'] as chrome.runtime.ContextType[], documentUrls: [chrome.runtime.getURL('share.html')] })
-  if (there) await act(there.windowId)
+  const there = await findWindow()
+  if (there !== null) await act(there)
 }
 
 async function openWindow(order: Order): Promise<void> {
@@ -68,22 +65,21 @@ async function openWindow(order: Order): Promise<void> {
 if (tab?.id !== undefined && !settingsOnly) {
   const { id } = tab
   void chrome.tabs.captureVisibleTab({ format: 'jpeg', quality: 70 }).then(picture => view.update({ picture }), () => {})
-  void chrome.scripting.executeScript({ target: { tabId: id }, func: look }).then(([found]) => {
-    const { video, moves } = found?.result as Look
-    view.update({ moves, video: video && { ...video, frameId: found!.frameId } })
-  }, () => {})
+  // Players are often in a frame. The browser leaves out those of other sites.
+  void chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, func: look })
+    .then(found => view.update(best(found.flatMap(({ frameId, result }) => result ? [{ frameId, ...(result as Look) }] : []), tab.title ?? '')), () => {})
 }
 
 async function stage(): Promise<Line> {
-  const there = await call()
+  if (isFirefox) return (await call(await isSharing() ? 'share' : 'background'))!
+  const there = await call('offscreen')
   if (there) return there
-  if (isFirefox) return lineTo(await Stage.open(hostOf(true), app))
   await chrome.offscreen.createDocument({
     url: 'offscreen.html', reasons: ['USER_MEDIA', 'DISPLAY_MEDIA', 'WEB_RTC'] as chrome.offscreen.Reason[],
     justification: 'Keeps the connection to the display, and sends it the picture and sound of what was chosen, while this popup is closed.',
   }).catch(() => {}) // There is one already, which was not ready yet.
   for (;;) {
-    const line = await call()
+    const line = await call('offscreen')
     if (line) return line
     await new Promise(resolve => setTimeout(resolve, 50))
   }

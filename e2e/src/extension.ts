@@ -113,12 +113,17 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await click(popup, 'Studio')
     await receiver.waitFor('the tab again', status => status.cast.state === 'playing')
     const took = Math.round(performance.now() - pressed)
-    // It stays when the tab goes to another page, and ends with the tab.
+    // It stays when the tab goes to another page, and ends with the tab, or with the browser.
     await page.goto(`${media.origin}/links.html`)
     await Bun.sleep(1000)
     expect((await receiver.status()).cast.state === 'playing', 'it ended when the tab went to another page')
     await page.close()
     await receiver.waitFor('the home screen again', ({ showing }) => showing === 'home')
+    popup = await user.press(plain)
+    await click(popup, 'Studio')
+    await receiver.waitFor('one more tab', status => status.cast.state === 'playing')
+    await user.leave()
+    await receiver.waitFor('the home screen, at once', ({ showing }) => showing === 'home', 3000)
     return `${picture}. Up ${took} ms after the press`
   },
 
@@ -208,6 +213,54 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await reads(popup, 'Send this video to')
   },
 
+  async 'a video in a frame of the page'({ world, relay, media, screen }) {
+    const receiver = await world.receiver('Office', relay, GUESTS)
+    const user = await User.arrive(world, screen, relay)
+    const page = await user.open(`${media.origin}/framed.html`)
+    const film = page.frameLocator('iframe').locator('video')
+    await film.evaluate((video: HTMLVideoElement) => { video.currentTime = 20 })
+    const popup = await user.press(page)
+    await choose(popup, 'Video')
+    await user.type(popup, receiver)
+    const { cast } = await receiver.waitFor('the film', status => status.cast.state === 'playing')
+    expect(cast.media!.title === 'Around it' && cast.media!.position >= 20_000, `it plays ${JSON.stringify(cast.media)}`)
+    await popup.getByRole('button', { name: 'Forward 10 seconds' }).click()
+    await receiver.waitFor('a jump', status => status.cast.media!.position >= 30_000)
+    await click(popup, 'Stop')
+    await until('the page to follow', () => film.evaluate((video: HTMLVideoElement) => video.currentTime >= 30))
+  },
+
+  async 'does not need its background, which the browser puts to sleep'({ world, relay, media, screen }) {
+    const receiver = await world.receiver('Lounge', relay, GUESTS)
+    const user = await User.arrive(world, screen, relay)
+    const page = await user.open(PATTERN)
+    let popup = await user.press(page)
+    await user.type(popup, receiver)
+    await receiver.waitFor('the tab', status => status.cast.state === 'playing')
+    await user.stopBackground()
+    const picture = await check(receiver)
+    popup = await user.press(page)
+    await click(popup, 'Pause')
+    await reads(popup, 'Paused on Lounge')
+    await user.stopBackground()
+    await click(popup, 'Stop')
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+    await popup.close()
+
+    const other = await user.open(`${media.origin}/page.html`)
+    popup = await user.press(other)
+    await choose(popup, 'Video')
+    await click(popup, 'Lounge')
+    await reads(popup, 'Playing on Lounge')
+    await popup.getByRole('button', { name: 'Forward 10 seconds' }).click()
+    await receiver.waitFor('a jump', status => status.cast.media!.position >= 10_000)
+    await user.stopBackground()
+    await click(popup, 'Stop')
+    await receiver.waitFor('the home screen again', ({ showing }) => showing === 'home')
+    await until('the page to follow', () => other.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime >= 10))
+    return picture
+  },
+
   async 'keeps nothing running that nobody needs'({ world, relay, media, screen }) {
     const receiver = await world.receiver('Loft', relay, GUESTS)
     const user = await User.arrive(world, screen, relay)
@@ -286,6 +339,7 @@ const media = await serveMedia(process.env['E2E_MEDIA'] ?? `${shared.folder}/med
 // The Chromium that Playwright brings plays no H.264.
 if (!existsSync(join(media.folder, 'film.webm'))) await $`ffmpeg -loglevel error -y -i ${media.folder}/film.mp4 -vf scale=640:-2 -c:v libvpx -deadline realtime -cpu-used 8 -b:v 1M -g 30 -c:a libopus ${media.folder}/film.webm`
 writeFileSync(join(media.folder, 'page.html'), '<!doctype html><title>A film on a page</title><video src="film.webm" width="640" height="360" muted controls></video>')
+writeFileSync(join(media.folder, 'framed.html'), '<!doctype html><title>Around it</title><iframe src="page.html" width="700" height="420"></iframe>')
 writeFileSync(join(media.folder, 'links.html'), '<!doctype html><title>Links</title><a href="film.webm" style="font-size: 60px">Here is a film</a>')
 
 const wanted = process.argv[2]?.toLowerCase()

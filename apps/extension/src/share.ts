@@ -6,9 +6,13 @@ import { ORDER } from './settings.ts'
 import type { Order } from './shown.ts'
 import { Stage } from './stage.ts'
 import { mount } from './ui/view.ts'
+import type { Asked } from './window.ts'
 
 const stage = await Stage.open(hostOf(true), `contrail-extension/${version}`)
-serve(stage)
+serve(() => stage, 'share')
+chrome.runtime.onMessage.addListener((message: Asked, _from, reply) => {
+  if (message.to === 'share') reply(stage.isBusy)
+})
 const order = (await chrome.storage.session.get(ORDER))[ORDER] as Order | undefined
 void chrome.storage.session.remove(ORDER)
 
@@ -23,3 +27,5 @@ if (order) stage.obey(order)
 addEventListener('beforeunload', event => {
   if (stage.shown.live) event.preventDefault()
 })
+// Otherwise the display waits for more, with the last picture on it.
+addEventListener('pagehide', () => stage.obey({ do: 'cancel' }))

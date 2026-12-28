@@ -121,6 +121,14 @@ class User {
     })
   }
 
+  /** What the icon in the toolbar says, and whether it is the one for while something is on a display. */
+  icon(): Promise<{ title: string; isOn: boolean }> {
+    return this.firefox.run('browser', `
+      const item = document.getElementById(args[0] + '-browser-action')
+      const button = document.getElementById(args[0] + '-BAP')
+      return { title: button.getAttribute('label') || button.tooltipText, isOn: /icons\\/on-/.test(item.getAttribute('style') + button.getAttribute('style')) }`, BUTTON)
+  }
+
   /** Presses the icon in the toolbar. */
   async open(): Promise<void> {
     await this.press(await until('the icon', () => this.firefox.run<Point | null>('browser', `
@@ -161,39 +169,45 @@ interface Stage {
   screen: Screen
 }
 
+/** From the icon to a whole screen on a display that has never seen this browser. */
+async function sendScreen(user: User, receiver: Receiver, world: World, screen: Screen): Promise<void> {
+  const { name } = await receiver.status()
+  await user.open()
+  await user.reads('popup', 'Type the code on the display')
+  await user.type(receiver)
+  await until('the window', () => user.inside('window', `return Boolean(content.document.querySelector('h1'))`))
+  await receiver.approve()
+  await user.reads('window', `Now choose what goes on ${name}`)
+  await screen.shot(join(world.folder, 'window.png'))
+  await user.click('window', 'Choose a window or screen')
+  // Firefox's own question, with a list of what there is.
+  const answer = (what: 'list' | 'screen' | 'allow') => user.firefox.run<Point | null>('browser', `
+    const window = [...Services.wm.getEnumerator('navigator:browser')].find(({ PopupNotifications }) => PopupNotifications?.panel?.state === 'open')
+    if (!window) return null
+    const { document, mozInnerScreenX, mozInnerScreenY } = window
+    const list = document.getElementById('webRTC-selectWindow-menulist')
+    if (args[0] === 'screen') {
+      const item = [...list.menupopup.children].find(item => item.mediaSource === 'screen')
+      list.selectedItem = item
+      item.doCommand()
+    }
+    const node = args[0] === 'allow' ? document.getElementById('webRTC-shareDevices-notification').button : list
+    if (!node || (args[0] === 'allow' && node.disabled)) return null
+    const { x, y, width, height } = node.getBoundingClientRect()
+    return { x: Math.round(mozInnerScreenX + x + width / 2), y: Math.round(mozInnerScreenY + y + height / 2) }`, what)
+  await until('the question', () => answer('list'))
+  await answer('screen')
+  await Bun.sleep(1500)
+  await screen.shot(join(world.folder, 'question.png'))
+  await user.press(await until('"Allow"', () => answer('allow')))
+}
+
 const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
   async 'the whole screen, from a window that stays'({ world, relay, screen }) {
     const receiver = await world.receiver('Kitchen TV', relay)
     const user = await User.arrive(world, screen, relay)
     await user.firefox.goto(PATTERN)
-    await user.open()
-    await user.reads('popup', 'Type the code on the display')
-    await user.type(receiver)
-    await until('the window', () => user.inside('window', `return Boolean(content.document.querySelector('h1'))`))
-    await receiver.approve()
-    await user.reads('window', 'Now choose what goes on Kitchen TV')
-    await screen.shot(join(world.folder, 'window.png'))
-    await user.click('window', 'Choose a window or screen')
-    // Firefox's own question, with a list of what there is.
-    const answer = (what: 'list' | 'screen' | 'allow') => user.firefox.run<Point | null>('browser', `
-      const window = [...Services.wm.getEnumerator('navigator:browser')].find(({ PopupNotifications }) => PopupNotifications?.panel?.state === 'open')
-      if (!window) return null
-      const { document, mozInnerScreenX, mozInnerScreenY } = window
-      const list = document.getElementById('webRTC-selectWindow-menulist')
-      if (args[0] === 'screen') {
-        const item = [...list.menupopup.children].find(item => item.mediaSource === 'screen')
-        list.selectedItem = item
-        item.doCommand()
-      }
-      const node = args[0] === 'allow' ? document.getElementById('webRTC-shareDevices-notification').button : list
-      if (!node || (args[0] === 'allow' && node.disabled)) return null
-      const { x, y, width, height } = node.getBoundingClientRect()
-      return { x: Math.round(mozInnerScreenX + x + width / 2), y: Math.round(mozInnerScreenY + y + height / 2) }`, what)
-    await until('the question', () => answer('list'))
-    await answer('screen')
-    await Bun.sleep(1500)
-    await screen.shot(join(world.folder, 'question.png'))
-    await user.press(await until('"Allow"', () => answer('allow')))
+    await sendScreen(user, receiver, world, screen)
     await receiver.waitFor('the screen', ({ cast }) => cast.session?.mode === 'mirror' && cast.state === 'playing')
     await user.reads('window', 'Your screen is on Kitchen TV')
     await screen.shot(join(world.folder, 'sending.png'))
@@ -237,18 +251,37 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn to decoded`
   },
 
+  async 'closing the window for sharing ends the cast, and the icon says so'({ world, relay, screen }) {
+    const receiver = await world.receiver('Hall', relay)
+    const user = await User.arrive(world, screen, relay)
+    await sendScreen(user, receiver, world, screen)
+    await receiver.waitFor('the screen', ({ cast }) => cast.state === 'playing')
+    await until('the icon to say so', async () => (await user.icon()).title === 'Contrail: on Hall')
+    // Firefox asks whether that is meant. This is the answer to it.
+    await user.firefox.run('browser', `
+      const { gBrowser } = [...Services.wm.getEnumerator('navigator:browser')].find(({ toolbar }) => !toolbar.visible)
+      gBrowser.removeTab(gBrowser.selectedTab, { skipPermitUnload: true })`)
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+    await until('the icon to go back', async () => (await user.icon()).title === 'Send to Contrail')
+  },
+
   async 'the video on a page, which goes on without the popup'({ world, relay, media, screen }) {
     const receiver = await world.receiver('Den', relay)
     const user = await User.arrive(world, screen, relay)
     await user.firefox.goto(`${media.origin}/page.html`)
     const player = <T>(body: string) => user.firefox.run<T>('page', `const video = document.querySelector('video'); ${body}`)
-    await player('video.currentTime = 20; await video.play()')
+    const isOn = async (name: string) => {
+      const { title, isOn } = await user.icon()
+      return title === `Contrail: on ${name}` && isOn
+    }
+    await player('video.currentTime = 3; await video.play()')
+    expect((await user.icon()).title === 'Send to Contrail', `the icon says ${JSON.stringify(await user.icon())}`)
     await user.open()
     await user.click('popup', 'Video')
     await user.type(receiver)
     await receiver.approve()
     const { cast } = await receiver.waitFor('the film', status => status.cast.state === 'playing' && status.cast.media?.title === 'A film on a page')
-    expect(cast.media!.position >= 20_000 && cast.session!.mode === 'url', `it starts at ${cast.media!.position}`)
+    expect(cast.media!.position >= 3000 && cast.session!.mode === 'url', `it starts at ${cast.media!.position}`)
     await until('the page to stop its player', () => player<boolean>('return video.paused'))
     await until('pictures', () => readFrames(receiver.frames).length > 60)
     const { width, height, pixels } = readFrames(receiver.frames).at(-1)!
@@ -256,14 +289,45 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await user.reads('popup', 'Playing on Den')
     await screen.shot(join(world.folder, 'film.png'))
     await user.close()
-    await Bun.sleep(1500)
+
+    // Firefox ends what is behind an extension after 30 seconds without a sign of life.
+    await Bun.sleep(36_000)
     expect((await receiver.status()).cast.state === 'playing', 'the film stopped with the popup')
+    expect(await isOn('Den'), `the icon says ${JSON.stringify(await user.icon())}`)
     await user.open()
     await user.reads('popup', 'Playing on Den')
     await user.click('popup', 'Pause')
     await receiver.waitFor('a pause', status => status.cast.state === 'paused')
+    await user.close()
+
+    // Somebody ends it at the display, while nobody looks at the popup.
+    const place = (await receiver.status()).cast.media!.position / 1000
+    await receiver.end()
+    await until('the icon to go back', async () => (await user.icon()).title === 'Send to Contrail')
+    await until('the page to go on where the display was', () => player<boolean>(`return Math.abs(video.currentTime - ${place}) < 2`)).catch(async error => {
+      throw new Error(`${(error as Error).message}, which is ${place} s. It is at ${await player<number>('return video.currentTime')}`)
+    })
+    return `the page follows to ${Math.round(place)} s`
+  },
+
+  async 'a video in a frame, stopped from a popup that was opened again'({ world, relay, media, screen }) {
+    const receiver = await world.receiver('Attic', relay, '[policy]\napproval = "open"\n')
+    const user = await User.arrive(world, screen, relay)
+    await user.firefox.goto(`${media.origin}/framed.html`)
+    const place = () => user.firefox.run<number>('page', `return document.querySelector('iframe').contentDocument.querySelector('video').currentTime`)
+    await user.open()
+    await user.click('popup', 'Video')
+    await user.type(receiver)
+    await user.reads('popup', 'Playing on Attic')
+    await user.close()
+    await user.open()
+    await user.reads('popup', 'Playing on Attic')
+    await user.click('popup', 'Forward 10 seconds')
+    await receiver.waitFor('a jump', status => status.cast.media!.position >= 10_000)
     await user.click('popup', 'Stop')
     await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+    await until('the page to follow', async () => (await place()) >= 10)
+    expect((await user.icon()).title === 'Send to Contrail', `the icon says ${JSON.stringify(await user.icon())}`)
   },
 
   async 'a link, with the right mouse button'({ world, relay, media, screen }) {
@@ -294,6 +358,7 @@ const media = await serveMedia(process.env['E2E_MEDIA'] ?? `${shared.folder}/med
 // A Firefox from Mozilla brings no H.264 of its own.
 if (!existsSync(join(media.folder, 'film.webm'))) await $`ffmpeg -loglevel error -y -i ${media.folder}/film.mp4 -vf scale=640:-2 -c:v libvpx -deadline realtime -cpu-used 8 -b:v 1M -g 30 -c:a libopus ${media.folder}/film.webm`
 writeFileSync(join(media.folder, 'page.html'), '<!doctype html><title>A film on a page</title><video src="film.webm" width="640" height="360" muted controls></video>')
+writeFileSync(join(media.folder, 'framed.html'), '<!doctype html><title>Around it</title><iframe src="page.html" width="700" height="420"></iframe>')
 writeFileSync(join(media.folder, 'links.html'), '<!doctype html><title>Links</title><a href="film.webm" style="font-size: 60px">Here is a film</a>')
 
 const wanted = process.argv[2]?.toLowerCase()

@@ -20,8 +20,11 @@ chrome.runtime.onConnect.addListener(() => {
   lines++
   clearTimeout(leaving)
 })
-serve(stage, () => {
+serve(() => stage, 'offscreen', () => {
   lines--
   leave()
 })
 stage.on('news', () => leave())
+
+// When the browser is closed. Otherwise the display waits half a minute for more, with the last picture on it.
+addEventListener('pagehide', () => stage.obey({ do: 'cancel' }))

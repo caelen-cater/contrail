@@ -22,7 +22,7 @@ export function manifestFor(browser, { version, description }) {
           optional_permissions: ['tabCapture'],
         }
       : {
-          background: { scripts: ['background.js'], type: 'module' },
+          background: { scripts: ['background.js', 'holder.js'], type: 'module' },
           browser_specific_settings: { gecko: { id: 'extension@contrail.sh', strict_min_version: '142.0', data_collection_permissions: { required: ['none'] } } },
         }),
   }

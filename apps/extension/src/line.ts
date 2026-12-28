@@ -8,26 +8,31 @@ export interface Line {
   tell(order: Order): void
 }
 
-const NAME = 'stage'
+/** Whose stage it is. In Firefox there can be two: a film's, and that of the window for sharing. */
+export type Holder = 'offscreen' | 'background' | 'share'
 
 /** Lets views in other documents see this stage. `left` is called when one of them has gone. */
-export function serve(stage: Stage, left = () => {}): void {
-  chrome.runtime.onConnect.addListener(port => {
-    if (port.name !== NAME) return
-    const stops = [stage.watch(), stage.on('news', news => port.postMessage(news))]
-    port.onMessage.addListener((order: Order) => stage.obey(order))
+export function serve(stage: () => Stage | Promise<Stage>, holder: Holder, left = () => {}): void {
+  chrome.runtime.onConnect.addListener(async port => {
+    if (port.name !== holder) return
+    let isOver = false
+    const stops = [() => { isOver = true }]
     port.onDisconnect.addListener(() => {
       stops.forEach(stop => stop())
       left()
     })
-    port.postMessage({ shown: stage.shown } satisfies News)
+    const here = await stage()
+    if (isOver) return
+    stops.push(here.watch(), here.on('news', news => port.postMessage(news)))
+    port.onMessage.addListener((order: Order) => here.obey(order))
+    port.postMessage({ shown: here.shown } satisfies News)
   })
 }
 
-/** A line to the stage in some other document, or `null` when there is none. */
-export function call(): Promise<Line | null> {
+/** A line to the stage in some other document, or `null` when nobody there listens. */
+export function call(holder: Holder): Promise<Line | null> {
   return new Promise(resolve => {
-    const port = chrome.runtime.connect({ name: NAME })
+    const port = chrome.runtime.connect({ name: holder })
     let hear: ((news: News) => void) | null = null
     let first: News | null = null
     port.onDisconnect.addListener(() => {

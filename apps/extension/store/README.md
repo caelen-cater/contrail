@@ -86,4 +86,4 @@ Before the first time, `https://contrail.sh` has to answer, because it is where 
 
 **How to build it, for Mozilla:**
 
-> Ubuntu 24.04, Rust 1.97 or later with the target `wasm32-unknown-unknown`, Bun 1.4 and Node 22. In the root of the source: `core/build-wasm.sh && bun install --frozen-lockfile && node apps/extension/scripts/build.mjs --zip`. The result is `apps/extension/dist/contrail-firefox-<version>.zip`. The JavaScript is bundled and not minified. The WebAssembly file is made from `core/`, which is Rust.
+> Ubuntu 24.04, Rust 1.97 or later with the target `wasm32-unknown-unknown` (`rustup target add wasm32-unknown-unknown`), Bun 1.4 and Node 22. In the root of the source: `core/build-wasm.sh && bun install --frozen-lockfile && node apps/extension/scripts/build.mjs --zip`. The result is `apps/extension/dist/contrail-firefox-<version>.zip`. The JavaScript is bundled and not minified. The WebAssembly file is made from `core/`, which is Rust.

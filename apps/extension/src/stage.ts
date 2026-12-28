@@ -2,7 +2,7 @@
  * Holds the cast: the connection to the display, what is captured, and where things stand. It runs where nothing
  * closes it by the way, and popups come and go in front of it.
  */
-import { Contrail, ContrailError, type Contrail as Client, type ContrailStorage, type Device, type Media, type Session, type ShowOptions, type Status } from '@contrail/sdk'
+import { Contrail, ContrailError, type Contrail as Client, type ContrailStorage, type Device, type Media as Address, type Session, type ShowOptions, type Status } from '@contrail/sdk'
 import { Caster, type OwnCast, type View } from '@contrail/sdk/src/button/caster.ts'
 import { captureScreen, release, type Capture } from '@contrail/sdk/src/capture.ts'
 import { Emitter } from '@contrail/sdk/src/emitter.ts'
@@ -10,6 +10,8 @@ import { positionAt } from '@contrail/sdk/src/position.ts'
 import { deferred } from '@contrail/sdk/src/wait.ts'
 import { readSite, writeSite } from './settings.ts'
 import type { News, Order, Shown, Trouble, What } from './shown.ts'
+
+type Media = What & { kind: 'media' }
 
 /** What the stage needs from the browser around it. */
 export interface Host {
@@ -22,9 +24,9 @@ export interface Host {
   /** Something is on a display, or nothing is any more. */
   mark(name: string | null): void
   /** Where the player on the page is now. */
-  place(what: What & { kind: 'media' }): Promise<number | null>
+  place(what: Media): Promise<number | null>
   /** Stops the player on the page, or puts it back to a position. */
-  player(what: What & { kind: 'media' }, position: number | null): void
+  player(what: Media, position: number | null): void
 }
 
 interface Live {
@@ -35,6 +37,8 @@ interface Live {
 }
 
 const CAST = 'contrail.cast'
+/** The player whose film that is. Tabs lose their numbers when the browser closes, so it is not kept for longer. */
+const LENT = 'contrail.lent'
 /** Tabs go without it. */
 const PICKER = { first: 'monitor' } as const
 /** How long to look for a cast from before the browser was closed. */
@@ -80,9 +84,11 @@ export class Stage extends Emitter<{ news: News }> {
   async #begin(): Promise<this> {
     this.#host.mark(null)
     await this.#use(this.#client)
-    const [sid, id] = JSON.parse((await this.#host.storage.get(CAST)) ?? '[]') as string[]
+    const [cast, lent] = await Promise.all([this.#host.storage.get(CAST), this.#host.visits.get(LENT)])
+    const [sid, id] = JSON.parse(cast ?? '[]') as string[]
+    const [of, what] = JSON.parse(lent ?? '[]') as [string?, Media?]
     const device = this.#client.devices.find(device => device.id === id)
-    if (sid && device) this.#resume(sid, device)
+    if (sid && device) this.#resume(sid, device, of === sid && what ? what : null)
     return this
   }
 
@@ -131,13 +137,17 @@ export class Stage extends Emitter<{ news: News }> {
     }
   }
 
-  #resume(sid: string, device: Device): void {
+  #resume(sid: string, device: Device, what: Media | null): void {
     this.#resuming = true
     this.#own = { sid, device }
     const late = setTimeout(() => this.#resuming && this.#settle(), RESUME_LIMIT)
     void this.#caster.pick(device).then(() => {
       clearTimeout(late)
-      if (this.#caster.view.scene === 'remote') this.#resuming = false
+      if (this.#caster.view.scene === 'remote') {
+        this.#resuming = false
+        this.#what = what
+        if (what) this.#lend(this.#caster.session!, what)
+      }
       this.#tell()
     })
   }
@@ -150,7 +160,7 @@ export class Stage extends Emitter<{ news: News }> {
 
   // ---------------------------------------------------------------- what is sent
 
-  #content(): Media | ((session: Session, options: ShowOptions) => Promise<void>) {
+  #content(): Address | ((session: Session, options: ShowOptions) => Promise<void>) {
     if (this.#resuming) throw new ContrailError('nothing_on')
     return (session, options) => this.#send(session, options)
   }
@@ -163,16 +173,7 @@ export class Stage extends Emitter<{ news: News }> {
       const { url, title, poster } = what
       await session.cast({ url, title, ...(poster && { poster }), ...(at && { startAt: Math.round(at) }) }, options)
       this.#host.player(what, null)
-      let last: { status: Status; at: number } | null = null
-      const stops = [
-        session.on('status', status => status.media && (last = { status, at: performance.now() })),
-        session.on('end', ({ reason }) => {
-          stops.forEach(stop => stop())
-          // The page's own player goes on where the display was.
-          if (last && reason !== 'ended') this.#host.player(what, positionAt(last.status, last.at, performance.now()))
-        }),
-      ]
-      return
+      return this.#lend(session, what)
     }
     // The question about replacing somebody's cast has to come before the browser's own: the popup that shows it goes away with that.
     const theirs = someoneElses(session.status, this.#client.id)
@@ -195,6 +196,30 @@ export class Stage extends Emitter<{ news: News }> {
       done()
       throw thrown
     }
+  }
+
+  /** The page's own player goes on where the display was, once the film is not there any more. */
+  #lend(session: Session, what: Media): void {
+    const sid = session.mine?.sid
+    if (!what.player || !sid) return
+    void this.#host.visits.set(LENT, JSON.stringify([sid, what]))
+    let last: { status: Status; at: number } | null = null
+    const hear = (status: Status) => {
+      if (status.session?.sid !== sid) return last && back() // Something else from here has taken its place.
+      if (status.media) last = { status, at: performance.now() }
+    }
+    const back = (isOver = false) => {
+      stops.forEach(stop => stop())
+      void this.#host.visits.set(LENT, '[]')
+      if (last && !isOver) this.#host.player(what, positionAt(last.status, last.at, performance.now()))
+    }
+    const stops = [
+      session.on('status', hear),
+      session.on('end', ({ reason }) => back(reason === 'ended')),
+      session.on('closed', error => error && back()),
+    ]
+    const { status } = session
+    if (status?.media) hear({ ...status, media: { ...status.media, position: session.position } })
   }
 
   async #capture(what: What & { kind: 'tab' | 'screen' }, session: Session): Promise<Live> {
@@ -287,8 +312,7 @@ export class Stage extends Emitter<{ news: News }> {
 
   /** Whether ending this document would end something, or nobody has finished asking. */
   get isBusy(): boolean {
-    const { scene, checking } = this.#caster.view
-    return this.#resuming || checking || !['pick', 'trouble'].includes(scene)
+    return this.#resuming || this.#caster.isBusy
   }
 
   get shown(): Shown {

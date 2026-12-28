@@ -124,6 +124,14 @@ export class User {
     return (await this.inspector.targets()).some(({ url }) => url.endsWith('/popup.html'))
   }
 
+  /** Ends the background, as the browser does by itself when nothing has happened there for a while. */
+  async stopBackground(): Promise<void> {
+    const find = async () => (await this.inspector.targets()).find(({ type, url }) => type === 'service_worker' && url.endsWith('/background.js'))
+    const worker = await until('the background', find)
+    await this.inspector.send('Target.closeTarget', { targetId: worker.targetId })
+    await until('the background to end', async () => (await find())?.targetId !== worker.targetId)
+  }
+
   async type(popup: Page, receiver: Receiver): Promise<void> {
     const code = await until('a code', async () => (await receiver.status()).pairing.code)
     await popup.getByLabel('Code on').fill('')

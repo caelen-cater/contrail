@@ -16,7 +16,7 @@ const PAGES = {
   share: { title: 'Send to Contrail', body: 'data-open="share"', only: 'firefox' },
   offscreen: { title: 'Contrail', body: '', only: 'chrome' },
 }
-const SCRIPTS = { chrome: ['popup', 'offscreen', 'background'], firefox: ['popup', 'share', 'background'] }
+const SCRIPTS = { chrome: ['popup', 'offscreen', 'background'], firefox: ['popup', 'share', 'background', 'holder'] }
 
 const about = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'))
 const read = path => readFileSync(join(root, path), 'utf8')

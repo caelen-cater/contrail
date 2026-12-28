@@ -117,6 +117,48 @@ describe('a film', () => {
     expect([late.stage.shown.scene, late.stage.shown.error, kept.kept['contrail.cast'], late.stage.isBusy]).toEqual(['pick', null, '[]', false])
   })
 
+  it('gives its place back to the page after this document has come back', async () => {
+    const [kept, visits] = [storage(), storage()]
+    const first = await start('known', around(kept, { visits }))
+    first.stage.obey(first.pick(FILM))
+    await pass(3000)
+    expect(JSON.parse(visits.kept['contrail.lent']!)).toEqual([first.stage.shown.status?.session?.sid, FILM])
+
+    // The same display says to whoever comes back that this is still on.
+    const { id } = first.client.devices[0]!
+    kept.kept['contrail.cast'] = JSON.stringify(['already-on-1', id])
+    visits.kept['contrail.lent'] = JSON.stringify(['already-on-1', FILM])
+    const back = await start('playing', around(kept, { visits }))
+    await pass(12_000)
+    back.stage.obey({ do: 'stop' })
+    await pass(500)
+    expect(back.players).toHaveLength(1)
+    expect(back.players[0]! / 1000).toBeCloseTo(95, -1)
+    expect(visits.kept['contrail.lent']).toBe('[]')
+
+    // Nobody knows the tabs from before the browser was closed.
+    kept.kept['contrail.cast'] = JSON.stringify(['already-on-1', id])
+    const late = await start('playing', around(kept))
+    await pass(2000)
+    late.stage.obey({ do: 'stop' })
+    await pass(500)
+    expect(late.players).toEqual([])
+  })
+
+  it('gives its place back when a tab takes over, and not when that ends', async () => {
+    const { stage, players, pick } = await start('known')
+    stage.obey(pick(FILM))
+    await pass(8000)
+    stage.obey({ do: 'change', what: TAB })
+    await pass(3000)
+    expect([stage.shown.scene, stage.shown.live?.surface, players.length]).toEqual(['remote', 'tab', 2])
+    expect(players[1]! / 1000).toBeCloseTo(92, -1)
+    await pass(60_000)
+    stage.obey({ do: 'stop' })
+    await pass(500)
+    expect(players).toHaveLength(2)
+  })
+
   it('does not keep anybody waiting for a display that is off', async () => {
     const { client } = await start('known')
     const kept = storage({ 'contrail.cast': JSON.stringify(['x', client.devices[0]!.id]) })

@@ -1,47 +1,12 @@
-/**
- * The part that is always there, and mostly asleep: the menu on the right mouse button, the icon, and what an
- * offscreen document has to ask for because it has none of the browser's interfaces itself.
- */
-import { placeOf, put } from './page.ts'
-import { storage, visits, WISH, type Keep } from './settings.ts'
+/** The part that is always there, and mostly asleep: the menu on the right mouse button, and an ear for what the other parts ask for. */
+import { answer, type Ask } from './asks.ts'
+import { WISH } from './settings.ts'
 import type { What } from './shown.ts'
 
 type Media = What & { kind: 'media' }
 
-export type Ask =
-  | Keep
-  | { readonly to: 'background'; readonly do: 'tab'; readonly tabId: number }
-  | { readonly to: 'background'; readonly do: 'mark'; readonly name: string | null }
-  | { readonly to: 'background'; readonly do: 'place'; readonly what: Media }
-  | { readonly to: 'background'; readonly do: 'player'; readonly what: Media; readonly position: number | null }
-
 const ACTIONS = ['link', 'video', 'audio', 'image'] as const
 const NAMES: Readonly<Record<(typeof ACTIONS)[number], string>> = { link: 'Send link to Contrail', video: 'Send video to Contrail', audio: 'Send sound to Contrail', image: 'Send picture to Contrail' }
-
-async function answer(ask: Ask): Promise<unknown> {
-  switch (ask.do) {
-    case 'get': return (ask.area === 'local' ? storage : visits).get(ask.key)
-    case 'set': return (ask.area === 'local' ? storage : visits).set(ask.key, ask.value)
-    case 'tab': return __BROWSER__ === 'chrome' ? chrome.tabCapture.getMediaStreamId({ targetTabId: ask.tabId }) : null
-    case 'mark': return mark(ask.name)
-    case 'place': return inPage(ask.what, placeOf, [ask.what.url])
-    case 'player': return inPage(ask.what, put, [ask.what.url, ask.position])
-  }
-}
-
-/** Runs something where the player is. The page may be gone, or not be ours to look into. */
-async function inPage<A extends unknown[], R>({ player }: Media, func: (...args: A) => R, args: A): Promise<R | null> {
-  if (!player) return null
-  const target = { tabId: player.tabId, frameIds: [player.frameId] }
-  const [done] = await chrome.scripting.executeScript({ target, func, args }).catch(() => [])
-  return (done?.result as R | undefined) ?? null
-}
-
-async function mark(name: string | null): Promise<void> {
-  const folder = name === null ? 'icons/icon' : 'icons/on'
-  await chrome.action.setIcon({ path: { 16: `${folder}-16.png`, 32: `${folder}-32.png` } })
-  await chrome.action.setTitle({ title: name === null ? 'Send to Contrail' : `Contrail: on ${name}` })
-}
 
 /** `Holiday film` for `https://example.org/Holiday%20film.mp4`. */
 function nameOf(address: string): string {

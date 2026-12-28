@@ -173,6 +173,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The words for failures are a file of their own.** They are a third of all words, and the button had to stay under 15 KB before a click.
 - **The page's own player plays along, muted, while its film is on a display.** Every player that is built on a `<video>` then goes on working, at the price of loading the film twice.
 - **The button does not come back to a display by itself after a reload.** It would have to load the engine for everybody who opens the page. It remembers its cast for the tab, and picks it up when the visitor picks the display.
+- **The button keeps its keys to itself, except Tab and Escape.** The page sees a key from in there as one on an element that is no box to type in, and the shortcuts of its player acted on every letter of a code.
+- **The button has no `state` attribute until something has happened.** Pages that a server renders are compared with what the server sent.
 - **The button's events do not bubble.** Its `close` would otherwise close the dialog of a page that it stands in.
 - **The SDK says which program it runs in, and a page can name itself.** The logs of a display would otherwise call every site the web sender.
 - **A sender that gets no pictures out of its encoder moves on to the next codec after three seconds.** Firefox on Linux offers H.264 through a library of the system and then sends nothing, and the display stayed black.
@@ -182,6 +184,9 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A tab, a window or a screen is captured last, after the display has said yes.** Chrome closes the popup when it captures the tab, and the popup is where the number has to be typed.
 - **The sound of a tab goes on playing on the computer, with a switch to turn it off.** Capturing a tab silences it, and somebody in another room from the display would wonder why.
 - **Firefox has no "This tab".** It has no interface for it. Its window can be sent instead, from a small window that has to stay open, because the picker needs a click in a page that stays.
+- **In Firefox the background holds the cast of a link or a video, and asks the browser for something every 20 seconds while one is on.** The popup held it before, so nobody was there to change the icon or to put the page's player back once it had closed. Firefox ends a background that has been quiet for 30 seconds, whatever sockets it has open.
+- **Where the page's player was is kept in memory only.** It has the address of a film in it, and a tab loses its number with the browser anyway.
+- **The popup does not look into frames of other sites.** That would take the permission for all websites. The menu on the right mouse button reaches those videos without it.
 - **The code of the extension is not minified.** People who review extensions read it, and it is loaded from the disk.
 
 ## Android

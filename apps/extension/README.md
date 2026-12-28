@@ -9,11 +9,18 @@ Sends a tab with its sound, a window, a whole screen, a link or the video on a p
 | The video on a page | Yes, when it has an address of its own | Yes, the same |
 | A link, a video or a picture, with the right mouse button | Yes | Yes |
 
-A video on a page goes to the display as an address, and the display fetches it by itself. It starts where the page was, the page's player stops, and it gets the position back at the end. Videos that a page puts together piece by piece have no such address: the popup says so and offers the tab. Protected video (Netflix, Disney+) stays black on any display, and the popup says that too.
+A video on a page goes to the display as an address, and the display fetches it by itself. It starts where the page was, the page's player stops, and it gets the position back at the end. Videos that a page puts together piece by piece have no such address: the popup says so and offers the tab.
+
+A player in a frame of the same site is found too. One in a frame of another site is not, because a click on the icon only opens the page itself to the extension: press the right mouse button on that video and choose **Send video to Contrail**. It then starts from the beginning, and the player on the page goes on until somebody stops it.
+
+Protected video (Netflix, Disney+) stays black on any display, and the popup says that too.
 
 ## Try it
 
+With [Bun](https://bun.sh) 1.4, [Node](https://nodejs.org) 22 and [Rust](https://rustup.rs), or newer ones, in the root of the repository:
+
 ```bash
+rustup target add wasm32-unknown-unknown
 bun install && core/build-wasm.sh
 node apps/extension/scripts/build.mjs
 ```
@@ -35,10 +42,12 @@ Chrome's permission for sending a tab is called `tabCapture`, and its warning re
 | --- | --- |
 | `src/stage.ts` | Holds the cast: the connection, what is captured, and where things stand. The steps from a code to a cast are the `Caster` of the SDK's button |
 | `src/offscreen.ts` | Where the stage is in Chrome: a document that nobody sees. It closes itself 20 seconds after the last use |
-| `src/share.ts` | Where the stage is in Firefox while a window or a screen is sent. For everything else it is in the popup, and a film goes on without it |
+| `src/holder.ts` | Where the stage is in Firefox for a link or the video on a page: in the background, which stays awake for as long as something is on |
+| `src/share.ts` | Where it is in Firefox for a window or a screen: in the small window that has to stay open |
 | `src/popup.ts` | The popup. It looks at the page, asks for the stage, and draws |
 | `src/line.ts` | The line between the two: plain data over a port. `src/shown.ts` says what goes over it |
-| `src/background.ts` | The menu, the icon, and what an offscreen document cannot do itself |
+| `src/background.ts` | The menu, and an ear for the other parts |
+| `src/asks.ts` | What those ask the browser for: a tab, the icon, the player on a page, and what is kept |
 | `src/page.ts` | What runs in the page: finding its video, stopping it, moving it |
 | `src/ui/` | The view, the same for the popup and for Firefox's window |
 | `src/words.ts` | Every sentence |
@@ -50,6 +59,8 @@ Three things about Chrome that cost time to find out:
 - It closes the popup when it starts to capture the picture of the tab. So that comes last, after the display has said yes and any number has been typed.
 - It hands over a tab only when the extension had `tabCapture` before its icon was clicked there. A click from before the permission stays without effect until the tab goes to another site, so the extension starts itself again once it has been allowed.
 - `getDisplayMedia` works in an offscreen document, and without a click.
+
+And one about Firefox: it ends the background of an extension after 30 seconds in which that has not asked the browser for anything, whether or not it has a socket open. So `holder.ts` asks for something every 20 seconds while a film is on.
 
 ## Tests
 

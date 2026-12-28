@@ -1,4 +1,4 @@
-/** What runs in the page that people look at. Each function is sent there as text, so it can use nothing from outside itself. */
+/** What runs in the page that people look at. Each function but `best` is sent there as text, so it can use nothing from outside itself. */
 
 export interface Found {
   readonly url: string
@@ -13,6 +13,9 @@ export interface Look {
   readonly video: Found | null
   /** Something is moving on it. */
   readonly moves: boolean
+  /** For the choice between the frames of a page: a video that runs before one that does not, and then the larger one. */
+  readonly runs: boolean
+  readonly size: number
 }
 
 export function look(): Look {
@@ -22,13 +25,13 @@ export function look(): Look {
   }).filter(({ player, size, runs }) => (player.currentSrc || player.srcObject || player.mediaKeys) && (size > 20_000 || runs || player.localName === 'audio'))
   const [best] = players.sort((a, b) => Number(b.runs) - Number(a.runs) || b.size - a.size)
   const moves = players.some(({ runs, size }) => runs && size > 20_000)
-  if (!best) return { video: null, moves }
-  const { player } = best
+  if (!best) return { video: null, moves, runs: false, size: 0 }
+  const { player, runs, size } = best
   const now = navigator.mediaSession?.metadata
-  const title = now?.title || player.title || document.title || location.hostname
+  const title = now?.title || player.title || (window === top ? document.title || location.hostname : '')
   const poster = now?.artwork.at(-1)?.src || player.poster
   return {
-    moves,
+    moves, runs, size,
     video: {
       url: player.currentSrc,
       title: title.slice(0, 200),
@@ -36,6 +39,12 @@ export function look(): Look {
       how: player.mediaKeys ? 'protected' : !player.srcObject && /^https?:/.test(player.currentSrc) ? 'address' : 'pieces',
     },
   }
+}
+
+/** The video that matters most in all frames of a page. One in a frame without a name of its own has that of the page. */
+export function best(looks: readonly (Look & { readonly frameId: number })[], title: string): { moves: boolean; video: (Found & { readonly frameId: number }) | null } {
+  const [first] = looks.filter(({ video }) => video).toSorted((a, b) => Number(b.runs) - Number(a.runs) || b.size - a.size)
+  return { moves: looks.some(({ moves }) => moves), video: first ? { ...first.video!, title: first.video!.title || title, frameId: first.frameId } : null }
 }
 
 /** Where the player of `url` is, in milliseconds. `null` for one that is at its end, has none, or is not there. */
