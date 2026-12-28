@@ -23,6 +23,12 @@ dependencies {
     testRuntimeOnly(variantOf(libs.lwjgl.opengles) { classifier("natives-linux") })
 }
 
+tasks.test {
+    // Mesa draws without a display then.
+    environment("EGL_PLATFORM", "surfaceless")
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
+
 tasks.register<JavaExec>("paint") {
     group = "application"
     description = "Paints the sky at several hours and in several kinds of weather into build/pictures. Needs Mesa."

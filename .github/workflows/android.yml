@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: android-${{ github.ref }}
+  # A run that somebody started by hand is not stopped by the next push.
+  group: android-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
@@ -54,7 +55,7 @@ jobs:
         run: ./gradlew :shared:lintDebug :tv:lintDebug
       - name: The app
         working-directory: apps/android
-        run: ./gradlew :tv:assembleDebug :tv:assembleRelease
+        run: ./gradlew :tv:assembleDebug :tv:assembleRelease -PsignForTests
       - name: Nothing of Google Play services in it
         working-directory: apps/android
         run: |
@@ -65,8 +66,8 @@ jobs:
         working-directory: apps/android/tv/build/outputs/apk/release
         run: |
           ls -l
-          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 tv-arm64-v8a-release-unsigned.apk
-          unzip -o -q tv-universal-release-unsigned.apk 'lib/*' -d "$RUNNER_TEMP/apk"
+          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 tv-arm64-v8a-release.apk
+          unzip -o -q tv-universal-release.apk 'lib/*' -d "$RUNNER_TEMP/apk"
           ls "$RUNNER_TEMP"/apk/lib/*
           for library in "$RUNNER_TEMP"/apk/lib/arm64-v8a/*.so "$RUNNER_TEMP"/apk/lib/x86_64/*.so; do
             readelf -lW "$library" | awk -v name="$(basename "$library")" '$1 == "LOAD" { if (strtonum($NF) < 16384) { print name " has pages of " $NF; bad = 1 } } END { exit bad }'
@@ -144,6 +145,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Start the television
+        timeout-minutes: 12
         run: |
           image="system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -151,17 +153,25 @@ jobs:
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n television -k "$image" -d tv_1080p
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd television -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 -cores 4 -skin 1920x1080 > emulator.log 2>&1 &
-          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd television -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 -cores 4 > emulator.log 2>&1 &
+          for i in $(seq 100); do
+            up=$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            [ "$up" = 1 ] && break
+            [ $((i % 10)) = 0 ] && { echo "after $((i * 4)) seconds: $(adb devices | tail -n +2 | head -n 1)"; tail -n 3 emulator.log; }
+            sleep 4
+          done
+          [ "$up" = 1 ] || { cat emulator.log; exit 1; }
+          sleep 10
           adb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000'
           adb shell 'getprop ro.build.fingerprint; wm size; wm density; pm list packages | grep -c com.google.android.gms' || true
       - name: Cast to it
-        run: bun apps/android/e2e/run.ts apk/debug/tv-universal-debug.apk pictures
+        timeout-minutes: 25
+        run: bun apps/android/e2e/run.ts apk/debug/tv-universal-debug.apk pictures apk/release/tv-universal-release.apk
       - name: What it said
         if: always()
         run: |
-          adb logcat -d -s Contrail:V AndroidRuntime:E libc:F DEBUG:F > logcat.txt || true
-          adb logcat -d > logcat-all.txt || true
+          timeout 30 adb logcat -d -s Contrail:V AndroidRuntime:E libc:F DEBUG:F > logcat.txt || true
+          timeout 60 adb logcat -d > logcat-all.txt || true
           tail -n 150 logcat.txt; tail -n 20 emulator.log
       - uses: actions/upload-artifact@v7
         if: always()

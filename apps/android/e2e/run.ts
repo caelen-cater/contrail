@@ -1,7 +1,8 @@
 /**
  * The television app on an emulator or a television, with a real server, real browsers and its real remote.
  *
- *   bun apps/android/e2e/run.ts <apk> [folder for pictures] [only the steps with this in their name]
+ *   bun apps/android/e2e/run.ts <debug apk> [folder for pictures] [release apk]
+ *   ONLY=mirror bun apps/android/e2e/run.ts ...     only the steps with "mirror" in their name
  *
  * adb has to see one device, and it has to reach this computer by its address on the network.
  */
@@ -13,7 +14,8 @@ import { serveMedia } from '../../../e2e/src/media.ts'
 import { type Receiver, type Relay, ROOT, until, World } from '../../../e2e/src/world.ts'
 import { look, scan, Television } from './tv.ts'
 
-const [apk, folder = 'pictures', only = ''] = process.argv.slice(2)
+const [apk, folder = 'pictures', release] = process.argv.slice(2)
+const only = process.env['ONLY'] ?? ''
 if (!apk) throw new Error('Give the APK to test')
 
 const here = Object.values(networkInterfaces()).flatMap(entries => entries ?? []).find(({ family, address }) => family === 'IPv4' && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address))!.address
@@ -215,6 +217,28 @@ const steps: Record<string, () => Promise<string | void>> = {
     const picture = await tv.picture('home-again')
     expect(scan(picture) === tv.state.url, 'the code cannot be read after coming back')
   },
+}
+
+if (release) {
+  steps['the build that people get, set up with the remote alone'] = async () => {
+    await $`adb uninstall sh.contrail.tv`.quiet()
+    await $`adb install -g ${release}`.quiet()
+    await $`adb shell am start -W -n sh.contrail.tv/.MainActivity`.quiet()
+    await Bun.sleep(12_000)
+    // Down to the line that says Server, and over the address that is there.
+    await tv.press('DPAD_CENTER', ...Array<string>(7).fill('DPAD_DOWN'), 'DPAD_CENTER')
+    await Bun.sleep(1500)
+    await tv.press(...Array<string>('contrail.sh'.length).fill('DEL'))
+    await tv.type(relay.host)
+    await Bun.sleep(500)
+    await tv.picture('release-server')
+    await tv.press('ENTER')
+    await Bun.sleep(1500)
+    await tv.press('BACK')
+    await Bun.sleep(12_000)
+    const said = scan(await tv.picture('release-home'))
+    expect(said?.includes(`r=${encodeURIComponent(relay.host)}`), `the QR code says ${said}`)
+  }
 }
 
 let failed = 0

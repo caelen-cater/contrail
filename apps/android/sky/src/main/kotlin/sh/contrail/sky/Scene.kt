@@ -72,6 +72,9 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
     private var job: Job? = null
     private var dirty = false
 
+    /** When a calm sky is made again. */
+    private var nextMinute: Double? = null
+
     // How this device is doing: which of RUNGS, how the last skies fared on it, when it last moved down, and how long it
     // then waits before it tries a finer one.
     private var rung = 0
@@ -151,6 +154,7 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
     private fun restart() {
         started = false
         job = null
+        nextMinute = null
         driftAt = null
         given = null
         hold = null
@@ -206,11 +210,16 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
         }
         val toPromote = making?.takeIf { it.done > 0 && fadeSpan == 0.0 }?.let { it.at - now } ?: Double.POSITIVE_INFINITY
         if (making == null && !moves) {
-            // A calm sky is made again for every minute of the clock, and comes in as the digits change.
+            // A calm sky is made again for every minute of the clock, and comes in as the digits change. It is begun as
+            // long before as this device needs to paint it.
             val lead = clamp(skyCost * calmWidth() * calmHeight() * 2.5 + 1000, 2500.0, 30_000.0)
-            val minute = MINUTE - wall() % MINUTE
-            val until = (if (minute < lead + 10_000) minute + MINUTE else minute).toDouble()
-            if (fadeSpan == 0.0 && until - lead < 500) renew(until) else return min(toFrame, until - lead).toLong().coerceIn(1, 60_000)
+            val minute = nextMinute ?: run {
+                val left = (MINUTE - wall() % MINUTE).toDouble()
+                now + if (left < lead + 10_000) left + MINUTE else left
+            }.also { nextMinute = it }
+            if (fadeSpan > 0 || now < minute - lead) return min(toFrame, minute - lead - now).toLong().coerceIn(1, 60_000)
+            renew(minute - now)
+            nextMinute = null
             return 0
         }
         return min(toFrame, toPromote).coerceIn(0.0, 1000.0).toLong()

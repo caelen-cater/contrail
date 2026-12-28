@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
 import java.nio.ByteBuffer
+import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -153,13 +154,35 @@ internal class Mirror(
     }
 
     /** The first picture is on the display. */
-    fun shown() {
-        if (!over) report(MediaEvent.FirstFrame)
+    fun shown() = onMain {
+        report(MediaEvent.FirstFrame)
+        main.postDelayed(watch, MEASURE_EVERY)
+    }
+
+    private val watch = Runnable(::measure)
+
+    /** Says now and then how the mirror is doing, for whoever wonders why it lags. */
+    private fun measure() {
+        if (over) return
+        connection.getStats { report ->
+            val video = report.statsMap.values.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "video" }?.members ?: return@getStats
+            fun number(name: String) = (video[name] as? Number)?.toDouble() ?: 0.0
+            val decoded = number("framesDecoded").coerceAtLeast(1.0)
+            val waited = number("jitterBufferDelay") / number("jitterBufferEmittedCount").coerceAtLeast(1.0)
+            Log.info(
+                "mirror: %.0fx%.0f at %.0f, %s, %.0f ms from the first packet to the picture, of which %.0f ms waiting and %.0f ms decoding, %.0f of %.0f dropped".format(
+                    Locale.ROOT, number("frameWidth"), number("frameHeight"), number("framesPerSecond"), video["decoderImplementation"] ?: "no decoder yet",
+                    number("totalProcessingDelay") / decoded * 1000, waited * 1000, number("totalDecodeTime") / decoded * 1000, number("framesDropped"), number("framesReceived"),
+                ),
+            )
+        }
+        main.postDelayed(watch, MEASURE_EVERY)
     }
 
     fun close() {
         over = true
         screen = null
+        main.removeCallbacks(watch)
         // Taking a connection apart waits for its threads, and the main thread has better things to do.
         engine.later { connection.dispose() }
     }
@@ -234,6 +257,8 @@ internal class Mirror(
     }
 
     private companion object {
+        const val MEASURE_EVERY = 5_000L
+
         fun fingerprintOf(sdp: String) = Regex("""^a=fingerprint:(.*)$""", RegexOption.MULTILINE).find(sdp)?.groupValues?.get(1)?.trim()
     }
 }

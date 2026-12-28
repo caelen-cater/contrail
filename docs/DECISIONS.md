@@ -156,6 +156,14 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 ## Android
 
 - **No Google Play services.** One receiver then runs on Google TV and Fire TV alike.
+- **The sky is drawn natively, with the shaders of the receiver for Linux.** Not every Fire TV has a good WebView. The shaders are copied by a script and the numbers compared by a test, so there is one sky and not two.
+- **Everything that can be plain Kotlin is.** The receiver without its pixels and the sky run on any computer, so the conformance suite and pictures of the sky need no emulator.
+- **The apps start at Android 9**, which is Fire OS 7. Older televisions are few, and pictures, services and secure keys work differently on them.
+- **The apps target Android 16.** From 17 on, an app has to ask for permission before it may talk to its own network.
+- **A small HTTP server of our own** takes the sockets of devices nearby and serves files. Android has none, and the two requests it has to know are fewer lines than a library's setup.
+- **Any certificate is accepted from a server on a private address**, and nowhere else, as on Linux. Nobody could give it a real one, and what passes through it is sealed.
+- **A television takes casts only while the app is on it, without a background service.** Android lets no app come to the front by itself, so a cast to an app in the background would play where nobody sees it.
+- **Mirrors are shown as soon as they are decoded.** WebRTC would hold pictures back to space them evenly, and a mirror that lags is worse than one that is a little uneven.
 
 ## Apple
 

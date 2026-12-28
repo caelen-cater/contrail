@@ -29,7 +29,7 @@ sealed interface OnScreen {
  * Plays whatever a cast brings: films and music with Media3, pictures by itself, and the live
  * screen of another device with WebRTC. All of it happens on the main thread, as Media3 wants it.
  */
-class ReceivingPlayer(private val context: Context, private val client: OkHttpClient) : Player {
+class ReceivingPlayer(private val context: Context, private val client: OkHttpClient, private val abilities: Abilities) : Player {
     private val main = Handler(Looper.getMainLooper())
     private val showing = MutableStateFlow<OnScreen>(OnScreen.Nothing)
     val onScreen: StateFlow<OnScreen> = showing.asStateFlow()
@@ -98,8 +98,6 @@ class ReceivingPlayer(private val context: Context, private val client: OkHttpCl
         files?.close()
         files = null
     }
-
-    private val abilities by lazy { Abilities(context) }
 
     private fun channel() = files ?: ChannelFiles().also { files = it }
 

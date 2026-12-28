@@ -7,6 +7,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import sh.contrail.core.DeviceKind
+import sh.contrail.engine.Log
 import sh.contrail.engine.Loop
 import sh.contrail.engine.ReceiverHost
 import sh.contrail.engine.Settings
@@ -22,7 +23,8 @@ class Device private constructor(context: Context, kind: DeviceKind, app: String
     val settings = SettingsStore(File(context.filesDir, "settings.json")) { Settings(name = name(context)) }
     private val loop = Loop("contrail", SystemClock::elapsedRealtime)
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).build()
-    val player = ReceivingPlayer(context, client)
+    private val abilities = Abilities(context)
+    val player = ReceivingPlayer(context, client, abilities)
     val sky = SkyPainter()
 
     /** For looking up the town that a display is in. */
@@ -32,10 +34,14 @@ class Device private constructor(context: Context, kind: DeviceKind, app: String
         loop, AndroidVault(context), settings, player,
         // A server at home makes its own certificate. A film from anywhere has to have a proper one.
         Trust.apply(client.newBuilder()).build(),
-        ReceiverHost.About(app, kind, Abilities(context).capabilities),
+        ReceiverHost.About(app, kind, abilities.capabilities),
         nearby,
     )
     private var watching: AutoCloseable? = null
+
+    init {
+        Log.info("this display decodes " + abilities.video.joinToString { "${it.codec} ${it.width}x${it.height} at ${it.fps}" })
+    }
 
     /** The app is on the display. */
     fun start() {

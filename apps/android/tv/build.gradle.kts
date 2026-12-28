@@ -27,8 +27,22 @@ android {
         compose = true
         buildConfig = true
     }
+    signingConfigs {
+        // Whoever publishes the app has a key of their own, and says where it is in the environment.
+        val store = providers.environmentVariable("CONTRAIL_KEYSTORE").orNull
+        if (store != null) {
+            create("own") {
+                storeFile = file(store)
+                storePassword = providers.environmentVariable("CONTRAIL_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("CONTRAIL_KEY_ALIAS").getOrElse("contrail")
+                keyPassword = providers.environmentVariable("CONTRAIL_KEY_PASSWORD").orElse(providers.environmentVariable("CONTRAIL_KEYSTORE_PASSWORD")).get()
+            }
+        }
+    }
     buildTypes {
         release {
+            // An app without a signature cannot be installed, so tests of this build take the key that every computer has.
+            signingConfig = signingConfigs.findByName("own") ?: signingConfigs["debug"].takeIf { providers.gradleProperty("signForTests").isPresent }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
