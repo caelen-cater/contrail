@@ -284,12 +284,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # As it is sold now, without anything of Google's, and a tablet that stands somewhere as a display. With the
-          # usual renderer one picture in four of a mirror comes black or slanted out of this tablet, and the part of
-          # Android that asks before a screen is filmed hangs. The older one has neither fault.
+          # As it is sold now, without anything of Google's, and a tablet that stands somewhere as a display. The tablet
+          # does not have Android 15: on its emulator one picture in four of a mirror comes black or slanted with the
+          # usual renderer, and with the older one the app hangs while it first draws.
           - { name: Phone, api: 36, image: google_apis, abi: x86_64, device: pixel_7 }
           - { name: Phone, api: 30, image: default, abi: x86_64, device: pixel_4 }
-          - { name: Tablet, api: 35, image: google_apis, abi: x86_64, device: pixel_tablet, size: 1600x1000, density: 200, gpu: swiftshader_indirect, only: 'the first start,typed code,on time and turned,as a display,in the dark' }
+          - { name: Tablet, api: 36, image: google_apis, abi: x86_64, device: pixel_tablet, size: 1600x1000, density: 200, only: 'the first start,typed code,on time and turned,as a display,in the dark' }
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -314,7 +314,7 @@ jobs:
       - name: Start the phone
         timeout-minutes: 12
         env: { EMULATOR_POSTER: apps/android/e2e/poster.png, EMULATOR_SIZE: '${{ matrix.size }}', EMULATOR_DENSITY: '${{ matrix.density }}' }
-        run: chmod +x target/debug/contrail-receiver && .github/android-emulator.sh phone ${{ matrix.device }} "system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}" ${{ inputs.gpu || matrix.gpu || 'swangle_indirect' }} 5554 -camera-back virtualscene -camera-front emulated
+        run: chmod +x target/debug/contrail-receiver && .github/android-emulator.sh phone ${{ matrix.device }} "system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}" ${{ inputs.gpu || 'swangle_indirect' }} 5554 -camera-back virtualscene -camera-front emulated
       - name: Cast from it
         timeout-minutes: 45
         env:
