@@ -37,16 +37,16 @@ export function descent(u, world, size, time = 300) {
   const at = world.stand(home.x + d[0] * far, home.z + d[2] * far, 0, 0), ground = world.stand(home.x, home.z, 0, home.y), floor = Math.max(world.heightAt(at[0], at[2]), 0) + 6 * smooth(0.35, 0.8, e) + 2
   at[1] = mix(high, Math.max(high + home.y, 0) + at[1], smooth(0, 0.3, e)); at[1] = Math.max(at[1], world.stand(at[0], at[2], 0, 0)[1] + Math.min(floor, home.y + high))
   const window_ = [home.x + lx * 5, ground[1] + mix(0, 2.5, smooth(0.5, 1, e)), home.z + lz * 5], aim = unit(window_.map((v, i) => v - at[i])), start = towards(10, -14), k = smooth(0, 0.42, e)
-  const height = mix(14, -4.4, smooth(0.05, 0.9, e)), sun = [mix(-32, -72, smooth(0, 0.7, e)), height]
+  const height = mix(14, -4.4, smooth(0.05, 0.9, e)), sun = [mix(-41, -72, smooth(0, 0.7, e)), height]
   return frameOf({ time: time + u * 8, position: at, look: unit(start.map((v, i) => mix(v, aim[i], k))), fov: mix(50, 42, e), near: clamp(high * 0.04, 0.5, 200), exposure: exposureFor(height), sun, size })
 }
 
 export const shots = {
-  high: (t, world, size) => frameOf({ time: 40 + t, position: [0, 10600, -245 * t], look: towards(10, -14), fov: 50, near: 200, exposure: exposureFor(14), sun: [-32, 14], size }),
+  high: (t, world, size) => frameOf({ time: 40 + t, position: [0, 10600, -245 * t], look: towards(10, -14), fov: 50, near: 200, exposure: exposureFor(14), sun: [-41, 14], size }),
   descent: (t, world, size) => descent(t / 8, world, size),
   'descent-look': (t, world, size) => descent(t / 8, world, size),
   bay: (t, world, size) => {
-    const { town } = world.land, from = world.stand(town.x - 1750 + 62 * t, town.z + 1250 - 30 * t, 300, 0), to = world.stand(town.x + 250, town.z - 150, 10, 0)
+    const { town } = world.land, from = world.stand(town.x - 1380 + 78 * t, town.z + 980 - 42 * t, 300, 0), to = world.stand(town.x + 250, town.z - 150, 10, 0)
     return frameOf({ time: 40 + t, position: from, look: [to[0] - from[0], to[1] - from[1], to[2] - from[2]], fov: 45, near: 8, exposure: exposureFor(22), sun: [262, 22], size })
   },
   /** The last approach, at dusk. */

@@ -3,7 +3,7 @@
 import { program } from './gl.js'
 import { DICE, EARTH, HOME, MAP } from './common.js'
 
-export const STUFF = { plain: 0, stone: 1, paving: 2, render: 3, slate: 4, wood: 5, metal: 6, glass: 7, grass: 8, light: 9, picture: 10, cloth: 11, floor: 12 }
+export const STUFF = { plain: 0, stone: 1, paving: 2, render: 3, slate: 4, wood: 5, metal: 6, glass: 7, grass: 8, light: 9, picture: 10, cloth: 11, floor: 12, thin: 13 }
 
 /** Collects triangles. All corners in metres; x to the right, y up, z towards the viewer. */
 export class Shape {
@@ -40,6 +40,12 @@ export class Shape {
       this.quad([x + B[0] * r0, y, z + B[1] * r0], [x + A[0] * r0, y, z + A[1] * r0], [x + A[0] * r1, y + h, z + A[1] * r1], [x + B[0] * r1, y + h, z + B[1] * r1], colour, stuff, glow)
       if (r1 > 0.01) this.face([[x, y + h, z], [x + B[0] * r1, y + h, z + B[1] * r1], [x + A[0] * r1, y + h, z + A[1] * r1]], colour, stuff, glow)
     }
+    return this
+  }
+  /** A mast or a post: from afar it is drawn as wide as a third of a pixel, so that it does not come and go. */
+  mast(x, y, z, r, h, colour) {
+    const [cs, sn] = this.turn, [mx, my, mz] = this.move, at = [[1, 1], [-1, 1], [-1, -1], [1, -1]]
+    for (let i = 0; i < 4; i++) { const a = at[i], b = at[(i + 1) % 4], n = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; for (const [c, t] of [[b, 0], [a, 0], [a, 1], [b, 0], [a, 1], [b, 1]]) this.data.push(x * cs + z * sn + mx, y + t * h + my, -x * sn + z * cs + mz, n[0] * cs + n[1] * sn, 0, -n[0] * sn + n[1] * cs, c[0], c[1], ...colour, STUFF.thin + r) }
     return this
   }
   /** A wall with a flat top along a line [[x, z]]: `left` and `right` metres to its sides, from `low` up to `top`. */
@@ -119,14 +125,14 @@ export class Solid {
 
 const THING_V = `
 layout(location = 0) in vec3 p; layout(location = 1) in vec3 n; layout(location = 2) in vec2 uv; layout(location = 3) in vec4 look; layout(location = 4) in vec4 one; layout(location = 5) in vec4 two; // x, height, z, turn; size, tint, rolling, on the ground
-uniform mat4 turn; uniform vec3 eye; uniform float time; out vec3 rel, m; out vec3 tone; out float high; flat out float glow_;
+uniform mat4 turn; uniform vec3 eye; uniform float time, angle; out vec3 rel, m; out vec3 tone; out float high; flat out float glow_;
 ${EARTH} ${MAP} ${DICE}
 void main() {
-  float c = cos(one.w), s = sin(one.w), a = two.z * sin(time * 1.1 + one.x), b = two.z * .6 * sin(time * .83 + one.z); vec3 v = p * two.x;
+  float c = cos(one.w), s = sin(one.w), a = two.z * sin(time * 1.1 + one.x), b = two.z * .6 * sin(time * .83 + one.z); vec3 v = p * two.x; bool thin = look.a > 12.9; if (thin) v.xz += uv * max(fract(look.a) * two.x, .15 * angle * length(one.xz - eye.xz));
   v = vec3(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a), v.z); v = vec3(v.x, v.y * cos(b) - v.z * sin(b), v.y * sin(b) + v.z * cos(b));
   float ground = two.w > .5 ? heightAt(one.xz) : one.y; mat3 r = mat3(c, 0., -s, 0., 1., 0., s, 0., c); v = r * v; m = r * n; high = p.y;
   uint h = uint(two.y * 16777216.); vec3 paint = mix(vec3(unit(again(h)), unit(again(h + 1u)), unit(again(h + 2u))) * .35 + .03, vec3(unit(again(h + 3u))) * .55 + .03, step(.35, unit(again(h + 4u))));
-  tone = look.r < 0. ? paint : look.rgb; glow_ = fract(look.a); rel = fromEye(one.xz + v.xz, ground + v.y, eye); gl_Position = turn * vec4(rel, 1.);
+  tone = look.r < 0. ? paint : look.rgb; glow_ = thin ? 0. : fract(look.a); rel = fromEye(one.xz + v.xz, ground + v.y, eye); gl_Position = turn * vec4(rel, 1.);
 }`
 const THING_F = air => `
 in vec3 rel, m; in vec3 tone; in float high; flat in float glow_; layout(location = 0) out vec4 o; ${SURFACE(air)}

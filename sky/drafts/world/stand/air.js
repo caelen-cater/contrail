@@ -10,7 +10,7 @@ uniform float haze;
 void dense(float h, out vec3 ray, out float mie, out vec3 lost) {
   float r = exp(-h / 8000.), m = exp(-h / 1100.) * haze, o = max(0., 1. - abs(h - 25e3) / 15e3);
   ray = vec3(5.802, 13.558, 33.1) * 1e-6 * r; mie = 4.0e-6 * m;
-  lost = ray + mie * 1.11 + vec3(.65, 1.881, .085) * .55e-6 * o;
+  lost = ray + mie * 1.11 + vec3(.65, 1.881, .085) * .85e-6 * o;
 }
 float toTop(float r, float mu) { return -r * mu + sqrt(max(r * r * (mu * mu - 1.) + TOP * TOP, 0.)); }
 bool hits(float r, float mu) { return mu < 0. && r * r * (mu * mu - 1.) + R * R > 0.; }
@@ -121,7 +121,7 @@ void main() {
   vec3 c = texelFetch(picture, ivec2(gl_FragCoord.xy), 0).rgb;
   c *= 1.5; float l = dot(c, vec3(.25, .65, .1)); // a long shoulder: the sun on the sea is a hundred times as bright as the land
   c = mix(c, l * vec3(.62, .92, 1.45), night * .42 * (1. - smoothstep(.02, .5, l))); // eyes see little colour in the dark
-  c = c * (1. + c / 400.) / (1. + c); c = min(c, 1.); c = mix(vec3(dot(c, vec3(.25, .65, .1))), c, 1.2);
+  l = dot(c, vec3(.25, .65, .1)); c = min(mix(c * (1. + l / 400.) / (1. + l), c * (1. + c / 400.) / (1. + c), .62), 1.); // half by brightness, half by colour, so that a red sky stays red c = mix(vec3(dot(c, vec3(.25, .65, .1))), c, 1.2);
   c = max(mix(c, c * c * (3. - 2. * c), .75), 0.);
   c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c));
   vec2 g = floor(gl_FragCoord.xy); c += (fract(52.9829189 * fract(dot(g, vec2(.06711056, .00583715)))) - .5) / 255.;

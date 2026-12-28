@@ -89,7 +89,7 @@ void main() {
     if (hedge) { look = 3.; size *= .22; wide = 1.7; } else size *= .82;
   }
   vec4 fact = factsAt(p); if (fact.x < 6. || fact.y < 1.6 + size * 2. || fact.z > .22 || grow < .02) { none(); return; }
-  size *= grow; show(p, heightAt(p) - (1. - grow) * 1.5, size * 11.5 * (look == 1. ? 1.2 : 1.), size * 10.5 * wide * ring.x / (ring.y > 1.5 ? 3.4 : 7.5) * (ring.y > .5 && ring.y < 1.5 ? .8 : 1.), luck * 40., look, luck);
+  size *= grow; show(p, heightAt(p) - (1. - grow) * 1.5, size * 11.5 * (look == 1. ? 1.2 : 1.), size * 10.5 * wide * (ring.y > .5 && ring.y < 1.5 ? (u.trees ? 2.1 : 1.3) : 1.), luck * 40., look, luck);
 }`
 
 const LIGHT = air => `

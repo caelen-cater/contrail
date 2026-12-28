@@ -49,7 +49,7 @@ export class World {
     Object.assign(this, { gl, air, step, seed, skip, frames: {} })
     for (const name of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear', 'EXT_float_blend']) gl.getExtension(name)
     // What a step costs and gives. 3: nothing is spared, 2: ordinary computers, 1: small ones, 0: the least that is still this place
-    this.how = { map: [512, 512, 1024, 1024][step], wide: [512, 1024, 2048, 2048][step], shade: [512, 512, 1024, 1024][step], page: [512, 512, 1024, 1024][step], waves: [128, 128, 256, 256][step] }
+    this.how = { map: [512, 512, 1024, 1024][step], wide: [512, 1024, 2048, 2048][step], shade: [512, 512, 1024, 1024][step], page: [512, 512, 1024, 1024][step], waves: [128, 128, 256, 256][step], taps: [1, 1, 2, 3][step], procedural: [3, 6, 10, 15][step], reach: [1.2, 1.5, 1.8, 2.2][step] }
     this.water = new Water(gl, this.how.waves)
     this.ground = new Ground(gl, air.source, WATER)
     this.leanProgram = program(gl, WHOLE, LEAN, 'lean')
@@ -159,13 +159,13 @@ export class World {
   draw(frame) {
     const { gl } = this, turn = matrix.times(frame.projection, matrix.turnOnly(frame.view)), eye = frame.camera.position
     const planes = planesOf(turn), lift = Math.max(eye[1] - this.stand(eye[0], eye[2])[1], 0)
-    const tiles = this.ground.choose(frame, planes, [1.4, 1.8, 2.2, 2.8][this.step], lift)
+    const tiles = this.ground.choose(frame, planes, this.how.reach, lift)
     const on = smooth(0.12, 0.5, frame.night), pixel = 2 * Math.tan(frame.camera.fov / 2) / frame.size[1], k = [0.5, 0.7, 1, 1][this.step] * 0.00087 / Math.max(pixel, 0.0006)
     const houseRing = [4200 * k, 5600 * k], treeRing = [900 * k, 4500 * k]
-    const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.021 * frame.camera.exposure, screen: this.screen, time: frame.time }
+    const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.021 * frame.camera.exposure, screen: this.screen, time: frame.time, angle: pixel }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE)
     const has = name => !this.skip.includes(name)
-    if (has('ground')) this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: [1, 2, 3, 4][this.step], procedural: [3, 7, 14, 24][this.step], wideLand: this.wideLand, wideAt: this.wideAt }, tiles)
+    if (has('ground')) this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: this.how.taps, procedural: this.how.procedural, wideLand: this.wideLand, wideAt: this.wideAt }, tiles)
     gl.disable(gl.CULL_FACE)
     if (has('trees')) this.trees.shadows(shared, planes, treeRing)
     const houses = has('houses') && this.houses.draw(shared, planes, houseRing)

@@ -56,10 +56,10 @@ function hull(s, length, beam, high, colour, deck) {
 
 export function buildThings(things) {
   const yacht = new Shape(); hull(yacht, 9.4, 3, 1.05, [0.66, 0.66, 0.65], [0.42, 0.36, 0.27])
-  yacht.box(0, 1, 0.2, 1.7, 0.5, 3.4, [0.6, 0.6, 0.59]).box(0, 1.12, 0.2, 1.74, 0.2, 2.6, DARK).box(0, 1, 0.9, 0.13, 11.4, 0.13, [0.5, 0.5, 0.5]).box(0, 2.1, -1.4, 0.32, 0.36, 4.4, PAINT)
+  yacht.box(0, 1, 0.2, 1.7, 0.5, 3.4, [0.6, 0.6, 0.59]).box(0, 1.12, 0.2, 1.74, 0.2, 2.6, DARK).mast(0, 1, 0.9, 0.065, 11.4, [0.34, 0.34, 0.34]).box(0, 2.1, -1.4, 0.32, 0.36, 4.4, PAINT)
   things.kind('yacht', yacht)
   const boat = new Shape(); hull(boat, 11, 4, 1.5, PAINT, [0.27, 0.22, 0.16])
-  boat.box(0, 1.4, 1.3, 2.3, 2.1, 2.7, [0.62, 0.62, 0.6]).box(0, 2.55, 1.35, 2.36, 0.62, 2.76, DARK).box(0, 3.5, 1.3, 2.6, 0.12, 3, [0.5, 0.5, 0.5]).box(0, 3.6, 0.9, 0.12, 3, 0.12, [0.35, 0.35, 0.35]).box(0, 1.4, -3.4, 0.16, 3.2, 0.16, [0.4, 0.4, 0.4]).box(0, 1.2, -2, 1.5, 0.7, 1.5, [0.25, 0.1, 0.05])
+  boat.box(0, 1.4, 1.3, 2.3, 2.1, 2.7, [0.62, 0.62, 0.6]).box(0, 2.55, 1.35, 2.36, 0.62, 2.76, DARK).box(0, 3.5, 1.3, 2.6, 0.12, 3, [0.5, 0.5, 0.5]).mast(0, 3.6, 0.9, 0.06, 3, [0.35, 0.35, 0.35]).mast(0, 1.4, -3.4, 0.08, 3.2, [0.4, 0.4, 0.4]).box(0, 1.2, -2, 1.5, 0.7, 1.5, [0.25, 0.1, 0.05])
   things.kind('boat', boat)
   const ferry = new Shape(); hull(ferry, 46, 11, 4, [0.03, 0.05, 0.11], [0.3, 0.3, 0.3])
   ferry.box(0, 3.8, -2, 9.4, 3, 30, [0.66, 0.66, 0.65]).box(0, 5, -2, 9.5, 0.9, 27, DARK).box(0, 6.8, 2, 8, 2.6, 17, [0.66, 0.66, 0.65]).box(0, 7.9, 2.1, 8.1, 0.9, 15, DARK).box(0, 9.4, 6, 7, 2.4, 5, [0.66, 0.66, 0.65]).box(0, 10.4, 6.1, 7.1, 0.9, 5, DARK).box(0, 9.4, -6, 2.6, 4.4, 3.4, [0.30, 0.045, 0.03])
@@ -67,7 +67,7 @@ export function buildThings(things) {
   const car = new Shape(); car.box(0, 0.32, 0, 1.78, 0.62, 4.2, PAINT).box(0, 0.93, -0.2, 1.52, 0.5, 2.2, [0.02, 0.024, 0.03]).box(0, 1.38, -0.25, 1.4, 0.06, 1.7, PAINT)
   for (const x of [-0.8, 0.8]) for (const z of [-1.3, 1.3]) car.box(x, 0, z, 0.24, 0.62, 0.62, DARK)
   things.kind('car', car)
-  const post = new Shape(); post.box(0, 0, 0, 0.13, 5.4, 0.13, [0.05, 0.055, 0.06]).box(0, 5.3, 0, 0.4, 0.14, 0.4, [0.05, 0.055, 0.06]).box(0, 5.15, 0, 0.3, 0.16, 0.3, [1, 0.75, 0.45], STUFF.light, 0.4)
+  const post = new Shape(); post.mast(0, 0, 0, 0.06, 5.4, [0.05, 0.055, 0.06]).box(0, 5.3, 0, 0.4, 0.14, 0.4, [0.05, 0.055, 0.06]).box(0, 5.15, 0, 0.3, 0.16, 0.3, [1, 0.75, 0.45], STUFF.light, 0.4)
   things.kind('post', post)
 }
 
@@ -101,6 +101,7 @@ export class Traffic {
     this.parked = []
     for (const w of ways) if (w.town) for (let i = 2; i < w.points.length / 2 - 2; i++) if (roll() < 0.3) { const x = w.points[i * 2], z = w.points[i * 2 + 1], dx = w.points[i * 2 + 2] - x, dz = w.points[i * 2 + 3] - z, l = Math.hypot(dx, dz), side = roll() < 0.5 ? 1 : -1, off = Math.max(w.half - 1, 1.5); this.parked.push(x - dz / l * off * side, 0, z + dx / l * off * side, Math.atan2(dx, dz) + (roll() < 0.5 ? Math.PI : 0), 1, roll(), 0, 1) }
     this.parkedData = new Float32Array(this.parked)
+    this.posts = []; for (let i = 0; i < land.lamps.length; i += 4) if (!land.lamps[i + 3]) this.posts.push([land.lamps[i], land.lamps[i + 1], land.lamps[i + 2] / 5.4])
   }
   at(time, eye) {
     const cars = [], lamps = [], swing = [[], []], under = { ferry: [], yacht: [], boat: [] }, wakes = []
@@ -112,7 +113,8 @@ export class Traffic {
       if (size < 0.05) continue
       cars.push(px, 0, pz, Math.atan2(dx, dz), size, c.luck, 0, 1); lamps.push([px + dx / l * 2.2, 0.7, pz + dz / l * 2.2, dx / l, dz / l, size])
     }
-    const wind = 0.35
+    const wind = 0.35, posts = []
+    for (const [x, z, size] of this.posts) { const d = Math.hypot(x - eye[0], z - eye[2]); if (d < 420) posts.push(x, 0, z, 0, size * Math.min(1, (420 - d) / 90), 0, 0, 1) }
     for (const m of this.moored) swing[m[2]].push(m[0], 0, m[1], wind + 0.35 * noise(time / 31, m[4] * 90, 3), m[3], m[4], 0.03, 0)
     for (const b of this.sailing) {
       const mean = (b.a + b.b) / 2, turn = b.start + time * b.speed / mean, [x, z] = place(b, turn), [u, v] = place(b, turn + 0.004)
@@ -120,7 +122,7 @@ export class Traffic {
       wakes.push({ b, turn, rate: b.speed / mean, wide: b.kind === 'ferry' ? 9 : 3 })
     }
     const join = (...lists) => { const all = lists.map(l => l instanceof Float32Array ? l : new Float32Array(l)), out = new Float32Array(all.reduce((n, l) => n + l.length, 0)); let i = 0; for (const l of all) { out.set(l, i); i += l.length } return out }
-    return { lists: { yacht: join(this.yachts, swing[0], under.yacht), boat: join(this.boats, swing[1], under.boat), ferry: join(under.ferry), car: join(cars, this.parkedData) }, lamps, wakes }
+    return { lists: { yacht: join(this.yachts, swing[0], under.yacht), boat: join(this.boats, swing[1], under.boat), ferry: join(under.ferry), car: join(cars, this.parkedData), post: join(posts) }, lamps, wakes }
   }
 }
 const place = ({ x, z, a, b, turn }, t) => { const u = Math.cos(t) * a, v = Math.sin(t) * b, c = Math.cos(turn), s = Math.sin(turn); return [x + u * c - v * s, z + u * s + v * c] }

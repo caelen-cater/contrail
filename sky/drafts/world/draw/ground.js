@@ -8,7 +8,7 @@ const SIDE = 32, LEAST = 64, LEVELS = 14
 const VERTEX = `
 layout(location = 0) in vec2 corner; layout(location = 1) in vec4 tile; // tile: x, z, size, where the next size begins
 uniform mat4 turn; uniform vec3 eye, sunTo; uniform float lift; uniform vec2 treeRing;
-out vec2 p, q, sunward; out vec3 far; out vec2 stand;
+out vec2 p, q; out vec3 far; out vec2 stand;
 ${EARTH} ${MAP} ${DICE} ${FIELDS} ${LANDUSE}
 void main() {
   vec2 c = corner, at = tile.xy + c * tile.z;
@@ -16,10 +16,9 @@ void main() {
   c -= fract(c * ${SIDE / 2}.) * ${2 / SIDE} * k; at = tile.xy + c * tile.z;
   p = at; q = bend(at); float away = length(vec3(at - eye.xz, lift)), h = heightAt(at), roof = 0.;
   // Beyond the ring of single trees a wood is a layer of crowns that stands as high as they do
-  float part = smoothstep(treeRing.x * .45, treeRing.x * .95, away) * smoothstep(24000., 14000., away);
+  float part = smoothstep(treeRing.x * .45, treeRing.x * .95, away) * smoothstep(12000., 8000., away);
   if (part > 0. && h > 1.) { Field f = fieldAt(q); if (useOf(f).trees) { vec4 fact = factsAt(at); vec2 g = min(f.gap.xz, f.gap.yw); roof = part * smoothstep(1., 9., min(g.x, g.y)) * smoothstep(.12, 0., fact.z) * smoothstep(2., 10., fact.x) * smoothstep(1., 6., fact.y); } }
   far = fromEye(at, h + roof * (8.5 + 3. * textureLod(grain, at / 83., 0.).g), eye); stand = vec2(h, roof);
-  vec2 s = normalize(sunTo.xz + 1e-5); sunward = normalize(bend(at + s * 3.) - q);
   gl_Position = turn * vec4(far, 1.);
 }`
 
@@ -89,7 +88,7 @@ Stuff landAt(vec2 at, vec2 b, vec2 w, vec4 fact, float size, float away, float h
 `
 
 const FRAGMENT = (air, water) => `
-in vec2 p, q, sunward; in vec3 far; in vec2 stand; layout(location = 0) out vec4 o;
+in vec2 p, q; in vec3 far; in vec2 stand; layout(location = 0) out vec4 o;
 ${EARTH} ${MAP} ${DICE} ${FIELDS} ${LANDUSE} ${air} ${HOME} ${PLOT} ${LAND}
 uniform float taps, seaTime, lampLight, procedural; uniform vec4 waveSize, wideAt[3]; uniform sampler2DArray waves, wideLand;
 ${water}
@@ -106,7 +105,8 @@ void main() {
     // Close by it is worked out, in several places of a pixel when it covers many things; far away it is looked up
     float near = 1. - smoothstep(procedural * .6, procedural, across); Stuff s = Stuff(vec3(0.), 0., 0., 0., vec2(0.));
     if (near > 0.) {
-      vec2 qx = dFdx(q), qy = dFdy(q); int count = int(clamp(ceil(size / 5.), 1., taps)); vec2 each = max((abs(qx) + abs(qy)) / sqrt(float(count)), vec2(.01));
+      vec2 qx = dFdx(q), qy = dFdy(q), toSun = normalize(sunTo.xz + 1e-5); // the sun's direction in the bent plane
+      float area = px.x * py.y - px.y * py.x; vec2 sunward = abs(area) < 1e-12 ? toSun : normalize(qx * (toSun.x * py.y - toSun.y * py.x) / area + qy * (px.x * toSun.y - px.y * toSun.x) / area); int count = int(clamp(ceil(size / 5.), 1., taps)); vec2 each = max((abs(qx) + abs(qy)) / sqrt(float(count)), vec2(.01));
       for (int i = 0; i < count; i++) {
         vec2 j = count == 1 ? vec2(0.) : vec2((float(i) + .5) / float(count) - .5, fract(float(i) * .618034 + .31) - .5);
         Stuff t = landAt(p + px * j.x + py * j.y, q + qx * j.x + qy * j.y, each, fact, size, length(far), stand.x, steep, sunward, sunFlat);
@@ -124,7 +124,8 @@ void main() {
     facing = mix(facing, max(facing * .8 + .2 * (to.y + .15), 0.) * smoothstep(.12, .7, s.open + .35 * to.y), wood);
     dark *= smoothstep(soft + wood, -soft, shade - stand.y * 10. - wood * (1. - stand.y) * 9.) * (1. - .85 * s.shadow);
     c = s.colour * (sun * facing * dark + sky * mix(1., .35 + .65 * s.open, wood));
-    float asphalt = between(fact.y, -30., 0., max(abs(dFdx(fact.y)) + abs(dFdy(fact.y)), .02));
+    // A road narrower than a cell of the map would be a row of dots: it is drawn wider there, and paler by as much
+    float cells = mix(mapAt[min(l + 1, 4)].z, mapAt[l].z, w), more = .42 * cells * step(3., cells), asphalt = between(fact.y, -30., more, max(abs(dFdx(fact.y)) + abs(dFdy(fact.y)), .02)) * 3. / (3. + more);
     c = mix(c, vec3(.125, .122, .118) * (sun * max(dot(n, to), 0.) * dark + sky), asphalt);
     c += lampLight * fact.w * vec3(.95, .56, .24) * mix(s.colour * 2.6, vec3(.32), asphalt) * (1. - .7 * wood);
     if (length(far) < 900.) c += homeGlow(at, n) * mix(s.colour, vec3(.2), asphalt);
