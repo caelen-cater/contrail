@@ -6,12 +6,12 @@ use std::time::Duration;
 
 use anyhow::{Context, anyhow};
 use contrail_media::IceServer;
-use contrail_media::peer::{self, add_candidate, check, watch_silence};
+use contrail_media::peer::{self, add_candidate, check, raise_h264_level, watch_silence};
 use gst::prelude::*;
 use gst_webrtc::{WebRTCDataChannel, WebRTCSDPType, WebRTCSessionDescription};
 
 use super::files::{self, Files};
-use super::mirror::{self, Held, MirrorOptions};
+use super::mirror::{self, Held, MirrorOptions, VIDEO_PAYLOAD};
 use super::{Feed, MediaEvent, Reporter};
 use crate::failure::{Failure, Reason};
 
@@ -113,7 +113,8 @@ impl Peer {
             match offer {
                 Ok(offer) => {
                     // Before the candidates, which begin with the next line.
-                    report.say(MediaEvent::Offer(offer.sdp().to_string()));
+                    let sdp = offer.sdp().to_string();
+                    report.say(MediaEvent::Offer(raise_h264_level(&sdp, VIDEO_PAYLOAD)));
                     webrtc.emit_by_name::<()>(
                         "set-local-description",
                         &[&offer, &None::<gst::Promise>],

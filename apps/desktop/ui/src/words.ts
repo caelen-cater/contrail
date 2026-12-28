@@ -1,6 +1,9 @@
 import { comeBack } from '../../../web/src/format.ts'
 import type { Failure, Note, Playing, Reason, Receiving, Scene, Source, View } from './bridge.ts'
 
+/** Few things are different there, and what to do about a problem is one of them. */
+const WINDOWS = navigator.userAgent.includes('Windows')
+
 /** What a button under a message can do. */
 export type Remedy = 'retry' | 'again' | 'else' | 'home' | 'address' | 'file' | 'start_over'
 
@@ -186,8 +189,10 @@ export function explain(failure: Failure, around: Around): Message {
       remedies: [AGAIN],
     }),
     no_screen_capture: () => ({
-      title: 'This desktop does not let apps see the screen',
-      body: 'It is missing the part that asks what to share. Install xdg-desktop-portal for your desktop, sign out and in again. Files and links work without it.',
+      title: WINDOWS ? 'This computer cannot share its screen' : 'This desktop does not let apps see the screen',
+      body: WINDOWS
+        ? 'A part of Contrail is missing. Install it again. Files and links work without it.'
+        : 'It is missing the part that asks what to share. Install xdg-desktop-portal for your desktop, sign out and in again. Files and links work without it.',
       remedies: [{ do: 'else', label: 'Show a file or a link' }],
     }),
     screen_failed: () => ({
@@ -202,7 +207,7 @@ export function explain(failure: Failure, around: Around): Message {
     }),
     no_encoder: () => ({
       title: 'This computer cannot make the video',
-      body: 'It has nothing to turn the screen into H.264. Install the OpenH264 plugin for GStreamer. Files and links work without it.',
+      body: `It has nothing to turn the screen into H.264. ${WINDOWS ? 'Install Contrail again' : 'Install the OpenH264 plugin for GStreamer'}. Files and links work without it.`,
       remedies: [{ do: 'else', label: 'Show a file or a link' }],
     }),
     unexpected: () => ({
@@ -335,10 +340,10 @@ export const SOURCES: Readonly<Record<Source, { big: string; small: string }>> =
 }
 
 export function receivingHeading({ state, missing, failed, by, showing }: Receiving): { title: string; body: string } {
-  if (missing) return { title: 'This computer cannot be a display', body: 'The part that does it is not installed. It is in the package contrail-receiver.' }
+  if (missing) return { title: 'This computer cannot be a display', body: `The part that does it is not installed. ${WINDOWS ? 'Install Contrail again.' : 'It is in the package contrail-receiver.'}` }
   if (state === 'on' && by && showing === 'cast') return { title: `${by} is showing something here`, body: '' }
   if (state === 'on') return { title: 'This computer is a display', body: 'It takes what others share until you stop it. F11 gives you the rest of your screen back.' }
   if (state === 'starting') return { title: 'Opening the home screen', body: 'This takes a moment.' }
-  if (failed) return { title: 'The home screen did not open', body: 'Something it needs is missing on this computer. Start contrail-receiver in a terminal to see what it is.' }
+  if (failed) return { title: 'The home screen did not open', body: `Something it needs is missing on this computer. Start contrail-receiver in a terminal${WINDOWS ? ', from the folder of Contrail,' : ''} to see what it is.` }
   return { title: 'Use this computer as a display', body: 'It fills the screen with a sky and a code. Anyone who types the code can ask to share something here.' }
 }

@@ -64,10 +64,12 @@ impl App {
             && let Err(error) = autostart::set(new.autostart)
         {
             tracing::warn!(%error, "the start at sign-in could not be changed");
-            wrong.autostart = Some(
+            let elsewhere = if cfg!(windows) {
+                "Windows did not take that. Look under Settings, Apps, Startup."
+            } else {
                 "This desktop did not take that. Look for its own list of programs to start."
-                    .into(),
-            );
+            };
+            wrong.autostart = Some(elsewhere.into());
             new.autostart = old.autostart;
         }
         {

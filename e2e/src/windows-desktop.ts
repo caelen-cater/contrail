@@ -15,7 +15,7 @@ export interface Window {
 }
 
 /** The numbers that Windows has for keys. */
-const KEYS: Record<string, number> = { Ctrl: 17, Alt: 18, Shift: 16, Enter: 13, Escape: 27, F11: 122 }
+const KEYS: Record<string, number> = { Ctrl: 17, Alt: 18, Shift: 16, Enter: 13, Escape: 27, F4: 115, F11: 122 }
 
 export class Desktop {
   readonly #hands: Subprocess<'pipe', 'pipe', 'inherit'>

@@ -7,6 +7,7 @@
  *   bun src/desktop-windows.ts            everything, or only the tests with some word in their name
  *   SHOTS=<folder> bun src/desktop-windows.ts     keeps pictures
  */
+import { spawnSync } from 'bun'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Desk } from './desk.ts'
@@ -17,6 +18,7 @@ import { built, type Relay, until, type World } from './world.ts'
 
 const APP = process.env['CONTRAIL_DESKTOP'] ?? built('contrail')
 const SHOTS = process.env['SHOTS']
+const MENU = 'Send to Contrail'
 /** The real screen, and not the picture that other tests draw. */
 const REAL = { CONTRAIL_SHARE_PATTERN: '' }
 
@@ -179,6 +181,66 @@ const tests: Tests = {
     await app.reads(/Use this computer as a display/)
     expect((await desktop.windows()).filter(({ name, height }) => name === 'Contrail' && height >= 720).length === 0, 'the display is still there')
     await app.close()
+  },
+
+  async 'the menu of a file, a contrail:// link and a second start all reach the app'({ world, relay, media }) {
+    const desktop = Desktop.start(world)
+    const [tv, other] = [await world.receiver('Den', relay, GUESTS), await world.receiver('Loft', relay, GUESTS)]
+    const film = join(media.folder, 'film.mp4')
+    expect(!(await desktop.verbs(film)).includes(MENU), 'it is in the menu already')
+    expect(spawnSync([APP, '--register']).success, 'it could not take its place in the menu')
+    // Without folders on the command line it is the one app of this person.
+    const own = profile(world)
+    await settings(own, relay)
+    const env = { ...own, CONTRAIL_SHARE_PATTERN: '1' }
+    const first = world.run('app', [APP, (await tv.status()).pairing.url!], env)
+    await until('the window', async () => (await desktop.windows('Contrail')).length > 0, 30_000)
+    await Bun.sleep(1500)
+    const verbs = await desktop.verbs(film, MENU)
+    expect(verbs.includes(MENU), `the menu has ${verbs.join(', ')}`)
+    await tv.waitFor('the film', ({ cast }) => cast.state === 'playing' && cast.media?.title === 'film', 20_000)
+    await world.run('stop', [APP, '--stop'], env).exited
+    await tv.waitFor('the home screen', ({ showing }) => showing === 'home')
+    const link = (await other.status()).pairing.url!.replace(/^https?:\/\/[^/]+\//, 'contrail://')
+    await world.run('link', ['rundll32', 'url.dll,FileProtocolHandler', link], env).exited
+    await world.run('share', [APP, '--share', 'screen'], env).exited
+    await other.waitFor('a picture', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'mirror', 20_000)
+    await world.run('quit', [APP, '--quit'], env).exited
+    expect((await Promise.race([first.exited, Bun.sleep(8000)])) === 0, 'it did not quit')
+    expect(spawnSync([APP, '--unregister']).success, 'it could not give up its place')
+    expect(!(await desktop.verbs(film)).includes(MENU), 'it is still in the menu')
+  },
+
+  async 'the icon in the tray, and starting with the computer'({ world, relay }) {
+    const desktop = Desktop.start(world)
+    const { app } = await open(world, relay)
+    const starts = () => spawnSync(['reg', 'query', String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, '/v', 'Contrail']).stdout.toString()
+    await app.click('Settings')
+    await app.page.getByText('Open when I sign in').click()
+    await until('a line in the registry', () => /contrail\.exe" --hidden/.test(starts()))
+    await shot(desktop, '11-settings')
+    await app.page.getByText('Open when I sign in').click()
+    await until('no line in the registry', () => !starts().includes('contrail.exe'))
+    await app.close()
+    // Closing the window leaves the icon.
+    await desktop.keys('Alt', 'F4')
+    await until('the window to be gone', async () => (await desktop.windows('Contrail')).length === 0)
+    let icon = await desktop.find('Contrail')
+    if (!icon) {
+      const more = (await desktop.find('Show Hidden Icons')) ?? (await desktop.find('Show hidden icons'))
+      expect(more, 'the taskbar has no place for hidden icons')
+      await desktop.press(more.x + more.width / 2, more.y + more.height / 2)
+      icon = await until('the icon', () => desktop.find('Contrail'))
+    }
+    const at: [number, number] = [icon.x + icon.width / 2, icon.y + icon.height / 2]
+    await Bun.sleep(500)
+    await shot(desktop, '12-tray')
+    await desktop.rightClick(...at)
+    await Bun.sleep(800)
+    await shot(desktop, '13-tray-menu')
+    await desktop.keys('Escape')
+    await desktop.press(...at)
+    await until('the window again', async () => (await desktop.windows('Contrail')).length > 0)
   },
 }
 

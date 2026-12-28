@@ -13,7 +13,9 @@ use gst_webrtc::{
 };
 
 use super::channel_file::ChannelFiles;
-use super::peer::{CONGESTION_CONTROL, IceServer, add_candidate, check, watch_silence, webrtcbin};
+use super::peer::{
+    CONGESTION_CONTROL, IceServer, add_candidate, check, raise_h264_level, watch_silence, webrtcbin,
+};
 use super::playback::audio_sink;
 use super::{
     Decoder, Decoders, FailureKind, MediaEvent, PlayState, Reporter, VideoCodec, VideoOutput,
@@ -32,10 +34,6 @@ const SILENCE: Duration = Duration::from_secs(4);
 /// for, and asked for again. Browsers ignore a request that comes less than 300 ms
 /// after the last picture of that kind.
 const STARVED: Duration = Duration::from_millis(500);
-
-/// Constrained baseline, level 4.2: enough for 1080p60. webrtcbin leaves the
-/// level out, and browsers then assume 3.1, which stops at 720p30.
-const H264_PROFILE_LEVEL: &str = "42e02a";
 
 pub(super) struct MirrorOptions {
     pub generation: u64,
@@ -361,33 +359,6 @@ fn extension_id(media: &gst_sdp::SDPMediaRef, uri: &str) -> Option<String> {
             (rest.split(' ').next() == Some(uri))
                 .then(|| id.split('/').next().unwrap_or(id).to_owned())
         })
-}
-
-fn raise_h264_level(sdp: &str, payload: i32) -> String {
-    let prefix = format!("a=fmtp:{payload} ");
-    let mut found = false;
-    let mut lines: Vec<String> = Vec::new();
-    for line in sdp.lines() {
-        if line.starts_with(&prefix) {
-            found = true;
-            let kept = line
-                .split(';')
-                .filter(|part| !part.contains("profile-level-id"))
-                .collect::<Vec<_>>()
-                .join(";");
-            lines.push(format!("{kept};profile-level-id={H264_PROFILE_LEVEL}"));
-        } else {
-            lines.push(line.to_owned());
-        }
-    }
-    if !found
-        && let Some(at) = lines
-            .iter()
-            .position(|line| line.starts_with(&format!("a=rtpmap:{payload} ")))
-    {
-        lines.insert(at + 1, format!("{prefix}packetization-mode=1;level-asymmetry-allowed=1;profile-level-id={H264_PROFILE_LEVEL}"));
-    }
-    lines.join("\r\n") + "\r\n"
 }
 
 fn connect_file_channel(channel: &WebRTCDataChannel, files: &Arc<ChannelFiles>) {

@@ -8,7 +8,7 @@ use contrail_media::peer::CONGESTION_CONTROL;
 use gst::prelude::*;
 use gst_webrtc::{WebRTCRTPTransceiver, WebRTCRTPTransceiverDirection};
 
-use super::encoder::{CODED, Encoder, describe, filter};
+use super::encoder::{CODED, Encoder, filter};
 use super::{Feed, MediaEvent, Reporter, Surface, sound, still};
 
 /// The name of everything before the encoder, to tell where an error comes from.
@@ -23,10 +23,8 @@ const SOUND: u32 = 128_000;
 /// Bits for each pixel in a second that make a screen full of text look right.
 const BITS_FOR_A_PIXEL: f64 = 6.0;
 
-const VIDEO_PAYLOAD: i32 = 96;
+pub(super) const VIDEO_PAYLOAD: i32 = 96;
 const AUDIO_PAYLOAD: i32 = 97;
-/// Constrained baseline, level 4.2: 1080p60.
-const PROFILE_LEVEL: &str = "42e02a";
 
 /// The most that the display takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,7 +123,6 @@ pub(super) fn fill(
         &newest()?,
         &encode,
         &coded,
-        &describe()?,
         &pack,
         &packed,
     ];
@@ -160,7 +157,7 @@ pub(super) fn fill(
     });
 
     let offered = format!(
-        "{video_caps},profile-level-id=(string){PROFILE_LEVEL},level-asymmetry-allowed=(string)1,\
+        "{video_caps},level-asymmetry-allowed=(string)1,\
          rtcp-fb-nack=(boolean)true,rtcp-fb-nack-pli=(boolean)true,rtcp-fb-ccm-fir=(boolean)true,\
          rtcp-fb-transport-cc=(boolean)true"
     );

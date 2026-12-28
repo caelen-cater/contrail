@@ -16,6 +16,10 @@ use crate::resolve::resolve_candidate;
 pub const CONGESTION_CONTROL: &str =
     "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01";
 
+/// Constrained baseline, level 4.2: enough for 1080p60. webrtcbin leaves the
+/// level out, and browsers then assume 3.1, which stops at 720p30.
+const H264_PROFILE_LEVEL: &str = "42e02a";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IceServer {
     pub urls: Vec<String>,
@@ -48,6 +52,35 @@ pub fn check(
         bail!("{error}");
     }
     Ok(reply)
+}
+
+/// Writes it into what goes to the other side. webrtcbin itself is not told: it would hold
+/// the encoder to a level, and some of them take the lowest that they are allowed.
+pub fn raise_h264_level(sdp: &str, payload: i32) -> String {
+    let prefix = format!("a=fmtp:{payload} ");
+    let mut found = false;
+    let mut lines: Vec<String> = Vec::new();
+    for line in sdp.lines() {
+        if line.starts_with(&prefix) {
+            found = true;
+            let kept = line
+                .split(';')
+                .filter(|part| !part.contains("profile-level-id"))
+                .collect::<Vec<_>>()
+                .join(";");
+            lines.push(format!("{kept};profile-level-id={H264_PROFILE_LEVEL}"));
+        } else {
+            lines.push(line.to_owned());
+        }
+    }
+    if !found
+        && let Some(at) = lines
+            .iter()
+            .position(|line| line.starts_with(&format!("a=rtpmap:{payload} ")))
+    {
+        lines.insert(at + 1, format!("{prefix}packetization-mode=1;level-asymmetry-allowed=1;profile-level-id={H264_PROFILE_LEVEL}"));
+    }
+    lines.join("\r\n") + "\r\n"
 }
 
 /// Gives webrtcbin a candidate of the other side. A name such as `3f0c.local` is looked up
