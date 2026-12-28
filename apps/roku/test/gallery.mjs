@@ -36,6 +36,8 @@ const screens = {
   'no-relay': { hour: 9, face: { offer: { code: ['K7', '4M9X'], url: 'https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=&a=192.168.178.120:27272#k=3q2-7wAAAAAAAAAAAAAAAA' } } },
   offline: { hour: 14, face: { offer: { site: 'contrail.sh', url: link, problem: 'offline' } } },
   connecting: { hour: 20.8, face: { offer: { site: 'contrail.sh', url: link, problem: 'connecting' } } },
+  broken: { hour: 15, face: { offer: { problem: 'broken' } } },
+  'no-code': { hour: 10, face: { offer: { site: 'contrail.sh', url: link } } },
   locked: { hour: 11, face: { offer: { site: 'contrail.sh', url: link, problem: 'locked' } } },
   'long-code': { hour: 17.7, face: { offer: { ...offer, code: ['WMQ8', 'MWQ8'] }, name: 'The big display in the meeting room on the second floor' } },
   prompt: { hour: 13, face: { offer, weather: partly }, prompt: { id: 1, name: 'Sam’s laptop', seconds: 60, waiting: 0 } },

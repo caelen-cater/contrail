@@ -79,7 +79,7 @@ for (const [svg, name] of drawings) small[name] = square(svg.replace(/^<svg[^>]*
 
 /** The art that the Roku shows before the channel runs. */
 const art = {
-  'channel-fhd': [540, 405], 'channel-hd': [290, 218], 'splash-fhd': [1920, 1080], 'splash-hd': [1280, 720],
+  'channel-fhd': [540, 405], 'channel-hd': [290, 218], 'splash-fhd': [1920, 1080], 'splash-hd': [1280, 720], 'splash-sd': [720, 480],
 }
 
 async function draw() {

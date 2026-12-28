@@ -113,7 +113,9 @@ end sub
 ' What the card says: lines of parts, each [text, font]. An address is copied letter by letter, so it is set in
 ' the font for that.
 function reading(offer as object) as object
-    if offer.problem = "offline"
+    if offer.problem = "broken"
+        return { sign: true, title: "This won" + Chr(8217) + "t work", lines: [[["This Roku gets", "words"]], [["the maths wrong.", "words"]]] }
+    else if offer.problem = "offline"
         return { sign: true, title: "No connection", lines: [[[offer.site, "words"]], [["can" + Chr(8217) + "t be reached.", "words"]]] }
     else if offer.problem = "connecting"
         return { sign: true, title: "Connecting", lines: [[["The code will be", "words"]], [["here in a moment.", "words"]]] }
@@ -122,7 +124,7 @@ function reading(offer as object) as object
     else if offer.site = invalid
         return { lines: [[["Scan with the", "words"]], [["Contrail app", "strong"]], [["on this network", "words"]]] }
     else if offer.code = invalid
-        return { lines: [[["Scan to share", "words"]], [["your screen here", "words"]]] }
+        return { lines: [[["Scan to share", "words"]], [["something here", "words"]]] }
     else if Instr(1, offer.site, ":") = 0
         return { code: offer.code, lines: [[["Go to ", "words"], [offer.site, "strong"]], [["and enter", "words"]]] }
     end if

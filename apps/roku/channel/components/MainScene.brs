@@ -99,7 +99,7 @@ sub onNews(event as object)
             end for
         else if what = "broken"
             m.broken = true
-            m.face.offer = { site: "This Roku", problem: "offline" }
+            m.face.offer = { problem: "broken" }
         end if
     end for
 end sub
