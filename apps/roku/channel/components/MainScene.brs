@@ -91,8 +91,16 @@ sub onNews()
     end for
 end sub
 
-' Does the orders one after the other. The ones that need a way through black wait for it.
+' Does the orders one after the other. The ones that need a way through black wait for it. What the player does
+' with an order can lead back in here, and then there is nothing to do: the loop is still running.
 sub proceed()
+    if m.proceeding = true then return
+    m.proceeding = true
+    doOrders()
+    m.proceeding = false
+end sub
+
+sub doOrders()
     while m.orders.Count() > 0 and not m.moving
         order = m.orders[0]
         if order.order = "open"
@@ -109,7 +117,7 @@ sub proceed()
                 return
             end if
             m.orders.Shift()
-            m.stage.order = order
+            m.stage.callFunc("obey", order)
             if m.orders.Count() = 0
                 m.sign.opacity = 0
                 move("arrive")
@@ -117,8 +125,7 @@ sub proceed()
             end if
         else
             m.orders.Shift()
-            if order.order = "load" and m.shown = "cast" then m.stage.ready = false
-            m.stage.order = order
+            m.stage.callFunc("obey", order)
         end if
     end while
     if not m.moving and m.shown = "black" and m.stage.ready then move("uncover")

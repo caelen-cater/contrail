@@ -26,8 +26,8 @@ sub init()
     m.picture.observeField("loadStatus", "onPicture")
 end sub
 
-sub obey()
-    order = m.top.order
+' An order of receiver/stage.brs: load, play, pause, seek, halt or close.
+sub obey(order as object)
     if order.order = "load"
         load(order)
     else if order.order = "play"
@@ -36,9 +36,11 @@ sub obey()
     else if order.order = "pause"
         m.video.control = "pause"
     else if order.order = "seek"
-        ' A pause stays a pause.
-        m.video.autoplayAfterSeek = m.video.state <> "paused"
+        ' A pause stays a pause. Whether a paused player says where it is now is not documented, so this does.
+        paused = m.video.state = "paused"
+        m.video.autoplayAfterSeek = not paused
         m.video.seek = order.position / 1000
+        if paused then m.top.report = { load: m.load, state: "paused", position: order.position }
     else if order.order = "halt" or order.order = "close"
         halt()
     end if

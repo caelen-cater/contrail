@@ -71,8 +71,8 @@ export class Simulator {
     if (what === 'play') Object.assign(film, { state: 'starting', at: film.from ?? 0 })
     else if (what === 'pause') this.become('paused', MediaEvent.Paused)
     else if (what === 'resume') this.become('playing', MediaEvent.Resumed)
-    else if (what === 'stop') film.state = 'none'
-    else if (what === 'seek') film.at = Number(value) / 1000
+    else if (what === 'stop') this.become('none', MediaEvent.Partial)
+    else if (what === 'seek') this.move(Number(value) / 1000)
   }
 
   become(state, event) {
@@ -81,15 +81,19 @@ export class Simulator {
     Atomics.store(this.array, DataType.VDO, event)
   }
 
+  move(seconds) {
+    this.film.at = seconds
+    Atomics.store(this.array, DataType.VPS, Math.floor(seconds))
+  }
+
   play() {
     const film = this.film
     if (film.state === 'starting') {
-      Atomics.store(this.array, DataType.VDR, Math.round(film.seconds * 1000))
-      Atomics.store(this.array, DataType.VPS, Math.round(film.at * 1000))
-      this.become('playing', MediaEvent.StartPlay)
+      Atomics.store(this.array, DataType.VDR, film.seconds)
+      this.move(film.at)
+      this.become('playing', MediaEvent.StartStream)
     } else if (film.state === 'playing') {
-      film.at += 0.1
-      Atomics.store(this.array, DataType.VPS, Math.round(film.at * 1000))
+      this.move(film.at + 0.1)
       if (film.seconds && film.at >= film.seconds) this.become('none', MediaEvent.Finished)
     }
   }

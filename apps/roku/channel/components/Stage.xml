@@ -2,8 +2,7 @@
 <!-- What is cast: a video, a sound or a picture. It does what the engine orders and says what happens. -->
 <component name="Stage" extends="Group">
     <interface>
-        <!-- An order of receiver/stage.brs: load, play, pause, seek, halt or close. -->
-        <field id="order" type="assocarray" alwaysNotify="true" onChange="obey" />
+        <function name="obey" />
         <!-- For rxPlayer: { load, state, position, duration, live, seekable, error }. -->
         <field id="report" type="assocarray" alwaysNotify="true" />
         <!-- Set each time some media data has come. -->
