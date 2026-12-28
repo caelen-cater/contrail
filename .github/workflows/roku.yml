@@ -31,7 +31,7 @@ jobs:
       - run: bun run lint
       - name: The colours are the ones in design/tokens.json
         run: node tools/pictures.mjs --check
-      - run: node --test test/arithmetic.test.mjs test/selfcheck.test.mjs test/picture.test.mjs
+      - run: node --test test/arithmetic.test.mjs test/selfcheck.test.mjs test/picture.test.mjs test/announce.test.mjs
       - name: What a handshake costs, as an estimate
         run: node test/cost.mjs
       - run: bun run package
@@ -79,11 +79,19 @@ jobs:
         with: { name: contrail-roku }
       - run: unzip -q contrail-roku.zip -d dist-channel
         working-directory: .
+      - run: mkdir gallery
       - name: Cast to it, through a relay and without one
-        run: node --require ./test/buffers.cjs --test --test-concurrency=1 test/channel.test.mjs test/settings.test.mjs
-        env: { CHANNEL: '${{ github.workspace }}/dist-channel' }
+        timeout-minutes: 8
+        run: node --require ./test/buffers.cjs --test --test-force-exit test/channel.test.mjs
+        env: { CHANNEL: '${{ github.workspace }}/dist-channel', SHOTS: gallery }
+      - name: Settings and weather
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: node --require ./test/buffers.cjs --test --test-force-exit test/settings.test.mjs
+        env: { CHANNEL: '${{ github.workspace }}/dist-channel', SHOTS: gallery }
       - name: Pictures of every screen
         if: ${{ !cancelled() }}
+        timeout-minutes: 8
         run: node --require ./test/buffers.cjs test/gallery.mjs gallery
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

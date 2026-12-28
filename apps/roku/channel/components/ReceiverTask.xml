@@ -10,6 +10,7 @@
     <script type="text/brightscript" uri="pkg:/components/ReceiverTask.brs" />
     <script type="text/brightscript" uri="pkg:/source/settings.brs" />
     <script type="text/brightscript" uri="pkg:/source/net/server.brs" />
+    <script type="text/brightscript" uri="pkg:/source/net/announce.brs" />
     <script type="text/brightscript" uri="pkg:/source/crypto/bytes.brs" />
     <script type="text/brightscript" uri="pkg:/source/crypto/random.brs" />
     <script type="text/brightscript" uri="pkg:/source/crypto/hash.brs" />

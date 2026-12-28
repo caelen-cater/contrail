@@ -18,9 +18,12 @@ sub receive()
         return
     end if
     m.server = serverStart(m.port)
+    m.voice = invalid
+    if m.server <> invalid then m.voice = announceStart(m.port)
     begin()
 
     ticked = 0&
+    announced = 0&
     while true
         ' With work to do for later, only a moment is waited for something that is due now.
         patience = 200
@@ -31,6 +34,11 @@ sub receive()
             ticked = clock()
             rxTick(m.rx, ticked)
             if m.server <> invalid then serverTidy(m.server, ticked)
+            if m.voice <> invalid and ticked >= announced + 1000&
+                announced = ticked
+                about = aboutThis()
+                if about <> invalid then announceTick(m.voice, about, ticked)
+            end if
         end if
         perform()
     end while
@@ -71,6 +79,7 @@ sub begin()
         identity = identityFrom(seed, static)
     end if
     section.Flush()
+    m.fingerprint = keyFingerprint(identity.idk)
 
     settings = settingsRead()
     kept = invalid
@@ -120,6 +129,21 @@ function caps() as object
     }
 end function
 
+' What the network is told about this display (section 7).
+function aboutThis() as dynamic
+    rx = m.rx
+    host = invalid
+    addresses = CreateObject("roDeviceInfo").GetIPAddrs()
+    for each name in addresses
+        host = addresses[name]
+    end for
+    if host = invalid then return invalid
+    texts = ["v=1", "id=" + rx.id, "n=" + rx.name, "fp=" + m.fingerprint, "c=url"]
+    if rx.relay <> invalid then texts.push("r=" + addressHostValue(rx.relay))
+    if rx.code <> invalid and rx.budget.left > 0 then texts.push("pc=" + rx.code.public)
+    return { name: rx.name, id: rx.id, host: host, port: m.server.number, texts: texts }
+end function
+
 function pairedDevices() as object
     list = []
     for each device in m.rx.paired
@@ -135,6 +159,12 @@ sub handle(message as object)
     else if kind = "roWebSocketEvent"
         heard(message)
     else if kind = "roSocketEvent"
+        if m.voice <> invalid
+            if m.voice.id = message.getSocketID()
+                announceHear(m.voice, clock())
+                return
+            end if
+        end if
         for each item in serverEvent(m.server, message.getSocketID(), clock())
             heardDirect(item)
         end for

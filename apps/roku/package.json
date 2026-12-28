@@ -16,6 +16,7 @@
     "@rokucommunity/bslint": "0.8.50",
     "brighterscript": "0.73.10",
     "brs-node": "2.7.3",
+    "dns-packet": "5.6.1",
     "jsqr": "1.4.0",
     "roku-deploy": "3.18.5",
     "ws": "8.18.3"

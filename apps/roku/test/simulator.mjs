@@ -20,6 +20,7 @@ export class Simulator {
   frame = null
   /** What the player was told, and what it does: see play(). */
   media = []
+  events = []
   film = { seconds: 0, at: 0, state: 'none' }
 
   /** registry: { settings: { name }, receiver: {...} }. device: what roDeviceInfo should say. */
@@ -45,6 +46,8 @@ export class Simulator {
       folder,
     )
     payload.extensions = [brs.SupportedExtension.SceneGraph]
+    // Otherwise a second start in the same process finds what the first one kept.
+    payload.device.registryBuffer = undefined
     brs.subscribeHost('simulator', (event, data) => this.heard(event, data))
     this.over = brs.executeApp(payload, { sharedBuffer: this.shared }).then((result) => (this.exit = result.exitReason))
     this.player = setInterval(() => this.play(), 100)
@@ -78,7 +81,13 @@ export class Simulator {
   become(state, event) {
     if (this.film.state === 'none') return
     this.film.state = state
-    Atomics.store(this.array, DataType.VDO, event)
+    this.events.push(event)
+    this.publish()
+  }
+
+  /** There is room for one event at a time, and one that is not taken yet must not be written over. */
+  publish() {
+    if (this.events.length && Atomics.load(this.array, DataType.VDO) < 0) Atomics.store(this.array, DataType.VDO, this.events.shift())
   }
 
   move(seconds) {
@@ -88,6 +97,7 @@ export class Simulator {
 
   play() {
     const film = this.film
+    this.publish()
     if (film.state === 'starting') {
       Atomics.store(this.array, DataType.VDR, film.seconds)
       this.move(film.at)
@@ -116,6 +126,7 @@ export class Simulator {
       if (this.exit) break
       await wait(50)
     }
+    if (process.env.SHOTS && this.frame) await this.shoot(`${process.env.SHOTS}/failed-${Date.now()}.png`)
     throw new Error(`${what} did not happen. ${this.exit ? `The channel ended: ${this.exit}. ` : ''}Its last words:\n${[...this.prints.slice(-10), ...this.problems.slice(-10)].join('\n')}`)
   }
 
