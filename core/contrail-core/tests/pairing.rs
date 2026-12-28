@@ -5,12 +5,16 @@ use contrail_core::{
     Millis,
     cbor::Map,
     envelope::{Envelope, kind},
+    identity::Identity,
     ids::{ChannelId, SessionId},
     message::{
         ApprovalMethod, Body, ByeReason, DenyReason, ErrorCode, Mode, PairState, SessionOpen,
     },
     pairing::TypedCode,
-    receiver::{Approval, AskBy, OfferProblem, Policy, ReceiverEvent, RelayState, Settings},
+    receiver::{
+        Approval, AskBy, OfferProblem, Policy, Receiver, ReceiverEvent, ReceiverOutput, RelayState,
+        Settings,
+    },
     sender::{CommandError, Failure, Path, SenderEvent, Target},
 };
 use contrail_testkit::{World, settings};
@@ -744,6 +748,43 @@ fn a_receiver_that_wakes_up_does_not_wait_for_its_back_off() {
     world.receiver.engine.hurry(world.now);
     world.run(5_000);
     assert_eq!(world.receiver.engine.relay_state(), RelayState::Online);
+}
+
+/// While the network is away a connection is neither made nor refused, so an attempt may
+/// well be under way when it comes back.
+#[test]
+fn an_attempt_into_nowhere_does_not_hold_up_a_receiver_that_wakes_up() {
+    let mut receiver = Receiver::new(
+        Identity::generate(),
+        contrail_testkit::profile("Den"),
+        settings(),
+        None,
+        0,
+        1_700_000_000_000,
+    )
+    .unwrap();
+    let opens = |receiver: &mut Receiver| {
+        std::iter::from_fn(|| receiver.poll())
+            .any(|output| matches!(output, ReceiverOutput::Open { .. }))
+    };
+    let mut now = 0;
+    while !(opens(&mut receiver) && now > 5 * MINUTE) {
+        now = receiver.deadline().unwrap();
+        receiver.tick(now);
+    }
+    receiver.hurry(now + 5_000);
+    assert!(opens(&mut receiver));
+}
+
+#[test]
+fn a_device_is_dated_by_the_clock_on_the_wall() {
+    const TODAY: u64 = 1_800_000_000_000;
+    let mut world = World::new(30);
+    // A Raspberry Pi has no clock of its own, and hears the time a while after its start.
+    world.receiver.engine.set_wall_clock(world.now, TODAY);
+    world.paired_sender("Alice");
+    let device = &world.receiver.engine.devices()[0];
+    assert!((TODAY..TODAY + MINUTE).contains(&device.paired_at));
 }
 
 #[test]

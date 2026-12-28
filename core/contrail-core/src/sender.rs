@@ -427,7 +427,7 @@ impl SenderLink {
             } else {
                 self.race(now);
                 if let Some(relay) = &mut self.relay {
-                    relay.connect(now, now);
+                    relay.hurry(now, WAKING_PATIENCE);
                 }
             }
         }

@@ -29,6 +29,8 @@ const SENT_AWAY: Millis = 30_000;
 const TOKEN_TIMEOUT: Millis = 10_000;
 const CODE_TIMEOUT: Millis = 15_000;
 const ICE_TIMEOUT: Millis = 2_000;
+/// An attempt that has heard nothing for this long was made before the network came back.
+const STALE: Millis = 2_000;
 
 /// Names one socket. An engine never uses a number twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -361,6 +363,26 @@ impl RelayClient {
             _ => {}
         }
         self.tick(now);
+    }
+
+    /// The network is back, or the device has woken up. Connects now, whatever the
+    /// back-off says, and in place of an attempt that leads nowhere. A client that is
+    /// connected wants a sign of life within `patience`.
+    pub fn hurry(&mut self, now: Millis, patience: Millis) {
+        let heard_at = match self.state {
+            State::Online(_) => return self.check(now, patience),
+            State::Stopped => return,
+            State::Idle | State::Waiting(_) => 0,
+            State::Opening { until, .. } => until.saturating_sub(OPEN_TIMEOUT),
+            State::Unknown { until, .. } | State::SigningIn { until, .. } => {
+                until.saturating_sub(SIGN_IN_TIMEOUT)
+            }
+        };
+        if now >= heard_at + STALE {
+            self.abandon(now);
+        }
+        self.backoff = FIRST_BACKOFF;
+        self.connect(now, now);
     }
 
     /// Wants a sign of life now, and gives the socket up if there is none in time.

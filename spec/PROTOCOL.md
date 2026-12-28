@@ -223,7 +223,7 @@ A relay MAY cut off a device that does not read what is sent to it.
 
 Any other code, and a connection that ends or is refused without one (1006 in browsers), is treated like 1001. A device acts on 4001 only when it arrives on the socket it is using now.
 
-Back-off starts at 500 ms, doubles up to 30 seconds, and has 50% random jitter. It starts again from 500 ms only after a socket has stayed signed in for 30 seconds.
+Back-off starts at 500 ms, doubles up to 30 seconds, and has 50% random jitter. It starts again from 500 ms only after a socket has stayed signed in for 30 seconds, or when the device learns that its network is back or that it has just woken up. The device SHOULD then connect at once, and give up an attempt from before that has had no answer.
 
 ### 5.3 HTTP API
 

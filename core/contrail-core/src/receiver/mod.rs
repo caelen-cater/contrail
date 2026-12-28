@@ -587,11 +587,7 @@ impl Receiver {
         if self.relay_state != RelayState::Replaced
             && let Some(relay) = &mut self.relay
         {
-            if relay.socket().is_some() {
-                relay.check(now, WAKING_PATIENCE);
-            } else if !relay.is_stopped() {
-                relay.connect(now, now);
-            }
+            relay.hurry(now, WAKING_PATIENCE);
         }
         self.after(now);
     }

@@ -316,6 +316,47 @@ fn a_device_that_wakes_up_finds_out_soon() {
 }
 
 #[test]
+fn an_attempt_that_leads_nowhere_does_not_hold_up_a_device_in_a_hurry() {
+    let mut rig = Rig::new(9);
+    // As when the router is off: a connection is neither made nor refused.
+    rig.run(300_000);
+    for silent_for in [2_000, 7_000, 14_000] {
+        rig.reopens();
+        rig.run(silent_for);
+        rig.collect();
+        rig.outputs.clear();
+        let old = rig.socket();
+        rig.client.hurry(rig.now, 3_000);
+        rig.collect();
+        let closed = |output: &RelayOutput| matches!(output, RelayOutput::Close { socket, .. } if *socket == old);
+        let opened = |output: &RelayOutput| matches!(output, RelayOutput::Open { socket, .. } if *socket != old);
+        assert!(rig.outputs.iter().any(closed), "{silent_for}");
+        assert!(rig.outputs.iter().any(opened), "{silent_for}");
+        // The network may take a moment longer, so the next pause is a short one.
+        rig.client.closed(rig.now, rig.socket(), None);
+        assert!(rig.reopens().0 <= 500);
+    }
+
+    // One that has only just begun gets its chance, and so does one that is getting on.
+    rig.run(1_900);
+    let socket = rig.socket();
+    rig.client.hurry(rig.now, 3_000);
+    assert_eq!(rig.socket(), socket);
+    rig.client.opened(rig.now, socket);
+    rig.run(1_900);
+    rig.client.hurry(rig.now, 3_000);
+    assert_eq!(rig.socket(), socket);
+
+    // It does not wait for the back-off either, and nobody who was sent away comes back.
+    rig.client.closed(rig.now, socket, None);
+    rig.client.hurry(rig.now, 3_000);
+    assert!(rig.client.socket().is_some());
+    rig.client.closed(rig.now, rig.socket(), Some(4003));
+    rig.client.hurry(rig.now, 3_000);
+    assert!(rig.client.socket().is_none());
+}
+
+#[test]
 fn a_token_lasts_as_long_as_the_relays_clock_says() {
     let mut rig = Rig::new(6);
     rig.run(500);
