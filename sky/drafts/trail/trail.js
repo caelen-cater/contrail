@@ -50,7 +50,7 @@ export function stage(age, { life = 1500, shear = SHEAR, strength = 1, bold = 1,
 }
 
 function tableOfAges(kind) {
-  const table = new Float32Array(AGES * 6 * 4), put = (row, i, ...v) => table.set(v, (row * AGES + i) * 4)
+  const table = new Float32Array(AGES * 5 * 4), put = (row, i, ...v) => table.set(v, (row * AGES + i) * 4)
   for (let i = 0; i < AGES; i++) {
     const s = stage(0.1 * (2 ** (i / (AGES - 1) * COLUMN) - 1), kind)
     put(0, i, s.radius, s.apart, s.below, s.thick)
@@ -62,8 +62,7 @@ function tableOfAges(kind) {
     const swing = 1.35 * Math.min(1, s.swing * 1.8), far = s.thick > 1e-5 ? s.apart * (1 + swing) + s.radius * 2.2 : 0, dips = 14 * swing + s.radius * (1.6 + 2.6 * s.puff)
     const sheared = s.curtain > 0 || s.band > 0 ? s.wide * 1.25 + Math.abs(s.leanX) * s.tall * 1.25 : 0, side = Math.max(far, s.veil * 1.6, sheared)
     const low = Math.min(s.below - dips, s.band > 0 ? s.middle - s.tall * 1.25 : 0), high = Math.max(s.below + dips, s.radius * 1.7 + 0.35 * sunk_(s), s.band > 0 ? s.middle + s.tall * 1.25 : 0)
-    put(4, i, s.leanX, s.leanM, 0, 0)
-    put(5, i, -side, side, low, high)
+    put(4, i, -side, side, low, high)
   }
   return table
 }
@@ -93,7 +92,7 @@ vec3 toTrail(vec3 p) {
 }
 vec3 fromTrail(vec3 q) { return head - ahead * q.x + right * (q.y + .5 * turning * q.x * q.x) + over * (q.z - q.x * q.x / (2. * EARTH_)); }
 float column(float d) { return log2(1. + max(d, 0.) / speed * 10.) / ${COLUMN.toFixed(6)} * ${((AGES - 1) / AGES).toFixed(6)} + ${(0.5 / AGES).toFixed(6)}; }
-vec4 byAge(float c, float row) { return textureLod(ages, vec2(c, (row + .5) / 6.), 0.); }
+vec4 byAge(float c, float row) { return textureLod(ages, vec2(c, (row + .5) / 5.), 0.); }
 vec4 byPlace(float m, float row) { return textureLod(waves, vec2(m / ${ROUND.toFixed(3)}, (row + .5) / 3.), 0.); }
 `
 
@@ -112,7 +111,7 @@ void main() {
     int e = gl_VertexID - PIECES * 24; int k = e % 6; c = ivec2(e / 6 * PIECES, k == 0 || k == 3 ? 0 : k == 1 ? 1 : k == 5 ? 3 : 2); piece = 0;
   }
   float i = float(piece + c.x), d = behind(i);
-  vec4 a = byAge(column(behind(max(i - 1., 0.))), 5.), b = byAge(column(behind(min(i + 1., float(PIECES)))), 5.);
+  vec4 a = byAge(column(behind(max(i - 1., 0.))), 4.), b = byAge(column(behind(min(i + 1., float(PIECES)))), 4.);
   vec2 x = vec2(min(a.x, b.x), max(a.y, b.y)), y = vec2(min(a.z, b.z), max(a.w, b.w));
   float room = 1. + 2.5 * pixel * length(fromTrail(vec3(d, 0., 0.)));
   vec3 q = vec3(d, c.y == 0 || c.y == 3 ? x.x - room : x.y + room, c.y < 2 ? y.x - room : y.y + room);
@@ -158,6 +157,7 @@ vec4 grainAt(vec3 q, float size, vec3 off) {
 vec4 grainFor(vec3 q, float size, vec3 off) {
   float k = log2(size), f = fract(k), s = exp2(floor(k));
   f = smoothstep(.25, .75, f);
+  off += .37 * floor(k);                                // every size begins elsewhere, always at the same place
   if (f < .01) return grainAt(q, s, off);
   if (f > .99) return grainAt(q, s * 2., off + .37);
   vec4 g = mix(grainAt(q, s, off), grainAt(q, s * 2., off + .37), f);
@@ -169,7 +169,7 @@ float normalBelow(float x) { return .5 + .5 * tanh(1.2 * x); }
 vec4 a0, a1, a2, a3, a4, w0, w1, w2; float along, swing, pinch, linked, eaten, solid;
 void stretch(float d) {
   float c = column(d), m = mark - d;
-  a0 = byAge(c, 0.); a1 = byAge(c, 1.); a2 = byAge(c, 2.); a3 = byAge(c, 3.); a4 = byAge(c, 4.);
+  a0 = byAge(c, 0.); a1 = byAge(c, 1.); a2 = byAge(c, 2.); a3 = d > 100. * speed ? byAge(c, 3.) : vec4(1., 1., 0., 0.); a4 = vec4(a4Lean * d / speed, 0., 0.);
   w0 = byPlace(m, 0.); w1 = byPlace(m, 1.); w2 = byPlace(m, 2.); along = m;
   float s = a1.x * exp(1.1 * w0.y); swing = s / pow(1. + pow(s / 1.25, 3.), .33333);
   linked = smoothstep(.7, 1.15, swing); pinch = linked * smoothstep(.35, 1., w0.x);
@@ -247,7 +247,7 @@ void main() {
   // ice crystals throw most light on, and a little back
   float one = .55 * hg_(c, .78) + .45 * .0796;
   vec3 sun0 = sunAt(eye + way * t) * shadeAt(eye + way * t), sun1 = sunAt(eye + way * far) * shadeAt(eye + way * far), above = skyAt(eye + way * t, vec3(0., 1., 0.)), below = skyAt(eye + way * t, vec3(0., -1., 0.));
-  float first = t, left = 1., sum = 0., weight = 0., slow = 0.; vec3 got = vec3(0.);
+  float first = t, left = 1., sum = 0., weight = 0., slow = 0., was = -1., wasAt = 0.; vec3 got = vec3(0.);
   ${count ? 'int loops = 0, felt = 0, vapour = 0;' : ''}
   for (int i = 0; i < ${steps}; i++) {
     if (t >= far || left < .025) break;
@@ -265,38 +265,47 @@ void main() {
     if (grow < 1.0001) solid = a0.w;
     vec3 here = side < 0. ? tl : tr;
     bool tubes = a0.w > 1e-5, veil = a2.y > 1e-5, band = a3.w > 1e-6;
-    // how far everything is, so that empty air is crossed in long strides
-    float gap = 1e6, own = 1e6;
+    // how far along the ray everything begins, so that empty air is crossed in long strides that end where vapour can
+    // begin and nowhere else: if they went further by chance, the chance would be seen as lines on the vapour
+    float most = (5. + .16 * q.x) / max(abs(wayIn.x), 1e-3), leap = most, own = 1e6, thickBand = 1e6, low = min(tl.y, tr.y);
     if (tubes) {
-      vec2 l = q.yz - here.xy; l.y /= l.y < 0. ? 1. + 1.5 * pinch : 1.;
-      own = length(l) - here.z * (1.08 + .28 * a2.z) - see * .5; gap = min(gap, own);
+      if (swing > .05) leap = min(leap, 60. / max(abs(wayIn.x), 1e-3));
+      vec2 l = q.yz - tl.xy, r = q.yz - tr.xy; float hang = 1. + 1.5 * pinch, skin = 1.08 + .28 * a2.z;
+      l.y /= l.y < 0. ? hang : 1.; r.y /= r.y < 0. ? hang : 1.;
+      own = min(length(l) - tl.z * skin, length(r) - tr.z * skin) - see * .5; leap = min(leap, max(own * .92 / across, 0.));
     }
-    float low = min(tl.y, tr.y);
-    if (veil) gap = min(gap, max(abs(q.y - a4.x * (q.z - low)) - a2.x * 1.35 - see, max(q.z - low - 1.27 * (a0.x * .4 - low), low - a0.x * .4 - q.z)));
-    vec2 u = vec2(0.); float thickBand = 1e6;
+    if (veil) {
+      vec2 at_ = vec2(q.y - a4.x * (q.z - low), q.z - .5 * (low + 1.27 * (a0.x * .4 - low) + low - a0.x * .4)), half_ = vec2(a2.x * 1.35 + see, .5 * (1.27 * (a0.x * .4 - low) + a0.x * .4));
+      vec2 v = vec2(wayIn.y - a4.x * wayIn.z, wayIn.z); v = mix(vec2(1e-5), v, step(1e-5, abs(v)));
+      vec2 e = (-sign(v) * half_ - at_) / v, o = (sign(v) * half_ - at_) / v; float in_ = max(max(e.x, e.y), 0.);
+      if (min(o.x, o.y) > in_) leap = min(leap, in_);
+    }
     if (band) {
-      float y = q.z - a3.z; u = vec2(q.y - a4.x * y - w0.w * a3.x * .35, y) / a3.xy;
+      float y = q.z - a3.z; vec2 u = vec2(q.y - a4.x * y - w0.w * a3.x * .35, y) / a3.xy, v = vec2(wayIn.y - a4.x * wayIn.z, wayIn.z) / a3.xy;
       // so many metres of this ray for one radius of the band, which leans and is wider than it is high
-      thickBand = 1. / max(length(vec2(wayIn.y - a4.x * wayIn.z, wayIn.z) / a3.xy), 1e-5);
-      gap = min(gap, (length(u) - 1.5) * thickBand * across - see);
+      float n = max(length(v), 1e-5), edge = 1.5 + see / a3.y, m = dot(u, v) / n, c = m * m - dot(u, u) + edge * edge; thickBand = 1. / n;
+      if (c > 0. && sqrt(c) > m) leap = min(leap, max(-m - sqrt(c), 0.) / n);
     }
-    float most = min(6. + .16 * q.x, swing > .05 ? 60. : 1e5) / max(abs(wayIn.x), 1e-3);
-    if (gap > 0.) { slow = 0.; t += clamp(gap * .85 / across, here.z * .12, most); continue; }
+    if (leap > here.z * .015 / across) { slow = 0.; was = -1.; t += leap; continue; }
 
     float size = own < 0. ? here.z : veil && !band ? a2.x * .8 : a3.y * .55;
     float wide = clamp(own < 0. || !band ? size * (own < 0. ? .14 : .36) / max(across, .5) : thickBand * .15, see * (own < 0. ? .4 : 1.), most), dt = wide;
     // short steps where vapour begins, long ones deep inside it and where there is none
     if (slow > 0.) dt = max(wide * mix(.8, ${(fine * 1.4).toFixed(3)}, smoothstep(.1, .6, left) * smoothstep(.2, 2.5, whole)), see * .4);
-    if (own > 0.) dt = min(dt, max(own * .8 / across, here.z * .06));
+    if (own > 0.) dt = min(dt, max(own * .92 / across, here.z * .03));
     dt = min(dt, max(far - t, .01));
     fine_ = max(see, dt * .2);
-    q = toTrail(way * (t + dt * .5));
+    q = toTrail(way * (t + dt * .5)); side = q.y < 0. ? -1. : 1.; here = side < 0. ? tl : tr;
     ${count ? 'felt++;' : ''}
     float dens = 0., shade = 0., core = 0., thin = 0., r = 2., near = -1.;
     if (tubes && own < size * .3) {
       vec3 h = here; float f = tubeField(q, side, h, r), soft = a1.w + min(see / h.z, 1.), seam = abs(q.y) / (.45 * h.z);
       // where the two have run into each other neither may end at the middle
-      if (seam < 1. && abs(h.x) < 1.6 * h.z) { float r2, f2 = tubeField(q, -side, side < 0. ? tr : tl, r2), k = .5 + .5 * smoothstep(0., 1., seam); f = mix(f2, f, k); r = mix(r2, r, k); } near = max(near, f);
+      if (seam < 1. && abs(h.x) < 1.6 * h.z) { float r2, f2 = tubeField(q, -side, side < 0. ? tr : tl, r2), k = .5 + .5 * smoothstep(0., 1., seam); f = mix(f2, f, k); r = mix(r2, r, k); }
+      near = f;
+      // the first step into a tube begins on its skin
+      if (slow > 0. && f > 0. && was < 0. && was > -1.) { t = mix(wasAt, t + dt * .5, was / (was - f)); was = 1.; continue; }
+      was = f; wasAt = t + dt * .5;
       float it = solid * smoothstep(0., soft, f) * mix(.55, 1.15, clamp(f, 0., 1.));
       it *= 1. - .55 * a1.y * linked * max(-w0.x, 0.);
       dens += it;
@@ -304,10 +313,12 @@ void main() {
         vec2 l = q.yz - h.xy;
         float smooth_ = tubeShade(l, h.z, sunIn), relief = 0.;
         ${relief ? `
-        if (left > .3) for (int k = 1; k <= ${relief}; k++) {
+        float care = smoothstep(.2, .45, left);
+        if (care > 0.) for (int k = 1; k <= ${relief}; k++) {
           float s = h.z * (k == 1 ? ${relief > 1 ? '.13' : '.2'} : .38), rr; vec3 p = q + sunIn * s;
           relief += a0.w * smoothstep(0., soft, tubeField(p, side, h, rr)) * h.z * (k == 1 ? ${relief > 1 ? '.22' : '.42'} : .4);
-        }` : ''}
+        }
+        relief = mix(.35 * h.z * it, relief, care);` : ''}
         shade += it * (relief + ${relief ? '.75' : '1.'} * smooth_ + tubeShade(q.yz - (side < 0. ? tr.xy : tl.xy), h.z, sunIn));
         core += it * max(0., 1. - r) * h.z * a0.w;
       }
@@ -386,7 +397,7 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
   const half = table => { const out = new Uint16Array(table.length), f = new Float32Array(1), n = new Uint32Array(f.buffer); for (let i = 0; i < table.length; i++) { f[0] = table[i]; const s = n[0] >> 16 & 0x8000, e = (n[0] >> 23 & 255) - 112, m = n[0] & 0x7fffff; out[i] = e <= 0 ? s : e > 30 ? s | 0x7bff : s | (e << 10) + (m + 0x1000 >> 13) } return out }
   const agesOf = flight => {
     const kind = { life: flight.life, shear: flight.shear, strength: flight.strength, bold: flight.bold, wake: flight.wake }, key = JSON.stringify(kind)
-    if (!kinds.has(key)) { for (const k in kind) if (kind[k] === undefined) delete kind[k]; kinds.set(key, texture(gl, AGES, 6, gl.RGBA16F, { data: half(tableOfAges(kind)), of: gl.HALF_FLOAT })) }
+    if (!kinds.has(key)) { for (const k in kind) if (kind[k] === undefined) delete kind[k]; kinds.set(key, texture(gl, AGES, 5, gl.RGBA16F, { data: half(tableOfAges(kind)), of: gl.HALF_FLOAT })) }
     return kinds.get(key)
   }
   const wavesOf = seed => {
