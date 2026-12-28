@@ -56,7 +56,7 @@ bun run deploy
 openssl rand -base64 48 | bunx wrangler secret put TOKEN_SECRET
 ```
 
-A deployment restarts every room, so every device loses its socket and dials again by itself. Casts that are running go on, because video does not go through here.
+Nobody notices a deployment. Rooms are asleep nearly all the time, and take up the new code when they wake, with their sockets still open: a display that was visited every half minute kept its connection through three deployments. Should Cloudflare restart a room all the same, its devices dial again by themselves. Casts that are running go on in any case, because video does not go through here.
 
 ### Switch contrail.sh on
 
@@ -106,7 +106,7 @@ The limits of section 16 of the protocol are exact, and counted in Durable Objec
 
 An address is only used to count: the object that counts it has a number for a name, and forgets everything when its limits have filled up again.
 
-`ping` is 60 seconds here, twice as long as on a relay of one's own. Every third interval the room has to wake up and look for silent devices, and that is what an idle display costs most.
+`ping` is 60 seconds here, twice as long as on a relay of one's own. Every third interval the room has to wake up and look for silent devices, and that is what an idle display costs most. We measured one: it wakes every three minutes for about 25 ms, which makes 12 seconds a day. In between it is asleep, and its socket stays open.
 
 ## What it costs
 
@@ -167,7 +167,7 @@ Over a limit, the site and `/send` stay up, because files do not count. Casts th
 | `turn_credentials_used_up`, `turn_traffic_used_up` | No more TURN this month. Once each |
 | `turn_traffic_unknown` | `TURN_ANALYTICS_TOKEN` may not read the analytics. Only the number of credentials limits TURN now |
 
-**Go back.** `bunx wrangler rollback` returns to the version before, files included. `bunx wrangler versions list` shows them all. The data in the objects stays as it is: codes on displays and the counts of TURN.
+**Go back.** `bunx wrangler rollback` returns to the version before, files included. Changing a secret makes a version too, so look at `bunx wrangler versions list` first, and name the one you want: `bunx wrangler rollback <version>`. The data in the objects stays as it is: codes on displays and the counts of TURN.
 
 **TURN costs run away.** `bunx wrangler secret delete TURN_KEY_ID`. From then on nobody gets new credentials, and the old ones end within the hour. To cut those off at once, delete the key in the dashboard under Realtime, TURN Server. The analytics there show the traffic. Then make a new key, set lower limits, and set both values again.
 
