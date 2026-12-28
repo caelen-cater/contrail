@@ -1,6 +1,6 @@
 # The installer for Windows
 
-One file of about 30 MB for Windows 10 and 11 on 64-bit Intel and AMD. It installs for one person, asks nothing and needs no administrator. It holds the app, the display that the app starts, and the libraries they need.
+One file of about 30 MB for Windows 10 and 11 on 64-bit Intel and AMD. Windows 11 on ARM runs it too. It installs for one person, asks nothing and needs no administrator. It holds the app, the display that the app starts, and the libraries they need.
 
 ```powershell
 apps\desktop\packaging\windows\get-gstreamer.ps1 C:\gstreamer    # once, and set what it prints
@@ -17,7 +17,7 @@ It takes Visual Studio's C++ tools, Rust, Bun, Git and [NSIS](https://nsis.sourc
 | `libraries.ts` | Which plugins go in, what for, and the licence and source of every library |
 | `stage.ts`, `pe.ts` | Put the files together. They read out of each file which others it needs, and stop at one that `libraries.ts` does not have |
 | `installer.nsi`, `window.nsh` | The installer and its window |
-| `try-installer.ps1` | Installs it, looks at it, installs it over itself, and takes it away. For a computer that has never seen it |
+| `try-installer.ps1` | Installs it, looks at it, installs it over itself, and takes it away. For a computer that has never seen it. GitHub does this on Windows Server 2025 and on Windows 11, and has the installed programs show things on each other |
 
 `Contrail-0.1.0-setup.exe /S` installs without a window. `/D=C:\Some folder` as the last words says where.
 
@@ -29,7 +29,7 @@ Everything is in the part of Windows that belongs to the person:
 - `contrail --register` makes the app open `contrail://` links and puts "Send to Contrail" into the menu of videos, pictures and music. On Windows 11 it is under "Show more options": only signed packages may stand in the short menu.
 - Settings are in `%APPDATA%\Contrail`, and keys and known displays in `%LOCALAPPDATA%\Contrail`. The uninstaller asks before it takes them away, and keeps them when it runs without a window.
 
-The first time this computer is a display, the firewall of Windows asks whether others on the network may reach it. Without a yes, a display still works with its code, through the site.
+**The firewall of Windows asks at the first start** whether networks may reach Contrail, because the app listens for displays nearby. After "Allow", displays on the network come up by themselves, files go straight to them, and others nearby find this computer when it is a display. After "Cancel", a code should still lead to every display, through the site, which was not tried. An installer that needs no administrator cannot answer this in advance. Finding displays through Windows' own service (`DnsServiceBrowse`) would put the question off until it is needed, and is not built.
 
 ## Licences
 
