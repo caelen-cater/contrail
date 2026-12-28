@@ -2,10 +2,12 @@
 
 pub struct Vectors(&'static str);
 
+/// The part with this name. It goes by what a line starts with, because Git gives the file
+/// other line endings on Windows.
 pub fn named(name: &str) -> Vectors {
     let all = include_str!("vectors.txt");
     let (_, from) = all
-        .split_once(&format!("[{name}]\n"))
+        .split_once(&format!("[{name}]"))
         .expect("there is such a part");
     Vectors(from.split("\n[").next().unwrap_or(from))
 }
