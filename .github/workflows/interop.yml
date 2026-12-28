@@ -39,6 +39,8 @@ jobs:
       - run: cargo clippy --locked --all-targets $CRATES -- -D warnings
       - run: cargo clippy --locked --all-targets -p contrail-interop-cast -- -D warnings
       - run: cargo test --locked $CRATES
+      # What the backends run on, on every system that an app is for.
+      - run: cargo test --locked --features net -p contrail-core --test net --test backends
       - run: cargo clippy --locked --no-default-features -p contrail-send -- -D warnings
 
   both:
