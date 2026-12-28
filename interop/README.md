@@ -107,7 +107,7 @@ while let Some(update) = updates.recv().await {
   let cast = Cast::Url { url: offer.url(display)?, mime: Some(offer.mime().into()), .. };
   ```
 
-  Without a `direct_address` the display is on another network, and a file has to take the data channel.
+  A connection to a display that was met before may be older than the news that it is on this network. It then has no `direct_address`, and a second connection has one. Without that the display is on another network, and a file has to take the data channel.
 
 ### A live screen
 
