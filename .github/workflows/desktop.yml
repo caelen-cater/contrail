@@ -18,6 +18,10 @@ on:
       - 'e2e/src/pipewire.ts'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
+    inputs:
+      relay:
+        description: Only try a relay that is running already, such as https://contrail.sh
+        default: ''
 
 # A run that somebody has asked for goes on when somebody else pushes.
 concurrency:
@@ -35,6 +39,7 @@ env:
 
 jobs:
   linux:
+    if: ${{ !inputs.relay }}
     name: Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -82,6 +87,7 @@ jobs:
         with: { name: windows-on-linux, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
 
   package:
+    if: ${{ !inputs.relay }}
     name: Package for Debian and Ubuntu
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -111,6 +117,7 @@ jobs:
         with: { name: installed-on-ubuntu, path: seen, if-no-files-found: ignore, retention-days: 7 }
 
   flatpak:
+    if: ${{ !inputs.relay }}
     name: Flatpak
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -144,6 +151,7 @@ jobs:
         with: { name: installed-from-flatpak, path: seen, if-no-files-found: ignore, retention-days: 7 }
 
   web:
+    if: ${{ !inputs.relay }}
     name: The web sender, to try with Windows
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -242,6 +250,7 @@ jobs:
         run: cargo clippy --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop --all-targets -- -D warnings
 
   windows-package:
+    if: ${{ !inputs.relay }}
     name: Installer for Windows
     runs-on: windows-latest
     timeout-minutes: 90
@@ -316,3 +325,23 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'installed-on-${{ matrix.runner }}', path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
+
+  hosted:
+    name: Sending through a relay on the internet
+    if: ${{ inputs.relay }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: { CONTRAIL_RELAY: '${{ inputs.relay }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+      - run: .github/install.sh $(cat apps/desktop/packaging/linux/*-packages.txt apps/receiver-linux/packaging/*-packages.txt | sort -u) ffmpeg bubblewrap
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - run: cargo build --locked -p contrail-receiver && cargo build --locked -p contrail-sender --examples
+      - run: |
+          for test in 'mirror by typed' 'a link connects' 'a file goes over' 'a wrong code'; do bun src/desktop.ts "$test"; done
+        working-directory: e2e
+        env: { LATENCY_LIMIT: 250 }
