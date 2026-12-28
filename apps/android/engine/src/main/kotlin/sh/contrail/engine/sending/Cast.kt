@@ -61,6 +61,15 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
 
         /** Another one is needed as soon as this one has been answered. */
         var again = false
+
+        /** Another one is on its way. */
+        var leaving = false
+
+        /** Every address of ours that it has gone out from. */
+        val ways = HashSet<String>()
+
+        /** When to see whether they are all still there. */
+        var lookAt: Long? = null
     }
 
     val isUp get() = stage == Stage.UP
@@ -71,7 +80,7 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
     private val isOurs get() = visit.cast === this
     private val now get() = desk.loop.now
 
-    fun deadline(): Long? = listOfNotNull(line?.mendAt, line?.checkAt, expectedBy).minOrNull()
+    fun deadline(): Long? = listOfNotNull(line?.mendAt, line?.checkAt, line?.lookAt, expectedBy).minOrNull()
 
     /** Something was due. */
     fun late() {
@@ -228,12 +237,16 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
                     line.wasUp = true
                     line.mendAt = null
                     seeIfUp()
-                } else if (line.mendAt == null) {
+                } else if (line.mendAt == null && !line.leaving) {
                     // A broken connection gets a moment to mend itself, which it cannot do on another network.
                     line.mendAt = if (now - movedAt < MOVED) now else now + MEND
                 }
             }
-            is MediaNews.NoPath -> if (line.wasUp) line.mendAt = now else broke(Failure(Reason.NO_PATH, news.detail))
+            is MediaNews.Way -> {
+                if (desk.media.isOurs(news.from)) line.ways += news.from
+                look(line)
+            }
+            is MediaNews.NoPath -> if (line.leaving) {} else if (line.wasUp) line.mendAt = now else broke(Failure(Reason.NO_PATH, news.detail))
             is MediaNews.Failed -> broke(news.failure)
         }
     }
@@ -260,6 +273,10 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
     /** Another connection for the same cast, when the old one has not come back by itself. */
     private fun mendIfDue() {
         val line = line ?: return
+        if (line.lookAt?.let { now >= it } == true) {
+            line.lookAt = null
+            leaveIfGone(line)
+        }
         if (line.checkAt?.let { now >= it } == true) {
             line.checkAt = null
             line.connection?.askForPath { relayed ->
@@ -270,8 +287,14 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
             }
         }
         if (line.mendAt?.let { now >= it } != true) return
+        if (!visit.connected) {
+            // Nobody would hear of the new one, and without the server it has fewer ways to go.
+            line.mendAt = now + SOON
+            return
+        }
         line.mendAt = null
         Log.info("the media connection broke or will soon, so there is a new one")
+        line.leaving = true
         // An offer has to be answered before the next one goes out.
         if (line.answered) visit.fetchIceServers() else line.again = true
     }
@@ -279,7 +302,25 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
     /** The media connection may still hold, on a network that is still there. If it does not, waiting will not bring it back. */
     fun networkChanged() {
         movedAt = now
-        line?.let { if (it.mendAt != null) it.mendAt = now }
+        val line = line ?: return
+        if (line.mendAt != null) line.mendAt = now
+        look(line)
+    }
+
+    /** Sees whether the addresses are still there, now and once more when the system has caught up. */
+    private fun look(line: Line) {
+        leaveIfGone(line)
+        line.lookAt = if (line.leaving || line.mendAt != null) null else now + SETTLE
+    }
+
+    /**
+     * WebRTC goes on by itself over another network, but some displays go on talking to the old address (libnice does, in
+     * the ones for Linux and Windows). They get pictures then and cannot say that they miss one, and stand still for ever.
+     */
+    private fun leaveIfGone(line: Line) {
+        if (line.leaving || !line.wasUp || line.ways.all(desk.media::isOurs)) return
+        Log.info("the network that the media went over is gone")
+        line.mendAt = now
     }
 
     fun hold(paused: Boolean) {
@@ -337,6 +378,12 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
 
     private companion object {
         const val MEND = 3_000L
+
+        /** How often to see whether the display can be talked to again. */
+        const val SOON = 250L
+
+        /** How long the system may take to put its addresses in order after a change. */
+        const val SETTLE = 1_500L
 
         /** A media connection needs up to this long to notice that its network is gone. */
         const val MOVED = 20_000L

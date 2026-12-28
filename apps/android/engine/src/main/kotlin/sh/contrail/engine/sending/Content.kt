@@ -1,7 +1,10 @@
 package sh.contrail.engine.sending
 
 import java.io.Closeable
+import java.io.IOException
 import java.io.InputStream
+import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
@@ -97,6 +100,13 @@ interface MediaMaker {
 
     fun files(servers: List<IceServer>, files: FileAnswers, report: (MediaNews) -> Unit): MediaConnection
 
+    /** Whether this device still has this address. */
+    fun isOurs(address: String): Boolean = try {
+        NetworkInterface.getByInetAddress(InetAddress.getByName(address)) != null
+    } catch (_: IOException) {
+        false
+    }
+
     /** What the display can take. */
     data class Terms(val video: List<VideoCapability>, val sound: Boolean, val held: Boolean)
 }
@@ -121,6 +131,9 @@ sealed interface MediaNews {
     data class Candidate(val candidate: String, val mid: String?, val line: Int?) : MediaNews
 
     data class Connected(val up: Boolean) : MediaNews
+
+    /** The media goes out from this address of ours now. */
+    data class Way(val from: String) : MediaNews
 
     /** There is no way to the other device, or none any more. */
     data class NoPath(val detail: String) : MediaNews

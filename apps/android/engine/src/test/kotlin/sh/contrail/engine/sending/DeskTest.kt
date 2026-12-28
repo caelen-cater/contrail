@@ -2,6 +2,8 @@ package sh.contrail.engine.sending
 
 import java.net.HttpURLConnection
 import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -17,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import sh.contrail.core.DiscoveredReceiver
+import sh.contrail.core.IceServer
 import sh.contrail.core.MediaSource
 import sh.contrail.core.PlaybackState
 import sh.contrail.core.readDiscovered
@@ -47,9 +50,62 @@ class DeskTest {
         bench.close()
     }
 
-    private fun phone(name: String = "sam") = desk(folder.root.resolve(name).apply { mkdirs() }, "").also {
+    private fun phone(name: String = "sam", media: MediaMaker? = null) = folder.root.resolve(name).apply { mkdirs() }.let { if (media == null) desk(it, "") else desk(it, "", media) }.also {
         desks += it
         it.start()
+    }
+
+    /** Media connections that come up at once, on a device whose addresses a test can take away. */
+    private class PretendMedia : MediaMaker {
+        val ours = CopyOnWriteArraySet(listOf("192.168.1.20", "10.40.0.7"))
+        val made = CopyOnWriteArrayList<(MediaNews) -> Unit>()
+
+        override fun live(feed: LiveFeed, servers: List<IceServer>, terms: MediaMaker.Terms, report: (MediaNews) -> Unit) = object : MediaConnection {
+            init {
+                made += report
+                report(MediaNews.Offer("v=0\r\n"))
+            }
+
+            override fun answer(sdp: String) = report(MediaNews.Connected(true))
+            override fun candidate(candidate: String, mid: String?, line: Int?) {}
+            override fun hold(held: Boolean) {}
+            override fun askForPath(tell: (relayed: Boolean) -> Unit) = tell(false)
+            override fun close() {}
+        }
+
+        override fun files(servers: List<IceServer>, files: FileAnswers, report: (MediaNews) -> Unit) = throw IllegalStateException("there are no files here")
+        override fun isOurs(address: String) = address in ours
+    }
+
+    @Test
+    fun `a mirror gets a new connection when the network that it went over is gone, and only then`() {
+        bench.player.mirrors = true
+        val media = PretendMedia()
+        val desk = phone(media = media)
+        desk.open(link())
+        desk.scene(Scene.READY)
+        desk.show(Content.Live(Source.SCREEN, Filmed()))
+        answer(true)
+        desk.scene(Scene.MIRROR)
+        assertEquals(listOf(1L), bench.player.offers)
+        media.made.last()(MediaNews.Way("192.168.1.20"))
+        // Another network comes up beside it, and then the media takes that one. Both are still there.
+        desk.networkChanged()
+        media.made.last()(MediaNews.Way("10.40.0.7"))
+        Thread.sleep(2_000)
+        assertEquals("nothing was wrong with it", 1, media.made.size)
+        // The first one goes. The media goes on without it, but some displays talk to it still.
+        media.ours -= "192.168.1.20"
+        desk.networkChanged()
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (bench.player.offers.size < 2 && System.nanoTime() < deadline) Thread.sleep(10)
+        assertEquals(listOf(1L, 2L), bench.player.offers)
+        // It says so of the old one again, which nobody needs any more.
+        media.made.first()(MediaNews.Connected(false))
+        desk.networkChanged()
+        Thread.sleep(2_000)
+        assertEquals("one is enough", 2, media.made.size)
+        assertEquals(Scene.MIRROR, desk.view.value.scene)
     }
 
     private fun Desk.until(what: String, fits: (SendView) -> Boolean): SendView = runBlocking {

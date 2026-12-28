@@ -534,6 +534,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.agreeToFilm('Clock')
     await tv.waitFor('the app', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'mirror', 40_000)
     await until('the app on the display', () => readFrames(tv.frames).length > 3 && varied() > 5, 30_000)
+    await Bun.sleep(3000)
     const { width, height } = readFrames(tv.frames).at(-1)!
     await phone.picture('one-app')
     keep(readFrames(tv.frames).at(-1)!, 'one-app-arrived')
@@ -550,14 +551,15 @@ const steps: Record<string, () => Promise<string | void>> = {
     const apart = await oneNetwork()
     try {
       await $`cp ${join(made.folder, 'film.mp4')} ${join(made.folder, 'quay.mp4')}`.quiet()
-      await shareFile(await inTheGallery('quay.mp4', 'video'), 'video/mp4')
+      const address = await inTheGallery('quay.mp4', 'video')
+      await shareFile(address, 'video/mp4')
       await phone.find(/^Where should/)
       // Its code says where the display is on the network, which it cannot tell the emulator by itself.
       await phone.say(`open ${(await tv.status()).pairing.url}`)
       const { cast } = await tv.waitFor('the video', ({ cast }) => cast.state === 'playing' && cast.media?.title === 'quay', 60_000)
       expect(cast.session?.mode === 'url', `it came as ${cast.session?.mode}`)
       await phone.waitFor('the remote control', view => view.scene === 'remote')
-      const lent = async () => (await phone.shell('dumpsys', 'activity', 'permissions').nothrow().text()).split('\n').some(line => line.includes('UriPermission') || (line.includes(APP) && line.includes('content://')))
+      const lent = async () => (await phone.shell('dumpsys', 'activity', 'permissions').nothrow().text()).split('\n').some(line => new RegExp(`${address.replace('content://', '')}\\b`).test(line))
       const process = async () => (await phone.shell('pidof', APP).nothrow().text()).trim()
       const [was, before] = [await lent(), await process()]
       // What a swipe in the list of recent apps does. The permission to open the file goes with the screen.
@@ -577,7 +579,8 @@ const steps: Record<string, () => Promise<string | void>> = {
       await phone.say('stop')
       await idle()
       await atRest()
-      return `as ${cast.session.mode}, permission to open it ${was} before the swipe and ${now} after it`
+      expect(was && !now, `the permission to open the file: ${was} before the swipe, ${now} after it`)
+      return `as ${cast.session.mode}, although the permission to open it was gone`
     } finally {
       await apart()
       await phone.front()

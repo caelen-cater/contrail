@@ -2,6 +2,7 @@ package sh.contrail.shared.media.sending
 
 import android.os.Handler
 import android.os.Looper
+import org.webrtc.CandidatePairChangeEvent
 import org.webrtc.DataChannel
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
@@ -108,6 +109,14 @@ internal abstract class OutgoingPeer(protected val rtc: SendingMedia.Rtc, server
 
         private fun found(candidate: MediaNews.Candidate) = synchronized(early) {
             if (offered) report(candidate) else early += candidate
+        }
+
+        /** The address of ours that a candidate stands for is its own when it was found here, and else comes after `raddr`. */
+        override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) {
+            val words = event.local.sdp.split(' ')
+            val from = if ("host" in words) words.getOrNull(4) else words.getOrNull(words.indexOf("raddr") + 1).takeIf { "raddr" in words }
+            Log.info("the media goes out from an address of ${event.local.adapterType}: ${event.reason}")
+            if (from != null && from.any(Char::isDigit) && !from.endsWith(".local")) report(MediaNews.Way(from))
         }
 
         override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {

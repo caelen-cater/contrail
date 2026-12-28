@@ -1,5 +1,6 @@
 package sh.contrail.engine
 
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import sh.contrail.core.IceServer
@@ -74,8 +75,19 @@ class PretendPlayer : Player {
     var stopsBeforeOffer: Int? = null
         private set
 
+    /** Whether it says that it sees the screen of the other side. */
+    @Volatile
+    var mirrors = false
+
+    /** Which media connections of one cast it has been offered. */
+    val offers = CopyOnWriteArrayList<Long>()
+
     override fun offer(offer: RtcDescription, servers: List<IceServer>, report: (MediaEvent) -> Unit) {
         stopsBeforeOffer = stops
+        offers += offer.generation
+        if (mirrors) return run {
+            for (event in listOf(MediaEvent.Answer(offer.generation, "v=0\r\n"), MediaEvent.Connected(true), MediaEvent.Data, MediaEvent.FirstFrame)) report(event)
+        }
         report(MediaEvent.Refused(offer.generation, "a pretend player has no camera to look through"))
     }
 
