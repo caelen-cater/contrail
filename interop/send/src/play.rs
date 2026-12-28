@@ -130,14 +130,21 @@ impl Screen {
 pub async fn play(displays: &mut Displays, mut wish: Wish) -> Result<()> {
     let mut lines = lines();
     let mut choice = choose(displays, &mut lines, &wish).await?;
+    if choice.code.is_none() {
+        choice.code = wish.code.take();
+    }
     if choice.needs_code && choice.code.is_none() {
-        let question = format!("Type the code on {}:", choice.name);
-        choice.code = Some(match wish.code.take() {
-            Some(code) => code,
-            None => ask(&mut lines, &question).await?,
-        });
+        // The only AirPlay device that wants something in advance has a password.
+        let question = match choice.needs_company() {
+            true => format!("Type the AirPlay password of {}:", choice.name),
+            false => format!("Type the code on {}:", choice.name),
+        };
+        choice.code = Some(ask(&mut lines, &question).await?);
     }
     let name = choice.name.clone();
+    if wish.leave && choice.needs_company() {
+        bail!("{name} plays only while this computer is there. Leave out --leave.");
+    }
     let refused = |error: &BackendError| words::refused(error, &name);
     let on = match displays.connect(&choice).await {
         Ok(on) => on,
@@ -244,7 +251,9 @@ pub async fn play(displays: &mut Displays, mut wish: Wish) -> Result<()> {
                         }
                     }
                     Typed::Leave => {
-                        if file.is_some() {
+                        if choice.needs_company() {
+                            screen.say("AirPlay needs this computer for it, so it stops now.");
+                        } else if file.is_some() {
                             screen.say("The file is on this computer, so it stops now.");
                             let _ = displays.command(&on, Command::Stop).await;
                         }

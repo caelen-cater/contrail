@@ -13,8 +13,10 @@ use contrail_core::{
     net::{HubHandle, HubUpdate, Net, TlsOptions},
     pairing::PairingLink,
 };
+#[cfg(feature = "airplay")]
+use contrail_interop_airplay::{self as airplay, AirPlayIo, Change};
 #[cfg(feature = "google-cast")]
-use contrail_interop_cast::{CastIo, Frames, MirrorEvent, MirrorOffer};
+use contrail_interop_cast::{self as cast, CastIo};
 use tokio::{sync::mpsc, time::timeout};
 
 use crate::store::Store;
@@ -28,6 +30,10 @@ pub struct Displays {
     store: Store,
     #[cfg(feature = "google-cast")]
     cast: CastIo,
+    #[cfg(feature = "airplay")]
+    airplay: AirPlayIo,
+    #[cfg(feature = "airplay")]
+    changes: mpsc::UnboundedReceiver<Change>,
 }
 
 /// A display to connect to.
@@ -37,21 +43,23 @@ pub struct Choice {
     /// What takes the place of a typed code.
     pub code: Option<String>,
     pub needs_code: bool,
-    /// Whether this program can show it a live screen.
-    #[cfg_attr(not(feature = "google-cast"), allow(dead_code))]
-    pub can_mirror: bool,
 }
 
 impl From<Device> for Choice {
     fn from(device: Device) -> Self {
-        let can_mirror = device.abilities.mirror && device.key.system != "contrail";
         Self {
             key: device.key,
             name: device.name,
             code: None,
             needs_code: device.needs_code,
-            can_mirror,
         }
+    }
+}
+
+impl Choice {
+    /// Whether what plays there ends as soon as this computer leaves.
+    pub fn needs_company(&self) -> bool {
+        self.key.system == "airplay"
     }
 }
 
@@ -76,12 +84,24 @@ impl Displays {
             hub.add(backend);
             cast
         };
+        #[cfg(feature = "airplay")]
+        let (airplay, changes) = {
+            let (backend, airplay, changes) = airplay::airplay(&this_computer(), store.airplay());
+            hub.add(backend);
+            (airplay, changes)
+        };
         let net = Net::new(&TlsOptions::default())?;
         let (hub, updates) = net.run_hub(hub, io.clone());
-        look(io);
-        #[cfg(feature = "google-cast")]
-        if let Err(error) = cast.look() {
-            eprintln!("Google Cast devices cannot be found on this network: {error}");
+        let looks = [
+            look(io),
+            #[cfg(feature = "google-cast")]
+            cast.look().map_err(|error| error.to_string()),
+            #[cfg(feature = "airplay")]
+            airplay.look().map_err(|error| error.to_string()),
+        ];
+        // What stops one stops them all.
+        if let Some(error) = looks.into_iter().find_map(Result::err) {
+            eprintln!("Displays cannot be found by themselves here, only by address: {error}");
         }
         Ok(Self {
             hub,
@@ -89,13 +109,19 @@ impl Displays {
             store,
             #[cfg(feature = "google-cast")]
             cast,
+            #[cfg(feature = "airplay")]
+            airplay,
+            #[cfg(feature = "airplay")]
+            changes,
         })
     }
 
     /// The next thing that happens. Nothing only at the very end.
     pub async fn next(&mut self) -> Option<BackendEvent> {
         loop {
-            match self.updates.recv().await? {
+            let update = self.updates.recv().await?;
+            self.keep_changes();
+            match update {
                 HubUpdate::Event(event) => return Some(event),
                 // A guest is known for only as long as this program runs.
                 HubUpdate::Save(pairing) if pairing.guest => {}
@@ -105,6 +131,16 @@ impl Displays {
                     }
                 }
                 HubUpdate::Forget(display) => self.store.forget(&display),
+            }
+        }
+    }
+
+    /// Something that was agreed on comes before the news that it was.
+    fn keep_changes(&mut self) {
+        #[cfg(feature = "airplay")]
+        while let Ok(change) = self.changes.try_recv() {
+            if let Err(error) = self.store.change_airplay(&change) {
+                eprintln!("The display will ask again next time: {error}");
             }
         }
     }
@@ -133,18 +169,16 @@ impl Displays {
                 name: "The display".to_owned(),
                 code: Some(wanted.to_owned()),
                 needs_code: true,
-                can_mirror: false,
             });
         }
-        #[cfg(feature = "google-cast")]
-        if let Some(address) = address(wanted) {
-            let key = self.cast.add(wanted, address);
+        if let Some(address) = address(wanted)
+            && let Some(key) = self.add(wanted, address).await
+        {
             return Ok(Choice {
                 key,
                 name: wanted.to_owned(),
                 code: None,
                 needs_code: false,
-                can_mirror: true,
             });
         }
         let seen = async {
@@ -171,6 +205,19 @@ impl Displays {
         );
     }
 
+    /// What is at an address has to be tried out.
+    #[allow(unused_variables, clippy::unused_async)]
+    async fn add(&self, name: &str, address: std::net::SocketAddr) -> Option<DeviceKey> {
+        #[cfg(feature = "airplay")]
+        if airplay::is_airplay(address).await {
+            return Some(self.airplay.add(name, address));
+        }
+        #[cfg(feature = "google-cast")]
+        return Some(self.cast.add(name, address));
+        #[cfg(not(feature = "google-cast"))]
+        None
+    }
+
     pub async fn connect(&self, choice: &Choice) -> Result<Connection, BackendError> {
         let (key, code) = (choice.key.clone(), choice.code.clone());
         let connected = self
@@ -189,25 +236,55 @@ impl Displays {
     }
 
     /// What kind of device it is, without saying whose.
-    #[cfg(feature = "google-cast")]
-    pub async fn describe(&self, device: &DeviceKey) -> String {
-        if device.system == "contrail" {
-            return "A Contrail display".to_owned();
+    pub fn describe(&self, device: &DeviceKey) -> String {
+        match device.system.as_str() {
+            #[cfg(feature = "airplay")]
+            airplay::SYSTEM => {
+                let about = self.airplay.describe(device);
+                format!("AirPlay, {}", about.unwrap_or_default())
+            }
+            #[cfg(feature = "google-cast")]
+            cast::SYSTEM => {
+                let model = self.cast.model(device);
+                format!(
+                    "Google Cast, {}",
+                    model.as_deref().unwrap_or("model unknown")
+                )
+            }
+            _ => "A Contrail display".to_owned(),
         }
-        let model = self.cast.model(device);
-        format!(
-            "Google Cast, {}",
-            model.as_deref().unwrap_or("model unknown")
-        )
+    }
+
+    /// What was said lately to the devices and by them, where that is known.
+    pub fn trace(&self) -> Vec<String> {
+        #[cfg(feature = "airplay")]
+        return self.airplay.trace();
+        #[cfg(not(feature = "airplay"))]
+        Vec::new()
     }
 
     #[cfg(feature = "google-cast")]
-    pub fn mirror(
+    pub fn mirror_cast(
         &self,
         on: &Connection,
-        what: MirrorOffer,
-    ) -> Result<(Frames, mpsc::UnboundedReceiver<MirrorEvent>), BackendError> {
+        what: cast::MirrorOffer,
+    ) -> Result<(cast::Frames, mpsc::UnboundedReceiver<cast::MirrorEvent>), BackendError> {
         self.cast.mirror(on, what)
+    }
+
+    #[cfg(feature = "airplay")]
+    pub fn mirror_airplay(
+        &self,
+        on: &Connection,
+        what: airplay::MirrorOffer,
+    ) -> Result<
+        (
+            airplay::Frames,
+            mpsc::UnboundedReceiver<airplay::MirrorEvent>,
+        ),
+        BackendError,
+    > {
+        self.airplay.mirror(on, what)
     }
 
     pub async fn direct_address(&self, on: &Connection) -> Option<IpAddr> {
@@ -227,20 +304,17 @@ impl Displays {
 }
 
 /// Keeps looking for Contrail displays.
-fn look(io: ContrailIo) {
-    match Browser::new() {
-        Ok(mut browser) => {
-            tokio::spawn(async move {
-                while let Some(news) = browser.next().await {
-                    match news {
-                        Nearby::Found(display) => io.found(display),
-                        Nearby::Lost(display) => io.lost(&display),
-                    }
-                }
-            });
+fn look(io: ContrailIo) -> Result<(), String> {
+    let mut browser = Browser::new().map_err(|error| error.to_string())?;
+    tokio::spawn(async move {
+        while let Some(news) = browser.next().await {
+            match news {
+                Nearby::Found(display) => io.found(display),
+                Nearby::Lost(display) => io.lost(&display),
+            }
         }
-        Err(error) => eprintln!("Displays cannot be found on this network: {error}"),
-    }
+    });
+    Ok(())
 }
 
 /// The device with this name, or the only one that has it as a part of its own.
@@ -257,7 +331,6 @@ fn pick(devices: &[Device], wanted: &str) -> Option<Device> {
     like.next().is_none().then(|| first.clone())
 }
 
-#[cfg(feature = "google-cast")]
 fn address(text: &str) -> Option<std::net::SocketAddr> {
     let bare = text.parse::<IpAddr>().map(|address| (address, 0).into());
     bare.or_else(|_| text.parse()).ok()

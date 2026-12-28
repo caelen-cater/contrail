@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = []
+# Showing a live screen. The version is exact because of the text in `mirror.rs` that says
+# which keys to use. Never add its feature `fairplay`: that is LGPL.
+mirror = ["dep:tvpipe"]
+
 [dependencies]
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 contrail-core = { workspace = true }
@@ -18,6 +24,7 @@ num-bigint = "0.4"
 sha2 = { version = "0.11", default-features = false }
 thiserror = "2"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tvpipe = { version = "=0.4.1", default-features = false, features = ["airplay"], optional = true }
 
 [dev-dependencies]
 contrail-airplay-standin = { path = "../airplay-standin" }

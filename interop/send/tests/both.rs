@@ -1,4 +1,5 @@
-//! The program itself, with a Contrail display and a pretend Cast device.
+//! The program itself, with a Contrail display, a pretend Cast device and a pretend
+//! AirPlay device.
 //!
 //! The first test has the core's receiver in place of a display, and a player that only
 //! says what it was told. The second one needs the real display for Linux, ffmpeg, and a
@@ -9,6 +10,7 @@
 
 use std::{path::Path, process::Stdio, sync::Arc, sync::Mutex, time::Duration};
 
+use contrail_airplay_standin as airplay;
 use contrail_cast_standin::{Options, StandIn};
 use contrail_core::{
     api::HttpRequest,
@@ -116,11 +118,18 @@ async fn watch(state: &Path, film: &str, display: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_same_words_play_a_film_on_both() {
+async fn the_same_words_play_a_film_everywhere() {
     let folder = tempfile::tempdir().unwrap();
     let film = film(folder.path());
 
     let tv = StandIn::start(Options::default()).await.unwrap();
+    let address = format!("127.0.0.1:{}", tv.address.port());
+    watch(folder.path(), &film, &address).await;
+
+    // Nothing says that this one speaks something else.
+    let tv = airplay::StandIn::start(airplay::Options::default())
+        .await
+        .unwrap();
     let address = format!("127.0.0.1:{}", tv.address.port());
     watch(folder.path(), &film, &address).await;
 
@@ -192,6 +201,77 @@ async fn the_same_words_play_a_film_on_both() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_airplay_device_wants_its_code_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let film = film(folder.path());
+    let options = airplay::Options {
+        door: airplay::Door::Code("0417".into()),
+        ..airplay::Options::default()
+    };
+    let tv = airplay::StandIn::start(options).await.unwrap();
+    let address = format!("127.0.0.1:{}", tv.address.port());
+
+    let words = ["play", &film, "--on", &address];
+    let mut sender = Sender::start(folder.path(), &words);
+    sender.says("Type the number on").await;
+    sender.hears(&tv.code().unwrap()).await;
+    sender.says("Playing  Holiday").await;
+    sender.hears("leave").await;
+    sender.says("so it stops now").await;
+    assert!(sender.ends().await);
+    assert_eq!(tv.plays(), None);
+    watch(folder.path(), &film, &address).await;
+
+    let mut sender = Sender::start(folder.path(), &[&words[..], &["--leave"]].concat());
+    assert!(!sender.process.wait().await.unwrap().success());
+}
+
+/// Everything that a real device would be asked, and nothing about whose it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_check_of_an_airplay_device() {
+    let folder = tempfile::tempdir().unwrap();
+    let tv = airplay::StandIn::start(airplay::Options::default())
+        .await
+        .unwrap();
+    let address = format!("127.0.0.1:{}", tv.address.port());
+    let mut sender = Sender::start(folder.path(), &["check", "--on", &address]);
+    let about = sender.says("AirPlay").await;
+    assert!(
+        about.contains("AppleTV14,1, version 980.77.2, features 0x3c177fde4a7fdfd5"),
+        "{about}"
+    );
+    sender.says("a film starts").await;
+    sender.says("a live screen").await;
+    sender.says("it lasts").await;
+    sender.says("Everything worked.").await;
+    assert!(!sender.said.contains("FAILED"), "{}", sender.said);
+    assert!(!sender.said.contains("127.0.0.1"), "{}", sender.said);
+    assert!(sender.ends().await);
+    assert!(tv.pictures().len() > 300 && tv.sounds() > 1000);
+}
+
+/// A report from somebody else's network is all there will be to go by.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_check_says_what_came_before_a_failure() {
+    let folder = tempfile::tempdir().unwrap();
+    let options = airplay::Options {
+        door: airplay::Door::Code("0417".into()),
+        ..airplay::Options::default()
+    };
+    let tv = airplay::StandIn::start(options).await.unwrap();
+    let address = format!("127.0.0.1:{}", tv.address.port());
+    let mut sender = Sender::start(folder.path(), &["check", "--on", &address]);
+    sender.hears("1234").await;
+    sender.says("FAILED  it answers").await;
+    let before = sender.says("before that").await;
+    assert!(
+        before.contains("GET /info 200, POST /pair-pin-start 200, POST /pair-setup 200"),
+        "{before}"
+    );
+    assert!(!sender.ends().await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn what_cannot_be_played_is_said_and_not_shown() {
     let folder = tempfile::tempdir().unwrap();
     let tv = StandIn::start(Options::default()).await.unwrap();
@@ -219,7 +299,7 @@ async fn what_cannot_be_played_is_said_and_not_shown() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_real_display_and_a_pretend_one_in_one_list() {
+async fn a_real_display_and_pretend_ones_in_one_list() {
     let Some(program) = std::env::var_os("CONTRAIL_RECEIVER") else {
         eprintln!("NOT RUN: CONTRAIL_RECEIVER does not name a receiver");
         return;
@@ -247,6 +327,10 @@ async fn a_real_display_and_a_pretend_one_in_one_list() {
 
     let mut tv = StandIn::start(Options::default()).await.unwrap();
     tv.announce("Living room").unwrap();
+    let mut other = airplay::StandIn::start(airplay::Options::default())
+        .await
+        .unwrap();
+    other.announce("Studio").unwrap();
     let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     drop(listener);
@@ -296,7 +380,11 @@ async fn a_real_display_and_a_pretend_one_in_one_list() {
     let second = list.says("Living room").await;
     assert!(second.contains("Google Cast"), "{second}");
 
+    let third = list.says("Studio").await;
+    assert!(third.contains("AirPlay"), "{third}");
+
     watch(&state, &film, "living").await;
+    watch(&state, &film, "studio").await;
     // The code and the number once, and never again.
     let words = ["play", &film, "--on", "kitchen", "--code"];
     let code = read("code").await;

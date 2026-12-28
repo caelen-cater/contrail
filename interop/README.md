@@ -1,6 +1,6 @@
 # Other casting systems
 
-Google Cast devices, and later AirPlay ones, in the same list and behind the same buttons as Contrail displays. Each system is a [`Backend`](../core/contrail-core/src/backend.rs) of the core. Contrail's protocol knows nothing of them.
+Google Cast and AirPlay devices, in the same list and behind the same buttons as Contrail displays. Each system is a [`Backend`](../core/contrail-core/src/backend.rs) of the core. Contrail's protocol knows nothing of them.
 
 | Folder | What it is |
 | --- | --- |
@@ -14,9 +14,10 @@ Google Cast devices, and later AirPlay ones, in the same list and behind the sam
 | --- | --- |
 | Links and files on Google Cast devices | Work against a stand-in of our own. No real device has been tried yet |
 | A live screen on Google Cast devices | Works with the reference receiver of [Open Screen](https://chromium.googlesource.com/openscreen), in H.264 and VP8 with sound. No real device has been tried yet |
-| Sending to AirPlay devices, receiving AirPlay | Not started: [`prompts/interop.md`](../prompts/interop.md) |
+| Links and files on AirPlay devices | Work against a stand-in of our own, which is all that they were tried with. No real device has been tried yet |
+| A live screen on AirPlay devices | Works against the same stand-in, with the crate [`tvpipe`](https://github.com/mitsuhiko/tvpipe), whose author has shown one on an Apple TV and an LG television. Not on devices that insist on FairPlay, see below |
 
-If you have a Google Cast device, [`DEVICES.md`](DEVICES.md) says how to try it in two minutes.
+If you have a Google Cast or AirPlay device, [`DEVICES.md`](DEVICES.md) says how to try it in two minutes.
 
 ## From the command line
 
@@ -31,20 +32,22 @@ contrail-send play https://example.org/film.mp4 --on kitchen
 contrail-send check --on "Living room"               # tries everything, and says how it went
 ```
 
-It asks for the code on a Contrail display once. While something is on, type `pause`, `play`, `seek 1:30`, `volume 40`, `stop` or `leave` and press Enter. `contrail-send --help` has the rest.
+It asks for the code on a Contrail display or an Apple TV once. While something is on, type `pause`, `play`, `seek 1:30`, `volume 40`, `stop` or `leave` and press Enter. `contrail-send --help` has the rest.
 
 ## In an app
 
 ```toml
 [features]
 google-cast = ["dep:contrail-interop-cast"]
+airplay = ["dep:contrail-interop-airplay"]
 
 [dependencies]
 contrail-core = { workspace = true, features = ["mdns", "net"] }
+contrail-interop-airplay = { path = "../../interop/airplay", features = ["mirror"], optional = true }
 contrail-interop-cast = { path = "../../interop/cast", features = ["mirror"], optional = true }
 ```
 
-Without `mirror` it only plays links and files, and needs less to build.
+Without `mirror` they only play links and files, and need less to build.
 
 ```rust
 let (backend, contrail_io) = backend::contrail(identity, profile, pairings);
@@ -54,6 +57,10 @@ hub.add(backend);
 let (backend, cast_io) = contrail_interop_cast::google_cast();   // on a tokio runtime
 hub.add(backend);
 cast_io.look()?;                                                 // fails where the network does not allow it
+
+let (backend, airplay_io, mut changes) = contrail_interop_airplay::airplay(this_computer, pairings);
+hub.add(backend);
+airplay_io.look()?;
 
 let (hub, mut updates) = net.run_hub(hub, contrail_io.clone());
 ```
@@ -79,7 +86,9 @@ while let Some(update) = updates.recv().await {
 ```
 
 - `cast_io.add(name, address)` adds a device by its address, for networks that keep devices from finding each other.
-- `needs_code` is false: a Cast device takes everybody on its network. Some televisions ask the person in front of them, and that is `ConnectionState::WaitingForApproval { number: false }`.
+- **Who has to be asked for what.** A Cast device takes everybody on its network. Some televisions ask the person in front of them, and that is `ConnectionState::WaitingForApproval { number: false }`. An AirPlay device that shows a code says `WaitingForApproval { number: true }` when it is on the screen, as a Contrail display does, and the answer is `Command::ApprovalNumber`. One with a password has `needs_code`, and wants it in `connect`.
+- **AirPlay codes are typed once.** Every `Change::Save(pairing)` in `changes` has to be kept (`Pairing::to_bytes`) where only this person can read it, and handed to `airplay` at the next start. `Change::Forget` says that a device does not know this computer any more.
+- **A film on an AirPlay device ends when its app leaves.** On all others it plays on. `contrail-send` says so before it happens.
 - `Playback::position` was right when the event came. While the state is `Playing`, add the time since.
 - An app with a loop of its own can leave `run_hub` and drive the hub itself. It then needs `Hub::wake_with`, because Cast devices have news without being asked.
 - **Files** go over HTTP, as in section 13 of the protocol, to Contrail displays and Cast devices alike:
@@ -94,7 +103,7 @@ while let Some(update) = updates.recv().await {
 
 ### A live screen
 
-This is where the two systems differ. A Contrail display takes WebRTC, and a Cast device takes frames that are already encoded, over a protocol of its own. So on a connection whose `system` is `contrail_interop_cast::SYSTEM` the app does not make an offer with `Command::RtcOffer`, which is refused with `NotSupported`, but hands over its frames:
+This is where the systems differ. A Contrail display takes WebRTC, and a Cast device takes frames that are already encoded, over a protocol of its own. So on a connection whose `system` is `contrail_interop_cast::SYSTEM` the app does not make an offer with `Command::RtcOffer`, which is refused with `NotSupported`, but hands over its frames:
 
 ```rust
 let what = MirrorOffer { video: vec![Codec::H264], width: 1920, height: 1080, ..MirrorOffer::default() };
@@ -136,6 +145,12 @@ let frame = Frame {
 
 The device shows a picture 200 ms after it was taken, because that is the delay that is asked for (`MirrorOffer::delay`), and Chromium's. Less leaves less time to send again what the Wi-Fi has lost.
 
+With AirPlay the calls are the same (`airplay_io.mirror(&connection, what)?`, then `Cast::Mirror`), and the frames are nearly so:
+
+- H.264 only, of the size that the offer names. The device fits it to its screen, so there are no limits to keep to, and `MirrorEvent::Ready` has none in it.
+- **Sound is not encoded.** `frames.sound(samples, time)` takes 44,100 samples of 16 bits a second for each side, left and right in turn. Another rate has to be converted first.
+- There is no news about the network. If it is too slow, pictures are left out until the next key frame, and `MirrorEvent::KeyFrame` asks for one.
+
 ## Google Cast
 
 ### What works, and what cannot
@@ -170,15 +185,74 @@ Google's [additional terms](https://developers.google.com/cast/docs/terms) are f
 
 They were read for how the protocol works. No code was copied. The clips in `send/assets` are our own. The crates in use are Apache-2.0, MIT, ISC or BSD licensed, and `core/notices.sh <package> <target>` lists them.
 
+## AirPlay
+
+### What works, and what cannot
+
+**Links and files** behave as on a Contrail display: `Loading`, `Playing`, a title, pausing, seeking, volume, and `Ended` for three seconds before the home screen comes back.
+
+- **Films go into the device's queue.** Apple TVs have been told what to play with `POST /play` since the first one, and that is what most descriptions of AirPlay have. Since tvOS 18 they answer it with yes and play nothing, and televisions of other makers never knew it. They all take commands on a stream of their own (`insertPlayQueueItem`, `setRate`, `seek`, `playbackInfo`), so that is what is tried first. `/play` is left for older ones.
+- **The device needs this computer.** AirPlay has it so: when the sender goes, the film ends.
+- **Who else is casting** is not known, only that somebody is (`Busy { by: None }`). When somebody else takes over, the film is over here.
+- **What plays is up to the device.** There is no conversion here. MP4 with H.264 and AAC nearly always plays. Apple TVs fetch films in pieces, so a server has to know `Range`. Ours does.
+- **Volume** is refused with `NotSupported` where the device does not give it away. An Apple TV may leave it to the television.
+- **Protected films do not play.** The device's player says so, and it becomes `ErrorCode::Drm`.
+- **Speakers are not in the list.** They take sound as a stream, and a link means nothing to them.
+
+**How devices let others in**
+
+| The device | What happens |
+| --- | --- |
+| shows a code, as Apple TVs do | It is typed once. Both ends keep each other's keys and prove who they are from then on |
+| takes everybody, as many televisions do | Nothing is asked. The connection is encrypted, and nothing proves who is at its other end |
+| says that it takes everybody and then does not | It shows a code |
+| has a password | It takes the place of the code, once. A Mac or an Apple TV may ask for it again in another way (HTTP Digest), and that is not built |
+| takes only its Apple Home, or its owner | It cannot be used from here. The owner can let in everybody on the network, in the Home app |
+| is an Apple TV of the third generation or older | It is tried without a code. Its own way of pairing is not built |
+
+### Can other systems show their screen?
+
+**Yes, on every device that pairs in the way of HomeKit and does not insist on FairPlay.** Until 2026 the usual answer was no, because Apple's senders wrap the key of a live screen in FairPlay, and all free implementations of that go back to code of unclear origin under the GPL or LGPL. They must not come near an Apache-2.0 project.
+
+But a device that has paired in the way of HomeKit shares a secret with the sender already, and takes a live screen under keys made from that. `tvpipe` (Apache-2.0) has found this out. Its own FairPlay part is LGPL, in a crate of its own that is switched off unless it is asked for, and it is off here. A step in CI fails if it ever gets in.
+
+| Devices | A live screen |
+| --- | --- |
+| Apple TV 4K and HD, after a code | Works, says the author of `tvpipe`, who has seen it on an Apple TV 4K with tvOS 26.6 |
+| Televisions from LG | Work, says the same author, for an OLED C5 and by a report for another |
+| Televisions from Samsung | Work, by a report for The Frame |
+| Roku | Probably not. It is said to want FairPlay |
+| Apple TV of the third generation and older | No. They want FairPlay |
+
+None of these were tried by us. A device that insists on FairPlay is refused with `NotSupported`. If Apple makes it a condition everywhere one day, this ends, and there is no way around it within our licence.
+
+A FairPlay module by somebody else, run as a separate program, would be possible as well. It is not done: it would have to come from the same code, and only old devices need it.
+
+### Where this comes from
+
+Apple has published nothing about AirPlay. These were read for how it works, and no code was copied:
+
+| What | Source | Licence |
+| --- | --- | --- |
+| Pairing, encryption, the session, `/play` | [pyatv](https://github.com/postlund/pyatv), and its pull request [2846](https://github.com/postlund/pyatv/pull/2846) for newer Apple TVs | MIT |
+| The queue and its commands | [dart_cast](https://github.com/abdelaziz-mahdy/dart_cast), [Olo](https://github.com/benmyles/olo), [Plays](https://github.com/velocityzen/Plays) | MIT |
+| Features and flags, passwords, who is let in, live screens | [tvpipe](https://github.com/mitsuhiko/tvpipe), `docs/airplay-mirroring.md` | Apache-2.0 |
+
+`tvpipe` itself is in every program that is built with `mirror`. The known answers in `airplay/src/vectors.txt` are from its tests. The rest of the crates in use are Apache-2.0, MIT, ISC, BSD or Unicode licensed.
+
+Projects under the GPL and AGPL that do some of this were not opened.
+
 ## Tests
 
 ```bash
-cargo test -p contrail-interop-cast -p contrail-interop-serve -p contrail-send
+cargo test -p contrail-interop-airplay -p contrail-interop-cast -p contrail-interop-serve -p contrail-send
 ```
 
 These run on Linux, Windows and macOS. Finding devices with mDNS is only tested on Linux.
 
-The stand-in speaks the protocol with code of its own, fetches what it is told to play and reads its length. It does not decode anything.
+The stand-ins speak the protocols with code of their own, fetch what they are told to play and read its length. They do not decode anything.
+
+The one for AirPlay has been written by the same people as the sender, from the same descriptions. What speaks for it beyond that: the pairing gives the known answers of an implementation in Python, the description of itself that a real Apple TV has sent is read, and `tvpipe`, which has nothing in common with our sender, pairs with it and shows it a live screen.
 
 With a real display for Linux beside it, `contrail-send` lists both and plays the same film on both, with the same words typed:
 
@@ -198,4 +272,5 @@ To try an app by hand:
 
 ```bash
 cargo run -p contrail-cast-standin -- "Pretend TV"
+cargo run -p contrail-airplay-standin -- "Pretend Apple TV" 0417      # with its code
 ```

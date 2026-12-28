@@ -1,32 +1,31 @@
 //! Tries everything on one display, and says how it went in words that can be passed on:
 //! no names, no addresses, nothing about the network.
 
-use std::{
-    io::{IsTerminal, Write},
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 use contrail_core::{
-    backend::{BackendEvent, Cast, Command, Connection, ConnectionState, Playback},
+    backend::{BackendError, BackendEvent, Cast, Command, Connection, ConnectionState, Playback},
     message::PlaybackState,
 };
-use contrail_interop_cast::{Codec, Frame, MirrorEvent, MirrorOffer};
 use contrail_interop_serve::FileServer;
-use tokio::time::{interval, timeout};
+use tokio::time::timeout;
 
 use crate::{
-    Wish, clip,
+    Wish,
     displays::Displays,
     play::{Lines, ask, choose, lines},
     words,
 };
 
+#[cfg(any(feature = "airplay", feature = "google-cast"))]
+mod screen;
+
 const PATIENCE: Duration = Duration::from_secs(40);
-const MIRROR_FOR: Duration = Duration::from_secs(12);
 
 struct Check<'a> {
     displays: &'a mut Displays,
+    lines: Lines,
     on: Connection,
     last: Option<Playback>,
     began: Instant,
@@ -42,6 +41,10 @@ impl Check<'_> {
             Err(words) => ("FAILED", words),
         };
         println!("{mark:6}  {what:32}  {time:4.1} s  {words}");
+        let trace = self.displays.trace();
+        if !is_ok && !trace.is_empty() {
+            println!("        before that: {}", trace.join(", "));
+        }
         self.failures += u32::from(!is_ok);
         self.began = Instant::now();
         is_ok
@@ -69,6 +72,16 @@ impl Check<'_> {
                         }
                     }
                     Some(BackendEvent::Refused(_, error)) => return Err(error.to_string()),
+                    Some(BackendEvent::Connection(
+                        _,
+                        ConnectionState::WaitingForApproval { number: true },
+                    )) => {
+                        let question = "        Type the code on the display:";
+                        let code = ask(&mut self.lines, question).await;
+                        let code = code.map_err(|error| error.to_string())?;
+                        let code = Command::ApprovalNumber(code);
+                        let _ = self.displays.command(&self.on, code).await;
+                    }
                     Some(BackendEvent::Connection(_, ConnectionState::Ended(error))) => {
                         return Err(format!("the connection ended: {error}"));
                     }
@@ -92,8 +105,9 @@ impl Check<'_> {
 
 pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
     let mut lines = lines();
-    let choice = choose(displays, &mut lines, &wish).await?;
-    if choice.needs_code {
+    let mut choice = choose(displays, &mut lines, &wish).await?;
+    choice.code = choice.code.or(wish.code);
+    if choice.needs_code && choice.code.is_none() {
         bail!("Play something on this display first, so that it knows this computer.");
     }
     println!(
@@ -101,8 +115,6 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS
     );
-    println!("{}", displays.describe(&choice.key).await);
-    println!();
     let began = Instant::now();
     let on = match displays.connect(&choice).await {
         Ok(on) => on,
@@ -110,13 +122,17 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
     };
     let mut check = Check {
         displays,
+        lines,
         on,
         last: None,
         began,
         failures: 0,
     };
     let how = check.wait(|_| true).await;
-    if !check.report("it answers", how) {
+    let answers = check.report("it answers", how);
+    // An address says nothing about what is there until it has been asked.
+    println!("        {}", check.displays.describe(&choice.key));
+    if !answers {
         bail!("Nothing else was tried.");
     }
     let is_quiet = |playback: &Playback| playback.state == PlaybackState::Idle;
@@ -124,12 +140,19 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
         bail!("Something is on. Stop it first, or add --replace.");
     }
     film(&mut check, wish.replace).await?;
-    if choice.can_mirror {
-        mirror(&mut check, &mut lines, wish.replace).await?;
-    } else {
-        println!(
-            "        a live screen                     not tried: this program can only do that on Google Cast devices"
-        );
+    let list = check.displays.list().await;
+    let device = list.iter().find(|device| device.key == choice.key);
+    let why = match choice.key.system.as_str() {
+        "contrail" => Some("this program has no browser to make one with"),
+        _ if device.is_some_and(|device| device.abilities.mirror) => None,
+        _ => Some("the display says that it takes none"),
+    };
+    match why {
+        Some(why) => println!("        a live screen                     not tried: {why}"),
+        #[cfg(any(feature = "airplay", feature = "google-cast"))]
+        None => screen::show(&mut check, &choice.key.system, wish.replace).await?,
+        #[cfg(not(any(feature = "airplay", feature = "google-cast")))]
+        None => {}
     }
 
     let failures = check.failures;
@@ -200,118 +223,12 @@ async fn volume(check: &mut Check<'_>) {
         // Televisions have fewer steps than a hundred.
         let how = check.wait(|playback| playback.volume.level.abs_diff(level) <= 3);
         let how = how.await;
+        if how == Err(BackendError::NotSupported.to_string()) {
+            println!("        {what:32}  not possible: it keeps its volume to itself");
+            return;
+        }
         if !check.report(what, how) {
             return;
         }
     }
-}
-
-async fn mirror(check: &mut Check<'_>, lines: &mut Lines, replace: bool) -> Result<()> {
-    for codec in [Codec::H264, Codec::Vp8] {
-        let what = MirrorOffer {
-            video: vec![codec],
-            width: 1280,
-            height: 720,
-            ..MirrorOffer::default()
-        };
-        let (frames, mut events) = match check.displays.mirror(&check.on, what) {
-            Ok(mirror) => mirror,
-            Err(error) => bail!(error),
-        };
-        let cast = Cast::Mirror { title: None };
-        check.ask(Command::Cast { cast, replace }).await;
-        let name = match codec {
-            Codec::H264 => "a live screen in H.264",
-            _ => "a live screen in VP8",
-        };
-        if !check.state(name, PlaybackState::Playing).await {
-            check.ask(Command::Stop).await;
-            let _ = check
-                .wait(|playback| playback.state == PlaybackState::Idle)
-                .await;
-            continue;
-        }
-        let limits = match timeout(PATIENCE, events.recv()).await {
-            Ok(Some(MirrorEvent::Ready(limits))) => limits,
-            other => bail!("The device took the screen, and then {other:?}."),
-        };
-        let sound = if limits.sound {
-            "with sound"
-        } else {
-            "no sound"
-        };
-        println!(
-            "        it takes                          {}x{} at {}, {} kbit/s, {sound}",
-            limits.width,
-            limits.height,
-            limits.fps,
-            limits.bitrate / 1000
-        );
-
-        let (picture, sound) = (clip::picture(codec), clip::sound());
-        let start = Instant::now();
-        let (mut keys, mut least) = (0, limits.bitrate);
-        let (mut pictures, mut sounds) = (0, 0);
-        let mut soon = interval(Duration::from_millis(5));
-        while start.elapsed() < MIRROR_FOR {
-            tokio::select! {
-                _ = soon.tick() => {
-                    let now = start.elapsed();
-                    let mut ended = false;
-                    while let Some(frame) = next(&picture, &mut pictures, now) {
-                        ended |= !frames.picture(frame);
-                    }
-                    while let Some(frame) = next(&sound, &mut sounds, now) {
-                        ended |= !frames.sound(frame);
-                    }
-                    if ended {
-                        break;
-                    }
-                }
-                event = events.recv() => match event {
-                    Some(MirrorEvent::KeyFrame) => keys += 1,
-                    Some(MirrorEvent::Bitrate(rate)) => least = least.min(rate),
-                    Some(MirrorEvent::Ready(_)) => {}
-                    None => break,
-                },
-            }
-        }
-        let lasted = start.elapsed() >= MIRROR_FOR;
-        let words = format!(
-            "{keys} new starts asked for, never less than {} kbit/s",
-            least / 1000
-        );
-        check.began = start;
-        check.report("it lasts", if lasted { Ok(words) } else { Err(words) });
-        if std::io::stdin().is_terminal() {
-            check.began = Instant::now();
-            let question = "        Did a number count up, with a beep each second? [y/n]";
-            let answer = ask(lines, question).await?;
-            let saw = answer.to_lowercase().starts_with('y');
-            check.report(
-                "somebody saw it",
-                if saw { Ok(String::new()) } else { Err(answer) },
-            );
-        }
-        // The mirror ends with its last frame.
-        check.began = Instant::now();
-        drop(frames);
-        check
-            .state("the home screen comes back", PlaybackState::Idle)
-            .await;
-        let _ = std::io::stdout().flush();
-    }
-    Ok(())
-}
-
-/// The next frame of a clip that is played over and over.
-fn next(clip: &[Frame], number: &mut usize, now: Duration) -> Option<Frame> {
-    let step = clip.get(1)?.time;
-    let time = step * u32::try_from(*number).ok()?;
-    if time > now {
-        return None;
-    }
-    let frame = clip[*number % clip.len()].clone();
-    *number += 1;
-    Some(Frame { time, ..frame })
 }

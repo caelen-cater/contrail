@@ -2,8 +2,10 @@
 //! that a film needs.
 
 use std::{
+    collections::VecDeque,
     io,
     net::SocketAddr,
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -61,6 +63,28 @@ impl From<PairingError> for Trouble {
 
 type Answer = Result<Message, Trouble>;
 
+/// What was said lately, for finding out why a device does not play: the names of requests
+/// and what came of them, and nothing that they held.
+#[derive(Clone, Default)]
+pub struct Trace(Arc<Mutex<VecDeque<String>>>);
+
+impl Trace {
+    const LENGTH: usize = 40;
+
+    pub fn add(&self, words: String) {
+        let mut trace = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if trace.len() == Self::LENGTH {
+            trace.pop_front();
+        }
+        trace.push_back(words);
+    }
+
+    pub fn take(&self) -> Vec<String> {
+        let mut trace = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        trace.drain(..).collect()
+    }
+}
+
 /// How a connection is paired: once with a code, each time anew, and proving either.
 #[derive(Clone, Copy)]
 enum Kind {
@@ -79,10 +103,15 @@ pub struct Control {
     remote: u64,
     uri: String,
     session: Option<String>,
+    trace: Trace,
 }
 
 impl Control {
-    pub async fn dial(addresses: &[SocketAddr], rng: &mut Rng) -> Result<Self, Trouble> {
+    pub async fn dial(
+        addresses: &[SocketAddr],
+        trace: Trace,
+        rng: &mut Rng,
+    ) -> Result<Self, Trouble> {
         let mut last = Trouble::Silent;
         for address in addresses {
             match timeout(CONNECT, TcpStream::connect(address)).await {
@@ -99,6 +128,7 @@ impl Control {
                         number: 0,
                         remote: u64::from_be_bytes(rng.bytes()),
                         session: None,
+                        trace,
                     });
                 }
                 Ok(Err(error)) => last = error.into(),
@@ -113,6 +143,28 @@ impl Control {
     }
 
     async fn exchange(&mut self, message: Message) -> Answer {
+        let mut words = message.start.split(' ');
+        let (method, path) = (words.next(), words.next().unwrap_or_default());
+        // An address of the session has nothing in it that helps.
+        let path = path.split('?').next().filter(|path| path.starts_with('/'));
+        let name = [method, path].into_iter().flatten().collect::<Vec<_>>();
+        let name = name.join(" ");
+        self.exchange_as(&name, message).await
+    }
+
+    async fn exchange_as(&mut self, name: &str, message: Message) -> Answer {
+        let answer = self.ask(message).await;
+        let is_routine = ["POST /feedback", "GET /playback-info", "playbackInfo"].contains(&name);
+        match &answer {
+            Ok(_) if is_routine => {}
+            Ok(answer) => self.trace.add(format!("{name} {}", answer.status())),
+            Err(Trouble::Status(status)) => self.trace.add(format!("{name} {status}")),
+            Err(trouble) => self.trace.add(format!("{name} {trouble:?}")),
+        }
+        answer
+    }
+
+    async fn ask(&mut self, message: Message) -> Answer {
         self.number += 1;
         let remote = format!("{:016X}", self.remote);
         let message = message
@@ -319,7 +371,7 @@ impl Session {
             .with("X-Apple-Session-ID", &self.id)
             .with("X-Apple-StreamID", stream)
             .plist(&Map::from([("params", data.into())]));
-        control.exchange(message).await
+        control.exchange_as(kind, message).await
     }
 
     pub async fn set_volume(control: &mut Control, decibels: f64) -> Answer {

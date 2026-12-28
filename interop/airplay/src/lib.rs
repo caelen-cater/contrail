@@ -31,8 +31,8 @@ use std::{
 use contrail_core::{
     Millis,
     backend::{
-        Abilities, Backend, BackendError, BackendEvent, Cast, Command, Connection, Device,
-        DeviceKey, Wake,
+        Abilities, Backend, BackendError, BackendEvent, Command, Connection, Device, DeviceKey,
+        Wake,
     },
     message::DeviceKind,
 };
@@ -41,6 +41,7 @@ use thiserror::Error;
 use tokio::{runtime::Handle, sync::mpsc};
 
 use crate::{
+    control::Trace,
     device::{About, Door, Found},
     link::{Home, Link, Order},
 };
@@ -50,6 +51,8 @@ mod crypto;
 mod device;
 mod link;
 mod media;
+#[cfg(feature = "mirror")]
+mod mirror;
 mod pairing;
 mod plist;
 mod srp;
@@ -58,6 +61,9 @@ mod tlv;
 mod vectors;
 mod wire;
 
+pub use link::PRIVATE;
+#[cfg(feature = "mirror")]
+pub use mirror::{Frame, Frames, MirrorEvent, MirrorOffer};
 pub use pairing::Pairing;
 
 /// What a [`DeviceKey`] and a [`Connection`] of this backend have as their `system`.
@@ -98,10 +104,27 @@ pub fn airplay(
         next_link: 1,
         events: VecDeque::new(),
         wake: None,
+        trace: Trace::default(),
         runtime: Handle::current(),
     })));
     let backend = Box::new(AirPlayBackend(shared.clone()));
     (backend, AirPlayIo(shared), receiver)
+}
+
+/// Whether an AirPlay device answers at an address, for a program that was given one and not
+/// told what is there. Port 0 stands for the usual one.
+pub async fn is_airplay(mut address: SocketAddr) -> bool {
+    if address.port() == 0 {
+        address.set_port(DEFAULT_PORT);
+    }
+    let mut rng = contrail_core::rng::Rng::system();
+    let asked = async {
+        let trace = control::Trace::default();
+        let mut device = control::Control::dial(&[address], trace, &mut rng).await?;
+        device.info().await
+    };
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(3), asked).await;
+    matches!(answer, Ok(Ok(_) | Err(control::Trouble::Status(_))))
 }
 
 /// Tells the backend which devices there are.
@@ -122,6 +145,7 @@ struct State {
     next_link: u32,
     events: VecDeque<BackendEvent>,
     wake: Option<Wake>,
+    trace: Trace,
     runtime: Handle,
 }
 
@@ -192,6 +216,14 @@ impl Home for Guest {
         self.shared.lock().pairing(id, key).cloned()
     }
 
+    fn learnt(&self, id: &str, about: &About) {
+        let known = self.shared.lock().known.get(id).cloned();
+        if let Some(known) = known {
+            let about = about.clone();
+            self.shared.found(Found { about, ..known });
+        }
+    }
+
     fn save(&self, pairing: Pairing) {
         let mut state = self.shared.lock();
         state
@@ -245,6 +277,27 @@ impl AirPlayIo {
         Ok(())
     }
 
+    /// Says what is going to be sent of a live screen, and gives the end where the frames
+    /// go in and what the device wants of the encoder. The live screen itself starts with
+    /// [`Cast::Mirror`], after this. The device has room for one: a second one ends the
+    /// first.
+    ///
+    /// [`Cast::Mirror`]: contrail_core::backend::Cast::Mirror
+    #[cfg(feature = "mirror")]
+    pub fn mirror(
+        &self,
+        connection: &Connection,
+        what: MirrorOffer,
+    ) -> Result<(Frames, mpsc::UnboundedReceiver<MirrorEvent>), BackendError> {
+        let state = self.0.lock();
+        let link = state.links.get(&connection.id);
+        let link = link.filter(|_| connection.system == SYSTEM);
+        let (frames, events, feed) = mirror::feed(what);
+        link.and_then(|link| link.orders.send(Order::Mirror(feed)).ok())
+            .ok_or(BackendError::NotFound)?;
+        Ok((frames, events))
+    }
+
     /// Adds a device by its address, for networks that do not let devices find each
     /// other. Port 0 stands for the usual one.
     pub fn add(&self, name: &str, mut address: SocketAddr) -> DeviceKey {
@@ -269,6 +322,14 @@ impl AirPlayIo {
     }
 }
 
+impl AirPlayIo {
+    /// What devices were asked lately and what they answered, for a report: names of
+    /// requests, numbers and nothing else. The next call starts anew.
+    pub fn trace(&self) -> Vec<String> {
+        self.0.lock().trace.take()
+    }
+}
+
 fn key(id: String) -> DeviceKey {
     DeviceKey {
         system: SYSTEM.to_owned(),
@@ -289,7 +350,7 @@ impl Backend for AirPlayBackend {
             kind: DeviceKind::Tv,
             abilities: Abilities {
                 url: true,
-                mirror: false,
+                mirror: cfg!(feature = "mirror") && found.about.features.can_mirror(),
                 file: true,
             },
             // A code that the device shows is asked for when it shows it.
@@ -329,6 +390,7 @@ impl Backend for AirPlayBackend {
             code: code.map(str::to_owned),
             name: state.name.clone(),
             orders: queue,
+            trace: state.trace.clone(),
             home: Arc::new(Guest {
                 shared: self.0.clone(),
                 link: id,
@@ -354,10 +416,12 @@ impl Backend for AirPlayBackend {
             .get(&connection.id)
             .ok_or(BackendError::NotFound)?;
         match command {
-            Command::RtcOffer { .. }
-            | Command::RtcCandidate { .. }
-            | Command::Cast {
-                cast: Cast::Mirror { .. },
+            Command::RtcOffer { .. } | Command::RtcCandidate { .. } => {
+                Err(BackendError::NotSupported)
+            }
+            #[cfg(not(feature = "mirror"))]
+            Command::Cast {
+                cast: contrail_core::backend::Cast::Mirror { .. },
                 ..
             } => Err(BackendError::NotSupported),
             command => link

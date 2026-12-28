@@ -226,6 +226,13 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A live screen is 200 ms late, as in Chromium.** The specification's 400 ms is slow for a mouse, and less leaves no time to send lost packets again.
 - **Frames are thrown away until the next key frame when the network is stuck.** What is already encoded cannot be left out in the middle, and an old picture is worth less than a new start.
 - **Mirrors are tested against Open Screen's own receiver, and links against ours.** Theirs has no player for links.
+- **AirPlay films go into the device's queue, and `/play` is only the way back.** Apple TVs since tvOS 18 say yes to `/play` and play nothing, and televisions of other makers have never had it.
+- **Pairing, the session and the queue are our own code.** The Rust crates for it are GPL or AGPL, or keep the key that is needed for devices that take everybody to themselves.
+- **Property lists are read by our own reader, with limits.** A few hundred bytes from a stranger can stand for more values than there is memory, and the usual crate follows them.
+- **A device that has lost its pairing gets nothing less than a code again.** It could be another device that says it is this one, and that a television takes everybody is its own claim.
+- **Each AirPlay device gets a key of its own from us.** Two of them cannot find out that they know the same computer.
+- **A live screen on AirPlay is `tvpipe` without FairPlay.** FairPlay exists only under the GPL and LGPL. HomeKit pairing gives a secret that current devices take in its place, and `tvpipe` is Apache-2.0, needs nothing beyond `ring`, and has been seen on real devices, which our own code would not have been.
+- **`contrail-send check` prints the last requests to an AirPlay device when something fails.** Nobody here has one, so a report has to be enough to go by.
 
 ## Roku
 

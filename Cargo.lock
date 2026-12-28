@@ -1021,6 +1021,7 @@ dependencies = [
  "sha2",
  "thiserror 2.0.24",
  "tokio",
+ "tvpipe",
 ]
 
 [[package]]
@@ -1100,8 +1101,10 @@ name = "contrail-send"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "contrail-airplay-standin",
  "contrail-cast-standin",
  "contrail-core",
+ "contrail-interop-airplay",
  "contrail-interop-cast",
  "contrail-interop-serve",
  "lexopt",
@@ -6678,6 +6681,15 @@ dependencies = [
  "rand 0.10.5",
  "sha1 0.11.0",
  "thiserror 2.0.24",
+]
+
+[[package]]
+name = "tvpipe"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d656afbff23ef241bace4783031514bc17f03c965a70a86da72c882bd8e1e4fe"
+dependencies = [
+ "ring",
 ]
 
 [[package]]

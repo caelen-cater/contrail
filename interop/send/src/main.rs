@@ -5,11 +5,12 @@ use std::{path::PathBuf, process::ExitCode, time::Duration};
 use anyhow::{Result, bail};
 use lexopt::prelude::*;
 
-#[cfg(feature = "google-cast")]
 mod check;
-#[cfg(feature = "google-cast")]
+#[cfg(any(feature = "airplay", feature = "google-cast"))]
 mod clip;
 mod displays;
+#[cfg(any(feature = "airplay", feature = "google-cast"))]
+mod live;
 mod play;
 mod store;
 mod words;
@@ -25,12 +26,14 @@ Plays links and files on the displays around.
   contrail-send check                  try everything on one display, and say how it went
 
   --on <display>       its name, or a part of it. Also the link behind its QR code,
-                       or the address of a Google Cast device
-  --code <code>        the code on the display. Without this you are asked for it
+                       or the address of a Google Cast or AirPlay device
+  --code <code>        the code on the display, or the password of an AirPlay device.
+                       Without this you are asked for it
   --title <title>      what the display calls it. A file has its name
   --start <time>       where to start, such as 1:30
   --replace            do not ask before replacing what someone else is showing
-  --leave              leave as soon as it plays. A link plays on without this computer
+  --leave              leave as soon as it plays. A link plays on without this computer,
+                       but not with AirPlay
   --state <folder>     where this computer keeps its keys and the displays it knows
   --version, --help
 
@@ -114,10 +117,7 @@ async fn run() -> Result<()> {
     match task {
         Task::List => list(&mut displays).await,
         Task::Play | Task::Control => play::play(&mut displays, wish).await,
-        #[cfg(feature = "google-cast")]
         Task::Check => check::check(&mut displays, wish).await,
-        #[cfg(not(feature = "google-cast"))]
-        Task::Check => bail!("This copy was built without the check."),
     }
 }
 

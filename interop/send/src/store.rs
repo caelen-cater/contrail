@@ -51,6 +51,35 @@ impl Store {
         let _ = fs::remove_file(self.path(display));
     }
 
+    /// What was agreed on with AirPlay devices, which is another kind of thing.
+    #[cfg(feature = "airplay")]
+    pub fn airplay(&self) -> Vec<contrail_interop_airplay::Pairing> {
+        let files = fs::read_dir(self.0.join("airplay")).into_iter().flatten();
+        let read = |path| contrail_interop_airplay::Pairing::from_bytes(&fs::read(path).ok()?);
+        files.filter_map(|file| read(file.ok()?.path())).collect()
+    }
+
+    #[cfg(feature = "airplay")]
+    pub fn change_airplay(&self, change: &contrail_interop_airplay::Change) -> Result<()> {
+        use contrail_interop_airplay::Change;
+        let folder = self.0.join("airplay");
+        // They name themselves, so a name is not to be trusted with a path.
+        let path = |device: &str| {
+            let hex = device.bytes().map(|byte| format!("{byte:02x}"));
+            folder.join(hex.collect::<String>())
+        };
+        match change {
+            Change::Save(pairing) => {
+                fs::create_dir_all(&folder)?;
+                write_private(&path(&pairing.device), &pairing.to_bytes())
+            }
+            Change::Forget(device) => {
+                let _ = fs::remove_file(path(device));
+                Ok(())
+            }
+        }
+    }
+
     fn path(&self, display: &DeviceId) -> PathBuf {
         self.0.join("displays").join(display.as_str())
     }

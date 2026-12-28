@@ -3,6 +3,7 @@
 use contrail_core::{
     Millis,
     message::{ErrorCode, PlaybackState},
+    text::clean,
 };
 
 use crate::plist::{Map, Value};
@@ -130,6 +131,13 @@ pub fn from_playback_info(info: &Map, has_started: bool) -> Said {
         position,
         duration,
     }
+}
+
+/// The same in the player's own terms, for a report.
+pub fn error(info: &Map) -> Option<String> {
+    let error = info.map("error")?;
+    let domain = clean(error.text("domain").unwrap_or("an error"), 64);
+    Some(format!("{domain} {}", error.whole("code").unwrap_or(0)))
 }
 
 /// Why the player cannot play it: the errors of Apple's players, which its documentation

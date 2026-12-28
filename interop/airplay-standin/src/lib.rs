@@ -24,9 +24,11 @@ use tokio::{
 };
 
 mod pairing;
+mod screen;
 mod wire;
 
 use pairing::{Identity, Stage, key};
+pub use screen::Picture;
 use wire::{Key, Message, Reader, Writer, read_list, write_list};
 
 /// Whom it lets in.
@@ -91,6 +93,8 @@ struct Device {
     session: Option<(u32, mpsc::UnboundedSender<Dictionary>)>,
     next: u32,
     queue: Vec<Item>,
+    pictures: Vec<Picture>,
+    sounds: usize,
     lines: Vec<(u32, tokio::task::AbortHandle)>,
 }
 
@@ -179,6 +183,8 @@ impl StandIn {
             session: None,
             next: 1,
             queue: Vec::new(),
+            pictures: Vec::new(),
+            sounds: 0,
             lines: Vec::new(),
         }));
         let shared = device.clone();
@@ -271,6 +277,16 @@ impl StandIn {
         (item.state() == "playing").then(|| item.url.clone())
     }
 
+    /// What came of a live screen, decrypted and not decoded.
+    pub fn pictures(&self) -> Vec<Picture> {
+        lock(&self.device).pictures.clone()
+    }
+
+    /// How many packets of sound came with it.
+    pub fn sounds(&self) -> usize {
+        lock(&self.device).sounds
+    }
+
     pub fn volume(&self) -> f64 {
         lock(&self.device).decibels
     }
@@ -346,7 +362,17 @@ impl Device {
     }
 
     fn info(&self) -> Dictionary {
+        let display = list([
+            ("widthPixels", 1280_i64.into()),
+            ("heightPixels", 720_i64.into()),
+            ("widthPixelsMax", 3840_i64.into()),
+            ("heightPixelsMax", 2160_i64.into()),
+            ("maxFPS", 60_i64.into()),
+        ]);
+        let sound = list([("screenStream", 0x144_0800_i64.into())]);
         list([
+            ("displays", Value::Array(vec![Value::Dictionary(display)])),
+            ("supportedFormats", Value::Dictionary(sound)),
             ("deviceID", "02:11:22:33:44:55".into()),
             ("features", Value::from(self.features() as i64)),
             ("statusFlags", Value::from(u64::from(self.flags()))),
@@ -641,12 +667,19 @@ impl Line {
                 let device = lock(&self.device);
                 paired(device.identity.verify(&mut self.stage, &request.body))
             }
-            ("SETUP", _) if told.contains_key("streams") => self.stream(&told),
+            ("SETUP", _) if told.contains_key("streams") => self.stream(&told).await,
             ("SETUP", _) => self.session(&told).await,
             ("RECORD", _) => {
-                lock(&self.device).say(list([("type", "updateInfo".into())]));
+                let device = lock(&self.device);
+                let info = Value::Dictionary(device.info());
+                device.say(list([("type", "updateInfo".into()), ("value", info)]));
                 reply(200)
             }
+            ("GET_PARAMETER", _) => Reply {
+                kind: "text/parameters",
+                body: format!("volume: {:.6}\r\n", lock(&self.device).decibels).into(),
+                ..reply(200)
+            },
             ("TEARDOWN", _) => {
                 let mut device = lock(&self.device);
                 device.session = None;
@@ -778,18 +811,28 @@ impl Line {
         true
     }
 
-    fn stream(&self, told: &Dictionary) -> Reply {
+    async fn stream(&self, told: &Dictionary) -> Reply {
         let streams = told.get("streams").and_then(Value::as_array);
-        let stream = streams.and_then(|streams| streams.first()?.as_dictionary());
-        let kind = stream.and_then(|stream| stream.get("type")?.as_unsigned_integer());
-        match kind {
+        let Some(stream) = streams.and_then(|streams| streams.first()?.as_dictionary()) else {
+            return reply(400);
+        };
+        let answer = match stream.get("type").and_then(Value::as_unsigned_integer) {
             Some(130) if lock(&self.device).options.has_queue => {
-                let stream = list([("type", 130_i64.into()), ("streamID", 7_i64.into())]);
-                let streams = Value::Array(vec![Value::Dictionary(stream)]);
-                reply_with(list([("streams", streams)]))
+                Some(list([("streamID", 7_i64.into())]))
             }
-            _ => reply(400),
-        }
+            Some(96) => screen::sound(&self.device, self.here, stream).await,
+            Some(110) => {
+                let secret = self.secret.as_deref();
+                screen::pictures(&self.device, self.here, secret, stream).await
+            }
+            _ => None,
+        };
+        let (Some(mut answer), Some(kind)) = (answer, stream.get("type")) else {
+            return reply(400);
+        };
+        answer.insert("type".into(), kind.clone());
+        let streams = Value::Array(vec![Value::Dictionary(answer)]);
+        reply_with(list([("streams", streams)]))
     }
 }
 
@@ -820,8 +863,14 @@ async fn events(
     let mut number = 0;
     while let Some(what) = said.recv().await {
         number += 1;
-        let data = list([("data", Value::Data(write_list(what)))]);
-        let body = write_list(list([("params", Value::Dictionary(data))]));
+        // What the player says is a list within a list, and what the device says is not.
+        let body = if what.contains_key("value") {
+            what
+        } else {
+            let data = list([("data", Value::Data(write_list(what)))]);
+            list([("params", Value::Dictionary(data))])
+        };
+        let body = write_list(body);
         let cseq = number.to_string();
         let headers = [
             ("CSeq", cseq.as_str()),

@@ -8,19 +8,23 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["google-cast"]
+default = ["airplay", "google-cast"]
+# AirPlay devices in the list.
+airplay = ["dep:contrail-interop-airplay"]
 # Google Cast devices in the list.
 google-cast = ["dep:contrail-interop-cast"]
 
 [dependencies]
 anyhow = "1"
 contrail-core = { workspace = true, features = ["mdns", "net"] }
+contrail-interop-airplay = { path = "../airplay", features = ["mirror"], optional = true }
 contrail-interop-cast = { path = "../cast", features = ["mirror"], optional = true }
 contrail-interop-serve = { path = "../serve" }
 lexopt = "0.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 
 [dev-dependencies]
+contrail-airplay-standin = { path = "../airplay-standin" }
 contrail-cast-standin = { path = "../standin" }
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "net", "process"] }

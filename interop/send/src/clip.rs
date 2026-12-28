@@ -3,27 +3,52 @@
 
 use std::time::Duration;
 
-use contrail_interop_cast::{Codec, Frame};
+#[derive(Clone)]
+pub struct Frame {
+    pub data: Vec<u8>,
+    pub is_key: bool,
+    pub time: Duration,
+}
 
 /// Pictures a second.
 const RATE: u64 = 30;
+#[cfg(feature = "google-cast")]
 const SOUND: Duration = Duration::from_millis(20);
 
-pub fn picture(codec: Codec) -> Vec<Frame> {
-    match codec {
-        Codec::Vp8 => vp8(include_bytes!("../assets/screen.ivf")),
-        _ => h264(include_bytes!("../assets/screen.h264")),
-    }
+#[cfg(feature = "google-cast")]
+pub fn picture_in_vp8() -> Vec<Frame> {
+    vp8(include_bytes!("../assets/screen.ivf"))
 }
 
-pub fn sound() -> Vec<Frame> {
+pub fn picture_in_h264() -> Vec<Frame> {
+    h264(include_bytes!("../assets/screen.h264"))
+}
+
+#[cfg(feature = "google-cast")]
+pub fn sound_in_opus() -> Vec<Frame> {
     opus(include_bytes!("../assets/screen.opus"))
+}
+
+/// The beep of the clips without a codec, 44,100 samples a second, for both sides.
+#[cfg(feature = "airplay")]
+pub fn beep(from: usize, count: usize) -> Vec<i16> {
+    const RATE: usize = 44_100;
+    let sample = |at: usize| {
+        let second = (at % RATE) as f64 / RATE as f64;
+        let wave = (880.0 * std::f64::consts::TAU * second).sin();
+        let loud = if second < 0.08 { 0.2 } else { 0.0 };
+        (wave * loud * f64::from(i16::MAX)) as i16
+    };
+    (from..from + count)
+        .flat_map(|at| [sample(at); 2])
+        .collect()
 }
 
 fn at(number: usize) -> Duration {
     Duration::from_micros(number as u64 * 1_000_000 / RATE)
 }
 
+#[cfg(feature = "google-cast")]
 /// An IVF file: a header of 32 bytes, and in front of each frame its length and time.
 fn vp8(file: &[u8]) -> Vec<Frame> {
     let mut rest = file.get(32..).unwrap_or_default();
@@ -65,6 +90,7 @@ fn h264(file: &[u8]) -> Vec<Frame> {
     frames.collect()
 }
 
+#[cfg(feature = "google-cast")]
 /// Opus in Ogg, without the two packets that say what it is.
 fn opus(file: &[u8]) -> Vec<Frame> {
     let mut packets = vec![Vec::new()];
@@ -102,17 +128,32 @@ fn opus(file: &[u8]) -> Vec<Frame> {
 mod tests {
     use super::*;
 
+    fn is_whole(frames: &[Frame]) {
+        let keys = frames.iter().map(|frame| frame.is_key);
+        let keys: Vec<_> = keys.zip(0..).filter(|(key, _)| *key).collect();
+        assert_eq!(frames.len(), 120);
+        assert_eq!(keys, [(true, 0), (true, 60)]);
+        assert!(frames.iter().all(|frame| !frame.data.is_empty()));
+    }
+
     #[test]
     fn four_seconds_of_everything() {
-        for codec in [Codec::Vp8, Codec::H264] {
-            let frames = picture(codec);
-            let keys = frames.iter().map(|frame| frame.is_key);
-            let keys: Vec<_> = keys.zip(0..).filter(|(key, _)| *key).collect();
-            assert_eq!(frames.len(), 120, "{codec:?}");
-            assert_eq!(keys, [(true, 0), (true, 60)], "{codec:?}");
-            assert!(frames.iter().all(|frame| !frame.data.is_empty()));
+        is_whole(&picture_in_h264());
+        #[cfg(feature = "google-cast")]
+        {
+            is_whole(&picture_in_vp8());
+            let sound = sound_in_opus();
+            assert!((200..=202).contains(&sound.len()), "{}", sound.len());
         }
-        let sound = sound();
-        assert!((200..=202).contains(&sound.len()), "{}", sound.len());
+    }
+
+    #[cfg(feature = "airplay")]
+    #[test]
+    fn a_beep_once_a_second() {
+        let second = beep(0, 44_100);
+        assert_eq!(second.len(), 88_200);
+        assert!(second[..7_000].iter().any(|sample| *sample > 6_000));
+        assert!(second[7_100..].iter().all(|sample| *sample == 0));
+        assert_eq!(beep(44_100, 100), second[..200]);
     }
 }

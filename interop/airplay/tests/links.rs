@@ -495,3 +495,114 @@ async fn leaving_ends_the_film_at_once() {
     };
     timeout(Duration::from_secs(5), said_goodbye).await.unwrap();
 }
+
+/// Real pictures and sound, which arrive as they were sent.
+#[cfg(feature = "mirror")]
+mod live {
+    use contrail_airplay_standin::Picture;
+    use contrail_interop_airplay::{Frame, MirrorEvent, MirrorOffer};
+
+    use super::*;
+
+    /// The pictures of a clip that has a delimiter in front of each.
+    fn clip() -> Vec<(bool, Vec<u8>)> {
+        const START: &[u8] = &[0, 0, 0, 1, 9];
+        let file = include_bytes!("../../send/assets/screen.h264");
+        let starts = file.windows(START.len()).zip(0..);
+        let starts = starts.filter(|(bytes, _)| *bytes == START);
+        let starts: Vec<usize> = starts.map(|(_, at)| at).chain([file.len()]).collect();
+        let pictures = starts.windows(2).map(|ends| {
+            let data = &file[ends[0]..ends[1]];
+            let is_key = |part: &[u8]| part[..3] == [0, 0, 1] && part[3] & 0x1f == 5;
+            (data.windows(4).any(is_key), data.to_vec())
+        });
+        pictures.collect()
+    }
+
+    async fn show(door: Door) {
+        let tv = tv(door.clone(), true).await;
+        let mut app = App::new(vec![]);
+        let connection = app.connect(&tv, None).await;
+        if let Door::Code(code) = &door {
+            type_code(&mut app, &connection, code).await;
+        }
+        app.connection(ConnectionState::Ready).await;
+        let what = MirrorOffer {
+            width: 1280,
+            height: 720,
+            fps: 30,
+            sound: true,
+        };
+        let (frames, mut events) = app.io.mirror(&connection, what).unwrap();
+        let cast = Cast::Mirror {
+            title: Some("Screen".into()),
+        };
+        let cast = Command::Cast {
+            cast,
+            replace: false,
+        };
+        app.ask(&connection, cast).await.unwrap();
+        app.state(PlaybackState::Connecting).await;
+        let playing = app.state(PlaybackState::Playing).await;
+        assert_eq!((playing.own, playing.seekable), (true, false));
+        let ready = timeout(PATIENCE, events.recv()).await.unwrap();
+        assert_eq!(ready, Some(MirrorEvent::Ready));
+
+        let clip = clip();
+        let start = Instant::now();
+        let silence = vec![0_i16; 2 * 44_100 / 30];
+        for (number, (is_key, data)) in clip.iter().cycle().take(60).enumerate() {
+            let time = Duration::from_secs(1) * number as u32 / 30;
+            tokio::time::sleep_until(start + time).await;
+            let frame = Frame {
+                data: data.clone(),
+                is_key: *is_key,
+                time,
+            };
+            assert!(frames.picture(frame) && frames.sound(&silence, time));
+        }
+        sleep(Duration::from_millis(300)).await;
+        let shown = tv.pictures();
+        let Picture::Decoder(decoder) = &shown[0] else {
+            panic!("the first is {:?}", shown[0]);
+        };
+        assert_eq!(decoder[0], 1);
+        let shown: Vec<_> = shown
+            .iter()
+            .filter_map(|picture| match picture {
+                Picture::Frame { is_key, data, time } => Some((*is_key, data, *time)),
+                Picture::Decoder(_) => None,
+            })
+            .collect();
+        assert!(shown.len() >= 50, "{} of 60", shown.len());
+        assert!(shown[0].0, "it starts with a picture that stands by itself");
+        assert!(shown.windows(2).all(|two| two[0].2 < two[1].2));
+        // The last part of what was sent is in it, byte for byte.
+        let sent = &clip[0].1;
+        let last = sent.windows(3).rposition(|part| part == [0, 0, 1]);
+        let last = &sent[last.unwrap() + 3..];
+        assert!(shown[0].1.ends_with(last));
+        assert!(tv.sounds() > 100, "{} packets of sound", tv.sounds());
+
+        // The last frame ends it.
+        drop(frames);
+        let idle = app.state(PlaybackState::Idle).await;
+        assert!(!idle.own);
+        assert_eq!(names(&tv).last().map(String::as_str), Some("TEARDOWN"));
+
+        // And the device is free for a film.
+        let url = film(60).await;
+        app.play(&connection, &url, 0, false).await;
+        app.state(PlaybackState::Playing).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_live_screen_after_a_code() {
+        show(Door::Code("0417".into())).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_live_screen_for_everybody() {
+        show(Door::Everybody).await;
+    }
+}

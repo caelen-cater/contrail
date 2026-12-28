@@ -13,7 +13,6 @@ use crate::plist::{Map, Value};
 pub const SERVICE: &str = "_airplay._tcp.local.";
 
 const VIDEO: u32 = 0;
-#[cfg(test)]
 const SCREEN: u32 = 7;
 /// Video on the televisions of other makers.
 const VIDEO_TOO: u32 = 49;
@@ -49,7 +48,6 @@ impl Features {
         HOMEKIT.iter().any(|bit| self.has(*bit))
     }
 
-    #[cfg(test)]
     /// Whether it can show a live screen of this sender, which only knows the keys that
     /// HomeKit pairing gives.
     pub fn can_mirror(self) -> bool {

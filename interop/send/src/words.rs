@@ -30,6 +30,7 @@ pub fn kind_of(device: &Device) -> &'static str {
     match device.key.system.as_str() {
         "contrail" => "Contrail",
         "google-cast" => "Google Cast",
+        "airplay" => "AirPlay",
         _ => "",
     }
 }
@@ -107,6 +108,10 @@ pub fn refused(error: &BackendError, display: &str) -> String {
         BackendError::Busy { by } => format!(
             "{} is showing something on {display}. Yours can replace it with --replace.",
             by.as_deref().unwrap_or("Someone")
+        ),
+        #[cfg(feature = "airplay")]
+        BackendError::Other(reason) if reason == contrail_interop_airplay::PRIVATE => format!(
+            "{display} only takes the people in its Apple Home, or its owner. In the Home app, under Speakers & TV, or in its own settings for AirPlay, let in everybody on the same network."
         ),
         BackendError::Other(reason) => {
             format!("Something went wrong with {display}. Try again. ({reason})")

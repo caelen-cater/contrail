@@ -24,7 +24,7 @@ use tokio::{
 };
 
 use crate::{
-    control::{Control, Session, Trouble, Way},
+    control::{Control, Session, Trace, Trouble, Way},
     device::{self, About, Door, Found},
     media::{self, Said},
     pairing::{NO_CODE, Pairing, PairingError},
@@ -49,6 +49,8 @@ const JUMP: Millis = 1_500;
 /// What the app asks of a running link.
 pub enum Order {
     Command(Command),
+    #[cfg(feature = "mirror")]
+    Mirror(crate::mirror::Feed),
     Close,
 }
 
@@ -58,6 +60,8 @@ pub trait Home: Send + Sync {
     fn reached(&self, address: SocketAddr);
     /// What is known of the device by now.
     fn pairing(&self, id: &str, key: Option<[u8; 32]>) -> Option<Pairing>;
+    /// The device has said more about itself than there was in the list.
+    fn learnt(&self, id: &str, about: &About);
     fn save(&self, pairing: Pairing);
     fn forget(&self, device: &str);
 }
@@ -65,9 +69,9 @@ pub trait Home: Send + Sync {
 /// Why a link is over, unless the app has closed it.
 type End = Option<BackendError>;
 
-pub const PRIVATE: &str = "it only takes the people in its Apple Home, or its owner. Its \
-     settings for AirPlay, or for speakers and televisions in the Home app, can let in \
-     everybody on the same network";
+/// What [`BackendError::Other`] says when a device takes only the people in its Apple Home,
+/// or only its owner. No code helps against that.
+pub const PRIVATE: &str = "it only takes the people in its Apple Home, or its owner";
 
 fn end(trouble: Trouble) -> BackendError {
     match trouble {
@@ -82,6 +86,8 @@ fn end(trouble: Trouble) -> BackendError {
 
 /// What this link has put on, or is about to.
 struct Own {
+    /// A live screen, and not a film.
+    is_screen: bool,
     uuid: String,
     title: Option<String>,
     step: Step,
@@ -122,6 +128,7 @@ pub struct Link {
     /// What devices list this computer as.
     pub name: String,
     pub orders: mpsc::UnboundedReceiver<Order>,
+    pub trace: Trace,
     pub home: Arc<dyn Home>,
 }
 
@@ -133,6 +140,10 @@ struct Task {
     control: Option<Control>,
     running: Option<Running>,
     own: Option<Own>,
+    #[cfg(feature = "mirror")]
+    offered: Option<crate::mirror::Feed>,
+    #[cfg(feature = "mirror")]
+    screen: Option<crate::mirror::Screen>,
     volume: Volume,
     waiting: VecDeque<Command>,
     told: Option<ConnectionState>,
@@ -148,6 +159,10 @@ impl Link {
             control: None,
             running: None,
             own: None,
+            #[cfg(feature = "mirror")]
+            offered: None,
+            #[cfg(feature = "mirror")]
+            screen: None,
             volume: Volume {
                 level: 100,
                 muted: false,
@@ -196,10 +211,26 @@ impl Task {
                     None => std::future::pending().await,
                 }
             };
+            #[cfg(feature = "mirror")]
+            let screen = self.screen.as_mut();
+            #[cfg(feature = "mirror")]
+            let news = async {
+                match screen {
+                    Some(screen) => screen.news.recv().await,
+                    None => std::future::pending().await,
+                }
+            };
+            #[cfg(not(feature = "mirror"))]
+            let news = std::future::pending::<()>();
             let went = tokio::select! {
                 order = self.link.orders.recv() => match order {
                     Some(Order::Command(command)) => {
                         self.waiting.push_back(command);
+                        Ok(())
+                    }
+                    #[cfg(feature = "mirror")]
+                    Some(Order::Mirror(feed)) => {
+                        self.offered = Some(feed);
                         Ok(())
                     }
                     Some(Order::Close) | None => return None,
@@ -208,6 +239,10 @@ impl Task {
                     Ok(event) => self.event(event).await,
                     Err(error) => Err(error.into()),
                 },
+                news = news => {
+                    self.screen_news(news);
+                    Ok(())
+                }
                 () = due => self.tick().await,
             };
             if let Err(trouble) = went
@@ -285,12 +320,14 @@ impl Task {
 
     async fn dial(&mut self) -> Result<Control, End> {
         let fail = |trouble| Some(end(trouble));
-        let mut control = Control::dial(&self.link.found.addresses, &mut self.rng)
+        let (addresses, trace) = (&self.link.found.addresses, self.link.trace.clone());
+        let mut control = Control::dial(addresses, trace, &mut self.rng)
             .await
             .map_err(fail)?;
         match control.info().await {
             Ok(info) => {
                 self.about.update(&info);
+                self.link.home.learnt(&self.link.found.id, &self.about);
                 if let Some(decibels) = device::volume(&info) {
                     self.heard_volume(decibels);
                 }
@@ -320,6 +357,8 @@ impl Task {
                 match self.link.orders.recv().await {
                     Some(Order::Command(Command::ApprovalNumber(code))) => return Some(code),
                     Some(Order::Command(command)) => self.waiting.push_back(command),
+                    #[cfg(feature = "mirror")]
+                    Some(Order::Mirror(feed)) => self.offered = Some(feed),
                     Some(Order::Close) | None => return None,
                 }
             }
@@ -362,6 +401,11 @@ impl Task {
     async fn tick(&mut self) -> Result<(), Trouble> {
         let now = Instant::now();
         match self.own.as_ref().map(|own| &own.step) {
+            #[cfg(feature = "mirror")]
+            Some(Step::Loading { by }) if *by <= now && self.screen.is_some() => {
+                self.screen = None;
+                self.fail(ErrorCode::RtcFailed);
+            }
             Some(Step::Loading { by }) if *by <= now => self.fail(ErrorCode::LoadFailed),
             Some(Step::Ended { until } | Step::Failed { until, .. }) if *until <= now => {
                 self.stop().await;
@@ -413,6 +457,7 @@ impl Task {
                 };
                 let step = self.own.as_ref().map(|own| &own.step);
                 let has_started = matches!(step, Some(Step::On { .. }));
+                self.note_error(&answer);
                 self.heard(media::from_playback_info(&answer, has_started))
                     .await
             }
@@ -443,16 +488,25 @@ impl Task {
             let is_last = said.whole("messageID") == Some(running.asked);
             if let (true, Some(info), Some(own)) = (is_last, said.map("info"), &self.own) {
                 let said = media::from_queue(info, &own.uuid);
+                self.note_error(info);
                 return self.heard(said).await;
             }
         } else if said.text("type") == Some("playbackState") {
             // It names the state, and only sometimes more. The rest is asked for.
+            let state = said.text("name").unwrap_or("something");
+            self.link.trace.add(format!("it says {}", clean(state, 32)));
             running.ask_at = Instant::now();
             if let Some(own) = &mut self.own {
                 own.suspicion = said.map("params").and_then(media::failure);
             }
         }
         Ok(())
+    }
+
+    fn note_error(&self, info: &Map) {
+        if let Some(error) = media::error(info) {
+            self.link.trace.add(format!("it says {error}"));
+        }
     }
 
     async fn heard(&mut self, said: Said) -> Result<(), Trouble> {
@@ -513,6 +567,7 @@ impl Task {
     }
 
     fn fail(&mut self, code: ErrorCode) {
+        self.link.trace.add(format!("it failed: {code:?}"));
         if let Some(own) = &mut self.own {
             let until = Instant::now() + ERROR_FOR;
             own.step = Step::Failed { code, until };
@@ -569,20 +624,28 @@ impl Task {
     }
 
     async fn cast(&mut self, cast: Cast, replace: bool) -> Result<(), End> {
-        let Cast::Url {
-            url,
-            title,
-            start_at,
-            ..
-        } = cast
-        else {
-            self.refuse(BackendError::NotSupported);
-            return Ok(());
+        let (url, title, start_at) = match cast {
+            Cast::Url {
+                url,
+                title,
+                start_at,
+                ..
+            } => (url, title, start_at),
+            #[cfg(feature = "mirror")]
+            Cast::Mirror { title } => return self.show_screen(title, replace).await,
+            #[cfg(not(feature = "mirror"))]
+            Cast::Mirror { .. } => {
+                self.refuse(BackendError::NotSupported);
+                return Ok(());
+            }
         };
         let is_link = url.starts_with("http://") || url.starts_with("https://");
         if !is_link || url.len() > MAX_URL {
             self.refuse(BackendError::NotSupported);
             return Ok(());
+        }
+        if self.own.as_ref().is_some_and(|own| own.is_screen) {
+            self.stop().await;
         }
         for is_last_try in [false, true] {
             if self.running.is_none() && !self.prepare(replace, is_last_try).await? {
@@ -591,16 +654,8 @@ impl Task {
                 }
                 continue;
             }
-            let before = self.own.replace(Own {
-                uuid: uuid(&mut self.rng),
-                title: title.as_deref().map(|title| clean(title, MAX_TITLE)),
-                step: Step::Loading {
-                    by: Instant::now() + LOAD,
-                },
-                paused: None,
-                seek: None,
-                suspicion: None,
-            });
+            let film = self.make_own(title.as_deref(), false);
+            let before = self.own.replace(film);
             self.show();
             let before = before.map(|own| own.uuid);
             match self.load(&url, start_at, before).await {
@@ -618,6 +673,81 @@ impl Task {
         }
         Ok(())
     }
+
+    fn make_own(&mut self, title: Option<&str>, is_screen: bool) -> Own {
+        Own {
+            is_screen,
+            uuid: uuid(&mut self.rng),
+            title: title.map(|title| clean(title, MAX_TITLE)),
+            step: Step::Loading {
+                by: Instant::now() + LOAD,
+            },
+            paused: None,
+            seek: None,
+            suspicion: None,
+        }
+    }
+
+    /// A live screen has a connection of its own, which this one only makes way for.
+    #[cfg(feature = "mirror")]
+    async fn show_screen(&mut self, title: Option<String>, replace: bool) -> Result<(), End> {
+        let Some(feed) = self.offered.take() else {
+            self.refuse(BackendError::NotSupported);
+            return Ok(());
+        };
+        let is_mine = self.own.is_some();
+        self.stop().await;
+        // A new one, to find out whether the device is there and what is on it.
+        self.control = None;
+        self.open().await?;
+        if !replace && !is_mine && self.about.is_in_use() {
+            self.refuse(BackendError::Busy { by: None });
+            return Ok(());
+        }
+        let Some(device) = self.control.take().map(|control| control.device) else {
+            return Ok(());
+        };
+        let pairing = self.link.home.pairing(&self.link.found.id, self.about.key);
+        let name = &self.link.found.name;
+        let screen = crate::mirror::Screen::start(device, pairing.as_ref(), name, feed);
+        self.screen = Some(screen);
+        self.own = Some(self.make_own(title.as_deref(), true));
+        Ok(())
+    }
+
+    #[cfg(feature = "mirror")]
+    fn screen_news(&mut self, news: Option<crate::mirror::News>) {
+        use crate::mirror::{News, Why};
+        let why = match news {
+            Some(News::On) => {
+                if let Some(own) = &mut self.own {
+                    own.step = Step::On {
+                        since: Instant::now(),
+                        said: On {
+                            state: PlaybackState::Playing,
+                            position: 0,
+                            duration: None,
+                        },
+                    };
+                }
+                return;
+            }
+            Some(News::Over(why)) => why,
+            None => Why::Failed,
+        };
+        self.screen = None;
+        match why {
+            Why::Asked => self.own = None,
+            Why::NotSupported => {
+                self.own = None;
+                self.refuse(BackendError::NotSupported);
+            }
+            Why::Failed => self.fail(ErrorCode::RtcFailed),
+        }
+    }
+
+    #[cfg(not(feature = "mirror"))]
+    fn screen_news(&mut self, (): ()) {}
 
     /// Sees to it that there is a session. A connection that nothing happened on for a
     /// while may have been closed, which only shows when it is used, so `false` with no
@@ -747,6 +877,7 @@ impl Task {
 
     async fn play(&mut self, pause: bool) -> Result<(), Trouble> {
         match &mut self.own {
+            Some(own) if own.is_screen => self.refuse(BackendError::NotSupported),
             Some(own) => match own.step {
                 Step::Loading { .. } => own.paused = Some(pause),
                 Step::On { .. } => return self.set_rate(if pause { 0.0 } else { 1.0 }).await,
@@ -759,6 +890,7 @@ impl Task {
 
     async fn go_to(&mut self, position: Millis) -> Result<(), Trouble> {
         match &mut self.own {
+            Some(own) if own.is_screen => self.refuse(BackendError::NotSupported),
             Some(own) => match own.step {
                 Step::Loading { .. } => own.seek = Some(position),
                 Step::On { said, .. } if said.duration.is_some() => {
@@ -820,6 +952,10 @@ impl Task {
     /// Ends the film and the session. If the device does not hear of it, it notices.
     async fn stop(&mut self) {
         self.own = None;
+        #[cfg(feature = "mirror")]
+        if let Some(screen) = self.screen.take() {
+            let _ = timeout(Duration::from_secs(5), screen.stop()).await;
+        }
         let (Some(mut control), Some(_)) = (self.control.take(), self.running.take()) else {
             return;
         };
@@ -849,6 +985,7 @@ impl Task {
         };
         playback.title = own.title.clone();
         match &own.step {
+            Step::Loading { .. } if own.is_screen => playback.state = PlaybackState::Connecting,
             Step::Loading { .. } => playback.state = PlaybackState::Loading,
             Step::Ended { .. } => playback.state = PlaybackState::Ended,
             Step::Failed { code, .. } => {
@@ -857,7 +994,9 @@ impl Task {
             }
             Step::On { since, said } => {
                 let gone = match said.state {
-                    PlaybackState::Playing => since.elapsed().as_millis() as Millis,
+                    PlaybackState::Playing if !own.is_screen => {
+                        since.elapsed().as_millis() as Millis
+                    }
                     _ => 0,
                 };
                 let position = said.position + gone;
@@ -874,8 +1013,9 @@ impl Task {
     fn show(&mut self) {
         let playback = self.playback();
         if let Some((shown, at)) = &self.shown {
+            let is_film = !self.own.as_ref().is_some_and(|own| own.is_screen);
             let gone = match shown.state {
-                PlaybackState::Playing => at.elapsed(),
+                PlaybackState::Playing if is_film => at.elapsed(),
                 _ => Duration::ZERO,
             };
             let expected = shown.position + gone.as_millis() as Millis;
