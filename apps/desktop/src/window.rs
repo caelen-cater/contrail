@@ -18,7 +18,7 @@ const DISPLAY: &str = "display";
 pub fn make_main(handle: &AppHandle, visible: bool) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(handle, MAIN, WebviewUrl::App("index.html".into()))
         .title("Contrail")
-        .inner_size(420.0, 720.0)
+        .inner_size(420.0, height(handle))
         .min_inner_size(340.0, 480.0)
         .visible(visible)
         .build()?;
@@ -36,6 +36,18 @@ pub fn make_main(handle: &AppHandle, visible: bool) -> tauri::Result<()> {
         _ => {}
     });
     Ok(())
+}
+
+/// As high as the pages like it, or as the screen has room for: a small laptop has less.
+fn height(handle: &AppHandle) -> f64 {
+    const LIKED: f64 = 720.0;
+    /// The title, and some of what is behind.
+    const AROUND: f64 = 56.0;
+    let screen = handle.primary_monitor().ok().flatten();
+    screen.map_or(LIKED, |screen| {
+        let room = f64::from(screen.work_area().size.height) / screen.scale_factor();
+        LIKED.min(room - AROUND).max(480.0)
+    })
 }
 
 pub fn show(handle: &AppHandle) {
