@@ -51,7 +51,7 @@ export function mountPage(root: HTMLElement, app: App): void {
   } }, icon('logo'), h('span', { class: 'for-screen-readers' }, 'Send to Contrail'))
   const said = h('p', { class: 'for-screen-readers', role: 'status' })
   const live = h('div', { class: 'sky-live' })
-  root.replaceChildren(h('div', { class: 'sky', 'aria-hidden': 'true' }, live), h('header', { class: 'top' }, logo), main, said)
+  root.replaceChildren(h('div', { class: 'sky', 'aria-hidden': 'true' }, live, h('div', { class: 'sky-deeper' })), h('header', { class: 'top' }, logo), main, said)
 
   let scene: Scene | null = null
   let panel: Part | null = null

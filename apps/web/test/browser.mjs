@@ -478,7 +478,10 @@ async function onTheSky(page, bench, viewport) {
     .map((node, at) => {
       node.dataset.measured = String(at)
       const style = getComputedStyle(node)
-      const box = node.getBoundingClientRect()
+      // The letters' own place and not the whole line's: further along a line, a white trail in the sky would count as ink.
+      const letters = document.createRange()
+      letters.selectNodeContents(node)
+      const box = node.matches('input') ? node.getBoundingClientRect() : letters.getBoundingClientRect()
       const px = parseFloat(style.fontSize)
       return {
         at, text: (node.value ?? node.textContent).trim().slice(0, 30), ink: style.color.match(/[\d.]+/g).slice(0, 3).map(Number),

@@ -1,7 +1,7 @@
 // The sky of this moment and the ink that stands on it, put on the page. The first script does it before the first
 // picture, and both pages do it again as the hours pass: a page left open through an afternoon would otherwise keep
 // the ink of the day on the night.
-import { INKS, TOPS, isTone, tone } from './hours.ts'
+import { INKS, TOPS, isTone, sunHeight, tone } from './hours.ts'
 
 /** Returns whether the sky is another one than the page had. */
 export function wearSky(now: Date = new Date()): boolean {
@@ -9,9 +9,15 @@ export function wearSky(now: Date = new Date()): boolean {
   try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone } catch { /* an old browser: the middle latitudes */ }
   const winterOffset = Math.max(...[0, 6].map(month => new Date(now.getFullYear(), month, 1).getTimezoneOffset()))
   const asked = new URLSearchParams(location.search).get('sky')
-  const sky = isTone(asked) ? asked : tone({ time: now.getTime(), winterOffset, zone })
+  const moment = { time: now.getTime(), winterOffset, zone }
+  const sky = isTone(asked) ? asked : tone(moment)
 
   const root = document.documentElement
+  // How deep the day's blue is laid on (veil.css): once and a third under a low sun, whose sky is pale, and less
+  // than once under a high one. A sky that was asked for by name has no hour, and gets the middle.
+  const depth = isTone(asked) ? 1.15 : Math.min(1.35, Math.max(0.9, 1.45 - sunHeight(moment) / 90))
+  root.style.setProperty('--deep-1', Math.min(1, depth).toFixed(3))
+  root.style.setProperty('--deep-2', Math.max(0, depth - 1).toFixed(3))
   if (root.dataset['sky'] === sky) return false
   root.dataset['sky'] = sky
   root.dataset['code'] = INKS[sky].code

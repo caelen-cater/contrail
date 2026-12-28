@@ -16,8 +16,10 @@
 
 .sky { position: fixed; z-index: 0; inset: 0; overflow: hidden; background: var(--air) center / cover no-repeat; }
 /* The air between the sky and the words is the landing page's own. */
-.sky::before, .sky::after { content: ""; position: absolute; z-index: 1; inset: 0; }
+.sky::before, .sky::after { content: ""; }
+.sky::before, .sky::after, .sky-deeper { position: absolute; z-index: 1; inset: 0; }
 .sky::before { background: var(--now-deep); mix-blend-mode: soft-light; }
+.sky-deeper { background: var(--now-deeper); mix-blend-mode: soft-light; }
 .sky::after { background: var(--now-calm); mix-blend-mode: var(--now-blend); -webkit-mask-image: var(--now-where); mask-image: var(--now-where); }
 
 .has-sky[data-sky="day"] .sky { background-image: url("/shared/sky-day-wide.webp"), var(--air); }

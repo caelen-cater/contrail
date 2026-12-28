@@ -59,8 +59,10 @@ h1, h2, h3, p, ul, figure { margin: 0; }
 .sky { position: absolute; z-index: 0; inset: 0; overflow: hidden; background: var(--air) center / cover no-repeat; }
 /* The air between the sky and the words. A sky is deeper overhead and paler near the ground, and each plate has a
    little more of whichever its ink needs, where its words stand. It is the contrast that a shadow would otherwise fake. */
-.sky::before, .sky::after { content: ""; position: absolute; z-index: 1; inset: 0; }
+.sky::before, .sky::after { content: ""; }
+.sky::before, .sky::after, .sky-deeper { position: absolute; z-index: 1; inset: 0; }
 .sky::before { background: var(--deep, none); mix-blend-mode: soft-light; }
+.sky-deeper { background: var(--now-deeper); mix-blend-mode: soft-light; }
 .sky::after { background: var(--veil, none); mix-blend-mode: var(--veil-blend, normal); -webkit-mask-image: var(--veil-where, none); mask-image: var(--veil-where, none); }
 .words { position: relative; z-index: 1; padding: clamp(7rem, 21vh, 13rem) var(--edge) calc(var(--foot) + 5.5rem); }
 
