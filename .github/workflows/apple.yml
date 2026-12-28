@@ -60,9 +60,14 @@ jobs:
       - run: node apps/apple/scripts/sky-shader.mjs --check
       - run: node apps/apple/scripts/sky-fixtures.mjs && git diff --exit-code -- apps/apple/ContrailKit/Tests
 
+      # Xcode fetches the compiler for Metal when it is first wanted, and not every machine has it already.
+      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       - run: brew install --quiet xcodegen && apps/apple/scripts/generate.sh
       - name: Build the Mac app
         run: ARCHS=x86_64 apps/apple/scripts/build.sh ContrailMac generic/platform=macOS
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: log-mac, path: apps/apple/build/build.log, retention-days: 1 }
       - if: success() || failure()
         name: Build the Apple TV app as it would ship
         run: apps/apple/scripts/build.sh ContrailTV generic/platform=tvOS -configuration Release CODE_SIGNING_ALLOWED=NO
@@ -102,6 +107,7 @@ jobs:
         with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
       # Starting a simulator for the first time takes minutes, so it begins now.
       - run: xcrun simctl boot 'Apple TV 4K (3rd generation) (at 1080p)' || xcrun simctl list devices available tvOS
+      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       - run: brew install --quiet xcodegen && scripts/generate.sh
       - run: scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator'
       # The Mac app is what casts to it.

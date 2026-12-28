@@ -91,6 +91,16 @@ import Testing
         #expect(vault.identity(newIdentity) == first)
     }
 
+    #if canImport(Security)
+    @Test func theKeychainKeepsThem() {
+        let vault = KeychainVault(service: "sh.contrail.test")
+        defer { vault.write(nil, "identity") }
+        #expect(vault.works)
+        let first = vault.identity(newIdentity)
+        #expect(KeychainVault(service: "sh.contrail.test").identity(newIdentity) == first)
+    }
+    #endif
+
     @Test func onlyAddressesAtHomeAreTrusted() {
         for host in ["192.168.1.5", "10.0.0.1", "172.20.0.1", "127.0.0.1", "localhost", "tv.local", "[::1]", "fe80::1", "fd00::2"] {
             #expect(isPrivateAddress(host), "\(host)")

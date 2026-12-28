@@ -97,15 +97,15 @@ final class ScreenShare {
     }
 
     fileprivate func chose(_ filter: SCContentFilter?, for stream: SCStream?) {
+        // The picker made it for us, and nobody else has it.
+        nonisolated(unsafe) let filter = filter
         if let choice {
             self.choice = nil
             return choice.resume(returning: filter)
         }
         // Another window, picked in the menu bar while something is being shared.
         guard let filter, let stream = self.stream else { return }
-        // Nobody else has these: the picker made the one for us, and the line below the other.
-        nonisolated(unsafe) let wanted = filter
-        nonisolated(unsafe) let settings = settings(filter)
+        nonisolated(unsafe) let wanted = filter, settings = settings(filter)
         Task {
             try? await stream.updateContentFilter(wanted)
             try? await stream.updateConfiguration(settings)
