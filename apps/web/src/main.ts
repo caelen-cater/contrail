@@ -25,7 +25,11 @@ async function load(): Promise<Contrail> {
   }
   try {
     // A file of its own, so that the page is there before WebAssembly is.
-    const loading = import('./contrail/client.ts').then(({ createContrail }) => createContrail({ relay: location.host }))
+    const loading = import('./contrail/client.ts').then(({ createContrail }) => createContrail({
+      relay: location.host,
+      app: `contrail-web/${__APP_VERSION__}`,
+      iceTransportPolicy: query.get('ice') === 'relay' ? 'relay' : 'all',
+    }))
     return await within(loading, LOAD_LIMIT, () => new ContrailError('page_broken', { message: 'it takes too long to load' }))
   } catch (thrown) {
     throw thrown instanceof ContrailError ? thrown : new ContrailError('page_broken', { cause: thrown })
@@ -52,7 +56,7 @@ function keepOutOfSearch(): void {
   document.head.append(Object.assign(document.createElement('meta'), { name: 'robots', content: 'noindex' }))
 }
 
-/** The names that `contrail/storage.ts` keeps, read without waiting for the client, so that the list does not pop in. */
+/** The names that the SDK keeps, read without waiting for the client, so that the list does not pop in. */
 function knownDisplays(): Device[] {
   try {
     const kept = [sessionStorage, localStorage].flatMap(store => JSON.parse(store.getItem('contrail.displays') ?? '[]') as { id: string; name: string }[])

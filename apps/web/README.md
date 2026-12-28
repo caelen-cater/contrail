@@ -1,6 +1,6 @@
 # Web sender
 
-The page people get when they scan the QR code on a display (`/c/<deviceId>?r=...#k=...`) or open a relay's address and type the code. TypeScript and Vite, with no framework and no runtime dependencies.
+The page people get when they scan the QR code on a display (`/c/<deviceId>?r=...#k=...`) or open a relay's address and type the code. TypeScript and Vite, with no framework, on top of [`@contrail/sdk`](../../sdk/js).
 
 ```bash
 bun run dev           # http://127.0.0.1:5273
@@ -15,10 +15,7 @@ bun run build         # dist/, with addresses from the root and hashed names
 
 | File | What it is |
 | --- | --- |
-| `src/contrail/api.ts`, `error.ts` | The client interface. Everything else only knows this |
-| `src/contrail/client.ts` and what it imports | The real client |
-| `src/contrail/mock.ts` | A make-believe display, for development and tests |
-| `src/contrail/capture.ts` | Screen and camera, and why they failed |
+| `src/contrail/` | The parts of the SDK that this page uses, one line each. The code is in `sdk/js/src`: `api.ts` is the interface and all that the rest of the page knows, `client.ts` the real client, `mock.ts` a make-believe display for development and tests |
 | `src/app.ts` | Everything the page can do, without a page |
 | `src/state.ts` | The state, and which scene it means |
 | `src/words.ts` | Every sentence, with one entry for each reason that something can fail |
@@ -28,7 +25,7 @@ bun run build         # dist/, with addresses from the root and hashed names
 
 ## Working on it
 
-`?mock=<scenario>` picks what the make-believe display does, and `&pace=0.2` makes it five times as fast. `SCENARIOS` in `src/contrail/mock.ts` lists them. Every failure reason is a scenario too: `/c/mfrggzdfmztwq2lknnwg?mock=declined#k=3q2-7wAAAAAAAAAAAAAAAA`. The make-believe code is `K7 4M9X` and the number is `47`. Builds for people leave the mock out. `vite build --mode mock` keeps it in.
+`?mock=<scenario>` picks what the make-believe display does, and `&pace=0.2` makes it five times as fast. `SCENARIOS` in `sdk/js/src/mock.ts` lists them. Every failure reason is a scenario too: `/c/mfrggzdfmztwq2lknnwg?mock=declined#k=3q2-7wAAAAAAAAAAAAAAAA`. The make-believe code is `K7 4M9X` and the number is `47`. Builds for people leave the mock out. `vite build --mode mock` keeps it in.
 
 - The picture of the display is always there and shows what the real one shows, so that the two can be matched at a glance.
 - Words like "relay", "pairing", "peer", "session" and "WebRTC" never appear on the page. A test looks for them.

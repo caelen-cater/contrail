@@ -1,0 +1,19 @@
+{
+  "name": "@contrail/sdk",
+  "version": "0.1.0",
+  "description": "Put a video, a file or a screen on a Contrail display, from a web page",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./mock": "./src/mock.ts",
+    "./src/*": "./src/*"
+  },
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2"
+  }
+}

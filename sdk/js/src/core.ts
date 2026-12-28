@@ -2,15 +2,18 @@
  * The protocol engine: the Rust core as WebAssembly, and the shapes that go in and
  * out of it. `core/build-wasm.sh` makes the package.
  */
-import init, * as core from '../../../../core/contrail-wasm/pkg/contrail_wasm.js'
-import wasmUrl from '../../../../core/contrail-wasm/pkg/contrail_wasm_bg.wasm?url'
+import init, * as core from '../../../core/contrail-wasm/pkg/contrail_wasm.js'
 
 export { core }
 
 let loading: Promise<unknown> | undefined
 
+/** The package knows its own WebAssembly file by `new URL(…, import.meta.url)`, which browsers and bundlers both follow. */
 export function loadCore(): Promise<unknown> {
-  return (loading ??= init({ module_or_path: wasmUrl }))
+  loading ??= init()
+  // A network that was down for a moment is no reason to fail for good.
+  loading.catch(() => (loading = undefined))
+  return loading
 }
 
 export type Body = Readonly<Record<string, unknown>>

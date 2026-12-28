@@ -18,6 +18,8 @@ export type Prefer = 'sharp' | 'smooth'
 interface Hooks {
   /** The connection cannot be made, or broke for good. */
   failed(error: ContrailError): void
+  /** `relay` keeps this device's own addresses out of it, and tests TURN. */
+  readonly policy: RTCIceTransportPolicy
 }
 
 /** One cast's worth of peer connections: a new one takes over when the old one breaks. */
@@ -84,7 +86,7 @@ abstract class MediaLink {
     const peer = new RTCPeerConnection({
       bundlePolicy: 'max-bundle',
       iceServers: this.#ice.servers,
-      iceTransportPolicy: new URLSearchParams(location.search).get('ice') === 'relay' ? 'relay' : 'all',
+      iceTransportPolicy: this.#hooks.policy,
     })
     this.#peer = peer
     try {

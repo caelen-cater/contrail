@@ -128,6 +128,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 ## SDK and extension
 
 - **The web sender uses the SDK that others get.** What we do not use ourselves would be broken without anyone noticing.
+- **The web sender keeps one line for each part of the SDK it uses, in `src/contrail/`.** Its tests did not change by a letter for the move, which is how we know that the move broke nothing.
+- **The SDK says which program it runs in, and a page can name itself.** The logs of a display would otherwise call every site the web sender.
 
 ## Android
 

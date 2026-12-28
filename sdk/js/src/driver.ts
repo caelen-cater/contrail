@@ -3,8 +3,6 @@ import { core, type Body, type IceServers, type LinkEvent, type Output, type Tar
 import { Emitter } from './emitter.ts'
 import { ContrailError, type FailureReason } from './error.ts'
 
-export const APP = `contrail-web/${__APP_VERSION__}`
-
 const HTTP_LIMIT = 15_000
 
 type Named<E extends LinkEvent['event']> = Extract<LinkEvent, { event: E }>
@@ -26,9 +24,9 @@ export class LinkDriver extends Emitter<LinkEvents> {
   #over = false
   readonly #wake = () => document.visibilityState === 'visible' && this.#do(now => this.#link.hurry(now))
 
-  constructor(identity: Uint8Array, name: string, target: Target) {
+  constructor(identity: Uint8Array, name: string, app: string, target: Target) {
     super()
-    this.#link = new core.Link(identity, name, APP, target, performance.now())
+    this.#link = new core.Link(identity, name, app, target, performance.now())
     document.addEventListener('visibilitychange', this.#wake)
     addEventListener('online', this.#wake)
     // Whoever made this has to be able to listen before the first event.

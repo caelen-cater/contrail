@@ -8,6 +8,9 @@
     "apps/web": {
       "name": "@contrail/web",
       "version": "0.1.0",
+      "dependencies": {
+        "@contrail/sdk": "workspace:*",
+      },
       "devDependencies": {
         "playwright": "1.63.0",
         "typescript": "7.1.2",
@@ -49,6 +52,13 @@
         "typescript": "7.1.2",
       },
     },
+    "sdk/js": {
+      "name": "@contrail/sdk",
+      "version": "0.1.0",
+      "devDependencies": {
+        "typescript": "7.1.2",
+      },
+    },
     "spec/conformance": {
       "name": "@contrail/conformance",
       "version": "0.1.0",
@@ -77,6 +87,8 @@
     "@contrail/relay-bun": ["@contrail/relay-bun@workspace:relay/bun"],
 
     "@contrail/relay-core": ["@contrail/relay-core@workspace:relay/core"],
+
+    "@contrail/sdk": ["@contrail/sdk@workspace:sdk/js"],
 
     "@contrail/web": ["@contrail/web@workspace:apps/web"],
 

@@ -28,6 +28,7 @@ COPY apps/web/package.json apps/web/
 COPY e2e/package.json e2e/
 COPY relay/bun/package.json relay/bun/
 COPY relay/core/package.json relay/core/
+COPY sdk/js/package.json sdk/js/
 COPY spec/conformance/package.json spec/conformance/
 
 FROM dependencies AS web-build
@@ -35,6 +36,7 @@ RUN bun install --frozen-lockfile --filter @contrail/web
 COPY LICENSE ./
 COPY design design
 COPY apps/web apps/web
+COPY sdk/js sdk/js
 COPY --from=wasm /src/core/contrail-wasm/pkg core/contrail-wasm/pkg
 RUN bun run --cwd apps/web build
 

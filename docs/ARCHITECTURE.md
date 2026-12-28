@@ -10,6 +10,7 @@ This is the overview. The wire protocol is in [`spec/PROTOCOL.md`](../spec/PROTO
 | `core/` | The protocol in Rust, with JavaScript, Swift and Kotlin bindings |
 | `relay/core/`, `relay/bun/` | The relay, and its adapter for Bun |
 | `apps/receiver-linux/` | The receiver for laptops, small computers and Raspberry Pi |
+| `sdk/js/` | The client for browsers. The web sender runs on it |
 | `apps/web/` | The web sender, served by the relay |
 | `design/` | Colours, type, fonts and icons for all apps |
 | `e2e/` | A relay, a receiver and real browsers, tested together, and the conformance suite against both apps |
