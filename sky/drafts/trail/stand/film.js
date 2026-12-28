@@ -23,7 +23,7 @@ float lot(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .0058
 void main() {
   vec3 c = film(texelFetch(light, ivec2(gl_FragCoord.xy), 0).rgb * exposure);
   c = mix(12.92 * c, 1.055 * pow(max(c, vec3(.0031308)), vec3(1. / 2.4)) - .055, step(.0031308, c));
-  seen = vec4(c + (lot(gl_FragCoord.xy) - .5) / 255., 1.);
+  seen = exposure < 0. ? vec4(texelFetch(light, ivec2(gl_FragCoord.xy), 0).rgb, 1.) : vec4(c + (lot(gl_FragCoord.xy) - .5) / 255., 1.);
 }`
 
 /** What is drawn in one frame: colour with depth, first with several samples to a pixel, then resolved. */
@@ -52,7 +52,7 @@ function makeScene() {
 let parts
 async function start() {
   const grain = makeGrain(gl, Number(ask.get('grain') ?? 128)), air = makeAir(gl)
-  parts = { grain, air, scene: makeScene(), craft: makeAircraft(gl, { air }), trails: makeTrails(gl, { air, grain, quality: QUALITY[ask.get('quality') ?? 'best'] }), tone: program(gl, WHOLE, TONE) }
+  parts = { grain, air, scene: makeScene(), craft: makeAircraft(gl, { air }), trails: makeTrails(gl, { air, grain, quality: { ...QUALITY[ask.get('quality') ?? 'best'], count: ask.has('count') } }), tone: program(gl, WHOLE, TONE) }
   gl.getError()
 }
 
@@ -85,7 +85,7 @@ function draw(time) {
   scene.end()
   if (!ask.has('bare')) trails.draw(frame, flights, scene)
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, width, height); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST)
-  tone.use().set({ light: scene.colour, exposure: frame.camera.exposure }).whole()
+  tone.use().set({ light: scene.colour, exposure: ask.has('count') ? -1 : frame.camera.exposure }).whole()
   const wrong = gl.getError(); if (wrong) console.error(`WebGL says ${wrong} at ${time}`)
 }
 

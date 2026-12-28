@@ -65,7 +65,7 @@ void airOn(vec3 from, vec3 way, float far, out vec3 added, out vec3 leaves) {
     vec3 p = from + way * (was + t) * .5; float dt = t - was; was = t;
     vec3 d = thick(max(0., high(p))), sun = leftOf(p), s = RAYLEIGH * d.x, one = exp(-lost(max(0., high(p))) * dt);
     float day = smoothstep(-.12, .3, dot(plumb(p), standSun));
-    vec3 more = s * sun * ray + HAZE * d.y * (sun * mie + day * .035), often = s * (sqrt(sun) * .3 + .7 * day) * .042;
+    vec3 more = s * sun * ray + HAZE * d.y * (sun * mie + day * .035), often = s * (sqrt(sun) * .3 + .7 * day) * .06;
     // light that was thrown about more than once has lost less of its blue on the way
     added += (leaves * more + pow(leaves, vec3(.45)) * often) * standLight * dt * (.5 + .5 * one); leaves *= one;
   }

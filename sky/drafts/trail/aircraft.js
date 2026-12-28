@@ -142,7 +142,7 @@ void main() {
   float lit = 0.;
   if (nl > 0.) { for (int i = 0; i < 9; i++) lit += texture(shade, vec3(shadow.xy + vec2(i % 3 - 1, i / 3 - 1) * .8 / ${SHADOW}., shadow.z - .0007)); lit /= 9.; }
   // what the slope of the skin does inside one pixel makes its mirror broader, not brighter
-  vec3 du = dFdx(m), dv = dFdy(m); float blur = min(.25, .35 * (dot(du, du) + dot(dv, dv))); rough = sqrt(rough * rough + blur);
+  vec3 du = dFdx(m), dv = dFdy(m); float blur = min(.7, .6 * (dot(du, du) + dot(dv, dv))); rough = sqrt(rough * rough + blur);
   float a = rough * rough, nv = max(dot(m, -to), .02); vec3 h = normalize(towards - to); float nh = max(dot(m, h), 0.), hv = max(dot(h, -to), 0.);
   vec3 F = f0 + (1. - f0) * pow(1. - hv, 5.), Fe = f0 + (max(vec3(1. - rough), f0) - f0) * pow(1. - nv, 5.);
   float vis = .25 / mix(nv, 1., .5 + .5 * a) ;
@@ -257,7 +257,7 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
         const { strobe, beacon } = flashes(frame.time, flight.seed ?? 1), dark = frame.night, over = turn.slice(3, 6)
         body.use().set({
           ...values, lens, sunLens, turn, stand, flex, open_: shape.open, shade: shadow.depth, eye, towards: lit.towards, over,
-          streak: TEAL.flatMap(linear), ground: linear(GROUND), night: dark, cabin: 0.05 * dark, seed: flight.seed ?? 1, spin: frame.time * 40, brightest: dark > 0.5 ? 4 : 90, beam: [beacon * 0.5 * mix(4, 1, dark), strobe * 0.35 * mix(4, 1, dark), 0],
+          streak: TEAL.flatMap(linear), ground: linear(GROUND), night: dark, cabin: 0.05 * dark, seed: flight.seed ?? 1, spin: frame.time * 40, brightest: dark > 0.5 ? 0.4 : 16, beam: [beacon * 0.5 * mix(4, 1, dark), strobe * 0.35 * mix(4, 1, dark), 0],
         })
         gl.bindVertexArray(shape.list); gl.drawElements(gl.TRIANGLES, shape.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null)
       }

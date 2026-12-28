@@ -20,28 +20,29 @@ export const ROUND = LAP * TILE                         // after so many metres 
 const WAVES = 4096, WAVE = ROUND / 98                   // how far apart the vortices touch, in metres: about 400
 
 /** What an aircraft leaves behind: from how far out the exhaust comes, and where the wing's vortices are. */
+const SHEAR = [0.0042, 0.0025]                         // how much faster the wind blows a metre higher up: across the trail, along it
 export const WAKE = { engine: 9.6, nozzle: 1.5, vortex: 23, sink: 1.75 }
 
 /** A stretch of trail by its age in seconds. Metres, and density as the share of light lost in a metre. */
-export function stage(age, { life = 1500, shear = [0.0042, 0.0025], strength = 1, wake = WAKE } = {}) {
+export function stage(age, { life = 1500, shear = SHEAR, strength = 1, wake = WAKE } = {}) {
   const jet = wake.nozzle + 2.3 * (1 - Math.exp(-age / 1.3))
   const radius = (jet + 0.27 * Math.pow(age, 0.82)) * (1 + 0.8 * smooth(100, 260, age))
   const spin = 2 * Math.PI * age / (15 + age * 0.12), out = (wake.vortex - wake.engine) * Math.exp(-age / 11)
   const sunk = wake.sink * 130 * (1 - Math.exp(-age / 130))
   const apart = wake.vortex - out * Math.cos(spin), below = -2.7 - sunk - out * Math.sin(spin)
-  const old = smooth(110, 330, age), leave = 1 - smooth(0.45, 1, age / life)
+  const old = smooth(110, 330, age), leave = 1 - smooth(0.5, 1, age / life)
   // how much light a whole tube takes away in its middle
-  const through = 8 * smooth(0.1, 1.6, age) * (1 - 0.55 * smooth(20, 200, age))
+  const through = 8 * smooth(0.16, 1.9, age) * (1 - 0.55 * smooth(20, 200, age))
   const thick = through / (1.7 * radius) * (1 - smooth(150, 420, age)) * strength
   const veil = wake.vortex * mix(0.42, 0.75, smooth(20, 160, age)) + radius * 0.4
-  const curtain = 0.75 * smooth(7, 50, age) / (2 * veil) * (1 - 0.8 * old) * strength
+  const curtain = 0.75 * smooth(7, 50, age) / (2 * veil) * (1 - smooth(130, 400, age)) * strength
   const tall = 0.52 * sunk + radius * 0.9 + 0.05 * Math.sqrt(age) * 6
   const wide = Math.sqrt(34 * 34 + 2 * 11 * age)
-  const band = 1.15 * old * leave * (1 - 0.62 * smooth(300, 1500, age)) / (1.5 * tall) * strength
+  const band = 1.7 * old * leave * (1 - 0.55 * smooth(300, 1500, age)) / (1.5 * tall) * strength
   const swing = 0.013 * Math.exp(Math.min(age, 260) / 25)
   return {
     radius, apart, below, thick,
-    swing, puff: smooth(60, 150, age), turn: 5.2 * Math.log(1 + age / 6), soft: mix(0.16, 0.7, smooth(4, 240, age)),
+    swing, puff: smooth(60, 150, age), turn: 5.2 * Math.log(1 + age / 6), soft: mix(0.16, 0.95, smooth(8, 190, age)),
     veil, curtain, tear: mix(0.8, 1.25, smooth(20, 200, age)), old,
     wide, tall, middle: -0.5 * sunk, band,
     leanX: shear[0] * age, leanM: shear[1] * age,
@@ -58,7 +59,7 @@ function tableOfAges(kind) {
     put(3, i, s.wide, s.tall, s.middle, s.band)
     // the box that all of it fits in
     const swing = 1.35 * Math.min(1, s.swing * 1.8), far = s.thick > 1e-5 ? s.apart * (1 + swing) + s.radius * 2.2 : 0, dips = 14 * swing + s.radius * (1.6 + 2.6 * s.puff)
-    const sheared = s.band > 0 ? s.wide * 1.25 + Math.abs(s.leanX) * s.tall * 1.25 : 0, side = Math.max(far, s.veil * 1.6, sheared)
+    const sheared = s.curtain > 0 || s.band > 0 ? s.wide * 1.25 + Math.abs(s.leanX) * s.tall * 1.25 : 0, side = Math.max(far, s.veil * 1.6, sheared)
     const low = Math.min(s.below - dips, s.band > 0 ? s.middle - s.tall * 1.25 : 0), high = Math.max(s.below + dips, s.radius * 1.7, s.band > 0 ? s.middle + s.tall * 1.25 : 0)
     put(4, i, s.leanX, s.leanM, 0, 0)
     put(5, i, -side, side, low, high)
@@ -121,14 +122,14 @@ const NEARFAR = `${HEAD}
 in vec3 from; out vec4 way;
 void main() { float t = log2(1. + length(from)); way = vec4(-t, t, 0., 1.); }`
 
-const MARCH = (air, { steps, relief }) => `${HEAD}
+const MARCH = (air, { steps, relief, count }) => `${HEAD}
 in vec2 at;
 layout(location = 0) out vec4 light;                    // what comes from the trail, and what is left of what is behind it
 layout(location = 1) out vec4 where;                    // how far away it is
 uniform sampler2D hull, depth;
 uniform sampler3D grain, grain1, grain2, grain3;
 uniform vec3 corner[4]; uniform vec3 eye; uniform vec2 deep; uniform vec2 reach;
-uniform float pixel, inside, rush, scatter;
+uniform float pixel, inside, rush, scatter; uniform vec2 a4Lean;
 uniform vec3 towards; uniform vec4 flash[3]; uniform vec3 flashLight;
 ${air}
 ${PLACES}
@@ -136,9 +137,10 @@ const mat3 INTO = mat3(${INTO[0]}, ${INTO[3]}, ${INTO[6]}, ${INTO[1]}, ${INTO[4]
 
 float fine_;                                            // the smallest thing that can be seen at the place in hand, in metres
 // Grain out of a cube that is \`size\` metres wide. What rushes past is taken from the cubes in which it is drawn out.
+float drawn;                                            // how far, in metres, the grain rushes past while a picture is taken or a stride is made
 vec4 grainAt(vec3 q, float size, vec3 off) {
   vec3 at = INTO * q / size + off;
-  float level = log2(max(fine_ / size * 128., 1.)), x = rush / size;
+  float level = log2(max(fine_ / size * 128., 1.)), x = drawn / size;
   if (x < .04) return textureLod(grain, at, level);
   float half_ = max(level - 1., 0.);
   if (x < ${DRAWN[1]}) return mix(textureLod(grain, at, level), textureLod(grain1, at, half_), x / ${DRAWN[1]});
@@ -175,27 +177,36 @@ vec3 tube(float side) {
 }
 // how deep inside the vapour of a tube: above 0 there is some
 float tubeField(vec3 q, float side, vec3 t, out float r) {
-  vec2 l = q.yz - t.xy;
-  if (l.y < 0.) l.y /= 1. + 1.5 * pinch;
-  r = length(l) / t.z;
-  float a = side * a1.z * (1.15 - .3 * min(r, 1.5)), c = cos(a), s = sin(a);
+  vec2 l = q.yz - t.xy, k = l;
+  if (l.y < 0.) k.y /= 1. + 1.5 * pinch;
+  r = length(k) / t.z;
+  // it turns as a whole, faster in the middle, but no further apart than an armful: then the eddies have used up the swirl
+  float a = side * (a1.z - 1.1 * (1. - exp(-.3 * a1.z)) * (1. - .7 * a1.y) * min(r, 1.4)), c = cos(a), s = sin(a);
   vec4 g = grainFor(vec3(along, c * l.x + s * l.y, c * l.y - s * l.x), 4.2 * t.z, side < 0. ? vec3(.13, .57, .31) : vec3(0.));
   float d = mark - along;
-  float set = smoothstep(0., 1., (d - 34. - 34. * g.z) / 62.);
-  return 1.02 - r + a2.z * ((g.x - .5) * .7 + (g.y - .5) * .2 + (g.z - .5) * .35) - (1. - set) * (1.1 - .5 * r) - .45 * eaten;
+  // the first ice forms where the exhaust meets the cold, which is at its skin
+  float set = smoothstep(0., 1., (d - 44.) / 85.);
+  return 1.02 - r + a2.z * ((g.x - .5) * .7 + (g.y - .5) * .2 + (g.z - .5) * .35) - (1. - set) * (1.05 - .75 * r) - .45 * eaten;
 }
 float veilField(vec3 q, vec3 tl, vec3 tr) {
   float low = min(tl.y, tr.y), h = (q.z - low) / (a0.x * .4 - low);
-  float half_ = a2.x * mix(1., .55, clamp(h, 0., 1.)) , x = (q.y - w0.w * a0.x * h) / half_;
-  vec4 g = grainFor(vec3(along, q.y, q.z * .42), 60., vec3(.21, .77, .4));
-  return min(1. - abs(x), min(h + .15, 1.12 - h) * 2.2) * .8 - .15 + (g.x - .5) * .8 + (g.w - .5) * .7;
+  float half_ = a2.x * mix(1., .5, clamp(h, 0., 1.)) , x = (q.y - a4.x * (q.z - low) - w0.w * a0.x * h) / half_;
+  // what was left behind on the way down hangs in long drapes
+  vec4 g = grainAt(vec3(along, q.y, q.z * .3), 190., vec3(.21, .77, .4)), f = grainAt(vec3(along + 7. * g.x, q.y, q.z * .24), 64., vec3(.61, .17, .3));
+  return min(1. - abs(x), min(h + .3, 1.08 - h) * 1.6) * .9 - .12 + (g.z - .5) * 1.05 + (g.w - .5) * .3 + (f.x - .5) * .3 + (f.w - .5) * .15;
 }
-float bandField(vec3 q, out vec2 u) {
+// The wind blows harder higher up, so an old band leans further and further over and every lump in it is drawn out to a
+// fibre. A stride through it goes along many fibres at once, and the grain that is drawn out that far stands for them.
+vec2 fibre;                                             // which way they lie: along the trail, across it
+float bandField(vec3 q, float stride, vec3 way, out vec2 u) {
   float y = q.z - a3.z; vec3 rest = vec3(along - a4.y * y, q.y - a4.x * y - w0.w * a3.x * .35, y);
   u = rest.yz / a3.xy;
-  vec4 g = grainFor(rest * vec3(1., 1., 1.6), 2.2 * a3.x, vec3(.5, .3, .1)), h = grainFor(rest * vec3(1., 1., 1.3), .55 * a3.x, vec3(.9, .2, .6));
-  float patch_ = .55 * w0.z * a2.w;
-  return 1. - length(u) + (g.z - .5) * 1.1 + (g.x - .5) * .5 + (h.x - .5) * .55 + (h.w - .5) * .35 - .25 + patch_ - .6 * eaten;
+  vec2 pass = vec2(-way.x - a4.y * way.z, way.y - a4.x * way.z) * stride;
+  float was = drawn; drawn = abs(dot(pass, fibre)) + rush * abs(fibre.x);
+  rest = vec3(dot(rest.xy, fibre), dot(rest.xy, vec2(-fibre.y, fibre.x)), y);
+  vec4 g = grainFor(rest * vec3(1., 1., 1.5), 3. * a3.x, vec3(.5, .3, .1)), h = grainFor(rest * vec3(1., 1., 1.2), .8 * a3.x, vec3(.9, .2, .6));
+  drawn = was;
+  return 1. - length(u) + (g.z - .5) * 1.2 + (g.x - .5) * .5 + (h.x - .5) * .6 + (h.w - .5) * .45 - .2 + .6 * w0.z * a2.w - .6 * eaten;
 }
 // how much light is lost between a place in a tube and the sun, if the tube were smooth
 float tubeShade(vec2 l, float r, vec3 s) {
@@ -220,14 +231,16 @@ void main() {
   if (t >= far) return;
 
   vec3 wayIn = vec3(-dot(way, ahead), dot(way, right), dot(way, over)), sunIn = vec3(-dot(towards, ahead), dot(towards, right), dot(towards, over));
+  drawn = rush; fibre = normalize(vec2(a4Lean.y, a4Lean.x) + vec2(1e-5));
   float across = max(length(wayIn.yz), 1e-3), c = dot(way, towards);
   // ice crystals throw most light on, and a little back
   float one = .55 * hg_(c, .78) + .45 * .0796;
   vec3 sun0 = sunAt(eye + way * t) * shadeAt(eye + way * t), sun1 = sunAt(eye + way * far) * shadeAt(eye + way * far), above = skyAt(eye + way * t, vec3(0., 1., 0.)), below = skyAt(eye + way * t, vec3(0., -1., 0.));
   float first = t, left = 1., sum = 0., weight = 0., slow = 0.; vec3 got = vec3(0.);
-
+  ${count ? 'int loops = 0, felt = 0, vapour = 0;' : ''}
   for (int i = 0; i < ${steps}; i++) {
     if (t >= far || left < .012) break;
+    ${count ? 'loops++;' : ''}
     vec3 q = toTrail(way * t);
     if (q.x < reach.x) { if (wayIn.x <= 0.) break; t += max((reach.x - q.x) / wayIn.x, .5); continue; }
     if (q.x > reach.y) { if (wayIn.x >= 0.) break; t += max((q.x - reach.y) / -wayIn.x, .5); continue; }
@@ -243,19 +256,25 @@ void main() {
       own = length(l) - here.z * 1.5 - see; gap = min(gap, own);
     }
     float low = min(tl.y, tr.y);
-    if (veil) gap = min(gap, max(abs(q.y) - a2.x * 1.35 - see, max(q.z - a0.x * .8, low - a0.x * .4 - q.z)));
-    vec2 u = vec2(0.);
-    if (band) { float y = q.z - a3.z; u = vec2(q.y - a4.x * y, y) / a3.xy; gap = min(gap, (length(u) - 1.45) * a3.y * .8 - see); }
+    if (veil) gap = min(gap, max(abs(q.y - a4.x * (q.z - low)) - a2.x * 1.35 - see, max(q.z - a0.x * .8, low - a0.x * .4 - q.z)));
+    vec2 u = vec2(0.); float thickBand = 1e6;
+    if (band) {
+      float y = q.z - a3.z; u = vec2(q.y - a4.x * y - w0.w * a3.x * .35, y) / a3.xy;
+      // so many metres of this ray for one radius of the band, which leans and is wider than it is high
+      thickBand = 1. / max(length(vec2(wayIn.y - a4.x * wayIn.z, wayIn.z) / a3.xy), 1e-5);
+      gap = min(gap, (length(u) - 1.5) * thickBand * across - see);
+    }
     float most = min(6. + .16 * q.x, swing > .05 ? 60. : 1e5) / max(abs(wayIn.x), 1e-3);
     if (gap > 0.) { slow = 0.; t += clamp(gap * .85 / across, here.z * .12, most); continue; }
 
     float size = own < 0. ? here.z : veil && !band ? a2.x * .8 : a3.y * .55;
-    float wide = clamp(size * .2 / max(across, .5), see, most), dt = wide;
+    float wide = clamp(own < 0. || !band ? size * .2 / max(across, .5) : thickBand * .15, see, most), dt = wide;
     // short steps where vapour begins, long ones deep inside it and where there is none
     if (slow > 0.) dt = max(wide * mix(.55, .22, smoothstep(.1, .6, left)), see * .8);
     dt = min(dt, max(far - t, .01));
     fine_ = max(see, dt * .2);
     q = toTrail(way * (t + dt * .5));
+    ${count ? 'felt++;' : ''}
     float dens = 0., shade = 0., core = 0., r = 2., near = -1.;
     if (tubes && own < size * .3) {
       // what is finer than a pixel is drawn a pixel wide and that much thinner
@@ -277,16 +296,17 @@ void main() {
       }
     }
     if (veil) {
-      float f = veilField(q, tl, tr), it = a2.y * smoothstep(0., .9, f) * (1. - eaten);
+      float f = veilField(q, tl, tr), it = a2.y * smoothstep(0., 1.6, f) * 1.5 * (1. - eaten);
       dens += it; shade += it * (a2.y * a2.x * .7 + tubeShade(q.yz - tr.xy, tr.z, sunIn) + tubeShade(q.yz - tl.xy, tl.z, sunIn)); core += it * .3;
     }
     if (band) {
-      vec2 v; float f = bandField(q, v), it = a3.w * smoothstep(0., .95, f) * 1.5;
+      vec2 v; float f = bandField(q, dt, wayIn, v), it = a3.w * smoothstep(0., .95, f) * 1.5;
       dens += it; shade += it * bandShade(v, sunIn); core += it * max(0., 1. - length(v)) * a3.w * a3.y;
     }
     if (slow <= 0. && near > -.22 && dt > see * 1.01) { slow = 4.; continue; }
     slow = near > -.22 ? 4. : slow - 1.;
     if (dens > 1e-7) {
+      ${count ? 'vapour++;' : ''}
       shade /= dens; core /= dens;
       // light that has been thrown about once, and light that has been thrown about many times
       float body = 1. - exp(-(shade + core) * .9 - dens * size * .6);
@@ -302,6 +322,7 @@ void main() {
     }
     t += dt;
   }
+  ${count ? 'light = vec4(float(loops) / 100., float(felt) / 100., float(vapour) / 100., 0.); return;' : ''}
   if (weight < 1e-4) return;
   float mean = sum / weight; vec4 haze = airTo(eye + way * mean);
   left = left < .012 ? 0. : left;
@@ -379,8 +400,8 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
         light.bind()
         march.use().set({
           ...values, ...air.values(frame), hull: box.textures[0], depth: scene.depth, deep: [scene.near, scene.far], corner: corners, eye: frame.camera.position,
-          grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: Math.abs(dot(drift, at.ahead)) * (frame.shutter ?? 1 / 60),
-          towards: lit.towards, scatter: 1, flash: none, flashLight: [0, 0, 0],
+          grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: Math.abs(dot(drift, at.ahead)) * (frame.shutter ?? 1 / 30),
+          towards: lit.towards, scatter: 1, a4Lean: flight.shear ?? SHEAR, flash: none, flashLight: [0, 0, 0],
         }).whole()
         gl.bindFramebuffer(gl.FRAMEBUFFER, scene.frame); gl.viewport(0, 0, width, height)
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE)
