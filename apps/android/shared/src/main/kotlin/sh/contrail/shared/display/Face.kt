@@ -336,7 +336,7 @@ private fun read(pairing: View.Pairing, strong: SpanStyle, address: SpanStyle): 
         withStyle(strong) { append("Contrail app") }
     }
     return when (pairing.problem) {
-        View.Problem.OFFLINE -> Reading(pairing, sign = true, title = "No connection", words = plain("${site ?: "The server"} can’t", "be reached."))
+        View.Problem.OFFLINE -> Reading(pairing, sign = true, title = "No connection", words = plain(if (site == null || isAddress(site)) "Your server can’t" else "$site can’t", "be reached."))
         View.Problem.CONNECTING -> Reading(pairing, sign = true, title = "Connecting", words = plain("The code will be", "here in a moment."))
         View.Problem.LOCKED -> Reading(pairing, title = "Too many tries", words = plain(if (pairing.qr != null) "Scan instead, or type again later." else "Type again later."))
         null -> when {

@@ -31,7 +31,7 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
     /** A rectangle in pixels from the top left, with round corners. */
     data class Glass(val x: Float, val y: Float, val width: Float, val height: Float, val radius: Float, val solid: Float)
 
-    /** Hears what the picture is like, whenever there is a new one. */
+    /** Hears what the picture is like, whenever there is a new one. The first few moments have only a coarse sky, which is not worth a look. */
     var onLook: (Look) -> Unit = {}
 
     private class Painted(val t: Double, val sky: Sky, val colours: Colours, val shine: Double, val values: Stage.Values)
@@ -225,7 +225,7 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
         return min(toFrame, toPromote).coerceIn(0.0, 1000.0).toLong()
     }
 
-    /** A small sky at once, so that there is a picture and a first measure of this device, and a whole one as soon as it is painted. */
+    /** A small sky at once, for a first measure of this device, and a whole one as soon as it is painted. */
     private fun begin() {
         started = true
         val painted = valuesFor(now())
@@ -238,7 +238,7 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
         skyCost = pixelCost
         bands.fill(0.0)
         pressure = 1.0
-        onLook(read(stage.finish(0, spread()), painted))
+        stage.finish(0, spread())
         shown[0] = painted
         old = 0
         fresh = 0

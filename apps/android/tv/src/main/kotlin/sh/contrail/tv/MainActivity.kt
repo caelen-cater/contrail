@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         logToSystem()
         device = Device.get(this, DeviceKind.Tv, "contrail-tv/${BuildConfig.VERSION_NAME}")
-        prepareForTests(intent, device)
+        prepareForTests(applicationContext, intent, device)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())

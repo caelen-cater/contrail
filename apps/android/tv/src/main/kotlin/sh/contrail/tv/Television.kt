@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import sh.contrail.engine.Phase
 import sh.contrail.engine.View
+import sh.contrail.engine.Weather
 import sh.contrail.shared.Device
 import sh.contrail.shared.design.Cut
 import sh.contrail.shared.design.LocalMeasures
@@ -35,12 +36,17 @@ import sh.contrail.shared.display.Pane
 import sh.contrail.shared.display.Question
 import sh.contrail.shared.display.rememberWorld
 
+/** A moment and a weather that a test has chosen, so that its pictures are alike. */
+internal class Staged(val hour: Double?, val now: Long?, val weather: Weather?)
+
 /** What is over the display, when something is. */
 private enum class Over { SETTINGS, STOP }
 
 @Composable
 fun Television(device: Device, remote: Remote, onAwake: (Boolean) -> Unit, onLeave: () -> Unit) {
-    val view by device.receiver.view.collectAsStateWithLifecycle()
+    val received by device.receiver.view.collectAsStateWithLifecycle()
+    val staged = forTests()
+    val view = staged?.weather?.let { received.copy(weather = it) } ?: received
     val settings by device.settings.values.collectAsStateWithLifecycle()
     var over by remember { mutableStateOf<Over?>(null) }
     // Counts the keys that ask for the controls, so that each one starts their time again.
@@ -80,12 +86,13 @@ fun Television(device: Device, remote: Remote, onAwake: (Boolean) -> Unit, onLea
         }
     }
 
-    val world = forTests(rememberWorld(view, settings))
+    val world = rememberWorld(view, settings).let { if (staged == null) it else it.copy(hour = staged.hour) }
     Display(
         view, settings, device.player, device.sky,
         onShown = device.receiver::screensShow,
         onAnswer = device.receiver::answer,
         world = world,
+        now = staged?.now,
     ) {
         with(LocalMeasures.current) {
             Box(Modifier.fillMaxSize()) {

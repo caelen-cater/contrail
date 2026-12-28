@@ -52,7 +52,7 @@ import sh.contrail.sky.World
  * because that is where the video can be put in place or taken away without anyone noticing. [onShown] hears after each
  * step which one it is now.
  *
- * [over] is what the app puts on top, such as the controls of a remote.
+ * [over] is what the app puts on top, such as the controls of a remote. [now] stops the clock, for a picture.
  */
 @Composable
 fun Display(
@@ -64,6 +64,7 @@ fun Display(
     onAnswer: (prompt: Long, allow: Boolean, remember: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     world: World = rememberWorld(view, settings),
+    now: Long? = null,
     over: @Composable () -> Unit = {},
 ) = Measured {
     val latest by rememberUpdatedState(view)
@@ -123,7 +124,7 @@ fun Display(
             val look by painter.look.collectAsStateWithLifecycle()
             // Until there is a picture, the words wear what the hour will ask for.
             val guess = remember(world, look == null) { Scene.guess(world.copy(now = System.currentTimeMillis())) }
-            Face(view, settings, look ?: guess, motion, drifting, onGlass = painter::face)
+            Face(view, settings, look ?: guess, motion, drifting, now, onGlass = painter::face)
         }
         Box(Modifier.fillMaxSize().drawBehind { if (black.value > 0f) drawRect(Color.Black, alpha = black.value) })
 

@@ -150,6 +150,9 @@ class ReceiverHost(
         private var cast: Cast? = null
         private var pictured = false
 
+        /** Whether a key has reached this display. Then a question can be answered here, also one that began with a number. */
+        private var touched = false
+
         /** An offer waits here for the servers that its answer needs. */
         private var offered: Pair<RtcDescription, MutableList<RtcCandidate>>? = null
         private var codeUntil: Long? = null
@@ -219,6 +222,7 @@ class ReceiverHost(
 
         fun input() {
             engine.input()
+            touched = true
             if (director.phase == Phase.LIVE) codeUntil = now + CODE_AFTER_INPUT
         }
 
@@ -485,7 +489,7 @@ class ReceiverHost(
                         at = it.progressAt,
                     )
                 },
-                approval = prompt?.let { View.Approval(it.id, it.name, it.kind, it.number, it.expiresAt, it.waiting) },
+                approval = prompt?.let { View.Approval(it.id, it.name, it.kind, it.number.takeUnless { touched }, it.expiresAt, it.waiting) },
                 notice = notice(),
                 code = live && (applied.codeDuringCast || codeUntil != null),
                 weather = weather.now(now),

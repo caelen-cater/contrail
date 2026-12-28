@@ -310,7 +310,9 @@ internal class Stage(private val gl: Gl) {
 
         fun text(name: String) = resource(name).toString(Charsets.UTF_8)
 
-        fun resource(name: String): ByteArray = checkNotNull(Stage::class.java.getResourceAsStream(name)) { "$name is missing" }.use { it.readBytes() }
+        /** By its whole path: the class may have another name in the app that people get, and the file has not. */
+        fun resource(name: String): ByteArray =
+            checkNotNull(Stage::class.java.getResourceAsStream("/sh/contrail/sky/$name")) { "$name is missing" }.use { it.readBytes() }
 
         fun bytes(size: Int): ByteBuffer = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
 

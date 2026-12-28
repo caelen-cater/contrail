@@ -150,9 +150,9 @@ jobs:
       matrix:
         include:
           # Google TV as it is sold now, a television like Fire OS 7, and Android without anything of Google's, as Fire OS 8 is.
-          - { api: 36, image: android-tv, abi: x86_64 }
-          - { api: 28, image: android-tv, abi: x86 }
-          - { api: 30, image: default, abi: x86_64 }
+          - { api: 36, image: android-tv, abi: x86_64, gpu: swangle_indirect }
+          - { api: 28, image: android-tv, abi: x86, gpu: swiftshader_indirect }
+          - { api: 30, image: default, abi: x86_64, gpu: swiftshader_indirect }
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -183,7 +183,7 @@ jobs:
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n television -k "$image" -d tv_1080p
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd television -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 -cores 4 > emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd television -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.gpu }} -memory 3072 -cores 4 > emulator.log 2>&1 &
           emulator=$!
           for i in $(seq 100); do
             up=$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
@@ -213,4 +213,5 @@ jobs:
             pictures
             logcat.txt
             logcat-all.txt
+            emulator.log
           retention-days: 14

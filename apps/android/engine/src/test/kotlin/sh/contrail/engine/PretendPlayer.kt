@@ -66,9 +66,9 @@ class PretendPlayer : Player {
     var stops = 0
         private set
 
-    override fun stop() = run {
-        report = null
+    override fun stop() {
         stops++
+        run { report = null }
     }
 
     private fun run(work: () -> Unit) = thread.execute(work)

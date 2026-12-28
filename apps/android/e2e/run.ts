@@ -9,7 +9,8 @@
 import { $, spawn } from 'bun'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
-import { Person, startBrowser } from '../../../e2e/src/browser.ts'
+import { chromium } from '../../../e2e/node_modules/playwright'
+import { Person } from '../../../e2e/src/browser.ts'
 import { serveMedia } from '../../../e2e/src/media.ts'
 import { type Receiver, type Relay, ROOT, until, World } from '../../../e2e/src/world.ts'
 import { look, scan, Television } from './tv.ts'
@@ -38,7 +39,14 @@ async function media(path: string) {
 const world = new World()
 const relay: Relay = await world.relayOnTheNetwork()
 const films = await media(join(world.folder, 'media'))
-const browser = await startBrowser()
+const browser = await chromium.launch({
+  channel: 'chromium',
+  args: [
+    '--no-proxy-server', '--auto-select-tab-capture-source-by-title=Contrail test pattern', '--autoplay-policy=no-user-gesture-required',
+    // An emulator sits behind a network of its own, where nobody can ask for the name that stands for this address.
+    '--disable-features=WebRtcHideLocalIpsWithMdns',
+  ],
+})
 const tv = await Television.on(folder)
 /** For the helpers of the other tests, which ask a receiver for its code and its link. */
 const display = { status: async () => ({ pairing: { code: tv.state.code ?? null, url: tv.state.url ?? null } }) } as unknown as Receiver
@@ -46,19 +54,22 @@ const display = { status: async () => ({ pairing: { code: tv.state.code ?? null,
 console.log(`A server at ${relay.origin}, films at ${films.origin}`)
 await $`adb install -r -g ${apk}`.quiet()
 
-const home = (state: { phase: string; url?: string }) => state.phase === 'HOME' && state.url
+const home = (state: { phase: string; url?: string; problem?: string }) => state.phase === 'HOME' && state.url && !state.problem
+
+/** The emulator has no graphics card, and takes its time over a sky. */
+const painted = () => tv.waitFor('a painted sky', state => state.sky, 90_000).then(() => Bun.sleep(2500))
 
 /** Everyone lets the film play to a moment where it is surely on the display. */
 const settle = () => Bun.sleep(2500)
 
 const steps: Record<string, () => Promise<string | void>> = {
   async 'the home screen, with a code that can be scanned and typed'() {
-    await tv.open({ server: relay.host, name: 'Kitchen TV', place: 'Chicago,41.88,-87.63,US', weather: '2,40,14,240', hour: '13.0' }, { forget: true })
+    await tv.open({ server: relay.host, name: 'Kitchen TV', place: 'Chicago,41.88,-87.63,US', weather: '2,40,14,240,21', hour: '13.0' }, { forget: true })
     const started = performance.now()
     const state = await tv.waitFor('a link', home, 60_000)
     const took = Math.round(performance.now() - started)
     expect(state.site === relay.host || state.site === relay.origin, `the site is ${state.site}`)
-    await Bun.sleep(15_000)
+    await painted()
     const picture = await tv.picture('home-day')
     expect(scan(picture) === tv.state.url, `the QR code on the picture says ${scan(picture)}`)
     expect(look(picture, [0.3, 0.05, 0.7, 0.4]).light > 0.15, 'there is no sky')
@@ -70,20 +81,28 @@ const steps: Record<string, () => Promise<string | void>> = {
       'home-evening': { hour: '18.4' },
       'home-night': { hour: '22.5', card: 'WIDE' },
       'home-dusk-detailed': { hour: '19.2', card: 'WIDE', detail: 'DETAILED', date: 'true' },
-      'home-rain': { hour: '15.0', card: 'TALL', detail: 'SIMPLE', date: 'false', weather: '63,100,20,240' },
+      'home-rain': { hour: '15.0', card: 'TALL', detail: 'SIMPLE', date: 'false', weather: '63,100,20,240,9' },
     })) {
-      await tv.open({ weather: '2,40,14,240', ...settings })
+      await tv.open({ weather: '2,40,14,240,14', ...settings })
       await tv.waitFor('a link', home, 60_000)
-      await Bun.sleep(14_000)
+      await painted()
       const picture = await tv.picture(name)
       expect(scan(picture) === tv.state.url, `the QR code of ${name} cannot be read`)
     }
-    await tv.open({ hour: '13.0', weather: '2,40,14,240', card: 'TALL', detail: 'SIMPLE', date: 'false' })
+    await tv.open({ hour: '13.0', weather: '2,40,14,240,21', card: 'TALL', detail: 'SIMPLE', date: 'false' })
     await tv.waitFor('a link', home, 60_000)
   },
 
+  async 'it announces itself, and finds displays nearby'() {
+    await tv.open({ find: 'true' })
+    await until('the display to find itself', () => tv.nearby.includes('Kitchen TV at [') && /:\d+\]/.test(tv.nearby), 40_000)
+    return tv.nearby
+  },
+
   async 'the conformance suite'() {
-    await tv.open({}, {})
+    await tv.open({ hour: '18.4' })
+    await tv.waitFor('a link', home, 60_000)
+    await painted()
     const { url } = await tv.waitFor('a link', home, 60_000)
     const run = spawn(['bun', 'spec/conformance/src/main.ts', 'receiver', url!, '--insecure', '--media', `${films.origin}/film.mp4`, '--wait', '60'], { cwd: ROOT, stdout: 'pipe', stderr: 'inherit', stdin: 'pipe' })
     let rest = ''
@@ -94,6 +113,7 @@ const steps: Record<string, () => Promise<string | void>> = {
       for (const line of lines) {
         // The first one is let in with the number, because nobody has pressed a key yet, and the second with the remote.
         if (/shows a two-digit number/.test(line)) void tv.waitFor('a number', state => state.number).then(async ({ number }) => {
+          await Bun.sleep(800)
           await tv.picture('prompt-number')
           run.stdin.write(`${number}\n`)
           await run.stdin.flush()
@@ -179,41 +199,53 @@ const steps: Record<string, () => Promise<string | void>> = {
   },
 
   async 'the settings, with the remote'() {
+    await tv.open({ hour: '13.0' })
+    await tv.waitFor('a link', home, 60_000)
+    await painted()
     await tv.press('DPAD_CENTER')
     await Bun.sleep(900)
     await tv.picture('settings')
-    await tv.press('DPAD_CENTER')
-    await Bun.sleep(1500)
-    await tv.picture('settings-name')
+    for (const [line, name] of [['Home screen', 'settings-home'], ['Place', 'settings-place'], ['Who can cast', 'settings-who'], ['Server', 'settings-server'], ['About', 'settings-about']] as const) {
+      await tv.choose(line)
+      await Bun.sleep(1200)
+      await tv.picture(name)
+      await tv.press('BACK')
+      await Bun.sleep(700)
+      // A keyboard on the screen takes the first Back for itself.
+      if (!(await tv.focused()).startsWith(line)) await tv.press('BACK')
+      expect((await tv.focused()).startsWith(line), `the focus did not come back to ${line}`)
+    }
+    // From the last line round to the first there is no way, so up it is.
+    await tv.press(...Array<string>(12).fill('DPAD_UP'))
+    await tv.choose('Name')
+    await Bun.sleep(1200)
     await tv.type(' upstairs')
+    await tv.picture('settings-name')
     await tv.press('ENTER')
     await Bun.sleep(1200)
-    await tv.press('DPAD_DOWN', 'DPAD_CENTER')
-    await Bun.sleep(900)
-    await tv.picture('settings-home')
-    await tv.press('BACK', 'DPAD_DOWN', 'DPAD_DOWN', 'DPAD_CENTER')
-    await Bun.sleep(900)
-    await tv.picture('settings-who')
-    await tv.press('BACK', 'BACK')
+    await tv.choose('Close')
     await Bun.sleep(1200)
     await tv.picture('home-renamed')
   },
 
   async 'a server that goes away and comes back'() {
     await relay.stop()
-    await tv.waitFor('a word about the connection', state => state.problem === 'OFFLINE', 60_000)
-    await Bun.sleep(1500)
-    await tv.picture('offline')
-    await relay.start()
-    await tv.waitFor('a link again', state => home(state) && !state.problem, 90_000)
+    try {
+      await tv.waitFor('a word about the connection', state => state.problem === 'OFFLINE', 60_000)
+      await Bun.sleep(1500)
+      await tv.picture('offline')
+    } finally {
+      await relay.start()
+    }
+    await tv.waitFor('a link again', home, 90_000)
   },
 
   async 'away and back'() {
     await tv.press('HOME')
     await Bun.sleep(2000)
     await $`adb shell am start -W -n sh.contrail.tv/.MainActivity`.quiet()
-    await tv.waitFor('a link', state => home(state) && !state.problem, 30_000)
-    await Bun.sleep(8000)
+    await tv.waitFor('a link', home, 30_000)
+    await painted()
     const picture = await tv.picture('home-again')
     expect(scan(picture) === tv.state.url, 'the code cannot be read after coming back')
   },
@@ -225,8 +257,9 @@ if (release) {
     await $`adb install -g ${release}`.quiet()
     await $`adb shell am start -W -n sh.contrail.tv/.MainActivity`.quiet()
     await Bun.sleep(12_000)
-    // Down to the line that says Server, and over the address that is there.
-    await tv.press('DPAD_CENTER', ...Array<string>(7).fill('DPAD_DOWN'), 'DPAD_CENTER')
+    await tv.press('DPAD_CENTER')
+    await Bun.sleep(1000)
+    await tv.choose('Server')
     await Bun.sleep(1500)
     await tv.press(...Array<string>('contrail.sh'.length).fill('DEL'))
     await tv.type(relay.host)
@@ -234,10 +267,11 @@ if (release) {
     await tv.picture('release-server')
     await tv.press('ENTER')
     await Bun.sleep(1500)
-    await tv.press('BACK')
-    await Bun.sleep(12_000)
+    await tv.choose('Close')
+    // This build says nothing about itself, so there is nothing to do but give it time.
+    await Bun.sleep(45_000)
     const said = scan(await tv.picture('release-home'))
-    expect(said?.includes(`r=${encodeURIComponent(relay.host)}`), `the QR code says ${said}`)
+    expect(said?.startsWith(relay.origin), `the QR code says ${said}`)
   }
 }
 
@@ -253,8 +287,9 @@ for (const [name, step] of Object.entries(steps)) {
     console.log(`FAIL  ${name}\n      ${(error as Error).message}`)
     await tv.picture(`failed-${name.split(/[ ,:]/).slice(0, 3).join('-')}`).catch(() => {})
     // What was left over from this step would stand in the way of the next one.
-    await tv.open().catch(() => {})
+    await tv.open({ hour: '13.0' }).catch(() => {})
     await until('home', () => home(tv.state), 60_000).catch(() => {})
+    await Bun.sleep(4000)
   }
 }
 console.log(failed ? `${failed} failed` : 'All passed')

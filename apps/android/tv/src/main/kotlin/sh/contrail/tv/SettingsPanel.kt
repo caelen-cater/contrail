@@ -55,11 +55,13 @@ internal enum class Page { MAIN, NAME, HOME, WEATHER, CARD, PLACE, UNIT, CLOCK, 
 @Composable
 fun SettingsPanel(device: Device, view: View, settings: Settings, onClose: () -> Unit, onLeave: () -> Unit) {
     val pages = remember { mutableStateListOf(Page.MAIN) }
+    // Whoever comes back to a page finds the focus where they left it.
+    var left by remember { mutableStateOf<Page?>(null) }
     val up = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { up.animateTo(1f, tween(320, easing = Tokens.Motion.easeOut)) }
     val back: () -> Unit = {
-        if (pages.size > 1) pages.removeAt(pages.lastIndex) else scope.launch {
+        if (pages.size > 1) left = pages.removeAt(pages.lastIndex) else scope.launch {
             up.animateTo(0f, tween(200, easing = Tokens.Motion.easeIn))
             onClose()
         }
@@ -76,11 +78,15 @@ fun SettingsPanel(device: Device, view: View, settings: Settings, onClose: () ->
             },
             label = "page",
         ) { (page, _) ->
-            val go = { next: Page -> pages.add(next); Unit }
+            val go = { next: Page ->
+                left = null
+                pages.add(next)
+                Unit
+            }
             when (page) {
                 Page.MAIN -> {
                     val devices by device.receiver.devices.collectAsStateWithLifecycle()
-                    MainPage(view, settings, devices, change, go, device.receiver::changeCode, onClose, onLeave)
+                    MainPage(view, settings, devices, change, go, left, device.receiver::changeCode, onClose, onLeave)
                 }
                 Page.NAME -> TextPage(
                     "What is this display called?", "People see this name when they cast.", settings.name, "Kitchen TV",
@@ -92,7 +98,7 @@ fun SettingsPanel(device: Device, view: View, settings: Settings, onClose: () ->
                         }
                     },
                 )
-                Page.HOME -> HomePage(settings, change, go)
+                Page.HOME -> HomePage(settings, change, go, left)
                 Page.WEATHER -> ChoicePage(
                     "Weather", null, settings.weather,
                     listOf(
@@ -143,21 +149,21 @@ internal typealias Change = ((Settings) -> Settings) -> Unit
 
 @Composable
 internal fun MainPage(
-    view: View, settings: Settings, devices: List<PairedDevice>, change: Change = {}, go: (Page) -> Unit = {},
+    view: View, settings: Settings, devices: List<PairedDevice>, change: Change = {}, go: (Page) -> Unit = {}, from: Page? = null,
     onNewCode: () -> Unit = {}, onClose: () -> Unit = {}, onLeave: () -> Unit = {},
 ) {
     PanelPage("Settings") {
-        Line("Name", settings.name, first = true) { go(Page.NAME) }
-        Line("Home screen", "Clock, weather and card") { go(Page.HOME) }
-        Line("Place", settings.place?.name?.ifBlank { "Set" } ?: "Not set") { go(Page.PLACE) }
+        Line("Name", settings.name, first = from == null || from == Page.NAME) { go(Page.NAME) }
+        Line("Home screen", "Clock, weather and card", first = from == Page.HOME) { go(Page.HOME) }
+        Line("Place", settings.place?.name?.ifBlank { "Set" } ?: "Not set", first = from == Page.PLACE) { go(Page.PLACE) }
         Gap()
-        Line("Who can cast", settings.approval.words) { go(Page.WHO) }
-        Line("Remembered devices", if (devices.isEmpty()) "None" else devices.size.toString()) { go(Page.DEVICES) }
+        Line("Who can cast", settings.approval.words, first = from == Page.WHO) { go(Page.WHO) }
+        Line("Remembered devices", if (devices.isEmpty()) "None" else devices.size.toString(), first = from == Page.DEVICES) { go(Page.DEVICES) }
         Line("New code", view.pairing.code?.joinToString(" ") ?: "") { onNewCode() }
         Switch("Show the code during a cast", settings.codeDuringCast) { change { it.copy(codeDuringCast = !it.codeDuringCast) } }
         Gap()
-        Line("Server", settings.relay.ifBlank { "None" }) { go(Page.SERVER) }
-        Line("About Contrail", BuildConfig.VERSION_NAME) { go(Page.ABOUT) }
+        Line("Server", settings.relay.ifBlank { "None" }, first = from == Page.SERVER) { go(Page.SERVER) }
+        Line("About Contrail", BuildConfig.VERSION_NAME, first = from == Page.ABOUT) { go(Page.ABOUT) }
         Line("Close settings", "") { onClose() }
         Line("Leave Contrail", "") { onLeave() }
     }
@@ -171,8 +177,8 @@ private val Approval.words
     }
 
 @Composable
-internal fun HomePage(settings: Settings, change: Change, go: (Page) -> Unit) = PanelPage("Home screen", "What this display shows when nothing is being cast.") {
-    Switch("Name of the display", settings.showName, first = true) { change { it.copy(showName = !it.showName) } }
+internal fun HomePage(settings: Settings, change: Change, go: (Page) -> Unit, from: Page? = null) = PanelPage("Home screen", "What this display shows when nothing is being cast.") {
+    Switch("Name of the display", settings.showName, first = from == null) { change { it.copy(showName = !it.showName) } }
     Switch("Clock", settings.showClock) { change { it.copy(showClock = !it.showClock) } }
     Switch("Date", settings.showDate) { change { it.copy(showDate = !it.showDate) } }
     Gap()
@@ -184,6 +190,7 @@ internal fun HomePage(settings: Settings, change: Change, go: (Page) -> Unit) = 
             settings.weather == WeatherDetail.SIMPLE -> "Temperature"
             else -> "Detailed"
         },
+        first = from == Page.WEATHER || from == Page.PLACE,
     ) { go(if (settings.place == null) Page.PLACE else Page.WEATHER) }
     Line(
         "Temperature in",
@@ -192,6 +199,7 @@ internal fun HomePage(settings: Settings, change: Change, go: (Page) -> Unit) = 
             UnitChoice.CELSIUS -> "Celsius"
             UnitChoice.FAHRENHEIT -> "Fahrenheit"
         },
+        first = from == Page.UNIT,
     ) { go(Page.UNIT) }
     Line(
         "Time with",
@@ -200,8 +208,9 @@ internal fun HomePage(settings: Settings, change: Change, go: (Page) -> Unit) = 
             ClockStyle.TWELVE -> "12 hours"
             ClockStyle.TWENTY_FOUR -> "24 hours"
         },
+        first = from == Page.CLOCK,
     ) { go(Page.CLOCK) }
-    Line("Code card", if (settings.card == CardShape.TALL) "Tall" else "Wide") { go(Page.CARD) }
+    Line("Code card", if (settings.card == CardShape.TALL) "Tall" else "Wide", first = from == Page.CARD) { go(Page.CARD) }
 }
 
 internal const val PLACE_WORDS = "With a place, the home screen shows the weather there, and the sun and the moon where they really are. " +

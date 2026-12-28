@@ -23,11 +23,15 @@ export interface State {
   sound?: boolean
   notice?: string
   devices: number
+  /** Whether the sky behind the home screen is painted. */
+  sky?: boolean
 }
 
 export class Television {
   state: State = { phase: 'HOME', devices: 0 }
   readonly history: State[] = []
+  /** The displays that this one finds on its network, itself included, once it was asked to look. */
+  nearby = ''
   readonly #log: Subprocess<'ignore', 'pipe', 'inherit'>
   #pictures = 0
 
@@ -44,7 +48,12 @@ export class Television {
       rest = lines.pop()!
       for (const line of lines) {
         if (!line.startsWith('{')) continue
-        this.state = JSON.parse(line) as State
+        const said = JSON.parse(line) as State & { nearby?: string }
+        if (said.nearby !== undefined) {
+          this.nearby = said.nearby
+          continue
+        }
+        this.state = said
         this.history.push(this.state)
       }
     }
@@ -79,6 +88,31 @@ export class Television {
       await $`adb shell input keyevent KEYCODE_${key}`.quiet()
       await Bun.sleep(350)
     }
+  }
+
+  /** What has the focus, with everything that is written in it. */
+  async focused(): Promise<string> {
+    await $`adb shell uiautomator dump /data/local/tmp/ui.xml`.quiet().nothrow()
+    const tree = await $`adb exec-out cat /data/local/tmp/ui.xml`.quiet().nothrow().text()
+    const at = tree.indexOf('focused="true"')
+    if (at < 0) return ''
+    // The node may have its words itself, or in the nodes inside it, which follow it.
+    const from = tree.lastIndexOf('<node', at)
+    const next = tree.indexOf('focusable="true"', tree.indexOf('>', at))
+    const part = tree.slice(from, next < 0 ? undefined : tree.lastIndexOf('<node', next))
+    return [...part.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(found => found[1]!).join(' ')
+  }
+
+  /** Goes down a list with the remote until the line that begins with these words has the focus, and presses OK. */
+  async choose(line: string): Promise<void> {
+    const seen: string[] = []
+    for (let i = 0; i < 16; i++) {
+      const focused = await this.focused()
+      if (focused.startsWith(line)) return this.press('DPAD_CENTER')
+      seen.push(focused)
+      await this.press('DPAD_DOWN')
+    }
+    throw new Error(`there is no "${line}" to choose, only ${seen.join(' | ')}`)
   }
 
   async type(text: string): Promise<void> {
