@@ -182,6 +182,7 @@ export class Phone {
 
   /** Says yes to the system, which asks before anyone films the screen. The words differ from one Android to the next. With [app] it may film only that one. */
   async agreeToFilm(app?: string): Promise<void> {
+    const before = this.view?.scene
     for (let i = 0; i < 12; i++) {
       const nodes = await this.nodes()
       const find = (words: RegExp) => nodes.find(node => words.test(node.text))
@@ -193,7 +194,7 @@ export class Phone {
       // First the list with both is opened, then the whole screen is picked from it, then the button is pressed.
       const next = wanted ?? (one ? (whole ?? one) : (go ?? whole))
       if (!next) {
-        if (this.view && this.view.scene !== 'choosing') return
+        if (before === 'choosing' && this.view?.scene !== before) return
         await Bun.sleep(700)
         continue
       }
