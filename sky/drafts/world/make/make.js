@@ -73,7 +73,7 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
     let view = 0, blocked = 0
     for (let q = 20; q < 400; q += 20) blocked = Math.max(blocked, plan.at(x + look[0] * q, z + look[1] * q) + 7 - h)
     for (let q = 60; q < 2600; q += 60) if (sea.at(x + look[0] * q, z + look[1] * q) < 0) view++
-    const score = view * 0.05 - Math.abs(h - 42) * 0.02 - look[0] * 1.2 - Math.abs(steep - 0.12) * 5 - Math.abs(gap - 90) * 0.004 - d * 0.0012 - Math.max(blocked, -8) * 0.12
+    const score = view * 0.05 - Math.abs(h - 42) * 0.02 - look[0] * 1.2 - Math.abs(steep - 0.12) * 5 - Math.abs(gap - 100) * 0.003 - Math.max(d - 230, 0) * 0.004 - Math.max(blocked, -8) * 0.12
     if (!home || score > home.score) home = { score, x, z, look, h }
   }
   home.yaw = Math.atan2(home.look[0], home.look[1])
@@ -168,7 +168,7 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
   const halfway = [(middle[0] + home.x) / 2 + harbour.out[0] * 160, (middle[1] + home.z) / 2 + harbour.out[1] * 160]
   const centres = [halfway, [middle[0] + 300, middle[1]], [middle[0] + 1500, middle[1] - 1500], [9000, -62000], [9000, -62000]]
   const ways = [...streets.map(s => ({ ...s, town: true })), ...country, ...roads], maps = []
-  const edge = [...harbour.quay], back = harbour.quay.map(([x, z]) => { const g = [sea.at(x + 20, z) - sea.at(x - 20, z), sea.at(x, z + 20) - sea.at(x, z - 20)], l = Math.hypot(...g) || 1; return [x + g[0] / l * 34, z + g[1] / l * 34] })
+  const edge = [...harbour.quay], back = harbour.quay.map(([x, z]) => { const g = [sea.at(x + 20, z) - sea.at(x - 20, z), sea.at(x, z + 20) - sea.at(x, z - 20)], l = Math.hypot(...g) || 1; return [x + g[0] / l * 62, z + g[1] / l * 62] })
   const yard = [...edge, ...back.reverse()]
   const insideYard = (x, z) => { let inside = false; for (let i = 0, j = yard.length - 1; i < yard.length; j = i++) if ((yard[i][1] > z) !== (yard[j][1] > z) && x < (yard[j][0] - yard[i][0]) * (z - yard[i][1]) / (yard[j][1] - yard[i][1]) + yard[i][0]) inside = !inside; return inside }
   for (let level = 0; level < CELLS.length; level++) {
@@ -190,10 +190,9 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
       for (let k = 0; k < size2; k++) if (near[k] < 1e6) {
         const x = map.x(k % n), z = map.z(Math.floor(k / n)), inside = insideYard(x, z), d = inside ? near[k] : -near[k]
         water[k] = Math.max(water[k], d)
-        if (inside) height[k] = mix(Math.max(height[k], QUAY), QUAY, smooth(34, 12, near[k]) * smooth(9, 3, height[k]))
+        if (inside) height[k] = mix(Math.max(height[k], QUAY), QUAY, smooth(62, 14, near[k]) * smooth(9, 3, height[k]))
         else if (water[k] > 0 && near[k] < 60) height[k] = Math.max(height[k], QUAY * smooth(50, 2, near[k]))
       }
-      trace(map, harbour.pier, Math.max(12, step * 1.5), (k, d) => { water[k] = Math.max(water[k], 3.4 - d) })
     }
     // Rivers: the surface is the water's, and the bank is where it ends
     for (const line of level < 3 ? rivers : level === 3 ? [...rivers, ...beyond] : beyond) trace(map, line, a => a[3] + Math.max(24, 2.2 * step), (k, d, s, t) => {
@@ -217,9 +216,19 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
       const pool = Math.max(26, step * 1.4), even = Math.min(1, (18 / step) ** 2)
       for (const l of lamps) splat(l[0], l[1], pool, (k, d) => { lit[k] += (step > 10 ? even * (1 - d / pool) : (1 - d / pool) / (1 + (d / 6.5) ** 2) ** 1.5) * (l[3] ? 0.6 : 1) })
     }
+    // How high the houses stand, in steps of 12.5 cm, for the shadows they throw
+    const tall = new Uint8Array(size2)
+    if (level < 2) for (const [x, z, yaw, w, d, high] of houses) {
+      const c = Math.cos(yaw), q = Math.sin(yaw)
+      splat(x, z, Math.hypot(w, d) / 2 + step, k => {
+        const u = map.x(k % n) - x, v = map.z(Math.floor(k / n)) - z, a = Math.abs(u * c - v * q), b = Math.abs(u * q + v * c)
+        const cover = clamp((w / 2 - a) / step + 0.5) * clamp((d / 2 - b) / step + 0.5)
+        if (cover > 0) tall[k] = Math.max(tall[k], cover * (high + Math.max(0, d / 2 - b) * 0.8) * 8)
+      })
+    }
     // The ground under the house is level
     if (level < 2) splat(home.x, home.z, 30, (k, d) => { height[k] = mix(home.h, height[k], smooth(12, 29, d)) })
-    maps.push({ cell: step, n, x0: map.x0, z0: map.z0, height, water, paved, lived, lit })
+    maps.push({ cell: step, n, x0: map.x0, z0: map.z0, height, water, paved, lived, lit, tall })
     yield 'map ' + level + ' done'
   }
 

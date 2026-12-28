@@ -36,9 +36,9 @@ function valley(x, z) {
 function before(x, z, c, seed) {
   const [tx, tz] = TOWN
   const broad = noise(x / 21000, z / 21000, seed + 11), fine = noise(x / 4300, z / 4300, seed + 12), small = noise(x / 1300, z / 1300, seed + 14)
-  let h = 88 + 0.0024 * Math.max(c, 0) + 38 * broad + 58 * fine + 26 * small
+  let h = 96 + 0.0034 * Math.max(c, 0) + 52 * broad + 72 * fine + 34 * small
   const ridge = 1 - Math.abs(noise(x / 17000, z / 26000, seed + 15))
-  h += smooth(6000, 24000, c + 9000 * broad) * (90 + 420 * ridge * ridge)
+  h += smooth(5000, 21000, c + 9000 * broad) * (120 + 520 * ridge * ridge)
   h += smooth(38000, 90000, c + 16000 * noise(x / 40000, z / 40000, seed + 16)) * (300 + 950 * ridge)
   h += 120 * bump(x, z, tx + 300, tz - 2100, 850) + 105 * bump(x, z, tx + 900, tz + 2500, 900) + 60 * bump(x, z, tx - 2300, tz - 2500, 700)
   h = mix(12 + 0.004 * Math.max(x - tx, 0), h, mix(0.06, 1, valley(x, z)))

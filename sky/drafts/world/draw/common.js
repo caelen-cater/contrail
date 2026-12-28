@@ -70,3 +70,28 @@ Field fieldAt(vec2 q) {
 /** One place that stands for the whole field, the same for all of it. */
 vec2 middleOf(Field f) { vec2 c = (f.low + f.high) * .5, p = c; for (int i = 0; i < 3; i++) p = c - (bend(p) - p); return p; }
 `
+
+// What a field is good for, decided at one place for the whole of it: woods on steep and high ground, moor above them.
+export const LANDUSE = `
+uniform sampler2D grain;
+struct Use { vec2 middle; float high, tilt, wood, moor; bool trees; };
+Use useOf(Field f) {
+  Use u; u.middle = middleOf(f); float w; int l = mapFor(u.middle, 1, w); u.high = heightOn(l, u.middle);
+  u.tilt = length(textureLod(slopes, onMap(max(l, 2), u.middle), 1.).xy);
+  float wild = textureLod(grain, u.middle / 5200., 0.).r;
+  u.wood = .04 + 1.1 * smoothstep(.10, .22, u.tilt) + .75 * smoothstep(.56, .72, wild) + .25 * smoothstep(150., 330., u.high);
+  u.moor = smoothstep(250., 420., u.high + 160. * (textureLod(grain, u.middle / 1370., 0.).g - .5) + 260. * (u.tilt - .1));
+  vec4 here = textureLod(facts, onMap(l, u.middle), 0.);
+  u.trees = unit(again(f.id + 3u)) < u.wood && u.moor < .6 && u.high > 3. && here.z < .15 && here.x > 25.; return u;
+}
+`
+
+// The light that falls out of the large window of the house.
+export const HOME = `
+uniform vec4 homeAt; uniform vec3 homeLook; uniform float homeLight; // homeAt: the middle of the window and half its width
+vec3 homeGlow(vec3 at, vec3 n) {
+  vec3 d = at - homeAt.xyz; float ahead_ = dot(d, homeLook); if (homeLight <= 0. || ahead_ < .02 || dot(d, d) > 6400.) return vec3(0.);
+  vec3 side = vec3(homeLook.z, 0., -homeLook.x); float x = clamp(dot(d, side), -homeAt.w, homeAt.w), y = clamp(d.y, -1.2, 1.2); d = homeAt.xyz + side * x * .7 + vec3(0., y * .7, 0.) - at; float l = dot(d, d) + 1.5;
+  return homeLight * vec3(1., .66, .36) * .34 * homeAt.w * 5.2 * ahead_ * max(dot(n, d) + .15 * sqrt(l), 0.) / (3.14159 * l * l);
+}
+`

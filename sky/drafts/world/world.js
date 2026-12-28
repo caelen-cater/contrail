@@ -7,18 +7,34 @@ import { Ground } from './draw/ground.js'
 import { WATER, Water } from './draw/water.js'
 import { MAPS } from './draw/common.js'
 import { WHOLE, into, matrix, program, texture, whole } from './draw/gl.js'
-import { DICE, EARTH, FIELDS, MAP } from './draw/common.js'
+import { DICE, FIELDS, LANDUSE, MAP } from './draw/common.js'
+import { Houses } from './draw/houses.js'
+import { Trees } from './draw/trees.js'
+import { Solid, Things } from './draw/solid.js'
+import { Traffic, Wakes, buildSolids, buildThings } from './draw/harbour.js'
+import { buildHome, eveningPicture } from './draw/home.js'
+import { Lights } from './draw/lights.js'
+import { smooth } from './make/noise.js'
 
 const LEAN = `in vec2 spot; out vec4 o; uniform highp sampler2DArray heights; uniform float cell; uniform int level;
 float h(ivec2 p) { return texelFetch(heights, ivec3(clamp(p, ivec2(0), textureSize(heights, 0).xy - 1), level), 0).r; }
 void main() { ivec2 p = ivec2(gl_FragCoord.xy); o = vec4(h(p + ivec2(1, 0)) - h(p - ivec2(1, 0)), h(p + ivec2(0, 1)) - h(p - ivec2(0, 1)), 0., 1.) / (2. * cell); }`
 
-// How high above the ground the shadow of the land reaches: below 0 the sun is there, and the number says how clearly
-const SHADE = `in vec2 spot; out vec4 o; ${MAP} uniform vec3 sunTo; uniform int level;
+// What stands on the ground: houses from the map, woods where the fields say so. In steps of 12.5 cm.
+const TOPS = `in vec2 spot; out vec4 o; ${MAP} ${DICE} ${FIELDS} ${LANDUSE} uniform highp sampler2D tall; uniform int level;
 void main() {
-  vec2 p = mapAt[level].xy + (gl_FragCoord.xy / vec2(textureSize(shadeSize, 0)) * mapAt[level].w - .5) * mapAt[level].z; float h = heightOn(level, p), most = -1e3, flat_ = length(sunTo.xz); vec2 d = sunTo.xz / flat_; float rise = max(sunTo.y, .004) / flat_;
-  float t = mapAt[level].z * 1.5;
-  for (int i = 0; i < 48; i++) { vec2 at = p + d * t; float w; int l = mapFor(at, level, w); float up = heightOn(l, at) + t * t / 12742e3 * -1. - h - t * rise; most = max(most, up); t = t * 1.11 + mapAt[level].z * .8; if (t * rise > 1900.) break; }
+  vec2 p = mapAt[level].xy + (gl_FragCoord.xy - .5) * mapAt[level].z; float h = texelFetch(tall, ivec2(gl_FragCoord.xy), 0).r; vec2 q = bend(p);
+  Field f = fieldAt(q); Use u = useOf(f); vec4 fact = textureLod(facts, onMap(level, p), 0.);
+  if (u.trees && fact.x > 2. && fact.y > 1. && fact.z < .3) { vec2 g = min(f.gap.xz, f.gap.yw); h = max(h, (9. + 3. * texture(grain, p / 83.).g) * smoothstep(0., mapAt[level].z * 1.5 + 2., min(g.x, g.y)) / 32.); }
+  o = vec4(h);
+}`
+
+// How high above the ground the shadow of the land reaches: below 0 the sun is there, and the number says how clearly
+const SHADE = `in vec2 spot; out vec4 o; ${MAP} uniform sampler2DArray tops; uniform vec3 sunTo; uniform int level;
+float high(int l, vec2 p) { return heightOn(l, p) + textureLod(tops, onMap(l, p), 0.).r * 31.875; }
+void main() {
+  vec2 p = mapAt[level].xy + (spot * mapAt[level].w - .5) * mapAt[level].z, d = normalize(sunTo.xz + 1e-6); float h = heightOn(level, p), most = -1e3, rise = max(sunTo.y, .004) / max(length(sunTo.xz), 1e-3), t = mapAt[level].z * 1.2;
+  for (int i = 0; i < 40; i++) { vec2 at = p + d * t; float w; int l = mapFor(at, level, w); most = max(most, high(l, at) - t * t / 12742e3 - h - t * rise); t = t * 1.13 + mapAt[level].z * .8; if (t * rise > 1700.) break; }
   o = vec4(most, 0., 0., 1.);
 }`
 
@@ -29,7 +45,12 @@ export class World {
     this.water = new Water(gl)
     this.ground = new Ground(gl, air.source, WATER)
     this.leanProgram = program(gl, WHOLE, LEAN, 'lean')
-    this.shadeProgram = program(gl, WHOLE, SHADE.replace('uniform int level;', 'uniform int level; uniform highp sampler2D shadeSize;'), 'shade')
+    this.topsProgram = program(gl, WHOLE, TOPS, 'tops')
+    this.shadeProgram = program(gl, WHOLE, SHADE, 'shade')
+    this.houses = new Houses(gl, air.source)
+    this.trees = new Trees(gl, air.source)
+    this.solid = new Solid(gl, air.source); this.things = new Things(gl, air.source); this.wakes = new Wakes(gl, air.source); this.lights = new Lights(gl, air.source, WATER)
+    this.screen = eveningPicture(gl)
     this.took = {}
     this.ready = this.build(make)
   }
@@ -42,8 +63,9 @@ export class World {
     this.heights = texture(gl, { width: n, deep: MAPS, format: 'r32f', near: true })
     this.facts = texture(gl, { width: n, deep: MAPS, format: 'rgba16f' })
     this.slopes = texture(gl, { width: n, deep: MAPS, format: 'rg16f', levels: true, sharp: 8 })
-    this.shades = texture(gl, { width: 512, deep: MAPS, format: 'r16f' })
-    this.shadeSize = { target: gl.TEXTURE_2D, ...texture(gl, { width: 512, height: 512, format: 'r8' }) }
+    this.shades = texture(gl, { width: 1024, deep: MAPS, format: 'r16f' })
+    this.tops = texture(gl, { width: n, deep: MAPS, format: 'r8' })
+    this.grain = grain(gl)
     let longest = 0
     for (const [i, m] of land.maps.entries()) {
       const at = performance.now(), mixed = new Float32Array(n * n * 4)
@@ -55,42 +77,73 @@ export class World {
       if (!make) await new Promise(done => setTimeout(done, 0))
     }
     this.slopes.mips()
-    this.grain = grain(gl); this.crowns = crowns(gl, this.frames)
+    const tall = texture(gl, { width: n, format: 'r8' })
+    for (const [i, m] of land.maps.entries()) {
+      gl.bindTexture(gl.TEXTURE_2D, tall.texture); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RED, gl.UNSIGNED_BYTE, m.tall)
+      into(gl, this.frames, this.tops, i); this.topsProgram.use().set({ ...this.maps(), tall }); gl.uniform1i(this.topsProgram.at('level'), i); whole(gl)
+    }
+    tall.drop()
+    this.houses.set(land.houses); this.trees.set(land.trees)
+    const wet = (x, z) => this.factAt('water', x, z), high = (x, z) => this.heightAt(x, z)
+    const made = buildSolids(this.solid, land, high); this.home = buildHome(this.solid, land.home); this.beacon = made.lamp
+    buildThings(this.things); this.traffic = new Traffic(land, wet, high, made.berths, [30, 60, 120, 170][this.step]); this.lights.set(land, wet)
+    this.crowns = crowns(gl, this.frames)
     this.took.longest = longest; this.took.whole = performance.now() - start
   }
+
+  maps() { return { mapAt: this.mapAt, heights: this.heights, facts: this.facts, slopes: this.slopes, grain: this.grain } }
 
   shadow(frame) {
     const { gl } = this, s = frame.sun.towards
     if (this.shadeFor && Math.hypot(s[0] - this.shadeFor[0], s[1] - this.shadeFor[1], s[2] - this.shadeFor[2]) < 0.0008) return
     this.shadeFor = [...s]
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND)
-    for (let i = 0; i < MAPS; i++) { into(gl, this.frames, this.shades, i); this.shadeProgram.use().set({ heights: this.heights, mapAt: this.mapAt, sunTo: s, shadeSize: this.shadeSize }); gl.uniform1i(this.shadeProgram.at('level'), i); whole(gl) }
+    for (let i = 0; i < MAPS; i++) { into(gl, this.frames, this.shades, i); this.shadeProgram.use().set({ heights: this.heights, mapAt: this.mapAt, tops: this.tops, sunTo: s }); gl.uniform1i(this.shadeProgram.at('level'), i); whole(gl) }
   }
 
-  /** Height of the ground, as the picture has it. */
-  heightAt(x, z) {
+  /** A place in the engine's metres: the earth is round, and the town, 26 km from the origin, already lies 54 m lower. */
+  stand(x, z, above = 0, height = Math.max(this.heightAt(x, z), 0)) { return [x, fallAt(x, z) + height + above, z] }
+  /** Height of the ground above the sea, as the picture has it. */
+  heightAt(x, z) { return this.factAt('height', x, z) }
+  factAt(name, x, z) {
     for (const m of this.land.maps) {
       const u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell
       if (u < m.n * 0.1 || v < m.n * 0.1 || u > m.n * 0.9 || v > m.n * 0.9) continue
-      const i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, k = j * m.n + i, h = m.height
+      const i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, k = j * m.n + i, h = m[name]
       return (h[k] * (1 - s) + h[k + 1] * s) * (1 - t) + (h[k + m.n] * (1 - s) + h[k + m.n + 1] * s) * t
     }
     return 0
   }
 
-  prepare(frame) { this.water.ready(frame.time); this.shadow(frame) }
+  prepare(frame) { this.water.ready(frame.time); this.shadow(frame); this.trees.ready() }
 
   draw(frame) {
     const { gl } = this, turn = matrix.times(frame.projection, matrix.turnOnly(frame.view)), eye = frame.camera.position
-    const planes = planesOf(turn), lift = Math.max(eye[1] - this.heightAt(eye[0], eye[2]), 0)
+    const planes = planesOf(turn), lift = Math.max(eye[1] - this.stand(eye[0], eye[2])[1], 0)
     const tiles = this.ground.choose(frame, planes, [1.4, 1.8, 2.4, 3][this.step], lift)
-    const shared = { ...this.air.values(frame), turn, lift, eye, mapAt: this.mapAt, heights: this.heights, facts: this.facts, slopes: this.slopes, shades: this.shades, grain: this.grain, crowns: this.crowns, lampLight: frame.night * 0.0035 * frame.camera.exposure }
+    const on = smooth(0.12, 0.5, frame.night), pixel = 2 * Math.tan(frame.camera.fov / 2) / frame.size[1], k = [0.5, 0.7, 1, 1][this.step] * 0.00087 / Math.max(pixel, 0.0006)
+    const houseRing = [4200 * k, 5600 * k], treeRing = [900 * k, 4500 * k]
+    const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, crowns: this.crowns, houseRing, treeRing, lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeLight: smooth(0.02, 0.3, frame.night) * 0.016 * frame.camera.exposure, screen: this.screen, time: frame.time }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE)
     this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: [1, 2, 4, 6][this.step] }, tiles)
     gl.disable(gl.CULL_FACE)
-    this.counted = { tiles: tiles.length / 4 }
+    const houses = this.houses.draw(shared, planes, houseRing)
+    const { lists, lamps, wakes } = this.traffic.at(frame.time, eye)
+    this.solid.draw(shared); this.things.draw(shared, lists)
+    const trees = this.trees.draw(shared, planes, treeRing)
+    this.wakes.draw(shared, wakes)
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.solid.draw(shared, true); gl.disable(gl.BLEND)
+    if (on > 0) {
+      const moving = []
+      for (const [x, y, z, dx, dz, size] of lamps) { const ahead = ((eye[0] - x) * dx + (eye[2] - z) * dz) / (Math.hypot(eye[0] - x, eye[1] - y, eye[2] - z) || 1), front = smooth(-0.05, 0.5, ahead), back = smooth(0.05, -0.4, ahead); if (front > 0) moving.push(x, y, z, front * front * 5 * size, 1, 0.9, 0.76, 1); if (back > 0) moving.push(x - dx * 4.3, y, z - dz * 4.3, back * 0.3 * size, 1, 0.07, 0.03, 1) }
+      const turn_ = (frame.time / 10) % 1, flash = Math.exp(-(((turn_ - 0.5) * 10) ** 2) * 3) + Math.exp(-(((turn_ - 0.62) * 10) ** 2) * 3); moving.push(...this.beacon, 0.3 + 26 * flash, 1, 0.92, 0.78, 0)
+      this.lights.draw({ ...shared, ...this.water.values(frame.time) }, moving, [2 / frame.size[0], 2 / frame.size[1]], pixel)
+    }
+    this.counted = { tiles: tiles.length / 4, houses, trees }
   }
 }
+
+const fallAt = (x, z) => { const r = x * x + z * z; return -r / (6371e3 + Math.sqrt(6371e3 ** 2 - r)) }
 
 function planesOf(m) {
   const row = i => [m[i], m[4 + i], m[8 + i], m[12 + i]], w = row(3), out = []

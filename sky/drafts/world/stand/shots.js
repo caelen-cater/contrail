@@ -16,10 +16,54 @@ export function frameOf({ time, position, look, fov = 50, near = 1, far = 6e5, e
   return { time, view, projection, night, camera: { position, forward, up, fov: fov * R, near, far, exposure }, sun: { towards: towards(...sun), light: SUN }, moon: { towards: towards(...moon), light: [1.6e-4 * moonStrength, 1.7e-4 * moonStrength, 1.9e-4 * moonStrength] } }
 }
 
+/** How a camera would open for the light that a sun at this height leaves. */
+export function exposureFor(height) {
+  const table = [[-90, 230], [-18, 230], [-12, 170], [-8, 100], [-4.2, 38], [-2, 14], [0, 5.4], [3, 2.5], [8, 1.45], [14, 1.08], [30, 0.86], [90, 0.8]]
+  let i = 1; while (table[i][0] < height) i++
+  const [a, b] = [table[i - 1], table[i]], t = (height - a[0]) / (b[0] - a[0])
+  return Math.exp(mix(Math.log(a[1]), Math.log(b[1]), t))
+}
+
+const bearingOf = (x, z) => Math.atan2(x, -z) / R
+const strip = (sun, more = {}) => (t, world, size) => {
+  const { hill, town } = world.land, at = world.stand(hill.x, hill.z, 40)
+  return frameOf({ time: 700 + t, position: at, look: towards(bearingOf(town.x - hill.x, town.z - hill.z) + 6, 25.8), fov: 56, near: 4, exposure: exposureFor(sun[1]), sun, size, ...more })
+}
+
+/** From the start of a flight, 10,600 m up, to the window of the house. `u` runs from 0 to 1, and as well backwards. */
+export function descent(u, world, size, time = 300) {
+  const { home } = world.land, [lx, lz] = home.look, e = clamp(u * u * (3 - 2 * u) * 0.75 + u * 0.25), far = 26470 * Math.exp(Math.log(30 / 26470) * e), high = mix(10600, 0, 0) * Math.exp(Math.log(3.4 / 10600) * e)
+  const from = bearingOf(-home.x, -home.z), to = bearingOf(lx, lz), way = ((to - from + 540) % 360) - 180, turn = from + way * smooth(0.12, 0.93, e), d = towards(turn, 0)
+  const at = world.stand(home.x + d[0] * far, home.z + d[2] * far, 0, 0), ground = world.stand(home.x, home.z, 0, home.y), floor = Math.max(world.heightAt(at[0], at[2]), 0) + 6 * smooth(0.35, 0.8, e) + 2
+  at[1] = mix(high, Math.max(high + home.y, 0) + at[1], smooth(0, 0.3, e)); at[1] = Math.max(at[1], world.stand(at[0], at[2], 0, 0)[1] + Math.min(floor, home.y + high))
+  const window_ = [home.x + lx * 5, ground[1] + mix(0, 2.5, smooth(0.5, 1, e)), home.z + lz * 5], aim = unit(window_.map((v, i) => v - at[i])), start = towards(8, -13), k = smooth(0, 0.42, e)
+  const height = mix(14, -4.4, smooth(0.05, 0.9, e)), sun = [mix(-52, -72, e), height]
+  return frameOf({ time: time + u * 8, position: at, look: unit(start.map((v, i) => mix(v, aim[i], k))), fov: mix(50, 42, e), near: clamp(high * 0.04, 0.5, 200), exposure: exposureFor(height), sun, size })
+}
+
 export const shots = {
-  high: Object.assign((t, world, size) => frameOf({ time: 40 + t, position: [0, 10600, -245 * t], look: towards(4, -13), fov: 50, near: 200, exposure: 1, sun: [-52, 14], size }), { seconds: 4 }),
+  high: (t, world, size) => frameOf({ time: 40 + t, position: [0, 10600, -245 * t], look: towards(8, -13), fov: 50, near: 200, exposure: exposureFor(14), sun: [-46, 14], size }),
+  descent: (t, world, size) => descent(t / 8, world, size),
   bay: (t, world, size) => {
-    const { town } = world.land, from = [town.x - 2300 + 62 * t, 300, town.z + 900 - 24 * t], to = [town.x + 200, 10, town.z]
-    return frameOf({ time: 40 + t, position: from, look: [to[0] - from[0], to[1] - from[1], to[2] - from[2]], fov: 45, near: 8, sun: [250, 24], size })
+    const { town } = world.land, from = world.stand(town.x - 1750 + 62 * t, town.z + 1250 - 30 * t, 300, 0), to = world.stand(town.x + 250, town.z - 150, 10, 0)
+    return frameOf({ time: 40 + t, position: from, look: [to[0] - from[0], to[1] - from[1], to[2] - from[2]], fov: 45, near: 8, exposure: exposureFor(22), sun: [262, 22], size })
+  },
+  /** The last approach, at dusk. */
+  house: (t, world, size) => {
+    const { home } = world.land, u = t / 4, e = u * u * (3 - 2 * u) * 0.5 + u * 0.5, [lx, lz] = home.look, far = mix(120, 25, e ** 0.8), side = mix(26, 3.5, e), up = mix(24, 3.6, e)
+    const at = world.stand(home.x + lx * (far + 5) + lz * side, home.z + lz * (far + 5) - lx * side, up, home.y), to = world.stand(home.x + lx * 5, home.z + lz * 5, mix(3.2, 2.5, e), home.y)
+    return frameOf({ time: 400 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 42, near: 0.5, exposure: exposureFor(-4.4), sun: [288, -4.4], size })
+  },
+  night: (t, world, size) => {
+    const { town } = world.land, at = world.stand(town.x - 2600 + 70 * t, town.z + 2900 - 60 * t, 1500, 0), to = world.stand(town.x + 500, town.z - 500, 260, 0)
+    return frameOf({ time: 500 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 46, near: 30, exposure: exposureFor(-20), sun: [320, -20], moonStrength: 5, moon: [250, 38], size })
+  },
+  'strip-noon': strip([178, 56]),
+  'strip-evening': strip([244, 1.6]),
+  'strip-night': strip([330, -22], { moonStrength: 5, moon: [285, 30] }),
+  /** For looking around: ?shot=free&at=x,height above the ground,z&look=bearing,height&fov=50&sun=bearing,height&exposure=1, places relative to the town. */
+  free: (t, world, size) => {
+    const ask = new URLSearchParams(location.search), list = (name, or) => (ask.get(name) ?? or).split(',').map(Number), [x, y, z] = list('at', '0,60,0'), { town } = world.land, px = town.x + x, pz = town.z + z
+    return frameOf({ time: 40 + t, position: world.stand(px, pz, y), look: towards(...list('look', '0,-10')), fov: +(ask.get('fov') ?? 50), near: +(ask.get('near') ?? 1), sun: list('sun', '250,24'), exposure: +(ask.get('exposure') ?? 1), moonStrength: +(ask.get('moon') ?? 0), size })
   },
 }
