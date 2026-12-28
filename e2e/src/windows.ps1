@@ -61,7 +61,10 @@ function Find([string]$name) {
 }
 
 while ($null -ne ($line = [Console]::In.ReadLine())) {
-    $word, $rest = $line -split "`t"
+    # In lists: PowerShell makes a word out of a list of one, and its first letter out of that.
+    $words = @($line -split "`t")
+    $word = $words[0]
+    $rest = @($words | Select-Object -Skip 1)
     try {
         switch ($word) {
             'shot' {

@@ -16,6 +16,11 @@ mkdir -p "$out" "$work"
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 cd "$work"
 flatpak-builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse \
-  --state-dir="$work/state" --repo="$work/repo" "$work/build" "$here/$id.yml"
+  --state-dir="$work/state" --repo="$work/repo" "$work/build" "$here/$id.yml" || {
+  # The builder says that the description of the app is wrong, and not what about it.
+  flatpak run --filesystem="$work" --command=appstreamcli org.gnome.Sdk//51 \
+    compose --print-report=full --prefix=/ --origin="$id" --result-root="$work/report" "$work/build/files" || true
+  exit 1
+}
 flatpak build-bundle "$work/repo" "$out/Contrail-$version-$(uname -m).flatpak" "$id" \
   --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
