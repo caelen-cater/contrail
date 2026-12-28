@@ -4,7 +4,7 @@ use std::{collections::HashMap, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
 use tokio::{
-    io::{AsyncRead, AsyncWrite},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite},
     sync::{mpsc, oneshot},
     time::{Instant, sleep_until, timeout},
 };
@@ -473,12 +473,20 @@ where
         code: CloseCode::from(code),
         reason: "".into(),
     };
-    let _ = timeout(CLOSE_TIMEOUT, async {
-        socket.close(Some(frame)).await?;
-        while let Some(message) = socket.next().await {
-            message?;
+    let say_and_listen = async {
+        let _ = socket.close(Some(frame)).await;
+        loop {
+            match socket.next().await {
+                Some(Ok(_)) => {}
+                Some(Err(_)) => break,
+                None => return,
+            }
         }
-        Ok::<_, WsError>(())
-    })
-    .await;
+        // The rest of a frame that was too large, for one. A system that finds unread data
+        // in a socket when it is closed takes back what was sent last, Windows above all,
+        // and that is the reason for closing it.
+        let mut rest = [0; 4096];
+        while matches!(socket.get_mut().read(&mut rest).await, Ok(1..)) {}
+    };
+    let _ = timeout(CLOSE_TIMEOUT, say_and_listen).await;
 }
