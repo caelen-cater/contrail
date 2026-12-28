@@ -39,7 +39,9 @@ const films = Bun.serve({
   hostname: '0.0.0.0',
   fetch: request => fetch(new URL(new URL(request.url).pathname, made.origin), { method: request.method, headers: request.headers }),
 })
-const film = `http://${here}:${films.port}/film.mp4`
+/** For the display on this computer. The other one is for a display on the phone. */
+const film = `${made.origin}/film.mp4`
+const filmFromAfar = `http://${here}:${films.port}/film.mp4`
 const tv = await world.receiver('Kitchen TV', relay)
 const phone = await Phone.on(folder)
 const sdk = Number((await phone.shell('getprop', 'ro.build.version.sdk').text()).trim())
@@ -218,7 +220,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.shell('content', 'call', '--method', 'scan_volume', '--uri', 'content://media', '--arg', 'external_primary').nothrow()
     await phone.shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Pictures/plan.png').nothrow()
     const id = await until('the photo in the gallery', async () => /_id=(\d+)/.exec(await phone.shell('content', 'query', '--uri', 'content://media/external/images/media', '--projection', '_id:_display_name', '--where', "\"_display_name='plan.png'\"").text())?.[1], 30_000)
-    await phone.shell('am', 'start', '-W', '-a', 'android.intent.action.SEND', '-t', 'image/png', '--eu', 'android.intent.extra.STREAM', `content://media/external/images/media/${id}`, '--grant-read-uri-permission', '-n', `${APP}/sh.contrail.phone.MainActivity`)
+    await phone.shell('am', 'start', '-W', '-a', 'android.intent.action.SEND', '-d', `content://media/external/images/media/${id}`, '-t', 'image/png', '--eu', 'android.intent.extra.STREAM', `content://media/external/images/media/${id}`, '--grant-read-uri-permission', '-n', `${APP}/sh.contrail.phone.MainActivity`)
     await phone.tap('Kitchen TV')
     // This phone is behind a network of its own, so the display cannot fetch it, and it takes the other way.
     const { cast } = await tv.waitFor('the photo', ({ cast }) => cast.state === 'playing' && cast.media?.mime === 'image/png', 60_000)
@@ -349,7 +351,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     await Bun.sleep(5000)
     await phone.picture('display')
     let asked = 0
-    const code = await suite(['receiver', url!, '--insecure', '--media', film, '--wait', '60'], line => {
+    const code = await suite(['receiver', url!, '--insecure', '--media', filmFromAfar, '--wait', '60'], line => {
       if (!/should ask about|shows a two-digit number/.test(line)) return
       asked++
       void phone.waitForDisplay('buttons', state => state.approval && !state.number, 20_000).then(() => Bun.sleep(1200)).then(async () => {

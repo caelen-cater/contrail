@@ -63,5 +63,7 @@ class Puppet : BroadcastReceiver() {
         val line = intent.getStringExtra("say") ?: return
         val done = Told.act(Phone.get(context).desk, line) { path -> Files.read(context, Uri.fromFile(File(path))) }
         if (!done) Log.w("ContrailDesk", "not a command: $line")
+        // Whoever said it wants to know that it has arrived.
+        intent.getStringExtra("number")?.let { Log.i("ContrailDesk", "{\"did\":$it}") }
     }
 }

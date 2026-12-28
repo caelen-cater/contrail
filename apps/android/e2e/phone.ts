@@ -41,13 +41,14 @@ export class Phone {
       rest = lines.pop()!
       for (const line of lines) {
         if (!line.startsWith('{')) continue
-        let said: View | State
+        let said: View | State | { did: number }
         try {
-          said = JSON.parse(line) as View | State
+          said = JSON.parse(line) as View | State | { did: number }
         } catch {
           continue // The log cuts a line that is too long.
         }
-        if ('phase' in said) this.display = said
+        if ('did' in said) this.#done.add(said.did)
+        else if ('phase' in said) this.display = said
         else {
           this.view = said
           if (this.scenes.at(-1) !== said.scene) this.scenes.push(said.scene)
@@ -63,7 +64,11 @@ export class Phone {
   /** Starts the app afresh, with settings that only a debug build takes. */
   async open(settings: Record<string, string> = {}, { forget = false } = {}): Promise<void> {
     await this.shell('am', 'force-stop', APP)
-    if (forget) await this.shell('pm', 'clear', APP)
+    if (forget) {
+      await this.shell('pm', 'clear', APP)
+      // That takes back what was granted when it was installed.
+      for (const permission of ['CAMERA', 'RECORD_AUDIO', 'POST_NOTIFICATIONS']) await this.shell('pm', 'grant', APP, `android.permission.${permission}`).nothrow()
+    }
     this.view = undefined
     await this.shell('am', 'start', '-W', '-n', MAIN, ...Object.entries(settings).flatMap(([key, value]) => ['--es', key, `'${value}'`]))
     await until('the app to start', () => this.view, 60_000)
@@ -77,8 +82,13 @@ export class Phone {
 
   /** Something that a test does without the screens. The words are those of the desktop app's sender. */
   async say(command: string): Promise<void> {
-    await this.shell('am', 'broadcast', '-n', `${APP}/sh.contrail.phone.Puppet`, '--es', 'say', `'${command}'`)
+    const number = ++this.#said
+    await this.shell('am', 'broadcast', '--receiver-foreground', '-n', `${APP}/sh.contrail.phone.Puppet`, '--es', 'say', `'${command}'`, '--es', 'number', String(number))
+    await until(`the phone to hear "${command}"`, () => this.#done.has(number), 20_000)
   }
+
+  #said = 0
+  readonly #done = new Set<number>()
 
   async waitFor(what: string, test: (view: View) => unknown, timeout = 25_000): Promise<View> {
     try {
