@@ -42,6 +42,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The Swift and Kotlin bindings leave sockets to the app.** URLSession and OkHttp know the platform's certificates, proxies and permission for the local network. A Rust client would have to learn all of it, badly.
 - **UniFFI, although it is MPL-2.0.** It binds only its own files, and writing two bindings by hand would be the bigger risk. Apps have to name it in their list of licences.
 - **The conformance suite has its own implementation, in TypeScript.** Tests that share code with the thing they test share its mistakes. It found two bugs in the core in its first run.
+- **A display that was heard over IPv6 first is asked for its address again.** What is said over IPv6 holds only addresses of IPv6, often one that means nothing without an interface and has no place in a URL. The library that listens is content with it, and every connection then went through the relay.
 
 ## Relay
 
