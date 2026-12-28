@@ -36,5 +36,15 @@
   {"name": "e-cruise", "page": "index.html?files&warm=12&shot=cruise", "width": 640, "height": 360, "stills": [0]},
   {"name": "e-close", "page": "index.html?files&warm=12&shot=close", "width": 640, "height": 360, "stills": [0]},
   {"name": "e-dive", "page": "index.html?files&warm=12&shot=dive", "width": 640, "height": 360, "stills": [0]},
-  {"name": "e-night", "page": "index.html?files&warm=12&shot=night", "width": 640, "height": 360, "stills": [0]}
+  {"name": "e-night", "page": "index.html?files&warm=12&shot=night", "width": 640, "height": 360, "stills": [0]},
+  {"name": "f-ground-noon", "page": "index.html?files&shot=ground-noon", "width": 640, "height": 360, "seconds": 1, "fps": 30},
+  {"name": "f-ground-evening", "page": "index.html?files&shot=ground-evening", "width": 640, "height": 360, "seconds": 1, "fps": 30},
+  {"name": "f-cruise", "page": "index.html?files&shot=cruise", "width": 640, "height": 360, "seconds": 1, "fps": 30},
+  {"name": "f-close", "page": "index.html?files&shot=close", "width": 640, "height": 360, "seconds": 1, "fps": 30},
+  {"name": "f-dive", "page": "index.html?files&shot=dive", "width": 640, "height": 360, "seconds": 6, "fps": 30},
+  {"name": "f-night", "page": "index.html?files&shot=night", "width": 640, "height": 360, "seconds": 1, "fps": 30},
+  {"name": "p-ground-noon", "page": "index.html?files&shot=ground-noon&crop=700,440", "width": 640, "height": 360, "seconds": 1, "fps": 30},
+  {"name": "p-ground-evening", "page": "index.html?files&shot=ground-evening&crop=700,440", "width": 640, "height": 360, "seconds": 1, "fps": 30},
+  {"name": "p-cruise", "page": "index.html?files&shot=cruise&crop=640,640", "width": 640, "height": 360, "seconds": 1, "fps": 30},
+  {"name": "p-close", "page": "index.html?files&shot=close&crop=1100,200", "width": 640, "height": 360, "seconds": 1, "fps": 30}
 ]

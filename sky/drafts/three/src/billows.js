@@ -69,7 +69,7 @@ export function makeLamp(renderer, shell, grid, floors) {
       for (int i = 0; i < 3; i++) { float a = float(i) * 2.0944; ground += 0.2 * exp(-0.22 * along(at, normalize(vec3(cos(a), -0.8, sin(a))), min(2000.0, depth * 1.6), 5)); }
       lamp = vec4(sun, sky, ground, 1.0);
     }`,
-  { shell: { value: shell.texture }, layer: { value: 0 }, sunTowards: { value: null }, box: { value: [across, bottom, top, 0] }, thick: { value: 0.045 } })
+  { shell: { value: shell.texture }, layer: { value: 0 }, sunTowards: { value: null }, box: { value: [across, bottom, top, 0] }, thick: { value: 0.065 } })
   return {
     texture,
     bake(sun) {

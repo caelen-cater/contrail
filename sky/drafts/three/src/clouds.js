@@ -9,7 +9,7 @@ uniform sampler3D shell, billows, lamp;
 uniform vec4 box; // how wide the sky is until it repeats, the bottom and the top of the layer, the base of the clouds
 uniform float thick; uniform vec3 sunTowards;
 const float EARTH = ${EARTH}.0;
-const float REACH = 100.0; // the billows move the surface by no more than this
+const float REACH = 130.0; // the billows move the surface by no more than this
 vec3 inBox(vec3 q) { return vec3(q.xz / box.x, (q.y - box.y) / (box.z - box.y)).xyz; }
 vec2 shellAt(vec3 q) { return textureLod(shell, inBox(q), 0.0).rg; }
 
@@ -19,14 +19,14 @@ float depthAt(vec3 q, vec2 e, float wide, bool near, out float soft, out float c
   float y = q.y - box.w, calm = mix(0.3, 1.0, smoothstep(0.0, 260.0, y));
   vec4 b = textureLod(billows, q * (20.0 / 32000.0), log2(max(wide, 1.0) / 12.5)) - 0.74;
   float torn = clamp(e.y + b.r * 1.4 + 0.25 - 0.35 * smoothstep(0.0, 700.0, y), 0.0, 1.0);
-  crease = b.g + 0.7 * b.b;
-  float d = e.x + calm * dot(b, vec4(190.0, 105.0, 58.0, 27.0)) - torn * 28.0;
+  crease = calm * (b.g + 0.7 * b.b) - 0.1 * (1.0 - calm);
+  float d = e.x + calm * dot(b, vec4(190.0, 135.0, 84.0, 40.0)) - torn * 28.0;
   if (near && wide < 12.0) {
     vec3 swirl = (b.gba) * mix(14.0, 60.0, torn);
     vec4 s = textureLod(billows, (q.zyx + vec3(31.0, 7.0, 13.0) + swirl) * (164.0 / 32000.0), log2(max(wide, 0.05) / 1.52)) - 0.74;
     float show = mix(0.6, 1.0, calm) * smoothstep(12.0, 6.0, wide);
     crease += show * (0.7 * s.r + 0.6 * s.g);
-    d += show * (dot(s, vec4(17.0, 10.0, 6.5, 4.0)) - torn * 34.0 * (s.g + s.b));
+    d += show * (dot(s, vec4(24.0, 14.0, 8.0, 4.5)) - torn * 34.0 * (s.g + s.b));
     if (wide < 1.6) {
       vec4 f = textureLod(billows, (q.yxz + s.gba * 9.0 + swirl * 0.4) * (1804.0 / 32000.0), log2(max(wide, 0.02) / 0.139)) - 0.74;
       d += show * smoothstep(1.6, 0.8, wide) * dot(f, vec4(3.4, 2.0, 1.1, 0.6)) * mix(1.0, -1.6, torn);
@@ -109,7 +109,8 @@ void main() {
         }
         outside = false; t = b + luck * max(least, soft * 0.35); continue;
       }
-      float dense = denseAt(d, soft);
+      // Inside there are thinner places too, which one sees go by.
+      float dense = denseAt(d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), smoothstep(10.0, 70.0, d));
       float step = max(least, soft * 0.35) * (1.0 + 2.0 * (1.0 - through));
 
       // Towards the sun: a few places near by in full detail, and then what the volume knows.
@@ -122,8 +123,8 @@ void main() {
       }
       vec4 known = textureLod(lamp, inBox(q), 0.0);
       cloud += textureLod(lamp, inBox(q + sunTowards * way), 0.0).r;
-      float a = 1.0, b = 1.0, sunlight = 0.0, inside = 1.0 - exp(-d * 0.045 - 0.35);
-      for (int n = 0; n < 8; n++) { sunlight += a * tones[n] * exp(-b * cloud) * (n == 0 ? 1.0 : inside); a *= 0.78; b *= 0.5; }
+      float a = 1.0, b = 1.0, sunlight = 0.0, inside = (1.0 - exp(-d * 0.045 - 0.35)) * mix(0.62, 1.08, smoothstep(-0.7, 0.3, crease));
+      for (int n = 0; n < 8; n++) { sunlight += a * tones[n] * exp(-b * cloud) * (n == 0 ? 1.0 : inside); a *= 0.76; b *= 0.52; }
       float rise = clamp((y - box.y) / (box.z - box.y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
       vec3 source = mix(sunLow, sunHigh, rise) * sunlight
         + mix(skyLow, skyHigh, rise) * 0.318 * known.g * open

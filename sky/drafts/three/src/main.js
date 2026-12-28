@@ -1,6 +1,6 @@
 import { HalfFloatType, LinearFilter, Matrix4, PerspectiveCamera, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
 import { loadAir, makeAir } from './air.js'
-import { makeFilm, makePicture } from './picture.js'
+import { makeCirrus, makeFilm, makeGlare, makePicture } from './picture.js'
 import { SHOTS, towards } from './shots.js'
 import { makeEngine } from './engine.js'
 import { makeStock } from './stock.js'
@@ -31,7 +31,7 @@ function look(t) {
 }
 
 const film = { canvas, took: {} }
-let clouds, picture, develop, last = -9, light
+let clouds, picture, develop, glare, last = -9, light
 film.ready = (async () => {
   let at = performance.now()
   const lap = name => { film.took[name] = Math.round(performance.now() - at); at = performance.now() }
@@ -42,7 +42,9 @@ film.ready = (async () => {
     : makeEngine({ renderer, camera, tables, shot, quality: ask.get('quality') ?? 'best', seed: ask.has('seed') ? Number(ask.get('seed')) : undefined })
   clouds.size(width, height)
   light = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
-  picture = makePicture(tables)
+  picture = makePicture(tables, !!clouds.uniforms, clouds.uniforms && Object.fromEntries(['shell', 'billows', 'lamp', 'box', 'thick', 'sunTowards'].map(name => [name, clouds.uniforms[name]])))
+  picture.uniforms.cirrus.value = makeCirrus(renderer)
+  glare = makeGlare(); glare.size(width, height)
   develop = makeFilm()
   lap('scene')
   if (ask.has('took')) console.warn(JSON.stringify(film.took))
@@ -53,14 +55,18 @@ function frame(t) {
   const p = picture.uniforms
   const [cloudsLight, cloudsWhere] = [clouds.draw(t)].flat()
   p.cloudsLight.value = cloudsLight
-  p.fromClip.value = camera.projectionMatrixInverse
-  p.fromView.value = camera.matrixWorld
-  p.eye.value = camera.position
-  p.sunTowards.value = new Vector3(...(shot.night ? shot.moon : shot.sun))
-  p.size.value = new Vector2(width, height)
+  p.cloudsWhere.value = cloudsWhere ?? null
+  p.fromClip = { value: camera.projectionMatrixInverse }
+  Object.assign(picture.material.uniforms, { fromClip: p.fromClip, fromView: { value: new Matrix4().extractRotation(camera.matrixWorld) }, eye: { value: new Vector3(0, camera.position.y, 0) }, full: { value: new Vector2(width, height) }, drift: clouds.uniforms?.drift ?? { value: new Vector2() }, sunTowards: { value: new Vector3(...(shot.night ? shot.moon : shot.sun)) } })
+  p.place.value = [camera.position.x, camera.position.z]
+  p.night.value = shot.night ?? 0
+  p.icy.value = shot.icy ?? 0
+  p.high.value = [9500, 22 * t]
   picture.draw(renderer, light)
   develop.uniforms.light.value = light.texture
+  develop.uniforms.glare.value = glare.draw(renderer, light.texture)
   develop.uniforms.exposure.value = Number(ask.get('light') ?? shot.exposure ?? 4.5)
+  develop.uniforms.night.value = shot.night ?? 0
   develop.draw(renderer)
 }
 film.draw = t => {

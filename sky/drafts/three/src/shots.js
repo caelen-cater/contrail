@@ -10,13 +10,23 @@ const mix = (a, b, x) => a + (b - a) * x
 // The horizon lies 8 per cent of the picture above its foot.
 const HOME = { fov: 60, pitch: Math.atan(0.84 * Math.tan(30 * RADIANS)) / RADIANS }
 
+// Through points in time without a corner, never turning back: height and way of the dive.
+export const along = (t, points) => {
+  const n = points.length, slope = points.slice(1).map((p, i) => (p[1] - points[i][1]) / (p[0] - points[i][0]))
+  const lean = points.map((_, i) => i === 0 || i === n - 1 ? 0 : slope[i - 1] * slope[i] <= 0 ? 0 : 2 * slope[i - 1] * slope[i] / (slope[i - 1] + slope[i]))
+  t = Math.min(points[n - 1][0], Math.max(points[0][0], t))
+  let i = 0; while (i < n - 2 && t > points[i + 1][0]) i++
+  const h = points[i + 1][0] - points[i][0], x = (t - points[i][0]) / h, a = 1 - x
+  return points[i][1] * (1 + 2 * x) * a * a + points[i + 1][1] * x * x * (3 - 2 * x) + h * x * a * (lean[i] * a - lean[i + 1] * x)
+}
+
 export const SHOTS = {
   'ground-noon': {
-    sun: towards(118, 54), wind: [8, 1.5], scene: 'fair',
+    sun: towards(118, 54), wind: [8, 1.5], scene: 'fair', seed: 5, icy: 0.3,
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   'ground-evening': {
-    sun: towards(78, 4), wind: [8, 1.5], scene: 'fair',
+    exposure: 6, sun: towards(78, 4), wind: [8, 1.5], scene: 'fair', seed: 5, icy: 0.3,
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   cruise: {
@@ -24,10 +34,12 @@ export const SHOTS = {
     camera: t => ({ position: [0, 10600, -240 * t], azimuth: 0, pitch: -9, fov: 55 }),
   },
   dive: {
-    sun: towards(62, 24), wind: [8, 1.5], scene: 'deck',
-    camera: t => {
-      const s = smooth(t / 6)
-      return { position: [0, mix(10600, 900, s), -9000 * s], azimuth: 0, pitch: mix(-34, -6, smooth((t - 3) / 3)), fov: 55 }
+    sun: towards(62, 24), wind: [8, 1.5], scene: 'deck', hero: { x: 0, z: -7600, wide: 1700, tall: 2700, seed: 8 },
+    camera(t) {
+      return {
+        position: [0, along(t, [[0, 10600], [2.3, 5000], [4.6, 1750], [6, 900]]), along(t, [[0, 0], [2.3, -5600], [4.6, -9300], [6, -11200]])],
+        azimuth: 0, pitch: along(t, [[0, -20], [2.2, -38], [4.4, -24], [6, -7]]), fov: 55,
+      }
     },
   },
   close: {
@@ -37,7 +49,7 @@ export const SHOTS = {
     camera(t) { return { position: [-60 + 30 * t, 2300, this.z ?? 0], azimuth: 24, pitch: 6, fov: 55 } },
   },
   night: {
-    sun: towards(300, -40), moon: towards(18, 34), night: 1, wind: [8, 1.5], scene: 'fair',
+    sun: towards(300, -40), moon: towards(18, 34), night: 1, exposure: 0.8, wind: [8, 1.5], scene: 'fair', seed: 5, icy: 0.3,
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
 }
