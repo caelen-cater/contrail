@@ -15,7 +15,7 @@ async function connect(): Promise<Bridge> {
 const bridge = await connect()
 let store: Store | undefined
 const early: { receiving?: Parameters<Parameters<Bridge['onReceiving']>[0]>[0] } = {}
-const OFF = { state: 'off', missing: false, code: null, site: null, showing: null, by: null } as const
+const OFF = { state: 'off', missing: false, failed: false, code: null, site: null, showing: null, by: null } as const
 
 bridge.onView(view => {
   if (store) return store.set({ view })

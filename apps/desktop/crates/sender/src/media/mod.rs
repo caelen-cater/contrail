@@ -8,6 +8,7 @@ mod pattern;
 mod peer;
 mod shot;
 mod sound;
+mod still;
 
 pub use encoder::Encoder;
 pub use files::Files;
@@ -16,6 +17,7 @@ pub use peer::Peer;
 pub use shot::{Area, Feed, Shot, Source, Surface};
 
 pub(crate) use encoder::filter;
+pub(crate) use peer::only_relayed;
 pub(crate) use shot::chain;
 
 use tokio::sync::mpsc::UnboundedSender;
@@ -37,6 +39,8 @@ pub enum MediaEvent {
     SourceEnded,
     /// A small JPEG of what is shared, about once a second.
     Preview(Vec<u8>),
+    /// Whether a TURN server is in between, as `Peer::ask_for_path` wanted to know.
+    Relayed(bool),
     /// A file that the display is reading cannot be read any more.
     FileGone,
 }

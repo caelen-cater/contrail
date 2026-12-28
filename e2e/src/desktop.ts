@@ -1,7 +1,7 @@
 /**
  * The desktop app's way of sending, against a relay and a display without a screen.
  *
- *   cargo build -p contrail-receiver && cargo build -p contrail-sender --example send
+ *   cargo build -p contrail-receiver && cargo build -p contrail-sender --examples
  *   bun src/desktop.ts            everything
  *   bun src/desktop.ts mirror     only the tests with "mirror" in their name
  */
@@ -9,6 +9,8 @@ import { join } from 'node:path'
 import { serveMedia, type MediaServer } from './media.ts'
 import { measure, readFrames } from './frames.ts'
 import { Desk } from './desk.ts'
+import { PipeWire, TV } from './pipewire.ts'
+import { Screen } from './screen.ts'
 import { NotRun, type Relay, until, World } from './world.ts'
 
 const LATENCY_LIMIT = Number(process.env['LATENCY_LIMIT'] ?? 100)
@@ -235,7 +237,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
   async 'mirror through a TURN server'({ world }) {
     const relay = await world.relay(await world.turn())
     const tv = await world.receiver('Shed', relay, GUESTS)
-    const sam = await Desk.start(world, 'sam', relay, { CONTRAIL_ONLY_RELAYED: '1' })
+    const sam = await Desk.start(world, 'sam', relay, { CONTRAIL_ONLY_RELAYED: '3600' })
     sam.say(`code ${(await tv.status()).pairing.code}`)
     await sam.scene('ready')
     sam.say('share screen')
@@ -244,6 +246,94 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     const seen = measure(readFrames(tv.frames))
     expect(seen.median < 250, `the picture is ${seen.median} ms late`)
     return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn to decoded (95%: ${seen.p95} ms)`
+  },
+
+  async 'a cast through a TURN server outlives the credentials for it'({ world }) {
+    const relay = await world.relay(await world.turn())
+    const tv = await world.receiver('Garage', relay, GUESTS)
+    const sam = await Desk.start(world, 'sam', relay, { CONTRAIL_ONLY_RELAYED: '4' })
+    sam.say(`code ${(await tv.status()).pairing.code}`)
+    await sam.scene('ready')
+    sam.say('share screen')
+    await sam.scene('mirror')
+    const { sid } = (await tv.status()).cast.session!
+    await until('another connection', () => (world.log('sam').match(/making another one/g) ?? []).length >= 2, 15_000)
+    const before = readFrames(tv.frames).length
+    await until('pictures over it', () => readFrames(tv.frames).length > before + 30)
+    const { cast } = await tv.status()
+    expect(cast.state === 'playing' && cast.session?.sid === sid, `the cast is ${JSON.stringify(cast)}`)
+  },
+
+  async 'the sound of this computer plays on the display'({ world, relay }) {
+    const audio = await PipeWire.start(world)
+    const { XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS, PULSE_SERVER } = audio.env as Record<string, string> & { XDG_RUNTIME_DIR: string }
+    const env = { XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS: DBUS_SESSION_BUS_ADDRESS!, PULSE_SERVER: PULSE_SERVER! }
+    const tv = await world.receiver('Music room', relay, GUESTS, { ...env, PULSE_SINK: TV })
+    const sam = await Desk.start(world, 'sam', relay, env)
+    audio.play(440)
+    sam.say(`open ${(await tv.status()).pairing.url}`)
+    sam.say('share screen')
+    const { showing } = await sam.scene('mirror')
+    expect(showing?.sound === true, 'it says that there is no sound')
+    await until('the tone', async () => near(await audio.listen(TV), 440, 3), 20_000)
+    sam.say('pause')
+    await Bun.sleep(1000)
+    expect((await audio.listen(TV)) === 0, 'it plays on during a pause')
+    sam.say('resume')
+    await until('the tone again', async () => near(await audio.listen(TV), 440, 3), 10_000)
+  },
+
+  async 'the screen of a Wayland desktop, through the portal and PipeWire'({ world, relay }) {
+    const audio = await PipeWire.start(world)
+    const screen = await Screen.start(world)
+    await screen.pattern(true)
+    const node = await audio.show(['ximagesrc', 'use-damage=false', '!', 'video/x-raw,framerate=30/1'], { DISPLAY: screen.env['DISPLAY']! })
+    const said = await audio.portal(node)
+    const tv = await world.receiver('Kitchen TV', relay, GUESTS)
+    const env = { ...audio.env, CONTRAIL_SHARE_PATTERN: '', PULSE_SERVER: 'unix:/nowhere' }
+    const ana = await Desk.start(world, 'ana', relay, env)
+    await ana.waitFor('the portal to be found', view => view.chooser === 'system')
+    ana.say(`open ${(await tv.status()).pairing.url}`)
+    ana.say('share screen')
+    await ana.scene('mirror')
+    await Bun.sleep(5000)
+    const seen = measure(readFrames(tv.frames))
+    expect(seen.frames > 60, `only ${seen.frames} pictures came out of the decoder`)
+    expect(seen.unreadable <= seen.frames * 0.1, `${seen.unreadable} of ${seen.frames} pictures were damaged`)
+    expect(seen.width === 1280 && seen.height === 720, `the picture is ${seen.width} by ${seen.height}`)
+    expect(seen.median < LATENCY_LIMIT, `the picture is ${seen.median} ms late`)
+    ana.say('stop')
+    await until('the permission to be given back', () => said.some(line => line['closed']))
+    // The answer to the first question is good for the second.
+    ana.say('share screen')
+    await ana.scene('mirror')
+    const asked = said.flatMap(line => (line['select'] ? [line['select'] as Record<string, unknown>] : []))
+    expect(asked.length === 2 && asked[0]!['token'] === '' && asked[1]!['token'] === 'token-1', `it asked ${JSON.stringify(asked)}`)
+    expect(asked[0]!['cursor'] === 2 && asked[0]!['persist'] === 2 && asked[0]!['types'] === 1, `it asked ${JSON.stringify(asked)}`)
+    // A window is another one each time.
+    ana.say('stop')
+    await ana.scene('ready')
+    ana.say('share window')
+    await ana.scene('mirror')
+    const last = said.flatMap(line => (line['select'] ? [line['select'] as Record<string, unknown>] : [])).at(-1)!
+    expect(last['types'] === 2 && last['token'] === '', `for a window it asked ${JSON.stringify(last)}`)
+    return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn in a browser to decoded (95%: ${seen.p95} ms)`
+  },
+
+  async 'a screen on which nothing moves is there all the same'({ world, relay }) {
+    const audio = await PipeWire.start(world)
+    const said = await audio.portal(await audio.show(['videotestsrc', 'is-live=true', 'pattern=smpte', '!', 'video/x-raw,width=1280,height=720,framerate=1/4']))
+    const tv = await world.receiver('Hallway', relay, GUESTS)
+    const ana = await Desk.start(world, 'ana', relay, { ...audio.env, CONTRAIL_SHARE_PATTERN: '', PULSE_SERVER: 'unix:/nowhere' })
+    ana.say(`open ${(await tv.status()).pairing.url}`)
+    ana.say('share screen')
+    await ana.scene('mirror')
+    await until('the first picture', () => readFrames(tv.frames).length > 0)
+    const before = readFrames(tv.frames).length
+    await Bun.sleep(4000)
+    // One in 4 seconds comes from the desktop. The others are the same again, for a display that has lost one.
+    expect(readFrames(tv.frames).length - before >= 8, `only ${readFrames(tv.frames).length - before} pictures in 4 seconds`)
+    expect(said.filter(line => line['remote']).length === 1, 'it asked for the picture more than once')
   },
 
   async 'media that cannot be played says so, and a display that is off is said to be off'({ world, relay, media }) {

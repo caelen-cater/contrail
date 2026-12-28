@@ -22,10 +22,16 @@ const SILENCE: Duration = Duration::from_secs(9);
 /// the screen these reports are all there is.
 const REPORT_EVERY: Duration = Duration::from_millis(600);
 
-/// Set by a test of the TURN server, which nothing goes through otherwise.
+/// Set by a test of the TURN server, which nothing would go through otherwise, to how many
+/// seconds its credentials are said to last.
 const ONLY_RELAYED: &str = "CONTRAIL_ONLY_RELAYED";
 
+pub(crate) fn only_relayed() -> Option<u64> {
+    std::env::var(ONLY_RELAYED).ok()?.parse().ok()
+}
+
 pub struct Peer {
+    report: Reporter,
     pipeline: gst::Pipeline,
     webrtc: gst::Element,
     held: Option<Held>,
@@ -49,6 +55,7 @@ impl Peer {
         let out = report.clone();
         feed.watch(&stopped, move || out.say(MediaEvent::SourceEnded));
         let peer = Self {
+            report: report.clone(),
             pipeline,
             webrtc,
             held: Some(held),
@@ -71,6 +78,7 @@ impl Peer {
         pipeline.set_state(gst::State::Ready)?;
         let channel = files::channel(&webrtc, files, &report)?;
         let peer = Self {
+            report: report.clone(),
             pipeline,
             webrtc,
             held: None,
@@ -200,6 +208,17 @@ impl Peer {
         add_candidate(&self.webrtc, candidate, mline, &self.stopped);
     }
 
+    /// Finds out which way the packets go. The answer comes as an event.
+    pub fn ask_for_path(&self) {
+        let report = self.report.clone();
+        let told = gst::Promise::with_change_func(move |reply| {
+            let relayed = check(reply).ok().flatten().is_some_and(is_relayed);
+            report.say(MediaEvent::Relayed(relayed));
+        });
+        self.webrtc
+            .emit_by_name::<()>("get-stats", &[&None::<gst::Pad>, &told]);
+    }
+
     /// The display keeps the last picture, and nobody sees what happens here.
     pub fn hold(&self, held: bool) {
         if let Some(parts) = &self.held {
@@ -221,11 +240,22 @@ impl Drop for Peer {
 fn parts(ice_servers: &[IceServer]) -> anyhow::Result<(gst::Pipeline, gst::Element)> {
     let pipeline = gst::Pipeline::new();
     let webrtc = peer::webrtcbin(ice_servers, 0)?;
-    if std::env::var_os(ONLY_RELAYED).is_some() {
+    if only_relayed().is_some() {
         webrtc.set_property_from_str("ice-transport-policy", "relay");
     }
     pipeline.add(&webrtc)?;
     Ok((pipeline, webrtc))
+}
+
+/// The statistics hold the pair of candidates that is in use, and no others.
+fn is_relayed(stats: &gst::StructureRef) -> bool {
+    stats.iter().any(|(_, value)| {
+        value.get::<gst::Structure>().is_ok_and(|entry| {
+            entry.get::<gst_webrtc::WebRTCStatsType>("type")
+                == Ok(gst_webrtc::WebRTCStatsType::LocalCandidate)
+                && entry.get::<&str>("candidate-type") == Ok("relay")
+        })
+    })
 }
 
 /// webrtcbin has no property for this, and its usual five seconds are too long.

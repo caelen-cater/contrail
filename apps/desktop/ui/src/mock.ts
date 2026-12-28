@@ -14,7 +14,7 @@ const NOTHING: Playing = {
 }
 const FILM: Playing = { ...NOTHING, state: 'playing', mode: 'url', ours: true, owner: 'Sam’s laptop', title: 'Harbour at dawn', mime: 'video/mp4', duration: 754_000, position: 251_000, seekable: true }
 const READY: View = { ...HOME, scene: 'ready', display: KITCHEN, found: true, modes: ['url', 'mirror', 'file'], playing: NOTHING }
-const OFF: Receiving = { state: 'off', missing: false, code: null, site: null, showing: null, by: null }
+const OFF: Receiving = { state: 'off', missing: false, failed: false, code: null, site: null, showing: null, by: null }
 
 const scenes: Record<string, Partial<View>> = {
   home: {},

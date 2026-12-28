@@ -9,6 +9,7 @@ on:
       - 'core/**'
       - 'e2e/src/des*.ts'
       - 'e2e/src/screen.ts'
+      - 'e2e/src/pipewire.ts'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
@@ -40,7 +41,8 @@ jobs:
       # The app, the display that it is tested against, and a desktop that nobody sees.
       - run: |
           .github/install.sh $(cat apps/desktop/packaging/linux/*-packages.txt apps/receiver-linux/packaging/*-packages.txt | sort -u) \
-            ffmpeg coturn xvfb openbox dbus xdotool webkit2gtk-driver imagemagick
+            ffmpeg coturn bubblewrap xvfb openbox dbus xdotool webkit2gtk-driver imagemagick \
+            pipewire pipewire-bin pipewire-pulse wireplumber pulseaudio-utils gstreamer1.0-tools
       - uses: Swatinem/rust-cache@v2
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
@@ -51,7 +53,7 @@ jobs:
       - run: cargo fmt --check -p contrail-desktop -p contrail-sender
       - run: cargo clippy --locked -p contrail-desktop -p contrail-sender --all-targets -- -D warnings
       - run: cargo test --locked -p contrail-desktop -p contrail-sender
-      - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --example send
+      - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender -p contrail-desktop --examples
       - run: bunx playwright install --with-deps chromium && mkdir -p ../apps/web/dist
         working-directory: e2e
       - name: Sending, against a relay and a display

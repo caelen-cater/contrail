@@ -3,7 +3,8 @@ name = "contrail-desktop"
 description = "Contrail for Windows and Linux: sends to displays, and is one"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# What the plugins of Tauri ask for.
+rust-version = "1.94"
 license.workspace = true
 publish.workspace = true
 
@@ -42,3 +43,7 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 
 [dev-dependencies]
 tempfile = "3"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tokio = { version = "1", features = ["io-std", "rt-multi-thread"] }
+zbus = { version = "6", default-features = false, features = ["tokio"] }

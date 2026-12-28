@@ -25,12 +25,15 @@ export class Screen {
     const home = join(world.folder, 'home')
     mkdirSync(join(home, '.config/gtk-3.0'), { recursive: true })
     await Bun.write(join(home, '.config/gtk-3.0/settings.ini'), `[Settings]\ngtk-application-prefer-dark-theme=${dark}\ngtk-theme-name=${dark ? 'Adwaita-dark' : 'Adwaita'}\n`)
+    // Named as short as can be: WebKit makes sockets in it, and their names may only have 107 characters.
+    const run = join(world.folder, 'r')
+    mkdirSync(run, { mode: 0o700 })
     const env = {
-      ...(process.env as Record<string, string>), DISPLAY: display, DBUS_SESSION_BUS_ADDRESS: (await firstLine(bus)).trim(), HOME: home, GDK_BACKEND: 'x11',
+      ...(process.env as Record<string, string>), XDG_RUNTIME_DIR: run, DISPLAY: display, DBUS_SESSION_BUS_ADDRESS: (await firstLine(bus)).trim(), HOME: home, GDK_BACKEND: 'x11',
       // There is no graphics card here.
       LIBGL_ALWAYS_SOFTWARE: '1', WEBKIT_DISABLE_DMABUF_RENDERER: '1',
     }
-    for (const name of ['WAYLAND_DISPLAY', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR']) delete (env as Record<string, string | undefined>)[name]
+    for (const name of ['WAYLAND_DISPLAY', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME']) delete (env as Record<string, string | undefined>)[name]
     const screen = new Screen(world, env)
     screen.run('windows', ['openbox'])
     return screen

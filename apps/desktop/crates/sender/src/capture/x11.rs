@@ -119,9 +119,10 @@ impl Desktop {
 
     fn numbers(&self, window: Window, name: &str) -> anyhow::Result<Vec<u32>> {
         let bytes = self.property(window, name)?;
-        Ok(bytes
-            .chunks_exact(4)
-            .map(|four| u32::from_ne_bytes([four[0], four[1], four[2], four[3]]))
+        let (numbers, _) = bytes.as_chunks::<4>();
+        Ok(numbers
+            .iter()
+            .map(|four| u32::from_ne_bytes(*four))
             .collect())
     }
 

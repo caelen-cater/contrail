@@ -11,7 +11,7 @@ html, body { height: 100%; overflow: hidden; background: var(--colour-black); cu
 .say {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: var(--space-2); text-align: center;
   padding: var(--space-6) var(--space-7); border-radius: var(--radius-large); background: var(--colour-ink); color: var(--colour-text-on-ink);
-  pointer-events: none; transition: opacity var(--motion-quick);
+  box-shadow: 0 0 0 1px var(--colour-ink-line); pointer-events: none; transition: opacity var(--motion-quick);
 }
 .say h1 { font-size: 1.75rem; }
 .say p { color: var(--colour-text-on-ink-soft); }

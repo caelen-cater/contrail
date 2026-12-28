@@ -10,6 +10,7 @@ The display shows a code. Whoever wants to share scans it, or opens the page and
 | --- | --- | --- |
 | [Receiver for Linux](apps/receiver-linux) | Turns a laptop, a small computer or a Raspberry Pi into a display | Works on a PC. Not yet tried on a real Raspberry Pi |
 | [Web sender](apps/web) | Shares a screen, a link, a file or a camera from a browser | Works in Chromium. Not yet tried in Safari or Firefox |
+| [Desktop app](apps/desktop) | Shares from the tray of a computer, and makes it a display | Works on Linux. Windows is next |
 | [Relay](relay/bun) | Helps the two find each other. You can run your own | Works |
 | [Core](core) | The protocol in Rust, for JavaScript, Swift and Kotlin too | Works |
 | [For web pages](sdk/js) | A button that sends a page's video to a display, and the library behind it | Works in Chromium |

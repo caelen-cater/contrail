@@ -13,10 +13,6 @@ use ashpd::desktop::{PersistMode, ResponseError, Session};
 use crate::failure::{Failure, Reason};
 use crate::media::Surface;
 
-/// How long a screen on which nothing moves may give no picture. The display needs
-/// something to show when it asks for a fresh one.
-const STILL_MS: i32 = 250;
-
 /// One thing that the person has allowed us to see, until this is dropped.
 pub struct Stream {
     proxy: Screencast,
@@ -106,7 +102,6 @@ impl Stream {
         let source = gst::ElementFactory::make("pipewiresrc")
             .property("fd", remote.as_raw_fd())
             .property("do-timestamp", true)
-            .property("keepalive-time", STILL_MS)
             .property("always-copy", true);
         // A node's number may be given to another one later. Its serial never is.
         let source = match self.serial {

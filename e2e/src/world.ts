@@ -56,6 +56,10 @@ export class World {
     else rmSync(this.folder, { recursive: true, force: true })
   }
 
+  log(name: string): string {
+    return readFileSync(join(this.folder, `${name}.log`), 'utf8')
+  }
+
   /** The last lines of every log, for a test that failed. */
   logs(lines = 25): string {
     return [...new Set(this.#processes.map(({ name }) => name))].filter(name => existsSync(join(this.folder, `${name}.log`)))
@@ -132,13 +136,13 @@ export class World {
     await found?.process.exited
   }
 
-  async receiver(name: string, relay: Relay, settings = ''): Promise<Receiver> {
+  async receiver(name: string, relay: Relay, settings = '', env: Record<string, string> = {}): Promise<Receiver> {
     const folder = join(this.folder, name)
     const port = await freePort()
     const config = join(this.folder, `${name}.toml`)
     writeFileSync(config, `name = ${JSON.stringify(name)}\nrelay = ${JSON.stringify(relay.host)}\nport = ${port}\n${settings}`)
     const frames = join(this.folder, `${name}.frames`)
-    this.run(name, [RECEIVER, '--display', 'headless', '--config', config, '--state', folder], { CONTRAIL_FRAMES_TO: frames, RUST_LOG: 'info,contrail_receiver=debug,contrail_display=debug,contrail_media=debug' })
+    this.run(name, [RECEIVER, '--display', 'headless', '--config', config, '--state', folder], { CONTRAIL_FRAMES_TO: frames, RUST_LOG: 'info,contrail_receiver=debug,contrail_display=debug,contrail_media=debug', ...env })
     const key = await until('the receiver to write its key', () => readFileSync(join(folder, 'api-key'), 'utf8').trim() || null)
     const receiver = new Receiver(`http://127.0.0.1:${port}`, key, frames)
     await until('the receiver to have a code', async () => (await receiver.status()).pairing.code)

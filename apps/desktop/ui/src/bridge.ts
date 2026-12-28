@@ -91,6 +91,8 @@ export interface Receiving {
   readonly state: 'off' | 'starting' | 'on'
   /** There is no program for it here. */
   readonly missing: boolean
+  /** It ended by itself, right after its start. */
+  readonly failed: boolean
   readonly code: string | null
   readonly site: string | null
   readonly showing: 'home' | 'cast' | 'show' | null

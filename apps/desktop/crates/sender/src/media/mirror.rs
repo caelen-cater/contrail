@@ -9,7 +9,7 @@ use gst::prelude::*;
 use gst_webrtc::{WebRTCRTPTransceiver, WebRTCRTPTransceiverDirection};
 
 use super::encoder::{CODED, Encoder, filter};
-use super::{Feed, MediaEvent, Reporter, Surface, sound};
+use super::{Feed, MediaEvent, Reporter, Surface, sound, still};
 
 /// The name of everything before the encoder, to tell where an error comes from.
 pub(super) const SOURCE: &str = "contrail-source";
@@ -84,10 +84,6 @@ pub(super) fn fill(
     let inside = gst::Bin::with_name(SOURCE);
     let source = super::chain(inside, &[source])?;
 
-    let pace = gst::ElementFactory::make("videorate")
-        .property("drop-only", true)
-        .property("max-rate", fps as i32)
-        .build()?;
     let scale = gst::ElementFactory::make("videoconvertscale")
         .property("n-threads", 2u32)
         .build()?;
@@ -118,10 +114,11 @@ pub(super) fn fill(
          packetization-mode=(string)1,extmap-1=(string){CONGESTION_CONTROL}"
     );
     let packed = filter(&video_caps)?;
+    let (into, out) = still::bridge(fps)?;
+    pipeline.add_many([&source, &into])?;
+    source.link(&into)?;
     let chain = [
-        &source,
-        &newest()?,
-        &pace,
+        &out,
         &scale,
         &size,
         &video_gate,
@@ -191,7 +188,8 @@ pub(super) fn fill(
         let raw = filter("audio/x-raw,rate=48000,channels=2")?;
         let queue = gst::ElementFactory::make("queue")
             .property_from_str("leaky", "downstream")
-            .property("max-size-time", 100_000_000u64)
+            // What waited for the connection to come up is old by then.
+            .property("max-size-time", 30_000_000u64)
             .build()?;
         let chain = [
             &source, &queue, &convert, &resample, &raw, &gate, &encode, &pack, &packed,

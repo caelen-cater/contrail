@@ -943,6 +943,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "zbus 6.9.0",
 ]
 
 [[package]]
@@ -1101,6 +1102,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "x11rb 0.14.0",
+ "zbus 6.9.0",
 ]
 
 [[package]]

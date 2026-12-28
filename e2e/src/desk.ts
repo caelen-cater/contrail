@@ -22,7 +22,7 @@ export class Desk {
     const log = openSync(join(world.folder, `${name}.log`), 'a')
     const process_ = spawn([PROGRAM, join(world.folder, name), relay.host], {
       cwd: ROOT, stdin: 'pipe', stdout: 'pipe', stderr: log,
-      env: { ...process.env, RUST_LOG: 'info,contrail_sender=debug,contrail_media=debug', CONTRAIL_SHARE_PATTERN: '1', ...env },
+      env: { ...process.env, RUST_LOG: 'info,contrail_sender=debug,contrail_media=debug', CONTRAIL_SHARE_PATTERN: '1', ...env } as Record<string, string>,
     })
     closeSync(log)
     world.keep(name, process_)

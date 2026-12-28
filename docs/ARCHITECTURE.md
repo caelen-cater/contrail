@@ -12,6 +12,7 @@ This is the overview. The wire protocol is in [`spec/PROTOCOL.md`](../spec/PROTO
 | `apps/receiver-linux/` | The receiver for laptops, small computers and Raspberry Pi |
 | `sdk/js/` | The client for browsers. The web sender runs on it |
 | `apps/web/` | The web sender, served by the relay |
+| `apps/desktop/` | The app for Linux and Windows: sends, and starts a display |
 | `design/` | Colours, type, fonts and icons for all apps |
 | `interop/` | Backends for other casting systems, and a command line sender for all of them |
 | `e2e/` | A relay, a receiver and real browsers, tested together, and the conformance suite against both apps |

@@ -2,18 +2,21 @@
  * The desktop app itself, on a Linux desktop that nobody sees (Xvfb), against a relay and a display without a screen.
  *
  *   bun run --cwd apps/desktop build
- *   cargo build -p contrail-desktop -p contrail-receiver
+ *   cargo build -p contrail-desktop -p contrail-receiver && cargo build -p contrail-desktop --examples
  *   bun src/desktop-app.ts            everything, or only the tests with some word in their name
  *   SHOTS=<folder> bun src/desktop-app.ts     keeps a picture of the window at every step
  */
+import { spawn } from 'bun'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { Desk } from './desk.ts'
 import { measure, readFrames } from './frames.ts'
 import { serveMedia, type MediaServer } from './media.ts'
 import { Screen, WebView } from './screen.ts'
 import { NotRun, type Relay, TARGET, until, World } from './world.ts'
 
 const APP = process.env['CONTRAIL_DESKTOP'] ?? join(TARGET, 'debug/contrail')
+const PANEL = join(TARGET, 'debug/examples/tray')
 const LATENCY_LIMIT = Number(process.env['LATENCY_LIMIT'] ?? 100)
 const SHOTS = process.env['SHOTS']
 const GUESTS = '[policy]\napproval = "open"\n'
@@ -41,6 +44,45 @@ async function shot(view: WebView, name: string): Promise<void> {
   mkdirSync(SHOTS, { recursive: true })
   await Bun.sleep(350)
   await view.shot(join(SHOTS, `${name}.png`))
+}
+
+/** The local API of the display that the app has started. */
+async function display(screen: Screen, method: string, path: string, body?: unknown): Promise<unknown> {
+  const key = (await Bun.file(join(screen.env['HOME']!, '.local/state/contrail/api-key')).text()).trim()
+  const answer = await fetch(`http://127.0.0.1:27272/v1/${path}`, { method, headers: { authorization: `Bearer ${key}` }, ...(body !== undefined && { body: JSON.stringify(body) }) })
+  if (!answer.ok) throw new Error(`${path}: ${await answer.text()}`)
+  return answer.json()
+}
+
+interface Icon {
+  title: string
+  icon: string
+  menu: string[]
+}
+
+/** A panel with a tray, of which there is none here. */
+function panel(world: World, screen: Screen): { said: Icon[]; press(entry: string): void; open(): void } {
+  if (!existsSync(PANEL)) throw new NotRun(`there is no ${PANEL}`)
+  const process_ = spawn([PANEL], { env: screen.env, stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' })
+  world.keep('panel', process_)
+  const said: Icon[] = []
+  void (async () => {
+    let rest = ''
+    for await (const chunk of process_.stdout.pipeThrough(new TextDecoderStream())) {
+      const lines = (rest + chunk).split('\n')
+      rest = lines.pop()!
+      for (const line of lines) {
+        const word = JSON.parse(line) as Icon & { error?: string }
+        if (word.error) console.log(`      the panel says: ${word.error}`)
+        if (word.menu) said.push(word)
+      }
+    }
+  })()
+  const tell = (line: string) => {
+    process_.stdin.write(`${line}\n`)
+    process_.stdin.flush()
+  }
+  return { said, press: entry => tell(`press ${entry}`), open: () => tell('activate') }
 }
 
 const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
@@ -136,6 +178,67 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     expect(Math.abs(seen.width - 800) <= 4 && Math.abs(seen.height - 450) <= 4, `the picture is ${seen.width} by ${seen.height}`)
     await shot(view, '10-part')
     await view.close()
+  },
+
+  async 'this computer as a display, and another one sharing to it'({ world, relay }) {
+    const screen = await Screen.start(world, { size: '1920x1080' })
+    const view = await WebView.open(screen, APP, await settings(world, relay))
+    await view.click('Use this computer as a display')
+    await view.reads(/Use this computer as a display/)
+    await shot(view, '11-display')
+    await view.click('Open the home screen')
+    await view.reads(/This computer is a display/, 40_000)
+    const code = await until('its code', () => view.run<string>('return document.querySelector(".own-code")?.checkVisibility() ? document.querySelector(".own-code").textContent.replace(" ", "") : ""'))
+    await Bun.sleep(4000)
+    await shot(view, '12-display-on')
+    if (SHOTS) await screen.shot(join(SHOTS, '13-home-screen.png'))
+    const ana = await Desk.start(world, 'ana', relay)
+    ana.say(`code ${code}`)
+    await ana.scene('ready')
+    ana.say('share screen')
+    // Nobody has pressed a key on this display yet, so it shows a number.
+    await ana.scene('number', 'approve')
+    if (SHOTS) {
+      await Bun.sleep(1000)
+      await screen.shot(join(SHOTS, '14-question.png'))
+    }
+    const { approval } = (await display(screen, 'GET', 'status')) as { approval: { id: string } }
+    await display(screen, 'POST', 'approval', { id: approval.id, allow: true, remember: false })
+    await ana.scene('mirror')
+    await view.reads(/A test is showing something here/)
+    if (SHOTS) {
+      await Bun.sleep(1500)
+      await screen.shot(join(SHOTS, '15-cast.png'))
+    }
+    await view.click('Stop being a display')
+    await view.reads(/Use this computer as a display/)
+    await ana.waitFor('the end of the cast', ({ scene }) => scene !== 'mirror', 30_000)
+    await view.close()
+  },
+
+  async 'from the tray alone, on a dark desktop'({ world, relay }) {
+    const tv = await world.receiver('Kitchen TV', relay, GUESTS)
+    const screen = await Screen.start(world, { dark: true })
+    const tray = panel(world, screen)
+    const app = screen.run('app', [APP, ...(await settings(world, relay)), '--hidden', (await tv.status()).pairing.url!, '--share', 'screen'])
+    await tv.waitFor('the picture', ({ cast }) => cast.state === 'playing', 30_000)
+    await until('the icon to say so', () => tray.said.at(-1)?.title === 'Contrail: sharing to Kitchen TV', 10_000)
+    tray.press('Stop sharing to Kitchen TV')
+    await tv.waitFor('the home screen', ({ showing }) => showing === 'home')
+    await until('the display in the menu', () => tray.said.at(-1)?.menu.includes('Kitchen TV'))
+    tray.press('Kitchen TV')
+    await tv.waitFor('the picture again', ({ cast }) => cast.state === 'playing', 20_000)
+    expect((await screen.windows('Contrail')).length === 0, 'the window came up, and nobody has asked for it')
+    tray.open()
+    await until('the window', async () => (await screen.windows('Contrail')).length > 0, 10_000)
+    if (SHOTS) {
+      await Bun.sleep(1500)
+      await screen.shot(join(SHOTS, '16-dark.png'))
+    }
+    tray.press('Quit')
+    expect((await Promise.race([app.exited, Bun.sleep(8000)])) === 0, 'it did not quit')
+    await tv.waitFor('the home screen', ({ showing }) => showing === 'home', 20_000)
+    return `the menu: ${tray.said.at(-1)!.menu.join(', ')}`
   },
 
   async 'a second start hands its file to the first'({ world, relay, media }) {

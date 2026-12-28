@@ -334,10 +334,11 @@ export const SOURCES: Readonly<Record<Source, { big: string; small: string }>> =
   link: { big: 'Play a link', small: 'Link' },
 }
 
-export function receivingHeading({ state, missing, by, showing }: Receiving): { title: string; body: string } {
+export function receivingHeading({ state, missing, failed, by, showing }: Receiving): { title: string; body: string } {
   if (missing) return { title: 'This computer cannot be a display', body: 'The part that does it is not installed. It is in the package contrail-receiver.' }
   if (state === 'on' && by && showing === 'cast') return { title: `${by} is showing something here`, body: '' }
   if (state === 'on') return { title: 'This computer is a display', body: 'It takes what others share until you stop it. F11 gives you the rest of your screen back.' }
   if (state === 'starting') return { title: 'Opening the home screen', body: 'This takes a moment.' }
+  if (failed) return { title: 'The home screen did not open', body: 'Something it needs is missing on this computer. Start contrail-receiver in a terminal to see what it is.' }
   return { title: 'Use this computer as a display', body: 'It fills the screen with a sky and a code. Anyone who types the code can ask to share something here.' }
 }

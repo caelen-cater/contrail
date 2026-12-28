@@ -21,6 +21,8 @@ use tokio::time::{Instant, sleep, timeout};
 const PROGRAM: &str = "contrail-receiver";
 /// It takes a second or two. A computer that is busy may take longer.
 const START: Duration = Duration::from_secs(20);
+/// Nobody closes it faster than this.
+const TOO_SOON: Duration = Duration::from_secs(3);
 const LOOK_EVERY: Duration = Duration::from_millis(700);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -37,6 +39,8 @@ pub struct Receiving {
     pub state: State,
     /// There is no program for it here.
     pub missing: bool,
+    /// It ended by itself, right after its start.
+    pub failed: bool,
     pub code: Option<String>,
     pub site: Option<String>,
     /// `home`, `cast` or `show`.
@@ -125,33 +129,43 @@ async fn run(
 ) {
     while let Some(ask) = asks.recv().await {
         let Ask::Start { relay } = ask else { continue };
-        let say = |state| {
+        let say = |state, failed| {
             view.send_replace(Arc::new(Receiving {
                 state,
+                failed,
                 ..Receiving::default()
             }));
         };
-        say(State::Starting);
+        say(State::Starting, false);
+        let started = Instant::now();
+        let mut failed = true;
         match start(&relay).await {
             Ok((mut child, place, log)) => {
                 page.send_replace(Some(place.clone()));
-                follow(&mut child, &place, &mut asks, &view).await;
+                let asked = follow(&mut child, &place, &mut asks, &view).await;
+                failed = !asked && started.elapsed() < TOO_SOON;
                 end(child).await;
-                log.abort();
+                if failed && let Ok(last) = log.await {
+                    tracing::error!(%last, "the display ended by itself");
+                }
                 page.send_replace(None);
             }
             Err(error) => {
                 tracing::error!(error = %format!("{error:#}"), "the display did not start")
             }
         }
-        say(State::Off);
+        say(State::Off, failed);
     }
 }
 
-async fn start(relay: &str) -> anyhow::Result<(Child, Page, tokio::task::JoinHandle<()>)> {
+/// The last thing that its log says comes out of the task.
+async fn start(relay: &str) -> anyhow::Result<(Child, Page, tokio::task::JoinHandle<String>)> {
     let program = program().context("contrail-receiver is not installed")?;
     let mut child = Command::new(program)
         .args(["--relay", relay])
+        // Whoever looks into our window with it does not mean that one, and the address is
+        // taken.
+        .env_remove("WEBKIT_INSPECTOR_SERVER")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -165,9 +179,12 @@ async fn start(relay: &str) -> anyhow::Result<(Child, Page, tokio::task::JoinHan
     };
     // It would stop at a full pipe.
     let log = tokio::spawn(async move {
+        let mut last = String::new();
         while let Ok(Some(line)) = lines.next_line().await {
             tracing::debug!(target: "display", "{line}");
+            last = line;
         }
+        last
     });
     let key = key().context("its key is missing")?;
     Ok((child, Page { port, key }, log))
@@ -202,13 +219,13 @@ fn key() -> Option<String> {
     Some(key.trim().to_owned())
 }
 
-/// Looks at what it is doing until it ends or has to.
+/// Looks at what it is doing until it ends or has to. Says whether it had to.
 async fn follow(
     child: &mut Child,
     page: &Page,
     asks: &mut mpsc::UnboundedReceiver<Ask>,
     view: &watch::Sender<Arc<Receiving>>,
-) {
+) -> bool {
     loop {
         if let Ok(status) = status(page).await {
             let new = Arc::new(describe(&status));
@@ -222,10 +239,10 @@ async fn follow(
         loop {
             tokio::select! {
                 // The person has closed its window.
-                _ = child.wait() => return,
+                _ = child.wait() => return false,
                 ask = asks.recv() => match ask {
                     Some(Ask::Start { .. }) => {}
-                    Some(Ask::Stop) | None => return,
+                    Some(Ask::Stop) | None => return true,
                 },
                 () = tokio::time::sleep_until(next) => break,
             }
@@ -239,6 +256,7 @@ fn describe(status: &Value) -> Receiving {
     Receiving {
         state: State::On,
         missing: false,
+        failed: false,
         code: text(&status["pairing"]["code"]),
         site: relay["online"]
             .as_bool()

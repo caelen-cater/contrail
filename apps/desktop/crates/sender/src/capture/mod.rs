@@ -35,9 +35,13 @@ pub struct Choice {
 /// Whoever runs without a screen, as tests do, can share a drawn picture instead.
 pub const PATTERN: &str = "CONTRAIL_SHARE_PATTERN";
 
+fn draws_a_pattern() -> bool {
+    std::env::var_os(PATTERN).is_some_and(|value| !value.is_empty())
+}
+
 #[cfg(target_os = "linux")]
 pub async fn chooser() -> Chooser {
-    if std::env::var_os(PATTERN).is_some() {
+    if draws_a_pattern() {
         return Chooser::System;
     }
     if portal::is_there().await {
@@ -57,7 +61,7 @@ pub async fn ask_system(
     surface: Surface,
     token: Option<&str>,
 ) -> Result<(Shot, Option<String>), Failure> {
-    if std::env::var_os(PATTERN).is_some() {
+    if draws_a_pattern() {
         return Ok((
             Shot {
                 surface,

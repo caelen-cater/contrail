@@ -15,7 +15,7 @@ contrail-media = { workspace = true }
 data-encoding = "2"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 gst = { package = "gstreamer", version = "0.25" }
-gst-app = { package = "gstreamer-app", version = "0.25" }
+gst-app = { package = "gstreamer-app", version = "0.25", features = ["v1_20"] }
 gst-plugin-rtp = "0.15"
 gst-sdp = { package = "gstreamer-sdp", version = "0.25" }
 gst-video = { package = "gstreamer-video", version = "0.25" }
@@ -37,3 +37,6 @@ x11rb = { version = "0.14", features = ["randr"] }
 tempfile = "3"
 tokio = { version = "1", features = ["io-std", "rt-multi-thread"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "6", default-features = false, features = ["tokio"] }

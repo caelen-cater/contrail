@@ -53,10 +53,11 @@ describe('words', () => {
   })
 
   test('being a display is in plain words too', () => {
-    const off = { state: 'off', missing: false, code: null, site: null, showing: null, by: null } as const
-    for (const receiving of [off, { ...off, state: 'on' as const }, { ...off, state: 'starting' as const }, { ...off, state: 'on' as const, by: 'Ana’s phone', showing: 'cast' as const }]) {
+    const off = { state: 'off', missing: false, failed: false, code: null, site: null, showing: null, by: null } as const
+    for (const receiving of [off, { ...off, failed: true }, { ...off, state: 'on' as const }, { ...off, state: 'starting' as const }, { ...off, state: 'on' as const, by: 'Ana’s phone', showing: 'cast' as const }]) {
       const { title, body } = receivingHeading(receiving)
-      expect(`${title} ${body}`).not.toMatch(NEVER)
+      // The name of the program is the one exception.
+      expect(`${title} ${body.replace('contrail-receiver', '')}`).not.toMatch(NEVER)
     }
   })
 })

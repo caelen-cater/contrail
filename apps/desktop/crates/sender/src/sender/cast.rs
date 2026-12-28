@@ -19,7 +19,9 @@ use super::visit::Asked;
 use super::{Content, Desk, News, Stage, unix_time};
 use crate::failure::{Failure, Reason};
 use crate::kinds;
-use crate::media::{Files, Limit, MediaEvent, MirrorOptions, Peer, Reporter, Said as MediaSaid};
+use crate::media::{
+    Files, Limit, MediaEvent, MirrorOptions, Peer, Reporter, Said as MediaSaid, only_relayed,
+};
 use crate::serve::{Served, serve};
 use crate::view::{Note, Source};
 
@@ -69,6 +71,8 @@ struct Connection {
     /// Whether there was ever a connection in this cast.
     ever_up: bool,
     mend_at: Option<Instant>,
+    /// When to see whether the credentials of a TURN server will be missed.
+    check_at: Option<Instant>,
     /// Another one is needed as soon as this one has been answered.
     again: bool,
 }
@@ -88,7 +92,11 @@ impl Cast {
     }
 
     pub fn deadline(&self) -> Option<Instant> {
-        self.connection.as_ref().and_then(|c| c.mend_at)
+        let connection = self.connection.as_ref()?;
+        [connection.mend_at, connection.check_at]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// Ending a pipeline takes a moment, and nobody should wait for that.
@@ -184,7 +192,9 @@ impl Desk {
             Content::Shot(_) => None,
             content => content.name(),
         };
-        self.last = Some((source, Some(content.clone())));
+        // Not a screen: that would hold on to the permission to see it.
+        let kept = Some(content.clone()).filter(|content| !matches!(content, Content::Shot(_)));
+        self.last = Some((source, kept));
         visit.cast = Some(Cast {
             sid: sid.clone(),
             source,
@@ -370,6 +380,7 @@ impl Desk {
             return;
         }
         cast.generation += 1;
+        let ttl = only_relayed().unwrap_or(servers.ttl);
         let ever_up = cast.connection.as_ref().is_some_and(|old| old.ever_up);
         drop_peer(cast.connection.replace(Connection {
             run,
@@ -379,6 +390,8 @@ impl Desk {
             up: false,
             ever_up,
             mend_at: None,
+            // A quarter of the time is left then (PROTOCOL.md, section 12).
+            check_at: (ttl > 0).then(|| Instant::now() + Duration::from_secs(ttl) * 3 / 4),
             again: false,
         }));
         let servers: Vec<IceServer> = servers
@@ -517,6 +530,12 @@ impl Desk {
             MediaEvent::Preview(picture) => {
                 pictures.send_replace(picture.into());
             }
+            MediaEvent::Relayed(relayed) => {
+                tracing::debug!(relayed, "path of the media connection");
+                if relayed {
+                    connection.mend_at = Some(Instant::now());
+                }
+            }
             MediaEvent::FileGone => self.broke(Failure::new(Reason::FileGone)),
         }
     }
@@ -569,11 +588,17 @@ impl Desk {
         else {
             return;
         };
+        if connection.check_at.is_some_and(|at| now >= at) {
+            connection.check_at = None;
+            if let Some(peer) = &connection.peer {
+                peer.ask_for_path();
+            }
+        }
         if connection.mend_at.is_none_or(|at| now < at) {
             return;
         }
         connection.mend_at = None;
-        tracing::info!("the media connection broke, making another one");
+        tracing::info!("the media connection broke or will soon, making another one");
         // An offer has to be answered before the next one goes out.
         if connection.answered {
             self.prepare_connection();
