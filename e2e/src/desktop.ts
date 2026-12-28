@@ -145,6 +145,42 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     expect((await tv.status()).cast.state === 'playing', 'the stream ended with its sender')
   },
 
+  async 'two computers with the same film have the same remote control'({ world, relay, media }) {
+    const tv = await world.receiver('Lounge', relay, GUESTS)
+    const link = (await tv.status()).pairing.url
+    const sam = await Desk.start(world, 'sam', relay)
+    sam.say(`open ${link}`)
+    sam.say(`play ${media.origin}/film.mp4`)
+    await sam.waitFor('the film', view => view.scene === 'remote' && view.playing?.state === 'playing')
+    const ana = await Desk.start(world, 'ana', relay)
+    // Nobody hears what is on before the display has let them in. She presses Share, hears of the film, and leaves it on.
+    ana.say(`open ${link}`)
+    await ana.scene('ready')
+    ana.say('share screen')
+    await ana.scene('replace')
+    ana.say('cancel')
+    const joined = await ana.waitFor('the film of the other', view => view.scene === 'remote' && view.playing?.state === 'playing')
+    expect(!joined.playing!.ours, 'she thinks that it is hers')
+    /** How far apart the two and the display say that the film is. */
+    const apart = async () => {
+      const { cast } = await tv.status()
+      const now = Date.now()
+      const places = [sam, ana].map(({ view }) => view!.playing!.position + (view!.playing!.state === 'playing' ? now - view!.playing!.at : 0))
+      return Math.max(...places, cast.media!.position!) - Math.min(...places, cast.media!.position!)
+    }
+    const playing = await apart()
+    ana.say('seek 30000')
+    ana.say('pause')
+    for (const one of [sam, ana]) await one.waitFor('the pause', ({ playing }) => playing?.state === 'paused' && near(playing.position, 30_000, 1500), 5000)
+    const paused = await apart()
+    expect(playing < 400 && paused < 250, `they are ${playing} ms apart, and ${paused} ms in a pause`)
+    sam.say('volume 20')
+    await ana.waitFor('the volume', ({ playing }) => playing?.level === 20, 3000)
+    sam.say('stop')
+    await ana.waitFor('the end', ({ scene }) => scene !== 'remote', 5000)
+    return `${Math.round(playing)} ms apart while it plays, ${Math.round(paused)} ms in a pause`
+  },
+
   async 'a file goes straight across the network'({ world, relay, media }) {
     const tv = await world.receiver('Studio', relay, GUESTS)
     const ana = await Desk.start(world, 'ana', relay)
