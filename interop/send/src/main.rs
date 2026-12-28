@@ -5,6 +5,10 @@ use std::{path::PathBuf, process::ExitCode, time::Duration};
 use anyhow::{Result, bail};
 use lexopt::prelude::*;
 
+#[cfg(feature = "google-cast")]
+mod check;
+#[cfg(feature = "google-cast")]
+mod clip;
 mod displays;
 mod play;
 mod store;
@@ -18,6 +22,7 @@ Plays links and files on the displays around.
   contrail-send [list]                 the displays that are here
   contrail-send play <link or file>    play something, and control it
   contrail-send control                control what is already on
+  contrail-send check                  try everything on one display, and say how it went
 
   --on <display>       its name, or a part of it. Also the link behind its QR code,
                        or the address of a Google Cast device
@@ -50,6 +55,7 @@ enum Task {
     List,
     Play,
     Control,
+    Check,
 }
 
 fn read() -> Result<Option<(Task, Wish, Option<PathBuf>)>> {
@@ -83,6 +89,7 @@ fn read() -> Result<Option<(Task, Wish, Option<PathBuf>)>> {
                     Some("list") => Task::List,
                     Some("play") => Task::Play,
                     Some("control") => Task::Control,
+                    Some("check") => Task::Check,
                     _ => bail!("Try contrail-send --help."),
                 });
             }
@@ -107,6 +114,10 @@ async fn run() -> Result<()> {
     match task {
         Task::List => list(&mut displays).await,
         Task::Play | Task::Control => play::play(&mut displays, wish).await,
+        #[cfg(feature = "google-cast")]
+        Task::Check => check::check(&mut displays, wish).await,
+        #[cfg(not(feature = "google-cast"))]
+        Task::Check => bail!("This copy was built without the check."),
     }
 }
 

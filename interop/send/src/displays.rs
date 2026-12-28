@@ -35,15 +35,20 @@ pub struct Choice {
     /// What takes the place of a typed code.
     pub code: Option<String>,
     pub needs_code: bool,
+    /// Whether this program can show it a live screen.
+    #[cfg_attr(not(feature = "google-cast"), allow(dead_code))]
+    pub can_mirror: bool,
 }
 
 impl From<Device> for Choice {
     fn from(device: Device) -> Self {
+        let can_mirror = device.abilities.mirror && device.key.system != "contrail";
         Self {
             key: device.key,
             name: device.name,
             code: None,
             needs_code: device.needs_code,
+            can_mirror,
         }
     }
 }
@@ -126,6 +131,7 @@ impl Displays {
                 name: "The display".to_owned(),
                 code: Some(wanted.to_owned()),
                 needs_code: true,
+                can_mirror: false,
             });
         }
         #[cfg(feature = "google-cast")]
@@ -136,6 +142,7 @@ impl Displays {
                 name: wanted.to_owned(),
                 code: None,
                 needs_code: false,
+                can_mirror: true,
             });
         }
         let seen = async {
@@ -177,6 +184,28 @@ impl Displays {
             .hub
             .with(move |hub, now| hub.command(now, &on, command));
         sent.await.unwrap_or(Ok(()))
+    }
+
+    /// What kind of device it is, without saying whose.
+    #[cfg(feature = "google-cast")]
+    pub async fn describe(&self, device: &DeviceKey) -> String {
+        if device.system == "contrail" {
+            return "A Contrail display".to_owned();
+        }
+        let model = self.cast.model(device);
+        format!(
+            "Google Cast, {}",
+            model.as_deref().unwrap_or("model unknown")
+        )
+    }
+
+    #[cfg(feature = "google-cast")]
+    pub fn mirror(
+        &self,
+        on: &Connection,
+        what: contrail_interop_cast::MirrorOffer,
+    ) -> Result<contrail_interop_cast::Mirror, BackendError> {
+        self.cast.mirror(on, what)
     }
 
     pub async fn direct_address(&self, on: &Connection) -> Option<IpAddr> {

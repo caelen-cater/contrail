@@ -21,10 +21,10 @@ use crate::{
     words,
 };
 
-type Lines = mpsc::UnboundedReceiver<String>;
+pub type Lines = mpsc::UnboundedReceiver<String>;
 
 /// Lines that the person types. A thread of its own, because reading cannot be stopped.
-fn lines() -> Lines {
+pub fn lines() -> Lines {
     let (send, receive) = mpsc::unbounded_channel();
     std::thread::spawn(move || {
         for line in io::stdin().lock().lines() {
@@ -45,7 +45,7 @@ async fn line(lines: &mut Lines) -> String {
     }
 }
 
-async fn ask(lines: &mut Lines, question: &str) -> Result<String> {
+pub async fn ask(lines: &mut Lines, question: &str) -> Result<String> {
     print!("{question} ");
     io::stdout().flush()?;
     match lines.recv().await {
@@ -54,7 +54,7 @@ async fn ask(lines: &mut Lines, question: &str) -> Result<String> {
     }
 }
 
-async fn choose(displays: &mut Displays, lines: &mut Lines, wish: &Wish) -> Result<Choice> {
+pub async fn choose(displays: &mut Displays, lines: &mut Lines, wish: &Wish) -> Result<Choice> {
     if let Some(wanted) = &wish.on {
         return displays.find(wanted).await;
     }

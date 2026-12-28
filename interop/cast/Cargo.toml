@@ -7,9 +7,15 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = []
+# Showing a live screen, with Cast Streaming.
+mirror = ["dep:aes", "dep:ctr"]
+
 [dependencies]
+aes = { version = "0.9", optional = true }
 contrail-core = { workspace = true }
-futures-util = { version = "0.3", default-features = false }
+ctr = { version = "0.10", optional = true }
 mdns-sd = { version = "0.23", default-features = false, features = ["async"] }
 prost = { version = "0.14", default-features = false, features = ["derive", "std"] }
 serde_json = "1"

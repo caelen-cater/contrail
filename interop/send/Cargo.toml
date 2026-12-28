@@ -15,7 +15,7 @@ google-cast = ["dep:contrail-interop-cast"]
 [dependencies]
 anyhow = "1"
 contrail-core = { workspace = true, features = ["mdns", "net"] }
-contrail-interop-cast = { path = "../cast", optional = true }
+contrail-interop-cast = { path = "../cast", features = ["mirror"], optional = true }
 contrail-interop-serve = { path = "../serve" }
 lexopt = "0.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }

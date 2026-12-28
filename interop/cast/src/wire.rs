@@ -17,6 +17,7 @@ pub const CONNECTION: &str = "urn:x-cast:com.google.cast.tp.connection";
 pub const HEARTBEAT: &str = "urn:x-cast:com.google.cast.tp.heartbeat";
 pub const RECEIVER: &str = "urn:x-cast:com.google.cast.receiver";
 pub const MEDIA: &str = "urn:x-cast:com.google.cast.media";
+pub const WEBRTC: &str = "urn:x-cast:com.google.cast.webrtc";
 
 /// Devices send and take no more than this in one message.
 const MAX_LENGTH: usize = 64 * 1024;

@@ -12,7 +12,7 @@ Google Cast devices, and later AirPlay ones, in the same list and behind the sam
 | | State |
 | --- | --- |
 | Finding Cast devices, playing links on them, and their status | Works against the stand-in. No real device has been tried yet |
-| Mirroring to Cast devices | Being built |
+| Mirroring to Cast devices, from encoded frames | Works with the reference receiver of [Open Screen](https://chromium.googlesource.com/openscreen), in H.264 and VP8 with sound. No real device has been tried yet |
 | Sending to AirPlay devices, receiving AirPlay | Not started: [`prompts/interop.md`](../prompts/interop.md) |
 
 ## From the command line

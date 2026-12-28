@@ -159,7 +159,60 @@ async fn converse(
 /// What the app asks of a running link.
 pub enum Order {
     Command(Command),
+    #[cfg(feature = "mirror")]
+    Mirror(crate::MirrorOffer, crate::stream::Feed),
     Close,
+}
+
+/// A live screen that is on, or that the device has been asked to take.
+#[cfg(feature = "mirror")]
+#[derive(Default)]
+struct Screen {
+    offered: Option<(crate::stream::offer::Offer, crate::stream::Feed, Duration)>,
+    device: Option<std::net::IpAddr>,
+    task: Option<tokio::task::JoinHandle<bool>>,
+}
+
+#[cfg(feature = "mirror")]
+impl Screen {
+    fn start(&mut self, answer: Option<&serde_json::Value>) -> bool {
+        let Some((offer, feed, delay)) = self.offered.take() else {
+            return false;
+        };
+        let mut rng = contrail_core::rng::Rng::system();
+        let agreed = answer.and_then(|answer| offer.read(answer, &mut rng));
+        let (Some(agreed), Some(device)) = (agreed, self.device) else {
+            return false;
+        };
+        let task = tokio::spawn(crate::stream::run(device, agreed, delay, feed));
+        self.task = Some(task);
+        true
+    }
+
+    fn stop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+    }
+
+    /// Whether the app has ended it, once it is over.
+    async fn ended(&mut self) -> bool {
+        match &mut self.task {
+            Some(task) => {
+                let by_app = task.await.unwrap_or(false);
+                self.task = None;
+                by_app
+            }
+            None => std::future::pending().await,
+        }
+    }
+}
+
+#[cfg(feature = "mirror")]
+impl Drop for Screen {
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 /// Runs a link until it is over or its last `Order` sender is gone. `reached` hears the
@@ -178,6 +231,8 @@ pub async fn run(
     let (inputs, mut queue) = mpsc::channel(64);
     let mut current = 0;
     let mut writes = None;
+    #[cfg(feature = "mirror")]
+    let mut screen = Screen::default();
     loop {
         while let Some(output) = link.poll() {
             match output {
@@ -196,6 +251,16 @@ pub async fn run(
                 // Dropping `writes` closes the connection behind the last message.
                 Output::Finish => return,
                 Output::Event(event) => tell(event),
+                #[cfg(feature = "mirror")]
+                Output::Answer(answer) => {
+                    if !screen.start(answer.as_ref()) && answer.is_some() {
+                        link.mirror_ended(now(), false);
+                    }
+                }
+                #[cfg(feature = "mirror")]
+                Output::MirrorOver => screen.stop(),
+                #[cfg(not(feature = "mirror"))]
+                Output::Answer(_) | Output::MirrorOver => {}
             }
         }
         let deadline = link.deadline();
@@ -205,9 +270,23 @@ pub async fn run(
                 None => std::future::pending().await,
             }
         };
+        #[cfg(feature = "mirror")]
+        let ended = screen.ended();
+        #[cfg(not(feature = "mirror"))]
+        let ended = std::future::pending::<bool>();
         tokio::select! {
+            by_app = ended => link.mirror_ended(now(), by_app),
             order = orders.recv() => match order {
                 Some(Order::Command(command)) => link.command(now(), command),
+                #[cfg(feature = "mirror")]
+                Some(Order::Mirror(what, feed)) => {
+                    let delay = what.delay;
+                    let mut rng = contrail_core::rng::Rng::system();
+                    let offer = crate::stream::offer::Offer::new(what, &mut rng);
+                    let written = offer.write();
+                    screen.offered = Some((offer, feed, delay));
+                    link.offer(written);
+                }
                 Some(Order::Close) | None => link.close(),
             },
             Some((number, input)) = queue.recv() => {
@@ -215,6 +294,10 @@ pub async fn run(
                     match input {
                         Input::Opened(address) => {
                             reached(address);
+                            #[cfg(feature = "mirror")]
+                            {
+                                screen.device = Some(address.ip());
+                            }
                             link.opened(now());
                         }
                         Input::Message(message) => link.message(now(), &message),

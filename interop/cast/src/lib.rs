@@ -29,8 +29,8 @@ use std::{
 use contrail_core::{
     Millis,
     backend::{
-        Abilities, Backend, BackendError, BackendEvent, Cast, Command, Connection, Device,
-        DeviceKey, Wake,
+        Abilities, Backend, BackendError, BackendEvent, Command, Connection, Device, DeviceKey,
+        Wake,
     },
     ids::SessionId,
     message::DeviceKind,
@@ -47,7 +47,12 @@ mod discovery;
 mod link;
 mod media;
 mod socket;
+#[cfg(feature = "mirror")]
+mod stream;
 mod wire;
+
+#[cfg(feature = "mirror")]
+pub use stream::{Codec, Frame, Limits, Mirror, MirrorEvent, MirrorOffer};
 
 /// What a [`DeviceKey`] and a [`Connection`] of this backend have as their `system`.
 pub const SYSTEM: &str = "google-cast";
@@ -171,6 +176,32 @@ impl CastIo {
         Ok(())
     }
 
+    /// Says what can be sent of a live screen, and gives the end where the frames go in.
+    /// The mirror itself starts with [`Cast::Mirror`], before this or after. The device
+    /// has room for one: a second one ends the first.
+    ///
+    /// [`Cast::Mirror`]: contrail_core::backend::Cast::Mirror
+    #[cfg(feature = "mirror")]
+    pub fn mirror(
+        &self,
+        connection: &Connection,
+        what: MirrorOffer,
+    ) -> Result<Mirror, BackendError> {
+        let state = self.0.lock();
+        let link = state.links.get(&connection.id);
+        let link = link.filter(|_| connection.system == SYSTEM);
+        let (mirror, feed) = Mirror::new();
+        link.and_then(|link| link.orders.send(Order::Mirror(what, feed)).ok())
+            .ok_or(BackendError::NotFound)?;
+        Ok(mirror)
+    }
+
+    /// The maker's name for what the device is, such as `Chromecast Ultra`.
+    pub fn model(&self, device: &DeviceKey) -> Option<String> {
+        let state = self.0.lock();
+        state.known.get(&device.id)?.model.clone()
+    }
+
     /// Adds a device by its address, for networks that do not let devices find each
     /// other. Port 0 stands for the usual one.
     pub fn add(&self, name: &str, mut address: SocketAddr) -> DeviceKey {
@@ -183,6 +214,7 @@ impl CastIo {
             name: name.to_owned(),
             kind: DeviceKind::Tv,
             has_picture: true,
+            model: None,
             addresses: vec![address],
         });
         key(id)
@@ -208,7 +240,7 @@ impl Backend for CastBackend {
             kind: found.kind.clone(),
             abilities: Abilities {
                 url: true,
-                mirror: false,
+                mirror: found.has_picture && cfg!(feature = "mirror"),
                 file: true,
             },
             needs_code: false,
@@ -270,9 +302,10 @@ impl Backend for CastBackend {
         match command {
             Command::ApprovalNumber(_)
             | Command::RtcOffer { .. }
-            | Command::RtcCandidate { .. }
-            | Command::Cast {
-                cast: Cast::Mirror { .. },
+            | Command::RtcCandidate { .. } => Err(BackendError::NotSupported),
+            #[cfg(not(feature = "mirror"))]
+            Command::Cast {
+                cast: contrail_core::backend::Cast::Mirror { .. },
                 ..
             } => Err(BackendError::NotSupported),
             command => link

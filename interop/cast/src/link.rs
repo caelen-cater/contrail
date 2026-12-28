@@ -16,11 +16,13 @@ use serde_json::{Value, json};
 
 use crate::{
     media::{self, guess},
-    wire::{CONNECTION, EVERYONE, HEARTBEAT, MEDIA, Message, PLATFORM, RECEIVER},
+    wire::{CONNECTION, EVERYONE, HEARTBEAT, MEDIA, Message, PLATFORM, RECEIVER, WEBRTC},
 };
 
 /// The player for links that every device has.
 const PLAYER: &str = "CC1AD845";
+/// The app for live screens.
+const SCREEN: &str = "0F5096E8";
 /// What a device shows when nobody casts. Newer ones also say `isIdleScreen`.
 const IDLE_SCREEN: &str = "E8C28D3C";
 
@@ -58,6 +60,10 @@ pub enum Output {
     Finish,
     /// Tell the app.
     Event(BackendEvent),
+    /// The device has taken the offer of a mirror, and this is its answer. Or it has not.
+    Answer(Option<Value>),
+    /// The mirror is over, and no more frames are wanted.
+    MirrorOver,
 }
 
 enum Stage {
@@ -116,10 +122,9 @@ impl Playing {
 
 /// What this link has put on, or is about to.
 struct Own {
-    url: String,
+    what: Show,
     title: Option<String>,
     step: Step,
-    load: Value,
     /// What was asked for before it could be done.
     paused: Option<bool>,
     seek: Option<Millis>,
@@ -127,6 +132,26 @@ struct Own {
     before: Option<i64>,
     /// When it has to be on.
     by: Option<Millis>,
+}
+
+enum Show {
+    /// A link, and the message that loads it.
+    Film { url: String, load: Value },
+    /// A live screen, and the number of the offer that has been made for it.
+    Screen { offer: Option<u64> },
+}
+
+impl Own {
+    fn app(&self) -> &'static str {
+        match self.what {
+            Show::Film { .. } => PLAYER,
+            Show::Screen { .. } => SCREEN,
+        }
+    }
+
+    fn is_screen(&self) -> bool {
+        matches!(self.what, Show::Screen { .. })
+    }
 }
 
 enum Step {
@@ -197,6 +222,9 @@ pub struct Link {
     /// that it did not.
     reason: Option<ErrorCode>,
     own: Option<Own>,
+    /// What can be sent of a live screen, until the device is asked.
+    offer: Option<Value>,
+    is_mirroring: bool,
     /// The session of an app that has been told to stop.
     stopped: Option<String>,
     waiting: Vec<(Command, Millis)>,
@@ -228,6 +256,8 @@ impl Link {
             playing: None,
             reason: None,
             own: None,
+            offer: None,
+            is_mirroring: false,
             stopped: None,
             waiting: Vec::new(),
             requests: Vec::new(),
@@ -265,6 +295,9 @@ impl Link {
     /// The connection could not be made, or broke.
     pub fn lost(&mut self, now: Millis) {
         self.requests.clear();
+        // Nobody would be there to say when a live screen is over.
+        self.own.take_if(|own| own.is_screen());
+        self.notice_the_end();
         match self.stage {
             Stage::Over => {}
             // It has never been there.
@@ -292,6 +325,11 @@ impl Link {
         if self.is_over() {
             return;
         }
+        if self.own.as_ref().is_some_and(Own::is_screen) {
+            self.stop(0);
+        }
+        self.own = None;
+        self.notice_the_end();
         // Not to the player: some take the last goodbye as a reason to stop.
         self.send(CONNECTION, PLATFORM.to_owned(), json!({ "type": "CLOSE" }));
         self.stage = Stage::Over;
@@ -301,6 +339,8 @@ impl Link {
     fn end(&mut self, error: BackendError) {
         if !self.is_over() {
             self.stage = Stage::Over;
+            self.own = None;
+            self.notice_the_end();
             self.tell(ConnectionState::Ended(error));
             self.out.push_back(Output::Finish);
         }
@@ -500,6 +540,9 @@ impl Link {
                 let what = request.map(|at| self.requests.remove(at).what);
                 self.receiver_says(now, kind, &message.body, what);
             }
+            (WEBRTC, "ANSWER") if self.is_from_app(&message.from) => {
+                self.answered(now, &message.body);
+            }
             (MEDIA, kind) if self.is_from_app(&message.from) => {
                 let what = request.map(|at| self.requests.remove(at).what);
                 self.player_says(now, kind, &message.body, what);
@@ -626,11 +669,13 @@ impl Link {
             self.join_app(now);
         }
         // The answer to a launch may come before the player is in the status.
-        if (launched || !is_same) && self.player().is_some() {
+        if (launched || !is_same) && self.app_is(&[PLAYER, SCREEN]) {
             match &self.own {
                 Some(own) if matches!(own.step, Step::Launching) => {
-                    self.tell(ConnectionState::Ready);
-                    self.load(now);
+                    if self.app_is(&[own.app()]) {
+                        self.tell(ConnectionState::Ready);
+                        self.begin(now);
+                    }
                 }
                 // Stopped while it was starting.
                 None if launched => self.stop(now),
@@ -639,11 +684,10 @@ impl Link {
         }
     }
 
-    /// The player for links, if it is there and not about to go.
-    fn player(&self) -> Option<&App> {
-        self.app
-            .as_ref()
-            .filter(|app| app.id == PLAYER && !self.is_stopping())
+    /// Whether one of these is running, and not about to go.
+    fn app_is(&self, ids: &[&str]) -> bool {
+        let app = self.app.as_ref().filter(|_| !self.is_stopping());
+        app.is_some_and(|app| ids.contains(&app.id.as_str()))
     }
 
     fn is_stopping(&self) -> bool {
@@ -698,6 +742,10 @@ impl Link {
     }
 
     fn media_status(&mut self, now: Millis, status: &Value, is_answer: bool) {
+        // Some devices give a live screen a status too, and there is nothing in it.
+        if self.own.as_ref().is_some_and(Own::is_screen) {
+            return;
+        }
         let Some(playing) = read_playing(status, self.playing.as_ref(), now) else {
             return;
         };
@@ -706,7 +754,11 @@ impl Link {
             let id = playing.id;
             match &own.step {
                 Step::Loading { .. } => {
-                    let is_mine = playing.url.as_ref() == Some(&own.url) && own.before != Some(id);
+                    let url = match &own.what {
+                        Show::Film { url, .. } => Some(url),
+                        Show::Screen { .. } => None,
+                    };
+                    let is_mine = playing.url.as_ref() == url && own.before != Some(id);
                     if is_answer || is_mine {
                         own.step = Step::On { session, media: id };
                     }
@@ -775,7 +827,7 @@ impl Link {
     /// The player has no film. It forgets one that has ended.
     fn nothing_on(&mut self, now: Millis) {
         self.playing = None;
-        let was_on = |own: &Own| matches!(own.step, Step::On { .. });
+        let was_on = |own: &Own| matches!(own.step, Step::On { .. }) && !own.is_screen();
         if self.own.as_ref().is_some_and(was_on) {
             self.finished(now);
         }
@@ -829,76 +881,150 @@ impl Link {
     }
 
     fn cast(&mut self, now: Millis, cast: Cast, replace: bool) {
-        let Cast::Url {
-            url,
-            mime,
-            title,
-            poster,
-            start_at,
-        } = cast
-        else {
-            return self.refuse(BackendError::NotSupported);
+        let (what, title) = match cast {
+            Cast::Url {
+                url,
+                mime,
+                title,
+                poster,
+                start_at,
+            } => {
+                if !(url.starts_with("http://") || url.starts_with("https://")) {
+                    return self.refuse(BackendError::NotSupported);
+                }
+                let load = load(&url, mime, title.as_deref(), poster, start_at);
+                (Show::Film { url, load }, title)
+            }
+            Cast::Mirror { title } => (Show::Screen { offer: None }, title),
         };
-        if !(url.starts_with("http://") || url.starts_with("https://")) {
-            return self.refuse(BackendError::NotSupported);
-        }
         if !replace && self.own.is_none() && self.is_busy() {
             let by = self.shown_by();
             return self.refuse(BackendError::Busy { by });
         }
-        let mime = mime.unwrap_or_else(|| guess(&url).to_owned());
-        let is_picture = mime.starts_with("image/");
-        let mut metadata = json!({ "type": 0, "metadataType": 0 });
-        if let Some(title) = &title {
-            metadata["title"] = title.as_str().into();
-        }
-        if let Some(poster) = poster {
-            metadata["images"] = json!([{ "url": poster }]);
-        }
-        let load = json!({
-            "type": "LOAD",
-            "media": {
-                "contentId": url,
-                "contentType": mime,
-                "streamType": if is_picture { "NONE" } else { "BUFFERED" },
-                "metadata": metadata,
-            },
-            "autoplay": true,
-            "currentTime": start_at as f64 / 1000.0,
-        });
         self.requests.retain(|request| request.what != What::Load);
-        let before = self.own.replace(Own {
-            url,
+        let own = Own {
+            what,
             title,
             step: Step::Launching,
-            load,
             paused: None,
             seek: None,
             before: None,
             by: Some(now + LAUNCH),
-        });
-        if self.player().is_some() {
-            self.load(now);
-        } else if !before.is_some_and(|own| matches!(own.step, Step::Launching)) {
-            let launch = json!({ "type": "LAUNCH", "appId": PLAYER });
+        };
+        let app = own.app();
+        // Somebody else's live screen has to go first, and starting the app does that.
+        let can_go_on = app == PLAYER || self.own.as_ref().is_some_and(Own::is_screen);
+        let before = self.own.replace(own);
+        self.notice_the_end();
+        if can_go_on && self.app_is(&[app]) {
+            self.begin(now);
+        } else if !before.is_some_and(|own| matches!(own.step, Step::Launching) && own.app() == app)
+        {
+            let launch = json!({ "type": "LAUNCH", "appId": app });
             self.ask(now, What::Launch, RECEIVER, PLATFORM.to_owned(), launch);
         }
     }
 
-    fn load(&mut self, now: Millis) {
+    /// The app is there. Now it gets what it is for.
+    fn begin(&mut self, now: Millis) {
         let (Some(app), Some(own)) = (&self.app, &mut self.own) else {
             return;
         };
         own.step = Step::Loading {
             session: app.session.clone(),
         };
-        own.before = self.playing.take().map(|playing| playing.id);
         own.by = Some(now + LOAD);
-        self.reason = None;
-        let mut load = own.load.clone();
-        load["sessionId"] = app.session.as_str().into();
         let to = app.transport.clone();
-        self.ask(now, What::Load, MEDIA, to, load);
+        match &own.what {
+            Show::Film { load, .. } => {
+                let mut load = load.clone();
+                load["sessionId"] = app.session.as_str().into();
+                own.before = self.playing.take().map(|playing| playing.id);
+                self.reason = None;
+                self.ask(now, What::Load, MEDIA, to, load);
+            }
+            Show::Screen { .. } => {
+                if !app.has_media {
+                    self.join(to);
+                }
+                self.make_offer();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ a live screen
+
+    /// What can be sent. The device is asked as soon as it has started its app.
+    #[cfg_attr(not(feature = "mirror"), allow(dead_code))]
+    pub fn offer(&mut self, offer: Value) {
+        self.offer = Some(offer);
+        self.make_offer();
+    }
+
+    fn make_offer(&mut self) {
+        let (Some(app), Some(own)) = (&self.app, &mut self.own) else {
+            return;
+        };
+        let (Show::Screen { offer: made }, Step::Loading { .. }) = (&mut own.what, &own.step)
+        else {
+            return;
+        };
+        let Some(offer) = self.offer.take() else {
+            return;
+        };
+        let to = app.transport.clone();
+        let number = self.next_request;
+        self.next_request += 1;
+        *made = Some(number);
+        let body = json!({ "type": "OFFER", "seqNum": number, "offer": offer });
+        self.send(WEBRTC, to, body);
+    }
+
+    fn answered(&mut self, now: Millis, body: &Value) {
+        let number = body.get("seqNum").and_then(Value::as_u64);
+        let Some(own) = self.own.as_mut() else { return };
+        let is_mine =
+            matches!(own.what, Show::Screen { offer } if offer.is_some() && offer == number);
+        let Step::Loading { session } = &own.step else {
+            return;
+        };
+        if !is_mine {
+            return;
+        }
+        let is_ok = body.get("result").and_then(Value::as_str) == Some("ok");
+        let answer = body.get("answer").filter(|_| is_ok).cloned();
+        if answer.is_some() {
+            own.step = Step::On {
+                session: session.clone(),
+                media: 0,
+            };
+            own.by = None;
+            self.is_mirroring = true;
+        } else {
+            self.fail(now, ErrorCode::RtcFailed);
+        }
+        self.out.push_back(Output::Answer(answer));
+    }
+
+    /// No more frames come from the app, or nothing more from the device.
+    pub fn mirror_ended(&mut self, now: Millis, by_app: bool) {
+        if self.own.as_ref().is_some_and(Own::is_screen) {
+            if by_app {
+                self.stop(now);
+            } else {
+                self.fail(now, ErrorCode::RtcFailed);
+            }
+        }
+        self.show(now);
+    }
+
+    /// Whatever has ended a live screen, its frames have to stop.
+    fn notice_the_end(&mut self) {
+        let is_on = |own: &Own| own.is_screen() && matches!(own.step, Step::On { .. });
+        if self.is_mirroring && !self.own.as_ref().is_some_and(is_on) {
+            self.is_mirroring = false;
+            self.out.push_back(Output::MirrorOver);
+        }
     }
 
     /// Whether something is on that is not from here.
@@ -925,9 +1051,8 @@ impl Link {
     }
 
     fn own_loading(&mut self) -> Option<&mut Own> {
-        self.own
-            .as_mut()
-            .filter(|own| matches!(own.step, Step::Launching | Step::Loading { .. }))
+        let own = self.own.as_mut().filter(|own| !own.is_screen());
+        own.filter(|own| matches!(own.step, Step::Launching | Step::Loading { .. }))
     }
 
     fn play(&mut self, now: Millis, pause: bool) {
@@ -1008,6 +1133,8 @@ impl Link {
             playback.title = own.title.clone();
             playback.state = match &own.step {
                 Step::Launching => PlaybackState::Connecting,
+                Step::Loading { .. } if own.is_screen() => PlaybackState::Connecting,
+                Step::On { .. } if own.is_screen() => PlaybackState::Playing,
                 Step::Loading { .. } => PlaybackState::Loading,
                 Step::Ended { .. } => PlaybackState::Ended,
                 Step::Failed { code, .. } => {
@@ -1046,6 +1173,7 @@ impl Link {
 
     /// Tells the app when something is different from what it can work out by itself.
     fn show(&mut self, now: Millis) {
+        self.notice_the_end();
         if !matches!(self.stage, Stage::Ready) {
             return;
         }
@@ -1069,6 +1197,35 @@ impl Link {
         let event = BackendEvent::Playback(self.connection.clone(), playback);
         self.out.push_back(Output::Event(event));
     }
+}
+
+/// The message that loads a film.
+fn load(
+    url: &str,
+    mime: Option<String>,
+    title: Option<&str>,
+    poster: Option<String>,
+    start_at: Millis,
+) -> Value {
+    let mime = mime.unwrap_or_else(|| guess(url).to_owned());
+    let mut metadata = json!({ "type": 0, "metadataType": 0 });
+    if let Some(title) = title {
+        metadata["title"] = title.into();
+    }
+    if let Some(poster) = poster {
+        metadata["images"] = json!([{ "url": poster }]);
+    }
+    json!({
+        "type": "LOAD",
+        "media": {
+            "contentId": url,
+            "contentType": mime,
+            "streamType": if mime.starts_with("image/") { "NONE" } else { "BUFFERED" },
+            "metadata": metadata,
+        },
+        "autoplay": true,
+        "currentTime": start_at as f64 / 1000.0,
+    })
 }
 
 fn app(value: &Value) -> Option<App> {

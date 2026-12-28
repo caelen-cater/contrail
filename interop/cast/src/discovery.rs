@@ -19,6 +19,7 @@ pub struct Found {
     pub kind: DeviceKind,
     /// Whether it has a picture, or only sound.
     pub has_picture: bool,
+    pub model: Option<String>,
     pub addresses: Vec<SocketAddr>,
 }
 
@@ -73,6 +74,7 @@ fn read<'a>(
             DeviceKind::Other("speaker".to_owned())
         },
         has_picture,
+        model: txt("md").map(|model| clean(model, 64)),
         addresses: addresses
             .into_iter()
             .map(|address| SocketAddr::new(address, port))
