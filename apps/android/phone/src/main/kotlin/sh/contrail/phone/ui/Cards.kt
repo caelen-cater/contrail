@@ -342,7 +342,7 @@ internal fun MirrorCard(view: SendView, around: Around, hands: Hands, settings: 
             SecondButton(if (held) "Go on" else "Pause", Modifier.weight(1f), if (held) Icon.PLAY else Icon.PAUSE) { hands.paused(!held) }
             if (camera && settings.canTurnCamera) SecondButton("Turn", Modifier.weight(1f), Icon.TURN, onClick = hands::turnCamera)
         }
-        BigButton(if (camera) "Stop the camera" else "Stop sharing", icon = Icon.STOP, stops = true, onClick = hands::stop)
+        StopButton(if (camera) "Stop the camera" else "Stop sharing", onClick = hands::stop)
     }
     if (!camera) {
         Hair()
@@ -413,8 +413,8 @@ internal fun RemoteCard(view: SendView, around: Around, hands: Hands, now: () ->
         }
     }
     Buttons(top = !playing.isPicture) {
-        if (playing.ours) BigButton("Stop", icon = Icon.STOP, stops = true, onClick = hands::stop)
-        else SecondButton("Stop it", icon = Icon.STOP, onClick = hands::stop)
+        if (playing.ours) StopButton("Stop", onClick = hands::stop)
+        else StopButton("Stop it", onClick = hands::stop)
     }
     OtherThings(view, hands)
 }

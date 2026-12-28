@@ -122,12 +122,12 @@ internal fun Modifier.pressable(label: String? = null, role: Role = Role.Button,
         .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
 }
 
-/** The one button that a card is about. The light teal of the product, or red where it stops something. */
+/** The one button that a card is about, in the light teal of the product. */
 @Composable
-fun BigButton(text: String, modifier: Modifier = Modifier, icon: Icon? = null, stops: Boolean = false, onClick: () -> Unit) {
-    val ink = if (stops) Color.White else Tokens.Colour.textOnSignal
+fun BigButton(text: String, modifier: Modifier = Modifier, icon: Icon? = null, onClick: () -> Unit) {
+    val ink = Tokens.Colour.textOnSignal
     Row(
-        modifier.fillMaxWidth().pressable(shade = false, onClick = onClick).clip(KEY).background(if (stops) Tokens.Colour.bad else Tokens.Colour.signal)
+        modifier.fillMaxWidth().pressable(shade = false, onClick = onClick).clip(KEY).background(Tokens.Colour.signal)
             .heightIn(min = if (LocalLow.current) 46.dp else 58.dp).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -136,16 +136,20 @@ fun BigButton(text: String, modifier: Modifier = Modifier, icon: Icon? = null, s
     }
 }
 
+/** Ends what is on the display. The square is red, and the button as quiet as the others: it is there all the time. */
+@Composable
+fun StopButton(text: String, onClick: () -> Unit) = SecondButton(text, icon = Icon.STOP, tint = LocalPaper.current.problem, onClick = onClick)
+
 /** Another way, drawn as an outline. */
 @Composable
-fun SecondButton(text: String, modifier: Modifier = Modifier, icon: Icon? = null, onClick: () -> Unit) {
+fun SecondButton(text: String, modifier: Modifier = Modifier, icon: Icon? = null, tint: Color? = null, onClick: () -> Unit) {
     val paper = LocalPaper.current
     Row(
         modifier.fillMaxWidth().clip(KEY).border(1.5.dp, paper.line, KEY).pressable(onClick = onClick).heightIn(min = if (LocalLow.current) 44.dp else 50.dp).padding(horizontal = 18.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, paper.text, size = 20.dp)
+            Icon(icon, tint ?: paper.text, size = 20.dp)
             Spacer(Modifier.width(9.dp))
         }
         BasicText(text, style = Kinds.button(paper.text).copy(fontSize = Kinds.label(paper.text).fontSize * 1.14f, textAlign = TextAlign.Center))
