@@ -11,6 +11,9 @@ on:
         description: Also cast through nothing but TURN
         type: boolean
         default: false
+      debug:
+        description: What GStreamer should say about the connection, such as webrtcnice:7,webrtcbin:4
+        default: ''
   push:
     branches: [main]
     paths: ['.github/workflows/relay.yml', 'e2e/src/apart.ts']
@@ -94,7 +97,10 @@ jobs:
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@v8
         with: { name: receiver, path: target/debug }
-      - run: |
+      - env:
+          GST_DEBUG: ${{ inputs.debug }}
+          GST_DEBUG_FILE: gstreamer.txt
+        run: |
           chmod +x target/debug/contrail-receiver
           (bun e2e/src/apart.ts display $RELAY link.txt > display.log 2>&1 && echo 0 > display.done || echo 1 > display.done) &
           for i in $(seq 60); do [ -s link.txt ] && break; sleep 1; done
@@ -104,6 +110,7 @@ jobs:
       - run: |
           for i in $(seq 400); do [ -e display.done ] && break; sleep 1; done
           cat display.log
+          [ ! -s gstreamer.txt ] || head -c 60000 gstreamer.txt
           exit $(cat display.done)
 
   person:

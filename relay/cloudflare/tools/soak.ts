@@ -1,20 +1,20 @@
 /**
  * Stays connected to a relay as a display does, for a day unless told otherwise, and says how that went.
  *
- *   bun tools/soak.ts https://contrail.caelen.workers.dev [hours]
+ *   bun tools/soak.ts https://contrail.caelen.workers.dev [hours] [minutes between visits]
  *
- * Every half hour somebody looks up the display's code, enters its room and sends it something.
+ * Every half hour, unless told otherwise, somebody looks up the display's code, enters its room and sends it something.
  * Each line of the log is one JSON object. The last one is the verdict, and so is the exit code.
  */
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { decodeMap, deviceIdOf, encode, isBytes, readEnvelope, signInInput, type CborMap, type Envelope, type Role } from "@contrail/relay-core";
 
-const [, , address, hours = "24"] = process.argv;
-if (!address) throw new Error("Which relay? bun tools/soak.ts <address> [hours]");
+const [, , address, hours = "24", minutes = "30"] = process.argv;
+if (!address) throw new Error("Which relay? bun tools/soak.ts <address> [hours] [minutes]");
 const { origin, host } = new URL(address);
 const began = Date.now();
 const ends = began + Number(hours) * 3_600_000;
-const VISIT_EVERY = 30 * 60_000;
+const VISIT_EVERY = Number(minutes) * 60_000;
 
 const say = (event: string, fields: Record<string, unknown> = {}) =>
   console.log(JSON.stringify({ at: new Date().toISOString(), hours: +((Date.now() - began) / 3_600_000).toFixed(2), event, ...fields }));
