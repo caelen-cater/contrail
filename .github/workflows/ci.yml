@@ -176,6 +176,9 @@ jobs:
         env:
           # Shared runners have two slow cores, and encoding and decoding take most of the time.
           LATENCY_LIMIT: 250
+      # Ubuntu does not let the display keep web pages apart until its owner has said so, and
+      # it then shows none but its own.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: What can be seen in the window of the display
         run: bun src/window.ts
         working-directory: e2e
