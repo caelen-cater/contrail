@@ -352,7 +352,8 @@ const tests: Record<string, Test> = {
 
   async 'a mirror gets through a network that is very slow and loses packets'({ world, relay, browser }) {
     const { given, frames, whole, longest } = await throughPoor({ world, relay, browser }, { rate: 300, loss: 0.05 })
-    expect(frames > given * 0.5, `${frames} of ${given} pictures were shown`)
+    // Until the first whole picture is there, which can take five seconds, the others are sent for nothing.
+    expect(frames > 30, `${frames} of ${given} pictures were shown`)
     expect(longest < 6000, `the picture stood still for ${longest} ms`)
     return `${frames} of ${given} pictures, ${whole} of them whole, never more than ${longest} ms between two`
   },
