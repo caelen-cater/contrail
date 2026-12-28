@@ -4,10 +4,10 @@ import type {
   SessionEvents, ShowOptions, Status,
 } from './api.ts'
 import { core, loadCore, type Body, type IceServers, type LinkEvent, type Target } from './core.ts'
-import { LinkDriver, refusal, seconds } from './driver.ts'
+import { LinkDriver, refusal } from './driver.ts'
 import { Emitter } from './emitter.ts'
 import { ContrailError, type FailureDetails, type FailureReason } from './error.ts'
-import { noConnection, originOf, relayAddress } from './network.ts'
+import { noConnection, originOf, relayAddress, seconds, tooBusy, turnedAway } from './network.ts'
 import { positionAt } from './position.ts'
 import { FileLink, MirrorLink } from './rtc.ts'
 import { Kept, toBytes, toText } from './storage.ts'
@@ -36,6 +36,8 @@ const ENDINGS: Readonly<Record<Ended['reason'], FailureReason>> = {
 const DENIALS: Readonly<Record<string, FailureReason>> = {
   declined: 'declined', timeout: 'no_answer', policy: 'not_allowed', wrong_number: 'too_many_numbers', expired: 'code_replaced',
 }
+/** What a relay means by closing a socket (PROTOCOL.md, section 5.2). */
+const RELAY_CODES: Readonly<Record<number, FailureReason>> = { 4000: 'relay_refused', 4003: 'relay_refused', 4008: 'relay_busy' }
 const GOODBYES: Readonly<Record<string, FailureReason>> = { expired: 'visit_over', shutdown: 'switched_off', forgotten: 'forgotten', done: 'switched_off' }
 
 function endingOf({ reason, why = '', retryAfter }: Ended, scanned: boolean): ContrailError {
@@ -202,6 +204,22 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
     return driver
   }
 
+  /** Why the relay that a link goes over does not let it through. It need not be the one that this sender looks codes up on. */
+  #noRelay({ relay, goodbye }: LinkDriver): ContrailError | Promise<ContrailError> {
+    const at = relay ?? this.relay
+    const reason = RELAY_CODES[goodbye ?? 0]
+    return reason ? new ContrailError(reason, { relay: at }) : noConnection(at)
+  }
+
+  /** Gives up early when the relay itself says that it is out of order. One that is only slow gets all the time there is. */
+  #hearRelay(driver: LinkDriver, give: (error: ContrailError) => void): void {
+    const stop = driver.on('refused', async ({ relay }) => {
+      stop()
+      const error = await turnedAway(relay)
+      if (error) give(error)
+    })
+  }
+
   /** Connects and proves that the code is right, without the display asking anyone yet. */
   #reach(id: string, { target, scanned }: Way, signal?: AbortSignal): Promise<void> {
     this.#openings.get(id)?.driver.close()
@@ -216,8 +234,13 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
         reached = true
         resolve()
       })
-      driver.on('ended', ended => {
-        const error = endingOf(ended, scanned)
+      this.#hearRelay(driver, error => {
+        if (reached || !unused()) return
+        driver.close()
+        reject(error)
+      })
+      driver.on('ended', async ended => {
+        const error = ended.reason === 'relay' ? await this.#noRelay(driver) : endingOf(ended, scanned)
         // A link that still works is simply used again. One that has changed never will.
         const useless = !scanned || ['link_changed', 'code_replaced'].includes(error.reason)
         if (useless) this.#ways.delete(id)
@@ -248,7 +271,8 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
       }
       // The engine looks for a display that it knows for as long as it takes.
       let online: boolean | undefined
-      const late = setTimeout(async () => give(online === undefined ? await noConnection(this.relay) : new ContrailError(online ? 'timeout' : 'offline')), FIND_LIMIT)
+      const late = setTimeout(async () => give(online === undefined ? await this.#noRelay(driver) : new ContrailError(online ? 'timeout' : 'offline')), FIND_LIMIT)
+      this.#hearRelay(driver, error => online === undefined && give(error))
       driver.on('presence', presence => {
         online = presence.online
         clearTimeout(away)
@@ -265,8 +289,8 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
         clearTimeout(late)
         resolve(session)
       })
-      driver.on('ended', ended => {
-        const error = endingOf(ended, scanned)
+      driver.on('ended', async ended => {
+        const error = ended.reason === 'relay' ? await this.#noRelay(driver) : endingOf(ended, scanned)
         if (session) session.over(error)
         else give(error)
       })
@@ -295,7 +319,7 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
       { receiver?: string; error?: string; retryAfter?: number }
     if (result.receiver) return result.receiver
     if (result.error === 'no-such-code') throw new ContrailError('code_unknown', { relay })
-    if (result.error === 'rate-limited') throw new ContrailError('relay_busy', { relay, ...(result.retryAfter && { retryAfter: result.retryAfter }) })
+    if (result.error === 'rate-limited') throw tooBusy(relay, answer.headers)
     throw new ContrailError(answer.status >= 500 ? 'relay_down' : 'no_connection', { relay })
   }
 

@@ -33,17 +33,28 @@ export function originOf(relay: string): string {
 /** Why a relay cannot be reached. */
 export async function noConnection(relay: string, cause?: unknown): Promise<ContrailError> {
   if (isNear(relay) && await isRefused()) return new ContrailError('network_blocked', { relay, cause })
-  return new ContrailError(await isDown(relay) ? 'relay_down' : 'no_connection', { relay, cause })
+  return await turnedAway(relay) ?? new ContrailError('no_connection', { relay, cause })
 }
 
-/** A page learns nothing about a socket that was turned away, but it can read the answer to a request. */
-async function isDown(relay: string): Promise<boolean> {
+/** What the relay itself has to say. A page learns nothing about a socket that was turned away, but it can read the answer to a request. */
+export async function turnedAway(relay: string): Promise<ContrailError | null> {
   try {
-    const { status } = await fetch(new URL('/.well-known/contrail', originOf(relay)), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(ASK_LIMIT) })
-    return status >= 500
+    const { status, headers } = await fetch(new URL('/.well-known/contrail', originOf(relay)), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(ASK_LIMIT) })
+    if (status === 429) return tooBusy(relay, headers)
+    return status >= 500 ? new ContrailError('relay_down', { relay }) : null
   } catch {
-    return false
+    return null
   }
+}
+
+export function tooBusy(relay: string, headers: Headers): ContrailError {
+  const retryAfter = seconds(headers.get('retry-after'))
+  return new ContrailError('relay_busy', { relay, ...(retryAfter && { retryAfter }) })
+}
+
+export function seconds(header: string | null): number | undefined {
+  const value = Number(header)
+  return header && Number.isFinite(value) && value > 0 ? Math.ceil(value) : undefined
 }
 
 /** Why video has not got through. A network that is in the way at least lets the browser try. */

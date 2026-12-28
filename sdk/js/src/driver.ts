@@ -2,12 +2,18 @@
 import { core, type Body, type IceServers, type LinkEvent, type Output, type Target } from './core.ts'
 import { Emitter } from './emitter.ts'
 import { ContrailError, type FailureReason } from './error.ts'
+import { seconds } from './network.ts'
 
 const HTTP_LIMIT = 15_000
 
 type Named<E extends LinkEvent['event']> = Extract<LinkEvent, { event: E }>
 
-export type LinkEvents = { [E in LinkEvent['event']]: Named<E> } & { save: Extract<Output, { do: 'save' }>; forget: { receiver: string } }
+export type LinkEvents = { [E in LinkEvent['event']]: Named<E> } & {
+  save: Extract<Output, { do: 'save' }>
+  forget: { receiver: string }
+  /** The relay has not let a socket in, and there is no other way to the display at the moment. The engine goes on trying. */
+  refused: { relay: string }
+}
 
 interface Waiting {
   resolve(answer: { type: string; body: Body }): void
@@ -18,6 +24,10 @@ export class LinkDriver extends Emitter<LinkEvents> {
   readonly #link: core.Link
   readonly #sockets = new Map<number, WebSocket>()
   readonly #waiting = new Map<number, Waiting>()
+  /** The relay that this link goes over, once it has been tried. */
+  relay: string | null = null
+  /** What the relay said when it last ended a socket. */
+  goodbye: number | undefined
   #timer: ReturnType<typeof setTimeout> | undefined
   #pumping = false
   #ending = false
@@ -128,12 +138,22 @@ export class LinkDriver extends Emitter<LinkEvents> {
     }
     socket.binaryType = 'arraybuffer'
     this.#sockets.set(id, socket)
-    socket.onopen = () => this.#do(now => this.#link.opened(now, id))
+    // A display on the same network is reached without naming a room.
+    const { origin, search } = new URL(url)
+    const relay = search ? core.relayHost(origin.replace('ws', 'http')) : null
+    if (relay) this.relay = relay
+    let isIn = false
+    socket.onopen = () => {
+      isIn = true
+      this.#do(now => this.#link.opened(now, id))
+    }
     socket.onmessage = ({ data }) =>
       this.#do(now => (typeof data === 'string' ? this.#link.text(now, id, data) : this.#link.binary(now, id, new Uint8Array(data))))
     socket.onclose = ({ code }) => {
       this.#sockets.delete(id)
+      if (relay) this.goodbye = code
       this.#do(now => this.#link.closed(now, id, code))
+      if (relay && !isIn && !this.#sockets.size) this.emit('refused', { relay })
     }
   }
 
@@ -178,11 +198,6 @@ export class LinkDriver extends Emitter<LinkEvents> {
     // Not while the engine is still being called.
     queueMicrotask(() => this.#link.free())
   }
-}
-
-export function seconds(header: string | null): number | undefined {
-  const value = Number(header)
-  return header && Number.isFinite(value) && value > 0 ? Math.ceil(value) : undefined
 }
 
 const REFUSALS: Readonly<Record<string, FailureReason>> = {

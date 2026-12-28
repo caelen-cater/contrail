@@ -176,6 +176,10 @@ test('looks codes up where the relay attribute says, also when that changes', as
   await page.keyboard.type('k74m9x')
   await page.keyboard.press('Enter')
   await page.getByText('down.example.org is out of order').waitFor()
+  // A link names a relay of its own, and that one is asked.
+  await page.route('https://closed.example.org/**', route => route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: '' }))
+  await page.locator('[part=code]').fill('https://closed.example.org/c/mfrggzdfmztwq2lknnwg?r=closed.example.org#k=3q2-7wAAAAAAAAAAAAAAAA')
+  await page.getByText('closed.example.org is out of order').waitFor({ timeout: 5000 })
   await page.keyboard.press('Escape')
   await change('three.example.org')
   assert.equal(await relay(), 'three.example.org')
