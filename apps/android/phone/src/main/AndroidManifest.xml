@@ -22,11 +22,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- WebRTC's sound asks for it. Nothing here changes how a call sounds. -->
-    <uses-permission
-        android:name="android.permission.MODIFY_AUDIO_SETTINGS"
-        tools:node="remove" />
-
     <!-- The keys of this device stay on it: a copy on another one would be the same device twice. -->
     <application
         android:allowBackup="false"

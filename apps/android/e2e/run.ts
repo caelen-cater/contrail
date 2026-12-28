@@ -298,6 +298,25 @@ if (release) {
     await Bun.sleep(45_000)
     const said = scan(await tv.picture('release-home'))
     expect(said?.startsWith(relay.origin), `the QR code says ${said}`)
+    // What is left out of this build because nobody seems to need it is missed as soon as a mirror comes.
+    const process = async () => (await $`adb shell pidof sh.contrail.tv`.quiet().nothrow().text()).trim()
+    const before = await process()
+    const sam = await Person.arrive(browser)
+    await sam.openPattern()
+    await sam.scan({ status: async () => ({ pairing: { url: said } }) } as unknown as Receiver)
+    await sam.click('Share this screen')
+    await Bun.sleep(5000)
+    await tv.press('DPAD_CENTER')
+    await until('the mirror', async () => {
+      const picture = await tv.picture('release-mirror')
+      // Black, white and grey, which no sky and no question is.
+      const { data } = picture
+      let colour = 0
+      for (let at = 0; at < data.length; at += 400) colour += Math.abs(data[at]! - data[at + 2]!) / (data.length / 400)
+      return colour < 6 && look(picture, [0.1, 0.1, 0.9, 0.9]).varied > 0.1
+    }, 40_000)
+    expect(before && await process() === before, 'the app has started again')
+    await sam.leave()
   }
 }
 

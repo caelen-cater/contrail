@@ -5,3 +5,6 @@
 
 # WebRTC's native half calls these by name.
 -keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
+# The library refers to it, does not bring it along, and does without it.
+-dontwarn org.jni_zero.JniZeroJni
