@@ -103,8 +103,8 @@ vec4 carve(vec3 at, float h, vec2 s, float px) {
     full *= mix(1.0, 0.3 + 0.9 * b.g, fine);
   }
   // Underneath a cloud is flat and calm.
-  float foot = uField.w + (a.b - 0.5) * 50.0 - h, up = smoothstep(0.0, 380.0, -foot);
-  return vec4(max(s.x + eat * mix(0.4, 1.0, up), foot), mix(0.75, relief, 0.3 + 0.7 * up), kind, full);
+  float foot = uField.w + (a.b - 0.5) * 50.0 - h, up = smoothstep(0.0, 280.0, -foot);
+  return vec4(max(s.x + eat * mix(0.62, 1.0, up), foot), mix(0.75, relief, 0.4 + 0.6 * up), kind, full);
 }
 // Extinction per metre.
 float bodyAt(float d, float kind, float h, float px) {

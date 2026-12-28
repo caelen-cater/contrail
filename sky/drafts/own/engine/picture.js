@@ -85,13 +85,20 @@ void main() {
   else back = heavenTo(ray, back);
   ink = vec4(back, 1.0);
 }`
-const LAY = VAPOUR + `
-uniform sampler2D uClouds; uniform mat3 uLook;
+// Between two pictures of the clouds the wind goes on: they are laid as far along as a cloud at the usual height has come.
+const LAY = CLOUD + VAPOUR + `
+uniform sampler2D uClouds, uBehind; uniform mat3 uLook; uniform vec3 uBlown;
 in vec2 vAt; flat in float vIn; out vec4 ink;
 void main() {
-  ink = textureLod(uClouds, vAt, 0.0);
-  ink.a = clamp(ink.a, 0.0, 1.0);
-  if (vIn > 0.0) ink *= (1.0 + 1.1 * vIn) * (1.0 + 0.22 * vapourTo(normalize(uLook * vec3(vAt * 2.0 - 1.0, 1.0))) * vIn * smoothstep(0.0, 60.0, uFlow.w));
+  vec3 ray = normalize(uLook * vec3(vAt * 2.0 - 1.0, 1.0));
+  vec2 spot = vAt;
+  if (dot(uBlown, uBlown) > 0.0) {
+    float t = reach(uHeight, dot(ray, uUp), uField.w * 1e-3 + 0.35, uHeight * 1e3 < uField.w + 350.0);
+    if (t > 0.0) { vec4 clip = uNow * vec4(uEye + ray * min(t * 1e3, 9e4) - uBlown, 1.0); spot = clip.xy / clip.w * 0.5 + 0.5; }
+  }
+  vec4 cloud = textureLod(uClouds, spot, 0.0);
+  ink = vec4(textureLod(uBehind, vAt, 0.0).rgb * clamp(cloud.a, 0.0, 1.0) + cloud.rgb, 1.0);
+  if (vIn > 0.0) ink.rgb *= (1.0 + 1.1 * vIn) * (1.0 + 0.22 * vapourTo(ray) * vIn * smoothstep(0.0, 60.0, uFlow.w));
 }`
 /** For parts that draw something of their own into the scene: what the clouds leave of a point. Everything that CLOUD can tell comes with it. */
 export const SCENE = LUCK + CLOUD + `
@@ -145,44 +152,34 @@ void main() {
 }`
 
 export function picture(kit, share) {
-  const { gl, texture, program, into, cover, copy, drop } = kit, kind = 'rgba16f'
+  const { texture, program, into, cover, drop } = kit, kind = 'rgba16f'
   const resolve = program('resolve', RESOLVE), back = program('back', BACK), lay = program('lay', LAY, COMPOSE_CORNER), smaller = program('smaller', SMALLER), larger = program('larger', LARGER), print = program('print', PRINT, PRINT_CORNER)
   const part = ({ width, height }) => [width, height, 1 / width, 1 / height]
-  let fresh, far, past, next, whole, bare, steps = []
+  let fresh, far, past, next, whole, behind, steps = []
   return {
     get uSize() { return part(fresh) }, get uFull() { return part(whole) },
     /** Makes everything anew that is as large as the display. True if it was needed: nothing is left of the last picture then. */
     fit(width, height) {
       if (whole?.width === width && whole.height === height) return false
-      drop(fresh, far, past, next, whole, bare, ...steps.flatMap(({ down, up }) => [down, up]))
+      drop(fresh, far, past, next, whole, behind, ...steps.flatMap(({ down, up }) => [down, up]))
       const low = { kind, width: Math.ceil(width * share), height: Math.ceil(height * share) }, full = { kind, width, height }
-      fresh = texture(low); far = texture({ ...low, near: true }); past = texture(full); next = texture(full); whole = texture(full); bare = undefined; steps = []
+      fresh = texture(low); far = texture({ ...low, near: true }); past = texture(full); next = texture(full); whole = texture(full); behind = texture(full); steps = []
       for (let w = width, h = height; steps.length < 7 && h > 12;) { w = Math.ceil(w / 2); h = Math.ceil(h / 2); steps.push({ down: texture({ kind, width: w, height: h }), up: texture({ kind, width: w, height: h }) }) }
       return true
     },
-    clouds(march, values) {
-      into(fresh, far); march.use(values); cover()
-      into(next); resolve.use(values, { uFresh: fresh, uFreshDepth: far, uPast: past }); cover();
-      [past, next] = [next, past]
+    march(what, values) { into(fresh, far); what.use(values); cover() },
+    resolve(values) { into(next); resolve.use(values, { uFresh: fresh, uFreshDepth: far, uPast: past }); cover(); [past, next] = [next, past] },
+    behind(values) { into(behind); back.use(values); cover() },
+    lay(values, parts) {
+      const all = { ...values, uClouds: past, uCloudsFar: far, uBehind: behind }
+      into(whole); lay.use(all); cover()
+      for (const one of parts) { into(whole); one(all, kit) }
     },
-    /** `again`: sky and clouds are those of the last frame, only what the parts draw is new. */
-    finish(values, parts, again) {
-      const all = { ...values, uClouds: past, uCloudsFar: far }
-      if (!again) {
-        into(whole); back.use(all); cover()
-        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.SRC_ALPHA)
-        lay.use(all); cover()
-        gl.disable(gl.BLEND)
-      }
-      if (parts.length) {
-        bare ??= texture({ kind, width: whole.width, height: whole.height })
-        copy(again ? bare : whole, again ? whole : bare)
-        for (const one of parts) { into(whole); one(all, kit) }
-      }
+    glare() {
       let from = whole
       for (const { down } of steps) { into(down); smaller.use({ uFrom: from, uPart: part(from) }); cover(); from = down }
       for (let i = steps.length - 2; i >= 0; i--) { into(steps[i].up); larger.use({ uFrom: from, uOver: steps[i].down, uPart: part(from), uShare: 0.62 }); cover(); from = steps[i].up }
-      into(); print.use(values, { uPicture: whole, uGlare: from, uFew: steps[steps.length - 1].down }); cover()
     },
+    print(values) { into(); print.use(values, { uPicture: whole, uGlare: steps[0].up, uFew: steps[steps.length - 1].down }); cover() },
   }
 }

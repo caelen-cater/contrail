@@ -6,11 +6,13 @@ import { picture } from './picture.js'
 import { ground } from './ground.js'
 import { BLUE } from './blue.js'
 
-/** How much is spent. `share` is the size of the cloud picture that a frame draws, `steps` the most a ray may take. With
- * `every` 2, a camera that stands still gets new clouds with every second frame, and the parts still move with each. */
+/** How much is spent. `share` is the size of the cloud picture that a frame draws, `steps` the most a ray may take,
+ * `across`, `tall`, `lit` and `noise` the sizes of the volumes. With `every`, a camera that stands still gets a new sky only
+ * with every so many frames, one pass of it in a frame, and the wind is made up for in between. */
 export const QUALITY = {
   full: { share: 1 / 2, steps: 120, shafts: 12, across: 512, tall: 64, lit: [256, 48], noise: 128, warm: 16, every: 1 },
-  weak: { share: 1 / 3, steps: 96, shafts: 0, across: 384, tall: 48, lit: [128, 32], noise: 96, warm: 16, every: 2 },
+  good: { share: 1 / 3, steps: 100, shafts: 8, across: 512, tall: 64, lit: [192, 40], noise: 128, warm: 16, every: 4 },
+  weak: { share: 1 / 3, steps: 96, shafts: 0, across: 384, tall: 48, lit: [128, 32], noise: 96, warm: 16, every: 6 },
 }
 const HALTON = Array.from({ length: 16 }, (_, i) => [2, 3].map(base => { let n = i + 1, f = 1, r = 0; while (n) { f /= base; r += f * (n % base); n = Math.floor(n / base) } return r - 0.5 }))
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -23,7 +25,7 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', parts = [], .
   const uBlue = texture({ kind: 'r8', width: 64, height: 64, near: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const around = air(kit), over = clouds(kit, { seed, weather, fineness }), floor = ground(kit), out = picture(kit, fineness.share)
   const marching = program('march', march(fineness)), tasks = [...over.tasks, ...floor.tasks]
-  let last, count = 0, frame = 0, lit, layer = 0, turn = 0, before
+  let seen, count = 0, frame = 0, lit, layer = 0, turn = 0, before, waiting
 
   const finishTasks = () => { while (tasks.length) tasks.shift()() }
   /** Makes everything between the frames of the page. Whoever does not wait for it gets it made with the first frame. */
@@ -52,7 +54,7 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', parts = [], .
   /** Draws the scene of one moment. Where the last frame is no neighbour of this one, it takes as many passes as a finished picture needs. */
   const draw = ({ time, camera, key, haze = 1, below = 0.15, wind = [8, 0], place = [0, 0], thick = 0.14, carved = 100, gain = 4, glow = 0.05, keep = 1.75, ice = [0.5, 9000], night = 0, adapt = [0.19, 0.5] }) => {
     finishTasks()
-    if (out.fit(canvas.width, canvas.height)) before = undefined
+    if (out.fit(canvas.width, canvas.height)) before = seen = undefined
     const { uLook, uNow } = look(camera), [x, y, z] = camera.position, span = 2 * Math.tan(camera.fov / 2) * (camera.part?.[2] ?? 1)
     const high = (x * x + y * y + z * z + 2 * RG * y) / (2 * RG), uUp = unit([x, y + RG, z])
     const drift = [place[0] + wind[0] * time, place[1] + wind[1] * time], size = weather.size, { height } = canvas
@@ -64,22 +66,37 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', parts = [], .
       uPlace: [0, 0, span / height], uIce: [...ice, wrap(wind[0] * 2.4 * time + 4000, 24e6), wrap(wind[1] * 2.4 * time, 24e6)], uNight: night, uMoonSun: unit([0.75, 0.25, 0.62]),
       ...over.values,
     }
-    around.draw(values)
+    const same = (a, b) => a.every((v, i) => v === b[i])
+    const still = before && same(uNow, before.uNow) && dot(values.uKey, before.uKey) > 1 - 1e-9 && same(key.light, before.uKeyLight) && haze === before.uHaze && Math.abs(time - before.uTime) < 0.5
+    if (!still) { around.draw(values); before = values }
+    else Object.assign(before = { ...before }, { uTime: time })
     Object.assign(values, around.pictures, over.pictures, floor.pictures)
     shine(values.uKey, values.uBody)
-    const still = before && camera.position.every((v, i) => v === before.camera.position[i]) && camera.forward.every((v, i) => v === before.camera.forward[i])
-    const again = still && ++turn % fineness.every !== 0 && Math.abs(time - before.time) < 0.2
-    if (again) return out.finish({ ...values, uFrame: frame % 64 }, parts, true)
-    const near = before && Math.abs(time - before.time) < 0.5 && Math.hypot(...camera.position.map((v, i) => v - before.camera.position[i])) < 300
-    if (!near) count = 0
-    const passes = near ? 1 : fineness.warm
-    for (let i = 0; i < passes; i++) {
-      const jitter = HALTON[frame % 16], step = near ? time - before.time : 0
-      out.clouds(marching, { ...values, uJitter: jitter, uFrame: frame % 64, uCount: count, uLast: near ? last : uNow, uGone: [wind[0] * step, 0, wind[1] * step] })
-      frame++; count++
+
+    // From the clouds of an earlier moment to those of this one: what the wind has done since.
+    const since = (from, to) => [wind[0] * (to - from), 0, wind[1] * (to - from)]
+    const march = () => { waiting = { ...values, uJitter: HALTON[frame % 16], uFrame: frame % 64 }; frame++; out.march(marching, waiting) }
+    const resolve = () => {
+      out.resolve({ ...waiting, uCount: count, uLast: seen?.uNow ?? uNow, uGone: seen ? since(seen.uTime, waiting.uTime) : [0, 0, 0] })
+      count++; seen = waiting; waiting = undefined
     }
-    last = uNow; before = { time, camera }
-    out.finish({ ...values, uFrame: frame % 64 }, parts)
+    if (still && fineness.every > 1 && count >= fineness.warm) {
+      const step = turn++ % fineness.every
+      if (step === 0) march()
+      if (step === 1 && waiting) resolve()
+      if (step === 2) out.behind(values)
+      out.lay({ ...values, uBlown: since(seen.uTime, time) }, parts)
+      if (step === 3) out.glare()
+    } else {
+      const near = seen && Math.abs(time - seen.uTime) < 0.5 && Math.hypot(...camera.position.map((v, i) => v - seen.uEye[i])) < 300
+      if (!near) { seen = undefined; count = 0 }
+      for (let i = near ? 1 : fineness.warm; i > 0; i--) { march(); resolve() }
+      turn = 0
+      out.behind(values)
+      out.lay({ ...values, uBlown: [0, 0, 0] }, parts)
+      out.glare()
+    }
+    out.print({ ...values, uFrame: frame % 64 })
   }
   return { gl, canvas, ready, draw, field: over.field, pictures: { ...around.pictures, ...over.pictures, ...floor.pictures } }
 }

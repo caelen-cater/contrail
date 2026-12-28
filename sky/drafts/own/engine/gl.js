@@ -119,16 +119,9 @@ export function open(canvas) {
     gl.viewport(0, 0, width, height)
   }
   let attached = 0
-  const from = gl.createFramebuffer()
-  const copy = (one, other) => {
-    into(other)
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from)
-    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, one.texture, 0)
-    gl.blitFramebuffer(0, 0, one.width, one.height, 0, 0, other.width, other.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
-  }
   const cover = () => gl.drawArrays(gl.TRIANGLES, 0, 3)
   const drop = (...pictures) => pictures.forEach(picture => picture && gl.deleteTexture(picture.texture))
   /** Whether every program is linked, as far as the browser tells. */
   const linked = () => !parallel || waiting.every(made => gl.getProgramParameter(made, parallel.COMPLETION_STATUS_KHR))
-  return { gl, canvas, plain, program, texture, mips, into, cover, copy, drop, linked }
+  return { gl, canvas, plain, program, texture, mips, into, cover, drop, linked }
 }
