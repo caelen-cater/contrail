@@ -3,13 +3,14 @@ name: Film
 # Films a sky on the graphics card of a hosted Mac and measures its frames. Started by hand:
 #   gh workflow run film.yml -f folder=sky/drafts/one -f shots=ground-noon,cruise
 # The films, the sheets of frames and the numbers are in the artifact "film-<name>".
-run-name: Film ${{ inputs.folder }} ${{ inputs.shots }}
+run-name: Film ${{ inputs.folder }} ${{ inputs.shots }} on ${{ inputs.machine }}
 on:
   workflow_dispatch:
     inputs:
       folder: { description: 'The folder that is served, with its shots.json', required: true, type: string }
       shots: { description: 'Names of shots, with commas. Empty means all', type: string, default: '' }
       browser: { description: 'The browser', type: choice, options: [chromium, webkit], default: chromium }
+      machine: { description: 'A Mac has a graphics card. Linux draws in software, slowly, but there are more of them', type: choice, options: [macos-15, macos-26, ubuntu-24.04], default: macos-15 }
       build: { description: 'A script in the repository to run first', type: string, default: '' }
 
 permissions:
@@ -17,14 +18,14 @@ permissions:
 
 jobs:
   shoot:
-    name: On a Mac
-    runs-on: macos-15
+    name: On ${{ inputs.machine }}
+    runs-on: ${{ inputs.machine }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with: { node-version: 24 }
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install ${{ inputs.browser }}
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps ${{ inputs.browser }}
         working-directory: e2e/graphics
       - if: inputs.build != ''
         run: bash "$BUILD"
