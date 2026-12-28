@@ -57,7 +57,7 @@ void main() {
 
   // as much light as the drop itself would hold back or throw, spread over all that is drawn of it
   float real = r / far / pixel, share = 1.7725 * real * real / (2. * half_ * one * one);
-  share *= smoothstep(.5, .36, max(abs(p.x), max(abs(p.y), abs(p.z))) / box) * smoothstep(.12, .5, far) * bold;
+  share *= smoothstep(.5, .36, max(abs(p.x), max(abs(p.y), abs(p.z))) / box) * smoothstep(flash > 0. ? 1.5 : .12, flash > 0. ? 6. : .5, far) * bold;
   vec3 there = eye + p, to_ = normalize(p); float cosine = dot(to_, towards);
   vec3 sun = sunAt(there) * shadeAt(there), glow = .55 * skyAt(there, vec3(0., 1., 0.)) + .45 * skyAt(there, vec3(0., -1., 0.));
   float solid = min(share * body, .9);

@@ -268,7 +268,7 @@ void main() {
     float gap = 1e6, own = 1e6;
     if (tubes) {
       vec2 l = q.yz - here.xy; l.y /= l.y < 0. ? 1. + 1.5 * pinch : 1.;
-      own = length(l) - here.z * 1.5 - see; gap = min(gap, own);
+      own = length(l) - here.z * (1.08 + .28 * a2.z) - see * .5; gap = min(gap, own);
     }
     float low = min(tl.y, tr.y);
     if (veil) gap = min(gap, max(abs(q.y - a4.x * (q.z - low)) - a2.x * 1.35 - see, max(q.z - low - 1.27 * (a0.x * .4 - low), low - a0.x * .4 - q.z)));
@@ -283,9 +283,9 @@ void main() {
     if (gap > 0.) { slow = 0.; t += clamp(gap * .85 / across, here.z * .12, most); continue; }
 
     float size = own < 0. ? here.z : veil && !band ? a2.x * .8 : a3.y * .55;
-    float wide = clamp(own < 0. || !band ? size * (own < 0. ? .14 : .2) / max(across, .5) : thickBand * .15, see * (own < 0. ? .4 : 1.), most), dt = wide;
+    float wide = clamp(own < 0. || !band ? size * (own < 0. ? .14 : .36) / max(across, .5) : thickBand * .15, see * (own < 0. ? .4 : 1.), most), dt = wide;
     // short steps where vapour begins, long ones deep inside it and where there is none
-    if (slow > 0.) dt = max(wide * mix(.8, ${(fine * 1.4).toFixed(3)}, smoothstep(.1, .6, left)), see * .4);
+    if (slow > 0.) dt = max(wide * mix(.8, ${(fine * 1.4).toFixed(3)}, smoothstep(.1, .6, left) * smoothstep(.2, 2.5, whole)), see * .4);
     if (own > 0.) dt = min(dt, max(own * .8 / across, here.z * .06));
     dt = min(dt, max(far - t, .01));
     fine_ = max(see, dt * .2);
@@ -303,7 +303,7 @@ void main() {
         vec2 l = q.yz - h.xy;
         float smooth_ = tubeShade(l, h.z, sunIn), relief = 0.;
         ${relief ? `
-        for (int k = 1; k <= ${relief}; k++) {
+        if (left > .3) for (int k = 1; k <= ${relief}; k++) {
           float s = h.z * (k == 1 ? ${relief > 1 ? '.13' : '.2'} : .38), rr; vec3 p = q + sunIn * s;
           relief += a0.w * smoothstep(0., soft, tubeField(p, side, h, rr)) * h.z * (k == 1 ? ${relief > 1 ? '.22' : '.42'} : .4);
         }` : ''}
@@ -319,8 +319,8 @@ void main() {
       vec2 v; float f = bandField(q, dt, wayIn, v), it = a3.w * smoothstep(0., 1.35, f) * 1.75;
       dens += it; shade += it * bandShade(v, sunIn); core += it * max(0., 1. - length(v)) * a3.w * a3.y;
     }
-    if (slow <= 0. && near > -.34 && dt > see * .5) { slow = 4.; continue; }
-    slow = near > -.34 ? 4. : slow - 1.;
+    if (slow <= 0. && near > -.34 && dt > see * .5) { slow = 2.; continue; }
+    slow = near > -.34 ? 2. : slow - 1.;
     if (dens > 1e-7) {
       ${count ? 'vapour++;' : ''}
       shade /= dens; core /= dens;

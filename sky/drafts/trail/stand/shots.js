@@ -34,7 +34,7 @@ export const SHOTS = {
   },
   along(t) {
     const back = SPEED * 120
-    return { eye: [400, HIGH - 70, back - 150 * t], look: [-60, HIGH - 140, back - 330 - 150 * t], fov: 50, sun: sunAt(32, 70), flights: [flight(0)] }
+    return { eye: [400, HIGH - 70, back - 150 * t], look: [-60, HIGH - 140, back - 330 - 150 * t], fov: 50, sun: sunAt(32, 70), flights: [flight(t)] }
   },
   above(t) {
     const at = craft(t)
@@ -68,7 +68,7 @@ export const SHOTS = {
   },
   // in thin ice cloud beside a trail, looking towards the sun
   crystals(t) {
-    return { eye: [60 + 2 * t, HIGH - 30, 2000 - 6 * t], look: [-60, HIGH + 25, 1800], fov: 50, sun: sunAt(17, 326), exposure: 0.8, flights: [flight(0, { position: [0, HIGH, -SPEED * 12] })], falls: [{ kind: 'crystals', wind: [0.4, 0, 0] }] }
+    return { eye: [60 + 2 * t, HIGH - 30, 2000 - 6 * t], look: [-60, HIGH + 25, 1800], fov: 50, sun: sunAt(17, 326), exposure: 0.8, flights: [flight(t, { position: [0, HIGH, -SPEED * (12 + t)] })], falls: [{ kind: 'crystals', wind: [0.4, 0, 0] }] }
   },
   // into a cloud and out of it again, with the aircraft just ahead
   through(t) {

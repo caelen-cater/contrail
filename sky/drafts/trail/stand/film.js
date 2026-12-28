@@ -80,9 +80,9 @@ function draw(time) {
   gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST)
   air.prepare(frame)
   scene.begin()
-  gl.depthMask(false); air.draw(frame); gl.depthMask(true)
+  gl.depthMask(false); if (ask.has('count')) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT) } else air.draw(frame); gl.depthMask(true)
   const many = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, scene.many); gl.viewport(0, 0, width, height) }
-  craft.draw(frame, flights, many); craft.shine(frame, flights)
+  if (!ask.has('count')) { craft.draw(frame, flights, many); craft.shine(frame, flights) }
   scene.end()
   if (!ask.has('bare')) trails.draw(frame, flights.map(flight => frame.night && !flight.unseen ? { ...flight, flash: craft.glow(frame, flight) } : flight), scene)
   if (now.cloud) motes.through(frame, now.cloud, scene)
