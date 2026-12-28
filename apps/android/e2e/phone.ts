@@ -158,7 +158,8 @@ export class Phone {
       const one = find(/^(A single app|Share one app|Single app)$/i)
       const whole = find(/^(Entire screen|Share entire screen)$/i)
       const go = find(/^(Start now|Start|Next|Share screen|Start recording|Allow)$/i)
-      const next = whole && one ? whole : whole && !go ? whole : go ?? one
+      // First the list with both is opened, then the whole screen is picked from it, then the button is pressed.
+      const next = one ? (whole ?? one) : (go ?? whole)
       if (!next) {
         if (this.view && this.view.scene !== 'choosing') return
         await Bun.sleep(700)
