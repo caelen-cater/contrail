@@ -1,0 +1,9 @@
+[
+  { "name": "stock-ground-noon", "page": "index.html?shot=ground-noon&engine=stock", "width": 1920, "height": 1080, "seconds": 2, "measure": true },
+  { "name": "stock-cruise", "page": "index.html?shot=cruise&engine=stock", "width": 1920, "height": 1080, "seconds": 2, "measure": true },
+  { "name": "stock-dive", "page": "index.html?shot=dive&engine=stock", "width": 1920, "height": 1080, "seconds": 6, "measure": true },
+  { "name": "stock-ultra", "page": "index.html?shot=ground-noon&engine=stock&preset=ultra", "width": 1920, "height": 1080, "stills": [0], "measure": true },
+  { "name": "stock-low", "page": "index.html?shot=ground-noon&engine=stock&preset=low", "width": 1920, "height": 1080, "stills": [0], "measure": true },
+  { "name": "s-ground-noon", "page": "index.html?shot=ground-noon&engine=stock&files", "width": 640, "height": 360, "stills": [0] },
+  { "name": "s-cruise", "page": "index.html?shot=cruise&engine=stock&files", "width": 640, "height": 360, "stills": [0] }
+]
