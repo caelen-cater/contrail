@@ -184,6 +184,22 @@ const tests: Record<string, Test> = {
     await plays('the file in place of the screen')
   },
 
+  async 'a file that cannot be shown leaves nothing behind of the one before it'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Pantry', relay, '[policy]\napproval = "open"\n')
+    const ana = await Person.arrive(browser)
+    await ana.scan(receiver)
+    await ana.page.getByRole('button', { name: /^File/ }).waitFor()
+    await ana.page.locator('input[type=file]').first().setInputFiles(`${media.folder}/film.mp4`)
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+    await ana.reads(/^Playing on Pantry/)
+    await ana.page.locator('input[type=file]').first().setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Milk, bread, tea.') })
+    await ana.reads(/cannot play|could not/i, 15_000)
+    await ana.click('Show something else')
+    await ana.reads(/^Share to Pantry/)
+    await Bun.sleep(1500)
+    await ana.reads(/^Share to Pantry/, 100)
+  },
+
   async 'a picture from a link is known to be a picture'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Hallway', relay, '[policy]\napproval = "open"\n')
     const sam = await Person.arrive(browser)

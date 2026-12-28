@@ -485,6 +485,33 @@ describe('while something of ours is up', () => {
     })
   }
 
+  it('is over when what should take its place is refused, and nothing is said to be loading', async () => {
+    const { app, scene, scenes, state } = start('open')
+    void app.shareFile(new File(['x'], 'Harbour.mp4', { type: 'video/mp4' }))
+    await pass(4 * SECONDS)
+    expect(scene()).toBe('remote')
+    void app.shareFile(new File(['x'], 'notes.txt', { type: 'text/plain' }))
+    await pass(4 * SECONDS)
+    expect([scene(), state().trouble?.reason, state().mine, state().showing]).toEqual(['trouble', 'format', null, null])
+    app.shareOther()
+    await pass(1 * SECONDS)
+    expect([scene(), state().note]).toEqual(['ready', null])
+    expect(scenes).toEqual(['ready', 'sending', 'remote', 'sending', 'trouble', 'ready'])
+  })
+
+  it('says nothing about its end when this page puts something else in its place', async () => {
+    const { app, scene, state, streams } = start('open')
+    const notes: (string | null)[] = []
+    app.store.watch(({ note }) => notes.push(note))
+    void app.shareScreen()
+    await pass(3 * SECONDS)
+    void app.playAddress('https://example.org/two.mp4')
+    await pass(3 * SECONDS)
+    expect([scene(), state().showing?.source]).toEqual(['remote', 'link'])
+    expect(streams[0]!.track.stopped).toBe(true)
+    expect(notes.every(note => note === null)).toBe(true)
+  })
+
   it('turns into a remote for whoever replaced it', async () => {
     const { app, scene, state } = start('replaced')
     void app.shareScreen()

@@ -147,9 +147,6 @@ addEventListener('popstate', () => {
 addEventListener('beforeunload', event => {
   if (holdsThePicture(app.store.value)) event.preventDefault()
 })
-addEventListener('pagehide', event => {
-  if (!event.persisted) app.session?.end()
-})
 
 // A phone that goes to sleep stops its camera and the file it is playing from.
 let awake: WakeLockSentinel | null = null
