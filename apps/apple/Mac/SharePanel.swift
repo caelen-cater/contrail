@@ -22,10 +22,10 @@ struct SharePanel: View {
                 } else { Choosing(desk: desk) }
             }
             .padding(.horizontal, 20)
-            Divider().overlay(Ground.line).padding(.top, 20)
+            Divider().overlay(Paper.line).padding(.top, 20)
             foot.padding(.horizontal, 12).padding(.vertical, 8)
         }
-        .frame(width: Self.width).background(Ground.back).foregroundStyle(Ground.ink)
+        .frame(width: Self.width).background(Paper.ground).foregroundStyle(Paper.ink)
         .tint(Tokens.Colour.signal)
     }
 
@@ -40,22 +40,10 @@ struct SharePanel: View {
             }
             .buttonStyle(QuietStyle())
             Spacer()
-            SettingsLink { Image(systemName: "gearshape") }.buttonStyle(QuietStyle()).help("Settings")
+            SettingsLink { IconView(.settings).frame(width: 17, height: 17) }.buttonStyle(QuietStyle()).help("Settings")
                 .simultaneousGesture(TapGesture().onEnded { NSApp.activate() })
-            Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }.buttonStyle(QuietStyle()).help("Quit Contrail")
+            Button { NSApp.terminate(nil) } label: { IconView(.power).frame(width: 16, height: 16) }.buttonStyle(QuietStyle()).help("Quit Contrail")
         }
-    }
-}
-
-/// The grounds and inks of the app's own windows, in both appearances.
-enum Ground {
-    static let back = both(Tokens.Colour.haze, Tokens.Colour.ink), raised = both(Tokens.Colour.hazeRaised, Tokens.Colour.inkRaised)
-    static let line = both(Tokens.Colour.hazeLine, Tokens.Colour.inkLine)
-    static let ink = both(Tokens.Colour.textOnHaze, Tokens.Colour.textOnInk), soft = both(Tokens.Colour.textOnHazeSoft, Tokens.Colour.textOnInkSoft)
-
-    private static func both(_ light: Color, _ dark: Color) -> Color {
-        let (light, dark) = (NSColor(light), NSColor(dark))
-        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light })
     }
 }
 
@@ -89,7 +77,7 @@ private struct DisplayPicture: View {
                     }
                     Spacer()
                     if desk.display != nil {
-                        Button { desk.leave() } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20).background(.black.opacity(0.28), in: Circle()) }
+                        Button { desk.leave() } label: { IconView(.close, weight: 2.6).frame(width: 11, height: 11).frame(width: 20, height: 20).background(.black.opacity(0.28), in: Circle()) }
                             .buttonStyle(.plain).help("Leave this display").accessibilityLabel("Leave this display")
                     }
                 }
@@ -122,7 +110,7 @@ private struct Heading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title).mona(Mona(20, weight: 640, width: 106, cut: 44)).fixedSize(horizontal: false, vertical: true)
-            if !words.isEmpty { Text(words).mona(Mona(13)).foregroundStyle(Ground.soft).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
+            if !words.isEmpty { Text(words).mona(Mona(13)).foregroundStyle(Paper.soft).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -144,8 +132,8 @@ private struct Choosing: View {
             HStack(spacing: 8) {
                 TextField("", text: $code).textFieldStyle(.plain).hint("K7 4M9X", for: code).mona(Mona(26, weight: 600, width: 108, cut: 72, spacing: 0.04)).autocorrectionDisabled()
                     .focused($isTyping).onSubmit(go).padding(.horizontal, 14).frame(height: 52)
-                    .background(Ground.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isTyping ? Tokens.Colour.signal : Ground.line, lineWidth: isTyping ? 2 : 1) }
+                    .background(Paper.tint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isTyping ? Paper.ink : .clear, lineWidth: 2) }
                     .accessibilityLabel("Code on the display")
                     .onChange(of: code) { _, now in tidy(now) }
             }
@@ -178,7 +166,7 @@ private struct Choosing: View {
 
     private func list(_ title: String, @ViewBuilder _ rows: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).mona(Mona(12, weight: 560, width: 104)).foregroundStyle(Ground.soft).padding(.bottom, 3)
+            Text(title).mona(Mona(12, weight: 560, width: 104)).foregroundStyle(Paper.soft).padding(.bottom, 3)
             rows()
         }
     }
@@ -186,10 +174,10 @@ private struct Choosing: View {
     private func row(_ name: String, isHere: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             HStack(spacing: 10) {
-                Circle().fill(isHere ? Tokens.Colour.signal : Ground.line).frame(width: 7, height: 7)
+                Circle().fill(isHere ? Tokens.Colour.signal : Paper.line).frame(width: 7, height: 7)
                 Text(name).mona(Mona(14, weight: 560, width: 102)).lineLimit(1)
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ground.soft)
+                IconView(.next, weight: 2.2).frame(width: 14, height: 14).foregroundStyle(Paper.soft)
             }
             .padding(.horizontal, 10).frame(height: 34)
         }
@@ -244,8 +232,8 @@ private struct Showing: View {
                 title: isHeld ? "Paused on \(tv)" : "\(desk.share.what ?? "Your screen") is on \(tv)",
                 words: isHeld ? "It keeps the last picture. Nobody sees what you do now." : "\(link.capabilities?.audio.contains("opus") == false ? "Sound stays on this Mac." : "Sound plays there too. Mute this Mac to hear it only there.") Netflix, Disney+ and other protected video stays black."
             )
-            Button("Stop sharing") { desk.stop() }.buttonStyle(WideStyle(.stop, symbol: "stop.fill"))
-            Button(isHeld ? "Go on" : "Pause") { Task { try? await link.setPaused(!isHeld) } }.buttonStyle(WideStyle(.quiet, symbol: isHeld ? "play.fill" : "pause.fill"))
+            Button("Stop sharing") { desk.stop() }.buttonStyle(WideStyle(.quiet, icon: .stop))
+            Button(isHeld ? "Go on" : "Pause") { Task { try? await link.setPaused(!isHeld) } }.buttonStyle(WideStyle(.quiet, icon: isHeld ? .play : .pause))
         }
     }
 }
@@ -261,20 +249,14 @@ private struct Sources: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if can(.mirror) {
-                Button { desk.shareScreen() } label: {
-                    HStack(spacing: 9) {
-                        SendMark(Tokens.Colour.textOnSignal).frame(width: 19, height: 19)
-                        Text("Share this screen")
-                    }
-                }
-                .buttonStyle(WideStyle(.main))
+                Button("Share this screen") { desk.shareScreen() }.buttonStyle(WideStyle(.main, icon: .send))
             }
             if asksAddress {
                 TextField("", text: $address).textFieldStyle(.plain).hint("https://example.org/film.mp4", for: address)
                     .mona(Mona(13, weight: 500, isMono: true)).focused($isTyping).onSubmit { desk.play(address: address) }
-                    .padding(.horizontal, 12).frame(height: 40).background(Ground.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Tokens.Colour.signal, lineWidth: 2) }
-                Text("One that leads straight to a video, a picture or music. Pages with a video in them do not work.").mona(Mona(12)).foregroundStyle(Ground.soft)
+                    .padding(.horizontal, 12).frame(height: 40).background(Paper.tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Paper.ink, lineWidth: 2) }
+                Text("One that leads straight to a video, a picture or music. Pages with a video in them do not work.").mona(Mona(12)).foregroundStyle(Paper.soft)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button("Cancel") { asksAddress = false }.buttonStyle(WideStyle(.quiet))
@@ -288,9 +270,9 @@ private struct Sources: View {
                             if let copied = NSPasteboard.general.string(forType: .string), copied.hasPrefix("http"), !copied.contains("\n") { address = copied }
                             asksAddress = true
                             isTyping = true
-                        }.buttonStyle(WideStyle(.quiet, symbol: "link"))
+                        }.buttonStyle(WideStyle(.quiet, icon: .link))
                     }
-                    if can(.file) { Button("File") { desk.chooseFile() }.buttonStyle(WideStyle(.quiet, symbol: "photo")) }
+                    if can(.file) { Button("File") { desk.chooseFile() }.buttonStyle(WideStyle(.quiet, icon: .photo)) }
                 }
             }
         }
@@ -307,8 +289,8 @@ private struct NumberEntry: View {
         VStack(alignment: .leading, spacing: 16) {
             Heading(title: "Type the number on \(display)", words: isWrong ? "That is not the number. Look at \(display) again." : "It shows two digits for \(desk.sender.name).")
             TextField("", text: $number).textFieldStyle(.plain).multilineTextAlignment(.center).hint("00", for: number, alignment: .center).mona(Mona(44, weight: 640, width: 112, cut: 100, spacing: 0.08))
-                .focused($isTyping).frame(height: 72).background(Ground.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isWrong ? Tokens.Colour.bad : Tokens.Colour.signal, lineWidth: 2) }
+                .focused($isTyping).frame(height: 72).background(Paper.tint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isWrong ? Paper.problem : Paper.ink, lineWidth: 2) }
                 .onChange(of: number) { _, now in
                     let digits = String(now.filter(\.isNumber).prefix(2))
                     if digits != now { number = digits }
@@ -357,25 +339,25 @@ private struct RemoteControl: View {
                                 Spacer()
                                 Text(Words.time(length))
                             }
-                            .mona(Mona(12, weight: 500)).monospacedDigit().foregroundStyle(Ground.soft)
+                            .mona(Mona(12, weight: 500)).monospacedDigit().foregroundStyle(Paper.soft)
                         }
                     }
                 }
                 HStack(spacing: 26) {
                     Spacer()
-                    if media.seekable { round("gobackward.10") { try await $0.seek(to: $0.position() - 10_000) } }
+                    if media.seekable { jump("\u{2212}10", "Back 10 seconds") { try await $0.seek(to: $0.position() - 10_000) } }
                     Button { run { try await $0.setPaused($0.status?.state != .paused) } } label: {
-                        Image(systemName: status?.state == .paused ? "play.fill" : "pause.fill").font(.system(size: 20, weight: .medium)).foregroundStyle(Ground.back)
-                            .frame(width: 54, height: 54).background(Ground.ink, in: Circle())
+                        IconView(status?.state == .paused ? .play : .pause).frame(width: 24, height: 24).foregroundStyle(Paper.ground)
+                            .frame(width: 54, height: 54).background(Paper.ink, in: Circle())
                     }
                     .buttonStyle(.plain).accessibilityLabel(status?.state == .paused ? "Play" : "Pause")
-                    if media.seekable { round("goforward.10") { try await $0.seek(to: $0.position() + 10_000) } }
+                    if media.seekable { jump("+10", "On 10 seconds") { try await $0.seek(to: $0.position() + 10_000) } }
                     Spacer()
                 }
             }
             if link.capabilities?.volume == true, let level = status?.volume, !isPicture {
                 HStack(spacing: 12) {
-                    Button { run { try await $0.setVolume(isMuted: !level.muted) } } label: { Image(systemName: level.muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 20) }
+                    Button { run { try await $0.setVolume(isMuted: !level.muted) } } label: { IconView(level.muted ? .muted : .loud).frame(width: 20, height: 20) }
                         .buttonStyle(.plain).accessibilityLabel(level.muted ? "Sound on" : "Sound off")
                     Track(value: level.muted ? 0 : volume ?? Double(level.level) / 100, label: "Volume") { volume = $0 } done: { value in
                         run { try await $0.setVolume(level: Int((value * 100).rounded()), isMuted: false) }
@@ -386,7 +368,7 @@ private struct RemoteControl: View {
                     }
                 }
             }
-            Button("Stop") { desk.stop() }.buttonStyle(WideStyle(.stop, symbol: "stop.fill"))
+            Button("Stop") { desk.stop() }.buttonStyle(WideStyle(.quiet, icon: .stop))
         }
     }
 
@@ -402,9 +384,8 @@ private struct RemoteControl: View {
     }
 
     private func run(_ work: @escaping @MainActor (DisplayLink) async throws -> Void) { Task { try? await work(link) } }
-    private func round(_ symbol: String, _ work: @escaping @MainActor (DisplayLink) async throws -> Void) -> some View {
-        Button { run(work) } label: { Image(systemName: symbol).font(.system(size: 19)).frame(width: 34, height: 34) }.buttonStyle(.plain)
-            .accessibilityLabel(symbol.hasPrefix("gob") ? "Back 10 seconds" : "On 10 seconds")
+    private func jump(_ words: String, _ label: String, _ work: @escaping @MainActor (DisplayLink) async throws -> Void) -> some View {
+        Button { run(work) } label: { Text(words).mona(Mona(14.5, weight: 560)).frame(width: 44, height: 34).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(label)
     }
 }
 
@@ -443,60 +424,34 @@ private struct Trouble: View {
 
 // MARK: Controls
 
-/// A thin line that fills, with a round grip.
-private struct Track: View {
-    let value: Double, label: String
-    let moved: (Double) -> Void, done: (Double) -> Void
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        GeometryReader { box in
-            let grip: CGFloat = 14, reach = box.size.width - grip, x = reach * min(1, max(0, value))
-            let share = { (at: CGFloat) in Double(min(1, max(0, (at - grip / 2) / max(1, reach)))) }
-            ZStack(alignment: .leading) {
-                Capsule().fill(Ground.line).frame(height: 4)
-                Capsule().fill(Ground.ink).frame(width: x + grip / 2, height: 4)
-                if isEnabled { Circle().fill(Ground.ink).frame(width: grip, height: grip).offset(x: x) }
-            }
-            .frame(maxHeight: .infinity).contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { moved(share($0.location.x)) }.onEnded { done(share($0.location.x)) })
-            .accessibilityElement().accessibilityLabel(label).accessibilityValue("\(Int(value * 100)) per cent")
-            .accessibilityAdjustableAction { done(min(1, max(0, value + ($0 == .increment ? 0.05 : -0.05)))) }
-        }
-        .frame(height: 20)
-    }
-}
-
-/// The wide buttons: one teal, one red, and quiet ones.
+/// The wide buttons: one teal one at most, and quiet ones. They are the web page's, in the size of a Mac.
 struct WideStyle: ButtonStyle {
-    enum Kind { case main, stop, quiet }
-    let kind: Kind, symbol: String?
-    init(_ kind: Kind, symbol: String? = nil) {
+    enum Kind { case main, quiet }
+    let kind: Kind, icon: Icon?
+    init(_ kind: Kind, icon: Icon? = nil) {
         self.kind = kind
-        self.symbol = symbol
+        self.icon = icon
     }
 
-    func makeBody(configuration: Configuration) -> some View { Wide(configuration: configuration, kind: kind, symbol: symbol) }
+    func makeBody(configuration: Configuration) -> some View { Wide(configuration: configuration, kind: kind, icon: icon) }
 
     private struct Wide: View {
-        let configuration: Configuration, kind: Kind, symbol: String?
+        let configuration: Configuration, kind: Kind, icon: Icon?
         @Environment(\.isEnabled) private var isEnabled
         @State private var isOver = false
 
         var body: some View {
-            HStack(spacing: 9) {
-                if let symbol { Image(systemName: symbol).font(.system(size: kind == .quiet ? 12 : 13, weight: .semibold)) }
-                configuration.label.mona(Mona(kind == .quiet ? 13.5 : 15, weight: kind == .quiet ? 560 : 620, width: 103))
+            let isMain = kind == .main, side: CGFloat = icon == .stop ? 13 : isMain ? 19 : 17
+            HStack(spacing: 8) {
+                if let icon { IconView(icon).frame(width: side, height: side).foregroundStyle(icon == .stop ? Paper.problem : isMain ? Tokens.Colour.textOnSignal : Paper.ink) }
+                configuration.label.mona(Mona(isMain ? 15 : 13.5, weight: isMain ? 600 : 560, width: 101))
             }
-            .foregroundStyle(kind == .main ? Tokens.Colour.textOnSignal : kind == .stop ? .white : Ground.ink)
-            .frame(maxWidth: .infinity).frame(height: kind == .quiet ? 38 : 46)
-            .background(kind == .main ? Tokens.Colour.signal : kind == .stop ? Tokens.Colour.bad : Ground.raised, in: shape)
-            .overlay { if kind == .quiet { shape.strokeBorder(Ground.line, lineWidth: 1) } }
-            .brightness(configuration.isPressed ? -0.06 : isOver ? 0.03 : 0).opacity(isEnabled ? 1 : 0.45)
-            .onHover { isOver = $0 }.animation(.easeOut(duration: Tokens.Motion.quick), value: isOver)
+            .foregroundStyle(isMain ? Tokens.Colour.textOnSignal : Paper.ink)
+            .frame(maxWidth: .infinity).frame(height: isMain ? 42 : 36)
+            .background(isMain ? Tokens.Colour.signal : configuration.isPressed || isOver ? Paper.press : Paper.tint, in: Capsule())
+            .brightness(isMain ? configuration.isPressed ? -0.06 : isOver ? 0.03 : 0 : 0).opacity(isEnabled ? 1 : 0.45)
+            .contentShape(Capsule()).onHover { isOver = $0 }.animation(.easeOut(duration: Tokens.Motion.quick), value: isOver)
         }
-
-        private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: kind == .quiet ? 10 : 12, style: .continuous) }
     }
 }
 
@@ -507,7 +462,7 @@ private struct RowStyle: ButtonStyle {
         @State private var isOver = false
         var body: some View {
             configuration.label.contentShape(Rectangle())
-                .background(isOver || configuration.isPressed ? Ground.raised : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous)).onHover { isOver = $0 }
+                .background(isOver || configuration.isPressed ? Paper.tint : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous)).onHover { isOver = $0 }
         }
     }
 }
@@ -518,8 +473,8 @@ private struct QuietStyle: ButtonStyle {
         let configuration: Configuration
         @State private var isOver = false
         var body: some View {
-            configuration.label.mona(Mona(12.5, weight: 540, width: 102)).foregroundStyle(isOver ? Ground.ink : Ground.soft).padding(.horizontal, 8).frame(height: 28)
-                .contentShape(Rectangle()).background(isOver ? Ground.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).onHover { isOver = $0 }
+            configuration.label.mona(Mona(12.5, weight: 540, width: 102)).foregroundStyle(isOver ? Paper.ink : Paper.soft).padding(.horizontal, 8).frame(height: 28)
+                .contentShape(Rectangle()).background(isOver ? Paper.tint : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).onHover { isOver = $0 }
         }
     }
 }

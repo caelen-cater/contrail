@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths: ['apps/apple/**', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Some of the jobs: mac, tv, phone, next'
+        default: ''
 
 permissions:
   contents: read
@@ -54,6 +58,7 @@ jobs:
 
   mac:
     name: The package and the Mac app
+    if: ${{ !inputs.only || contains(inputs.only, 'mac') }}
     needs: [core, media]
     runs-on: macos-26-intel
     timeout-minutes: 60
@@ -70,9 +75,8 @@ jobs:
       - run: node apps/apple/scripts/sky-shader.mjs --check
       - run: node apps/apple/scripts/sky-fixtures.mjs && git diff --exit-code -- apps/apple/ContrailKit/Tests
 
-      # Xcode fetches the compiler for Metal when it is first wanted, and not every machine has it already.
-      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-      - run: brew install --quiet xcodegen && apps/apple/scripts/generate.sh
+      - run: apps/apple/scripts/ci-tools.sh
+      - run: apps/apple/scripts/generate.sh
       - name: Build the Mac app
         run: ARCHS=x86_64 apps/apple/scripts/build.sh ContrailMac generic/platform=macOS
       - if: failure()
@@ -106,6 +110,7 @@ jobs:
 
   tv:
     name: The Apple TV app in a simulator
+    if: ${{ !inputs.only || contains(inputs.only, 'tv') }}
     needs: [core, media]
     runs-on: macos-26
     timeout-minutes: 50
@@ -119,11 +124,12 @@ jobs:
         with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
       # Starting a simulator for the first time takes minutes, so it begins now.
       - run: xcrun simctl boot 'Apple TV 4K (3rd generation) (at 1080p)' || xcrun simctl list devices available tvOS
-      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-      - run: brew install --quiet xcodegen && scripts/generate.sh
+      - run: scripts/ci-tools.sh
+      - run: scripts/generate.sh
       - run: scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator'
-      # The Mac app is what casts to it.
+      # The Mac app casts to it, and so does an iPhone in another simulator.
       - run: scripts/build.sh ContrailMac generic/platform=macOS
+      - run: scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator'
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
@@ -138,6 +144,7 @@ jobs:
 
   phone:
     name: The app for iPhone and iPad in simulators
+    if: ${{ !inputs.only || contains(inputs.only, 'phone') }}
     needs: [core, media]
     runs-on: macos-26-intel
     timeout-minutes: 90
@@ -152,8 +159,8 @@ jobs:
         with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
       # Starting a simulator for the first time takes minutes, so it begins now.
       - run: xcrun simctl boot "$(scripts/simulator.sh iOS 'iPhone 17')"
-      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-      - run: brew install --quiet xcodegen && scripts/generate.sh
+      - run: scripts/ci-tools.sh
+      - run: scripts/generate.sh
       - run: scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator'
       - if: failure()
         uses: actions/upload-artifact@v7
@@ -174,6 +181,44 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: logs-phone, path: apps/apple/build/*.log, retention-days: 3 }
+
+  # Only this Xcode knows how an iPhone sends its screen from iOS 27, and only it is to make what people get. Its machines have
+  # Apple's processors, and are the scarcest of all.
+  next:
+    name: The app for iPhone and iPad with Xcode 27
+    if: ${{ !inputs.only || contains(inputs.only, 'next') }}
+    needs: core
+    runs-on: xcode-27
+    timeout-minutes: 60
+    concurrency: { group: 'apple-next-${{ github.ref }}', cancel-in-progress: false }
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
+      - run: scripts/ci-tools.sh
+      - run: scripts/generate.sh
+      - name: An archive, unsigned
+        run: |
+          scripts/archive.sh ContrailPhone CODE_SIGNING_ALLOWED=NO
+          app=build/ContrailPhone.xcarchive/Products/Applications/Contrail.app
+          du -sh "$app" "$app"/PlugIns/* "$app"/Frameworks/*
+          otool -L "$app/Contrail" | grep ScreenCaptureKit
+      - run: scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator'
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - name: On iOS 27, and on an iPhone that folds
+        run: |
+          app=build/derived/Build/Products/Debug-iphonesimulator/Contrail.app
+          scripts/gallery.sh $app "$(scripts/simulator.sh iOS 'iPhone 18 Pro')" next 13 light large upright start home code-typed ready number mirror remote
+          scripts/gallery.sh $app "$(scripts/simulator.sh iOS 'iPhone Duo')" duo 13 light large upright start home code-typed scan ready number mirror remote photo settings
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: pictures-next, path: apps/apple/build/pictures, retention-days: 7 }
 
   media:
     name: Films to cast

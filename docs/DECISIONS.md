@@ -269,6 +269,14 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The Apple TV asks with buttons from the start.** Whoever opened the app had its remote in their hand, which is all that the number is there to find out.
 - **Apps start at iOS and tvOS 17 and macOS 14.** The system's picker for sharing a screen begins there, and so does WebRTC on Apple TV.
 - **A mirror from a Mac has a WebRTC factory of its own, whose audio engine is connected to no device.** The usual one takes sound from a microphone, and would ask for it.
+- **The app for iPhone and iPad has the sky behind everything and one card on it.** It is the composition of the display's own home screen, and the card is that of the page that sends, so that a person knows it wherever they meet it.
+- **A code is typed on the sky, in the display's type.** The two can then be compared letter by letter, and it is what the landing page and the page that sends do.
+- **From iOS 27 the app sends the screen itself, and before that an extension does.** ReplayKit's extensions are deprecated, and a second process with 50 MB of memory is worth having only where there is no other way.
+- **The extension is lent the display through the keychain, and there is no app group.** Keys belong in the keychain anyway, and one kind of shared storage is enough.
+- **What several of our apps do to show something is one class, `Sharing`, and what a screen says is one value, `SendView`.** The value can be made without a display, which is how every scene is photographed.
+- **"Send to Contrail" sends by itself and does not open the app.** iOS gives such an extension no way to open its app that Apple supports. So a file plays for as long as the sheet is open, and says so, and a link plays on without it.
+- **The entitlement `com.apple.developer.screen-recording` is left out, although a sample of Apple's has it.** It is in none of Apple's lists, Xcode cannot get a profile with it, and others report that capture works without it.
+- **Everything about signing is in `Signing.xcconfig`.** One line is enough to sign the apps, their extensions and their shared keychain.
 - **Debug builds take commands on a port of their own machine.** A test then presses the same buttons in the simulator, on a Mac and in the program for Linux, and release builds contain none of it.
 
 ## Desktop

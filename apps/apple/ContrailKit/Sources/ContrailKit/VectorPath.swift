@@ -1,3 +1,6 @@
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Foundation
 
 /// The path of an SVG drawing, as steps that every drawing library knows. It reads what our own icons are made of: straight

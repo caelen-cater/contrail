@@ -244,7 +244,7 @@ public struct Track: View {
 
     public var body: some View {
         GeometryReader { box in
-            let grip: CGFloat = 18, reach = box.size.width - grip, x = reach * min(1, max(0, value))
+            let grip = Self.grip, reach = box.size.width - grip, x = reach * min(1, max(0, value))
             let share = { (at: CGFloat) in Double(min(1, max(0, (at - grip / 2) / max(1, reach)))) }
             ZStack(alignment: .leading) {
                 Capsule().fill(Paper.track).frame(height: 4)
@@ -267,6 +267,12 @@ public struct Track: View {
             .accessibilityAdjustableAction { done(min(1, max(0, value + ($0 == .increment ? 0.05 : -0.05)))) }
             #endif
         }
-        .frame(height: 44)
+        .frame(height: Self.height)
     }
+
+    #if os(macOS)
+    private static let grip: CGFloat = 14, height: CGFloat = 22
+    #else
+    private static let grip: CGFloat = 18, height: CGFloat = 44
+    #endif
 }

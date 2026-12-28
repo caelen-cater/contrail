@@ -6,7 +6,7 @@ One Xcode project, made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) fro
 | --- | --- | --- |
 | `TV/` | A display: the home screen, the question about somebody new, films, streams, pictures, files and mirrors, settings with the remote | Runs in the simulator, and passes the conformance suite there. Not yet tried on an Apple TV |
 | `Mac/` | Shares a screen, a window, an app, a link or a file from the menu bar, and can be a display itself | Runs on GitHub's Macs, and passes the conformance suite in both roles. The system's picker needs a person, so sharing a real screen has not been tried: the tests share a picture and a tone made for it |
-| iPhone and iPad | | To be built. The package builds for them |
+| `Phone/` | iPhone and iPad: shares the screen, photos, films, files, the camera and links, scans and takes typed codes, controls what is on, and can be a display itself. `Broadcast/` sends the screen before iOS 27, and `Share/` is "Send to Contrail" in the share sheet of other apps | Written, and not yet seen running |
 
 ## Build
 
@@ -20,7 +20,15 @@ core/build-bindings.sh apple
 apps/apple/scripts/generate.sh && open apps/apple/Contrail.xcodeproj
 ```
 
-Choose the scheme `ContrailTV` or `ContrailMac` and press Run. For a device, set your team under *Signing & Capabilities*.
+Choose the scheme `ContrailPhone`, `ContrailTV` or `ContrailMac` and press Run. A simulator needs nothing else.
+
+### On a device, and for the stores
+
+1. Put the ID of your team into `Signing.xcconfig`. It is the only line to change: the apps, their extensions and the keychain they share take their names from that file.
+2. `scripts/signing.sh` says which names Apple's site needs with which capabilities, which Xcode sets up by itself when it signs, and what the server has to say so that links open in the app.
+3. Generate the project again and run it on the device, or `scripts/archive.sh ContrailPhone` for an archive that Xcode's Organizer sends to TestFlight.
+
+Make archives of the app for iPhone with Xcode 27 or later. An older one builds it as well, but without the part that sends the screen from inside the app.
 
 ## What is where
 
@@ -60,6 +68,10 @@ apps/apple/scripts/build.sh ContrailMac generic/platform=macOS && apps/apple/scr
 
 ```bash
 apps/apple/scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator' && apps/apple/scripts/try-tv.sh
+```
+
+```bash
+apps/apple/scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator' && apps/apple/scripts/try-phone.sh
 ```
 
 They run the conformance suite against the apps, cast an MP4, a stream, a picture, a file and a mirror with sound from one to the other, and leave pictures in `apps/apple/build/pictures`. The second also presses the buttons of the remote (`TVTests`). They want [Bun](https://bun.sh), and films in `build/media`, which `bun scripts/media.ts make build/media` makes with ffmpeg. The second wants the Mac app built as well, because that is what casts.

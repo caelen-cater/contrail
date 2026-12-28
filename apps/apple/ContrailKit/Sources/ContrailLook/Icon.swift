@@ -6,7 +6,7 @@ import SwiftUI
 public enum Icon: String, CaseIterable, Sendable {
     /// Our own sign for casting: a display with the mark in its corner.
     case send
-    case photo, file, camera, link, play, pause, stop, loud, muted, next, back, go, close, scan, keys, display, settings, turn, torch, check
+    case photo, file, camera, link, play, pause, stop, loud, muted, next, back, go, close, scan, keys, display, settings, turn, torch, check, power
 
     var lines: String {
         switch self {
@@ -28,6 +28,7 @@ public enum Icon: String, CaseIterable, Sendable {
         case .turn: "M4 11a8 8 0 0 1 13.7-4.7L20 8.5M20 4v4.5h-4.5M20 13a8 8 0 0 1-13.7 4.7L4 15.5M4 20v-4.5h4.5"
         case .torch: "M13 3L6 13.5h5L10 21l8-11h-5.5z"
         case .check: "M5 12.5l4.5 4.5L19 7.5"
+        case .power: "M12 3.5v8M7.2 6.6a7.5 7.5 0 1 0 9.6 0"
         case .play, .pause, .stop: ""
         }
     }
