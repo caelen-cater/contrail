@@ -1,8 +1,9 @@
 import { HalfFloatType, LinearFilter, Matrix4, PerspectiveCamera, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
 import { loadAir, makeAir } from './air.js'
-import { makeCirrus, makeFilm, makeGlare, makePicture } from './picture.js'
-import { SHOTS, towards } from './shots.js'
+import { makeTarget } from './clouds.js'
 import { makeEngine } from './engine.js'
+import { makeCirrus, makeFilm, makeGlare, makePicture, makeVeil } from './picture.js'
+import { SHOTS, towards } from './shots.js'
 import { makeStock } from './stock.js'
 
 const ask = new URLSearchParams(location.search)
@@ -31,22 +32,36 @@ function look(t) {
 }
 
 const film = { canvas, took: {} }
-let clouds, picture, develop, glare, last = -9, light
+let clouds, veil, veils, picture, develop, glare, last = -9, light
 film.ready = (async () => {
+  const gl = renderer.getContext(), pixel = new Uint8Array(4)
   let at = performance.now()
-  const lap = name => { film.took[name] = Math.round(performance.now() - at); at = performance.now() }
+  const lap = name => { if (ask.has('took')) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); film.took[name] = Math.round(performance.now() - at); at = performance.now() }
   const tables = await (ask.has('files') ? loadAir : makeAir)(renderer)
   lap('air')
   look(0)
-  clouds = ask.get('engine') === 'stock' ? makeStock({ renderer, camera, tables, shot, preset: ask.get('preset') ?? 'high' })
-    : makeEngine({ renderer, camera, tables, shot, quality: ask.get('quality') ?? 'best', seed: ask.has('seed') ? Number(ask.get('seed')) : undefined })
+  const stock = ask.get('engine') === 'stock'
+  clouds = stock ? makeStock({ renderer, camera, tables, shot, preset: ask.get('preset') ?? 'high' })
+    : makeEngine({ renderer, camera, tables, shot, quality: ask.get('quality') ?? 'best', seed: ask.has('seed') ? Number(ask.get('seed')) : undefined, lap })
   clouds.size(width, height)
+  if (ask.has('clear')) clouds.uniforms.thick.value = 0
   light = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
-  picture = makePicture(tables, !!clouds.uniforms, clouds.uniforms && Object.fromEntries(['shell', 'billows', 'lamp', 'box', 'thick', 'sunTowards'].map(name => [name, clouds.uniforms[name]])))
+  const own = {
+    sunTowards: { value: new Vector3(...(shot.night ? shot.moon : shot.sun)) }, fromClip: { value: camera.projectionMatrixInverse }, fromView: { value: new Matrix4() },
+    eye: { value: new Vector3() }, full: { value: new Vector2(width, height) }, drift: clouds.uniforms?.drift ?? { value: new Vector2() },
+    ...clouds.uniforms && Object.fromEntries(['shell', 'billows', 'lamp', 'box', 'thick'].map(name => [name, clouds.uniforms[name]])),
+  }
+  veil = makeVeil(tables, own)
+  veils = makeTarget(Math.ceil(width / 6), Math.ceil(height / 6), 4)
+  picture = makePicture(tables, !stock, own)
+  Object.assign(picture.uniforms, { night: { value: shot.night ?? 0 }, icy: { value: shot.icy ?? 0 } })
   picture.uniforms.cirrus.value = makeCirrus(renderer)
+  ;['veilSky', 'veilAir', 'veilLeft', 'veilMirror'].forEach((name, i) => { picture.uniforms[name].value = veils.textures[i] })
   glare = makeGlare(); glare.size(width, height)
   develop = makeFilm()
-  lap('scene')
+  develop.uniforms.exposure.value = Number(ask.get('light') ?? shot.exposure ?? 4.5)
+  develop.uniforms.night.value = shot.night ?? 0
+  lap('picture')
   if (ask.has('took')) console.warn(JSON.stringify(film.took))
 })()
 
@@ -54,23 +69,19 @@ function frame(t) {
   look(t)
   const p = picture.uniforms
   const [cloudsLight, cloudsWhere] = [clouds.draw(t)].flat()
-  p.cloudsLight.value = cloudsLight
-  p.cloudsWhere.value = cloudsWhere ?? null
-  p.fromClip = { value: camera.projectionMatrixInverse }
-  Object.assign(picture.material.uniforms, { fromClip: p.fromClip, fromView: { value: new Matrix4().extractRotation(camera.matrixWorld) }, eye: { value: new Vector3(0, camera.position.y, 0) }, full: { value: new Vector2(width, height) }, drift: clouds.uniforms?.drift ?? { value: new Vector2() }, sunTowards: { value: new Vector3(...(shot.night ? shot.moon : shot.sun)) } })
+  p.cloudsLight.value = cloudsLight; p.cloudsWhere.value = cloudsWhere ?? null
+  p.fromView.value.extractRotation(camera.matrixWorld)
+  p.eye.value.set(0, camera.position.y, 0)
   p.place.value = [camera.position.x, camera.position.z]
-  p.night.value = shot.night ?? 0
-  p.icy.value = shot.icy ?? 0
   p.high.value = [9500, 22 * t]
+  veil.draw(renderer, veils)
   picture.draw(renderer, light)
   develop.uniforms.light.value = light.texture
   develop.uniforms.glare.value = glare.draw(renderer, light.texture)
-  develop.uniforms.exposure.value = Number(ask.get('light') ?? shot.exposure ?? 4.5)
-  develop.uniforms.night.value = shot.night ?? 0
   develop.draw(renderer)
 }
 film.draw = t => {
-  if (Math.abs(t - last) > 0.2) for (let i = Number(ask.get('warm') ?? 16); i > 0; i--) frame(t - i / 30)
+  if (Math.abs(t - last) > 0.2) { clouds.forget?.(); for (let i = Number(ask.get('warm') ?? 24); i > 0; i--) frame(t - i / 30) }
   frame(t)
   last = t
 }

@@ -29,10 +29,10 @@ float depthAt(vec3 q, vec2 e, float wide, bool near, out float soft, out float c
     d += show * (dot(s, vec4(24.0, 14.0, 8.0, 4.5)) - torn * 34.0 * (s.g + s.b));
     if (wide < 1.6) {
       vec4 f = textureLod(billows, (q.yxz + s.gba * 9.0 + swirl * 0.4) * (1804.0 / 32000.0), log2(max(wide, 0.02) / 0.139)) - 0.74;
-      d += show * smoothstep(1.6, 0.8, wide) * dot(f, vec4(3.4, 2.0, 1.1, 0.6)) * mix(1.0, -1.6, torn);
+      d += show * smoothstep(1.6, 0.6, wide) * dot(f, vec4(4.4, 2.8, 1.6, 0.8)) * mix(1.0, -1.6, torn);
     }
   }
-  soft = max(mix(mix(70.0, 7.5, smoothstep(0.0, 380.0, y)), 95.0, torn * torn), wide * 2.0);
+  soft = max(mix(mix(60.0, 5.5, smoothstep(0.0, 380.0, y)), 90.0, torn * torn), wide * 2.0);
   return d;
 }
 float denseAt(float d, float soft) { return thick * smoothstep(0.0, soft, d); }
@@ -123,7 +123,7 @@ void main() {
       }
       vec4 known = textureLod(lamp, inBox(q), 0.0);
       cloud += textureLod(lamp, inBox(q + sunTowards * way), 0.0).r;
-      float a = 1.0, b = 1.0, sunlight = 0.0, inside = (1.0 - exp(-d * 0.045 - 0.35)) * mix(0.62, 1.08, smoothstep(-0.7, 0.3, crease));
+      float a = 1.0, b = 1.0, sunlight = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(0.66, 1.06, smoothstep(-0.7, 0.3, crease));
       for (int n = 0; n < 8; n++) { sunlight += a * tones[n] * exp(-b * cloud) * (n == 0 ? 1.0 : inside); a *= 0.76; b *= 0.52; }
       float rise = clamp((y - box.y) / (box.z - box.y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
       vec3 source = mix(sunLow, sunHigh, rise) * sunlight

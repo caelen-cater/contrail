@@ -34,13 +34,34 @@ export function makeCirrus(renderer, size = 1024) {
   return target.texture
 }
 
+// What the air does, which is smooth and so is drawn small: the sky, the air over the ground, what is left of the light
+// from there, and the sky as the sea mirrors it. Rays that see no ground ask for the horizon instead, and the other way round.
+export const makeVeil = (tables, shared) => new Pass('Veil', `
+${airShader}
+uniform mat4 fromClip, fromView; uniform vec3 eye, sunTowards; const float EARTH = ${EARTH}.0;
+layout(location = 0) out vec4 sky; layout(location = 1) out vec4 air; layout(location = 2) out vec4 left; layout(location = 3) out vec4 mirror;
+void main() {
+  vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+  vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz), centre = vec3(0.0, EARTH, 0.0), from = (eye + centre) * METER_TO_LENGTH_UNIT;
+  float edge = -sqrt(eye.y * (2.0 * EARTH + eye.y)) / (EARTH + eye.y);
+  vec2 flat2 = ray.xz / max(length(ray.xz), 1e-5);
+  float up = max(ray.y, edge + 0.0004), down = min(ray.y, edge - 0.0002);
+  vec3 above = vec3(flat2 * sqrt(1.0 - up * up), up).xzy, below = vec3(flat2 * sqrt(1.0 - down * down), down).xzy;
+  vec3 t; sky = vec4(GetSkyRadiance(from, above, 0.0, sunTowards, t), 1.0);
+  float b = below.y * (EARTH + eye.y), hit = -b - sqrt(max(0.0, b * b - eye.y * (2.0 * EARTH + eye.y)));
+  vec3 at = eye + below * hit + centre, normal = normalize(at);
+  air = vec4(GetSkyRadianceToPoint(from, at * METER_TO_LENGTH_UNIT, 0.0, sunTowards, t), 1.0); left = vec4(t, 1.0);
+  vec3 bounce = reflect(below, normal); bounce.y = abs(bounce.y) + 0.12;
+  mirror = vec4(GetSkyRadiance(at * METER_TO_LENGTH_UNIT, normalize(bounce), 0.0, sunTowards, t), 1.0);
+}`, { ...airUniforms(tables), ...shared }, airDefines)
+
 // Sky, sun or moon, stars, ice clouds, ground and clouds together, in light. The clouds come as light already in front,
 // and how much they cover.
 export const makePicture = (tables, clouds, shared) => new Pass('Picture', `
 ${airShader}
 ${clouds ? cloudShader : 'uniform vec3 sunTowards; const float EARTH = 6371000.0; float shadeAt(vec3 q) { return 1.0; }'}
 ${groundShader}
-uniform sampler2D cloudsLight, cloudsWhere, cirrus; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 drift, place, full, high; uniform float night, icy, spin;
+uniform sampler2D cloudsLight, cloudsWhere, cirrus, veilSky, veilAir, veilLeft, veilMirror; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 drift, place, full, high; uniform float night, icy, spin;
 layout(location = 0) out vec4 light;
 float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
 
@@ -78,16 +99,15 @@ void main() {
     vec3 sky, sun = GetSunAndSkyIrradiance((at + centre) * METER_TO_LENGTH_UNIT, normal, sunTowards, sky) * mix(shade, 1.0, 0.04);
     back = mix(ground.rgb * (sun + sky), vec3(0.008, 0.02, 0.03) * (sun + sky), ground.a) / PI;
     // The sea: a mirror of the sky, rough with waves.
-    vec3 bounce = reflect(ray, normal); bounce.y = abs(bounce.y) + 0.12; bounce = normalize(bounce);
     float mirror = 0.02 + 0.98 * pow(1.0 - slope, 5.0) * 0.55;
-    vec3 t2, above = GetSkyRadiance(from * 0.0 + (at + centre) * METER_TO_LENGTH_UNIT, bounce, 0.0, sunTowards, t2);
+    vec3 above = texture(veilMirror, uv).rgb;
     vec3 halfway = normalize(sunTowards - ray); float facing = max(0.0, dot(halfway, normal)), rough = 0.045;
     float lean = (1.0 - facing * facing) / (facing * facing + 1e-4), glint = exp(-lean / rough) / (PI * rough * pow(facing, 4.0) + 1e-3);
     back += ground.a * (mirror * above + sun * glint * 0.02 / (4.0 * slope + 0.1));
-    vec3 air = GetSkyRadianceToPoint(from, (at + centre) * METER_TO_LENGTH_UNIT, 0.0, sunTowards, through);
-    back = back * through + air * shaft;
+    back = back * texture(veilLeft, uv).rgb + texture(veilAir, uv).rgb * shaft;
   } else {
-    back = GetSkyRadiance(from, ray, 0.0, sunTowards, through) * mix(1.0, shaft, 0.7);
+    back = texture(veilSky, uv).rgb * mix(1.0, shaft, 0.7);
+    float r = length(from); through = GetTransmittanceToTopAtmosphereBoundary(ATMOSPHERE, transmittance_texture, r, dot(from, ray) / r);
     float angle = acos(clamp(cosine, -1.0, 1.0));
     float disc = smoothstep(0.004675 + pixel, 0.004675 - pixel, angle);
     back += through * disc * mix(vec3(120.0), vec3(1.0, 0.95, 0.85) * 60.0, night);
@@ -98,14 +118,14 @@ void main() {
       vec4 ice = texture(cirrus, p), fine = texture(cirrus, p * 3.1 + 0.4);
       float thickness = icy * ice.r * (0.55 + 0.9 * fine.b) * min(2.4, 1.0 / max(0.12, ray.y));
       vec3 sky, sun = GetSunAndSkyScalarIrradiance((at + centre) * METER_TO_LENGTH_UNIT, sunTowards, sky), t2;
-      vec3 air = GetSkyRadianceToPoint(from, (at + centre) * METER_TO_LENGTH_UNIT, 0.0, sunTowards, t2);
+      t2 = through;
       vec3 glow = sun * (0.55 * lobe(0.78, cosine) + 0.45 * lobe(0.1, cosine)) * 1.15 + sky / 12.566;
       back = back * exp(-thickness) + glow * t2 * (1.0 - exp(-thickness));
     }
   }
   light = vec4(back * (1.0 - clouds.a) + clouds.rgb, 1.0);
 }`, {
-  ...airUniforms(tables), ...shared, cloudsLight: { value: null }, cloudsWhere: { value: null }, cirrus: { value: null }, night: { value: 0 }, icy: { value: 0 }, spin: { value: 0 }, high: { value: [9500, 0] }, place: { value: [0, 0] },
+  ...airUniforms(tables), ...shared, cloudsLight: { value: null }, cloudsWhere: { value: null }, cirrus: { value: null }, veilSky: { value: null }, veilAir: { value: null }, veilLeft: { value: null }, veilMirror: { value: null }, night: { value: 0 }, icy: { value: 0 }, spin: { value: 0 }, high: { value: [9500, 0] }, place: { value: [0, 0] },
 }, airDefines)
 
 // The glare of a lens: the light once more, smaller and smaller, and back up again.
