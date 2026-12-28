@@ -216,6 +216,18 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await view.close()
   },
 
+  async 'a home screen that will not open says so, whoever asked for it'({ world, relay }) {
+    const screen = await Screen.start(world)
+    const config = join(screen.env['HOME']!, '.config/contrail')
+    mkdirSync(config, { recursive: true })
+    await Bun.write(join(config, 'receiver.toml'), 'this is no settings file')
+    const view = await WebView.open(screen, APP, [...(await settings(world, relay)), '--hidden', '--display'])
+    await view.reads(/The home screen did not open/, 30_000)
+    await until('the window', async () => (await screen.windows('Contrail')).length > 0)
+    await shot(view, '17-did-not-open')
+    await view.close()
+  },
+
   async 'from the tray alone, on a dark desktop'({ world, relay }) {
     const tv = await world.receiver('Kitchen TV', relay, GUESTS)
     const screen = await Screen.start(world, { dark: true })

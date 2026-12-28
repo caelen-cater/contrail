@@ -19,6 +19,7 @@ Xvfb :9 -screen 0 1280x800x24 -nolisten tcp &
 export DISPLAY=:9
 sleep 1
 dbus-run-session -- bash -c '
+  set -e
   contrail 2> /seen/contrail.log & app=$!
   for _ in $(seq 1 60); do xdotool search --onlyvisible --name "^Contrail$" > /dev/null 2>&1 && break; sleep 0.5; done
   sleep 3
@@ -29,6 +30,7 @@ dbus-run-session -- bash -c '
   sleep 6
   import -window root /seen/display.png
   contrail-receiver status | tee /seen/status.txt
+  [ -s /seen/status.txt ] || { cat /seen/contrail.log; echo "the display is not there"; exit 1; }
   contrail --quit
   wait $app
 '

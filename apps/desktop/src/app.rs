@@ -143,6 +143,7 @@ pub fn follow_changes(handle: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut tray = tray::Tray::start(&handle).await;
         let mut last = None;
+        let mut had_failed = false;
         loop {
             let app = handle.state::<App>();
             let now = view.borrow_and_update().clone();
@@ -155,6 +156,11 @@ pub fn follow_changes(handle: &AppHandle) {
             }
             let display = receiving.borrow_and_update().clone();
             let _ = handle.emit_to(window::MAIN, "receiving", &*display);
+            // Whoever asked for it in the tray would otherwise wait for ever.
+            if display.failed && !had_failed {
+                window::show(&handle);
+            }
+            had_failed = display.failed;
             tray.update(&now, &display).await;
             {
                 let picture = pictures.borrow_and_update();

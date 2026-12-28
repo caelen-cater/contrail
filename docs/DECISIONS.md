@@ -189,6 +189,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The part of the screen to share is drawn on a still picture.** Wayland tells no program where its windows are, and on a picture that does not matter.
 - **OpenH264 where there is no hardware encoder, and never x264.** x264 is under the GPL. OpenH264 is under BSD, and on the four cores of a laptop it keeps up with 1080p30.
 - **An encoder has to encode three pictures before it is used.** Drivers are installed on machines whose cards cannot do it.
+- **The app paces the pictures and repeats the last one itself.** A desktop gives none while nothing moves, and a display that has just connected would stay black. One place does it for every source, and it does not depend on which PipeWire a system has.
+- **A connection through a TURN server is made anew at three quarters of the life of its credentials.** Otherwise a long cast would end in the middle of a film.
 - **The keys that stop sharing are only taken while something is shared.** The rest of the time they belong to other programs.
 - **The `.deb` is put together by a script of our own.** It holds two programs, file manager menus and an AppArmor profile, and needs no download of a bundler.
 

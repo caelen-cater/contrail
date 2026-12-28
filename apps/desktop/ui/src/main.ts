@@ -14,17 +14,21 @@ async function connect(): Promise<Bridge> {
 
 const bridge = await connect()
 let store: Store | undefined
+// The window opens to say it, and that is on a page of its own.
+const pageFor = ({ failed }: { failed: boolean }) => (failed ? { page: 'receive' as const } : {})
 const early: { receiving?: Parameters<Parameters<Bridge['onReceiving']>[0]>[0] } = {}
 const OFF = { state: 'off', missing: false, failed: false, code: null, site: null, showing: null, by: null } as const
 
 bridge.onView(view => {
   if (store) return store.set({ view })
   store = new Store(bridge, view, early.receiving ?? OFF)
+  store.set(pageFor(store.value.receiving))
   mountWindow(document.getElementById('app')!, store)
 })
 bridge.onReceiving(receiving => {
+  const failed = receiving.failed && !early.receiving?.failed
   early.receiving = receiving
-  store?.set({ receiving })
+  store?.set({ receiving, ...pageFor({ failed }) })
 })
 bridge.onPicture(picture => {
   const old = store?.value.picture
