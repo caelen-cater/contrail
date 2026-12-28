@@ -1,0 +1,76 @@
+package sh.contrail.engine
+
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import sh.contrail.core.IceServer
+import sh.contrail.core.LoadOrder
+import sh.contrail.core.RtcCandidate
+import sh.contrail.core.RtcDescription
+import sh.contrail.core.VolumeLevel
+
+/** A player that only pretends: everything loads in a moment and is a minute long. It shows nothing and fetches nothing. */
+class PretendPlayer : Player {
+    private val thread = Executors.newSingleThreadScheduledExecutor { Thread(it, "pretend-player").apply { isDaemon = true } }
+    private var report: ((MediaEvent) -> Unit)? = null
+    private var playing = false
+    private var position = 0L
+    private var since = 0L
+
+    @Volatile
+    var volume: VolumeLevel? = null
+
+    init {
+        thread.scheduleWithFixedDelay({ if (playing) tell() }, 1, 1, TimeUnit.SECONDS)
+    }
+
+    override fun load(order: LoadOrder, report: (MediaEvent) -> Unit) = run {
+        this.report = report
+        position = order.startAt
+        since = now()
+        playing = !order.paused
+        thread.schedule({
+            report(MediaEvent.Data)
+            report(MediaEvent.FirstFrame)
+            tell()
+        }, 100, TimeUnit.MILLISECONDS)
+    }
+
+    override fun play() = run {
+        if (!playing) since = now()
+        playing = true
+        tell()
+    }
+
+    override fun pause() = run {
+        position = here()
+        playing = false
+        tell()
+    }
+
+    override fun seek(position: Long) = run {
+        this.position = position
+        since = now()
+        tell()
+    }
+
+    override fun volume(volume: VolumeLevel) {
+        this.volume = volume
+    }
+
+    override fun offer(offer: RtcDescription, servers: List<IceServer>, report: (MediaEvent) -> Unit) =
+        report(MediaEvent.Refused(offer.generation, "a pretend player has no camera to look through"))
+
+    override fun candidate(candidate: RtcCandidate) {}
+
+    override fun stop() = run { report = null }
+
+    private fun run(work: () -> Unit) = thread.execute(work)
+
+    private fun now() = System.nanoTime() / 1_000_000
+
+    private fun here() = position + if (playing) now() - since else 0
+
+    private fun tell() {
+        report?.invoke(MediaEvent.Playing(if (playing) PlayState.PLAYING else PlayState.PAUSED, Progress(here(), 60_000, live = false, seekable = true)))
+    }
+}
