@@ -13,7 +13,10 @@ use std::{
     net::TcpStream,
     path::Path,
     process::Stdio,
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
     time::Duration,
 };
 
@@ -45,6 +48,7 @@ struct Display {
     port: u16,
     phone: u16,
     key: String,
+    log: Arc<Mutex<String>>,
 }
 
 /// A port that the program can have again and again. One that the system hands out would do
@@ -107,9 +111,12 @@ impl Display {
                 break port.parse().unwrap();
             }
         };
+        let logged = Arc::new(Mutex::new(String::new()));
+        let so_far = logged.clone();
         tokio::spawn(async move {
             while let Ok(Some(line)) = log.next_line().await {
                 eprintln!("{line}");
+                *so_far.lock().unwrap() += &line;
             }
         });
         let key = command(&["key"]).output().await.unwrap().stdout;
@@ -119,6 +126,7 @@ impl Display {
             port,
             phone,
             key: String::from_utf8(key).unwrap().trim().to_owned(),
+            log: logged,
             folder,
         })
     }
@@ -446,6 +454,36 @@ async fn what_is_wrong_with_the_program_is_said() {
     phone.write_all(b"!").unwrap();
     display.is("ready").await;
     assert_eq!(display.status().await["showing"], "home");
+}
+
+/// It falls over after a phone has connected and before there is a picture, so its last
+/// words are about that phone.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobodys_phone_is_named_in_the_log() {
+    let folder = tempfile::tempdir().unwrap();
+    let program = folder.path().join("uxplay");
+    let script = "#!/bin/sh\n\
+        if [ \"$1\" = -v ]; then echo 'UxPlay version 1.68'; exit; fi\n\
+        echo \"connection request from Anna's iPhone (iPhone14,3) with deviceID = 02:11:22:33:44:55\"\n\
+        exit 1\n";
+    std::fs::write(&program, script).unwrap();
+    let all = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&program, all).unwrap();
+    let program = program.display().to_string();
+    let Some(display) = Display::start_with(&program, "enabled = true", "").await else {
+        return;
+    };
+    let status = display.is("failed").await;
+    let ended = json!({ "kind": "ended", "detail": "" });
+    assert_eq!(status["airplay"]["problem"], ended);
+    let logged = async {
+        while !display.log.lock().unwrap().contains("ended by itself") {
+            sleep(Duration::from_millis(20)).await;
+        }
+    };
+    timeout(PATIENCE, logged).await.unwrap();
+    let log = display.log.lock().unwrap();
+    assert!(!log.contains("Anna") && !log.contains("02:11"), "{log}");
 }
 
 /// Only that the real program takes what it is told, in the version that is here. It needs

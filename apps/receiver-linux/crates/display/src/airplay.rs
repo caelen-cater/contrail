@@ -42,8 +42,20 @@ pub enum Problem {
     Old(String),
     /// GStreamer cannot hand pictures from one program to another here.
     Unable,
-    /// It ended by itself. These were its last words.
+    /// It ended by itself. These were its last words, unless they were about somebody.
     Ended(String),
+}
+
+impl Problem {
+    /// For the log, which is passed on more easily than the settings page.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Missing => "UxPlay is not installed",
+            Self::Old(_) => "this UxPlay is too old",
+            Self::Unable => "GStreamer cannot do it here",
+            Self::Ended(_) => "UxPlay ended by itself",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,7 +84,7 @@ pub struct AirPlay {
     before: Option<JoinHandle<()>>,
     now: Now,
     /// The last problem that the log has heard of.
-    logged: Option<Problem>,
+    logged: Option<&'static str>,
 }
 
 enum Now {
@@ -185,9 +197,9 @@ impl AirPlay {
             }
             // After a cast it is free to start at once.
             (Now::Starting(_) | Now::Ready(_), What::Gone(problem)) => {
-                if self.logged.as_ref() != Some(problem) {
-                    tracing::warn!(?problem, "AirPlay does not work");
-                    self.logged = Some(problem.clone());
+                if self.logged != Some(problem.kind()) {
+                    tracing::warn!("AirPlay does not work: {}", problem.kind());
+                    self.logged = Some(problem.kind());
                 }
                 Now::Failed {
                     problem: problem.clone(),
@@ -464,8 +476,9 @@ fn version(words: &str) -> Option<(u32, u32)> {
     })
 }
 
-/// Reads what a program says, so that it can go on, and keeps only its last line: the
-/// others may name the devices of the people here.
+/// Reads what a program says, so that it can go on, and keeps only its last line. Nothing
+/// is kept from the moment when a phone connects: from then on it is about that phone, with
+/// its name and address, and whatever went wrong before that was not the end.
 async fn last_words(
     output: Option<impl AsyncRead + Unpin>,
     errors: Option<impl AsyncRead + Unpin>,
@@ -478,6 +491,7 @@ async fn last_words(
         BufReader::new(errors).lines(),
     );
     let (mut last, mut open) = (String::new(), (true, true));
+    let mut is_about_somebody = false;
     while open.0 || open.1 {
         let line = tokio::select! {
             line = output.next_line(), if open.0 => {
@@ -492,10 +506,23 @@ async fn last_words(
             }
         };
         if let Some(line) = line.filter(|line| !line.trim().is_empty()) {
+            is_about_somebody |= names_somebody(&line);
             last = line.trim().chars().take(200).collect();
         }
     }
+    if is_about_somebody {
+        last.clear();
+    }
     last
+}
+
+/// A phone that connects is `Accepted IPv4 client on socket 24` at first, and then
+/// `connection request from Somebody's iPhone (iPhone14,3) with deviceID = 02:..`.
+fn names_somebody(line: &str) -> bool {
+    let line = line.to_lowercase();
+    ["client", "connection request", "deviceid"]
+        .iter()
+        .any(|words| line.contains(words))
 }
 
 /// How many devices are connected to a program, or to one that it has started, because it
@@ -622,6 +649,26 @@ mod tests {
         airplay.settle(7 * TRY_AGAIN, &settings, true);
         assert_eq!(airplay.state(&settings.airplay), "off");
         airplay.finish().await;
+    }
+
+    #[tokio::test]
+    async fn last_words_are_kept_unless_they_are_about_somebody() {
+        async fn words(output: &str, errors: &str) -> String {
+            last_words(Some(output.as_bytes()), Some(errors.as_bytes())).await
+        }
+        let start = "UxPlay 1.68: An Open-Source AirPlay mirroring server.\n";
+        assert_eq!(
+            words(start, "").await,
+            start.trim(),
+            "there is nothing better to say"
+        );
+        let error = "*** ERROR: No DNS-SD Server found\n\n";
+        assert_eq!(words(error, "").await, error.trim());
+        assert_eq!(words("", error).await, error.trim());
+        let phone = "connection request from Anna's iPhone (iPhone14,3) with deviceID = 02:11:22:33:44:55\n";
+        assert_eq!(words(&format!("{start}{phone}"), "").await, "");
+        let more = format!("Accepted IPv4 client on socket 24\nRemote: 192.168.1.20\n{error}");
+        assert_eq!(words(&more, "").await, "");
     }
 
     #[test]
