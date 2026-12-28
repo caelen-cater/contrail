@@ -124,6 +124,7 @@ There is no Roku in these tests. The channel runs in [brs-engine](https://github
 | `channel.test.mjs` | The whole channel with its own arithmetic, its threads and its sockets, a real relay, and the QR code read off the screen | The player: it says "playing" without playing anything (`simulator.mjs`) |
 | `settings.test.mjs` | The settings, with the keys of the remote | The answers of the weather service |
 | `week.test.mjs` | The protocol code, for a week on the home screen | The arithmetic, the relay and the clock |
+| `stage.test.mjs` | How a picture is shown | The orders, which come from the test |
 | `announce.test.mjs` | Every message to the network, checked with another implementation | There is no socket in it |
 | `sender.mjs` (by hand) | The web sender in Chromium, a relay, the whole channel | The player |
 

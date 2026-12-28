@@ -131,7 +131,7 @@ sub doOrders()
             m.orders.Shift()
             m.stage.callFunc("obey", order)
             if m.orders.Count() = 0
-                m.sign.opacity = 0
+                unsign()
                 move("arrive")
                 return
             end if
@@ -150,6 +150,10 @@ sub move(way as string)
         m.drift.visible = true
         m.sky.active = true
     end if
+    if way = "uncover"
+        m.top.findNode("tell").control = "stop"
+        m.top.findNode("signAway").keyValue = [m.sign.opacity, 0]
+    end if
     m.way = way
     m.top.findNode(way).control = "start"
 end sub
@@ -162,7 +166,7 @@ sub onMoved()
         m.shown = "home"
     else if m.way = "uncover"
         m.shown = "cast"
-        m.sign.opacity = 0
+        unsign()
     else
         m.shown = "black"
         m.sky.active = false
@@ -174,10 +178,15 @@ sub onMoved()
     proceed()
 end sub
 
-' Who is about to share, or what went wrong, on black.
-sub sign(name as string, more as string)
+' It may still be coming when what it announces is there: a picture loads faster than a name appears.
+sub unsign()
     m.top.findNode("tell").control = "stop"
     m.sign.opacity = 0
+end sub
+
+' Who is about to share, or what went wrong, on black.
+sub sign(name as string, more as string)
+    unsign()
     uiName(m.signName, name, "name", 60)
     m.signMore.text = more
     m.top.findNode("tell").control = "start"

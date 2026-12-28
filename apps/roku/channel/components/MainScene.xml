@@ -43,6 +43,7 @@
         </Animation>
         <Animation id="uncover" duration="0.26" easeFunction="linear">
             <FloatFieldInterpolator fieldToInterp="black.opacity" key="[0, 1]" keyValue="[1, 0]" />
+            <FloatFieldInterpolator id="signAway" fieldToInterp="sign.opacity" key="[0, 1]" keyValue="[1, 0]" />
         </Animation>
         <Animation id="tell" duration="0.26" delay="0.35" easeFunction="linear">
             <FloatFieldInterpolator fieldToInterp="sign.opacity" key="[0, 1]" keyValue="[0, 1]" />

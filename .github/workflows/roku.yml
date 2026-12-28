@@ -82,7 +82,7 @@ jobs:
       - run: mkdir gallery
       - name: Cast to it, through a relay and without one
         timeout-minutes: 8
-        run: node --require ./test/buffers.cjs --test --test-force-exit test/channel.test.mjs
+        run: node --require ./test/buffers.cjs --test --test-force-exit test/channel.test.mjs test/stage.test.mjs
         env: { CHANNEL: '${{ github.workspace }}/dist-channel', SHOTS: gallery }
       - name: Settings and weather
         if: ${{ !cancelled() }}

@@ -24,6 +24,7 @@ sub init()
     m.picture.setHttpAgent(agent)
     m.cover.setHttpAgent(agent)
     m.picture.observeField("loadStatus", "onPicture")
+    m.cover.observeField("loadStatus", "onCover")
 end sub
 
 ' An order of receiver/stage.brs: load, play, pause, seek, halt or close.
@@ -157,11 +158,32 @@ end sub
 sub onPicture()
     if m.load = invalid or m.picture.uri = "" then return
     if m.picture.loadStatus = "ready"
+        fit(m.picture, 0, 0, 1920, 1080)
         m.top.ready = true
         m.top.report = { load: m.load, state: "playing" }
     else if m.picture.loadStatus = "failed"
         failed("load_failed", "the picture could not be loaded")
     end if
+end sub
+
+sub onCover()
+    if m.cover.loadStatus = "ready" then fit(m.cover, 680, 190, 560, 560)
+end sub
+
+' As large as it can be in a frame, in the middle of it, and in its own shape. scaleToFit is made for this, but what
+' it does together with a size to load is not documented, and a stretched picture would be the price of a wrong guess.
+sub fit(poster as object, x as float, y as float, width as float, height as float)
+    wide = poster.bitmapWidth
+    high = poster.bitmapHeight
+    if wide <= 0 or high <= 0
+        wide = width
+        high = height
+    end if
+    scale = width / wide
+    if height / high < scale then scale = height / high
+    poster.width = wide * scale
+    poster.height = high * scale
+    poster.translation = [x + (width - wide * scale) / 2, y + (height - high * scale) / 2]
 end sub
 
 sub report(state as string)

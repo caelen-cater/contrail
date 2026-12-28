@@ -17,8 +17,8 @@
     <script type="text/brightscript" uri="pkg:/source/protocol/text.brs" />
     <children>
         <Video id="video" width="1920" height="1080" visible="false" notificationInterval="1" />
-        <Poster id="cover" width="560" height="560" loadWidth="560" loadHeight="560" loadDisplayMode="scaleToFit" translation="[680, 190]" visible="false" />
+        <Poster id="cover" loadWidth="560" loadHeight="560" loadDisplayMode="limitSize" visible="false" />
         <Label id="title" width="1560" translation="[180, 800]" horizAlign="center" visible="false" />
-        <Poster id="picture" width="1920" height="1080" loadWidth="1920" loadHeight="1080" loadDisplayMode="scaleToFit" visible="false" />
+        <Poster id="picture" loadWidth="1920" loadHeight="1080" loadDisplayMode="limitSize" visible="false" />
     </children>
 </component>
