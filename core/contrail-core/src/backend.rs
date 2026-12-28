@@ -417,6 +417,7 @@ pub fn contrail(
             .collect(),
         nearby: BTreeMap::new(),
         links: BTreeMap::new(),
+        moved: Vec::new(),
         next_link: 1,
         rng: Rng::system(),
         events: VecDeque::new(),
@@ -435,6 +436,8 @@ struct Contrail {
     pairings: BTreeMap<DeviceId, Pairing>,
     nearby: BTreeMap<DeviceId, Discovered>,
     links: BTreeMap<u32, Link>,
+    /// Receivers that were found after a link to them was made, which has not heard yet.
+    moved: Vec<DeviceId>,
     next_link: u32,
     rng: Rng,
     events: VecDeque<BackendEvent>,
@@ -472,6 +475,7 @@ impl ContrailIo {
     /// Discovery has found a receiver, or news of one.
     pub fn found(&self, device: Discovered) {
         let mut contrail = lock(&self.0);
+        contrail.moved.push(device.id.clone());
         contrail.nearby.insert(device.id.clone(), device);
         self.nearby_changed(contrail);
     }
@@ -538,6 +542,27 @@ impl Contrail {
         );
         self.drain(id, now);
         connection(id)
+    }
+
+    /// Tells the links where discovery has seen their receivers. A paired one can be
+    /// connected to before it has been seen at all.
+    fn follow(&mut self, now: Millis) {
+        for receiver in std::mem::take(&mut self.moved) {
+            let Some(direct) = self.nearby.get(&receiver).map(|found| found.direct.clone()) else {
+                continue;
+            };
+            let links = self.links.iter();
+            let links = links.filter(|(_, link)| *link.engine.receiver() == receiver);
+            for id in links.map(|(id, _)| *id).collect::<Vec<_>>() {
+                let news = |link: &mut SenderLink| {
+                    link.set_addresses(now, &direct);
+                    if matches!(link.phase(), Phase::Connecting | Phase::Reconnecting) {
+                        link.hurry(now);
+                    }
+                };
+                self.drive(id, news, now);
+            }
+        }
     }
 
     fn target(&self, id: &DeviceId, code: Option<&str>) -> Result<Target, BackendError> {
@@ -875,16 +900,18 @@ impl Backend for ContrailBackend {
 
     fn tick(&mut self, now: Millis) {
         let mut contrail = lock(&self.0);
+        contrail.follow(now);
         for id in contrail.links.keys().copied().collect::<Vec<_>>() {
             contrail.drive(id, |link| link.tick(now), now);
         }
     }
 
     fn deadline(&self) -> Option<Millis> {
-        lock(&self.0)
-            .links
-            .values()
+        let contrail = lock(&self.0);
+        let links = contrail.links.values();
+        links
             .filter_map(|link| link.engine.deadline())
+            .chain((!contrail.moved.is_empty()).then_some(0))
             .min()
     }
 

@@ -1,0 +1,242 @@
+//! Every display there is, whatever it speaks.
+
+use std::{net::IpAddr, path::PathBuf, time::Duration};
+
+use anyhow::{Context, Result, bail};
+use contrail_core::{
+    backend::{
+        BackendError, BackendEvent, Command, Connection, ContrailIo, Device, DeviceKey, Hub,
+        contrail,
+    },
+    mdns::{Browser, Nearby},
+    message::{Caps, DeviceKind, Mode, Profile},
+    net::{HubHandle, HubUpdate, Net, TlsOptions},
+    pairing::PairingLink,
+};
+use tokio::{sync::mpsc, time::timeout};
+
+use crate::store::Store;
+
+/// Long enough for a display that sleeps between two questions.
+const PATIENCE: Duration = Duration::from_secs(6);
+
+pub struct Displays {
+    pub hub: HubHandle,
+    updates: mpsc::UnboundedReceiver<HubUpdate>,
+    store: Store,
+    #[cfg(feature = "google-cast")]
+    cast: contrail_interop_cast::CastIo,
+}
+
+/// A display to connect to.
+pub struct Choice {
+    pub key: DeviceKey,
+    pub name: String,
+    /// What takes the place of a typed code.
+    pub code: Option<String>,
+    pub needs_code: bool,
+}
+
+impl From<Device> for Choice {
+    fn from(device: Device) -> Self {
+        Self {
+            key: device.key,
+            name: device.name,
+            code: None,
+            needs_code: device.needs_code,
+        }
+    }
+}
+
+impl Displays {
+    pub async fn new(state: Option<PathBuf>) -> Result<Self> {
+        let store = Store::open(state)?;
+        let profile = Profile {
+            name: this_computer(),
+            kind: DeviceKind::Desktop,
+            app: concat!("contrail-send/", env!("CARGO_PKG_VERSION")).to_owned(),
+            caps: Caps {
+                modes: vec![Mode::Url],
+                ..Caps::default()
+            },
+        };
+        let mut hub = Hub::new();
+        let (backend, io) = contrail(store.identity()?, profile, store.pairings());
+        hub.add(backend);
+        #[cfg(feature = "google-cast")]
+        let cast = {
+            let (backend, cast) = contrail_interop_cast::google_cast();
+            hub.add(backend);
+            cast
+        };
+        let net = Net::new(&TlsOptions::default())?;
+        let (hub, updates) = net.run_hub(hub, io.clone());
+        look(io);
+        #[cfg(feature = "google-cast")]
+        if let Err(error) = cast.look() {
+            eprintln!("Google Cast devices cannot be found on this network: {error}");
+        }
+        Ok(Self {
+            hub,
+            updates,
+            store,
+            #[cfg(feature = "google-cast")]
+            cast,
+        })
+    }
+
+    /// The next thing that happens. Nothing only at the very end.
+    pub async fn next(&mut self) -> Option<BackendEvent> {
+        loop {
+            match self.updates.recv().await? {
+                HubUpdate::Event(event) => return Some(event),
+                // A guest is known for only as long as this program runs.
+                HubUpdate::Save(pairing) if pairing.guest => {}
+                HubUpdate::Save(pairing) => {
+                    if let Err(error) = self.store.save(&pairing) {
+                        eprintln!("The display will ask again next time: {error}");
+                    }
+                }
+                HubUpdate::Forget(display) => self.store.forget(&display),
+            }
+        }
+    }
+
+    pub async fn list(&self) -> Vec<Device> {
+        let devices = self.hub.with(|hub, _| hub.devices()).await;
+        devices.unwrap_or_default()
+    }
+
+    /// Listens for a while, and gives everything that was there.
+    pub async fn look(&mut self, time: Duration) -> Vec<Device> {
+        let _ = timeout(time, async { while self.next().await.is_some() {} }).await;
+        self.list().await
+    }
+
+    /// Finds a display by its name, the link behind its QR code, or its address.
+    pub async fn find(&mut self, wanted: &str) -> Result<Choice> {
+        if wanted.contains("://") {
+            let link = PairingLink::parse(wanted)
+                .context("This link is not complete. Copy the one behind the QR code again.")?;
+            return Ok(Choice {
+                key: DeviceKey {
+                    system: "contrail".to_owned(),
+                    id: link.receiver.to_string(),
+                },
+                name: "The display".to_owned(),
+                code: Some(wanted.to_owned()),
+                needs_code: true,
+            });
+        }
+        #[cfg(feature = "google-cast")]
+        if let Some(address) = address(wanted) {
+            let key = self.cast.add(wanted, address);
+            return Ok(Choice {
+                key,
+                name: wanted.to_owned(),
+                code: None,
+                needs_code: false,
+            });
+        }
+        let seen = async {
+            loop {
+                if let Some(device) = pick(&self.list().await, wanted) {
+                    return device;
+                }
+                while !matches!(self.next().await, Some(BackendEvent::Devices) | None) {}
+            }
+        };
+        if let Ok(device) = timeout(PATIENCE, seen).await {
+            return Ok(device.into());
+        }
+        let list = self.list().await;
+        if list.is_empty() {
+            bail!(
+                "There is no display on this network, or it hides them. Use the link behind the display's QR code in place of its name."
+            );
+        }
+        let names: Vec<_> = list.iter().map(|device| device.name.as_str()).collect();
+        bail!(
+            "There is no display named {wanted}. These are here: {}.",
+            names.join(", ")
+        );
+    }
+
+    pub async fn connect(&self, choice: &Choice) -> Result<Connection, BackendError> {
+        let (key, code) = (choice.key.clone(), choice.code.clone());
+        let connected = self
+            .hub
+            .with(move |hub, now| hub.connect(now, &key, code.as_deref()))
+            .await;
+        connected.unwrap_or(Err(BackendError::Unreachable))
+    }
+
+    pub async fn command(&self, on: &Connection, command: Command) -> Result<(), BackendError> {
+        let on = on.clone();
+        let sent = self
+            .hub
+            .with(move |hub, now| hub.command(now, &on, command));
+        sent.await.unwrap_or(Ok(()))
+    }
+
+    pub async fn direct_address(&self, on: &Connection) -> Option<IpAddr> {
+        let on = on.clone();
+        let address = self.hub.with(move |hub, _| hub.direct_address(&on));
+        address.await.flatten()
+    }
+
+    /// Ends a connection, and waits until that has been said.
+    pub async fn leave(&mut self, on: &Connection) {
+        let on = on.clone();
+        self.hub
+            .with(move |hub, now| hub.disconnect(now, &on))
+            .await;
+        self.look(Duration::from_millis(300)).await;
+    }
+}
+
+/// Keeps looking for Contrail displays.
+fn look(io: ContrailIo) {
+    match Browser::new() {
+        Ok(mut browser) => {
+            tokio::spawn(async move {
+                while let Some(news) = browser.next().await {
+                    match news {
+                        Nearby::Found(display) => io.found(display),
+                        Nearby::Lost(display) => io.lost(&display),
+                    }
+                }
+            });
+        }
+        Err(error) => eprintln!("Displays cannot be found on this network: {error}"),
+    }
+}
+
+/// The device with this name, or the only one that has it as a part of its own.
+fn pick(devices: &[Device], wanted: &str) -> Option<Device> {
+    let wanted = wanted.to_lowercase();
+    let name = |device: &&Device| device.name.to_lowercase();
+    if let Some(device) = devices.iter().find(|device| name(device) == wanted) {
+        return Some(device.clone());
+    }
+    let mut like = devices
+        .iter()
+        .filter(|device| name(device).contains(&wanted));
+    let first = like.next()?;
+    like.next().is_none().then(|| first.clone())
+}
+
+#[cfg(feature = "google-cast")]
+fn address(text: &str) -> Option<std::net::SocketAddr> {
+    let bare = text.parse::<IpAddr>().map(|address| (address, 0).into());
+    bare.or_else(|_| text.parse()).ok()
+}
+
+fn this_computer() -> String {
+    let name = std::process::Command::new("hostname").output();
+    let name = name.map(|output| String::from_utf8_lossy(&output.stdout).into_owned());
+    match name.unwrap_or_default().trim() {
+        "" => "A computer".to_owned(),
+        name => name.to_owned(),
+    }
+}

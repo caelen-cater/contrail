@@ -5,12 +5,14 @@ use std::collections::VecDeque;
 
 use contrail_core::{
     Millis,
+    address::RelayAddress,
     backend::{
         Abilities, Backend, BackendError, BackendEvent, Cast, Command, Connection, ConnectionState,
         ContrailIo, Device, DeviceKey, Hub, Playback, contrail,
     },
     discovery::Discovered,
     identity::Identity,
+    ids::DeviceId,
     message::{DeviceKind, PlaybackState, Volume},
     receiver::{
         PlayerOrder, PlayerState, PlayerUpdate, Receiver, ReceiverEvent, ReceiverOutput, Settings,
@@ -146,8 +148,13 @@ const ADDRESS: &str = "10.0.0.1:27272";
 
 impl App {
     fn new() -> Self {
+        Self::with_relay(None)
+    }
+
+    fn with_relay(relay: Option<&str>) -> Self {
         let settings = Settings {
             addresses: vec![ADDRESS.into()],
+            relay: relay.map(|relay| RelayAddress::parse(relay).unwrap()),
             ..Settings::default()
         };
         let receiver = Receiver::new(
@@ -196,6 +203,10 @@ impl App {
             while let Some((connection, output)) = self.io.poll() {
                 quiet = false;
                 match output {
+                    // Nobody in this world has a relay that works.
+                    SenderOutput::Open { socket, url } if url.starts_with("wss:") => {
+                        self.io.closed(self.now, connection, socket, None);
+                    }
                     SenderOutput::Open { socket, url } => {
                         assert_eq!(url, format!("ws://{ADDRESS}/v1/ws"));
                         let there = self.receiver.accept_direct(self.now);
@@ -432,4 +443,29 @@ fn a_device_nobody_has_is_not_found() {
         app.hub.command(app.now, &nobody, Command::Play),
         Err(BackendError::NotFound)
     );
+}
+
+#[test]
+fn a_known_display_is_reached_as_soon_as_it_is_seen() {
+    let mut app = App::with_relay(Some("relay.example"));
+    app.settle();
+    let tv = app.hub.devices()[1].key.clone();
+    let link = app.receiver.offer().url.unwrap();
+    let connection = app.hub.connect(app.now, &tv, Some(&link)).unwrap();
+    app.settle();
+    let number = app.receiver.prompt().unwrap().number.unwrap();
+    let answer = Command::ApprovalNumber(number);
+    app.hub.command(app.now, &connection, answer).unwrap();
+    app.settle();
+    app.hub.disconnect(app.now, &connection);
+    app.settle();
+
+    // The app has just started, and connects before the network has said anything.
+    app.io.lost(&DeviceId::parse(&tv.id).unwrap());
+    let connection = app.hub.connect(app.now, &tv, None).unwrap();
+    app.settle();
+    assert_ne!(app.state(&connection), Some(&ConnectionState::Ready));
+    app.announce();
+    app.settle();
+    assert_eq!(app.state(&connection), Some(&ConnectionState::Ready));
 }
