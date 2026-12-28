@@ -128,7 +128,7 @@ Nor can a Worker end a connection by itself. It can only ask, with a Close frame
 
 Nothing that says who cast what. An address is only used to count. What counts it, and the sockets while they are open, hold a number that only this Worker can work out from the address, and the count is deleted when the limits have filled up again. A code is kept with the device ID of its display until ten minutes after it ends. With a TURN key, the relay also counts who got credentials today, by device ID and by that number, and forgets it the next day. The logs hold no code, no token, no address and no whole device ID.
 
-Cloudflare keeps numbers of its own for 90 days: when each object was awake, and how much it did. The object of a room is known there by a number and not by the device ID of its display. Until 28 December 2026 it was the device ID, so in the analytics of that time the test displays can be told apart.
+Cloudflare keeps numbers of its own for 90 days: when each object was awake, and how much it did. The object of a room is known there by a number and not by the device ID of its display. Rooms from before 28 December 2026 were made by device ID and keep that name for good. Only test displays had such rooms.
 
 ## What it costs
 
