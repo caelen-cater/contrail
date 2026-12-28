@@ -108,6 +108,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     const screen = await Screen.start(world, { size: '1600x1000' })
     const view = await WebView.open(screen, APP, await settings(world, relay))
     await view.reads(/Type the code on the display|Displays on this network/)
+    expect(!(await view.run('return matchMedia("(prefers-color-scheme: dark)").matches')), 'the window is dark, and the desktop is not')
     await shot(view, '1-code')
     // Sent as soon as it is whole, as somebody types it.
     await view.type('#code', (await tv.status()).pairing.code!.toLowerCase())
@@ -216,19 +217,20 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await view.close()
   },
 
-  async 'a home screen that will not open says so, whoever asked for it'({ world, relay }) {
-    const screen = await Screen.start(world)
+  async 'a home screen that will not open says so, on a dark desktop'({ world, relay }) {
+    const screen = await Screen.start(world, { dark: true })
     const config = join(screen.env['HOME']!, '.config/contrail')
     mkdirSync(config, { recursive: true })
     await Bun.write(join(config, 'receiver.toml'), 'this is no settings file')
     const view = await WebView.open(screen, APP, [...(await settings(world, relay)), '--hidden', '--display'])
     await view.reads(/The home screen did not open/, 30_000)
     await until('the window', async () => (await screen.windows('Contrail')).length > 0)
+    await until('the window to be dark too', () => view.run<boolean>('return matchMedia("(prefers-color-scheme: dark)").matches'), 5000)
     await shot(view, '17-did-not-open')
     await view.close()
   },
 
-  async 'from the tray alone, on a dark desktop'({ world, relay }) {
+  async 'from the tray alone'({ world, relay }) {
     const tv = await world.receiver('Kitchen TV', relay, GUESTS)
     const screen = await Screen.start(world, { dark: true })
     const tray = panel(world, screen)

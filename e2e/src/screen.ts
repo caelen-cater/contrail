@@ -20,20 +20,23 @@ export class Screen {
     const server = spawn(['Xvfb', '-displayfd', '1', '-screen', '0', `${size}x24`, '-nolisten', 'tcp'], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
     world.keep('screen', server)
     const display = `:${(await firstLine(server)).trim()}`
-    const bus = spawn(['dbus-daemon', '--session', '--print-address=1', '--nofork'], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
-    world.keep('bus', bus)
     const home = join(world.folder, 'home')
-    mkdirSync(join(home, '.config/gtk-3.0'), { recursive: true })
+    // What programs ask the desktop, and what GTK reads by itself.
+    await Bun.write(join(home, '.config/glib-2.0/settings/keyfile'), `[org/gnome/desktop/interface]\ncolor-scheme='${dark ? 'prefer-dark' : 'prefer-light'}'\n`)
     await Bun.write(join(home, '.config/gtk-3.0/settings.ini'), `[Settings]\ngtk-application-prefer-dark-theme=${dark}\ngtk-theme-name=${dark ? 'Adwaita-dark' : 'Adwaita'}\n`)
     // Named as short as can be: WebKit makes sockets in it, and their names may only have 107 characters.
     const run = join(world.folder, 'r')
     mkdirSync(run, { mode: 0o700 })
-    const env = {
-      ...(process.env as Record<string, string>), XDG_RUNTIME_DIR: run, DISPLAY: display, DBUS_SESSION_BUS_ADDRESS: (await firstLine(bus)).trim(), HOME: home, GDK_BACKEND: 'x11',
+    const env: Record<string, string> = {
+      ...(process.env as Record<string, string>), XDG_RUNTIME_DIR: run, DISPLAY: display, HOME: home, GDK_BACKEND: 'x11', GSETTINGS_BACKEND: 'keyfile', XDG_CURRENT_DESKTOP: 'GNOME',
       // There is no graphics card here.
       LIBGL_ALWAYS_SOFTWARE: '1', WEBKIT_DISABLE_DMABUF_RENDERER: '1',
     }
-    for (const name of ['WAYLAND_DISPLAY', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME']) delete (env as Record<string, string | undefined>)[name]
+    for (const name of ['WAYLAND_DISPLAY', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'DBUS_SESSION_BUS_ADDRESS']) delete env[name]
+    // What the bus starts, the portal for one, gets the environment of the bus.
+    const bus = spawn(['dbus-daemon', '--session', '--print-address=1', '--nofork'], { env, stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
+    world.keep('bus', bus)
+    env['DBUS_SESSION_BUS_ADDRESS'] = (await firstLine(bus)).trim()
     const screen = new Screen(world, env)
     screen.run('windows', ['openbox'])
     return screen
