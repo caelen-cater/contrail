@@ -51,21 +51,21 @@ struct ShareView: View {
             case .replace:
                 Heading(view)
                 VStack(spacing: 10) {
-                    Button("Replace it") { parcel.sharing.replace() }.buttonStyle(PillStyle(.main, icon: .send))
-                    Button("Leave it on", action: parcel.leave).buttonStyle(PillStyle(.quiet))
+                    Button("Replace it") { parcel.sharing.replace() }.buttonStyle(BroadStyle(.main, icon: .send))
+                    Button("Leave it on", action: parcel.leave).buttonStyle(BroadStyle(.quiet))
                 }
                 .padding(.horizontal, margin).padding(.top, 20)
             case .remote(let playing) where playing.owner == nil && !playing.needsUs:
                 Heading(Words.heading(view).title, "You can close this. It goes on without this \(Parcel.device).")
-                Button("Done", action: parcel.leave).buttonStyle(PillStyle(.main)).padding(.horizontal, margin).padding(.top, 20)
+                Button("Done", action: parcel.leave).buttonStyle(BroadStyle(.main)).padding(.horizontal, margin).padding(.top, 20)
             case .remote, .mirror:
                 Heading(Words.heading(view).title, "Keep this open. It comes from this \(Parcel.device).", line: Words.line(view))
                 quiet("Stop", .stop, parcel.leave)
             case .trouble(let failure):
                 Heading(view)
                 VStack(spacing: 10) {
-                    if failure.reason != .outOfDate, failure.reason != .format { Button("Try again") { again(view) }.buttonStyle(PillStyle(.main)) }
-                    Button("Close", action: parcel.leave).buttonStyle(PillStyle(.quiet))
+                    if failure.reason != .outOfDate, failure.reason != .format { Button("Try again") { again(view) }.buttonStyle(BroadStyle(.main)) }
+                    Button("Close", action: parcel.leave).buttonStyle(BroadStyle(.quiet))
                 }
                 .padding(.horizontal, margin).padding(.top, 20)
             }
@@ -81,7 +81,7 @@ struct ShareView: View {
     }
 
     private func quiet(_ words: String, _ icon: Icon?, _ act: @escaping () -> Void) -> some View {
-        Button(words, action: act).buttonStyle(PillStyle(.quiet, icon: icon)).padding(.horizontal, margin).padding(.top, 20)
+        Button(words, action: act).buttonStyle(BroadStyle(.quiet, icon: icon)).padding(.horizontal, margin).padding(.top, 20)
     }
 
     private func again(_ view: SendView) {

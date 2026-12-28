@@ -30,10 +30,9 @@ public final class MirrorFeed: @unchecked Sendable {
     ///   - orientation: how it has to be turned to stand upright.
     public func put(_ buffer: CVPixelBuffer, at time: CMTime? = nil, crop: CGRect? = nil, orientation: CGImagePropertyOrientation = .up) {
         let whole = CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
-        // Video has colours for every other pixel only, so both sides are even.
-        let part = (crop?.intersection(whole)).map { CGRect(x: ($0.minX / 2).rounded(.up) * 2, y: ($0.minY / 2).rounded(.up) * 2, width: ($0.width / 2).rounded(.down) * 2, height: ($0.height / 2).rounded(.down) * 2) }
-        let shot = Shot(buffer: buffer, sentAt: .now, crop: part.flatMap { $0.width > 2 && $0.height > 2 && $0 != whole ? $0 : nil }, turn: orientation.turn)
-        let size = shot.crop?.size ?? whole.size, isAcross = shot.turn == ._90 || shot.turn == ._270
+        let part = crop?.intersection(whole).even, isPart = part.map { $0.width > 2 && $0.height > 2 && $0 != whole } ?? false
+        let shot = Shot(buffer: buffer, sentAt: .now, crop: isPart ? part : nil, turn: orientation.turn)
+        let size = isPart ? part!.size : whole.size, isAcross = shot.turn == LKRTCVideoRotation._90 || shot.turn == LKRTCVideoRotation._270
         let width = Int(isAcross ? size.height : size.width), height = Int(isAcross ? size.width : size.height)
         lock.lock()
         last = shot
@@ -87,6 +86,14 @@ public final class MirrorFeed: @unchecked Sendable {
         } ?? LKRTCCVPixelBuffer(pixelBuffer: shot.buffer)
         let frame = LKRTCVideoFrame(buffer: buffer, rotation: shot.turn, timeStampNs: Int64(time * 1_000_000_000))
         source.capturer(capturer, didCapture: frame)
+    }
+}
+
+private extension CGRect {
+    /// Video has colours for every other pixel only, so both sides are even, and so are both edges.
+    var even: CGRect {
+        let left = (minX / 2).rounded(.up) * 2, top = (minY / 2).rounded(.up) * 2
+        return CGRect(x: left, y: top, width: ((maxX - left) / 2).rounded(.down) * 2, height: ((maxY - top) / 2).rounded(.down) * 2)
     }
 }
 

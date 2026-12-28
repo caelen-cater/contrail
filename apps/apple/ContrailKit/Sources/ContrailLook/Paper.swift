@@ -87,7 +87,7 @@ extension View {
 }
 
 /// The wide buttons. A card has one teal one at most.
-public struct PillStyle: ButtonStyle {
+public struct BroadStyle: ButtonStyle {
     public enum Look: Sendable { case main, quiet }
     private let look: Look, icon: Icon?, isStop: Bool
     public init(_ look: Look, icon: Icon? = nil) {

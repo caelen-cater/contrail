@@ -126,7 +126,7 @@ struct ScanCard: View {
                 Heading(said.title, said.body)
                 VStack(spacing: 10) {
                     if failure.reason == .cameraBlocked {
-                        Button("Open Settings") { if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) } }.buttonStyle(PillStyle(.main))
+                        Button("Open Settings") { if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) } }.buttonStyle(BroadStyle(.main))
                     }
                     type
                 }
@@ -139,5 +139,5 @@ struct ScanCard: View {
         .padding(.bottom, margin)
     }
 
-    private var type: some View { Button("Type the code") { pocket.type() }.buttonStyle(PillStyle(.quiet, icon: .keys)) }
+    private var type: some View { Button("Type the code") { pocket.type() }.buttonStyle(BroadStyle(.quiet, icon: .keys)) }
 }

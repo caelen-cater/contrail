@@ -64,8 +64,8 @@ private struct HomeCard: View {
             Heading(view)
             if view.choices.isEmpty {
                 VStack(spacing: 10) {
-                    Button("Scan the code") { pocket.page = .scan }.buttonStyle(PillStyle(.main, icon: .scan))
-                    Button("Type the code") { pocket.type() }.buttonStyle(PillStyle(.quiet, icon: .keys))
+                    Button("Scan the code") { pocket.page = .scan }.buttonStyle(BroadStyle(.main, icon: .scan))
+                    Button("Type the code") { pocket.type() }.buttonStyle(BroadStyle(.quiet, icon: .keys))
                 }
                 .padding(.horizontal, margin).padding(.top, 20)
             } else {
@@ -84,9 +84,9 @@ private struct HomeCard: View {
                 }
                 .padding(.horizontal, margin).padding(.top, 10)
             }
-            if view.wish != nil { Button("Cancel") { pocket.leave() }.buttonStyle(PillStyle(.quiet)).padding(.horizontal, margin).padding(.top, 10) }
+            if view.wish != nil { Button("Cancel") { pocket.leave() }.buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 10) }
             else if Pocket.isPad, view.choices.isEmpty {
-                Button("Use this iPad as a display") { pocket.beDisplay() }.buttonStyle(PillStyle(.quiet, icon: .display)).padding(.horizontal, margin).padding(.top, 10)
+                Button("Use this iPad as a display") { pocket.beDisplay() }.buttonStyle(BroadStyle(.quiet, icon: .display)).padding(.horizontal, margin).padding(.top, 10)
             }
         }
         .padding(.bottom, margin)
@@ -100,7 +100,7 @@ private struct WaitingCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Heading(view)
             Way().padding(.horizontal, margin).padding(.top, 20)
-            Button("Cancel", action: cancel).buttonStyle(PillStyle(.quiet)).padding(.horizontal, margin).padding(.top, 20)
+            Button("Cancel", action: cancel).buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 20)
         }
         .padding(.bottom, margin)
     }
@@ -119,7 +119,7 @@ private struct AskingCard: View {
                 try await link.answer(number: number)
             }
             .padding(.horizontal, margin).padding(.top, 18)
-            Button("Cancel") { pocket.leave() }.buttonStyle(PillStyle(.quiet)).padding(.horizontal, margin).padding(.top, 14)
+            Button("Cancel") { pocket.leave() }.buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 14)
         }
         .padding(.bottom, margin)
     }
@@ -131,8 +131,8 @@ private struct ReplaceCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Heading(view)
             VStack(spacing: 10) {
-                Button("Replace it") { pocket.sharing.replace() }.buttonStyle(PillStyle(.main, icon: .send))
-                Button("Leave it on") { pocket.sharing.dismiss() }.buttonStyle(PillStyle(.quiet))
+                Button("Replace it") { pocket.sharing.replace() }.buttonStyle(BroadStyle(.main, icon: .send))
+                Button("Leave it on") { pocket.sharing.dismiss() }.buttonStyle(BroadStyle(.quiet))
             }
             .padding(.horizontal, margin).padding(.top, 20)
         }
@@ -151,18 +151,18 @@ private struct TroubleCard: View {
             VStack(spacing: 10) {
                 switch remedy {
                 case .typeCode:
-                    Button("Scan the code") { away(.scan) }.buttonStyle(PillStyle(.main, icon: .scan))
+                    Button("Scan the code") { away(.scan) }.buttonStyle(BroadStyle(.main, icon: .scan))
                     Button("Type the code") {
                         away(.main)
                         pocket.type()
                     }
-                    .buttonStyle(PillStyle(.quiet, icon: .keys))
+                    .buttonStyle(BroadStyle(.quiet, icon: .keys))
                 case let remedy?:
-                    Button(remedy.label) { act(remedy, isAtDisplay) }.buttonStyle(PillStyle(.main))
+                    Button(remedy.label) { act(remedy, isAtDisplay) }.buttonStyle(BroadStyle(.main))
                     if remedy != .somethingElse {
-                        Button(isAtDisplay ? "Show something else" : "Use another display") { if isAtDisplay { pocket.sharing.dismiss() } else { pocket.leave() } }.buttonStyle(PillStyle(.quiet))
+                        Button(isAtDisplay ? "Show something else" : "Use another display") { if isAtDisplay { pocket.sharing.dismiss() } else { pocket.leave() } }.buttonStyle(BroadStyle(.quiet))
                     }
-                case nil: Button("Use another display") { pocket.leave() }.buttonStyle(PillStyle(.quiet))
+                case nil: Button("Use another display") { pocket.leave() }.buttonStyle(BroadStyle(.quiet))
                 }
             }
             .padding(.horizontal, margin).padding(.top, 20)
@@ -222,7 +222,7 @@ private struct ScreenButton: View {
     @ViewBuilder
     private var button: some View {
         if isTile { Button("Screen") { pocket.share(.screen) }.buttonStyle(TileStyle(.send, isSmall: true)) }
-        else { Button("Share this screen") { pocket.share(.screen) }.buttonStyle(PillStyle(.main, icon: .send)) }
+        else { Button("Share this screen") { pocket.share(.screen) }.buttonStyle(BroadStyle(.main, icon: .send)) }
     }
 }
 
@@ -276,7 +276,7 @@ private struct AddressCard: View {
                     isWrong = false
                 }
                 .frame(width: 104, height: 50)
-                Button("Play it", action: go).buttonStyle(PillStyle(.main, icon: .play)).disabled(address.isEmpty)
+                Button("Play it", action: go).buttonStyle(BroadStyle(.main, icon: .play)).disabled(address.isEmpty)
             }
             .padding(.horizontal, margin).padding(.top, 14)
         }
@@ -300,10 +300,10 @@ private struct MirrorCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Heading(view)
             Pair {
-                Button(view.source == .camera ? "Stop" : "Stop sharing") { pocket.sharing.stop() }.buttonStyle(PillStyle(.quiet, icon: .stop))
+                Button(view.source == .camera ? "Stop" : "Stop sharing") { pocket.sharing.stop() }.buttonStyle(BroadStyle(.quiet, icon: .stop))
                 // What the extension sends can only be stopped from here.
                 if !view.isElsewhere {
-                    Button(isHeld ? "Go on" : "Pause") { Task { try? await pocket.sharing.display?.setPaused(!isHeld) } }.buttonStyle(PillStyle(.quiet, icon: isHeld ? .play : .pause))
+                    Button(isHeld ? "Go on" : "Pause") { Task { try? await pocket.sharing.display?.setPaused(!isHeld) } }.buttonStyle(BroadStyle(.quiet, icon: isHeld ? .play : .pause))
                 }
             }
             .padding(.horizontal, margin).padding(.top, 20)
@@ -342,7 +342,7 @@ private struct RemoteCard: View {
                 if playing.level != nil, !playing.isPicture { volume.padding(.top, playing.moves ? 6 : 12) }
             }
             .padding(.horizontal, margin)
-            Button(playing.owner.map { "Stop what \($0) is showing" } ?? "Stop") { pocket.sharing.stop() }.buttonStyle(PillStyle(.quiet, icon: .stop)).padding(.horizontal, margin).padding(.top, playing.isPicture ? 18 : 10)
+            Button(playing.owner.map { "Stop what \($0) is showing" } ?? "Stop") { pocket.sharing.stop() }.buttonStyle(BroadStyle(.quiet, icon: .stop)).padding(.horizontal, margin).padding(.top, playing.isPicture ? 18 : 10)
             Hair().padding(.horizontal, margin).padding(.top, 18)
             Text(playing.owner == nil ? "Show something else" : "Replace it with yours").typed(.label).foregroundStyle(Paper.soft).padding(.horizontal, margin).padding(.top, 14)
             SourceTiles(pocket: pocket, view: view, hasScreen: true).padding(.horizontal, margin).padding(.top, 10)

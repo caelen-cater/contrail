@@ -86,7 +86,7 @@ struct SettingsCard: View {
                     .overlay { if isWrong { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Paper.problem, lineWidth: 2) } }
                     .accessibilityLabel(label)
                 if isWrong { Text("That is not a site. It looks like contrail.sh.").typed(Mona(14.5, weight: 560), most: 2).foregroundStyle(Paper.problem) }
-                Button("Done", action: go).buttonStyle(PillStyle(.main))
+                Button("Done", action: go).buttonStyle(BroadStyle(.main))
             }
             .padding(.horizontal, margin).padding(.top, 18).padding(.bottom, margin - 12)
             .onAppear { isTyping = true }.onChange(of: text) { isWrong = false }

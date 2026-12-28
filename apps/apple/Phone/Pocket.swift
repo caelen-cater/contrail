@@ -95,8 +95,8 @@ final class Pocket {
 
     /// The app has come to the front.
     func wake() {
-        // The system asks about the network here, when the app is in front, and not before.
-        finder.start()
+        // The system asks about the network the first time, which nobody should have to answer before they know what it is for.
+        if !sender.known.isEmpty { finder.start() }
         sender.refresh()
         sharing.display?.hurry()
         host?.wake()
@@ -126,6 +126,7 @@ final class Pocket {
     func type() {
         code.clear()
         page = .code
+        finder.start()
         Task { code.longest = await sender.codeLength() }
     }
 
