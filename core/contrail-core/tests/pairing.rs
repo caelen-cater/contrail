@@ -10,7 +10,7 @@ use contrail_core::{
         ApprovalMethod, Body, ByeReason, DenyReason, ErrorCode, Mode, PairState, SessionOpen,
     },
     pairing::TypedCode,
-    receiver::{Approval, AskBy, OfferProblem, Policy, ReceiverEvent, Settings},
+    receiver::{Approval, AskBy, OfferProblem, Policy, ReceiverEvent, RelayState, Settings},
     sender::{CommandError, Failure, Path, SenderEvent, Target},
 };
 use contrail_testkit::{World, settings};
@@ -726,6 +726,24 @@ fn a_receiver_without_its_relay_makes_its_own_code() {
     let offer = world.receiver.offer();
     assert_eq!(offer.problem, None);
     assert_ne!(offer.code.unwrap(), own);
+}
+
+#[test]
+fn a_receiver_that_wakes_up_does_not_wait_for_its_back_off() {
+    let mut world = World::new(25);
+    world.set_relay_up(false);
+    // By now it tries every 30 seconds, give or take.
+    world.run(300_000);
+    world.set_relay_up(true);
+    world.run(1_000);
+    assert_eq!(world.receiver.engine.relay_state(), RelayState::Offline);
+    world.receiver.engine.hurry(world.now);
+    world.run(1_000);
+    assert_eq!(world.receiver.engine.relay_state(), RelayState::Online);
+    // Someone who is connected already loses nothing by it.
+    world.receiver.engine.hurry(world.now);
+    world.run(5_000);
+    assert_eq!(world.receiver.engine.relay_state(), RelayState::Online);
 }
 
 #[test]

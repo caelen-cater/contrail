@@ -854,6 +854,12 @@ impl Receiver {
         self.0.call(now, (), Engine::reset_guesses);
     }
 
+    /// The network is back, or the device has woken up: connect now instead of when the
+    /// back-off says, and find out whether what looks connected still is.
+    pub fn hurry(&self, now: i64) {
+        self.0.call(now, (), Engine::hurry);
+    }
+
     /// Ends the cast, because someone at the receiver wants that.
     pub fn end_session(&self, now: i64) {
         self.0.call(now, (), Engine::end_session);

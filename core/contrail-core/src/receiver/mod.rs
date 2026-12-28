@@ -80,6 +80,8 @@ const STATUS_PAUSE: Millis = 250;
 /// How far the position may be from where senders think it is.
 const POSITION_SLACK: Millis = 1_500;
 const HINT_EVERY: Millis = 1_000;
+/// How long the relay's socket has to show that it is alive after the device woke up.
+const WAKING_PATIENCE: Millis = 3_000;
 
 struct DirectSocket {
     socket: SocketId,
@@ -576,6 +578,22 @@ impl Receiver {
     /// The wall clock was set, for example by NTP after the start.
     pub fn set_wall_clock(&mut self, now: Millis, wall_clock: u64) {
         self.clock = (now, wall_clock);
+    }
+
+    /// The network is back, or the device has woken up: connect now instead of when the
+    /// back-off says, and find out whether what looks connected still is.
+    pub fn hurry(&mut self, now: Millis) {
+        // Two devices with the same keys would throw each other out all the faster.
+        if self.relay_state != RelayState::Replaced
+            && let Some(relay) = &mut self.relay
+        {
+            if relay.socket().is_some() {
+                relay.check(now, WAKING_PATIENCE);
+            } else if !relay.is_stopped() {
+                relay.connect(now, now);
+            }
+        }
+        self.after(now);
     }
 
     /// Ends the cast, because someone on the receiver or its local API wants that.

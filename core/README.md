@@ -73,6 +73,7 @@ rx.input();                                           // a key press or touch: p
 rx.player(now, PlayerUpdate { .. });                  // what the media player is doing
 rx.player_data(now);                                  // data is coming in, however slowly
 rx.rtc_answer(now, generation, sdp);
+rx.hurry(now);                                        // the network is back, or the device woke up
 rx.end_session(now);
 rx.cover(now, true);                                  // a page from the local API is on top
 ```
