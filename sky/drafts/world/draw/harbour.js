@@ -135,9 +135,11 @@ export class Wakes {
     float between(float g, float a, float b, float w) { return clamp((min(g + w * .5, b) - max(g - w * .5, a)) / w, 0., 1.); }
     void main() { // k: metres behind, metres aside, width of the boat, speed
       vec3 at = eye + rel; float s = k.x, x = abs(k.y), w = max(abs(dFdx(k.y)) + abs(dFdy(k.y)), .01); vec4 g = texture(grain, at.xz / 19.), g2 = texture(grain, at.xz / 5.3);
-      float half_ = k.z * (.42 + .35 * smoothstep(0., 30., s)) + .012 * s, foam = between(x, -half_, half_, w) * (.95 * exp(-s / 70.) * smoothstep(.25, .75, g2.g + exp(-s / 25.) * .5) + .32 * exp(-s / 420.) * (.6 + .8 * g.r));
-      float arm = .35 * s + k.z * .5, thick = .7 + .03 * s; foam += between(x, arm - thick, arm + thick * .4, w) * (.55 * exp(-s / 60.) + .16 * exp(-s / 380.)) * (.55 + .9 * g.g);
-      foam *= smoothstep(-1., 3., s) * smoothstep(1500., 900., s); vec3 c = vec3(.62) * (sunAt(at) * max(sunTo.y, 0.) + skyAt(at, vec3(0., 1., 0.))) / PI; vec4 a = airTo(at); foam = clamp(foam, 0., 1.); o = vec4((c * a.w + a.rgb) * foam, foam);
+      float half_ = k.z * (.36 + .22 * smoothstep(0., 25., s)) + .006 * s, foam = between(x, -half_, half_, w) * (.9 * exp(-s / 38.) * smoothstep(.3, .7, g2.g + exp(-s / 12.) * .6) + .20 * exp(-s / 260.) * smoothstep(.25, .75, g.r + .3 * exp(-s / 90.)));
+      // The arms are the crests of many short waves, one behind the other, each a little further out
+      float arm = .34 * s + k.z * .45, every = 1.3 * k.w * k.w * .64, turn_ = fract((s * .82 - x * .57) / max(every, 5.)), crests = smoothstep(.0, .25, turn_) * smoothstep(.62, .3, turn_); crests = mix(crests, .3, smoothstep(.3, 1., w / max(every, 5.) * 2.));
+      float wide = 1. + .05 * s; foam += between(x, arm - wide, arm + wide * .25, w) * crests * (.62 * exp(-s / 45.) + .14 * exp(-s / 240.)) * (.5 + g.g);
+      foam *= smoothstep(-1., 3., s) * smoothstep(1100., 600., s); vec3 c = vec3(.62) * (sunAt(at) * max(sunTo.y, 0.) + skyAt(at, vec3(0., 1., 0.))) / PI; vec4 a = airTo(at); foam = clamp(foam, 0., 1.); o = vec4((c * a.w + a.rgb) * foam, foam);
     }`, 'wakes')
     this.array = gl.createVertexArray(); this.buffer = gl.createBuffer(); gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16); gl.bindVertexArray(null)
@@ -146,8 +148,8 @@ export class Wakes {
     const { gl } = this, data = []
     for (const { b, turn, rate, wide } of wakes) {
       let last = null
-      for (let i = 0; i <= 44; i++) {
-        const s = 1500 * (i / 44) ** 2, t = turn - s / b.speed * rate, [x, z] = place(b, t), [u, v] = place(b, t + 0.004), l = Math.hypot(u - x, v - z), n = [-(v - z) / l, (u - x) / l], half = wide * 0.6 + 6 + 0.42 * s
+      for (let i = 0; i <= 72; i++) {
+        const s = 1100 * (i / 72) ** 2, t = turn - s / b.speed * rate, [x, z] = place(b, t), [u, v] = place(b, t + 0.004), l = Math.hypot(u - x, v - z), n = [-(v - z) / l, (u - x) / l], half = wide * 0.6 + 6 + 0.42 * s
         const here = [1, -1].map(q => [x + n[0] * half * q, z + n[1] * half * q, s, half * q, wide, b.speed, 0])
         if (last) data.push(...last[0], ...last[1], ...here[1], ...last[0], ...here[1], ...here[0])
         last = here

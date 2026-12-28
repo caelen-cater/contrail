@@ -8,7 +8,7 @@ const ask = new URLSearchParams(location.search), shot = shots[ask.get('shot') ?
 const canvas = document.querySelector('canvas'), gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: true })
 const scale = +(ask.get('scale') ?? 1), width = canvas.width = Math.round(innerWidth * scale), height = canvas.height = Math.round(innerHeight * scale)
 gl.getExtension('EXT_color_buffer_float')
-const air = new Air(gl), world = new World(gl, { air, step })
+const air = new Air(gl), world = new World(gl, { air, step, skip: (ask.get('skip') ?? '').split(',') })
 
 // The engine's picture: many samples for each pixel, high dynamic range, with depth
 const frames = {}, samples = step >= 2 ? Math.min(4, gl.getParameter(gl.MAX_SAMPLES)) : 0, colour = gl.createRenderbuffer(), deep = gl.createRenderbuffer(), many = gl.createFramebuffer(), picture = texture(gl, { width, height, format: 'rgba16f', near: true })
@@ -20,7 +20,8 @@ gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER
 function draw(t) {
   const frame = shot(t, world, [width, height])
   frame.gl = gl; frame.step = step; frame.size = [width, height]
-  air.ready(frame); world.prepare(frame)
+  if (!world.skip.includes('air') || air.fresh) air.ready(frame)
+  world.prepare(frame)
   gl.bindFramebuffer(gl.FRAMEBUFFER, many); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.viewport(0, 0, width, height)
   gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); air.behind(frame); gl.depthMask(true)
   world.draw(frame)

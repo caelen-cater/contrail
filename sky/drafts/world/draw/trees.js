@@ -2,7 +2,7 @@
 // pictures (colour, direction, depth of shade). After that a tree is one square that shows the three nearest sides
 // (octahedral impostors, after Ryan Brucks), lit anew in every frame. Where they stand follows from the fields.
 import { WHOLE, program, texture } from './gl.js'
-import { DICE, EARTH, FIELDS, LANDUSE, MAP } from './common.js'
+import { DICE, EARTH, FIELDS, HOME, LANDUSE, MAP } from './common.js'
 import { dice } from '../make/noise.js'
 
 const SIDES = 8, KINDS = 4
@@ -32,7 +32,7 @@ in vec3 n; in vec2 q; in vec4 k; in float depth; layout(location = 0) out vec4 c
 void main() { if (k.y > .5 && leafAt(q, k.z) < 0.) discard; vec3 m = normalize(n); colour = vec4(k.x, k.z, k.y, 1.); way = vec4(m * .5 + .5, depth * .5 + .5); }`
 
 const SHEET_V = body => `
-uniform mat4 turn; uniform vec3 eye; uniform float time;
+uniform mat4 turn; uniform vec3 eye; uniform float time; uniform vec2 nearTree; vec2 near_ = vec2(-2., -1.); flat out float shown;
 flat out vec4 kind; out vec2 u0, u1, u2; flat out vec3 part, f0, f1, f2; out vec3 rel; flat out vec2 yaw; flat out float base;
 ${EARTH} ${MAP} ${DICE} ${FIELDS} ${OCTA}
 void show(vec2 p, float ground, float tall, float wide, float turned, float look, float luck) {
@@ -45,11 +45,20 @@ void show(vec2 p, float ground, float tall, float wide, float turned, float look
   vec3 v = r * corner.x * wide * .62 + u * corner.y * mix(tall, wide, abs(to.y)) * .62; v.xz += .014 * tall * smoothstep(-.2, 1., corner.y) * vec2(sin(time * 1.3 + p.x * .05), cos(time * 1.7 + p.y * .06)) * .35;
   rel = at + v; vec3 here = (v * m) / scale, from = local * d / scale, ray = here - from; vec2 uv[3]; vec2 cells[3] = vec2[3](a, b, g);
   for (int k = 0; k < 3; k++) { vec3 n = sideOf((cells[k] + .5) / ${SIDES}.), x, y; axes(n, x, y); vec3 q = from + ray * dot(-from, n) / dot(ray, n); uv[k] = vec2(dot(q, x), dot(q, y)) / .62 * .5 + .5; }
-  u0 = uv[0]; u1 = uv[1]; u2 = uv[2]; kind = vec4(look, luck, tall, d); yaw = vec2(c, s); base = eye.y + fromEye(p, ground, eye).y; gl_Position = turn * vec4(rel, 1.);
+  u0 = uv[0]; u1 = uv[1]; u2 = uv[2]; kind = vec4(look, luck, tall, d); shown = smoothstep(near_.x, near_.y, d); yaw = vec2(c, s); base = eye.y + fromEye(p, ground, eye).y; gl_Position = turn * vec4(rel, 1.);
 }
-void none() { gl_Position = vec4(2., 2., 2., 1.); u0 = u1 = u2 = vec2(0.); part = f0 = f1 = f2 = rel = vec3(0.); kind = vec4(0.); yaw = vec2(0.); base = 0.; }
+void none() { gl_Position = vec4(2., 2., 2., 1.); u0 = u1 = u2 = vec2(0.); part = f0 = f1 = f2 = rel = vec3(0.); kind = vec4(0.); yaw = vec2(0.); base = shown = 0.; }
 ${body}`
-const LISTED = `layout(location = 0) in vec4 one; void main() { float r = fract(one.w * 7.31); show(one.xy, heightAt(one.xy), one.z * 11., one.z * mix(9., 11.5, r), one.w * 40., r < .55 ? 0. : r < .8 ? 1. : 2., one.w); }`
+const NEAR_V = `
+layout(location = 0) in vec4 a; layout(location = 1) in vec4 b; layout(location = 2) in vec4 c; layout(location = 3) in vec4 one; uniform mat4 turn; uniform vec3 eye; uniform float time, bush; uniform vec2 nearTree;
+out vec3 rel, n; out vec2 q; out vec4 k; flat out vec4 kind; flat out float base; ${EARTH} ${MAP}
+void main() {
+  float turned = one.w * 40., r = fract(one.w * 7.31); vec2 size = one.z * (bush > .5 ? vec2(13., 9.) : vec2(mix(9., 11.5, r), 11.)); float cs = cos(turned), s = sin(turned); vec3 p = a.xyz * size.xyx;
+  p = vec3(cs * p.x + s * p.z, p.y, -s * p.x + cs * p.z); n = vec3(cs * b.x + s * b.z, b.y, -s * b.x + cs * b.z); float h = heightAt(one.xy);
+  p.xz += a.y * a.y * size.y * vec2(sin(time * 1.3 + one.x * .05), cos(time * 1.7 + one.y * .06)) * .005; p += b.w * .012 * size.y * a.w * vec3(sin(time * 3.1 + a.x * 40. + a.y * 23.), sin(time * 3.7 + a.z * 37.), cos(time * 2.9 + a.y * 41.)) * .35;
+  rel = fromEye(one.xy + p.xz, h + p.y, eye); q = c.xy; k = vec4(a.w, b.w, c.z, a.y); float d = length(fromEye(one.xy, h + size.y * .5, eye)); kind = vec4(one.w, size.y, 1. - smoothstep(nearTree.x, nearTree.y, d), 0.); base = eye.y + fromEye(one.xy, h, eye).y; gl_Position = turn * vec4(rel, 1.);
+}`
+const LISTED = `layout(location = 0) in vec4 one; void main() { float r = fract(one.w * 7.31); bool bush = one.w >= 2.; near_ = nearTree; show(one.xy, heightAt(one.xy), one.z * (bush ? 9. : 11.), one.z * (bush ? 13. : mix(9., 11.5, r)), one.w * 40., bush ? 3. : r < .55 ? 0. : r < .8 ? 1. : 2., one.w); }`
 // Every square of a grid around the eye asks the fields what grows there
 const FOUND = `layout(location = 0) in vec4 patch_; uniform vec4 ring; ${LANDUSE}
 void main() {
@@ -71,10 +80,27 @@ void main() {
   size *= grow; show(p, heightAt(p) - (1. - grow) * 1.5, size * 11.5 * (look == 1. ? 1.2 : 1.), size * 10.5 * wide * ring.x / (ring.y > 1.5 ? 3.4 : 7.5) * (ring.y > .5 && ring.y < 1.5 ? .8 : 1.), luck * 40., look, luck);
 }`
 
+const LIGHT = air => `
+${EARTH} ${MAP} ${DICE} ${air} ${HOME} uniform float lampLight;
+vec3 leafLight(vec3 at, vec3 rel, vec3 n, float open, float hue, float leafy, vec4 kind, float look, float high, float dark) {
+  vec3 to = sunTo.y < -.02 ? moonTo : sunTo, sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02), v = normalize(rel);
+  float facing = max(dot(n, to) * .72 + .28 * to.y + .12, 0.) * smoothstep(.05, .7, open), through_ = pow(max(dot(v, to), 0.), 4.) * open * .8;
+  vec3 leaf = look > 1.5 && look < 2.5 ? vec3(.020, .040, .016) : mix(vec3(.034, .062, .018), vec3(.066, .092, .024), hue * .6 + .4 * fract(kind.x * 17.)); leaf *= 1.15; leaf = mix(vec3(.075, .060, .045), leaf, leafy);
+  vec3 light = (sun * dark * (facing + through_ * vec3(1.2, 1.3, .5)) + skyAt(at, normalize(n + vec3(0., .5, 0.))) * (.18 + .82 * open)) / PI;
+  light += lampLight * factsAt(at.xz).w * vec3(1., .72, .42) * exp(-high / 4.) * .5 + homeGlow(at, n) * (.3 + .7 * open); return leaf * light;
+}
+float treeDark(vec3 at, float high, float tall) { float w0; int m = mapFor(at.xz, 0, w0); return smoothstep(3., -1., textureLod(shades, onMap(m, at.xz), 0.).r - high - tall * .3) * shadeAt(at); }
+`
+const NEAR_F = air => `
+in vec3 rel, n; in vec2 q; in vec4 k; flat in vec4 kind; flat in float base; layout(location = 0) out vec4 o; uniform float bush; ${LIGHT(air)} ${LEAF}
+void main() {
+  float l = k.y > .5 ? leafAt(q, k.z) : 1., soft = max(fwidth(l), .05), alpha = clamp(l / soft + .5, 0., 1.) * kind.z; if (alpha < .1) discard;
+  vec3 at = eye + rel, m = normalize(n); float high = max(at.y - base, 0.), r = fract(kind.x * 7.31), look = bush > .5 ? 3. : r < .55 ? 0. : r < .8 ? 1. : 2.;
+  vec4 h = airTo(at); o = vec4(leafLight(at, rel, m, k.x, k.z, k.y, kind, look, high, treeDark(at, high, kind.y)) * (.8 + .4 * fract(k.z * 31.)) * h.w + h.rgb, alpha);
+}`
 const SHEET_F = air => `
-flat in vec4 kind; in vec2 u0, u1, u2; flat in vec3 part, f0, f1, f2; in vec3 rel; flat in vec2 yaw; flat in float base; layout(location = 0) out vec4 o;
-${EARTH} ${MAP} ${DICE} ${air}
-uniform sampler2DArray book, ways; uniform float lampLight, cut;
+flat in vec4 kind; flat in float shown; in vec2 u0, u1, u2; flat in vec3 part, f0, f1, f2; in vec3 rel; flat in vec2 yaw; flat in float base; layout(location = 0) out vec4 o;
+uniform sampler2DArray book, ways; uniform float cut; ${LIGHT(air)}
 vec2 inBook(vec2 uv, vec3 f) { return (f.xy + clamp(uv, vec2(.004), vec2(.996))) / ${SIDES}.; }
 void main() {
   vec2 a = inBook(u0, f0), b = inBook(u1, f1), g = inBook(u2, f2); vec2 dx = dFdx(u0) / ${SIDES}., dy = dFdy(u0) / ${SIDES}.; float l = kind.x;
@@ -83,14 +109,8 @@ void main() {
   float soft = max(abs(dFdx(c.a)) + abs(dFdy(c.a)), .02), alpha = mix(c.a, clamp((c.a - .42) / soft + .5, 0., 1.), smoothstep(.10, .02, length(dx) * 8.)); if (alpha < cut) discard;
   vec4 w = textureGrad(ways, vec3(a, l), dx, dy) * part.x + textureGrad(ways, vec3(b, l), dx, dy) * part.y + textureGrad(ways, vec3(g, l), dx, dy) * part.z; c.rgb /= max(c.a, .01); w /= max(c.a, .01);
   vec3 n = normalize(w.xyz * 2. - 1.); n = vec3(yaw.x * n.x + yaw.y * n.z, n.y, -yaw.y * n.x + yaw.x * n.z);
-  vec3 at = eye + rel; float w0; int m = mapFor(at.xz, 0, w0); float high = max(at.y - base, 0.);
-  vec3 to = sunTo.y < -.02 ? moonTo : sunTo, sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02), v = normalize(rel);
-  float dark = smoothstep(2.5, -1., textureLod(shades, onMap(m, at.xz), 0.).r - high - kind.z * .25) * shadeAt(at), open = c.r;
-  float facing = max(dot(n, to) * .72 + .28 * to.y + .12, 0.) * smoothstep(.05, .7, open), through_ = pow(max(dot(v, to), 0.), 4.) * open * .8;
-  vec3 leaf = kind.x > 1.5 && kind.x < 2.5 ? vec3(.020, .040, .016) : mix(vec3(.034, .062, .018), vec3(.066, .092, .024), c.g * .6 + .4 * fract(kind.y * 17.)); leaf *= 1.15; leaf = mix(vec3(.075, .060, .045), leaf, smoothstep(.2, .8, c.b));
-  vec3 light = (sun * dark * (facing + through_ * vec3(1.2, 1.3, .5)) + skyAt(at, normalize(n + vec3(0., .5, 0.))) * (.18 + .82 * open)) / PI;
-  float lamps = factsAt(at.xz).w; light += lampLight * lamps * vec3(1., .72, .42) * exp(-high / 4.) * .5;
-  vec4 h = airTo(at); o = vec4(leaf * light * h.w + h.rgb, alpha);
+  vec3 at = eye + rel; float high = max(at.y - base, 0.); alpha *= shown;
+  vec4 h = airTo(at); o = vec4(leafLight(at, rel, n, c.r, c.g, smoothstep(.2, .8, c.b), vec4(kind.y, kind.z, 0., 0.), kind.x, high, treeDark(at, high, kind.z)) * h.w + h.rgb, alpha);
 }`
 
 /** Grows a tree of height 1: branches as thin wedges and leaves as small cards. */
@@ -134,9 +154,9 @@ export class Trees {
   constructor(gl, air, { page = 1024 } = {}) {
     this.gl = gl
     this.growProgram = program(gl, GROW_V, GROW_F, 'grow')
-    this.listed = program(gl, SHEET_V(LISTED), SHEET_F(air), 'trees'); this.found = program(gl, SHEET_V(FOUND), SHEET_F(air).replace(/precision[^;]*;/g, ''), 'trees found')
+    this.near = program(gl, NEAR_V, NEAR_F(air), 'near trees'); this.listed = program(gl, SHEET_V(LISTED), SHEET_F(air), 'trees'); this.found = program(gl, SHEET_V(FOUND), SHEET_F(air), 'trees found')
     this.book = texture(gl, { width: page, deep: KINDS, format: 'rgba8', levels: Math.log2(page / SIDES) - 1, sharp: 2 }); this.ways = texture(gl, { width: page, deep: KINDS, format: 'rgba8', levels: Math.log2(page / SIDES) - 1, sharp: 2 })
-    this.array = gl.createVertexArray(); this.buffer = gl.createBuffer(); this.left = [0, 1, 2, 3]
+    this.array = gl.createVertexArray(); this.buffer = gl.createBuffer(); this.left = [0, 1, 2, 3]; this.grown = []
     gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null)
   }
   set(list) { this.list = list; this.some = new Float32Array(list.length) }
@@ -145,6 +165,7 @@ export class Trees {
     const { gl } = this
     while (this.left.length && count-- > 0) {
       const kind = this.left.shift(), t = grow(kind), page = this.book.width, frame = gl.createFramebuffer(), deep = gl.createRenderbuffer(), array = gl.createVertexArray(), made = []
+      const kept = gl.createVertexArray()
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.book.texture, 0, kind); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, this.ways.texture, 0, kind)
       gl.bindRenderbuffer(gl.RENDERBUFFER, deep); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, page, page); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, deep)
@@ -153,7 +174,10 @@ export class Trees {
       for (const [i, data] of [t.a, t.b, t.c].entries()) { const b = gl.createBuffer(); made.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 0, 0) }
       this.growProgram.use(); const one = page / SIDES
       for (let j = 0; j < SIDES; j++) for (let i = 0; i < SIDES; i++) { gl.viewport(i * one, j * one, one, one); gl.uniform2f(this.growProgram.at('cell'), i, j); gl.drawArrays(gl.TRIANGLES, 0, t.count) }
-      gl.bindVertexArray(null); for (const b of made) gl.deleteBuffer(b); gl.deleteVertexArray(array); gl.deleteRenderbuffer(deep); gl.deleteFramebuffer(frame)
+      gl.bindVertexArray(kept)
+      for (const [i, b] of made.entries()) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 0, 0) }
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(3, 1); this.grown[kind] = { array: kept, count: t.count }
+      gl.bindVertexArray(null); gl.deleteVertexArray(array); gl.deleteRenderbuffer(deep); gl.deleteFramebuffer(frame)
       if (!this.left.length) { this.book.mips(); this.ways.mips() }
     }
   }
@@ -161,13 +185,22 @@ export class Trees {
     const { gl, list, some } = this, [ex, ey, ez] = values.eye; let a = 0, count = 0
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     const all = { ...values, book: this.book, ways: this.ways, cut: 0.04 }
+    const close = [[], [], [], []], nearTree = values.nearTree
     for (let i = 0; i < list.length; i += 4) {
       const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey, d = Math.hypot(x, y, z)
       if (d > ring[0] * 3 || planes.some(n => x * n[0] + y * n[1] + z * n[2] < -60 * Math.hypot(...n))) continue
+      if (d < nearTree[1]) { const w = list[i + 3], r = w * 7.31 % 1; close[w >= 2 ? 3 : r < 0.55 ? 0 : r < 0.8 ? 1 : 2].push(list[i], list[i + 1], list[i + 2], w) }
+      if (d < nearTree[0] - 8) continue
       some[a++] = list[i]; some[a++] = list[i + 1]; some[a++] = list[i + 2] * Math.min(1, (ring[0] * 3 - d) / ring[0] * 1.5); some[a++] = list[i + 3]
     }
     gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
     if (a) { this.listed.use().set(all); gl.bufferData(gl.ARRAY_BUFFER, some.subarray(0, a), gl.STREAM_DRAW); gl.vertexAttribDivisor(0, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, a / 4); count += a / 4 }
+    this.near.use().set(all)
+    for (const [kind, ones] of close.entries()) if (ones.length && this.grown[kind]) {
+      gl.bindVertexArray(this.grown[kind].array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ones), gl.STREAM_DRAW); gl.uniform1f(this.near.at('bush'), kind === 3 ? 1 : 0)
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.grown[kind].count, ones.length / 4); count += ones.length / 4
+    }
+    gl.bindVertexArray(this.array)
     this.found.use().set(all)
     // Rings: single trees, larger ones further out, and hedges close by
     for (const [cell, what, far, near] of [[7.5, 0, ring[0], 0], [26, 1, ring[1], ring[0] * 0.9], [3.4, 2, ring[0] * 0.42, 0]]) {

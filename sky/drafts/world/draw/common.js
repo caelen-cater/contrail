@@ -60,29 +60,44 @@ Field fieldAt(vec2 q) {
   uint id = dice2(ivec2(i, j + 70000)); vec2 low = vec2(a, c), high = vec2(b, d);
   for (int n = 0; n < 6; n++) {
     vec2 s = high - low; id = again(id + 0x9e37u); float r = unit(id);
-    if (s.x * s.y < 11000. + 52000. * r * r) break;
+    if (s.x * s.y < 15000. + 80000. * r * r) break;
     id = again(id); float t = mix(.36, .64, unit(id)); id = again(id); float k = unit(id);
     if (s.x > s.y * mix(.75, 1.3, unit(again(id + 7u)))) { float m = low.x + s.x * t; if (q.x < m) { high.x = m; kind.y = k; id ^= 0x5bd1u; } else { low.x = m; kind.x = k; } }
     else { float m = low.y + s.y * t; if (q.y < m) { high.y = m; kind.w = k; id ^= 0x5bd1u; } else { low.y = m; kind.z = k; } }
   }
   return Field(id, vec4(q.x - low.x, high.x - q.x, q.y - low.y, high.y - q.y), kind, low, high);
 }
-/** One place that stands for the whole field, the same for all of it. */
-vec2 middleOf(Field f) { vec2 c = (f.low + f.high) * .5, p = c; for (int i = 0; i < 3; i++) p = c - (bend(p) - p); return p; }
 `
 
 // What a field is good for, decided at one place for the whole of it: woods on steep and high ground, moor above them.
-export const LANDUSE = `
+// It is worked out once into a map that is laid out like the fields themselves (in their bent plane), and then looked up.
+export const USEFUL = `
 uniform sampler2D grain;
-struct Use { vec2 middle; float high, tilt, wood, moor; bool trees; };
+vec4 usefulFor(Field f) {
+  vec2 c = (f.low + f.high) * .5, p = c; for (int i = 0; i < 6; i++) p = c - (bend(p) - p);
+  float w; int l = mapFor(p, 1, w); float high = heightOn(l, p), tilt = length(textureLod(slopes, onMap(max(l, 2), p), 1.).xy), wild = textureLod(grain, p / 7300., 0.).r;
+  float wood = .03 + 1.15 * smoothstep(.09, .20, tilt) + 1.1 * smoothstep(.55, .70, wild) + .3 * smoothstep(150., 330., high) - .5 * smoothstep(.40, .28, wild);
+  float moor = smoothstep(280., 460., high + 160. * (textureLod(grain, p / 1370., 0.).g - .5) + 260. * (tilt - .1)); vec4 here = textureLod(facts, onMap(l, p), 0.);
+  bool trees = unit(again(f.id + 3u)) < wood && moor < .6 && high > 3. && here.z < .15 && here.x > 25.;
+  return vec4(trees ? 1. : 0., moor, tilt * 2., mix(.62, 1.12, smoothstep(.25, .7, textureLod(grain, p / 9700. + .2, 0.).b - .8 * tilt)) * .5);
+}
+`
+export const LANDUSE = `
+uniform sampler2D grain; uniform sampler2DArray useful;
+struct Use { float tilt, moor, luck; bool trees; };
 Use useOf(Field f) {
-  Use u; u.middle = middleOf(f); float w; int l = mapFor(u.middle, 1, w); u.high = heightOn(l, u.middle);
-  u.tilt = length(textureLod(slopes, onMap(max(l, 2), u.middle), 1.).xy);
-  float wild = textureLod(grain, u.middle / 5200., 0.).r;
-  u.wood = .04 + 1.1 * smoothstep(.10, .22, u.tilt) + .75 * smoothstep(.56, .72, wild) + .25 * smoothstep(150., 330., u.high);
-  u.moor = smoothstep(250., 420., u.high + 160. * (textureLod(grain, u.middle / 1370., 0.).g - .5) + 260. * (u.tilt - .1));
-  vec4 here = textureLod(facts, onMap(l, u.middle), 0.);
-  u.trees = unit(again(f.id + 3u)) < u.wood && u.moor < .6 && u.high > 3. && here.z < .15 && here.x > 25.; return u;
+  vec2 c = (f.low + f.high) * .5; float w; int l = mapFor(c, 1, w); vec4 u = texelFetch(useful, ivec3(clamp((c - mapAt[l].xy) / mapAt[l].z + .5, vec2(0.), vec2(mapAt[l].w - 1.)), l), 0);
+  return Use(u.b * .5, u.g, unit(f.id) * u.a * 2., u.r > .5);
+}
+vec3 cropOf(uint id, float r, out float rows) {
+  float v = unit(again(id + 11u)), u = unit(again(id + 12u)); vec3 c; rows = 0.;
+  if (r < .56) c = mix(vec3(.044, .080, .024), vec3(.082, .118, .036), v);                     // pasture
+  else if (r < .70) { c = mix(vec3(.092, .120, .042), vec3(.135, .145, .058), v); rows = .5; } // hay
+  else if (r < .78) { c = mix(vec3(.105, .135, .048), vec3(.165, .160, .066), v); rows = 1.; } // barley, still green
+  else if (r < .84) { c = mix(vec3(.038, .072, .022), vec3(.056, .092, .028), v); rows = .8; } // roots
+  else if (r < .95) { c = mix(vec3(.200, .165, .075), vec3(.285, .232, .110), v); rows = 1.; } // corn, nearly ripe
+  else { c = mix(vec3(.095, .070, .050), vec3(.135, .100, .070), v); rows = .7; }              // ploughed
+  return c * mix(vec3(1.), vec3(1.06, 1., .92), u - .5);
 }
 `
 
@@ -92,6 +107,13 @@ uniform vec4 homeAt; uniform vec3 homeLook; uniform float homeLight; // homeAt: 
 vec3 homeGlow(vec3 at, vec3 n) {
   vec3 d = at - homeAt.xyz; float ahead_ = dot(d, homeLook); if (homeLight <= 0. || ahead_ < .02 || dot(d, d) > 6400.) return vec3(0.);
   vec3 side = vec3(homeLook.z, 0., -homeLook.x); float x = clamp(dot(d, side), -homeAt.w, homeAt.w), y = clamp(d.y, -1.2, 1.2); d = homeAt.xyz + side * x * .7 + vec3(0., y * .7, 0.) - at; float l = dot(d, d) + 1.5;
-  return homeLight * vec3(1., .66, .36) * .34 * homeAt.w * 5.2 * ahead_ * max(dot(n, d) + .15 * sqrt(l), 0.) / (3.14159 * l * l);
+  return homeLight * vec3(1., .66, .36) * 1.1 * homeAt.w * 5.2 * ahead_ * max(dot(n, d) + .15 * sqrt(l), 0.) / (3.14159 * l * l);
 }
+`
+
+export const PLOT = `
+uniform vec4 homeSpot; // where the house stands, and the cosine and sine of its turn
+float boxAt(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.)) + min(max(d.x, d.y), 0.); }
+/** The garden of the house: metres inside its edge. */
+float plotAt(vec2 h) { return -(boxAt(h - vec2(1.5, 3.), vec2(17., 17.)) - 3.); }
 `

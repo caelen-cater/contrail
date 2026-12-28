@@ -18,7 +18,7 @@ export function frameOf({ time, position, look, fov = 50, near = 1, far = 6e5, e
 
 /** How a camera would open for the light that a sun at this height leaves. */
 export function exposureFor(height) {
-  const table = [[-90, 230], [-18, 230], [-12, 170], [-8, 100], [-4.2, 38], [-2, 14], [0, 5.4], [3, 2.5], [8, 1.45], [14, 1.08], [30, 0.86], [90, 0.8]]
+  const table = [[-90, 330], [-18, 330], [-12, 230], [-8, 130], [-4.2, 60], [-2, 17], [0, 5.4], [3, 2.5], [8, 1.45], [14, 1.08], [30, 0.86], [90, 0.8]]
   let i = 1; while (table[i][0] < height) i++
   const [a, b] = [table[i - 1], table[i]], t = (height - a[0]) / (b[0] - a[0])
   return Math.exp(mix(Math.log(a[1]), Math.log(b[1]), t))
@@ -55,12 +55,12 @@ export const shots = {
     return frameOf({ time: 400 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 42, near: 0.5, exposure: exposureFor(-4.4), sun: [288, -4.4], size })
   },
   night: (t, world, size) => {
-    const { town } = world.land, at = world.stand(town.x - 2600 + 70 * t, town.z + 2900 - 60 * t, 1500, 0), to = world.stand(town.x + 500, town.z - 500, 260, 0)
-    return frameOf({ time: 500 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 46, near: 30, exposure: exposureFor(-20), sun: [320, -20], moonStrength: 5, moon: [250, 38], size })
+    const { town } = world.land, at = world.stand(town.x - 4300 + 75 * t, town.z + 1500 - 24 * t, 1500, 0), to = world.stand(town.x + 900, town.z - 250, 330, 0)
+    return frameOf({ time: 500 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 46, near: 30, exposure: exposureFor(-20), sun: [320, -20], moonStrength: 7, moon: [250, 38], size })
   },
   'strip-noon': strip([178, 56]),
   'strip-evening': strip([244, 1.6]),
-  'strip-night': strip([330, -22], { moonStrength: 5, moon: [285, 30] }),
+  'strip-night': strip([330, -22], { moonStrength: 14, moon: [285, 30] }),
   /** For looking around: ?shot=free&at=x,height above the ground,z&look=bearing,height&fov=50&sun=bearing,height&exposure=1, places relative to the town. */
   free: (t, world, size) => {
     const ask = new URLSearchParams(location.search), list = (name, or) => (ask.get(name) ?? or).split(',').map(Number), [x, y, z] = list('at', '0,60,0'), { town } = world.land, px = town.x + x, pz = town.z + z

@@ -6,19 +6,23 @@
 import { Ground } from './draw/ground.js'
 import { WATER, Water } from './draw/water.js'
 import { MAPS } from './draw/common.js'
-import { WHOLE, into, matrix, program, texture, whole } from './draw/gl.js'
-import { DICE, FIELDS, LANDUSE, MAP } from './draw/common.js'
+import { WHOLE, allLinked, into, matrix, program, texture, whole } from './draw/gl.js'
+import { DICE, FIELDS, LANDUSE, MAP, USEFUL } from './draw/common.js'
 import { Houses } from './draw/houses.js'
 import { Trees } from './draw/trees.js'
 import { Solid, Things } from './draw/solid.js'
 import { Traffic, Wakes, buildSolids, buildThings } from './draw/harbour.js'
 import { buildHome, eveningPicture } from './draw/home.js'
 import { Lights } from './draw/lights.js'
+import { Grass } from './draw/grass.js'
 import { smooth } from './make/noise.js'
 
 const LEAN = `in vec2 spot; out vec4 o; uniform highp sampler2DArray heights; uniform float cell; uniform int level;
 float h(ivec2 p) { return texelFetch(heights, ivec3(clamp(p, ivec2(0), textureSize(heights, 0).xy - 1), level), 0).r; }
 void main() { ivec2 p = ivec2(gl_FragCoord.xy); o = vec4(h(p + ivec2(1, 0)) - h(p - ivec2(1, 0)), h(p + ivec2(0, 1)) - h(p - ivec2(0, 1)), 0., 1.) / (2. * cell); }`
+
+const USE = `in vec2 spot; out vec4 o; ${MAP} ${DICE} ${FIELDS} ${USEFUL} uniform int level;
+void main() { o = usefulFor(fieldAt(mapAt[level].xy + (gl_FragCoord.xy - .5) * mapAt[level].z)); }`
 
 // What stands on the ground: houses from the map, woods where the fields say so. In steps of 12.5 cm.
 const TOPS = `in vec2 spot; out vec4 o; ${MAP} ${DICE} ${FIELDS} ${LANDUSE} uniform highp sampler2D tall; uniform int level;
@@ -39,18 +43,19 @@ void main() {
 }`
 
 export class World {
-  constructor(gl, { air, step = 3, seed = 7, make = null } = {}) {
-    Object.assign(this, { gl, air, step, seed, frames: {} })
+  constructor(gl, { air, step = 3, seed = 7, make = null, skip = [] } = {}) {
+    Object.assign(this, { gl, air, step, seed, skip, frames: {} })
     for (const name of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear', 'EXT_float_blend']) gl.getExtension(name)
     this.water = new Water(gl)
     this.ground = new Ground(gl, air.source, WATER)
     this.leanProgram = program(gl, WHOLE, LEAN, 'lean')
+    this.useProgram = program(gl, WHOLE, USE, 'use')
     this.topsProgram = program(gl, WHOLE, TOPS, 'tops')
     this.shadeProgram = program(gl, WHOLE, SHADE, 'shade')
     this.houses = new Houses(gl, air.source)
     this.trees = new Trees(gl, air.source)
     this.solid = new Solid(gl, air.source); this.things = new Things(gl, air.source); this.wakes = new Wakes(gl, air.source); this.lights = new Lights(gl, air.source, WATER)
-    this.screen = eveningPicture(gl)
+    this.grass = new Grass(gl, air.source); this.screen = eveningPicture(gl)
     this.took = {}
     this.ready = this.build(make)
   }
@@ -77,6 +82,8 @@ export class World {
       if (!make) await new Promise(done => setTimeout(done, 0))
     }
     this.slopes.mips()
+    this.useful = texture(gl, { width: n, deep: MAPS, format: 'rgba8', near: true })
+    for (let i = 1; i < MAPS; i++) { into(gl, this.frames, this.useful, i); this.useProgram.use().set(this.maps()); gl.uniform1i(this.useProgram.at('level'), i); whole(gl) }
     const tall = texture(gl, { width: n, format: 'r8' })
     for (const [i, m] of land.maps.entries()) {
       gl.bindTexture(gl.TEXTURE_2D, tall.texture); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RED, gl.UNSIGNED_BYTE, m.tall)
@@ -85,13 +92,34 @@ export class World {
     tall.drop()
     this.houses.set(land.houses); this.trees.set(land.trees)
     const wet = (x, z) => this.factAt('water', x, z), high = (x, z) => this.heightAt(x, z)
-    const made = buildSolids(this.solid, land, high); this.home = buildHome(this.solid, land.home); this.beacon = made.lamp
+    const made = buildSolids(this.solid, land, high); this.beacon = made.lamp
     buildThings(this.things); this.traffic = new Traffic(land, wet, high, made.berths, [30, 60, 120, 170][this.step]); this.lights.set(land, wet)
     this.crowns = crowns(gl, this.frames)
+    this.home = buildHome(this.solid, land.home)
+    await this.paint(land)
+    await allLinked(gl)
     this.took.longest = longest; this.took.whole = performance.now() - start
   }
 
-  maps() { return { mapAt: this.mapAt, heights: this.heights, facts: this.facts, slopes: this.slopes, grain: this.grain } }
+  /** The picture of the land from above, in three widths, a piece at a time. */
+  async paint(land) {
+    const { gl } = this, n = [512, 1024, 2048, 2048][this.step], cells = [16, 64, 256], many = [2, 4, 5, 6][this.step], pieces = 4
+    this.wideLand = texture(gl, { width: n, deep: 3, format: 'srgb8', levels: true, sharp: [2, 4, 8, 8][this.step] }); this.wideAt = new Float32Array(12)
+    this.ground.wide.check?.()
+    for (let i = 0; i < 3; i++) {
+      const m = land.maps[Math.min(i + 2, 4)], long = cells[i] * 2048, x = m.x0 + (m.n - 1) * m.cell / 2 - long / 2, z = m.z0 + (m.n - 1) * m.cell / 2 - long / 2; this.wideAt.set([x, z, 1 / long, n], i * 4)
+      for (let k = 0; k < pieces * pieces; k++) {
+        const a = k % pieces, b = Math.floor(k / pieces)
+        into(gl, this.frames, this.wideLand, i); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND)
+        this.ground.wide.use().set({ ...this.maps(), crowns: this.crowns, houseRing: [0, 1], homeSpot: this.spot(), wide: [x, z, 1 / long, n], many, part: [a / pieces, b / pieces, (a + 1) / pieces, (b + 1) / pieces] }); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        if (k % 4 === 3) { gl.flush(); await new Promise(done => setTimeout(done, 0)) }
+      }
+    }
+    this.wideLand.mips()
+  }
+  spot() { const { home } = this.land; return [home.x, home.z, Math.cos(home.yaw), Math.sin(home.yaw)] }
+
+  maps() { return { useful: this.useful, mapAt: this.mapAt, heights: this.heights, facts: this.facts, slopes: this.slopes, grain: this.grain } }
 
   shadow(frame) {
     const { gl } = this, s = frame.sun.towards
@@ -115,31 +143,33 @@ export class World {
     return 0
   }
 
-  prepare(frame) { this.water.ready(frame.time); this.shadow(frame); this.trees.ready() }
+  prepare(frame) { if (!this.skip.includes('waves')) this.water.ready(frame.time); this.shadow(frame); this.trees.ready() }
 
   draw(frame) {
     const { gl } = this, turn = matrix.times(frame.projection, matrix.turnOnly(frame.view)), eye = frame.camera.position
     const planes = planesOf(turn), lift = Math.max(eye[1] - this.stand(eye[0], eye[2])[1], 0)
-    const tiles = this.ground.choose(frame, planes, [1.4, 1.8, 2.4, 3][this.step], lift)
+    const tiles = this.ground.choose(frame, planes, [1.4, 1.8, 2.2, 2.8][this.step], lift)
     const on = smooth(0.12, 0.5, frame.night), pixel = 2 * Math.tan(frame.camera.fov / 2) / frame.size[1], k = [0.5, 0.7, 1, 1][this.step] * 0.00087 / Math.max(pixel, 0.0006)
     const houseRing = [4200 * k, 5600 * k], treeRing = [900 * k, 4500 * k]
-    const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, crowns: this.crowns, houseRing, treeRing, lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeLight: smooth(0.02, 0.3, frame.night) * 0.016 * frame.camera.exposure, screen: this.screen, time: frame.time }
+    const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.028 * frame.camera.exposure, screen: this.screen, time: frame.time }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE)
-    this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: [1, 2, 4, 6][this.step] }, tiles)
+    const has = name => !this.skip.includes(name)
+    if (has('ground')) this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: [1, 2, 3, 4][this.step], procedural: [3, 6, 12, 14][this.step], wideLand: this.wideLand, wideAt: this.wideAt }, tiles)
     gl.disable(gl.CULL_FACE)
-    const houses = this.houses.draw(shared, planes, houseRing)
+    const houses = has('houses') && this.houses.draw(shared, planes, houseRing)
     const { lists, lamps, wakes } = this.traffic.at(frame.time, eye)
-    this.solid.draw(shared); this.things.draw(shared, lists)
-    const trees = this.trees.draw(shared, planes, treeRing)
+    if (has('solid')) { this.solid.draw(shared); this.things.draw(shared, lists) }
+    const trees = has('trees') && this.trees.draw(shared, planes, treeRing)
+    const grass = has('grass') && this.grass.draw(shared, planes, [0, 22, 38, 52][this.step])
     this.wakes.draw(shared, wakes)
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.solid.draw(shared, true); gl.disable(gl.BLEND)
-    if (on > 0) {
+    if (on > 0 && has('lights')) {
       const moving = []
       for (const [x, y, z, dx, dz, size] of lamps) { const ahead = ((eye[0] - x) * dx + (eye[2] - z) * dz) / (Math.hypot(eye[0] - x, eye[1] - y, eye[2] - z) || 1), front = smooth(-0.05, 0.5, ahead), back = smooth(0.05, -0.4, ahead); if (front > 0) moving.push(x, y, z, front * front * 5 * size, 1, 0.9, 0.76, 1); if (back > 0) moving.push(x - dx * 4.3, y, z - dz * 4.3, back * 0.3 * size, 1, 0.07, 0.03, 1) }
       const turn_ = (frame.time / 10) % 1, flash = Math.exp(-(((turn_ - 0.5) * 10) ** 2) * 3) + Math.exp(-(((turn_ - 0.62) * 10) ** 2) * 3); moving.push(...this.beacon, 0.3 + 26 * flash, 1, 0.92, 0.78, 0)
       this.lights.draw({ ...shared, ...this.water.values(frame.time) }, moving, [2 / frame.size[0], 2 / frame.size[1]], pixel)
     }
-    this.counted = { tiles: tiles.length / 4, houses, trees }
+    this.counted = { tiles: tiles.length / 4, houses, trees, grass }
   }
 }
 

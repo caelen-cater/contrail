@@ -1,6 +1,6 @@
 // Makes the world out of one number. Runs in a worker (worker.js) or anywhere else: it knows nothing of a page.
 import { Grid } from './erode.js'
-import { TOWN, shapeLand } from './land.js'
+import { TOWN, inland, shapeLand } from './land.js'
 import { clamp, dice, mix, noise, smooth, unit2 } from './noise.js'
 import { distances, evenly, lengthOf, relaxed, rounded, toStretch, trace } from './lines.js'
 import { findRivers, layFloors } from './rivers.js'
@@ -21,6 +21,11 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
     let run = []
     for (const p of [...line, null]) if (p && !close.holds(p[0], p[1], 40)) run.push(p); else { if (run.length > 3) beyond.push(run); run = [] }
   }
+  // Water has made the valleys, now the land behind the coast rises higher: the same factor for the land and its rivers
+  const raise = (x, z) => 1 + 0.95 * smooth(1200, 11000, inland(x, z, seed)) * smooth(1500, 6500, Math.hypot(x - TOWN[0], z - TOWN[1]))
+  const coarse = new Grid(256, 1024, wide.x0, wide.z0); for (let j = 0, k = 0; j < 256; j++) for (let i = 0; i < 256; i++, k++) coarse.data[k] = raise(coarse.x(i), coarse.z(j))
+  for (const grid of [wide, close]) for (let j = 0, k = 0; j < grid.n; j++) for (let i = 0; i < grid.n; i++, k++) if (grid.data[k] > 0) grid.data[k] *= coarse.at(grid.x(i), grid.z(j))
+  for (const line of [...rivers, ...beyond]) { let least = 1e9; for (const p of line) p[2] = least = Math.min(least, p[2] * coarse.at(p[0], p[1])) }
   layFloors(close, rivers)
   yield 'rivers'
 
@@ -97,8 +102,12 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
   }
   if (church) taken.box(church.x, church.z, church.yaw, 34, 44, true)
   const built = buildHouses(local, middle, size, streets, taken, seed + 200)
-  const houses = built.houses, trees = built.trees, lamps = lightStreets(streets.slice(0, -1), 27, 5.4)
+  const houses = built.houses, trees = built.trees, lamps = [...lightStreets(streets.slice(1, -1), 27, 5.4), ...lightStreets([{ points: front, half: 6.3 }], 24, 5.4), ...evenly(harbour.quay, 21).map(([x, z]) => { const [a, b] = harbour.out; return [x - a * 1.2, z - b * 1.2, 6.2, 0] })]
   if (church) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + 0.3 * unit2(i, seed), r = 21 + 5 * unit2(i, 3); trees.push([church.x + Math.cos(a) * r, church.z + Math.sin(a) * r, 0.7 + 0.5 * unit2(i, 9), unit2(i, 11)]) }
+  // The garden of the house: trees that frame it, and a hedge round three of its sides
+  const garden = (x, z, size, look) => { const [a, b] = home.look; trees.push([home.x + a * z + b * x, home.z + b * z - a * x, size, look]) }
+  for (const [x, z, size, look] of [[-13.5, 1, 0.85, 0.2], [-10, -15, 1.15, 0.6], [5, -17, 1.05, 0.1], [17, -13, 1.2, 0.45], [19, 8, 0.7, 0.72], [-16.5, 16, 0.6, 0.3]]) garden(x, z, size, look)
+  for (let i = 0; i < 88; i++) { const t = i / 88 * 114, [x, z] = t < 40 ? [-19.5, 21 - t] : t < 80 ? [-19.5 + (t - 40) * 1.05, -18.6] : [22.4, -18.6 + (t - 80)]; if (Math.abs(x - 22.4) < 1 && z > -7 && z < 1) continue; garden(x + unit2(i, 5) * 0.5, z + unit2(i, 6) * 0.5, 0.16 + 0.05 * unit2(i, 7), 2 + unit2(i, 8)) }
   yield 'town'
 
   // The country around it

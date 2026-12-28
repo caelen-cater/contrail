@@ -6,5 +6,22 @@
   {"name": "night", "page": "index.html?film=1&shot=night", "width": 1920, "height": 1080, "from": 0, "seconds": 4, "fps": 30, "measure": true},
   {"name": "strip-noon", "page": "index.html?film=1&shot=strip-noon", "width": 1920, "height": 1080, "from": 0, "seconds": 2, "fps": 30, "measure": true},
   {"name": "strip-evening", "page": "index.html?film=1&shot=strip-evening", "width": 1920, "height": 1080, "from": 0, "seconds": 2, "fps": 30, "measure": true},
-  {"name": "strip-night", "page": "index.html?film=1&shot=strip-night", "width": 1920, "height": 1080, "from": 0, "seconds": 2, "fps": 30, "measure": true}
+  {"name": "strip-night", "page": "index.html?film=1&shot=strip-night", "width": 1920, "height": 1080, "from": 0, "seconds": 2, "fps": 30, "measure": true},
+  {"name": "p-bay", "page": "index.html?film=1&shot=bay&skip=", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true},
+  {"name": "p-bay-air", "page": "index.html?film=1&shot=bay&skip=air", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
+  {"name": "p-bay-ground", "page": "index.html?film=1&shot=bay&skip=ground", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
+  {"name": "p-bay-trees", "page": "index.html?film=1&shot=bay&skip=trees", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
+  {"name": "p-bay-houses", "page": "index.html?film=1&shot=bay&skip=houses", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
+  {"name": "p-bay-all", "page": "index.html?film=1&shot=bay&skip=ground,trees,houses,solid,grass,lights", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
+  {"name": "p-high", "page": "index.html?film=1&shot=high&skip=", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true},
+  {"name": "p-high-ground", "page": "index.html?film=1&shot=high&skip=ground", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
+  {"name": "p-house", "page": "index.html?film=1&shot=house&skip=", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true},
+  {"name": "p-house-grass", "page": "index.html?film=1&shot=house&skip=grass", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
+  {"name": "p-house-trees", "page": "index.html?film=1&shot=house&skip=trees", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
+  {"name": "p-house-ground", "page": "index.html?film=1&shot=house&skip=ground", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
+  {"name": "p-night", "page": "index.html?film=1&shot=night&skip=", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true},
+  {"name": "p-night-lights", "page": "index.html?film=1&shot=night&skip=lights", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
+  {"name": "p-bay-0", "page": "index.html?film=1&shot=bay&step=0", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true},
+  {"name": "p-bay-1", "page": "index.html?film=1&shot=bay&step=1", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true},
+  {"name": "p-bay-2", "page": "index.html?film=1&shot=bay&step=2", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true}
 ]

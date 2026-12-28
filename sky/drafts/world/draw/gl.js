@@ -14,7 +14,7 @@ export function program(gl, vertex, fragment, name = '') {
   gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p)
   const at = new Map()
   let units = null
-  return {
+  const made = {
     p,
     /** Linking happens beside the page where the browser can; asking about it earlier would wait for it. */
     check() {
@@ -55,6 +55,18 @@ export function program(gl, vertex, fragment, name = '') {
       return this
     },
   }
+  ;(gl.programs ??= []).push(made)
+  return made
+}
+
+/** Waits until every program is there, without holding up the page where the browser can say so, and names what is wrong. */
+export async function allLinked(gl) {
+  const beside = gl.getExtension('KHR_parallel_shader_compile')
+  for (const one of gl.programs ?? []) {
+    while (beside && !gl.getProgramParameter(one.p, beside.COMPLETION_STATUS_KHR)) await new Promise(done => setTimeout(done, 4))
+    one.check()
+  }
+  gl.programs = []
 }
 
 const FORMATS = gl => ({

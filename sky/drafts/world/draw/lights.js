@@ -28,9 +28,9 @@ void main() {
 }`
 const MIRROR_F = (air, water) => `
 in vec3 rel; flat in vec3 lamp, c; layout(location = 0) out vec4 o; ${EARTH} ${MAP} ${DICE} ${air}
-uniform sampler2D grain; uniform float seaTime; uniform vec4 waveSize; uniform sampler2DArray waves, wavesTwo; ${water}
+uniform sampler2D grain; uniform float seaTime; uniform vec4 waveSize; uniform sampler2DArray waves; ${water}
 void main() {
-  vec3 at = eye + rel; vec4 f = factsAt(at.xz); if (f.x > 0.) discard; vec2 slope; vec3 spread; float crest, wind = mix(.45, .8, smoothstep(0., 260., -f.x)); sea(at.xz, 1., wind, slope, spread, crest); spread.xy += .0016 * wind + 1e-4;
+  vec3 at = eye + rel; vec4 f = factsAt(at.xz); if (f.x > 0.) discard; vec2 slope, spread; float caps, wind = mix(.4, .8, smoothstep(0., 260., -f.x)); sea(at.xz, vec4(0., .2, .5, 1.) * wind, slope, spread, caps); spread += .0012 * wind + 1e-4;
   vec3 l = lamp - rel, e = -normalize(rel); float d2 = dot(l, l); l /= sqrt(d2); vec3 h = normalize(l + e); vec2 w = -h.xz / max(h.y, .02) - slope; vec2 dev = max(spread.xy, 2e-4);
   float p = exp(-.5 * (w.x * w.x / dev.x + w.y * w.y / dev.y)) / (6.2832 * sqrt(dev.x * dev.y)), fr = .02 + .98 * pow(1. - max(dot(h, e), 0.), 5.);
   vec3 r = c * fr * p / (4. * pow(h.y, 4.) * max(e.y, .06) * d2); o = vec4(min(r, vec3(20.)) * airTo(at).w, 0.);
