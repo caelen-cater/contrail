@@ -249,6 +249,8 @@ const steps: Record<string, () => Promise<string | void>> = {
     await tv.picture('settings-name')
     await tv.press('ENTER')
     await Bun.sleep(1200)
+    await tv.reach('Close')
+    await tv.picture('settings-end')
     await tv.choose('Close')
     await Bun.sleep(1200)
     await tv.picture('home-renamed')
@@ -266,14 +268,51 @@ const steps: Record<string, () => Promise<string | void>> = {
     await tv.waitFor('a link again', home, 90_000)
   },
 
-  async 'away and back'() {
+  async 'a television that shows something else takes no casts, and is there again at once'() {
+    await tv.waitFor('a link', home)
+    const ana = await Person.arrive(browser)
+    await ana.scan(display)
+    await ana.playLink(`${films.origin}/film.mp4`)
+    await tv.allow()
+    await tv.waitFor('the film', state => state.phase === 'LIVE', 30_000)
     await tv.press('HOME')
-    await Bun.sleep(2000)
+    await tv.waitFor('the end of the film', state => state.phase === 'HOME' && !state.url, 5000)
+    // She is known here, so a display that still listened would play this without a question.
+    await ana.page.getByRole('button', { name: /link|try again/i }).first().waitFor({ timeout: 20_000 })
+    const from = tv.history.length
+    await ana.playLink(`${films.origin}/film.mp4`).catch(() => {})
+    await Bun.sleep(12_000)
+    const cast = tv.history.slice(from).find(state => state.phase !== 'HOME' || state.title)
+    expect(!cast, `it took a cast that nobody could see: ${JSON.stringify(cast)}`)
+    await ana.leave()
+    const began = performance.now()
     await $`adb shell am start -W -n sh.contrail.tv/.MainActivity`.quiet()
     await tv.waitFor('a link', home, 30_000)
+    const took = Math.round(performance.now() - began)
     await painted()
     const picture = await tv.picture('home-again')
     expect(scan(picture) === tv.state.url, 'the code cannot be read after coming back')
+    return `a code ${took} ms after it was opened again`
+  },
+
+  async 'files that a power cut has damaged'() {
+    const id = () => /\/c\/([a-z2-7]+)/.exec(tv.state.url ?? '')?.[1]
+    const damage = (command: string) => $`adb shell ${`am force-stop sh.contrail.tv; run-as sh.contrail.tv sh -c '${command}'`}`.quiet()
+    const before = id()
+    // Three bytes of what it knew about others, as after the plug was pulled.
+    await damage('cd no_backup/contrail && ls identity devices && printf abc > devices')
+    await tv.open({ hour: '13.0' })
+    await tv.waitFor('a link', home, 60_000)
+    expect(id() === before, 'it is another display now')
+    // And nothing at all of its keys. Then it is another display, but one that works.
+    await damage('cd no_backup/contrail && : > identity')
+    await tv.open({ hour: '13.0' })
+    await tv.waitFor('a link', home, 60_000)
+    expect(id() && id() !== before, 'it is the same display, without its keys')
+    const now = id()
+    await tv.open({ hour: '13.0' })
+    await tv.waitFor('a link', home, 60_000)
+    expect(id() === now, 'its new keys were not kept')
   },
 }
 

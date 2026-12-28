@@ -68,6 +68,14 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.waitFor('the jump', view => Math.abs((view.playing?.position ?? 0) - 30_000) < 1500)
     await phone.say('resume')
     await tv.waitFor('the film once more', state => state.paused === false)
+    // What the television has set, and what it tells the phone about it.
+    await phone.say('volume 35')
+    await phone.waitFor('the volume', view => view.playing?.level === 35 && !view.playing.muted, 5000)
+    await tv.waitFor('the volume to be kept', state => state.volume === 35, 10_000)
+    await phone.front()
+    await phone.press('VOLUME_UP', 'VOLUME_UP')
+    await phone.waitFor('the volume keys', view => view.playing?.level === 45, 5000)
+    await tv.waitFor('the volume keys to be kept', state => state.volume === 45, 10_000)
   },
 
   async 'a stream and a photo'() {

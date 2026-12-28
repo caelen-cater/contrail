@@ -8,9 +8,12 @@
  */
 import { $ } from 'bun'
 import { writeFileSync } from 'node:fs'
+import { connect, createServer } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
+import type { Browser } from 'playwright'
 import { PNG } from 'pngjs'
+import { Person, startBrowser } from '../../../e2e/src/browser.ts'
 import { type Frame, latency, readFrames } from '../../../e2e/src/frames.ts'
 import { serveMedia } from '../../../e2e/src/media.ts'
 import { suite } from '../../../e2e/src/suite.ts'
@@ -117,6 +120,84 @@ async function share(): Promise<void> {
   await phone.scene('mirror')
 }
 
+/** At the display again, but as somebody whom it does not know. */
+async function atTheDisplayAsAStranger(): Promise<void> {
+  const known = phone.view?.displays.find(({ name, known }) => known && name === 'Kitchen TV')
+  await phone.say('home')
+  if (known) await phone.say(`forget ${known.id}`)
+  await Bun.sleep(1500)
+  await phone.say(`open ${(await tv.status()).pairing.url}`)
+  await phone.scene('ready')
+  await phone.front()
+}
+
+/** Nothing of the app films the screen or keeps it lit. */
+const atRest = () => until('the app to come to rest', async () => {
+  const services = await phone.shell('dumpsys', 'activity', 'services', APP).text()
+  const power = await phone.shell('dumpsys', 'power').text()
+  // Newer versions list what was held in the past as well.
+  const held = /Wake Locks: size=\d+([\s\S]*?)(Suspend Blockers|\n\n)/.exec(power)?.[1] ?? ''
+  return !(services.includes('SharingService') && /isForeground=true/.test(services)) && !held.includes('contrail:sharing')
+}, 15_000)
+
+/** Puts a file where photos and films are, and gives its address there. */
+async function inTheGallery(name: string, kind: 'images' | 'video'): Promise<string> {
+  const path = `/sdcard/${kind === 'images' ? 'Pictures' : 'Movies'}/${name}`
+  await phone.shell('mkdir', '-p', path.slice(0, path.lastIndexOf('/')))
+  await $`adb push ${join(made.folder, name)} ${path}`.quiet()
+  await phone.shell('content', 'call', '--method', 'scan_volume', '--uri', 'content://media', '--arg', 'external_primary').nothrow()
+  await phone.shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', `file://${path}`).nothrow()
+  const all = `content://media/external/${kind}/media`
+  const id = await until(`${name} in the gallery`, async () => /_id=(\d+)/.exec(await phone.shell('content', 'query', '--uri', all, '--projection', '_id:_display_name', '--where', `"_display_name='${name}'"`).text())?.[1], 30_000)
+  return `${all}/${id}`
+}
+
+/** "Send to Contrail" in the share sheet of another app, which lends the file for as long as our screen is there. */
+const shareFile = (address: string, type: string) =>
+  phone.shell('am', 'start', '-W', '-a', 'android.intent.action.SEND', '-d', address, '-t', type, '--eu', 'android.intent.extra.STREAM', address, '--grant-read-uri-permission', '-n', `${APP}/sh.contrail.phone.MainActivity`)
+
+/**
+ * Makes one network of the phone and this computer, as at home. An emulator sits behind a network of its own, so
+ * whatever is meant for the phone's address there is taken to the app through adb. Neither the phone nor the display
+ * knows of it. The way takes the place of a Wi-Fi, and nothing else is different.
+ */
+async function oneNetwork(): Promise<() => Promise<void>> {
+  const uid = /uid:(\d+)/.exec(await phone.shell('pm', 'list', 'packages', '-U', APP).text())![1]!
+  const waysIn = new Map<number, number>()
+  const wayIn = async () => {
+    const sockets = await phone.shell('cat', '/proc/net/tcp6', '/proc/net/tcp').nothrow().text()
+    // 0A is the state of a port that somebody waits at.
+    const port = sockets.split('\n').map(line => line.trim().split(/\s+/)).find(([, , , state, , , , owner]) => state === '0A' && owner === uid)?.[1]
+    if (!port) throw new Error('the app waits at no port')
+    const there = parseInt(port.split(':').at(-1)!, 16)
+    if (!waysIn.has(there)) waysIn.set(there, Number((await $`adb forward tcp:0 tcp:${there}`.quiet().text()).trim()))
+    return waysIn.get(there)!
+  }
+  const server = createServer(async socket => {
+    socket.pause().on('error', () => socket.destroy())
+    try {
+      const there = connect(await wayIn(), '127.0.0.1')
+      there.on('error', () => socket.destroy()).on('close', () => socket.destroy())
+      socket.on('close', () => there.destroy())
+      socket.pipe(there).pipe(socket)
+    } catch (error) {
+      console.log(`      nobody at the phone to take it: ${(error as Error).message}`)
+      socket.destroy()
+    }
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as { port: number }
+  const rule = ['OUTPUT', '-d', '10.0.2.0/24', '-p', 'tcp', '-j', 'REDIRECT', '--to-ports', String(port)]
+  await $`sudo iptables -t nat -A ${rule}`.quiet()
+  return async () => {
+    await $`sudo iptables -t nat -D ${rule}`.quiet()
+    server.close()
+    for (const way of waysIn.values()) await $`adb forward --remove tcp:${way}`.quiet().nothrow()
+  }
+}
+
+let browser: Browser | undefined
+
 const steps: Record<string, () => Promise<string | void>> = {
   async 'the first start'() {
     await phone.open({ server: relay.host, name: 'Sam’s phone', hour: '13.0' }, { forget: true })
@@ -124,6 +205,48 @@ const steps: Record<string, () => Promise<string | void>> = {
     await Bun.sleep(4000)
     const picture = await phone.picture('start')
     expect(look(picture, [0.1, 0.1, 0.9, 0.4]).varied > 0.005 && look(picture, [0.1, 0.1, 0.9, 0.4]).light > 0.15, 'there is no sky')
+  },
+
+  async 'a no on the display, while the phone still asks what to share'() {
+    await atTheDisplayAsAStranger()
+    await phone.tap('Share this screen')
+    const { approval } = await tv.waitFor('the question', ({ approval }) => approval !== null, 60_000)
+    await tv.call('POST', 'approval', { id: approval!.id, allow: false })
+    await phone.scene('trouble')
+    // The question of the system is still there, and the person says yes to it.
+    await phone.agreeToFilm()
+    await Bun.sleep(1500)
+    await atRest()
+    const { cast } = await tv.status()
+    expect(cast.state === 'idle', `the display shows ${JSON.stringify(cast)}`)
+    expect(phone.view?.failure?.reason === 'declined', `the phone says ${JSON.stringify(phone.view?.failure)}`)
+    const said = await $`adb logcat -d -s Contrail:I`.quiet().nothrow().text()
+    expect(said.includes('the screen was let go of'), 'the test did not get as far as filming the screen')
+    await phone.front()
+    await phone.picture('declined')
+  },
+
+  async 'stop in the notification, while the display still asks'() {
+    await atTheDisplayAsAStranger()
+    await phone.tap('Share this screen')
+    await phone.agreeToFilm()
+    await phone.scene('approve')
+    await tv.waitFor('the question', ({ approval }) => approval !== null, 60_000)
+    await phone.shell('cmd', 'statusbar', 'expand-notifications')
+    await phone.find('Putting your screen on Kitchen TV')
+    await Bun.sleep(800)
+    await phone.picture('notification-asking')
+    if (!(await phone.nodes()).some(node => /^Stop$/i.test(node.text))) await phone.tap(/^Expand/i).catch(() => {})
+    await phone.tap(/^Stop$/i)
+    await phone.shell('cmd', 'statusbar', 'collapse')
+    await tv.waitFor('the question to go', ({ approval }) => approval === null, 10_000)
+    await atRest()
+    await phone.scene('ready')
+    await Bun.sleep(1500)
+    expect((await tv.status()).cast.state === 'idle', 'the screen went up after all')
+    await phone.say('home')
+    await phone.scene('home')
+    await phone.front()
   },
 
   async 'a mirror by typed code, with someone at the display saying yes'() {
@@ -203,6 +326,40 @@ const steps: Record<string, () => Promise<string | void>> = {
     expect(!services.includes('SharingService') || !/isForeground=true/.test(services), 'the app still films the screen')
   },
 
+  async 'a mirror goes on when the phone changes its network'() {
+    await share()
+    await phone.shell('am', 'start', '-W', '-n', `${APP}/sh.contrail.phone.PatternActivity`)
+    // The app does less once nobody has looked at it for half a minute.
+    await Bun.sleep(35_000)
+    const { sid } = (await tv.status()).cast.session!
+    const network = async () => /\(?(WIFI|MOBILE|CELLULAR)/.exec((await phone.shell('dumpsys', 'connectivity').text()).split('\n').find(line => /Active default network/.test(line)) ?? '')?.[1]
+      ?? (await phone.shell('ip', 'route', 'get', here).text()).split('\n')[0]?.trim()
+    /** Switches the Wi-Fi, and says for how long the display then had no new picture. */
+    const wifi = async (to: 'enable' | 'disable', watch: number) => {
+      const at = Date.now()
+      await phone.shell('svc', 'wifi', to)
+      let last = 0
+      while (Date.now() - at < 60_000 && !(Date.now() - at > watch && Date.now() - last < 3000)) {
+        await Bun.sleep(1000)
+        last = (readFrames(tv.frames).at(-1)?.at ?? 0) / 1000
+      }
+      const { cast } = await tv.status()
+      expect(cast.state === 'playing' && cast.session?.sid === sid, `after "wifi ${to}" the display says ${JSON.stringify(cast)}, and the phone ${phone.view?.scene}`)
+      expect(Date.now() - last < 5000, `no picture came any more after "wifi ${to}". The phone: ${await sending()}`)
+      const times = readFrames(tv.frames).map(frame => frame.at / 1000).filter(time => time > at - 3000)
+      return Math.max(...times.slice(1).map((time, i) => time - times[i]!)) / 1000
+    }
+    const before = await network()
+    const away = await wifi('disable', 20_000)
+    const meanwhile = await network()
+    const back = await wifi('enable', 45_000)
+    await phone.press('BACK')
+    await phone.press('HOME')
+    await phone.say('stop')
+    await idle()
+    return `from ${before} to ${meanwhile} in ${away.toFixed(1)} s without a picture, and back in ${back.toFixed(1)} s`
+  },
+
   async 'the sound of the phone plays on the display'() {
     if (!speakers) return 'not run'
     await atTheDisplay()
@@ -275,13 +432,48 @@ const steps: Record<string, () => Promise<string | void>> = {
     await idle()
   },
 
+  async 'a stream, and somebody else with a browser in step'() {
+    await atTheDisplay()
+    await phone.say(`play ${made.origin}/hls/index.m3u8`)
+    await tv.waitFor('the stream', ({ cast }) => cast.state === 'playing' && near(cast.media?.duration, 60_000, 1500), 40_000)
+    await phone.waitFor('the remote control', view => view.scene === 'remote' && view.playing?.state === 'playing')
+    await Bun.sleep(1000)
+    await phone.picture('stream')
+    // Ana presses Share, hears that something is on, leaves it on and has its remote control.
+    browser ??= await startBrowser()
+    const ana = await Person.arrive(browser)
+    await ana.openPattern()
+    await ana.scan(tv)
+    await ana.click('Share this screen')
+    await approve()
+    await ana.click('Leave it on')
+    const button = (name: string) => ana.page.getByRole('button', { name, exact: true }).first()
+    const slider = (name: string | RegExp) => ana.page.getByRole('slider', { name }).evaluate(input => (input as HTMLInputElement).valueAsNumber)
+    await button('Pause').click()
+    await tv.waitFor('the pause', ({ cast }) => cast.state === 'paused', 5000)
+    await phone.waitFor('her pause', view => view.playing?.state === 'paused', 5000)
+    await phone.front()
+    await phone.tap('Forward 10 seconds')
+    const at = (await tv.waitFor('the jump', ({ cast }) => (cast.media?.position ?? 0) > 9500, 8000)).cast.media!.position
+    await until('her page to follow the jump', async () => near((await slider('Position')) * 1000, at, 1100), 10_000)
+    await phone.tap('Play')
+    await tv.waitFor('the stream again', ({ cast }) => cast.state === 'playing', 5000)
+    await button('Pause').waitFor({ timeout: 5000 })
+    await phone.say('volume 30')
+    await until('her page to follow the volume', async () => near(await slider(/volume/i), 30, 1), 10_000)
+    await ana.page.getByRole('slider', { name: /volume/i }).focus()
+    await ana.page.keyboard.press('ArrowDown')
+    const { cast } = await tv.waitFor('a lower volume', ({ cast }) => cast.volume.level < 30, 5000)
+    await phone.waitFor('her volume', view => view.playing?.level === cast.volume.level, 5000)
+    await phone.tap('Stop')
+    await idle()
+    await phone.scene('ready')
+    await ana.leave()
+  },
+
   async 'a photo from another app'() {
     await phone.say('home')
-    await $`adb push ${join(made.folder, 'plan.png')} /sdcard/Pictures/plan.png`.quiet()
-    await phone.shell('content', 'call', '--method', 'scan_volume', '--uri', 'content://media', '--arg', 'external_primary').nothrow()
-    await phone.shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Pictures/plan.png').nothrow()
-    const id = await until('the photo in the gallery', async () => /_id=(\d+)/.exec(await phone.shell('content', 'query', '--uri', 'content://media/external/images/media', '--projection', '_id:_display_name', '--where', "\"_display_name='plan.png'\"").text())?.[1], 30_000)
-    await phone.shell('am', 'start', '-W', '-a', 'android.intent.action.SEND', '-d', `content://media/external/images/media/${id}`, '-t', 'image/png', '--eu', 'android.intent.extra.STREAM', `content://media/external/images/media/${id}`, '--grant-read-uri-permission', '-n', `${APP}/sh.contrail.phone.MainActivity`)
+    await shareFile(await inTheGallery('plan.png', 'images'), 'image/png')
     await phone.tap('Kitchen TV')
     // This phone is behind a network of its own, so the display cannot fetch it, and it takes the other way.
     const { cast } = await tv.waitFor('the photo', ({ cast }) => cast.state === 'playing' && cast.media?.mime === 'image/png', 60_000)
@@ -290,7 +482,55 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.picture('photo')
     await phone.tap('Stop')
     await idle()
-    return `as ${cast.session?.mode}`
+    const way = `as ${cast.session?.mode}`
+    if (sdk < 31) return `${way}. This Android does not know the pictures that not every display knows`
+    // One of a kind that not every display knows is made into one that it does.
+    await $`ffmpeg -loglevel error -y -i ${join(made.folder, 'plan.png')} -frames:v 1 -c:v libaom-av1 -cpu-used 8 -still-picture 1 ${join(made.folder, 'harbour.avif')}`
+    await phone.say('home')
+    await shareFile(await inTheGallery('harbour.avif', 'images'), 'image/avif')
+    await phone.tap('Kitchen TV')
+    await tv.waitFor('the converted photo', ({ cast }) => cast.state === 'playing' && cast.media?.mime === 'image/jpeg' && cast.media.title === 'harbour', 60_000)
+    await phone.say('stop')
+    await idle()
+    return `${way}, and an AVIF as JPEG`
+  },
+
+  async 'a video straight across the network, also after the app was swiped away'() {
+    await phone.say('home')
+    const apart = await oneNetwork()
+    try {
+      await $`cp ${join(made.folder, 'film.mp4')} ${join(made.folder, 'quay.mp4')}`.quiet()
+      await shareFile(await inTheGallery('quay.mp4', 'video'), 'video/mp4')
+      await phone.tap('Kitchen TV')
+      const { cast } = await tv.waitFor('the video', ({ cast }) => cast.state === 'playing' && cast.media?.title === 'quay', 60_000)
+      expect(cast.session?.mode === 'url', `it came as ${cast.session?.mode}`)
+      await phone.waitFor('the remote control', view => view.scene === 'remote')
+      const lent = async () => (await phone.shell('dumpsys', 'activity', 'permissions').nothrow().text()).split('\n').some(line => line.includes('UriPermission') || (line.includes(APP) && line.includes('content://')))
+      const process = async () => (await phone.shell('pidof', APP).nothrow().text()).trim()
+      const [was, before] = [await lent(), await process()]
+      // What a swipe in the list of recent apps does. The permission to open the file goes with the screen.
+      const stacks = (await phone.shell('am', 'stack', 'list').text()).split(/\n(?=\s*(?:Root)?(?:Task|Stack) id=)/)
+      const stack = /(?:Task|Stack) id=(\d+)/.exec(stacks.find(text => text.includes(`${APP}/`)) ?? '')?.[1]
+      expect(stack, `the app has no task: ${stacks.join(' | ').slice(0, 400)}`)
+      await phone.shell('am', 'stack', 'remove', stack)
+      await Bun.sleep(3000)
+      const activities = await phone.shell('dumpsys', 'activity', 'activities').text()
+      expect(!activities.includes(`${APP}/sh.contrail.phone.MainActivity`) || !/Hist.*sh\.contrail\.phone\.MainActivity/.test(activities), 'the app is still open')
+      const now = await lent()
+      await phone.say('seek 40000')
+      await tv.waitFor('the jump', ({ cast }) => (cast.media?.position ?? 0) > 39_000 && cast.state === 'playing', 20_000)
+      await Bun.sleep(4000)
+      const later = (await tv.status()).cast
+      expect(later.state === 'playing' && later.session?.mode === 'url' && later.session.sid === cast.session.sid, `the display says ${JSON.stringify(later)}`)
+      expect(before && await process() === before, 'the app has started again')
+      await phone.say('stop')
+      await idle()
+      await atRest()
+      return `as ${cast.session.mode}, permission to open it ${was} before the swipe and ${now} after it`
+    } finally {
+      await apart()
+      await phone.front()
+    }
   },
 
   async 'a video of this phone, with a jump into it'() {
@@ -509,6 +749,7 @@ for (const [name, step] of Array.from({ length: times }, () => Object.entries(st
 writeFileSync(join(folder, 'display.txt'), world.log('Kitchen TV'))
 console.log(failed ? `${failed} failed` : 'All passed')
 phone.close()
+await browser?.close()
 made.close()
 void films.stop(true)
 if (failed) console.log(world.logs(40))

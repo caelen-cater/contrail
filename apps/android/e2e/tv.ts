@@ -24,6 +24,8 @@ export interface State {
   sound?: boolean
   notice?: string
   devices: number
+  /** What it was set to last. It is kept a few seconds after it has changed. */
+  volume?: number
   /** Whether the sky behind the home screen is painted. */
   sky?: boolean
 }
@@ -156,11 +158,16 @@ export class Television {
 
   /** Goes down a list with the remote until the line that begins with these words has the focus, and presses OK. */
   async choose(line: string): Promise<void> {
+    await this.reach(line)
+    await this.press('DPAD_CENTER')
+  }
+
+  async reach(line: string): Promise<void> {
     const seen: string[] = []
     for (let i = 0; i < 16; i++) {
       // Without a look at the page a step down could go past the line.
       const focused = await until('something with the focus', () => this.focused(), 60_000)
-      if (focused.startsWith(line)) return this.press('DPAD_CENTER')
+      if (focused.startsWith(line)) return
       seen.push(focused)
       await this.press('DPAD_DOWN')
     }

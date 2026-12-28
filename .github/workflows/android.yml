@@ -305,6 +305,8 @@ jobs:
         with: { name: web, path: apps/web/dist, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v8
         with: { name: phone-apk, path: apk, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
+      - run: bunx playwright install --with-deps chromium
+        working-directory: e2e
       - uses: actions/download-artifact@v8
         with: { name: receiver, path: target/debug, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - name: Start the phone
