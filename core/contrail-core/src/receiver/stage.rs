@@ -171,6 +171,8 @@ struct Session {
     wants_play: bool,
     /// The last order to play or pause that the player has not confirmed.
     ordered: Option<bool>,
+    /// Whether the player last said that it plays or that it is paused, whatever it had to load since.
+    played: Option<bool>,
     seek_later: Option<Millis>,
     /// Until when the first `media.load` or `rtc.offer` has to come.
     first_media_by: Option<Millis>,
@@ -422,6 +424,7 @@ impl Stage {
             rtc: Rtc::default(),
             wants_play: true,
             ordered: None,
+            played: None,
             seek_later: None,
             first_media_by: None,
             over_at: None,
@@ -501,6 +504,7 @@ impl Stage {
         session.first_media_by = None;
         session.wants_play = !request.paused;
         session.ordered = None;
+        session.played = None;
         session.seek_later = None;
         // From `loading` to `loading` is a new start too.
         session.state = PlaybackState::Connecting;
@@ -729,10 +733,11 @@ impl Stage {
         };
         if let PlaybackState::Playing | PlaybackState::Paused = state {
             let playing = state == PlaybackState::Playing;
-            let moved = matches!(
-                session.state,
-                PlaybackState::Playing | PlaybackState::Paused
-            ) && session.state != state;
+            // Loading in between does not hide it: that is when people press the button most.
+            let moved = session
+                .played
+                .replace(playing)
+                .is_some_and(|before| before != playing);
             if session.ordered == Some(playing) {
                 session.ordered = None;
             } else if moved && session.ordered.is_none() && !covered {

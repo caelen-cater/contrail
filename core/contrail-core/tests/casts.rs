@@ -525,6 +525,52 @@ fn the_displays_own_controls_count_too() {
     );
 }
 
+/// On a slow network, whoever holds the remote mostly presses it while the film loads.
+#[test]
+fn the_displays_own_controls_count_while_the_film_loads() {
+    let mut world = stage(8, &["Alice"]);
+    world.autoplay = false;
+    world.ask(0, open("alice-01", Mode::Url, None)).unwrap();
+    world.ask(0, load("alice-01")).unwrap();
+    world.player(PlayerState::Playing);
+    let before = world.receiver.orders().len();
+    let mut undone = |state: PlayerState, words: &str| {
+        world.player(PlayerState::Buffering);
+        world.player(state);
+        assert_eq!(world.receiver.orders().len(), before, "{words}");
+    };
+    undone(PlayerState::Paused, "a pause is not taken back");
+    undone(PlayerState::Playing, "nor is going on");
+    undone(PlayerState::Playing, "and more loading changes nothing");
+}
+
+#[test]
+fn a_sender_that_pauses_while_the_film_loads_gets_its_pause() {
+    let mut world = stage(8, &["Alice"]);
+    world.autoplay = false;
+    world.ask(0, open("alice-01", Mode::Url, None)).unwrap();
+    world.ask(0, load("alice-01")).unwrap();
+    world.player(PlayerState::Playing);
+    world.player(PlayerState::Buffering);
+    world.ask(0, Body::Pause { sid: None }).unwrap();
+    world.player(PlayerState::Playing);
+    assert!(matches!(
+        world.receiver.orders().last(),
+        Some(PlayerOrder::Pause)
+    ));
+    world.player(PlayerState::Paused);
+    let paused = world.receiver.orders().len();
+    // And the other way round.
+    world.player(PlayerState::Buffering);
+    world.ask(0, Body::Play { sid: None }).unwrap();
+    world.player(PlayerState::Paused);
+    assert_eq!(world.receiver.orders().len(), paused + 1);
+    assert!(matches!(
+        world.receiver.orders().last(),
+        Some(PlayerOrder::Play)
+    ));
+}
+
 #[test]
 fn a_late_report_about_the_last_film_says_nothing_about_this_one() {
     let mut world = stage(9, &["Alice"]);
