@@ -92,8 +92,8 @@ h1, h2, h3, p, ul, figure { margin: 0; }
   [data-sky="dawn"] .plate-now .sky { background-image: url("../assets/sky-dawn-tall.webp"), var(--air); }
 }
 
-/* Deeper at noon, where the words reach far down. Its hour is light, as its words are. */
-.plate-day { --veil: linear-gradient(rgb(9 38 105 / .46), rgb(9 38 105 / .44) 72%, rgb(9 38 105 / .34)); }
+/* Deeper at noon, where the words reach far down, and as soft light, which leaves its trails white. Its hour is light, as its words are. */
+.plate-day { --deep: linear-gradient(rgb(0 14 62 / .95), rgb(0 14 62 / .9) 72%, rgb(0 14 62 / .9)); }
 .plate-dusk { --veil: linear-gradient(rgb(10 18 60 / .4), rgb(10 18 60 / .3) 46%, rgb(10 18 60 / 0) 74%); }
 /* The evening: deeper overhead for the top, and the pale haze of a low sun from the ground up, for dark ink. */
 .plate-gold { --veil: linear-gradient(rgb(14 40 92 / .44), rgb(14 40 92 / 0) 24%), linear-gradient(rgb(255 242 220 / 0) 12%, rgb(255 242 220 / .44) 32%, rgb(255 242 220 / .3) 74%, rgb(255 242 220 / 0)); }

@@ -30,6 +30,8 @@
 
 /* On a narrow one the words go from edge to edge. */
 @media (max-width: 639px) {
+  /* And what the page is about begins higher over the low light, where the ink is dark. */
+  :is([data-sky="dusk"], [data-sky="dawn"]) { --now-deep: linear-gradient(rgb(0 12 60 / .9) 46%, rgb(0 12 60 / 0) 72%); }
   [data-sky="day"] { --now-where: linear-gradient(#000 4rem, transparent calc(var(--words) - 4rem), rgb(0 0 0 / .5) calc(var(--words) - 2rem), #000 var(--words), #000 calc(var(--words) + 15rem), rgb(0 0 0 / .5) calc(var(--words) + 18rem), transparent calc(var(--words) + 21rem)); }
 }
 /* In a low window, such as a phone on its side, the code and what is under it reach nearly to the foot, and so does the depth. */
