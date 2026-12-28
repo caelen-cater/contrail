@@ -42,8 +42,11 @@ bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh
 CONTRAIL_SITE= CONTRAIL_PUPPET=9105 CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME=Kitchen "$app" > build/kitchen.log 2>&1 &
 kitchen=$!
 pids="$pids $kitchen"
+script -q build/found.txt dns-sd -B _contrail._tcp local. > /dev/null 2>&1 &
+one=$!
 bun scripts/nearby.ts $sender 9105 http://127.0.0.1:$films || failed=1
-dns-sd -B _contrail._tcp local. > build/found.txt 2>&1 & one=$!; sleep 3; kill $one; cat build/found.txt
+kill $one
+echo 'what the system itself finds:' && cat build/found.txt
 kill $kitchen 2>/dev/null || true
 
 # The panel once more, and the settings, in both appearances.

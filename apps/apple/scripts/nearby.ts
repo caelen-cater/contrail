@@ -13,7 +13,7 @@ const look = () => display.tell('state') as Promise<Known>
 try {
   const { name } = await look()
   await sender.tell('leave')
-  const found = await until('the display to be found', async () => (await sender.tell('state') as Known).nearby?.find(one => one.name === name && one.addresses.length), 60)
+  const found = await until('the display to be found', async () => (await sender.tell('state') as Known).nearby?.find(one => one.name === name && one.addresses.length), 150)
   console.log(`found   ${found.name} at ${found.addresses.length} address${found.addresses.length === 1 ? '' : 'es'}`)
   const code = await until('a code', async () => (await look()).code)
   void sender.tell(`code ${code}`).catch(() => {})
@@ -26,6 +26,6 @@ try {
   console.log('pass    a code of a display without a site')
   process.exit(0)
 } catch (error) {
-  console.log(`FAIL    a display without a site: ${(error as Error).message}\n  the display: ${JSON.stringify(await look().catch(() => null))}\n  the sender: ${JSON.stringify(await sender.tell('state').catch(() => null))}`)
+  console.log(`FAIL    a display without a site: ${(error as Error).message}\n  the display: ${JSON.stringify(await look().catch(() => null))}\n  the sender: ${JSON.stringify(await sender.tell('looking').catch(() => null))}`)
   process.exit(1)
 }

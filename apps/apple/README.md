@@ -1,12 +1,16 @@
 # Contrail for Apple TV, Mac, iPhone and iPad
 
+![Five screens of the app for iPhone: what to share, a code being typed at sunset, the display's question, a shared screen, and a film in the dark appearance](../../docs/apple/iphone.webp)
+
+![An iPad that controls a film, and an iPad that is a display](../../docs/apple/ipad.webp)
+
 One Xcode project, made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `project.yml`, and one Swift package, `ContrailKit`, that the apps share.
 
 | App | What it is for | State |
 | --- | --- | --- |
 | `TV/` | A display: the home screen, the question about somebody new, films, streams, pictures, files and mirrors, settings with the remote | Runs in the simulator, and passes the conformance suite there. Not yet tried on an Apple TV |
 | `Mac/` | Shares a screen, a window, an app, a link or a file from the menu bar, and can be a display itself | Runs on GitHub's Macs, and passes the conformance suite in both roles. The system's picker needs a person, so sharing a real screen has not been tried: the tests share a picture and a tone made for it |
-| `Phone/` | iPhone and iPad: shares the screen, photos, films, files, the camera and links, scans and takes typed codes, controls what is on, and can be a display itself. `Broadcast/` sends the screen before iOS 27, and `Share/` is "Send to Contrail" in the share sheet of other apps | Written, and not yet seen running |
+| `Phone/` | iPhone and iPad: shares the screen, photos, films, files, the camera and links, scans and takes typed codes, controls what is on, and can be a display itself. `Broadcast/` sends the screen before iOS 27, and `Share/` is "Send to Contrail" in the share sheet of other apps | Runs in the simulators of an iPhone and an iPad, and passes the conformance suite there in both roles. A simulator has no camera and cannot send its screen, so the scanner, the camera, both ways to send the screen and the extension in `Broadcast/` have not run yet: that takes a real iPhone |
 
 ## Build
 

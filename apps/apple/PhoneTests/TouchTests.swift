@@ -108,6 +108,24 @@ final class TouchTests: XCTestCase {
         picture("home")
     }
 
+    /// One of the photos that every simulator has, through the system's own picker.
+    func testAPhoto() throws {
+        let app = start()
+        try letIn(app)
+        tap(app.buttons["Photo"].firstMatch)
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
+        if !photo.waitForExistence(timeout: 40) { print(app.debugDescription) }
+        sleep(1)
+        picture("photos")
+        tap(photo)
+        wait(for: text(app, "Showing on"), 60)
+        _ = try display.until("the photo") { $0["phase"] as? String == "live" && $0["video"] as? Bool == true ? true : nil }
+        sleep(1)
+        picture("photo")
+        tap(app.buttons["Stop"].firstMatch)
+        wait(for: text(app, "Share to"))
+    }
+
     func testAWrongCodeAndTheWayBack() {
         let app = start()
         tap(app.buttons["Type the code"].firstMatch)

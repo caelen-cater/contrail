@@ -174,6 +174,7 @@ final class Desk {
             guard let self else { return }
             puppet?.counts = host == nil ? await MirrorPeer.latest?.soundCounts() ?? [:] : await player.soundCounts()
         }
+        puppet.more["looking"] = { [weak self, weak puppet] _ in puppet?.counts = ["is blocked": self?.finder.isBlocked == true ? 1 : 0] }
         puppet.more["open"] = { [weak self] link in
             guard let self else { return }
             await sharing.reach { await $0.open(link: link) }
