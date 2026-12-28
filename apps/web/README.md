@@ -79,7 +79,7 @@ The landing page's cut of Mona Sans ("Contrail Sans", `site/tools/font.py`, 64 K
 - The figures of one width have a barred nought and a 1 with a foot. They are right for a code, which has neither, and wrong for a clock, so times use the ordinary figures.
 - The optical size is named in the stylesheet wherever type is large. WebKit on Linux does not pick it by itself.
 
-Type and picture must not queue in front of the part that reaches the display. So the page starts in the system's type on the sky's plain colours, and `main.ts` lets the stylesheet name both once that part is in (`has-type`, `has-sky`). A browser that has had them, here or on the landing page, shows them from the first picture. The client and its WebAssembly are asked for from the head of the page (`modulepreload`, `preload`), not after the page's own script has run.
+Type and picture must not queue in front of the part that reaches the display. So the page starts in the system's type on the sky's plain colours, and `main.ts` lets the stylesheet name both once that part is in (`has-type`, `has-sky`). A browser that has had them, here or on the landing page, shows them from the first picture. The client and its WebAssembly are both asked for at the first line of `main.ts`, and no longer one after the other. They are not asked for from the head of the page: there they share the line with the stylesheet and the script, and the first picture came 60 ms later on a slow phone.
 
 ## Headers
 

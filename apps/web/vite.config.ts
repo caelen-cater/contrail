@@ -87,12 +87,9 @@ function sharedWithSite(): Plugin {
       order: 'post',
       handler(html, { bundle }) {
         const tags = [{ tag: 'script', attrs: { src: make().names.first }, injectTo: 'head' as const }]
-        // The part that reaches the display, asked for with the page and not after the page's own script has run.
-        const hints = Object.values((forPeople && bundle) || {}).flatMap(file => {
-          if (file.type === 'chunk' && file.name === 'client') return [{ tag: 'link', attrs: { rel: 'modulepreload', href: `/${file.fileName}`, crossorigin: true }, injectTo: 'head' as const }]
-          if (file.fileName.endsWith('.wasm')) return [{ tag: 'link', attrs: { rel: 'preload', as: 'fetch', type: 'application/wasm', href: `/${file.fileName}`, crossorigin: true, fetchpriority: 'low' }, injectTo: 'head' as const }]
-          return []
-        })
+        // Where the core is, for main.ts, which asks for it as soon as it runs and not only when the client does.
+        const hints = Object.values((forPeople && bundle) || {}).filter(file => file.fileName.endsWith('.wasm'))
+          .map(file => ({ tag: 'meta', attrs: { name: 'contrail-core', content: `/${file.fileName}` }, injectTo: 'head' as const }))
         return { html, tags: [...tags, ...hints] }
       },
     },
