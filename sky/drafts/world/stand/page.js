@@ -18,11 +18,11 @@ gl.bindRenderbuffer(gl.RENDERBUFFER, deep); gl.renderbufferStorageMultisample(gl
 gl.bindFramebuffer(gl.FRAMEBUFFER, many)
 gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colour); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, deep)
 
-function draw(t) {
+function draw(t, live = false) {
   const frame = shot(t, world, [width, height])
   frame.gl = gl; frame.step = step; frame.size = [width, height]
   if (!world.skip.includes('air') || air.fresh) air.ready(frame)
-  world.prepare(frame)
+  world.prepare(frame, live)
   gl.bindFramebuffer(gl.FRAMEBUFFER, many); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.viewport(0, 0, width, height)
   gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); air.behind(frame); gl.depthMask(true)
   world.draw(frame)
@@ -37,4 +37,4 @@ const ready = world.ready.then(() => {
   console.warn(JSON.stringify({ took: Object.fromEntries(Object.entries(world.took).map(([k, v]) => [k, Math.round(v)])), megabytes: Math.round(gl.held / 1048576) }))
 })
 window.film = { ready, draw: t => { if (gl.isContextLost()) throw new Error('context lost'); draw(t) }, canvas, world, gl }
-if (!ask.has('film')) ready.then(() => { const start = performance.now(), run = () => { draw((performance.now() - start) / 1000 % (shot.seconds ?? 4)); requestAnimationFrame(run) }; run() })
+if (!ask.has('film')) ready.then(() => { const start = performance.now(), run = () => { draw((performance.now() - start) / 1000 % (shot.seconds ?? 4), true); requestAnimationFrame(run) }; run() })

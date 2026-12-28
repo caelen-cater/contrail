@@ -5,9 +5,8 @@
 //   world.draw(frame, target)
 import { Ground } from './draw/ground.js'
 import { WATER, Water } from './draw/water.js'
-import { MAPS } from './draw/common.js'
 import { WHOLE, allLinked, into, matrix, program, texture, whole } from './draw/gl.js'
-import { DICE, FIELDS, LANDUSE, MAP, USEFUL } from './draw/common.js'
+import { DICE, FIELDS, LANDUSE, MAP, MAPS, USEFUL } from './draw/common.js'
 import { Houses } from './draw/houses.js'
 import { Trees } from './draw/trees.js'
 import { Solid, Things } from './draw/solid.js'
@@ -47,7 +46,7 @@ void main() {
 export class World {
   constructor(gl, { air, step = 3, seed = 7, make = null, skip = [] } = {}) {
     Object.assign(this, { gl, air, step, seed, skip, frames: {} })
-    for (const name of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear', 'EXT_float_blend']) gl.getExtension(name)
+    gl.getExtension('EXT_color_buffer_half_float'); this.fine = !!gl.getExtension('EXT_color_buffer_float')
     // What a step costs and gives. 3: nothing is spared, 2: ordinary computers, 1: small ones, 0: the least that is still this place
     this.how = { map: [512, 512, 1024, 1024][step], wide: [512, 1024, 2048, 2048][step], shade: [512, 512, 1024, 1024][step], page: [512, 512, 1024, 1024][step], waves: [128, 128, 256, 256][step], taps: [1, 1, 2, 3][step], procedural: [3, 6, 10, 15][step], reach: [1.2, 1.5, 1.8, 2.2][step] }
     this.water = new Water(gl, this.how.waves)
@@ -74,7 +73,7 @@ export class World {
     this.slopes = texture(gl, { width: n, deep: MAPS, format: 'rg16f', levels: true, sharp: 8 })
     this.shades = texture(gl, { width: this.how.shade, deep: MAPS, format: 'r16f' })
     this.shadeNow = [0, 1].map(() => texture(gl, { width: this.how.shade, format: 'r16f' }))
-    this.surface = texture(gl, { width: n, deep: MAPS, format: 'r32f', near: true })
+    this.surface = texture(gl, { width: n, deep: MAPS, format: this.fine ? 'r32f' : 'r16f', near: true })
     this.grain = texture(gl, { width: 512, format: 'rgba8', data: land.grain, levels: true, repeat: true, sharp: 4 }); this.grain.mips()
     let longest = 0
     for (const [i, m] of land.maps.entries()) {
@@ -154,7 +153,11 @@ export class World {
     return clampTo(x, m.x0) === x && clampTo(z, m.z0) === z ? m : OUTSIDE(m, x, z)
   }
 
-  prepare(frame) { if (!this.skip.includes('waves')) this.water.ready(frame.time); this.shadow(frame); this.trees.ready() }
+  /** The world's own small pictures for this frame. `live` spreads the work: shadows then follow the sun a map at a time. */
+  prepare(frame, live = false) {
+    if (!this.skip.includes('waves')) this.water.ready(frame.time)
+    this.shadow(frame, live ? 1 : MAPS); this.trees.ready(live ? 1 : 4)
+  }
 
   draw(frame) {
     const { gl } = this, turn = matrix.times(frame.projection, matrix.turnOnly(frame.view)), eye = frame.camera.position

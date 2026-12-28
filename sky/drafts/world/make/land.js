@@ -1,6 +1,6 @@
 // The lie of the land: where the sea is, how high the hills rise, and what water makes of it.
 import { Grid, erode } from './erode.js'
-import { clamp, mix, noise, smooth, waves } from './noise.js'
+import { clamp, mix, noise, smooth } from './noise.js'
 
 /** Where the town is meant to be: 26 km ahead of the place over which a flight starts. The town looks for its own spot nearby. */
 export const TOWN = [3200, -26000]

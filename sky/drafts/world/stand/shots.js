@@ -18,7 +18,7 @@ export function frameOf({ time, position, look, fov = 50, near = 1, far = 6e5, e
 
 /** How a camera would open for the light that a sun at this height leaves. */
 export function exposureFor(height) {
-  const table = [[-90, 260], [-18, 260], [-12, 230], [-8, 170], [-4.2, 88], [-2, 22], [0, 4.2], [3, 2.1], [8, 1.45], [14, 1.08], [30, 0.86], [90, 0.8]]
+  const table = [[-90, 260], [-18, 260], [-12, 230], [-8, 170], [-4.2, 88], [-2, 22], [0, 6], [3, 3], [8, 1.7], [14, 1.08], [30, 0.86], [90, 0.8]]
   let i = 1; while (table[i][0] < height) i++
   const [a, b] = [table[i - 1], table[i]], t = (height - a[0]) / (b[0] - a[0])
   return Math.exp(mix(Math.log(a[1]), Math.log(b[1]), t))
@@ -32,7 +32,7 @@ const strip = (sun, more = {}) => (t, world, size) => {
 
 /** From the start of a flight, 10,600 m up, to the window of the house. `u` runs from 0 to 1, and as well backwards. */
 export function descent(u, world, size, time = 300) {
-  const { home } = world.land, [lx, lz] = home.look, e = clamp(u * u * (3 - 2 * u) * 0.75 + u * 0.25), far = 26470 * Math.exp(Math.log(30 / 26470) * e), high = mix(10600, 0, 0) * Math.exp(Math.log(3.4 / 10600) * e)
+  const { home } = world.land, [lx, lz] = home.look, e = clamp(u * u * (3 - 2 * u) * 0.75 + u * 0.25), far = 26470 * Math.exp(Math.log(30 / 26470) * e), high = 10600 * Math.exp(Math.log(3.4 / 10600) * e)
   const from = bearingOf(-home.x, -home.z), to = bearingOf(lx, lz), way = ((to - from + 540) % 360) - 180, turn = from + way * smooth(0.12, 0.93, e), d = towards(turn, 0)
   const at = world.stand(home.x + d[0] * far, home.z + d[2] * far, 0, 0), ground = world.stand(home.x, home.z, 0, home.y), floor = Math.max(world.heightAt(at[0], at[2]), 0) + 6 * smooth(0.35, 0.8, e) + 2
   at[1] = mix(high, Math.max(high + home.y, 0) + at[1], smooth(0, 0.3, e)); at[1] = Math.max(at[1], world.stand(at[0], at[2], 0, 0)[1] + Math.min(floor, home.y + high))
@@ -43,8 +43,7 @@ export function descent(u, world, size, time = 300) {
 
 export const shots = {
   high: (t, world, size) => frameOf({ time: 40 + t, position: [0, 10600, -245 * t], look: towards(10, -14), fov: 50, near: 200, exposure: exposureFor(14), sun: [-41, 14], size }),
-  descent: (t, world, size) => descent(t / 8, world, size),
-  'descent-look': (t, world, size) => descent(t / 8, world, size),
+  descent: Object.assign((t, world, size) => descent(t / 8, world, size), { seconds: 8 }),
   bay: (t, world, size) => {
     const { town } = world.land, from = world.stand(town.x - 1380 + 78 * t, town.z + 980 - 42 * t, 300, 0), to = world.stand(town.x + 250, town.z - 150, 10, 0)
     return frameOf({ time: 40 + t, position: from, look: [to[0] - from[0], to[1] - from[1], to[2] - from[2]], fov: 45, near: 8, exposure: exposureFor(22), sun: [262, 22], size })

@@ -32,13 +32,3 @@ export function noise(x, y, seed = 0) {
   const low = (COS[r] * u + SIN[r] * (v - 1)) * (1 - s) + (COS[w] * (u - 1) + SIN[w] * (v - 1)) * s
   return top + (low - top) * t
 }
-
-export function waves(x, y, octaves, seed = 0, fall = 0.5) {
-  let sum = 0, size = 1
-  for (let o = 0; o < octaves; o++) {
-    sum += size * noise(x, y, seed + o)
-    const nx = 1.6 * x - 1.2 * y, ny = 1.2 * x + 1.6 * y
-    x = nx + 17.3; y = ny - 9.1; size *= fall
-  }
-  return sum
-}

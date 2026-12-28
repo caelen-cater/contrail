@@ -1,6 +1,6 @@
 // A town that grew: streets that follow the shore and the slope, lanes that climb between them, houses along both.
-import { clamp, dice, mix, noise, smooth, unit2 } from './noise.js'
-import { evenly, lengthOf, relaxed, rounded, toStretch, trace } from './lines.js'
+import { clamp, dice, mix, noise, smooth } from './noise.js'
+import { evenly, lengthOf, relaxed, rounded, trace } from './lines.js'
 
 const around = (grid, x, z, reach) => {
   const g = [(grid.at(x + reach, z) - grid.at(x - reach, z)) / (2 * reach), (grid.at(x, z + reach) - grid.at(x, z - reach)) / (2 * reach)]

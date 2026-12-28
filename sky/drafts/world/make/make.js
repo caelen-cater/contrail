@@ -2,7 +2,7 @@
 import { Grid } from './erode.js'
 import { TOWN, inland, shapeLand } from './land.js'
 import { clamp, dice, mix, noise, smooth, unit2 } from './noise.js'
-import { distances, evenly, lengthOf, relaxed, rounded, toStretch, trace } from './lines.js'
+import { distances, evenly, lengthOf, rounded, toStretch, trace } from './lines.js'
 import { findRivers, layFloors } from './rivers.js'
 import { findPlaces, joinPlaces } from './roads.js'
 import { Taken, buildHarbour, buildHouses, findHarbour, layStreets, lightStreets } from './town.js'

@@ -1,5 +1,5 @@
 // Villages where people would settle, and the roads between them: each takes the way that costs least to build.
-import { clamp, dice, noise, unit2 } from './noise.js'
+import { clamp, dice, noise } from './noise.js'
 import { evenly, relaxed, rounded } from './lines.js'
 
 /** Places for villages and small towns: low, level, near water, not too close to each other. [x, z, size] */

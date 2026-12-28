@@ -1,7 +1,7 @@
 // Trees. Four of them grow at the start, leaf by leaf, and are drawn once from sixty-four sides into a small book of
 // pictures (colour, direction, depth of shade). After that a tree is one square that shows the three nearest sides
 // (octahedral impostors, after Ryan Brucks), lit anew in every frame. Where they stand follows from the fields.
-import { WHOLE, program, texture } from './gl.js'
+import { program, texture } from './gl.js'
 import { DICE, EARTH, FIELDS, HOME, LANDUSE, MAP } from './common.js'
 import { dice } from '../make/noise.js'
 
