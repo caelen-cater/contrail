@@ -63,8 +63,15 @@ class PretendPlayer : Player {
         this.volume = volume
     }
 
-    override fun offer(offer: RtcDescription, servers: List<IceServer>, report: (MediaEvent) -> Unit) =
+    /** How often it had been stopped when the last offer came. */
+    @Volatile
+    var stopsBeforeOffer: Int? = null
+        private set
+
+    override fun offer(offer: RtcDescription, servers: List<IceServer>, report: (MediaEvent) -> Unit) {
+        stopsBeforeOffer = stops
         report(MediaEvent.Refused(offer.generation, "a pretend player has no camera to look through"))
+    }
 
     override fun candidate(candidate: RtcCandidate) {}
 

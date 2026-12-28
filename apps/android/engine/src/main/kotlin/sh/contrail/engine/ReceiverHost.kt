@@ -154,6 +154,9 @@ class ReceiverHost(
         private var cast: Cast? = null
         private var pictured = false
 
+        /** The player still has what the last cast has left. It goes when black covers it, or when something else comes. */
+        private var stale = false
+
         /** Whether a key has reached this display. Then a question can be answered here, also one that began with a number. */
         private var touched = false
 
@@ -262,7 +265,7 @@ class ReceiverHost(
             if (over) return
             drain()
             // Black has covered the last picture of a cast that is over, so it can go now.
-            if (pictured && !director.videoOn && cast == null) player.stop()
+            if (pictured && !director.videoOn && cast == null) clear()
             pictured = director.videoOn
             publish()
             val deadline = listOfNotNull(engine.deadline(), director.deadline, weather.deadline, codeUntil, saveVolumeAt, lookAt).min()
@@ -270,6 +273,11 @@ class ReceiverHost(
                 tick()
                 followUp()
             }
+        }
+
+        private fun clear() {
+            player.stop()
+            stale = false
         }
 
         private fun tick() {
@@ -329,6 +337,7 @@ class ReceiverHost(
                 is ReceiverEvent.DevicesChanged -> known.value = engine.devices()
                 is ReceiverEvent.IceServersReady -> offered?.let { (offer, candidates) ->
                     offered = null
+                    if (stale) clear()
                     player.offer(offer, event.servers, reporter(cast, null))
                     candidates.forEach(player::candidate)
                 }
@@ -341,7 +350,7 @@ class ReceiverHost(
                 is PlayerOrder.Open -> {
                     offered = null
                     // A new cast takes the place of the last one, whose sound must not go on under it.
-                    if (cast != null) player.stop()
+                    if (cast != null) clear()
                     cast = Cast(order.mode, order.ownerName, order.title)
                     director.castStarted(now)
                 }
@@ -366,7 +375,7 @@ class ReceiverHost(
                 }
                 is PlayerOrder.AddCandidate -> offered?.second?.add(order.candidate) ?: player.candidate(order.candidate)
                 is PlayerOrder.Halt -> {
-                    player.stop()
+                    clear()
                     cast?.failed = order.code
                     director.pictureGone(now)
                 }
@@ -376,7 +385,12 @@ class ReceiverHost(
                     offered = null
                     director.castEnded(now)
                     // The last picture stays until black covers it. The sound does not.
-                    if (director.videoOn) player.pause() else player.stop()
+                    if (director.videoOn) {
+                        player.pause()
+                        stale = true
+                    } else {
+                        clear()
+                    }
                 }
             }
         }
@@ -390,6 +404,7 @@ class ReceiverHost(
             cast.state = PlayState.LOADING
             cast.progress = Progress(seekable = !order.isImage())
             cast.progressAt = now
+            if (stale) clear()
             player.load(order, reporter(cast, order.load))
         }
 

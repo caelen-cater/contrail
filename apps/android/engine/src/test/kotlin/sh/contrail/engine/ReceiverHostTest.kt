@@ -22,6 +22,7 @@ import sh.contrail.core.LinkTarget
 import sh.contrail.core.MediaRequest
 import sh.contrail.core.MediaSource
 import sh.contrail.core.PlaybackState
+import sh.contrail.core.RtcDescription
 import sh.contrail.core.SenderEvent
 import sh.contrail.core.StoredPairing
 import sh.contrail.core.newIdentity
@@ -144,6 +145,30 @@ class ReceiverHostTest {
         assertEquals(listOf("Ada's phone"), bench.host.devices.value.map { it.name })
         bench.host.forget(bench.host.devices.value.single().device)
         assertTrue(again.next<SenderEvent.Ended>("the goodbye").failure.toString().isNotEmpty())
+    }
+
+    @Test
+    fun `a mirror takes the place of a film that is still on`() {
+        val phone = Phone(LinkTarget.Link(bench.until("a link") { it.pairing.url != null }.pairing.url!!))
+        allow()
+        phone.ready()
+        val film = newSessionId()
+        phone.send(Command.OpenSession(film, CastMode.Url))
+        phone.send(Command.Load(MediaRequest(sid = film, source = MediaSource.Url("http://127.0.0.1/film.mp4"))))
+        bench.until("black") { it.phase == Phase.STARTING }
+        bench.host.screensShow(Shown.BLACK)
+        bench.until("the film") { it.phase == Phase.LIVE }
+        bench.host.screensShow(Shown.CAST)
+
+        val stops = bench.player.stops
+        val mirror = newSessionId()
+        phone.send(Command.OpenSession(mirror, CastMode.Mirror))
+        phone.send(Command.OfferRtc(RtcDescription(mirror, 1, "v=0\r\n")))
+        bench.until("the end of it") { it.phase == Phase.STARTING || it.phase == Phase.ENDING }
+        // Otherwise the player would take the connection for one that brings a file, and show nothing of it.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (bench.player.stopsBeforeOffer == null && System.nanoTime() < deadline) Thread.sleep(20)
+        assertEquals("the player lets go of the film before the mirror comes", stops + 1, bench.player.stopsBeforeOffer)
     }
 
     @Test
