@@ -75,8 +75,13 @@ internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boo
 
     val activity = LocalActivity.current
     val root = LocalView.current
-    val light = picture == null && !Ink.on(look, null).deep
-    SideEffect { activity?.let { WindowCompat.getInsetsController(it.window, root).isAppearanceLightStatusBars = light } }
+    val ink = Ink.on(look, null)
+    SideEffect {
+        WindowCompat.getInsetsController(activity?.window ?: return@SideEffect, root).run {
+            isAppearanceLightStatusBars = picture == null && !ink.deep
+            isAppearanceLightNavigationBars = picture == null && !ink.dark
+        }
+    }
 
     PhoneScreen(
         view, page, around, look, hands, onPage,

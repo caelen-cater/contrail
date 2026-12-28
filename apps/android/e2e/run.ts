@@ -67,6 +67,9 @@ const painted = () => tv.waitFor('a painted sky', state => state.sky, 90_000).th
 /** Everyone lets the film play to a moment where it is surely on the display. */
 const settle = () => Bun.sleep(2500)
 
+/** An emulator without a graphics card may take its time to put a picture on its screen. */
+const shows = (what: string, name: string) => until(`${what} not to be one plain colour`, async () => look(await tv.picture(name), [0.1, 0.1, 0.9, 0.9]).varied > 0.05, 30_000)
+
 const steps: Record<string, () => Promise<string | void>> = {
   async 'the home screen, with a code that can be scanned and typed'() {
     await tv.open({ server: relay.host, name: 'Kitchen TV', place: 'Chicago,41.88,-87.63,US', weather: '2,40,14,240,21', hour: '13.0' }, { forget: true })
@@ -166,7 +169,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     await tv.allow()
     await tv.waitFor('the film', state => state.phase === 'LIVE', 30_000)
     await settle()
-    expect(look(await tv.picture('film'), [0.1, 0.1, 0.9, 0.9]).varied > 0.05, 'the film is one plain colour')
+    await shows('film', 'film')
     const paused = () => tv.state.paused
     // Held for too long, it is still one press.
     await tv.hold('DPAD_CENTER')
@@ -191,10 +194,10 @@ const steps: Record<string, () => Promise<string | void>> = {
     await ana.playLink(`${films.origin}/hls/index.m3u8`)
     await tv.waitFor('the stream', state => state.phase === 'LIVE' && state.title !== undefined, 30_000).catch(() => tv.waitFor('the stream', state => state.phase === 'LIVE', 1000))
     await settle()
-    expect(look(await tv.picture('hls'), [0.1, 0.1, 0.9, 0.9]).varied > 0.05, 'the stream is one plain colour')
+    await shows('stream', 'hls')
     await ana.playLink(`${films.origin}/plan.png`)
     await settle()
-    expect(look(await tv.picture('photo'), [0.1, 0.1, 0.9, 0.9]).varied > 0.05, 'the picture is one plain colour')
+    await shows('picture', 'photo')
     await ana.playLink(`${films.origin}/not-there.mp4`)
     await tv.waitFor('a word about what went wrong', state => state.notice === 'LOAD', 30_000)
     await Bun.sleep(600)

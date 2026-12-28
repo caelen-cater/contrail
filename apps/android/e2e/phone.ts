@@ -10,7 +10,7 @@ import type { State } from './tv.ts'
 export const APP = 'sh.contrail.app'
 const MAIN = `${APP}/sh.contrail.phone.MainActivity`
 
-interface Node { text: string; label: string; x: number; y: number; bounds: [number, number, number, number] }
+interface Node { text: string; label: string; typed: boolean; x: number; y: number; bounds: [number, number, number, number] }
 
 export class Phone {
   /** What the desk behind the screens says, in the words of the desktop app's sender. */
@@ -120,7 +120,7 @@ export class Phone {
       const of = (name: string) => decode(new RegExp(` ${name}="([^"]*)"`).exec(node)?.[1] ?? '')
       const at = /\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(of('bounds'))?.slice(1).map(Number) as [number, number, number, number] | undefined
       const [text, label] = [of('text'), of('content-desc')]
-      return at && (text || label) && at[2] > at[0] && at[3] > at[1] ? [{ text, label, x: (at[0] + at[2]) / 2, y: (at[1] + at[3]) / 2, bounds: at }] : []
+      return at && (text || label) && at[2] > at[0] && at[3] > at[1] ? [{ text, label, typed: of('class') === 'android.widget.EditText', x: (at[0] + at[2]) / 2, y: (at[1] + at[3]) / 2, bounds: at }] : []
     })
   }
 
@@ -157,12 +157,15 @@ export class Phone {
    * loses keys while its keyboard comes up.
    */
   async typeInto(label: string, text: string): Promise<void> {
-    for (let i = 0; i < 6; i++) {
-      const field = (await this.nodes()).find(node => node.label === label)
+    for (let i = 0; i < 8; i++) {
+      const nodes = await this.nodes()
       // It is gone once what was typed has been taken.
-      if (!field || field.text === text) return
-      if (text.startsWith(field.text)) await this.type(text.slice(field.text.length))
-      else await this.press(...Array<string>(field.text.length).fill('DEL'))
+      if (nodes.length && !nodes.some(node => node.label === label)) return
+      // The words for a screen reader and the text are two nodes.
+      const there = nodes.find(node => node.typed)?.text ?? ''
+      if (there === text) return
+      if (text.startsWith(there)) await this.type(text.slice(there.length))
+      else await this.shell('input', 'keyevent', ...Array<string>(there.length).fill('KEYCODE_DEL'))
       await Bun.sleep(1200)
     }
     throw new Error(`"${text}" could not be typed into ${label}`)

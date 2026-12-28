@@ -69,6 +69,9 @@ const varied = () => {
 
 const idle = () => tv.waitFor('the home screen', ({ showing, cast }) => showing === 'home' && cast.state === 'idle', 20_000)
 
+/** What the phone says about the pictures that it sends. */
+const sending = async () => (await $`adb logcat -d -s Contrail:I`.quiet().nothrow().text()).split('\n').filter(line => line.includes('sending: ')).slice(-3).map(line => line.replace(/.*sending: /, '')).join('; ')
+
 /** The display again, from wherever the last step has left the phone. */
 async function atTheDisplay(): Promise<void> {
   if (phone.view?.scene === 'ready' && phone.view.display?.name === 'Kitchen TV') return phone.front()
@@ -120,7 +123,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     await Bun.sleep(8000)
     const seen = decodedSince(from, clock)
     const last = seen.frames.at(-1)
-    expect(seen.frames.length > 20, `only ${seen.frames.length} pictures came out of the decoder in 8 seconds`)
+    expect(seen.frames.length > 20, `only ${seen.frames.length} pictures came out of the decoder in 8 seconds. The phone: ${await sending()}`)
     expect(last!.width > last!.height && last!.width <= 1920 && last!.height <= 1080, `the picture is ${last!.width} by ${last!.height}`)
     expect(seen.readable >= seen.frames.length * 0.8, `${seen.frames.length - seen.readable} of ${seen.frames.length} pictures were damaged`)
     await phone.press('BACK')
@@ -131,7 +134,13 @@ const steps: Record<string, () => Promise<string | void>> = {
   },
 
   async 'a screen on which nothing moves goes on, pauses, and stops from the notification'() {
-    await phone.waitFor('the mirror', view => view.scene === 'mirror')
+    if (phone.view?.scene !== 'mirror') {
+      await atTheDisplay()
+      await phone.tap('Share this screen')
+      await phone.agreeToFilm()
+      await phone.scene('mirror')
+      await phone.press('HOME')
+    }
     await Bun.sleep(1500)
     const before = readFrames(tv.frames).length
     await Bun.sleep(4000)
@@ -193,8 +202,9 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.waitFor('the remote control', view => view.scene === 'remote' && view.playing?.state === 'playing')
     await Bun.sleep(1000)
     await phone.picture('remote')
+    const loud = (await tv.status()).cast.volume.level
     await phone.press('VOLUME_DOWN', 'VOLUME_DOWN')
-    await tv.waitFor('the volume', ({ cast }) => cast.volume.level === 90, 5000)
+    await tv.waitFor('the volume', ({ cast }) => cast.volume.level === loud - 10, 5000)
     await phone.say('pause')
     await tv.waitFor('the pause', ({ cast }) => cast.state === 'paused', 5000)
     await phone.tap('Forward 10 seconds')
@@ -321,7 +331,11 @@ const steps: Record<string, () => Promise<string | void>> = {
         await phone.picture('number')
         await phone.typeInto('Number on the display', number!)
       }],
-      [/Press pause/, () => phone.say('pause')],
+      [/Press pause/, async () => {
+        // The clock that plays the film in the suite starts a moment after it was asked to.
+        await phone.waitFor('the film', view => view.playing?.state === 'playing')
+        await phone.say('pause')
+      }],
       [/Seek to/, () => phone.say('seek 12000')],
       [/Press play/, () => phone.say('resume')],
       [/Change the volume/, () => phone.say('volume 40')],
@@ -413,6 +427,7 @@ for (const [name, step] of Array.from({ length: times }, () => Object.entries(st
     failed++
     console.log(`FAIL  ${name}\n      ${(error as Error).message}\n      It went through ${phone.scenes.slice(-8).join(', ')}`)
     await phone.picture(`failed-${name.split(/[ ,:]/).slice(0, 3).join('-')}`).catch(() => {})
+    await $`adb logcat -d > ${join(folder, `failed-${failed}.txt`)}`.quiet().nothrow()
     await $`adb logcat -c`.quiet().nothrow()
     // What was left over from this step would stand in the way of the next one.
     await phone.press('WAKEUP').catch(() => {})

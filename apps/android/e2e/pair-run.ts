@@ -40,7 +40,7 @@ const phone = await Phone.on(join(folder, 'phone'), phoneName)
 const home = (state: { phase: string; url?: string; problem?: string }) => state.phase === 'HOME' && state.url && !state.problem
 /** An emulator without a graphics card takes its time to put a picture on its screen. */
 const settle = () => Bun.sleep(4000)
-const shows = async (name: string) => expect(look(await tv.picture(name), [0.2, 0.2, 0.8, 0.8]).varied > 0.03, `the television shows one plain colour for ${name}`)
+const shows = (name: string) => until(`more than one plain colour for ${name}`, async () => look(await tv.picture(name), [0.2, 0.2, 0.8, 0.8]).varied > 0.03, 30_000)
 
 const steps: Record<string, () => Promise<string | void>> = {
   async 'both apps start, and the phone is let in with the remote'() {
