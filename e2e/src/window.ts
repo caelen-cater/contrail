@@ -191,6 +191,26 @@ const tests: Tests = {
     })
   },
 
+  async 'the window closes in the middle of a cast, and says goodbye'(stage) {
+    await paint(stage.media)
+    // What F4 does here is up to the window manager, and it is what the cross in a title bar does.
+    for (const [name, keys] of [['Porch', 'ctrl+q'], ['Attic', 'alt+F4']] as const) {
+      const tv = await Tv.start(stage, name)
+      await withBrowser(async browser => {
+        const ana = await Person.arrive(browser)
+        await ana.scan(tv.receiver)
+        if (name === 'Porch') await ana.playLink(`${stage.media.origin}/red.mp4`)
+        else await pick(ana, `${stage.media.folder}/red.mp4`)
+        await tv.shows('red', 0)
+        await tv.screen.keys(keys)
+        const code = await stage.world.ended(name)
+        expect(code === 0, `${keys} ended the display with ${code}`)
+        // Without a goodbye the page takes 12 seconds to notice.
+        await until('the page to say so', async () => /dropped|switched off|not online/i.test(await ana.page.locator('main').innerText()), 4000)
+      })
+    }
+  },
+
   async 'a screen stays on when its connection is made again'(stage) {
     const tv = await Tv.start(stage, 'Terrace')
     await withBrowser(async browser => {

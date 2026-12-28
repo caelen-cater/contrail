@@ -157,6 +157,13 @@ export class World {
     return { TURN_URLS: `turn:${address}:${port}?transport=udp`, TURN_SECRET: secret }
   }
 
+  /** Waits until a program has ended by itself. Gives its exit code. */
+  async ended(name: string, timeout = 5000): Promise<number> {
+    const { process } = this.#processes.findLast(running => running.name === name)!
+    const late = Bun.sleep(timeout).then(() => { throw new Error(`${name} did not end in ${timeout / 1000} seconds`) })
+    return Promise.race([process.exited, late])
+  }
+
   /** Pulls the plug of a display. */
   unplug(name: string): Promise<void> {
     return this.#end(name, 'SIGKILL')

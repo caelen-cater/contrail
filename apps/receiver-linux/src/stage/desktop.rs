@@ -16,6 +16,9 @@ use crate::media::VideoOutput;
 
 const APP_ID: &str = "sh.contrail.Receiver";
 
+/// How many seconds the program may take to end after its window has been closed.
+const LAST_WORDS: u32 = 10;
+
 pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
     gstgtk4::plugin_register_static().context("could not register the video sink")?;
     // WebKit names its sandboxes after us, and a Flatpak may only use names of its own.
@@ -140,9 +143,18 @@ fn watch_input(window: &gtk::ApplicationWindow, options: &StageOptions) {
     window.add_controller(presses);
 
     let events = options.events.clone();
-    window.connect_close_request(move |_| {
-        let _ = events.send(StageEvent::Closed);
-        glib::Propagation::Proceed
+    window.connect_close_request(move |window| {
+        if events.send(StageEvent::Closed).is_err() {
+            return glib::Propagation::Proceed;
+        }
+        // The app says goodbye to everyone, stops the player and then says `Order::Quit`.
+        // Until then this thread has to run: a player lets go of its picture here.
+        window.set_visible(false);
+        glib::timeout_add_seconds_local_once(LAST_WORDS, || {
+            tracing::error!("the display did not end by itself");
+            std::process::exit(1);
+        });
+        glib::Propagation::Stop
     });
 }
 
