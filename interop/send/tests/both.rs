@@ -121,21 +121,21 @@ async fn watch(state: &Path, film: &str, display: &str) {
 }
 
 /// The core's receiver in place of a display, with a player that only says what it was told.
-struct Kitchen {
+struct Room {
     link: String,
     /// What it was told to load.
     urls: Arc<Mutex<Vec<String>>>,
     tasks: JoinSet<()>,
 }
 
-impl Kitchen {
+impl Room {
     /// It is on this network, or at a relay and nowhere else.
-    async fn start(relay: Option<&str>) -> Self {
+    async fn start(name: &str, relay: Option<&str>) -> Self {
         let net = Net::new(&TlsOptions::default()).unwrap();
         let listener = bind(0).await.unwrap();
         let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
         let profile = Profile {
-            name: "Kitchen".into(),
+            name: name.into(),
             kind: DeviceKind::Tv,
             app: "test/1".into(),
             caps: Caps {
@@ -165,7 +165,7 @@ impl Kitchen {
             while let Some(event) = events.recv().await {
                 let order = match event {
                     ReceiverEvent::Player(order) => order,
-                    // Somebody is in the kitchen, and says yes to everybody.
+                    // Somebody is in there, and says yes to everybody.
                     ReceiverEvent::Prompt(Prompt { id, .. }) => {
                         receiver
                             .with(move |receiver, now| receiver.answer(now, id, true, None))
@@ -212,40 +212,38 @@ async fn a_known_display_somewhere_else_and_then_nowhere() {
     let folder = tempfile::tempdir().unwrap();
     let film = film(folder.path());
     let relay = relay::start().await;
-    let mut kitchen = Kitchen::start(Some(&relay)).await;
+    let mut cabin = Room::start("Cabin", Some(&relay)).await;
     let run = |words: &'static [&'static str]| run(folder.path(), words);
     let link = "https://example.org/film.mp4";
 
-    let words = ["play", link, "--on", &kitchen.link, "--leave"];
+    let words = ["play", link, "--on", &cabin.link, "--leave"];
     let (worked, said, errors) = self::run(folder.path(), &words).await;
-    assert!(
-        worked && said.contains("plays on Kitchen"),
-        "{said}{errors}"
-    );
+    assert!(worked && said.contains("plays on Cabin"), "{said}{errors}");
     let (_, said, _) = run(&["list"]).await;
+    let line = said.lines().find(|line| line.starts_with("Cabin"));
     assert!(
-        said.contains("Contrail  not seen on this network"),
+        line.is_some_and(|line| line.ends_with("not seen on this network")),
         "{said}"
     );
 
-    let words = ["play", &film, "--on", "kitchen"];
+    let words = ["play", &film, "--on", "cabin"];
     let (worked, _, errors) = self::run(folder.path(), &words).await;
     assert!(
-        !worked && errors.contains("Kitchen is not on this network"),
+        !worked && errors.contains("Cabin is not on this network"),
         "{errors}"
     );
-    let (worked, said, _) = run(&["check", "--on", "kitchen", "--replace"]).await;
+    let (worked, said, _) = run(&["check", "--on", "cabin", "--replace"]).await;
     assert!(worked && said.contains("not tried: the display is not on this network"));
     assert!(said.contains("What was tried worked."), "{said}");
 
-    let mut control = Sender::start(folder.path(), &["control", "--on", "kitchen"]);
+    let mut control = Sender::start(folder.path(), &["control", "--on", "cabin"]);
     control.says("Playing").await;
-    kitchen.tasks.shutdown().await;
+    cabin.tasks.shutdown().await;
     control.says("Getting it back").await;
-    let words = &["play", "https://example.org/film.mp4", "--on", "kitchen"];
+    let words = &["play", "https://example.org/film.mp4", "--on", "cabin"];
     let (worked, said, errors) = run(words).await;
-    assert!(!worked && said.contains("Looking for kitchen"), "{said}");
-    assert!(errors.contains("Kitchen did not answer"), "{errors}");
+    assert!(!worked && said.contains("Looking for cabin"), "{said}");
+    assert!(errors.contains("Cabin did not answer"), "{errors}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -264,7 +262,7 @@ async fn the_same_words_play_a_film_everywhere() {
     let address = format!("127.0.0.1:{}", tv.address.port());
     watch(folder.path(), &film, &address).await;
 
-    let kitchen = Kitchen::start(None).await;
+    let kitchen = Room::start("Kitchen", None).await;
     watch(folder.path(), &film, &kitchen.link).await;
     let urls = kitchen.urls.lock().unwrap().clone();
     assert!(
