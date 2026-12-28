@@ -118,7 +118,7 @@ The limits of section 16 of the protocol are exact, and counted in Durable Objec
 
 Some limits are there for the bill, and count what one client address does in all: 1,000 open sockets, 300 new codes in 10 minutes and a million envelopes an hour. By calculation, that keeps what one address can cost through its sockets to two or three dollars a day. Plain requests are another matter, and so are many addresses: see "Before the address is widely known".
 
-A device that does not read what it is sent is cut off when a megabyte waits for it. Cloudflare takes frames of up to 32 MB before the Worker sees them, and the Worker then closes the socket. It cannot refuse them earlier, so somebody who sends several of those at once can use up the memory of a room, and its devices then have to dial again.
+A device that does not read what it is sent is cut off when a megabyte waits for it. Cloudflare takes frames of up to 32 MB before the Worker sees them, and the Worker then closes the socket. It cannot refuse them earlier. When there are too many at once, Cloudflare closes some of those sockets itself, with 1013. We sent 24 frames of 31 MB to one room at the same moment, and the display in it kept its connection.
 
 Nor can a Worker end a connection by itself. It can only ask, with a Close frame, and somebody who ignores that can go on sending, at our expense. After 5,000 more frames the room starts again, which does end all its connections, and that address gets no new ones for an hour. The others are back within a second or so. Casts that are running do not notice.
 
@@ -214,6 +214,6 @@ We recommend the paid plan, and with it three things. None of them is a wall.
 bunx wrangler deploy --var SWITCHED_OFF:true
 ```
 
-From then on `/v1/*`, `/c/*` and `/.well-known/*` answer 503, and each room closes its sockets when it next wakes up, which takes four minutes at most. Only the site and `/send` stay. Casts that are running go on. `bun run deploy` switches it on again, and everybody comes back by themselves: devices keep trying, at most every 30 seconds each. To close every socket once and go on, do one after the other, with five minutes in between.
+From then on `/v1/*`, `/c/*` and `/.well-known/*` answer 503, and each room closes its sockets when it next wakes up, which takes four minutes at most. When we tried it, a test display was cut off after less than three. Only the site and `/send` stay. Casts that are running go on. `bun run deploy` switches it on again, and everybody comes back by themselves: devices keep trying, at most every 30 seconds each. To close every socket once and go on, do one after the other, with five minutes in between.
 
 To take the site away too, set `workers_dev = false`, deploy, and delete the routes in the dashboard.
