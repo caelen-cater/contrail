@@ -31,10 +31,12 @@ tasks.test {
 
 tasks.register<JavaExec>("paint") {
     group = "application"
-    description = "Paints the sky at several hours and in several kinds of weather into build/pictures. Needs Mesa."
+    description = "Paints the sky at several hours and in several kinds of weather into build/pictures. Needs Mesa. -Psize=1080x2340 paints it for a phone."
     classpath = sourceSets["test"].runtimeClasspath
     mainClass = "sh.contrail.sky.PaintKt"
-    args(layout.buildDirectory.dir("pictures").get().asFile.path)
+    val size = providers.gradleProperty("size").orNull
+    args(layout.buildDirectory.dir(if (size == null) "pictures" else "pictures-$size").get().asFile.path)
+    size?.let { systemProperty("size", it) }
     providers.gradleProperty("only").orNull?.let { args(it) }
     providers.gradleProperty("at").orNull?.let { args(it) }
     environment("EGL_PLATFORM", "surfaceless")

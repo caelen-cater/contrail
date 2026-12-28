@@ -12,6 +12,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import sh.contrail.core.DeviceKind
 import sh.contrail.shared.Device
+import sh.contrail.shared.logToSystem
 
 /** The whole app: a display that waits, and shows what is cast to it. */
 class MainActivity : ComponentActivity() {

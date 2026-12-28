@@ -143,11 +143,14 @@ class Desk(
     /** The system is asking what to share, or for permission. */
     fun choosing(source: Source) = act { beginWish(source, null) }
 
-    /** The answer to [choosing], or something that needs no question. */
-    fun show(content: Content) = act {
-        val wish = wish
-        if (wish != null && wish.content == null && wish.source == content.source) wish.content = content else beginWish(content.source, content)
+    /** The answer to [choosing]. When the person has changed their mind in the meantime, nobody needs it any more. */
+    fun chosen(content: Content) = act {
+        val wish = wish?.takeIf { it.content == null && it.source == content.source }
+        if (wish != null) wish.content = content else release(content)
     }
+
+    /** Something that needs no question. */
+    fun show(content: Content) = act { beginWish(content.source, content) }
 
     /** The person changed their mind while the system was asking. */
     fun choseNothing() = act { if (wish?.content == null) dropWish() }

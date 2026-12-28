@@ -64,6 +64,12 @@ abstract class TokensTask : DefaultTask() {
             }
         }
 
+        val corners = buildString {
+            appendLine("    object Radius {")
+            for ((key, value) in group("radius")) appendLine("        val $key = ${value.removeSuffix("px").toInt()}.dp")
+            appendLine("    }")
+        }
+
         val file = out.get().file("sh/contrail/shared/design/Tokens.kt").asFile
         file.parentFile.mkdirs()
         file.writeText(
@@ -80,7 +86,8 @@ abstract class TokensTask : DefaultTask() {
             |${colours("Colour", "colour")}
             |${colours("Mark", "mark", "m")}
             |$motion
-            |$sizes}
+            |$sizes
+            |$corners}
             |
             """.trimMargin(),
         )

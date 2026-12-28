@@ -20,7 +20,7 @@ import sh.contrail.shared.sky.SkyPainter
 
 /** This device as a display: its settings, its player and its receiver. There is one, for as long as the app lives. */
 class Device private constructor(context: Context, kind: DeviceKind, app: String) {
-    val settings = SettingsStore(File(context.filesDir, "settings.json")) { Settings(name = name(context)) }
+    val settings = settings(context)
     private val loop = Loop("contrail", SystemClock::elapsedRealtime)
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).build()
     private val abilities = Abilities(context)
@@ -59,6 +59,12 @@ class Device private constructor(context: Context, kind: DeviceKind, app: String
 
     companion object {
         private var made: Device? = null
+        private var store: SettingsStore? = null
+
+        /** What its owner has chosen, which an app may want to know before this device is a display. */
+        @Synchronized
+        fun settings(context: Context): SettingsStore =
+            store ?: SettingsStore(File(context.applicationContext.filesDir, "settings.json")) { Settings(name = name(context)) }.also { store = it }
 
         @Synchronized
         fun get(context: Context, kind: DeviceKind, app: String): Device =

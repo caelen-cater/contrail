@@ -1,0 +1,121 @@
+package sh.contrail.phone
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.core.content.edit
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import sh.contrail.core.DeviceKind
+import sh.contrail.engine.Loop
+import sh.contrail.engine.Trust
+import sh.contrail.engine.sending.Desk
+import sh.contrail.engine.sending.SendView
+import sh.contrail.engine.sending.ShelfServer
+import sh.contrail.engine.sending.Source
+import sh.contrail.shared.AndroidVault
+import sh.contrail.shared.Device
+import sh.contrail.shared.Displays
+import sh.contrail.shared.Nearby
+import sh.contrail.shared.logToSystem
+import sh.contrail.shared.media.sending.SendingMedia
+
+/** Everything of the app that lives longer than its screens. There is one, for as long as the process lives. */
+class Phone private constructor(private val context: Context) {
+    val kind = if (context.resources.configuration.smallestScreenWidthDp >= 600) DeviceKind.Tablet else DeviceKind.Phone
+    val app = "contrail-android/${BuildConfig.VERSION_NAME}"
+    val settings = Device.settings(context)
+    val choices = Choices(context.getSharedPreferences("phone", Context.MODE_PRIVATE))
+    val media = SendingMedia(context)
+    private val displays = Displays(context)
+    private val network = Nearby(context)
+    private var watching: AutoCloseable? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val desk = Desk(
+        Loop("contrail-desk", SystemClock::elapsedRealtime), AndroidVault(context, "sending"),
+        // A server at home makes its own certificate.
+        Trust.apply(OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)).build(),
+        media, ShelfServer(),
+    ) { settings.values.value.let { Desk.About(it.name, it.relay, kind, app) } }
+
+    /** What of this device a display needs, so that the system must not put the app to sleep. */
+    enum class Need { NOTHING, SCREEN, CAMERA, FILE }
+
+    init {
+        logToSystem()
+        desk.start()
+        scope.launch { displays.all.collect { desk.nearby(it.values) } }
+        scope.launch { settings.values.map { it.name to it.relay }.distinctUntilChanged().collect { desk.settingsChanged() } }
+        scope.launch { desk.view.map(::need).distinctUntilChanged().collect { SharingService.follow(context, it) } }
+    }
+
+    private fun need(view: SendView): Need {
+        val showing = view.showing?.takeIf { it.needsUs }
+        // A file from the share sheet waits for a display first. A screen is being filmed as soon as the person agrees.
+        val wish = view.wish?.takeIf { view.display != null && (it.chosen || it.source != Source.FILE) }
+        return when (showing?.source ?: wish?.source) {
+            Source.SCREEN -> Need.SCREEN
+            Source.CAMERA -> Need.CAMERA
+            Source.FILE -> Need.FILE
+            Source.LINK, null -> Need.NOTHING
+        }
+    }
+
+    /** The app is on the screen: look for displays, and get a lost connection back. */
+    fun front() {
+        main.removeCallbacks(rest)
+        if (watching == null) {
+            displays.start()
+            watching = network.watch { desk.hurry() }
+        }
+        desk.hurry()
+    }
+
+    /** Nobody looks at the app any more. Someone who comes back in a moment finds everything as it was. */
+    fun back() {
+        main.postDelayed(rest, 30_000)
+    }
+
+    private val rest = Runnable {
+        displays.stop()
+        watching?.close()
+        watching = null
+    }
+
+    companion object {
+        private var made: Phone? = null
+
+        /** Call it from the main thread. */
+        fun get(context: Context): Phone = made ?: Phone(context.applicationContext).also { made = it }
+    }
+}
+
+/** What a person has chosen on this phone, and what they have been asked. */
+class Choices(private val kept: SharedPreferences) {
+    private val sounds = MutableStateFlow(kept.getBoolean("sound", false))
+
+    /** Whether the sound goes along with a shared screen. */
+    val sound: StateFlow<Boolean> = sounds.asStateFlow()
+
+    fun sound(on: Boolean) {
+        sounds.value = on
+        kept.edit { putBoolean("sound", on) }
+    }
+
+    /** The system is asked for the notification once, before the first screen is shared. */
+    var askedToNotify: Boolean
+        get() = kept.getBoolean("askedToNotify", false)
+        set(value) = kept.edit { putBoolean("askedToNotify", value) }
+}

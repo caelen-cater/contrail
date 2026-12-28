@@ -328,6 +328,6 @@ internal fun AboutPage(go: (Page) -> Unit) = PanelPage(
 @Composable
 private fun LicencesPage() {
     val resources = LocalResources.current
-    val text = remember { resources.openRawResource(R.raw.licences).bufferedReader().use { it.readText() } }
+    val text = remember { resources.openRawResource(sh.contrail.shared.R.raw.licences).bufferedReader().use { it.readText() } }
     ReadingPage("Licences", text)
 }

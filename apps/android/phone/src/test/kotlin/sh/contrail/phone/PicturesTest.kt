@@ -1,0 +1,214 @@
+package sh.contrail.phone
+
+import android.app.Application
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
+import java.time.LocalTime
+import java.time.ZonedDateTime
+import java.util.Locale
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import sh.contrail.core.CastMode
+import sh.contrail.core.DeviceKind
+import sh.contrail.core.PlaybackState
+import sh.contrail.engine.sending.Content
+import sh.contrail.engine.sending.Display
+import sh.contrail.engine.sending.Failure
+import sh.contrail.engine.sending.LiveFeed
+import sh.contrail.engine.sending.Playing
+import sh.contrail.engine.sending.Reason
+import sh.contrail.engine.sending.Scene
+import sh.contrail.engine.sending.SendView
+import sh.contrail.engine.sending.Showing
+import sh.contrail.engine.sending.Source
+import sh.contrail.engine.sending.Wish
+import sh.contrail.phone.ui.Around
+import sh.contrail.phone.ui.Frame
+import sh.contrail.phone.ui.Hands
+import sh.contrail.phone.ui.Page
+import sh.contrail.phone.ui.PhoneScreen
+import sh.contrail.phone.ui.PhoneSettings
+import sh.contrail.phone.ui.StillPicture
+import sh.contrail.phone.ui.flight
+import sh.contrail.shared.display.Ink
+import sh.contrail.sky.Scene as Sky
+import sh.contrail.sky.World
+
+/**
+ * Pictures of every screen, made on a computer without a phone. Look at them in phone/build/pictures. The skies come
+ * from `./gradlew :sky:paint` and `./gradlew :sky:paint -Psize=720x1560`, and without them the ground is plain.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class)
+class PicturesTest {
+    private enum class Shape(val qualifiers: String, val skies: String) {
+        PHONE("w412dp-h892dp-port-notnight-xhdpi", "pictures-720x1560"),
+        PHONE_DARK("w412dp-h892dp-port-night-xhdpi", "pictures-720x1560"),
+        SMALL("w340dp-h600dp-port-notnight-xhdpi", "pictures-720x1560"),
+        SIDEWAYS("w800dp-h360dp-land-notnight-xhdpi", "pictures"),
+        TABLET("w1200dp-h800dp-land-notnight-xhdpi", "pictures"),
+        TABLET_DARK("w1200dp-h800dp-land-night-xhdpi", "pictures"),
+    }
+
+    private val hours = mapOf("noon" to 13.0, "evening" to 18.5, "dusk" to 19.2, "night" to 22.5, "morning" to 6.6, "rain" to 15.0)
+    private val kitchen = Display("a", "Kitchen TV", DeviceKind.Tv, known = true, nearby = true, half = "K7")
+    private val lobby = Display("c", "Lobby", null, known = false, nearby = true, half = "7Q")
+    private val start = SendView(ready = true, scene = Scene.HOME, site = "contrail.sh", me = "Pixel 9", codeLength = 6, modes = listOf(CastMode.Url, CastMode.Mirror, CastMode.File))
+    private val known = start.copy(displays = listOf(kitchen, Display("b", "Meeting room 2", DeviceKind.Display, known = true, nearby = false, half = null), lobby))
+    private val there = start.copy(scene = Scene.READY, display = kitchen, found = true)
+    private val film = Playing(PlaybackState.PLAYING, CastMode.Url, true, "Pixel 9", "Big Buck Bunny", "video/mp4", 596_000, 83_000, 0, live = false, seekable = true, level = 45, muted = false, hidden = null)
+
+    private object Nothing : LiveFeed {
+        override fun close() {}
+    }
+
+    private fun mirror(source: Source, held: Boolean = false) = there.copy(scene = Scene.MIRROR, showing = Showing(source, null, Content.Live(source, Nothing), held, needsUs = true))
+
+    @Composable
+    private fun Sky(folder: String, name: String) {
+        val file = File(System.getProperty("contrail.skies"), "$folder/$name.png")
+        val image = remember(name) { if (file.exists()) BitmapFactory.decodeFile(file.path).asImageBitmap() else null }
+        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(Color(0xFF4A7AB0)))
+    }
+
+    private fun screen(
+        name: String, view: SendView, page: Page = Page.MAIN, sky: String = "noon", shapes: List<Shape> = listOf(Shape.PHONE, Shape.PHONE_DARK),
+        only: String? = null, settings: PhoneSettings = PhoneSettings(version = "0.1.0"), over: @Composable () -> Unit = {}, picture: (@Composable () -> Unit)? = null,
+    ) {
+        for (shape in shapes) {
+            RuntimeEnvironment.setQualifiers("en-rGB-${shape.qualifiers}")
+            val hour = hours.getValue(sky)
+            val look = Sky.guess(World(ZonedDateTime.now().toInstant().toEpochMilli(), lat = 41.88, lon = -87.63, hour = hour))
+            captureRoboImage(File(System.getProperty("contrail.pictures"), "$name-${shape.name.lowercase()}.png").path) {
+                // In a picture nothing moves.
+                CompositionLocalProvider(LocalInspectionMode provides true) {
+                    PhoneScreen(
+                        view, page, Around(if (shape.name.startsWith("TABLET")) "tablet" else "phone", LocalTime.of(16, 6), Locale.UK), look, object : Hands {}, onPage = {},
+                        only = only, settings = settings, sky = { Sky(shape.skies, sky) }, picture = picture,
+                    )
+                    over()
+                }
+            }
+        }
+    }
+
+    private val all = Shape.entries
+
+    @Test
+    fun `the first start`() = screen("start", start, sky = "evening", shapes = all)
+
+    @Test
+    fun `displays that are known, and one that is not`() = screen("home", known, shapes = all)
+
+    @Test
+    fun `displays at night`() = screen("home-night", known, sky = "night")
+
+    @Test
+    fun `something from another app`() = screen("home-shared", known.copy(wish = Wish(Source.FILE, "Harbour at dawn.mp4", true)), sky = "morning", shapes = listOf(Shape.PHONE))
+
+    @Test
+    fun `typing a code`() = screen("code", start, Page.CODE)
+
+    @Test
+    fun `half of a code is known already`() = screen("code-nearby", known, Page.CODE, only = "c", sky = "evening", shapes = listOf(Shape.PHONE, Shape.TABLET))
+
+    @Test
+    fun `a code that did not work`() = screen("code-wrong", known.copy(codeFailure = Failure(Reason.CODE_UNKNOWN)), Page.CODE, only = "c", shapes = listOf(Shape.PHONE, Shape.PHONE_DARK, Shape.SIDEWAYS))
+
+    @Test
+    fun `several displays with one code`() = screen("several", start.copy(scene = Scene.SEVERAL, several = listOf(kitchen, lobby)), shapes = listOf(Shape.PHONE))
+
+    @Test
+    fun `what to show`() = screen("ready", there, shapes = all)
+
+    @Test
+    fun `what to show at dusk`() = screen("ready-dusk", there, sky = "dusk", settings = PhoneSettings(sound = true))
+
+    @Test
+    fun `a link`() = screen("address", there, Page.ADDRESS)
+
+    @Test
+    fun `on the way`() = screen("sending", there.copy(scene = Scene.SENDING, wish = Wish(Source.SCREEN, null, true)))
+
+    @Test
+    fun `someone has to say yes`() = screen("approve", there.copy(scene = Scene.APPROVE, askedUntil = 41_000), sky = "evening", shapes = all)
+
+    @Test
+    fun `a number to type`() = screen("number", there.copy(scene = Scene.NUMBER, askedUntil = 52_000), shapes = listOf(Shape.PHONE, Shape.PHONE_DARK, Shape.TABLET))
+
+    @Test
+    fun `not that number`() = screen("number-wrong", there.copy(scene = Scene.NUMBER, askedUntil = 30_000, numberWrong = true), shapes = listOf(Shape.PHONE))
+
+    @Test
+    fun `someone else is on it`() = screen("replace", there.copy(scene = Scene.REPLACE, replace = "Ana’s laptop"), sky = "rain")
+
+    @Test
+    fun `the screen is shared`() = screen("mirror", mirror(Source.SCREEN), shapes = all)
+
+    @Test
+    fun `the screen takes off`() = screen(
+        "mirror-flight", mirror(Source.SCREEN), sky = "evening", shapes = listOf(Shape.PHONE, Shape.TABLET),
+        over = { Canvas(Modifier.fillMaxSize()) { flight(.8f, 1f, Ink.LIGHT) } },
+    )
+
+    @Test
+    fun `the camera is shared`() = screen("camera", mirror(Source.CAMERA), settings = PhoneSettings(canTurnCamera = true), shapes = listOf(Shape.PHONE, Shape.TABLET)) { Sky("pictures", "storm") }
+
+    @Test
+    fun `a film`() = screen("remote", there.copy(scene = Scene.REMOTE, playing = film), sky = "evening", shapes = all)
+
+    @Test
+    fun `a photo`() = screen(
+        "photo", there.copy(scene = Scene.REMOTE, playing = film.copy(title = "Harbour", mime = "image/jpeg", duration = null, seekable = false), showing = Showing(Source.FILE, "Harbour.jpg", Content.Link("", ""), false, needsUs = true)),
+        shapes = listOf(Shape.PHONE, Shape.PHONE_DARK, Shape.TABLET),
+    ) { File(System.getProperty("contrail.skies"), "pictures/fog.png").takeIf(File::exists)?.let { StillPicture(BitmapFactory.decodeFile(it.path).asImageBitmap()) } }
+
+    @Test
+    fun `what somebody else shows`() = screen("remote-theirs", there.copy(scene = Scene.REMOTE, playing = film.copy(ours = false, owner = "Ana’s laptop", state = PlaybackState.PAUSED)), shapes = listOf(Shape.PHONE))
+
+    @Test
+    fun `what went wrong`() = screen("trouble", there.copy(scene = Scene.TROUBLE, failure = Failure(Reason.NO_ANSWER)), sky = "rain", shapes = all)
+
+    @Test
+    fun `the scanner`() = screen("scan", start, Page.SCAN, shapes = listOf(Shape.PHONE, Shape.TABLET)) {
+        Sky("pictures", "storm")
+        Frame()
+    }
+
+    @Test
+    fun `no camera to scan with`() = screen("scan-blocked", start, Page.SCAN, settings = PhoneSettings(mayScan = false), shapes = listOf(Shape.PHONE))
+
+    @Test
+    fun `the settings`() = screen("settings", known, Page.SETTINGS, shapes = all)
+
+    @Test
+    fun `the name of this device`() = screen("settings-name", known, Page.NAME, shapes = listOf(Shape.PHONE))
+
+    @Test
+    fun `the server`() = screen("settings-server", known, Page.SERVER, shapes = listOf(Shape.PHONE, Shape.PHONE_DARK))
+
+    @Test
+    fun `the displays that are known`() = screen("settings-displays", known, Page.DISPLAYS, shapes = listOf(Shape.PHONE))
+
+    @Test
+    fun `about the app`() = screen("settings-about", known, Page.ABOUT, shapes = listOf(Shape.PHONE))
+}

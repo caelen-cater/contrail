@@ -19,4 +19,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "contrail"
 
-include(":core", ":engine", ":sky", ":shared", ":tv")
+include(":core", ":engine", ":sky", ":shared", ":tv", ":phone")

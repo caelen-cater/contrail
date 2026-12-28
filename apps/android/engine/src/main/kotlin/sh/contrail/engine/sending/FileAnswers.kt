@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import sh.contrail.core.ContrailException
 import sh.contrail.core.FileReply
 import sh.contrail.core.FileRequest
@@ -59,6 +60,11 @@ class FileAnswers(private val gone: (String) -> Unit) {
             work.shutdownNow()
         }
 
+        /** Waits until nobody sends anything any more. Call [close] first. */
+        fun awaitEnd() {
+            work.awaitTermination(2, TimeUnit.SECONDS)
+        }
+
         private fun answer(read: FileRequest.Read) {
             val file = files[read.file] ?: return finish(FileReply.Failed(read.id, "no such file"))
             try {
@@ -87,7 +93,10 @@ class FileAnswers(private val gone: (String) -> Unit) {
                 is FileReply.Failed -> reply.id
                 else -> return
             }
-            if (open.remove(id)) send(encodeFileReply(reply))
+            if (open.remove(id)) {
+                val sent = send(encodeFileReply(reply))
+                if (!sent) Log.info("the file channel is closed")
+            }
         }
 
         private fun InputStream.piece(size: Int): ByteArray {

@@ -6,8 +6,10 @@ import java.time.Instant
 import java.time.ZoneId
 import javax.imageio.ImageIO
 
-private const val WIDTH = 1920
-private const val HEIGHT = 1080
+/** In pixels, such as `1080x2340` for a phone. */
+private val SIZE = System.getProperty("size", "1920x1080").split('x').map(String::toInt)
+private val WIDTH = SIZE[0]
+private val HEIGHT = SIZE[1]
 
 /** Paints the sky at several hours and in several kinds of weather: `Paint <folder> [name] [seconds]`, where the seconds choose the aircraft. */
 fun main(args: Array<String>) {

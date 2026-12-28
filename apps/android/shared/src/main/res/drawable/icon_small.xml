@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark, for notifications. The system gives it its colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <group
+        android:pivotX="100"
+        android:pivotY="100"
+        android:rotation="-45">
+        <path
+            android:fillColor="#ffffff"
+            android:pathData="M85,47h54a13,13 0,0 1,0 26h-54a13,13 0,0 1,0 -26z" />
+        <path
+            android:fillColor="#ffffff"
+            android:pathData="M41,87h118a13,13 0,0 1,0 26h-118a13,13 0,0 1,0 -26z" />
+        <path
+            android:fillColor="#ffffff"
+            android:pathData="M85,127h54a13,13 0,0 1,0 26h-54a13,13 0,0 1,0 -26z" />
+    </group>
+</vector>

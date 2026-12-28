@@ -127,4 +127,4 @@ Nobody has run this on a television yet. To check, with the app installed and a 
 
 ## Licences
 
-The app is under Apache-2.0. `tools/licences.sh` writes the notices of everything in it into `tv/src/main/res/raw/licences.txt`, which the app shows under **About Contrail**. Run it after a change of a dependency.
+The app is under Apache-2.0. `tools/licences.sh` writes the notices of everything in it into `shared/src/main/res/raw/licences.txt`, which the app shows under **About Contrail**. Run it after a change of a dependency.

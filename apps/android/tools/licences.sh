@@ -1,10 +1,10 @@
 #!/bin/sh
-# Writes the notices that go with the app into its resources: tv/src/main/res/raw/licences.txt.
+# Writes the notices that go with the app into its resources: shared/src/main/res/raw/licences.txt.
 # Run it after a change of a dependency. The Rust half comes from core/notices.sh.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 repository=$(cd "$here/../.." && pwd)
-out=$here/tv/src/main/res/raw/licences.txt
+out=$here/shared/src/main/res/raw/licences.txt
 mkdir -p "$(dirname "$out")"
 
 {

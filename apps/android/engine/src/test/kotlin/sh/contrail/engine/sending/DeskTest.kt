@@ -189,6 +189,13 @@ class DeskTest {
         bench.until("a prompt while the phone still asks what to share") { it.approval != null }
         desk.choseNothing()
         desk.until("the choice") { it.scene != Scene.CHOOSING }
+        val late = object : LiveFeed {
+            @Volatile var closed = false
+            override fun close() { closed = true }
+        }
+        desk.chosen(Content.Live(Source.SCREEN, late))
+        desk.loop.ask {}
+        assertTrue("a screen that nobody wants any more is still filmed", late.closed)
         desk.cancel()
         bench.until("no prompt") { it.approval == null }
         desk.scene(Scene.READY)

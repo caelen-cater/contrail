@@ -12,6 +12,7 @@ buildTools = "37.0.0"
 
 activity = "1.13.1"
 annotation = "1.11.0"
+camera = "1.7.0"
 composeBom = "2026.12.00"
 coreKtx = "1.20.0"
 coroutines = "1.11.0"
@@ -32,6 +33,9 @@ zxing = "3.6.0"
 
 [libraries]
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camera" }
+camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camera" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camera" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
 compose-ui = { module = "androidx.compose.ui:ui" }

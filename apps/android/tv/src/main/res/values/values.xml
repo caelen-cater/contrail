@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Contrail</string>
-    <color name="icon_ground">#0b2026</color>
 
     <style name="Display" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
