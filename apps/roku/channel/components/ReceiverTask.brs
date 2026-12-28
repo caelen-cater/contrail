@@ -84,10 +84,10 @@ sub lookAtNetwork()
         m.places = places
         rxSetAddresses(m.rx, clock(), addressesFor(m.rx.relay))
         ' What is joined under one address does not hear what comes to the next.
-        if m.voice <> invalid
-            announceStop(m.voice)
-            m.voice = announceStart(m.port)
-        end if
+        if m.voice <> invalid then announceStop(m.voice)
+        m.voice = invalid
+        m.openAt = 0&
+        openDoors()
     end if
     if m.voice = invalid then return
     about = aboutThis()
