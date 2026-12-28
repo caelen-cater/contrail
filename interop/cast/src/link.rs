@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use contrail_core::{
     Millis,
     backend::{BackendError, BackendEvent, Cast, Command, Connection, ConnectionState, Playback},
-    message::{ErrorCode, PlaybackState, Volume},
+    message::{ErrorCode, MAX_URL, PlaybackState, Volume},
 };
 use serde_json::{Value, json};
 
@@ -906,9 +906,11 @@ impl Link {
                 poster,
                 start_at,
             } => {
-                if !(url.starts_with("http://") || url.starts_with("https://")) {
+                if !is_link(&url) {
                     return self.refuse(BackendError::NotSupported);
                 }
+                let poster = poster.filter(|poster| is_link(poster));
+                let title = title.map(|title| shorten(&title));
                 let load = load(&url, mime, title.as_deref(), poster, start_at);
                 (Show::Film { url, load }, title)
             }
@@ -1205,6 +1207,11 @@ impl Link {
         let event = BackendEvent::Playback(self.connection.clone(), playback);
         self.out.push_back(Output::Event(event));
     }
+}
+
+/// Anything longer would not fit into a message.
+fn is_link(url: &str) -> bool {
+    (url.starts_with("http://") || url.starts_with("https://")) && url.len() <= MAX_URL
 }
 
 /// The message that loads a film.

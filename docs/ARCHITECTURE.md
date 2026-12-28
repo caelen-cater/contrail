@@ -13,6 +13,7 @@ This is the overview. The wire protocol is in [`spec/PROTOCOL.md`](../spec/PROTO
 | `sdk/js/` | The client for browsers. The web sender runs on it |
 | `apps/web/` | The web sender, served by the relay |
 | `design/` | Colours, type, fonts and icons for all apps |
+| `interop/` | Backends for other casting systems, and a command line sender for all of them |
 | `e2e/` | A relay, a receiver and real browsers, tested together, and the conformance suite against both apps |
 | `prompts/` | Kick-off prompts for the platform teams |
 
@@ -121,7 +122,7 @@ The receiver is three parts: the core engine, a GStreamer player that knows noth
 
 ## Working with other casting systems
 
-AirPlay, Google Cast and Miracast devices should appear in the same device list as Contrail ones. They are not built yet. In the core each one is a backend behind a single interface for discovery, capabilities and sessions (`contrail_core::backend`), so adding one does not change the protocol.
+AirPlay, Google Cast and Miracast devices should appear in the same device list as Contrail ones. In the core each one is a backend behind a single interface for discovery, capabilities and sessions (`contrail_core::backend`), so adding one does not change the protocol. Sending to Google Cast is built, in [`interop/`](../interop). The others are not.
 
 | System | Casting to a Contrail receiver | Casting from Contrail |
 | --- | --- | --- |

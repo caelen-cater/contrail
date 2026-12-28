@@ -414,6 +414,30 @@ fn leaving_a_film_is_silent_and_leaving_a_live_screen_ends_it() {
     assert!(talk.last("STOP").is_some());
 }
 
+#[test]
+fn an_address_that_no_message_can_hold_is_refused() {
+    let mut talk = Talk::new();
+    for url in [
+        "ftp://a.example/film.mp4".into(),
+        format!("http://a.example/{}", "a".repeat(8_192)),
+    ] {
+        talk.events.clear();
+        let cast = Cast::Url {
+            url,
+            mime: None,
+            title: None,
+            poster: None,
+            start_at: 0,
+        };
+        talk.app(Command::Cast {
+            cast,
+            replace: false,
+        });
+        assert_eq!(talk.refusal(), Some(BackendError::NotSupported));
+        assert!(talk.last("LAUNCH").is_none());
+    }
+}
+
 /// Bodies with every type in every place, some of them nearly right.
 fn nonsense(rng: &mut Rng, depth: u32) -> Value {
     const WORDS: [&str; 16] = [
