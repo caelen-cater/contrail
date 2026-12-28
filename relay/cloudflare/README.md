@@ -77,7 +77,7 @@ Two settings of the zone make it better, and both are free. They are in the dash
 
 Video goes straight from one device to the other. Behind most home routers a STUN server is enough for the two to find each other, and Cloudflare's is free, so everybody gets that one. Some offices and mobile networks need a TURN server in between, which passes the video on and costs money.
 
-**Displays on Linux need the key as well, even to go direct.** Their network library, libnice, asks STUN servers in the way of 2003 up to version 0.1.22, which Ubuntu 24.04 and Debian 13 have, and Cloudflare's server does not answer that. A cast on the same network works, and so does one to a display with a public address, but one from another home does not. With a key it does, because a TURN server says what a STUN server would, and that request is of today. `bun e2e/src/stun.ts <host>:<port>` shows whether a server answers the old way. Google's, Twilio's and Nextcloud's do. `STUN_URLS` in `wrangler.toml` can name one of them, but then somebody else learns the address of everyone who casts. We tried it for an hour with Google's, between two computers of GitHub in different networks: 720p at 30 pictures a second, 44 ms behind, straight from one to the other.
+**Displays on Linux need the key as well, even to go direct.** Their network library, libnice, asks STUN servers in the way of 2003 up to version 0.1.22, which Ubuntu 24.04 and Debian 13 have, and Cloudflare's server does not answer that. A cast on the same network works, but one from another home does not. With a key it does, because a TURN server says what a STUN server would, and that request is of today. `bun e2e/src/stun.ts <host>:<port>` shows whether a server answers the old way. Google's, Twilio's and Nextcloud's do. `STUN_URLS` in `wrangler.toml` can name one of them, but then somebody else learns the address of everyone who casts. We tried it with Google's, between two computers of GitHub in different networks: 720p at 30 pictures a second, 44 ms behind, straight from one to the other.
 
 **The relay needs two values to give out TURN credentials.** In the Cloudflare dashboard, under Realtime, TURN Server, create a key called `contrail`. The dashboard shows its ID and its secret, and the secret only this once. In this folder:
 
@@ -173,7 +173,7 @@ Over a limit, the site and `/send` stay up, because files do not count. Casts th
 
 **Go back.** `bunx wrangler rollback` returns to the version before, files included. Changing a secret makes a version too, so look at `bunx wrangler versions list` first, and name the one you want: `bunx wrangler rollback <version>`. The data in the objects stays as it is: codes on displays and the counts of TURN.
 
-**TURN costs run away.** `bunx wrangler secret delete TURN_KEY_ID`. From then on nobody gets new credentials, and the old ones end within the hour. To cut those off at once, delete the key in the dashboard under Realtime, TURN Server. The analytics there show the traffic. Then make a new key, set lower limits, and set both values again.
+**TURN costs run away.** `bunx wrangler secret delete TURN_KEY_ID`. From then on nobody gets new credentials, and the old ones end within the hour. To cut those off sooner, delete the key in the dashboard under Realtime, TURN Server, which takes effect within a short while. The analytics there show the traffic. Then make a new key, set lower limits, and set both values again.
 
 **Change a secret.** `wrangler secret put` with a new value.
 
