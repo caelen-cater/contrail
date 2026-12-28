@@ -9,7 +9,7 @@ import javax.imageio.ImageIO
 private const val WIDTH = 1920
 private const val HEIGHT = 1080
 
-/** Paints the sky at several hours and in several kinds of weather: `Paint <folder> [name]`. */
+/** Paints the sky at several hours and in several kinds of weather: `Paint <folder> [name] [seconds]`, where the seconds choose the aircraft. */
 fun main(args: Array<String>) {
     val folder = File(args[0]).apply { mkdirs() }
     val gl = MesaGl(WIDTH, HEIGHT)
@@ -35,9 +35,9 @@ fun main(args: Array<String>) {
         scene.world(World(Instant.parse("2026-12-25T18:00:00Z").toEpochMilli(), ZoneId.of("America/Chicago"), 41.88, -87.63, weather, hour))
         scene.face(emptyList(), 0.525)
         val began = System.nanoTime()
-        val look = scene.paintStill(90.0)
+        val look = scene.paintStill(args.getOrNull(2)?.toDouble() ?: 90.0)
         println("$name: ${(System.nanoTime() - began) / 1_000_000} ms, light ${"%.2f".format(look.light)}, sun ${"%.1f".format(look.sunHeight)}")
-        ImageIO.write(picture(gl), "png", File(folder, "$name.png"))
+        ImageIO.write(picture(gl), "png", File(folder, listOfNotNull(name, args.getOrNull(2)).joinToString("-") + ".png"))
     }
 }
 

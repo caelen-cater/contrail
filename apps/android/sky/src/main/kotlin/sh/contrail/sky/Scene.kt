@@ -71,7 +71,6 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
     private var fadeSpan = 0.0
     private var job: Job? = null
     private var dirty = false
-    private var seen: Look? = null
 
     // How this device is doing: which of RUNGS, how the last skies fared on it, when it last moved down, and how long it
     // then waits before it tries a finer one.
@@ -138,6 +137,15 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
             if (!moves) due = 0.0
         }
         wanted = gap
+    }
+
+    /** Begins afresh with the sky of this moment, after a pause in which nobody looked. */
+    fun wake() = restart()
+
+    /** Gives back most of the memory for as long as nobody looks. */
+    fun sleep() {
+        restart()
+        stage.empty()
     }
 
     private fun restart() {
@@ -221,7 +229,7 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
         skyCost = pixelCost
         bands.fill(0.0)
         pressure = 1.0
-        tell(read(stage.finish(0, spread()), painted))
+        onLook(read(stage.finish(0, spread()), painted))
         shown[0] = painted
         old = 0
         fresh = 0
@@ -350,7 +358,7 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
         old = fresh
         fresh = it.slot
         shown[it.slot] = it.painted
-        it.look?.let(::tell)
+        it.look?.let(onLook)
         fadeBegan = now
         fadeSpan = it.span
         job = null
@@ -439,11 +447,6 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
     private fun fall(sky: Sky, moving: Boolean, t: Double): Fall? {
         val across = Camera.toCamera(sky.wind[0], sky.wind[1], sky.turn)[0]
         return sky.falls.at(if (sky.falls == Falling.SNOW) sky.snow else sky.rain, -clamp(across / 0.008, -1.0, 1.0) * 0.36, moving, t, height)
-    }
-
-    private fun tell(look: Look) {
-        seen = look
-        onLook(look)
     }
 
     /** What the tiny copy of a finished sky says about the picture: the lower third, and the two places where words stand on it. */
@@ -649,9 +652,6 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
         return Painted(t, at, c, shine, values)
     }
 
-    /** What the picture will be like, before there is one. */
-    fun guess(): Look = seen ?: Look.guess(Sky.of(world.copy(now = wall()), 16.0 / 9), Colours.of(Sky.of(world.copy(now = wall()), 16.0 / 9)))
-
     /** Paints one whole sky in one go and draws it, as it is [t] seconds into the scene's clock: for a picture that can be taken twice. */
     fun paintStill(t: Double): Look {
         started = true
@@ -673,53 +673,62 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
     /** How fine a painted sky is, as a share of the finest, and for how many seconds it serves. */
     private class Rung(val fine: Double, val serves: Double)
 
-    private companion object {
+    companion object {
+        /** The colours of the hour from the foot of the picture to its top, for a device that cannot paint more than that. */
+        fun backdrop(world: World): List<DoubleArray> = Colours.of(Sky.of(world, 16.0 / 9)).sky.toList()
+
+        /** The same, as what it is like. */
+        fun guess(world: World): Look = Sky.of(world, 16.0 / 9).let { Look.guess(it, Colours.of(it)) }
+
+        /** NASA's map of the near side of the moon (Lunar Reconnaissance Orbiter, public domain), as a JPEG for whoever can read one. */
+        fun moonPicture(): ByteArray = Stage.resource("moon.jpg")
+
         /** The scene's clock counts from the first of January 2026, to keep its numbers small. */
-        const val EPOCH = 1767225600.0
-        const val TRAIL_CLOCK = 102400.0
-        const val MINUTE = 60_000L
-        const val CALM_FADE = 1002.0
-        const val CALM_STEP = 334.0
-        const val FIRST_FADE = 700.0
-        val RUNGS = listOf(Rung(1.0, 1.0), Rung(1.0, 2.0), Rung(0.75, 2.0), Rung(0.75, 3.0), Rung(0.75, 4.0), Rung(0.5, 4.0), Rung(0.5, 8.0))
+        private const val EPOCH = 1767225600.0
+        private const val TRAIL_CLOCK = 102400.0
+        private const val MINUTE = 60_000L
+        private const val CALM_FADE = 1002.0
+        private const val CALM_STEP = 334.0
+        private const val FIRST_FADE = 700.0
+        private val RUNGS = listOf(Rung(1.0, 1.0), Rung(1.0, 2.0), Rung(0.75, 2.0), Rung(0.75, 3.0), Rung(0.75, 4.0), Rung(0.5, 4.0), Rung(0.5, 8.0))
 
         /** Rows of a painted sky, at most, on a display of 16 to 9. */
-        const val FINEST = 1080.0
+        private const val FINEST = 1080.0
 
         /** Rows of the first sky after a start, which is there at once. */
-        const val QUICK = 54
+        private const val QUICK = 54
 
         /** Frames a second. Down to 12 nobody sees the difference. */
-        val RATES = intArrayOf(30, 24, 20, 15, 12, 10, 8, 6)
+        private val RATES = intArrayOf(30, 24, 20, 15, 12, 10, 8, 6)
 
         /** The part of its time that the graphics card may spend on frames, and on painting skies. */
-        const val SHARE = 0.3
-        const val SKY_SHARE = 0.08
+        private const val SHARE = 0.3
+        private const val SKY_SHARE = 0.08
 
         /** The names that software renderers give themselves. */
-        val SOFTWARE = Regex("llvmpipe|softpipe|lavapipe|swiftshader|swrast|software|basic render|android emulator", RegexOption.IGNORE_CASE)
+        private val SOFTWARE = Regex("llvmpipe|softpipe|lavapipe|swiftshader|swrast|software|basic render|android emulator", RegexOption.IGNORE_CASE)
 
         /** So many measurements in a row in which a frame cost more milliseconds than a moving sky can afford. */
-        const val TRIAL = 5
-        const val DEAR = 25.0
+        private const val TRIAL = 5
+        private const val DEAR = 25.0
 
         /** Milliseconds of sky that are painted at a time, for a sky that moves and for a calm one. */
-        const val BUDGET = 10.0
-        const val CALM_BUDGET = 40.0
-        const val REST = 20L
-        const val BANDS = 24
+        private const val BUDGET = 10.0
+        private const val CALM_BUDGET = 40.0
+        private const val REST = 20L
+        private const val BANDS = 24
 
         /** About three times its real size: this is a picture, not a chart. */
-        const val MOON_SIZE = 0.027
-        const val SUN_SIZE = 0.0125
+        private const val MOON_SIZE = 0.027
+        private const val SUN_SIZE = 0.0125
 
         /** The colour of the sun's disc by its height in degrees. */
-        val DISC = arrayOf(
+        private val DISC = arrayOf(
             doubleArrayOf(-1.0, 1.0, 0.3, 0.14), doubleArrayOf(0.2, 1.0, 0.4, 0.17), doubleArrayOf(1.2, 1.0, 0.6, 0.24), doubleArrayOf(2.4, 1.0, 0.82, 0.44),
             doubleArrayOf(3.6, 1.0, 0.95, 0.72), doubleArrayOf(8.0, 1.0, 0.98, 0.88), doubleArrayOf(16.0, 1.0, 1.0, 0.96),
         )
 
         /** How far frosted glass blurs, in hundredths of the display's shorter side. */
-        const val GLASS = 3.4
+        private const val GLASS = 3.4
     }
 }

@@ -5,7 +5,9 @@ plugins {
 
 android {
     namespace = "sh.contrail.tv"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) { minorApiLevel = libs.versions.compileSdkMinor.get().toInt() }
+    }
     buildToolsVersion = libs.versions.buildTools.get()
     ndkVersion = libs.versions.ndk.get()
 
@@ -41,6 +43,20 @@ android {
             isUniversalApk = true
         }
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.maxHeapSize = "2g"
+                it.systemProperty("robolectric.graphicsMode", "NATIVE")
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+                // Pictures of every screen go here, for whoever changes how one looks.
+                it.systemProperty("contrail.pictures", layout.buildDirectory.dir("pictures").get().asFile.path)
+                it.systemProperty("contrail.skies", rootDir.resolve("sky/build/pictures").path)
+                it.systemProperty("roborazzi.test.record", "true")
+            }
+        }
+    }
     lint {
         abortOnError = true
         warningsAsErrors = true
@@ -57,6 +73,10 @@ dependencies {
     implementation(project(":shared"))
     implementation(libs.activity.compose)
     implementation(libs.core.ktx)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi.compose)
 
     androidTestImplementation(libs.test.ext.junit)
     androidTestImplementation(libs.test.runner)

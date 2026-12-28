@@ -1,0 +1,67 @@
+package sh.contrail.shared
+
+import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings as SystemSettings
+import java.io.File
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import sh.contrail.core.DeviceKind
+import sh.contrail.engine.Loop
+import sh.contrail.engine.ReceiverHost
+import sh.contrail.engine.Settings
+import sh.contrail.engine.SettingsStore
+import sh.contrail.engine.Trust
+import sh.contrail.engine.WeatherService
+import sh.contrail.shared.media.Abilities
+import sh.contrail.shared.media.ReceivingPlayer
+import sh.contrail.shared.sky.SkyPainter
+
+/** This device as a display: its settings, its player and its receiver. There is one, for as long as the app lives. */
+class Device private constructor(context: Context, kind: DeviceKind, app: String) {
+    val settings = SettingsStore(File(context.filesDir, "settings.json")) { Settings(name = name(context)) }
+    private val loop = Loop("contrail", SystemClock::elapsedRealtime)
+    private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).build()
+    val player = ReceivingPlayer(context, client)
+    val sky = SkyPainter()
+
+    /** For looking up the town that a display is in. */
+    val towns = WeatherService(client)
+    private val nearby = Nearby(context)
+    val receiver = ReceiverHost(
+        loop, AndroidVault(context), settings, player,
+        // A server at home makes its own certificate. A film from anywhere has to have a proper one.
+        Trust.apply(client.newBuilder()).build(),
+        ReceiverHost.About(app, kind, Abilities(context).capabilities),
+        nearby,
+    )
+    private var watching: AutoCloseable? = null
+
+    /** The app is on the display. */
+    fun start() {
+        if (watching != null) return receiver.hurry()
+        receiver.start()
+        watching = nearby.watch(receiver::networkChanged)
+    }
+
+    /** The app is not on the display any more, and nobody can cast to it. */
+    fun stop() {
+        watching?.close()
+        watching = null
+        receiver.stop()
+    }
+
+    companion object {
+        private var made: Device? = null
+
+        @Synchronized
+        fun get(context: Context, kind: DeviceKind, app: String): Device =
+            made ?: Device(context.applicationContext, kind, app).also { made = it }
+
+        /** What its owner called this device, or else what its maker did. */
+        private fun name(context: Context): String {
+            val given = SystemSettings.Global.getString(context.contentResolver, SystemSettings.Global.DEVICE_NAME)
+            return given?.takeIf(String::isNotBlank) ?: android.os.Build.MODEL
+        }
+    }
+}

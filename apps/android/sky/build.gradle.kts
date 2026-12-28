@@ -30,5 +30,6 @@ tasks.register<JavaExec>("paint") {
     mainClass = "sh.contrail.sky.PaintKt"
     args(layout.buildDirectory.dir("pictures").get().asFile.path)
     providers.gradleProperty("only").orNull?.let { args(it) }
+    providers.gradleProperty("at").orNull?.let { args(it) }
     environment("EGL_PLATFORM", "surfaceless")
 }

@@ -121,6 +121,16 @@ internal class Stage(private val gl: Gl) {
         hasMoon = true
     }
 
+    /** Gives back the memory of the skies. The next one that is begun takes its own. */
+    fun empty() {
+        for (sky in skies) {
+            gl.bindTexture(FREE, sky.texture)
+            gl.image(FREE, 1, 1, null)
+            sky.width = 1
+            sky.height = 1
+        }
+    }
+
     /** Begins sky number [slot]. */
     fun aim(slot: Int, width: Int, height: Int, values: Values) {
         val sky = skies[slot]
