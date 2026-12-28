@@ -217,6 +217,8 @@ pub struct Link {
     volume: Volume,
     fixed_volume: bool,
     app: Option<App>,
+    /// The app that this link has introduced itself to. Others do not listen.
+    joined: Option<String>,
     playing: Option<Playing>,
     /// Why the last film did not work, from a message that comes before the one that says
     /// that it did not.
@@ -253,6 +255,7 @@ impl Link {
             },
             fixed_volume: false,
             app: None,
+            joined: None,
             playing: None,
             reason: None,
             own: None,
@@ -285,7 +288,7 @@ impl Link {
             return;
         }
         self.stage = Stage::Greeting { by: now + ANSWER };
-        (self.heard_at, self.pinged) = (now, false);
+        (self.heard_at, self.pinged, self.joined) = (now, false, None);
         self.join(PLATFORM.to_owned());
         self.ask(now, What::Status, RECEIVER, PLATFORM.to_owned(), {
             json!({ "type": "GET_STATUS" })
@@ -557,8 +560,9 @@ impl Link {
     }
 
     fn closed(&mut self, whom: &str) {
+        self.joined.take_if(|joined| joined == whom);
         if self.is_from_app(whom) {
-            // Its end shows in the next status of the device.
+            // If it has ended, the next status of the device says so.
             self.playing = None;
         }
     }
@@ -659,13 +663,13 @@ impl Link {
             self.stage = Stage::Ready;
             self.away_until = None;
             self.backoff = FIRST_BACKOFF;
-            // After a while away everything has to be joined again.
             self.join_app(now);
             self.tell(ConnectionState::Ready);
             for (command, _) in std::mem::take(&mut self.waiting) {
                 self.command(now, command);
             }
-        } else if !is_same {
+        } else {
+            // Some apps say only a moment after they have started that they play media.
             self.join_app(now);
         }
         // The answer to a launch may come before the player is in the status.
@@ -696,18 +700,31 @@ impl Link {
     }
 
     fn join_app(&mut self, now: Millis) {
-        if let Some(app) = self.app.clone().filter(|app| app.has_media) {
-            self.join(app.transport);
+        let app = self.app.as_ref().filter(|app| app.has_media);
+        if app.is_some_and(|app| self.joined.as_ref() != Some(&app.transport)) {
             self.ask_for_media(now);
         }
     }
 
+    /// Where to write to the app that is on, which knows this link from here on.
+    fn to_app(&mut self) -> Option<String> {
+        let transport = self.app.as_ref()?.transport.clone();
+        if self.joined.as_ref() != Some(&transport) {
+            self.join(transport.clone());
+            self.joined = Some(transport.clone());
+        }
+        Some(transport)
+    }
+
     fn ask_for_media(&mut self, now: Millis) {
         self.status_at = now;
-        if let Some(app) = self.app.clone().filter(|app| app.has_media) {
-            self.requests.retain(|request| request.what != What::Status);
-            let ask = json!({ "type": "GET_STATUS" });
-            self.ask(now, What::Status, MEDIA, app.transport, ask);
+        self.requests.retain(|request| request.what != What::Status);
+        self.ask_player(now, What::Status, json!({ "type": "GET_STATUS" }));
+    }
+
+    fn ask_player(&mut self, now: Millis, what: What, body: Value) {
+        if let Some(to) = self.to_app() {
+            self.ask(now, what, MEDIA, to, body);
         }
     }
 
@@ -934,21 +951,15 @@ impl Link {
             session: app.session.clone(),
         };
         own.by = Some(now + LOAD);
-        let to = app.transport.clone();
         match &own.what {
             Show::Film { load, .. } => {
                 let mut load = load.clone();
                 load["sessionId"] = app.session.as_str().into();
                 own.before = self.playing.take().map(|playing| playing.id);
                 self.reason = None;
-                self.ask(now, What::Load, MEDIA, to, load);
+                self.ask_player(now, What::Load, load);
             }
-            Show::Screen { .. } => {
-                if !app.has_media {
-                    self.join(to);
-                }
-                self.make_offer();
-            }
+            Show::Screen { .. } => self.make_offer(),
         }
     }
 
@@ -962,20 +973,20 @@ impl Link {
     }
 
     fn make_offer(&mut self) {
-        let (Some(app), Some(own)) = (&self.app, &mut self.own) else {
+        let is_time = |own: &Own| own.is_screen() && matches!(own.step, Step::Loading { .. });
+        if !self.own.as_ref().is_some_and(is_time) {
+            return;
+        }
+        let (Some(offer), Some(to)) = (self.offer.take(), self.to_app()) else {
             return;
         };
-        let (Show::Screen { offer: made }, Step::Loading { .. }) = (&mut own.what, &own.step)
-        else {
-            return;
-        };
-        let Some(offer) = self.offer.take() else {
-            return;
-        };
-        let to = app.transport.clone();
         let number = self.next_request;
         self.next_request += 1;
-        *made = Some(number);
+        if let Some(own) = &mut self.own {
+            own.what = Show::Screen {
+                offer: Some(number),
+            };
+        }
         let body = json!({ "type": "OFFER", "seqNum": number, "offer": offer });
         self.send(WEBRTC, to, body);
     }
@@ -1043,11 +1054,10 @@ impl Link {
             .and_then(|app| app.name.clone())
     }
 
-    /// The app and the film that a command is for.
-    fn target(&self) -> Option<(&App, &Playing)> {
-        let playing = self.playing.as_ref();
-        let playing = playing.filter(|playing| playing.state != PlaybackState::Idle)?;
-        Some((self.app.as_ref()?, playing))
+    /// The film that a command is for.
+    fn target(&self) -> Option<&Playing> {
+        let playing = self.playing.as_ref().filter(|_| self.app.is_some());
+        playing.filter(|playing| playing.state != PlaybackState::Idle)
     }
 
     fn own_loading(&mut self) -> Option<&mut Own> {
@@ -1061,11 +1071,10 @@ impl Link {
             return;
         }
         match self.target() {
-            Some((app, playing)) if playing.can_pause && !playing.is_picture => {
+            Some(playing) if playing.can_pause && !playing.is_picture => {
                 let kind = if pause { "PAUSE" } else { "PLAY" };
                 let body = json!({ "type": kind, "mediaSessionId": playing.id });
-                let to = app.transport.clone();
-                self.ask(now, What::Media, MEDIA, to, body);
+                self.ask_player(now, What::Media, body);
             }
             _ => self.refuse(BackendError::NotSupported),
         }
@@ -1077,14 +1086,13 @@ impl Link {
             return;
         }
         match self.target() {
-            Some((app, playing)) if playing.can_seek => {
+            Some(playing) if playing.can_seek => {
                 let body = json!({
                     "type": "SEEK",
                     "mediaSessionId": playing.id,
                     "currentTime": position as f64 / 1000.0,
                 });
-                let to = app.transport.clone();
-                self.ask(now, What::Media, MEDIA, to, body);
+                self.ask_player(now, What::Media, body);
             }
             _ => self.refuse(BackendError::NotSupported),
         }
@@ -1334,3 +1342,7 @@ fn read_playing(status: &Value, last: Option<&Playing>, now: Millis) -> Option<P
         at: now,
     })
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests;
