@@ -158,8 +158,9 @@ struct NoticeView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.leading, 2.4 * vmin).padding(.trailing, 3.8 * vmin).padding(.vertical, 2 * vmin)
-        .frame(maxWidth: 150 * vmin).fixedSize(horizontal: false, vertical: true)
-        .smokedGlass(radius: 3.6 * vmin, vmin: vmin)
+        .fixedSize(horizontal: false, vertical: true).smokedGlass(radius: 3.6 * vmin, vmin: vmin)
+        // Outside of the glass, which is only as wide as what it says.
+        .frame(maxWidth: 150 * vmin)
     }
 }
 

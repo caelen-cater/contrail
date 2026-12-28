@@ -93,7 +93,8 @@ public final class DisplayModel {
     private var addresses: [String] = []
 
     private var load: Int64?
-    private var progress = Progress()
+    /// Where the player is, which it says every second.
+    private(set) var progress = Progress()
     private var lastReport = PlayerState.loading
     /// Offers wait here for the servers that their answer needs.
     private var offered: (RtcDescription, [RtcCandidate])?

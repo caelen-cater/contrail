@@ -31,7 +31,7 @@ async function step(name: string, work: () => Promise<unknown>): Promise<void> {
 const live = (state = 'playing') => until(`the display to be ${state}`, async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === state }, 45)
 const moves = async () => {
   const before = (await look()).cast!.position
-  await Bun.sleep(1600)
+  await Bun.sleep(2500)
   const after = (await look()).cast!.position
   if (after <= before) throw new Error(`it stands still at ${after}`)
 }
