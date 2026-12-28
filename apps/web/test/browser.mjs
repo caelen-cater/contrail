@@ -332,7 +332,10 @@ test('offers no app that nobody can install, unless there is no other way', asyn
 })
 
 test('lets go of a display that is gone for good', async ({ page, open }) => {
-  await open(known('known-off', 0.05))
+  await open(known('known-off', 0.2))
+  await page.waitForSelector('.is-finding')
+  assert.equal(await heading(page), 'Finding Kitchen TV')
+  assert.equal(await page.locator('footer').isVisible(), false)
   await scene(page, 'trouble')
   assert.equal(await heading(page), 'Kitchen TV is not online')
   await button(page, 'Try again').waitFor()

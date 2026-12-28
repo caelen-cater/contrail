@@ -223,7 +223,7 @@ function footer(app: App): { el: HTMLElement; update(finding: boolean): void } {
       const atRest = state.myId !== null && !finding && (scene === 'code' || scene === 'ready')
       // One that is gone for good would stay in the list of displays for ever.
       const lost = scene === 'trouble' && ['offline', 'timeout', 'switched_off'].includes(troubleOf(state)!.reason)
-      const mayForget = state.known.some(({ id }) => id === state.device?.id) && (scene === 'ready' || lost)
+      const mayForget = state.known.some(({ id }) => id === state.device?.id) && (lost || (atRest && scene === 'ready'))
       show(el, atRest || mayForget)
       show(line, atRest && !editing)
       show(form, atRest && editing)
