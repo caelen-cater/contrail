@@ -61,7 +61,8 @@ pub struct Failure {
     /// Seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retry_after: Option<u64>,
-    /// `url`, `mirror` or `file`: what the display cannot do.
+    /// `url`, `mirror` or `file`: what the display cannot do, or `url` when it was a link that it
+    /// cannot play.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<&'static str>,
 }

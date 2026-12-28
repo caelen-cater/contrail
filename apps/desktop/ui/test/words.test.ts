@@ -31,6 +31,13 @@ describe('words', () => {
     }
   })
 
+  test('a link that cannot be played can be corrected, and a file cannot', () => {
+    const around = { display: 'Kitchen TV', site: 'contrail.sh', now: new Date() }
+    const labels = (failure: Failure) => explain(failure, around).remedies.map(({ label }) => label)
+    expect(labels({ reason: 'format', mode: 'url' })).toEqual(['Try another link', 'Show something else'])
+    expect(labels({ reason: 'format' })).toEqual(['Show something else'])
+  })
+
   test('every scene says where it is', () => {
     const scenes: Record<string, Scene> = {
       home: 'home', first: 'home', waiting: 'home', several: 'several', ready: 'ready', finding: 'ready', picking: 'picking', approve: 'approve', number: 'number',

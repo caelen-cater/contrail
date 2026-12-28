@@ -25,6 +25,7 @@ const TYPE_CODE = { do: 'home', label: 'Type the code' } as const
 const TYPE_NEW_CODE = { do: 'home', label: 'Type the new code' } as const
 const RETRY = { do: 'retry', label: 'Try again' } as const
 const AGAIN = { do: 'again', label: 'Try again' } as const
+const OTHER_LINK = { do: 'address', label: 'Try another link' } as const
 const ELSE = { do: 'else', label: 'Show something else' } as const
 const PLAY_LINK = { do: 'address', label: 'Play a link instead' } as const
 
@@ -160,12 +161,12 @@ export function explain(failure: Failure, around: Around): Message {
     load_failed: () => ({
       title: `${Tv} could not open that`,
       body: 'The address may be wrong, or only work where you are signed in. Use one that leads straight to a video, a picture or music.',
-      remedies: [{ do: 'address', label: 'Try another link' }, ELSE],
+      remedies: [OTHER_LINK, ELSE],
     }),
     format: () => ({
       title: `${Tv} cannot play this format`,
       body: 'MP4 videos, MP3 music and JPEG or PNG pictures nearly always work.',
-      remedies: [ELSE],
+      remedies: failure.mode === 'url' ? [OTHER_LINK, ELSE] : [ELSE],
     }),
     protected: () => ({
       title: 'This video is protected',

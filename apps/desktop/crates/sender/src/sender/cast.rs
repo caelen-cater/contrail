@@ -708,6 +708,10 @@ impl Desk {
         if failure.reason == Reason::NoPath && cast.is_up() {
             failure.reason = Reason::ConnectionLost;
         }
+        // Most links that a display cannot play lead to a page with the film in it.
+        if failure.reason == Reason::Format && matches!(cast.content, Content::Link { .. }) {
+            failure.mode = Some("url");
+        }
         self.end_cast();
         self.fail(failure);
     }
