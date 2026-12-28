@@ -69,6 +69,40 @@ test('a typed code goes by itself when it is complete', async ({ page, base }) =
   assert.equal(new URL(page.url()).search, '', 'the code is in the fragment, which no server is sent')
 })
 
+test('a finished code stays where it is while it is on its way, and the rest of the page steps back', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0`)
+  await ready(page)
+  const at = (selector: string) => page.locator(selector).evaluate(el => { const box = el.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.top)] })
+  await field(page).pressSequentially('k74m9', { delay: 20 })
+  const before = [await at('#code-label'), await at('#code-input'), await at('.plate-now .code-line')]
+  await page.keyboard.type('x')
+  await page.waitForFunction(() => document.documentElement.classList.contains('flying'))
+  assert.equal(await page.locator('#code-label').innerText(), 'Finding the display')
+  assert.equal(await field(page).inputValue(), 'K7 4M9X')
+  assert.deepEqual([await at('#code-label'), await at('#code-input'), await at('.plate-now .code-line')], before)
+  await arrived(page)
+  // Back from the page that sends: the box is a box again.
+  await page.goBack()
+  await page.waitForFunction(() => !document.documentElement.classList.contains('flying'))
+  assert.equal(await page.locator('#code-label').innerText(), 'Enter the code on your display')
+  assert.equal(await field(page).evaluate((input: HTMLInputElement) => input.readOnly), false)
+})
+
+test('the displays this browser knows are under the code, one tap away', async ({ page, base }) => {
+  await page.goto(`${base}/?live=0`)
+  await ready(page)
+  assert.equal(await page.locator('.plate-now .known').isVisible(), false, 'a list of displays for somebody who knows none')
+  await page.evaluate(() => localStorage.setItem('contrail.displays', JSON.stringify([{ id: 'mfrggzdfmztwq2lknnwg', name: 'Kitchen TV' }])))
+  await page.reload()
+  await ready(page)
+  const display = page.getByRole('link', { name: 'Kitchen TV' })
+  assert.equal(await display.getAttribute('href'), '/c/mfrggzdfmztwq2lknnwg')
+  const box = (await display.boundingBox())!
+  assert.ok(box.height >= 44, `the display is ${box.height} px high under a finger`)
+  await display.click()
+  await page.waitForURL(url => url.pathname === '/c/mfrggzdfmztwq2lknnwg')
+})
+
 test('a pasted code goes by itself', async ({ page, base }) => {
   await page.goto(`${base}/?live=0`)
   await ready(page)
