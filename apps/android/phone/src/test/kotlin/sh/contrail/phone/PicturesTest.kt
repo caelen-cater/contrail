@@ -104,7 +104,7 @@ class PicturesTest {
 
     private fun screen(
         name: String, view: SendView, page: Page = Page.MAIN, sky: String = "noon", shapes: List<Shape> = listOf(Shape.PHONE, Shape.PHONE_DARK),
-        only: String? = null, settings: PhoneSettings = PhoneSettings(version = "0.1.0"), over: @Composable () -> Unit = {}, picture: (@Composable () -> Unit)? = null,
+        only: String? = null, settings: PhoneSettings = PhoneSettings(version = "0.1.0"), behind: @Composable () -> Unit = {}, picture: (@Composable () -> Unit)? = null,
     ) {
         for (shape in shapes) {
             RuntimeEnvironment.setQualifiers("en-rGB-${shape.qualifiers}")
@@ -115,9 +115,12 @@ class PicturesTest {
                 CompositionLocalProvider(LocalInspectionMode provides true) {
                     PhoneScreen(
                         view, page, Around(if (shape.name.startsWith("TABLET")) "tablet" else "phone", LocalTime.of(16, 6), Locale.UK), look, object : Hands {}, onPage = {},
-                        only = only, settings = settings, sky = { Sky(shape.skies, sky) }, picture = picture,
+                        only = only, settings = settings, picture = picture,
+                        sky = {
+                            Sky(shape.skies, sky)
+                            behind()
+                        },
                     )
-                    over()
                 }
             }
         }
@@ -178,8 +181,8 @@ class PicturesTest {
 
     @Test
     fun `the screen takes off`() = screen(
-        "mirror-flight", mirror(Source.SCREEN), sky = "evening", shapes = listOf(Shape.PHONE, Shape.TABLET),
-        over = { Canvas(Modifier.fillMaxSize()) { flight(.8f, 1f, Ink.LIGHT) } },
+        "mirror-flight", mirror(Source.SCREEN), sky = "evening", shapes = listOf(Shape.PHONE, Shape.TABLET, Shape.TABLET_UPRIGHT),
+        behind = { Canvas(Modifier.fillMaxSize()) { flight(.8f, 1f, Ink.LIGHT) } },
     )
 
     @Test

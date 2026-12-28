@@ -92,10 +92,13 @@ internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boo
             sharesSound = ((showing?.content as? Content.Live)?.feed as? ScreenFeed)?.hasSound == true,
         ),
         now = SystemClock::elapsedRealtime,
-        sky = { SkyView(painter, world) },
+        sky = {
+            SkyView(painter, world)
+            // Behind the card, which it takes off from.
+            Flight(showing?.content, look)
+        },
         picture = picture,
     )
-    Flight(showing?.content, look)
 }
 
 /** What there is to see of what is on the display. This screen is not: it would show itself in itself without end. */

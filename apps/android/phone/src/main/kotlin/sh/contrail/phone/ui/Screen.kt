@@ -1,5 +1,6 @@
 package sh.contrail.phone.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -13,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -45,12 +48,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import sh.contrail.engine.sending.Scene
 import sh.contrail.engine.sending.SendView
 import sh.contrail.shared.design.Cut
@@ -65,6 +69,7 @@ import sh.contrail.sky.Look
  *
  * [sky] fills the background, and [picture] what is shown on the display, where there is something to see of it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PhoneScreen(
     view: SendView,
@@ -122,9 +127,13 @@ fun PhoneScreen(
                 .widthIn(max = if (wide) 404.dp else 460.dp),
         ) {
             val panel = Panel(view.scene, page, view.display?.id)
-            // Android brings the keyboard back by itself when somebody returns from a question of the system.
-            val keyboard = LocalSoftwareKeyboardController.current
-            LaunchedEffect(panel, LocalWindowInfo.current.isWindowFocused) { if (!panel.takesText) keyboard?.hide() }
+            // A keyboard can still be on its way when the code has gone, and comes back by itself after a question of the system.
+            val window = LocalActivity.current?.window
+            val root = LocalView.current
+            val typing = WindowInsets.isImeVisible
+            LaunchedEffect(panel.takesText, typing) {
+                if (window != null && typing && !panel.takesText) WindowCompat.getInsetsController(window, root).hide(WindowInsetsCompat.Type.ime())
+            }
             AnimatedContent(
                 panel,
                 transitionSpec = {
