@@ -70,7 +70,7 @@ impl Mirror {
 
         let pipeline = gst::Pipeline::new();
         let webrtc = webrtcbin(&options.ice_servers, JITTER_BUFFER)?;
-        wait_for_the_next(&webrtc);
+        mend_gaps(&webrtc);
         pipeline.add(&webrtc)?;
 
         let mirror = Self {
@@ -277,16 +277,23 @@ impl Drop for Mirror {
     }
 }
 
-/// Keeps the jitter buffer from guessing when the next packet comes. It goes by how often there
-/// were pictures, and a desktop on which nothing moves any more has fewer of them. The first
-/// packet of the next one was then written off before it was sent, and thrown away when it
-/// came. That picture was broken, and those after it, so the display stayed as it was or black.
-fn wait_for_the_next(webrtc: &gst::Element) {
-    let Some(bin) = webrtc.downcast_ref::<gst::Bin>() else {
+/// Has a packet sent again when it is missing, and not before it can be there.
+fn mend_gaps(webrtc: &gst::Element) {
+    let rtpbin = webrtc.downcast_ref::<gst::Bin>();
+    let Some(rtpbin) = rtpbin.and_then(|bin| bin.by_name("rtpbin")) else {
         return;
     };
-    bin.connect_deep_element_added(|_, _, element| {
-        set(element, "rtx-next-seqnum", false);
+    rtpbin.connect("new-jitterbuffer", false, |values| {
+        let buffer = values.get(1)?.get::<gst::Element>().ok()?;
+        // webrtcbin does this too, but the one of GStreamer 1.24 mostly forgets it.
+        set(&buffer, "do-retransmission", true);
+        // It would guess when the packet after the last one comes, from how often there were
+        // pictures, and a desktop on which nothing moves any more has fewer of them. The first
+        // packet of the next one was then written off before it was sent, and thrown away when
+        // it came. That picture was broken, and those after it, so the display stayed as it
+        // was or black.
+        set(&buffer, "rtx-next-seqnum", false);
+        None
     });
 }
 
