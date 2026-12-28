@@ -149,6 +149,8 @@ The button needs nothing in `style-src`, and it works with Trusted Types.
 
 **https.** A page on `https` can only use a relay on `https`. Sharing a screen needs an `https` page, or `localhost`.
 
+**The local network.** Chrome asks the visitor once before a page from the internet may reach a relay on their own network. After a no, everything fails with `network_blocked`.
+
 **Browsers.** Chrome and Edge 111, Firefox 115, Safari 16.4, and newer.
 
 **Trying it without a display.** `@contrail/sdk/mock` has a make-believe one, for development and tests. Its code is `K7 4M9X` and its number `47`:

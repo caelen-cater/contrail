@@ -79,7 +79,7 @@ export class ContrailButton extends Base {
     this.#button = h('button', { type: 'button', part: 'button', class: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => this.toggle() },
       h('span', { part: 'icon' }, icon(ICONS.send)),
       h('span', { part: 'label', class: 'label' }, h('slot', {}, 'Send to Contrail'), this.#saying))
-    this.#panel = h('div', { part: 'panel', class: 'panel', role: 'dialog', 'aria-labelledby': 'title', tabindex: -1, popover: 'manual' },
+    this.#panel = h('div', { part: 'panel', class: 'panel', role: 'dialog', lang: 'en', 'aria-labelledby': 'title', tabindex: -1, popover: 'manual' },
       h('div', { class: 'head' }, this.#title, h('button', { type: 'button', part: 'close', class: 'close', 'aria-label': 'Close', onclick: () => this.close() }, icon(ICONS.close))),
       this.#body, this.#note, this.#scene)
     const root = this.attachShadow({ mode: 'open', delegatesFocus: true })
@@ -213,11 +213,13 @@ export class ContrailButton extends Base {
       this.#button.focus()
     }
     addEventListener('resize', place)
+    visualViewport?.addEventListener('resize', place)
     addEventListener('scroll', place, { capture: true, passive: true })
     addEventListener('pointerdown', outside, true)
     addEventListener('keydown', escape)
     this.#stopWatching = () => {
       removeEventListener('resize', place)
+      visualViewport?.removeEventListener('resize', place)
       removeEventListener('scroll', place, { capture: true })
       removeEventListener('pointerdown', outside, true)
       removeEventListener('keydown', escape)
@@ -250,6 +252,9 @@ export class ContrailButton extends Base {
     const under = at.bottom + GAP
     const over = at.top - GAP - height
     const top = under + height + GAP <= room.height || over < GAP ? Math.min(under, Math.max(GAP, room.height - height - GAP)) : over
+    // On a phone the panel is at the foot of the window, and the keyboard comes up over that.
+    const seen = visualViewport
+    style.setProperty('--keyboard', `${seen && seen.scale === 1 ? Math.max(0, innerHeight - seen.height - seen.offsetTop) : 0}px`)
     style.left = `${Math.max(GAP, Math.min(at.left, room.width - width - GAP))}px`
     style.top = `${top}px`
   }

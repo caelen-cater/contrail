@@ -56,6 +56,8 @@ export class Player {
     this.#runs = status.state === 'playing'
     if (this.#runs && video.paused && !video.ended) void video.play().catch(() => {}) // Some pages may not start one without a click.
     if (!this.#runs && !video.paused) video.pause()
+    // One that is still loading would only be thrown back by another jump.
+    if (video.seeking || (!video.paused && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA)) return
     const at = this.#session.position / 1000
     if (!['playing', 'paused'].includes(status.state) || status.media?.live || Math.abs(video.currentTime - at) < APART) return
     this.#put = { at, when: performance.now() }

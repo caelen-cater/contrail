@@ -3,6 +3,7 @@ import type { Caps } from './api.ts'
 import { core, type Body, type IceServers } from './core.ts'
 import type { LinkDriver } from './driver.ts'
 import { ContrailError } from './error.ts'
+import { noPath } from './network.ts'
 
 const FILE_CHANNEL = 'contrail.file.1'
 /** One message on the file channel, header included. */
@@ -12,6 +13,8 @@ const BUFFER = 1024 * 1024
 /** How long a broken connection gets to mend itself before a new one is made. */
 const MEND = 3000
 const CHECK_EVERY = 1000
+/** How long the first connection may take. A browser that is not allowed to try says nothing at all. */
+const FIRST_LIMIT = 25_000
 
 export type Prefer = 'sharp' | 'smooth'
 
@@ -37,6 +40,7 @@ abstract class MediaLink {
   #again = false
   #timer: ReturnType<typeof setTimeout> | undefined
   #checks: ReturnType<typeof setInterval> | undefined
+  #late: ReturnType<typeof setTimeout> | undefined
   #everUp = false
   #over = false
 
@@ -60,11 +64,13 @@ abstract class MediaLink {
     await this.#offer()
     if (this.#over) return
     this.#checks = setInterval(() => this.#watch(), CHECK_EVERY)
+    this.#late = setTimeout(() => this.#everUp || void this.#giveUp(), FIRST_LIMIT)
   }
 
   stop(): void {
     this.#over = true
     clearTimeout(this.#timer)
+    clearTimeout(this.#late)
     clearInterval(this.#checks)
     for (const stop of this.#stops) stop()
     this.#peer?.close()
@@ -135,8 +141,13 @@ abstract class MediaLink {
     else if (state === 'disconnected') this.#timer = setTimeout(() => void this.#renew(), MEND)
     else if (state === 'failed') {
       if (this.#everUp) void this.#renew()
-      else this.#fail(new ContrailError('no_path'))
+      else void this.#giveUp()
     }
+  }
+
+  async #giveUp(): Promise<void> {
+    const error = await noPath(this.#peer)
+    if (!this.#everUp) this.#fail(error)
   }
 
   /** Another connection for the same cast, with fresh credentials. */

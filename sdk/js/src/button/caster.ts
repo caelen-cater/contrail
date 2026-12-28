@@ -176,7 +176,8 @@ export class Caster extends Emitter<CasterEvents> {
     const notes: Record<Exclude<CastEnd['reason'], 'error'>, string | null> = {
       done: null,
       ended: null,
-      replaced: `${plain(end.by ?? '') || 'Someone else'} is showing something on ${device?.name} now.`,
+      // It has no name when it came from another tab of this browser.
+      replaced: end.by ? `${plain(end.by)} is showing something on ${device?.name} now.` : `Something else is on ${device?.name} now.`,
       stopped: 'Someone else stopped it.',
       receiver: `Someone stopped it on ${device?.name}.`,
       timeout: `${device?.name} stopped it after an hour without a change.`,

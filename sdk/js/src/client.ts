@@ -7,6 +7,7 @@ import { core, loadCore, type Body, type IceServers, type LinkEvent, type Target
 import { LinkDriver, refusal, seconds } from './driver.ts'
 import { Emitter } from './emitter.ts'
 import { ContrailError, type FailureDetails, type FailureReason } from './error.ts'
+import { noConnection } from './network.ts'
 import { positionAt } from './position.ts'
 import { FileLink, MirrorLink } from './rtc.ts'
 import { Kept, toBytes, toText } from './storage.ts'
@@ -254,7 +255,7 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
       }
       // The engine looks for a display that it knows for as long as it takes.
       let online: boolean | undefined
-      const late = setTimeout(() => give(new ContrailError(online === undefined ? 'no_connection' : online ? 'timeout' : 'offline')), FIND_LIMIT)
+      const late = setTimeout(async () => give(online === undefined ? await noConnection(this.relay) : new ContrailError(online ? 'timeout' : 'offline')), FIND_LIMIT)
       driver.on('presence', presence => {
         online = presence.online
         clearTimeout(away)
@@ -295,7 +296,7 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
       answer = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(LOOK_UP_LIMIT) })
       body = new Uint8Array(await answer.arrayBuffer())
     } catch (cause) {
-      throw new ContrailError('no_connection', { relay, cause })
+      throw await noConnection(relay, cause)
     }
     const result = core.codeLookupResult(answer.status, seconds(answer.headers.get('retry-after')), body) as
       { receiver?: string; error?: string; retryAfter?: number }

@@ -48,7 +48,7 @@ svg { display: block; width: 1.5em; height: 1.5em; flex: none; }
 
 .panel {
   position: fixed; inset: auto; z-index: 2147483647; margin: 0; width: var(--contrail-width, 20em); max-width: calc(100vw - 1em); max-height: calc(100dvh - 1em); overflow: auto;
-  padding: 1.25em; border: 0; border-radius: var(--contrail-radius, token(radius-large)); background: var(--paper); color: var(--text);
+  padding: 1.25em; border: 0; direction: ltr; border-radius: var(--contrail-radius, token(radius-large)); background: var(--paper); color: var(--text);
   box-shadow: var(--contrail-shadow, 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent), 0 1px 2px color-mix(in srgb, token(colour-ink) 10%, transparent), 0 1.25em 3em -.75em color-mix(in srgb, token(colour-ink) 34%, transparent));
   animation: arrive token(motion-base) token(motion-ease-out);
 }
@@ -146,7 +146,7 @@ svg { display: block; width: 1.5em; height: 1.5em; flex: none; }
 }
 /* On a small window it comes up from the foot of it, where a thumb is. */
 @media (max-width: 30em) {
-  .panel { inset: auto 0 0 !important; width: 100%; max-width: none; padding-bottom: calc(1.25em + env(safe-area-inset-bottom)); border-end-start-radius: 0; border-end-end-radius: 0; }
+  .panel { inset: auto 0 var(--keyboard, 0px) !important; width: 100%; max-width: none; padding-bottom: calc(1.25em + env(safe-area-inset-bottom)); border-end-start-radius: 0; border-end-end-radius: 0; }
   .panel::backdrop { background: color-mix(in srgb, token(colour-ink) 32%, transparent); animation: dim token(motion-base); }
   @keyframes arrive { from { transform: translateY(100%); } }
   @keyframes dim { from { opacity: 0; } }

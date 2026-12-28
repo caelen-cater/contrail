@@ -11,12 +11,16 @@ import { fileURLToPath } from 'node:url'
 import * as playwright from 'playwright'
 
 const NAME = process.env.BROWSER ?? 'chromium'
-const POLICY = [
-  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "font-src 'self'", "media-src 'self'", "connect-src 'self' https: wss:",
+const policy = () => [
+  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "img-src 'self'", "font-src 'self'", "media-src 'self'", "connect-src 'self' https: wss: " + address(near),
   "base-uri 'none'", "form-action 'none'", "require-trusted-types-for 'script'",
 ].join('; ')
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.webm': 'video/webm' }
 const JARGON = /relay|pairing|\bpair\b|peer|webrtc|session|undefined|null|NaN/i
+
+const address = server => `http://127.0.0.1:${server.address().port}`
+/** Something on the same network as a page from the internet. */
+const near = createServer((_, response) => response.writeHead(200, { 'access-control-allow-origin': '*' }).end('{}'))
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const args = process.argv.slice(2)
@@ -46,13 +50,13 @@ window.ready = ContrailButton
 let served = {}
 const server = createServer((request, response) => {
   const { pathname, search } = new URL(request.url, 'http://x')
-  const send = (body, type, more = {}) => response.writeHead(200, { 'content-type': type, 'content-security-policy': POLICY, ...more }).end(body)
+  const send = (body, type, more = {}) => response.writeHead(200, { 'content-type': type, 'content-security-policy': policy(), ...more }).end(body)
   const extra = decodeURIComponent(search.slice(1))
   if (pathname === '/page.js') return send(SCRIPT + extra, TYPES['.js'])
   if (pathname === '/page.css') return send(STYLE + extra, TYPES['.css'])
   if (served[pathname]) return send(page(served[pathname]), TYPES['.html'])
   const file = pathname === '/mona-sans.woff2' ? join(root, '../../design/fonts/mona-sans.woff2') : pathname === '/film.webm' ? join(folder, 'film.webm') : pathname.startsWith('/dist/') ? join(root, pathname) : null
-  if (!file || !existsSync(file)) return response.writeHead(404).end()
+  if (!file || !existsSync(file)) return response.writeHead(pathname === '/favicon.ico' ? 204 : 404).end()
   const range = /bytes=(\d+)-(\d*)/.exec(request.headers.range ?? '')
   if (!range) return send(readFileSync(file), TYPES[extname(file)], { 'accept-ranges': 'bytes' })
   const { size } = statSync(file)
@@ -263,6 +267,17 @@ test('runs the real engine under the strict policy, and says when it cannot get 
   complaints.length = 0
 })
 
+test('says so when the browser keeps the page off the local network', async ({ page, context, open, complaints }) => {
+  // The page counts as one from the internet. Whatever is not granted here is refused.
+  await context.grantPermissions(['geolocation'])
+  await open(PLAIN.replace('<contrail-button', `<contrail-button relay="${address(near)}"`), '')
+  await opener(page).click()
+  await page.keyboard.type('k74m9x')
+  await page.keyboard.press('Enter')
+  await page.getByText('This browser may not reach the display').waitFor()
+  complaints.length = 0
+}, { needs: 'the local network permission' })
+
 test('lets go of the display when it is taken out of the page, and not when it is moved', async ({ page, open }) => {
   await open(`${PLAIN}<div id="other"></div>`, 'mock=known')
   await playing(page)
@@ -278,6 +293,21 @@ test('lets go of the display when it is taken out of the page, and not when it i
     return [button.session, session.status.session !== undefined]
   }), [null, true])
 })
+
+test('stays above the keyboard of a phone', async ({ page, open }) => {
+  await page.addInitScript(() => {
+    // As when a keyboard of 260 pixels is up: the window keeps its size, and less of it can be seen.
+    const seen = Object.assign(new EventTarget(), { scale: 1, offsetTop: 0, height: innerHeight })
+    Object.defineProperty(window, 'visualViewport', { value: seen })
+    window.type = () => { seen.height = innerHeight - 260; seen.dispatchEvent(new Event('resize')) }
+  })
+  await open(PLAIN, 'mock=first')
+  await opener(page).click()
+  await page.evaluate(() => window.type())
+  await settled(page)
+  const { y, height } = await button(page, 'Connect').boundingBox()
+  assert.ok(y + height < 640 - 260, `the button ends at ${y + height}`)
+}, { viewport: { width: 360, height: 640 } })
 
 test('works without the Popover API', async ({ page, open }) => {
   await page.addInitScript(() => { delete HTMLElement.prototype.showPopover; delete HTMLElement.prototype.hidePopover })
@@ -372,7 +402,7 @@ for (const [size, viewport] of Object.entries({ narrow: { width: 320, height: 56
         await open(PLAIN, `mock=${mock}`, '', colorScheme === 'restyled' ? RESTYLED : '')
         await steps(page)
         await settled(page)
-        if (pictures) await page.screenshot({ path: join(pictures, `${size}-${colorScheme}-${name.replaceAll(' ', '-')}.png`) })
+        if (pictures) await page.screenshot({ path: join(pictures, `${size}-${colorScheme}-${name.replaceAll(' ', '-')}.png`), caret: 'initial' })
         const { problems, text } = await page.evaluate(inspect)
         assert.deepEqual(problems, [], name)
         assert.doesNotMatch(text, JARGON, name)
@@ -444,21 +474,26 @@ let failed = 0
 const filter = new RegExp(args[0] ?? '.', 'i')
 try {
   if (pictures) mkdirSync(pictures, { recursive: true })
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  const origin = `http://127.0.0.1:${server.address().port}`
-  const browser = await playwright[NAME].launch()
-  const canPlay = await browser.newPage().then(async page => {
-    const plays = await page.evaluate(() => document.createElement('video').canPlayType('video/webm; codecs=vp8'))
+  for (const one of [server, near]) await new Promise(resolve => one.listen(0, '127.0.0.1', resolve))
+  const origin = address(server)
+  const browser = await playwright[NAME].launch(NAME === 'chromium' ? { args: ['--no-proxy-server', `--ip-address-space-overrides=127.0.0.1:${server.address().port}=public`] } : {})
+  const has = await browser.newPage().then(async page => {
+    await page.goto(`${origin}/none`)
+    const found = await page.evaluate(async () => ({
+      webm: document.createElement('video').canPlayType('video/webm; codecs=vp8') !== '',
+      'the local network permission': await navigator.permissions?.query({ name: 'local-network-access' }).then(() => true, () => false),
+    }))
     await page.close()
-    return plays !== ''
+    return found
   })
   for (const { name, run, options } of tests.filter(({ name }) => filter.test(name))) {
-    if (options.needs === 'webm' && !canPlay) console.log(`skip  ${name}: this browser plays no WebM`)
+    if (options.needs && !has[options.needs]) console.log(`skip  ${name}: this browser does not have ${options.needs}`)
     else await attempt(browser, origin, name, run, options)
   }
   await browser.close()
 } finally {
   server.close()
+  near.close()
   rmSync(folder, { recursive: true, force: true })
 }
 process.exitCode = failed ? 1 : 0
