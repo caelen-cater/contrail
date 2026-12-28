@@ -37,6 +37,9 @@ PICTURE
 chmod +x build/picture.sh
 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
 
+step 'a display without a site'
+scripts/try-nearby.sh "$built/Debug/Contrail.app/Contents/MacOS/Contrail" http://127.0.0.1:$films || failed=1
+
 step 'what a finger does'
 rm -rf build/touch.xcresult build/touch
 xcodebuild test -project Contrail.xcodeproj -scheme ContrailPhone -destination "id=$phone" -derivedDataPath build/derived -skip-testing:ContrailPhoneTests/Turn \
@@ -54,7 +57,7 @@ scripts/gallery.sh $app "$phone" phone-across 13 light large across start home c
 xcrun simctl shutdown "$phone"
 
 small=$(scripts/simulator.sh iOS 'iPhone SE (3rd generation)')
-scripts/gallery.sh $app "$small" small 13 light large upright number start home code-typed scan ready address approve number mirror remote photo settings trouble || failed=1
+KEYBOARD=14 scripts/gallery.sh $app "$small" small 13 light large upright start home code-typed scan ready address approve number mirror remote photo settings trouble || failed=1
 xcrun simctl shutdown "$small"
 
 step 'an iPad'

@@ -251,7 +251,7 @@ private struct SkyCode: View {
         .padding(.horizontal, room.isWide ? 34 : 24).padding(.top, room.high)
         .background {
             // A breath of the sky's own dark, or of its light, for the cloud that drifts under the words.
-            LinearGradient(stops: [.init(color: shade.opacity(0.1), location: 0), .init(color: shade.opacity(0.15), location: 0.5), .init(color: shade.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: shade.opacity(0.1), location: 0), .init(color: shade.opacity(0.24), location: 0.68), .init(color: shade.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
                 .padding(.bottom, -150).padding(.trailing, -room.whole.width).ignoresSafeArea().allowsHitTesting(false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

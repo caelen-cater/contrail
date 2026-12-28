@@ -38,16 +38,7 @@ PICTURE
 chmod +x build/picture.sh
 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
 
-# A display without a site: its code works only for somebody who finds it on the network and goes straight there. macOS asks a
-# person whether an app may look at the network. Nobody can answer on a rented machine, and only the superuser is not asked.
-as=${CI:+sudo}
-$as env CONTRAIL_FORGET=1 CONTRAIL_SITE= CONTRAIL_PUPPET=9105 CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME=Kitchen "$app" > build/kitchen.log 2>&1 &
-kitchen=$!
-$as env CONTRAIL_FORGET=1 CONTRAIL_PUPPET=9106 "$app" > build/guest.log 2>&1 &
-guest=$!
-pids="$pids $kitchen $guest"
-bun scripts/nearby.ts 9106 9105 http://127.0.0.1:$films || failed=1
-$as kill $kitchen $guest 2>/dev/null || true
+scripts/try-nearby.sh "$app" http://127.0.0.1:$films || failed=1
 
 # The panel once more, and the settings, in both appearances.
 for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1"; do

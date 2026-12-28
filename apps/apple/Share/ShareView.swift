@@ -36,7 +36,7 @@ struct ShareView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(view.choices.filter(\.isKnown).enumerated()), id: \.element.id) { i, choice in
                             if i > 0 { Hair().padding(.horizontal, margin) }
-                            Button(choice.name) { parcel.send(to: choice) }.buttonStyle(RowStyle()).disabled(parcel.content == nil)
+                            Button(choice.name) { parcel.send(to: choice) }.buttonStyle(RowStyle()).disabled(parcel.content == nil).accessibilityIdentifier("where it goes")
                         }
                     }
                     .padding(.top, 10)

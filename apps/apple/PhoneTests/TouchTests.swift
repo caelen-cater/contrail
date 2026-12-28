@@ -117,7 +117,8 @@ final class TouchTests: XCTestCase {
         if !photo.waitForExistence(timeout: 40) { print(app.debugDescription) }
         sleep(1)
         picture("photos")
-        tap(photo)
+        // The picker is another program's too.
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         wait(for: text(app, "Showing on"), 60)
         _ = try display.until("the photo") { $0["phase"] as? String == "live" && $0["video"] as? Bool == true ? true : nil }
         sleep(1)
@@ -193,10 +194,7 @@ final class TouchTests: XCTestCase {
         }
         sleep(1)
         picture("send-choose")
-        // The app behind it has a button for the same display.
-        let choices = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Meeting room'")).allElementsBoundByIndex
-        let choice = try XCTUnwrap(choices.min { $0.frame.minY < $1.frame.minY })
-        choice.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        app.buttons["where it goes"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         _ = try display.until("the film") { $0["phase"] as? String == "live" && ($0["cast"] as? [String: Any])?["state"] as? String == "playing" ? true : nil }
         wait(for: app.buttons["Done"].firstMatch)
         sleep(1)

@@ -20,7 +20,8 @@ sleep 6
 for scene in "$@"; do
   # An app that does not answer has ended, and will not for the scenes after this one either.
   bun scripts/tell.ts 9103 "scene $scene" > /dev/null || { echo "$set: no answer to $scene"; exit 1; }
-  sleep 1.6
+  # The first keyboard of a simulator takes its time.
+  case $scene in number) sleep "${KEYBOARD:-3}" ;; *) sleep 1.6 ;; esac
   xcrun simctl io "$device" screenshot "$pictures/$set-$scene.png" > /dev/null 2>&1
 done
 echo "$set: $# scenes"
