@@ -11,10 +11,10 @@ import { shots } from './shots.js'
 const ask = new URLSearchParams(location.search), shot = shots[ask.get('shot') ?? 'ground-noon']
 const canvas = document.querySelector('canvas')
 canvas.width = ask.get('width') ?? innerWidth; canvas.height = ask.get('height') ?? innerHeight
-const more = Object.fromEntries(['share', 'steps', 'across', 'tall', 'noise', 'warm'].filter(name => ask.has(name)).map(name => [name, Number(ask.get(name))]))
+const more = Object.fromEntries(['share', 'steps', 'across', 'tall', 'noise', 'warm', 'shafts'].filter(name => ask.has(name)).map(name => [name, Number(ask.get(name))]))
 if (ask.has('lit')) more.lit = ask.get('lit').split(',').map(Number)
 const engine = sky(canvas, { seed: shot.seed, weather: shot.weather, quality: ask.get('quality') ?? 'full', ...more })
-window.film = { canvas, engine, shot, ready: Promise.resolve(), draw: t => engine.draw(shot.at(t, engine.field)) }
+window.film = { canvas, engine, shot, ready: Promise.resolve(), draw: t => { const scene = shot.at(t, engine.field); if (ask.has('part')) scene.camera.part = ask.get('part').split(',').map(Number); engine.draw(scene) } }
 if (ask.has('play')) { const start = performance.now(), next = now => { film.draw((now - start) / 1000); requestAnimationFrame(next) }; requestAnimationFrame(next) }
 </script>
 </html>

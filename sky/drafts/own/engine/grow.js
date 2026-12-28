@@ -28,29 +28,28 @@ export function grow({ size, base, seed, kinds, lean = [0, 0], gather = 1 }) {
   }
 
   const put = (x, y, z, r, kind) => balls.push([x, y, z, r, kind])
+  // Heads on the shoulders of a ball, and smaller ones on theirs.
+  const crown = (x, y, z, r, kind, count, low) => {
+    for (let k = 0; k < count; k++) {
+      const up = between(low, 1), side = roll() * TAU, flat = Math.sqrt(Math.max(0, 1 - up * up)), hr = r * between(0.32, 0.6)
+      const hx = x + Math.cos(side) * flat * r * 0.86, hy = y + up * r * 0.86, hz = z + Math.sin(side) * flat * r * 0.86
+      put(hx, hy, hz, hr, kind)
+      if (hr > 95) crown(hx, hy, hz, hr, kind, 4, -0.1)
+    }
+  }
   for (const cloud of clouds) {
-    const { x, z, wide, tall, ragged } = cloud
-    const turn = roll() * TAU, long = between(1, 1.7), plumes = Math.round(between(4, 6) + wide / 330)
+    const { x, z, wide, tall, ragged } = cloud, sheet = tall < wide * 0.45
+    const turn = roll() * TAU, long = between(1.1, 1.9), plumes = Math.round(sheet ? between(9, 13) + wide / 160 : between(5, 8) + wide / 210)
     for (let i = 0; i < plumes; i++) {
-      // The first plume stands in the middle and is the tallest, the others lean on it.
-      const out = i ? Math.sqrt(between(0.06, 1)) * 0.78 : 0, side = i * 2.39996 + between(-0.6, 0.6)
-      const dx = Math.cos(side) * out * wide * long, dz = Math.sin(side) * out * wide / long
+      // The first plume stands near the middle and is the tallest, the others lean on it.
+      const out = i ? Math.sqrt(between(0.03, 1)) * 0.9 : between(0, 0.3), side = i * 2.39996 + between(-0.7, 0.7)
+      const dx = Math.cos(side) * out * wide * Math.sqrt(long), dz = Math.sin(side) * out * wide / Math.sqrt(long)
       const px = x + dx * Math.cos(turn) - dz * Math.sin(turn), pz = z + dx * Math.sin(turn) + dz * Math.cos(turn)
-      const head = tall * (1 - 0.72 * out * out) * (i ? between(0.55, 1.02) : 1), thick = Math.min(wide * between(0.34, 0.5), head * 0.62 + 60)
-      let r = thick, y = base + thick * between(0.15, 0.4), sx = px, sz = pz
-      for (let level = 0; level < 9; level++) {
+      const head = tall * (sheet ? between(0.55, 1) : i ? (1 - 0.78 * out * out) * between(0.35, 1.05) : 1), thick = Math.min(wide * between(0.27, 0.42), head * 0.62 + 50)
+      let r = thick, y = base + thick * between(0.1, 0.35), sx = px, sz = pz
+      for (let level = 0; level < 12; level++) {
         put(sx, y, sz, r, ragged)
-        const heads = level ? 7 : 5
-        for (let k = 0; k < heads; k++) {
-          const up = between(level ? -0.25 : 0.05, 1), around = roll() * TAU, flat = Math.sqrt(Math.max(0, 1 - up * up)), hr = r * between(0.34, 0.6)
-          const hx = sx + Math.cos(around) * flat * r * 0.84, hy = y + up * r * 0.84, hz = sz + Math.sin(around) * flat * r * 0.84
-          put(hx, hy, hz, hr, ragged)
-          if (hr < 95) continue
-          for (let j = 0; j < 4; j++) {
-            const up = between(-0.1, 1), around = roll() * TAU, flat = Math.sqrt(Math.max(0, 1 - up * up))
-            put(hx + Math.cos(around) * flat * hr * 0.86, hy + up * hr * 0.86, hz + Math.sin(around) * flat * hr * 0.86, hr * between(0.36, 0.58), ragged)
-          }
-        }
+        crown(sx, y, sz, r, ragged, level ? 7 : 6, level ? -0.25 : 0.05)
         if (y + r >= base + head) break
         const step = r * between(0.5, 0.8)
         y += step
@@ -59,7 +58,12 @@ export function grow({ size, base, seed, kinds, lean = [0, 0], gather = 1 }) {
         if (y + r > base + head) y = Math.max(y - step * 0.6, base + head - r)
       }
     }
-    cloud.top = tall
+    // Shreds around its foot, which come and go.
+    for (let i = 0; i < 2 + wide / 200; i++) {
+      const side = roll() * TAU, out = wide * between(1.05, 1.5), r = between(35, 85), y = base + between(0.2, 1.4) * r
+      const sx = x + Math.cos(side) * out, sz = z + Math.sin(side) * out
+      for (let k = 0; k < 4; k++) put(sx + between(-1.6, 1.6) * r, y + between(-0.3, 0.5) * r, sz + between(-1.6, 1.6) * r, r * between(0.5, 1), 0.9)
+    }
   }
   return { size, base, clouds, balls }
 }

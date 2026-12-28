@@ -3,12 +3,13 @@ import { open } from './gl.js'
 import { air } from './air.js'
 import { clouds, march } from './clouds.js'
 import { picture } from './picture.js'
+import { ground } from './ground.js'
 import { BLUE } from './blue.js'
 
 /** How much is spent. `share` is the size of the cloud picture that a frame draws, `steps` the most a ray may take. */
 export const QUALITY = {
-  full: { share: 1 / 2, steps: 110, across: 512, tall: 64, lit: [256, 48], noise: 128, warm: 16 },
-  weak: { share: 1 / 4, steps: 64, across: 256, tall: 40, lit: [128, 32], noise: 96, warm: 16 },
+  full: { share: 1 / 2, steps: 120, shafts: 12, across: 512, tall: 64, lit: [256, 48], noise: 128, warm: 16 },
+  weak: { share: 1 / 4, steps: 64, shafts: 0, across: 256, tall: 40, lit: [128, 32], noise: 96, warm: 16 },
 }
 const HALTON = Array.from({ length: 16 }, (_, i) => [2, 3].map(base => { let n = i + 1, f = 1, r = 0; while (n) { f /= base; r += f * (n % base); n = Math.floor(n / base) } return r - 0.5 }))
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -20,33 +21,35 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', ...more }) {
   const kit = open(canvas), { gl, texture, program } = kit, fineness = { ...QUALITY[quality], ...more }
   const { width, height } = canvas
   const uBlue = texture({ kind: 'r8', width: 64, height: 64, near: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
-  const around = air(kit), over = clouds(kit, { seed, weather, fineness }), out = picture(kit, { width, height, share: fineness.share })
-  const marching = program('march', march(fineness.steps))
+  const around = air(kit), over = clouds(kit, { seed, weather, fineness }), floor = ground(kit), out = picture(kit, { width, height, share: fineness.share })
+  const marching = program('march', march(fineness))
   let last, count = 0, frame = 0, lit = false, before
 
-  const look = ({ position, forward, up, fov }) => {
+  // `part` is a piece of the picture (middle and size, in shares of its half), for looking at it enlarged.
+  const look = ({ position, forward, up, fov, part: [px, py, pw] = [0, 0, 1] }) => {
     const ahead = unit(forward), right = unit(cross(ahead, up)), above = cross(right, ahead), tall = Math.tan(fov / 2), wide = tall * width / height
-    const rows = [right.map(v => v / wide), above.map(v => v / tall), [0, 0, 0], ahead]
+    const rows = [right.map((v, i) => (v / wide - ahead[i] * px) / pw), above.map((v, i) => (v / tall - ahead[i] * py) / pw), [0, 0, 0], ahead]
     const uNow = new Float32Array(16)
     rows.forEach((row, i) => { for (let k = 0; k < 3; k++) uNow[k * 4 + i] = row[k]; uNow[12 + i] = -dot(row, position) })
-    return { uLook: new Float32Array([...right.map(v => v * wide), ...above.map(v => v * tall), ...ahead]), uNow }
+    return { uLook: new Float32Array([...right.map(v => v * wide * pw), ...above.map(v => v * tall * pw), ...ahead.map((v, i) => v + right[i] * wide * px + above[i] * tall * py)]), uNow }
   }
 
   /** Draws the scene of one moment. Where the last frame is no neighbour of this one, it takes as many passes as a finished picture needs. */
-  const draw = ({ time, camera, key, haze = 1, below = 0.15, wind = [8, 0], place = [0, 0], thick = 0.14, carved = 130, gain = 0, glow = 0.05 }) => {
-    const { uLook, uNow } = look(camera), [x, y, z] = camera.position
+  const draw = ({ time, camera, key, haze = 1, below = 0.15, wind = [8, 0], place = [0, 0], thick = 0.14, carved = 130, gain = 18, glow = 0.05, keep = 1.75, ice = [0.5, 9000], night = 0 }) => {
+    const { uLook, uNow } = look(camera), [x, y, z] = camera.position, span = 2 * Math.tan(camera.fov / 2) * (camera.part?.[2] ?? 1)
     const high = (x * x + y * y + z * z + 2 * RG * y) / (2 * RG), uUp = unit([x, y + RG, z])
     const drift = [place[0] + wind[0] * time, place[1] + wind[1] * time], size = weather.size
     const values = {
       uHaze: haze, uBelow: below, uEye: camera.position, uUp, uKey: unit(key.towards), uKeyLight: key.light, uHeight: Math.max(high, 1) / 1e3, uFar: high > 6000 ? 420 : 200, uSunUp: dot(uUp, unit(key.towards)),
       uLook, uNow, uDrift: [drift[0] % size, drift[1] % size, (time * 0.7) % size], uSwell: [time * 0.0031, time * 0.0023 + 2, time * 0.0037 + 4, 0], uBody: [thick, carved, gain],
-      uSize: out.uSize, uFull: out.uFull, uPixel: 2 * Math.tan(camera.fov / 2) / out.uSize[1], uBlue, uExposure: camera.exposure, uGlow: glow, uKeep: 1.25,
+      uSize: out.uSize, uFull: out.uFull, uPixel: 1.2 * span / height, uStride: 1.2 * span / out.uSize[1], uBlue, uExposure: camera.exposure, uGlow: glow, uKeep: keep,
+      uPlace: [0, 0, span / height], uIce: [...ice, wind[0] * 2.4 * time + 4000, wind[1] * 2.4 * time], uNight: night, uMoonSun: unit([0.75, 0.25, 0.62]),
       ...over.values,
     }
     around.draw(values)
-    Object.assign(values, around.pictures, over.pictures)
+    Object.assign(values, around.pictures, over.pictures, floor)
     if (!lit) { over.shine(values, 0, over.litTall); lit = true }
-    const near = before && Math.abs(time - before.time) < 0.5 && time !== before.time
+    const near = before && Math.abs(time - before.time) < 0.5 && Math.hypot(...camera.position.map((v, i) => v - before.position[i])) < 300
     if (!near) count = 0
     const passes = near ? 1 : fineness.warm
     for (let i = 0; i < passes; i++) {
@@ -54,7 +57,7 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', ...more }) {
       out.clouds(marching, { ...values, uJitter: jitter, uFrame: frame % 64, uCount: count, uLast: near ? last : uNow, uGone: [wind[0] * step, 0, wind[1] * step] })
       frame++; count++
     }
-    last = uNow; before = { time }
+    last = uNow; before = { time, position: camera.position }
     out.finish({ ...values, uFrame: frame % 64 })
   }
   return { gl, canvas, draw, field: over.field, pictures: { ...around.pictures, ...over.pictures } }

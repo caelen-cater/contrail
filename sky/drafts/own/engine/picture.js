@@ -22,20 +22,20 @@ void main() {
   vec2 spot = vAt * uSize.xy - uJitter;
   ivec2 cell = ivec2(floor(spot)), most = ivec2(uSize.xy) - 1;
   vec4 sum = vec4(0.0), mean = vec4(0.0), square = vec4(0.0);
-  float all = 0.0, near = 2.0, sure = 0.0;
+  float all = 0.0, voices = 0.0, near = 2.0, sure = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 at = clamp(cell + ivec2(x, y), ivec2(0), most);
     vec4 c = texelFetch(uFresh, at, 0);
     vec2 d = vec2(cell + ivec2(x, y)) + 0.5 - spot;
-    float w = exp(-dot(d, d) * 2.6);
+    float w = exp(-dot(d, d) * 7.0), v = exp(-dot(d, d) * 0.6);
     sum += c * w; all += w; sure = max(sure, w);
-    mean += c; square += c * c;
+    mean += c * v; square += c * c * v; voices += v;
     vec4 far = texelFetch(uFreshDepth, at, 0);
     if (far.y > 0.02) near = min(near, far.x);
   }
   vec4 now = sum / all;
-  mean /= 9.0;
-  vec4 wide = sqrt(max(square / 9.0 - mean * mean, 0.0)) * uKeep + 1e-4;
+  mean /= voices;
+  vec4 wide = sqrt(max(square / voices - mean * mean, 0.0)) * uKeep + 1e-4;
   float far = near < 1.5 ? exp2(near * 20.0) - 1.0 : 200e3;
   vec3 seen = uEye + normalize(uLook * vec3(vAt * 2.0 - 1.0, 1.0)) * far - uGone;
   vec4 clip = uLast * vec4(seen, 1.0);
@@ -46,7 +46,7 @@ void main() {
   vec4 off = (old - mean) / wide, size = abs(off);
   float out4 = max(max(size.x, size.y), max(size.z, size.w));
   if (out4 > 1.0) old = mean + (old - mean) / out4;
-  ink = mix(old, now, max(1.0 / (uCount + 1.0), 0.1) * sure);
+  ink = mix(old, now, max(1.0 / (uCount + 1.0), 0.12) * sure);
 }`
 
 const COMPOSE = CLOUD + GROUND + HEAVEN + `

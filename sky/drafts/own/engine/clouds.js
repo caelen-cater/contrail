@@ -11,7 +11,7 @@ const HASH = `
 uvec3 stir(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
 vec3 toss(ivec3 at) { return vec3(stir(uvec3(at)) & 0xffffu) / 65535.0; }
 `
-// red: heaps of round heads with deep creases between them; green: torn threads; blue and alpha: a slow stir for the finer size.
+// red: heaps of round heads with deep creases between them; green: torn threads; blue: a slow stir for the finer size.
 const DETAIL = HASH + `
 uniform float uLayer, uCells;
 in vec2 vAt; out vec4 ink;
@@ -44,7 +44,7 @@ void main() {
   float big = round4 * 0.5 + round8 * 0.28 + round16 * 0.15 + round32 * 0.07;
   vec3 far = at + slow * 0.16 + vec3(swirl(at, 8, 11), swirl(at, 8, 12), swirl(at, 8, 13)) * 0.07;
   float torn = 1.0 - abs(swirl(far, 5, 14)) * 2.6 - abs(swirl(far, 11, 15)) * 1.1 - abs(swirl(far, 23, 16)) * 0.5;
-  ink = vec4(clamp((big - 0.42) / 0.48, 0.0, 1.0), clamp(torn, 0.0, 1.0), slow.xy * 0.8 + 0.5);
+  ink = vec4(clamp((big - 0.42) / 0.48, 0.0, 1.0), clamp(torn, 0.0, 1.0), slow.x * 0.8 + 0.5, 1.0);
 }`
 
 const LOW = 400, WIDE = 900            // metres that the volume can tell: 400 inside to 500 outside
@@ -86,19 +86,20 @@ vec2 shapeAt(vec3 at, float h, float lod) {
   vec2 s = textureLod(uShape, inField(at, h), lod).rg;
   return vec2(s.x * ${WIDE}.0 - ${LOW}.0 - swellAt(at.xz), s.y);
 }
-// Shape in, shape out: x is the distance to the carved rim, y how much a point sticks out (1) or lies in a crease (0).
-vec2 carve(vec3 at, float h, vec2 s, float px) {
+// Shape in, shape out: x is the distance to the carved rim, y how much a point sticks out (1) or lies in a crease (0),
+// z how torn the rim is there. A cloud grows and dissolves at the same time, in different places.
+vec3 carve(vec3 at, float h, vec2 s, float px) {
   vec3 q = vec3(at.xz - uDrift.xy, h - uDrift.z) * uField.x;
   vec4 a = textureLod(uDetail, q * ${FINE[0]}.0, max(0.0, log2(px * ${(FINE[0] * 128 / 32768).toFixed(6)})));
-  float kind = s.y, eat = mix(1.0 - a.r, 1.0 - a.g, kind) * uBody.y * mix(1.0, 1.25, kind), relief = a.r;
+  float kind = clamp(s.y + smoothstep(0.52, 0.8, a.b) * 0.55, 0.0, 1.0), eat = mix(1.0 - a.r, 1.0 - a.g, kind * 0.8) * uBody.y * mix(1.0, 1.2, kind), relief = a.r;
   if (px < 5.0) {
-    vec4 b = textureLod(uDetail, q * ${FINE[1]}.0 + (a.bar - 0.5) * 0.4, max(0.0, log2(px * ${(FINE[1] * 128 / 32768).toFixed(6)})));
+    vec4 b = textureLod(uDetail, q * ${FINE[1]}.0 + (a.bgr - 0.5) * vec3(0.35, 0.12, 0.2), max(0.0, log2(px * ${(FINE[1] * 128 / 32768).toFixed(6)})));
     float fine = smoothstep(5.0, 2.0, px);
-    eat += (mix(1.0 - b.r, 1.0 - b.g, kind) - 0.5) * uBody.y * 0.17 * fine;
-    relief = mix(relief, b.r, 0.25 * fine);
+    eat += mix(1.0 - b.r, 1.0 - b.g, kind * 0.7) * uBody.y * mix(0.24, 0.4, kind) * fine;
+    relief = mix(relief, b.r, 0.35 * fine);
   }
   float d = s.x + eat, foot = uField.w + (a.b - 0.5) * 60.0 - h;
-  return vec2(max(d, foot), relief);
+  return vec3(max(d, foot), relief, kind);
 }
 // Extinction per metre.
 float bodyAt(float d, float kind, float h, float px) {
@@ -153,7 +154,7 @@ const LIT_AROUND = COARSE + `
 // One picture of the clouds, smaller than the display: light and what is left of what is behind, and how far away it is.
 const MARCH = CLOUD + `
 uniform sampler2D uBlue;
-uniform mat3 uLook; uniform vec4 uSize; uniform vec2 uJitter; uniform float uFrame, uPixel;
+uniform mat3 uLook; uniform vec4 uSize; uniform vec2 uJitter; uniform float uFrame, uPixel, uStride;
 layout(location = 0) out vec4 ink; layout(location = 1) out vec4 depth;
 float lobe(float c, float g) { return 0.0795775 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5); }
 void main() {
@@ -172,25 +173,24 @@ void main() {
   }
   end = min(end, min(floorAt, 260e3));
   ink = vec4(0.0, 0.0, 0.0, 1.0); depth = vec4(0.0);
-  if (t < 0.0 || t >= end) return;
 
   float turn = dot(ray, uKey), left = 1.0, way = 0.0, ways = 0.0;
   float tight = lobe(turn, 0.82) * 0.72 + lobe(turn, -0.25) * 0.28, loose = lobe(turn, 0.42), even = 0.0795775;
   vec3 sum = vec3(0.0), sun = vec3(0.0), over = vec3(0.0), under = vec3(0.0);
   float known = -1e9;
-  t += dither * max(4.0, t * uPixel * 1.5);
-  bool open = true;
+  t = t < 0.0 ? 1e9 : t + dither * max(4.0, t * uStride);
+  bool open = true; float wasAt = t, wasOut = 0.0;
   for (int i = 0; i < STEPS && t < end; i++) {
     vec3 at = uEye + ray * t;
-    float h = heightOf(at), px = t * uPixel, fine = max(4.0, px * 1.5);
+    float h = heightOf(at), px = t * uPixel, fine = max(4.0, t * uStride);
     if (h > roof + 1.0 && t > 1.0 && dot(ray, upAt(at)) > 0.0) break;
     vec2 s = shapeAt(at, h, max(0.0, log2(px / 64.0)));
-    if (s.x > 0.0) { t += max(s.x * 0.9, fine); open = true; continue; }
-    vec2 c = carve(at, h, s, px);
-    float body = c.x < 0.0 ? bodyAt(c.x, s.y, h, px) : 0.0;
-    if (body < 1e-5) { t += max(c.x * 0.6, fine * 0.5); open = true; continue; }
+    if (s.x > 0.0) { wasAt = t; wasOut = s.x; t += max(s.x * 0.9, fine * 0.7); open = true; continue; }
+    vec3 c = carve(at, h, s, px);
+    float body = c.x < 0.0 ? bodyAt(c.x, c.z, h, px) : 0.0;
+    if (body < 1e-5) { wasAt = t; wasOut = max(c.x, 0.0); t += max(c.x * 0.6, fine * 0.5); open = true; continue; }
     // Every ray meets the rim at another depth of its first step, or the steps would show as rings.
-    if (open) { open = false; t += (dither - 0.5) * fine; continue; }
+    if (open) { open = false; t = mix(wasAt, t, wasOut / (wasOut - c.x)) + dither * fine; continue; }
     float width = fine * (1.0 + 1.5 * (1.0 - left));
     if (t - known > 600.0) {
       known = t;
@@ -198,18 +198,18 @@ void main() {
       over = aroundAt(h, 0.0) * 0.5 + aroundAt(h, 4.0) * 0.25 + aroundAt(h, 2.0) * 0.125 + aroundAt(h, 3.0) * 0.125;
       under = aroundAt(h, 1.0);
     }
-    float depthTo = 0.0, reachTo = 0.0, first = max(7.0, px * 1.5), slope = 0.0;
+    float depthTo = 0.0, reachTo = 0.0, first = max(7.0, fine), slope = 0.0, luck = fract(dither + float(i) * 0.7548777);
     for (int k = 0; k < 4; k++) {
-      float wide = first * exp2(float(k) * 1.15), way = reachTo + wide * 0.5;
+      float wide = first * exp2(float(k) * 1.15), way = reachTo + wide * (0.15 + 0.7 * fract(luck + float(k) * 0.5698403));
       vec3 there = at + uKey * way;
       float hh = h + uKey.y * way;
       reachTo += wide;
-      vec2 ss = shapeAt(there, hh, 0.0), cc = vec2(ss.x + uBody.y * 0.45, 0.5);
+      vec2 ss = shapeAt(there, hh, 0.0); vec3 cc = vec3(ss.x + uBody.y * 0.45, 0.5, ss.y);
       if (ss.x < 0.0) {
         if (k < 3) cc = carve(there, hh, ss, max(px, wide * 0.35));
-        depthTo += bodyAt(cc.x, ss.y, hh, px) * wide;
+        depthTo += bodyAt(cc.x, cc.z, hh, px) * wide;
       }
-      if (k < 3) slope += clamp((cc.x - c.x) / way, -1.0, 1.0) * (k == 1 ? 0.4 : 0.3);
+      if (k < 3) slope += clamp((cc.x - c.x) / max(way, 5.0), -1.0, 1.0) * (k == 1 ? 0.4 : 0.3);
     }
     vec3 beyond = at + uKey * reachTo;
     depthTo += litSun(textureLod(uLit, inField(beyond, h + uKey.y * reachTo), 0.0));
@@ -218,7 +218,7 @@ void main() {
     float facing = 0.32 + 0.68 * smoothstep(-0.35, 1.0, slope);
     float built = 3.4 * facing * mix(0.6, 1.0, smoothstep(0.0, 50.0, -c.x)) * mix(0.75, 1.0, c.y);
     vec3 light = sun * (tight * exp(-depthTo) + 0.45 * loose * exp(-depthTo * 0.3) + even * built / (1.0 + KAPPA * depthTo))
-      + (over * lit.g + under * lit.b) * 0.31831 * 0.5 * mix(0.6, 1.0, c.y);
+      + (over * pow(lit.g, 0.7) + under * pow(lit.b, 0.7)) * 0.31831 * 0.55 * mix(0.55, 1.0, c.y);
     float stay = exp(-body * width);
     sum += left * (1.0 - stay) * light;
     way += left * (1.0 - stay) * t; ways += left * (1.0 - stay);
@@ -226,12 +226,32 @@ void main() {
     if (left < 0.015) { left = 0.0; break; }
     t += width;
   }
-  if (ways < 1e-4) return;
-  float far = way / ways;
-  vec3 seen = uEye + ray * far;
-  vec4 airy = airTo(seen);
-  ink = vec4(sum * leftOf(seen) + airy.rgb * (1.0 - left), left);
-  depth = vec4(log2(1.0 + far) / 20.0, ways, 0.0, 0.0);
+  float far = ways > 1e-4 ? way / ways : 0.0;
+  if (ways > 1e-4) {
+    vec3 seen = uEye + ray * far;
+    ink = vec4(sum * leftOf(seen) + airTo(seen).rgb * (1.0 - left), left);
+    depth = vec4(log2(1.0 + far) / 20.0, ways, 0.0, 0.0);
+  }
+#if SHAFTS > 0
+  // The air was lit as if there were no clouds. What they keep from it is taken away again: shafts, and dusk under a deck.
+  float ends = min(left < 0.03 ? far : min(floorAt, 90e3), 90e3), stay = 1.0, thinly = phaseThin(turn), thickly = phaseThick(min(turn, 0.985));
+  vec3 less = vec3(0.0), lessFar = vec3(0.0), gone = vec3(0.0);
+  for (int i = 0; i < SHAFTS; i++) {
+    float s = (float(i) + dither) / float(SHAFTS), t = ends * s * s, width = ends * 2.0 * s / float(SHAFTS);
+    vec3 at = uEye + ray * t;
+    float h = heightOf(at);
+    if (h < roof) {
+      vec3 thin, lost; float thick;
+      medium(h * 1e-3, thin, thick, lost);
+      float angle = dot(upAt(at), uKey), dark = 1.0 - exp(-overAt(at));
+      less += exp(-gone) * width * 1e-3 * dark * (lightAt(h * 1e-3, angle) * (thin * thinly + thick * thickly) + 0.5 * many(h * 1e-3, angle) * (thin + thick));
+      gone += lost * width * 1e-3;
+    }
+    if (t < far) lessFar = less;
+  }
+  // Light comes into such air from the sides too, which nobody counts here: some of it always stays.
+  ink.rgb -= min(uKeyLight * lessFar, airTo(uEye + ray * max(far, 1.0)).rgb * 0.5) * (1.0 - left) + min(uKeyLight * less, domeTo(ray) * 0.5) * left;
+#endif
 }`
 
 export function clouds(kit, { seed, weather, fineness }) {
@@ -239,7 +259,7 @@ export function clouds(kit, { seed, weather, fineness }) {
   const { size, foot, roof, base } = weather, { across, tall, lit: [litAcross, litTall], noise } = fineness
   const field = grow({ ...weather, seed })
 
-  const uDetail = texture({ kind: 'rgba8', width: noise, height: noise, deep: noise, wrap: 'repeat', mips: true })
+  const uDetail = texture({ kind: 'rgb10', width: noise, height: noise, deep: noise, wrap: 'repeat', mips: true })
   const detail = program('detail', DETAIL)
   for (let i = 0; i < noise; i++) { into([uDetail, i]); detail.use({ uLayer: (i + 0.5) / noise, uCells: 4 }); cover() }
   mips(uDetail)
@@ -294,4 +314,4 @@ export function clouds(kit, { seed, weather, fineness }) {
   return { field, litTall, shine, pictures: { uDetail, uShape, uLit }, values: { uField } }
 }
 
-export const march = steps => MARCH.replace('STEPS', steps)
+export const march = ({ steps, shafts }) => MARCH.replaceAll('STEPS', steps).replaceAll('SHAFTS', shafts)
