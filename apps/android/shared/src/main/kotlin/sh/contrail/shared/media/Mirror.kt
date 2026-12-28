@@ -154,8 +154,11 @@ internal class Mirror(
     }
 
     /** The first picture is on the display. */
-    fun shown() = onMain {
-        report(MediaEvent.FirstFrame)
+    fun shown() = onMain { report(MediaEvent.FirstFrame) }
+
+    private fun connected() = onMain {
+        report(MediaEvent.Connected(true))
+        main.removeCallbacks(watch)
         main.postDelayed(watch, MEASURE_EVERY)
     }
 
@@ -170,9 +173,10 @@ internal class Mirror(
             val decoded = number("framesDecoded").coerceAtLeast(1.0)
             val waited = number("jitterBufferDelay") / number("jitterBufferEmittedCount").coerceAtLeast(1.0)
             Log.info(
-                "mirror: %.0fx%.0f at %.0f, %s, %.0f ms from the first packet to the picture, of which %.0f ms waiting and %.0f ms decoding, %.0f of %.0f dropped".format(
+                "mirror: %.0fx%.0f at %.0f, %s, %.0f ms from the first packet to the picture, of which %.0f ms waiting and %.0f ms decoding, %.0f of %.0f dropped, %.0f decoded, %.0f whole ones asked for".format(
                     Locale.ROOT, number("frameWidth"), number("frameHeight"), number("framesPerSecond"), video["decoderImplementation"] ?: "no decoder yet",
                     number("totalProcessingDelay") / decoded * 1000, waited * 1000, number("totalDecodeTime") / decoded * 1000, number("framesDropped"), number("framesReceived"),
+                    number("framesDecoded"), number("pliCount") + number("firCount"),
                 ),
             )
         }
@@ -197,7 +201,7 @@ internal class Mirror(
         override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
             Log.info("the media connection: $state")
             when (state) {
-                PeerConnection.PeerConnectionState.CONNECTED -> say(MediaEvent.Connected(true))
+                PeerConnection.PeerConnectionState.CONNECTED -> connected()
                 PeerConnection.PeerConnectionState.DISCONNECTED -> say(MediaEvent.Connected(false))
                 PeerConnection.PeerConnectionState.FAILED -> say(MediaEvent.Failed(FailureKind.CONNECTION, "no path between the devices"))
                 else -> {}

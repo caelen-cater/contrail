@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,8 +121,12 @@ fun PhoneScreen(
                 .padding(start = edge, end = edge, bottom = edge, top = if (low) edge else 64.dp)
                 .widthIn(max = if (wide) 404.dp else 460.dp),
         ) {
+            val panel = Panel(view.scene, page, view.display?.id)
+            // Android brings the keyboard back by itself when somebody returns from a question of the system.
+            val keyboard = LocalSoftwareKeyboardController.current
+            LaunchedEffect(panel, LocalWindowInfo.current.isWindowFocused) { if (!panel.takesText) keyboard?.hide() }
             AnimatedContent(
-                Panel(view.scene, page, view.display?.id),
+                panel,
                 transitionSpec = {
                     (fadeIn(tween(240, 70)) togetherWith fadeOut(tween(90))).using(SizeTransform(clip = false) { _, _ -> tween(Tokens.Motion.depart, easing = Tokens.Motion.easeOut) })
                 },
@@ -138,7 +144,9 @@ fun PhoneScreen(
 }
 
 /** What decides which card there is. */
-private data class Panel(val scene: Scene, val page: Page, val display: String?)
+private data class Panel(val scene: Scene, val page: Page, val display: String?) {
+    val takesText get() = page == Page.CODE || page == Page.ADDRESS || page == Page.NAME || page == Page.SERVER || (page == Page.MAIN && scene == Scene.NUMBER)
+}
 
 @Composable
 private fun Contents(panel: Panel, view: SendView, around: Around, hands: Hands, onPage: (Page) -> Unit, only: String?, onOnly: (String?) -> Unit, settings: PhoneSettings, now: () -> Long) {

@@ -375,7 +375,11 @@ jobs:
       - name: What they said
         if: always()
         run: |
-          for one in 5554 5556; do timeout 30 adb -s emulator-$one logcat -d -s Contrail:V AndroidRuntime:E libc:F DEBUG:F > logcat-$one.txt || true; tail -n 80 logcat-$one.txt; done
+          for one in 5554 5556; do
+            timeout 30 adb -s emulator-$one logcat -d -s Contrail:V AndroidRuntime:E libc:F DEBUG:F > logcat-$one.txt || true
+            tail -n 80 logcat-$one.txt
+            timeout 30 adb -s emulator-$one logcat -d > logcat-$one-all.txt || true
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
