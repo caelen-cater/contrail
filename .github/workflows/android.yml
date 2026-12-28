@@ -15,6 +15,9 @@ on:
       gpu:
         description: What draws for the emulators, in place of the usual, such as swangle_indirect
         default: ''
+      stacks:
+        description: Anything, to keep where every thread is while the app starts
+        default: ''
 
 concurrency:
   # A run that somebody started by hand is not stopped by the next push.
@@ -217,6 +220,7 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
           TIMES: ${{ inputs.times }}
+          STACKS: ${{ inputs.stacks }}
         run: bun apps/android/e2e/run.ts apk/debug/tv-universal-debug.apk pictures apk/release/tv-universal-release.apk
       - name: What it said
         if: always()

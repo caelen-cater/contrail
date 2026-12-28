@@ -3,6 +3,7 @@
  *
  *   bun apps/android/e2e/run.ts <debug apk> [folder for pictures] [release apk]
  *   ONLY=mirror bun apps/android/e2e/run.ts ...     only the steps with "mirror" in their name
+ *   STACKS=1 bun apps/android/e2e/run.ts ...        keeps where every thread is five seconds after each start (needs adb root)
  *   TIMES=10 bun apps/android/e2e/run.ts ...        everything ten times, to find what fails now and then
  *
  * adb has to see one device, and it has to reach this computer by its address on the network.

@@ -6,6 +6,7 @@ import jsQR from 'jsqr'
 import { PNG } from 'pngjs'
 import { until } from '../../../e2e/src/world.ts'
 
+const STACKS = Boolean(process.env['STACKS'])
 const APP = 'sh.contrail.tv'
 
 /** What a debug build tells the log about its display. */
@@ -61,6 +62,7 @@ export class Television {
 
   static async on(folder: string): Promise<Television> {
     await $`adb wait-for-device`.quiet()
+    if (STACKS) await $`adb root && sleep 3 && adb wait-for-device`.quiet().nothrow()
     await $`adb logcat -c`.quiet().nothrow()
     return new Television(folder)
   }
@@ -71,7 +73,18 @@ export class Television {
     if (forget) await $`adb shell pm clear ${APP}`.quiet()
     this.state = { phase: 'HOME', devices: 0 }
     const extras = Object.entries(settings).flatMap(([key, value]) => ['--es', key, `'${value}'`])
-    await $`adb shell am start -W -n ${APP}/.MainActivity ${extras}`.quiet()
+    const started = $`adb shell am start -W -n ${APP}/.MainActivity ${extras}`.quiet()
+    if (STACKS) for (const second of [3, 5, 7]) setTimeout(() => void this.#stacks(second), second * 1000)
+    await started
+  }
+
+  #starts = 0
+
+  /** Keeps where every thread of the app is. That says what a display that stands still is waiting for. */
+  async #stacks(second: number): Promise<void> {
+    if (second === 3) this.#starts++
+    const file = join(this.folder, `stacks-${this.#starts}-after-${second}s.txt`)
+    await Bun.write(file, await $`adb shell ${`debuggerd -b $(pidof ${APP})`}`.quiet().nothrow().text())
   }
 
   async waitFor(what: string, test: (state: State) => unknown, timeout = 20_000): Promise<State> {
@@ -82,13 +95,13 @@ export class Television {
     }
   }
 
-  /** Presses keys of the remote, one after the other. */
   /** Holds a key until Android repeats it. */
   async hold(key: string): Promise<void> {
     await $`adb shell input keyevent --longpress KEYCODE_${key}`.quiet()
     await Bun.sleep(350)
   }
 
+  /** Presses keys of the remote, one after the other. */
   async press(...keys: string[]): Promise<void> {
     for (const key of keys) {
       await $`adb shell input keyevent KEYCODE_${key}`.quiet()
