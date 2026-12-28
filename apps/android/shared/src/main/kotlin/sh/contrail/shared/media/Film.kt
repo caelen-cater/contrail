@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import sh.contrail.core.LoadOrder
 import sh.contrail.core.VolumeLevel
 import sh.contrail.engine.FailureKind
+import sh.contrail.engine.Log
 import sh.contrail.engine.MediaEvent
 import sh.contrail.engine.PlayState
 import sh.contrail.engine.Progress
@@ -170,7 +171,10 @@ internal class Film(
         if (state == Player.STATE_ENDED) report(MediaEvent.Ended) else tell()
     }
 
-    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = tell()
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) Log.info("the system ${if (playWhenReady) "starts" else "pauses"} the film, reason $reason")
+        tell()
+    }
 
     override fun onRenderedFirstFrame() = report(MediaEvent.FirstFrame)
 

@@ -2,6 +2,7 @@ package sh.contrail.tv
 
 import android.content.Context
 import android.content.Intent
+import android.view.KeyEvent
 import sh.contrail.shared.Device
 
 // The doors that tests use are only in debug builds.
@@ -10,3 +11,6 @@ import sh.contrail.shared.Device
 internal fun prepareForTests(context: Context, intent: Intent, device: Device) {}
 
 internal fun forTests(): Staged? = null
+
+@Suppress("UNUSED_PARAMETER")
+internal fun heard(event: KeyEvent) {}

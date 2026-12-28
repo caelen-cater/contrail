@@ -345,8 +345,14 @@ class ReceiverHost(
                     director.castStarted(now)
                 }
                 is PlayerOrder.Load -> load(order.media)
-                is PlayerOrder.Play -> player.play()
-                is PlayerOrder.Pause -> player.pause()
+                is PlayerOrder.Play -> {
+                    Log.info("the sender plays it")
+                    player.play()
+                }
+                is PlayerOrder.Pause -> {
+                    Log.info("the sender pauses it")
+                    player.pause()
+                }
                 is PlayerOrder.Seek -> player.seek(order.position)
                 is PlayerOrder.SetVolume -> {
                     player.volume(order.volume)

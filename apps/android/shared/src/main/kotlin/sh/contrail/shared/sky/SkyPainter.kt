@@ -38,6 +38,7 @@ class SkyPainter {
     val failed: StateFlow<Boolean> = broken.asStateFlow()
 
     private val asked = LinkedBlockingQueue<(Easel) -> Unit>()
+    private val pulse = Pulse()
     private var thread: Thread? = null
 
     /** Called when there is a surface to paint on. */
@@ -87,10 +88,16 @@ class SkyPainter {
             while (!easel.over) {
                 val scene = easel.scene
                 if (scene == null || !easel.painting) {
+                    pulse.rest()
                     asked.take()(easel)
                     continue
                 }
+                if (pulse.late()) {
+                    asked.poll(10, TimeUnit.MILLISECONDS)?.invoke(easel)
+                    continue
+                }
                 val wait = scene.turn(easel::present)
+                if (wait > 200) pulse.rest()
                 val next = if (wait > 0) asked.poll(wait, TimeUnit.MILLISECONDS) else asked.poll()
                 next?.invoke(easel)
             }

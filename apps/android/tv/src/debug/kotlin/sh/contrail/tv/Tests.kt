@@ -3,6 +3,7 @@ package sh.contrail.tv
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.view.KeyEvent
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.GlobalScope
@@ -69,3 +70,8 @@ internal fun prepareForTests(context: Context, intent: Intent, device: Device) {
 
 /** What the test wants to see, if there is one. */
 internal fun forTests(): Staged? = staged
+
+/** Writes down the keys that arrive, which tells a slow remote from one that is held. */
+internal fun heard(event: KeyEvent) {
+    Log.d("ContrailKeys", "${KeyEvent.keyCodeToString(event.keyCode)} ${if (event.action == KeyEvent.ACTION_DOWN) "down" else "up"} ${event.repeatCount}")
+}

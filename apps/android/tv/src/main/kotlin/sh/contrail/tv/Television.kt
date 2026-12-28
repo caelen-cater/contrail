@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import sh.contrail.engine.Phase
@@ -91,6 +92,7 @@ fun Television(device: Device, remote: Remote, onAwake: (Boolean) -> Unit, onLea
         view, settings, device.player, device.sky,
         onShown = device.receiver::screensShow,
         onAnswer = device.receiver::answer,
+        modifier = Modifier.onPreviewKeyEvent { Remote.heldOk(it.nativeKeyEvent) },
         world = world,
         now = staged?.now,
         // The controls of a film have the lower edge, and a question or the settings have everything.

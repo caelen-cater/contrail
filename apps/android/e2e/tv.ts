@@ -83,6 +83,12 @@ export class Television {
   }
 
   /** Presses keys of the remote, one after the other. */
+  /** Holds a key until Android repeats it. */
+  async hold(key: string): Promise<void> {
+    await $`adb shell input keyevent --longpress KEYCODE_${key}`.quiet()
+    await Bun.sleep(350)
+  }
+
   async press(...keys: string[]): Promise<void> {
     for (const key of keys) {
       await $`adb shell input keyevent KEYCODE_${key}`.quiet()
