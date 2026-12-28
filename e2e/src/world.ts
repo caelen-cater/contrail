@@ -172,6 +172,7 @@ export class World {
 
   /** Switches a display off the proper way, so that it can say goodbye. */
   switchOff(name: string): Promise<void> {
+    if (WINDOWS) throw new NotHere('Windows ends a program without a chance to say goodbye')
     return this.#end(name, 'SIGTERM')
   }
 
