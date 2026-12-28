@@ -7,9 +7,11 @@ mod mirror;
 pub mod peer;
 mod playback;
 mod resolve;
+mod setup;
 
 pub use caps::{Decoder, Decoders, VideoCodec, probe};
 pub use peer::IceServer;
+pub use setup::init;
 
 use std::sync::{Arc, Mutex};
 

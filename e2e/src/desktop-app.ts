@@ -11,25 +11,13 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Desk } from './desk.ts'
 import { measure, readFrames } from './frames.ts'
-import { serveMedia, type MediaServer } from './media.ts'
 import { Screen, WebView } from './screen.ts'
-import { NotRun, type Relay, TARGET, until, World } from './world.ts'
+import { expect, GUESTS, LATENCY_LIMIT, run, type Tests } from './tests.ts'
+import { NotRun, type Relay, TARGET, until, type World } from './world.ts'
 
 const APP = process.env['CONTRAIL_DESKTOP'] ?? join(TARGET, 'debug/contrail')
 const PANEL = join(TARGET, 'debug/examples/tray')
-const LATENCY_LIMIT = Number(process.env['LATENCY_LIMIT'] ?? 100)
 const SHOTS = process.env['SHOTS']
-const GUESTS = '[policy]\napproval = "open"\n'
-
-interface Stage {
-  world: World
-  relay: Relay
-  media: MediaServer
-}
-
-function expect(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message)
-}
 
 /** The settings of an app that has never been started, but knows our relay. */
 async function settings(world: World, relay: Relay, more: Record<string, unknown> = {}): Promise<string[]> {
@@ -85,7 +73,7 @@ function panel(world: World, screen: Screen): { said: Icon[]; press(entry: strin
   return { said, press: entry => tell(`press ${entry}`), open: () => tell('activate') }
 }
 
-const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
+const tests: Tests = {
   async 'the whole screen, started from the command line'({ world, relay }) {
     const tv = await world.receiver('Kitchen TV', relay, GUESTS)
     const screen = await Screen.start(world)
@@ -280,33 +268,4 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
 }
 
 if (!existsSync(APP)) throw new Error(`There is no app at ${APP}. Build it first`)
-const wanted = process.argv[2]?.toLowerCase()
-const chosen = Object.entries(tests).filter(([name]) => !wanted || name.toLowerCase().includes(wanted))
-if (!chosen.length) throw new Error(`No test has "${wanted}" in its name`)
-const shared = new World()
-const media = await serveMedia(join(shared.folder, 'media'))
-let failures = 0
-let skipped = 0
-for (const [name, test] of chosen) {
-  const world = new World()
-  const started = performance.now()
-  let failed = false
-  try {
-    const note = await test({ world, relay: await world.relay(), media })
-    console.log(`ok    ${name} (${Math.round(performance.now() - started)} ms)${note ? `\n      ${note}` : ''}`)
-  } catch (error) {
-    if (error instanceof NotRun && !process.env['CI']) {
-      skipped++
-      console.log(`skip  ${name}: ${error.message}`)
-    } else {
-      failed = true
-      failures++
-      console.log(`FAIL  ${name}\n      ${error instanceof Error ? error.message : error}\n${world.logs(40)}`)
-    }
-  }
-  await world.close(failed || Boolean(process.env['KEEP']))
-}
-media.close()
-await shared.close(false)
-console.log(failures ? `${failures} of ${chosen.length} failed` : `${chosen.length - skipped} passed${skipped ? `, ${skipped} not run` : ''}`)
-process.exit(failures ? 1 : 0)
+await run(tests)

@@ -23,6 +23,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
 use self::visit::{Visit, Way};
+use crate::awake::{Awake, Need};
 use crate::capture::{self, Choice, Chooser};
 use crate::failure::{Failure, Reason};
 use crate::media::{Area, Peer, Said as MediaSaid, Shot, Surface};
@@ -277,6 +278,7 @@ impl Desk {
         pictures: watch::Sender<Arc<[u8]>>,
     ) {
         let mut quit = None;
+        let mut awake = Awake::default();
         loop {
             let due = self.visit.as_ref().and_then(Visit::deadline);
             let turn = async {
@@ -304,6 +306,7 @@ impl Desk {
                 () = sleep_until(due) => self.late(),
             }
             self.follow_up();
+            awake.follow(self.need());
             if self.wish.is_none() && !self.is_showing() && !pictures.borrow().is_empty() {
                 pictures.send_replace(Arc::from([]));
             }
@@ -322,6 +325,19 @@ impl Desk {
         if let Some(done) = quit {
             let _ = done.send(());
         }
+    }
+
+    /// What the display needs this computer for.
+    fn need(&self) -> Option<Need> {
+        let cast = self.visit.as_ref()?.cast.as_ref()?;
+        if !cast.needs_us() {
+            return None;
+        }
+        Some(if cast.is_mirror() {
+            Need::Screen
+        } else {
+            Need::Computer
+        })
     }
 
     fn ask(&mut self, ask: Ask) {

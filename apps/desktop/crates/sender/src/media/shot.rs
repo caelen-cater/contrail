@@ -1,6 +1,7 @@
 //! What is shared: a screen, a window or a part of a screen, and how GStreamer gets at it.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use anyhow::Context;
 use gst::prelude::*;
@@ -29,6 +30,8 @@ pub enum Source {
     Portal(Arc<crate::capture::portal::Stream>),
     #[cfg(target_os = "linux")]
     X11(crate::capture::x11::Target),
+    #[cfg(windows)]
+    Windows(crate::capture::windows::Target),
     /// A picture that is drawn here, for tests.
     Pattern,
 }
@@ -77,17 +80,15 @@ impl Shot {
 impl Feed {
     /// Calls `ended` when there is nothing to take pictures of any more, where the source
     /// does not say so itself. It may call it after `stopped` as well.
-    pub(super) fn watch(
-        &self,
-        stopped: &std::sync::Arc<std::sync::atomic::AtomicBool>,
-        ended: impl Fn() + Send + 'static,
-    ) {
+    pub(super) fn watch(&self, stopped: &Arc<AtomicBool>, ended: impl Fn() + Send + 'static) {
         #[cfg(target_os = "linux")]
         if let Source::X11(crate::capture::x11::Target::Window(window)) = self.shot.source {
             crate::capture::x11::watch(window, stopped.clone(), ended);
         }
-        #[cfg(not(target_os = "linux"))]
-        let _ = (stopped, ended);
+        #[cfg(windows)]
+        if let Source::Windows(crate::capture::windows::Target::Window(window)) = self.shot.source {
+            crate::capture::windows::watch(window, stopped.clone(), ended);
+        }
     }
 
     pub(super) fn surface(&self) -> Surface {
@@ -103,6 +104,8 @@ impl Feed {
             }
             #[cfg(target_os = "linux")]
             Source::X11(target) => target.element(fps)?,
+            #[cfg(windows)]
+            Source::Windows(target) => target.element(fps)?,
             Source::Pattern => super::pattern::element(fps)?,
         };
         let Some(area) = self.shot.crop else {

@@ -5,30 +5,14 @@
  *   bun src/desktop.ts            everything
  *   bun src/desktop.ts mirror     only the tests with "mirror" in their name
  */
-import { join } from 'node:path'
-import { serveMedia, type MediaServer } from './media.ts'
-import { measure, readFrames } from './frames.ts'
 import { Desk } from './desk.ts'
+import { measure, readFrames } from './frames.ts'
 import { PipeWire, TV } from './pipewire.ts'
 import { Screen } from './screen.ts'
-import { NotRun, type Relay, until, World } from './world.ts'
+import { expect, GUESTS, LATENCY_LIMIT, near, run, type Tests } from './tests.ts'
+import { until } from './world.ts'
 
-const LATENCY_LIMIT = Number(process.env['LATENCY_LIMIT'] ?? 100)
-
-interface Stage {
-  world: World
-  relay: Relay
-  media: MediaServer
-}
-
-function expect(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message)
-}
-
-const near = (value: number | null | undefined, wanted: number, by: number) => value != null && Math.abs(value - wanted) <= by
-const GUESTS = '[policy]\napproval = "open"\n'
-
-const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
+const tests: Tests = {
   async 'mirror by typed code, with someone at the display saying yes'({ world, relay }) {
     const tv = await world.receiver('Kitchen TV', relay)
     const sam = await Desk.start(world, 'sam', relay)
@@ -338,8 +322,11 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     expect(seen.unreadable <= seen.frames * 0.1, `${seen.unreadable} of ${seen.frames} pictures were damaged`)
     expect(seen.width === 1280 && seen.height === 720, `the picture is ${seen.width} by ${seen.height}`)
     expect(seen.median < LATENCY_LIMIT, `the picture is ${seen.median} ms late`)
+    // 4 is for sleeping, and 8 for a screen that turns itself off.
+    expect(said.findLast(line => 'awake' in line)?.['awake'] === 12, 'the computer may go to sleep while its screen is on the display')
     ana.say('stop')
     await until('the permission to be given back', () => said.some(line => line['closed']))
+    await until('the computer to be allowed to sleep', () => said.findLast(line => 'awake' in line)?.['awake'] === 0)
     // The answer to the first question is good for the second.
     ana.say('share screen')
     await ana.scene('mirror')
@@ -388,33 +375,4 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
   },
 }
 
-const wanted = process.argv[2]?.toLowerCase()
-const chosen = Object.entries(tests).filter(([name]) => !wanted || name.toLowerCase().includes(wanted))
-if (!chosen.length) throw new Error(`No test has "${wanted}" in its name`)
-const shared = new World()
-const media = await serveMedia(join(shared.folder, 'media'))
-let failures = 0
-let skipped = 0
-for (const [name, test] of chosen) {
-  const world = new World()
-  const started = performance.now()
-  let failed = false
-  try {
-    const note = await test({ world, relay: await world.relay(), media })
-    console.log(`ok    ${name} (${Math.round(performance.now() - started)} ms)${note ? `\n      ${note}` : ''}`)
-  } catch (error) {
-    if (error instanceof NotRun && !process.env['CI']) {
-      skipped++
-      console.log(`skip  ${name}: ${error.message}`)
-    } else {
-      failed = true
-      failures++
-      console.log(`FAIL  ${name}\n      ${error instanceof Error ? error.message : error}\n${world.logs(40)}`)
-    }
-  }
-  await world.close(failed || Boolean(process.env['KEEP']))
-}
-media.close()
-await shared.close(false)
-console.log(failures ? `${failures} of ${chosen.length} failed` : `${chosen.length - skipped} passed${skipped ? `, ${skipped} not run` : ''}`)
-process.exit(failures ? 1 : 0)
+await run(tests)

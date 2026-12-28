@@ -1,6 +1,6 @@
 [package]
 name = "contrail-receiver"
-description = "Contrail receiver for Linux: laptops, small computers and Raspberry Pi"
+description = "Contrail receiver for Linux and Windows: laptops, small computers and Raspberry Pi"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,8 @@ publish.workspace = true
 
 [features]
 default = ["desktop"]
-# A window on a normal desktop: GTK 4, WebKitGTK and video composited together.
+# A window on a normal desktop: GTK 4, WebKitGTK and video composited together. Windows
+# always has its own.
 desktop = ["dep:gtk", "dep:webkit", "dep:gst-plugin-gtk4"]
 # Full screen on a small computer without a desktop, under labwc. See packaging/.
 kiosk = ["dep:gst-video", "dep:resvg", "dep:rustix", "dep:smithay-client-toolkit"]
@@ -21,18 +22,31 @@ contrail-display = { workspace = true }
 gst = { package = "gstreamer", version = "0.25" }
 gst-video = { package = "gstreamer-video", version = "0.25", optional = true }
 gst-plugin-rtp = "0.15"
-gst-plugin-gtk4 = { version = "0.15", features = ["dmabuf", "gtk_v4_14", "static", "waylandegl", "x11egl"], optional = true }
-gtk = { package = "gtk4", version = "0.11", features = ["v4_14"], optional = true }
-webkit = { package = "webkit6", version = "0.6", optional = true }
 lexopt = "0.3"
-resvg = { version = "0.51", default-features = false, features = ["memmap-fonts", "system-fonts"], optional = true }
-rustix = { version = "1", features = ["process"], optional = true }
-smithay-client-toolkit = { version = "0.21", features = ["system"], optional = true }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "signal"] }
 toml_edit = "0.25"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gst-plugin-gtk4 = { version = "0.15", features = ["dmabuf", "gtk_v4_14", "static", "waylandegl", "x11egl"], optional = true }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"], optional = true }
+resvg = { version = "0.51", default-features = false, features = ["memmap-fonts", "system-fonts"], optional = true }
+rustix = { version = "1", features = ["process"], optional = true }
+smithay-client-toolkit = { version = "0.21", features = ["system"], optional = true }
+webkit = { package = "webkit6", version = "0.6", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+gst-video = { package = "gstreamer-video", version = "0.25" }
+tao = "0.38"
+# The versions that wry has.
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }
+wry = "0.58"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [dev-dependencies]
 tempfile = "3"

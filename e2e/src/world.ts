@@ -4,10 +4,14 @@ import { appendFileSync, closeSync, existsSync, mkdtempSync, openSync, readFileS
 import { createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-export const ROOT = new URL('../../', import.meta.url).pathname
+export const ROOT = fileURLToPath(new URL('../../', import.meta.url))
+export const WINDOWS = process.platform === 'win32'
 export const TARGET = process.env['CARGO_TARGET_DIR'] ?? join(ROOT, 'target')
-const RECEIVER = process.env['CONTRAIL_RECEIVER'] ?? join(TARGET, 'debug/contrail-receiver')
+/** A program that Cargo has built. */
+export const built = (name: string) => join(TARGET, 'debug', WINDOWS ? `${name}.exe` : name)
+export const RECEIVER = process.env['CONTRAIL_RECEIVER'] ?? built('contrail-receiver')
 
 export interface ReceiverStatus {
   id: string
@@ -58,7 +62,8 @@ export class World {
     for (const { process } of this.#processes.toReversed()) process.kill()
     await Promise.all(this.#processes.map(({ process }) => process.exited))
     if (keep) console.log(`Logs are in ${this.folder}`)
-    else rmSync(this.folder, { recursive: true, force: true })
+    // Windows holds on to a file for a moment after the program that had it is gone.
+    else rmSync(this.folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   }
 
   log(name: string): string {
@@ -121,6 +126,7 @@ export class World {
 
   /** Starts coturn on this machine. Returns the relay's settings for it. */
   async turn(): Promise<Record<string, string>> {
+    if (WINDOWS) throw new NotHere('coturn does not run on Windows')
     if (!Bun.which('turnserver')) throw new NotRun('coturn is not installed')
     const address = addresses().find(({ internal, address }) => !internal && !address.startsWith('127.'))?.address
     if (!address) throw new NotRun('this machine is on no network')
@@ -164,6 +170,9 @@ export interface Relay {
 
 /** Why a test did not run here. It counts as a failure in CI. */
 export class NotRun extends Error {}
+
+/** Why it cannot run on this system at all. */
+export class NotHere extends NotRun {}
 
 const addresses = () => Object.values(networkInterfaces()).flatMap(entries => entries ?? []).filter(({ family }) => family === 'IPv4')
 

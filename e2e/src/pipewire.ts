@@ -2,7 +2,7 @@
 import { $, spawn, type Subprocess } from 'bun'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { environment, NotRun, TARGET, until, type World } from './world.ts'
+import { environment, NotHere, NotRun, TARGET, until, WINDOWS, type World } from './world.ts'
 
 export const SPEAKERS = 'speakers'
 export const TV = 'tv'
@@ -19,6 +19,7 @@ export class PipeWire {
   }
 
   static async start(world: World): Promise<PipeWire> {
+    if (WINDOWS) throw new NotHere('PipeWire is for Linux')
     for (const program of ['pipewire', 'wireplumber', 'pipewire-pulse', 'pactl', 'parec', 'pw-dump', 'dbus-daemon', 'gst-launch-1.0']) {
       if (!Bun.which(program)) throw new NotRun(`${program} is not installed`)
     }

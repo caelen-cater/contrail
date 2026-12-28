@@ -21,7 +21,6 @@ use contrail_receiver::weather;
 use contrail_receiver::web::{self, Web};
 use contrail_receiver::wire::Wire;
 use tokio::net::TcpListener;
-use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, oneshot, watch};
 use tracing_subscriber::EnvFilter;
 
@@ -50,7 +49,7 @@ fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
         .init();
     let kind = choose(options.display)?;
     stage::prepare(kind)?;
-    gst::init().context("GStreamer did not start")?;
+    media::init().context("GStreamer did not start")?;
     gstrsrtp::plugin_register_static().context("GStreamer did not take the RTP plugin")?;
 
     let mut settings = Store::open(&paths.config)?;
@@ -95,6 +94,7 @@ fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
 
     let (events, stage_events) = mpsc::unbounded_channel();
     let (ready, started) = oneshot::channel::<Started>();
+    let until_input_ends = options.until_input_ends;
     let app = runtime.spawn(async move {
         let Ok(started) = started.await else {
             return Ok(());
@@ -106,8 +106,11 @@ fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
             state,
             ui,
             address,
-            asks_inbox,
-            stage_events,
+            Told {
+                asks: asks_inbox,
+                stage: stage_events,
+                until_input_ends,
+            },
         )
         .await;
         control(Order::Quit);
@@ -129,6 +132,13 @@ fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
     shown.and(driven)
 }
 
+/// What tells the receiver to do something, and to stop.
+struct Told {
+    asks: mpsc::UnboundedReceiver<web::Ask>,
+    stage: mpsc::UnboundedReceiver<StageEvent>,
+    until_input_ends: bool,
+}
+
 /// Builds the engine and the player, and runs them until someone says stop.
 async fn drive(
     started: Started,
@@ -136,8 +146,7 @@ async fn drive(
     state: StateFolder,
     ui: watch::Sender<Arc<str>>,
     address: SocketAddr,
-    asks: mpsc::UnboundedReceiver<web::Ask>,
-    stage_events: mpsc::UnboundedReceiver<StageEvent>,
+    told: Told,
 ) -> anyhow::Result<()> {
     let chosen = settings.settings().clone();
     let decoders = media::probe();
@@ -215,33 +224,78 @@ async fn drive(
         started: clock,
     };
     let inbox = Inbox {
-        asks,
+        asks: told.asks,
         media: media_inbox,
-        stage: stage_events,
+        stage: told.stage,
         wire: wire_inbox,
         weather: weather_inbox,
     };
-    App::new(parts).run(inbox, stop_signal()).await;
+    let stop = async move {
+        tokio::select! {
+            () = signals::stop() => {}
+            () = end_of_input(), if told.until_input_ends => {}
+        }
+    };
+    App::new(parts).run(inbox, stop).await;
     Ok(())
 }
 
-async fn stop_signal() {
-    let wait = |kind| async move {
-        match signal(kind) {
-            Ok(mut signal) => signal.recv().await,
-            Err(_) => std::future::pending().await,
-        }
+/// Whoever started us has closed it, or is gone. The runtime would wait for a read of its
+/// own when the window is closed first, so a plain thread does it.
+async fn end_of_input() {
+    let (ended, end) = oneshot::channel();
+    let read = move || {
+        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+        let _ = ended.send(());
     };
-    tokio::select! {
-        _ = wait(SignalKind::terminate()) => {}
-        _ = wait(SignalKind::interrupt()) => {}
-        _ = wait(SignalKind::hangup()) => {}
+    if std::thread::Builder::new().spawn(read).is_err() || end.await.is_err() {
+        std::future::pending().await
+    }
+}
+
+#[cfg(unix)]
+mod signals {
+    use tokio::signal::unix::{SignalKind, signal};
+
+    pub async fn stop() {
+        let wait = |kind| async move {
+            match signal(kind) {
+                Ok(mut signal) => signal.recv().await,
+                Err(_) => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            _ = wait(SignalKind::terminate()) => {}
+            _ = wait(SignalKind::interrupt()) => {}
+            _ = wait(SignalKind::hangup()) => {}
+        }
+    }
+}
+
+#[cfg(windows)]
+mod signals {
+    use tokio::signal::windows;
+
+    pub async fn stop() {
+        let (Ok(mut interrupt), Ok(mut close), Ok(mut shutdown)) = (
+            windows::ctrl_c(),
+            windows::ctrl_close(),
+            windows::ctrl_shutdown(),
+        ) else {
+            return std::future::pending().await;
+        };
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = close.recv() => {}
+            _ = shutdown.recv() => {}
+        }
     }
 }
 
 fn choose(display: Display) -> anyhow::Result<Kind> {
-    let has_desktop =
-        std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
+    let has_desktop = cfg!(windows)
+        || std::env::var_os("WAYLAND_DISPLAY").is_some()
+        || std::env::var_os("DISPLAY").is_some();
     match display {
         Display::Window => Ok(Kind::Desktop),
         Display::Kiosk => Ok(Kind::Kiosk),
@@ -249,7 +303,7 @@ fn choose(display: Display) -> anyhow::Result<Kind> {
         Display::Auto if !has_desktop => anyhow::bail!(
             "there is no display here. On a small computer without a desktop, see packaging/README.md"
         ),
-        Display::Auto if cfg!(feature = "desktop") => Ok(Kind::Desktop),
+        Display::Auto if cfg!(any(windows, feature = "desktop")) => Ok(Kind::Desktop),
         Display::Auto => Ok(Kind::Kiosk),
     }
 }

@@ -1,7 +1,6 @@
 //! The folder with what has to survive a restart and is nobody else's business.
 
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
@@ -17,9 +16,7 @@ pub struct StateFolder(PathBuf);
 
 impl StateFolder {
     pub fn open(path: &Path) -> anyhow::Result<Self> {
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
+        folder_maker()
             .create(path)
             .with_context(|| format!("could not make {}", path.display()))?;
         Ok(Self(path.to_owned()))
@@ -77,12 +74,7 @@ impl StateFolder {
         let path = self.0.join(name);
         let temporary = self.0.join(format!("{name}.new"));
         let write = || -> std::io::Result<()> {
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(&temporary)?;
+            let mut file = file_maker().open(&temporary)?;
             file.write_all(bytes)?;
             file.sync_all()?;
             std::fs::rename(&temporary, &path)
@@ -91,18 +83,43 @@ impl StateFolder {
     }
 }
 
+/// On Windows, a folder in the profile of a person is closed to the others anyway.
+fn folder_maker() -> std::fs::DirBuilder {
+    let mut maker = std::fs::DirBuilder::new();
+    maker.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut maker, 0o700);
+    maker
+}
+
+fn file_maker() -> std::fs::OpenOptions {
+    let mut maker = std::fs::OpenOptions::new();
+    maker.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut maker, 0o600);
+    maker
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
-    fn keeps_one_key_that_only_the_owner_can_read() {
+    fn keeps_one_key() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("a/b");
         let key = StateFolder::open(&path).unwrap().api_key().unwrap();
         assert_eq!(key.len(), 27);
         assert_eq!(StateFolder::open(&path).unwrap().api_key().unwrap(), key);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_owner_can_read_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a/b");
+        StateFolder::open(&path).unwrap().api_key().unwrap();
         let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!((mode(&path), mode(&path.join(API_KEY))), (0o700, 0o600));
     }

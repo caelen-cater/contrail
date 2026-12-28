@@ -5,10 +5,15 @@ on:
     branches: [main]
     paths:
       - 'apps/desktop/**'
+      - 'apps/receiver-linux/Cargo.toml'
+      - 'apps/receiver-linux/build.rs'
       - 'apps/receiver-linux/crates/**'
+      - 'apps/receiver-linux/src/**'
       - 'core/**'
       - 'e2e/src/des*.ts'
       - 'e2e/src/screen.ts'
+      - 'e2e/src/tests.ts'
+      - 'e2e/src/windows*'
       - 'e2e/src/pipewire.ts'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
@@ -102,3 +107,53 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: installed-on-ubuntu, path: seen, if-no-files-found: ignore, retention-days: 7 }
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $env:RUST_VERSION --profile minimal --component clippy && rustup default $env:RUST_VERSION
+      - uses: actions/cache@v6
+        with:
+          path: C:\gstreamer
+          key: gstreamer-${{ hashFiles('apps/desktop/packaging/windows/get-gstreamer.ps1') }}
+      - run: apps/desktop/packaging/windows/get-gstreamer.ps1 C:\gstreamer
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+        working-directory: apps/desktop
+      - run: cargo clippy --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop --all-targets -- -D warnings
+      - run: cargo test --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop
+      - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --examples
+      # The films of the tests, and a screen of the size that the picture of the tests has.
+      - run: |
+          choco install ffmpeg --yes --no-progress | Select-Object -Last 3
+          Set-DisplayResolution -Width 1280 -Height 720 -Force
+      - run: bunx playwright install chromium && New-Item -ItemType Directory -Force ../apps/web/dist
+        working-directory: e2e
+      - name: Sending, against a relay and a display
+        run: bun src/desktop.ts
+        working-directory: e2e
+        env: { LATENCY_LIMIT: 250 }
+      - name: The screen of this computer
+        if: '!cancelled()'
+        run: bun src/desktop-windows.ts
+        working-directory: e2e
+        env: { LATENCY_LIMIT: 250, SHOTS: '${{ runner.temp }}/shots' }
+      - name: The conformance suite, as a sender
+        if: '!cancelled()'
+        run: bun src/desktop-conformance.ts
+        working-directory: e2e
+      - name: The conformance suite, as a display
+        if: '!cancelled()'
+        run: bun src/conformance.ts receiver
+        working-directory: e2e
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }

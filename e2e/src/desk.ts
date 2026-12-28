@@ -3,9 +3,9 @@ import { spawn, type Subprocess } from 'bun'
 import { closeSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import type { View } from '../../apps/desktop/ui/src/bridge.ts'
-import { type Relay, ROOT, TARGET, until, type World } from './world.ts'
+import { built, type Relay, ROOT, until, type World } from './world.ts'
 
-const PROGRAM = process.env['CONTRAIL_SEND'] ?? join(TARGET, 'debug/examples/send')
+const PROGRAM = process.env['CONTRAIL_SEND'] ?? built('examples/send')
 
 export class Desk {
   view: View | undefined

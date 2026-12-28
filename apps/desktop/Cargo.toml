@@ -18,6 +18,7 @@ tauri-build = "2"
 [dependencies]
 anyhow = "1"
 contrail-core = { workspace = true }
+contrail-display = { workspace = true }
 contrail-sender = { workspace = true }
 data-encoding = "2"
 lexopt = "0.3"
@@ -38,8 +39,16 @@ futures-util = { version = "0.3", default-features = false }
 glib = "0.18"
 ksni = "0.4"
 
-[target.'cfg(not(target_os = "linux"))'.dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2", features = ["image-png", "tray-icon"] }
+windows-registry = "0.6"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_Power",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
 
 [dev-dependencies]
 tempfile = "3"

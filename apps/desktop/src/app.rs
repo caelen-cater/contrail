@@ -120,8 +120,8 @@ fn kind() -> DeviceKind {
             .flatten()
             .any(|entry| entry.file_name().to_string_lossy().starts_with("BAT"))
     });
-    #[cfg(not(target_os = "linux"))]
-    let battery = false;
+    #[cfg(windows)]
+    let battery = crate::system::has_battery();
     if battery {
         DeviceKind::Laptop
     } else {

@@ -1,8 +1,9 @@
-//! The Contrail receiver for Linux.
+//! The Contrail receiver for Linux and Windows.
 
 pub mod cli;
 pub mod stage;
 
 pub use contrail_display::{
-    app, config, director, engine, media, nearby, serve, state, trust, view, weather, web, wire,
+    app, config, director, engine, folders, media, nearby, serve, state, trust, view, weather, web,
+    wire,
 };

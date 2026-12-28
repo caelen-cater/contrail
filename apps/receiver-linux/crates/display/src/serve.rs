@@ -4,8 +4,7 @@
 //! thousand and says nothing must not keep the others out.
 
 use std::collections::HashMap;
-use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -92,28 +91,9 @@ impl Drop for Seat {
     }
 }
 
-/// The user whose program opened this connection, if it came from this computer.
-pub fn user_of(from: SocketAddr) -> io::Result<Option<u32>> {
-    let IpAddr::V4(ip) = from.ip().to_canonical() else {
-        return Ok(None);
-    };
-    let wanted = format!(
-        "{:08X}:{:04X}",
-        u32::from_ne_bytes(ip.octets()),
-        from.port()
-    );
-    let table = std::fs::read_to_string("/proc/net/tcp")?;
-    Ok(table.lines().find_map(|line| {
-        let mut fields = line.split_whitespace();
-        (fields.nth(1)? == wanted).then_some(())?;
-        fields.nth(5)?.parse().ok()
-    }))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::MetadataExt;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
@@ -165,16 +145,5 @@ mod tests {
         let mut rest = Vec::new();
         let closed = tokio::time::timeout(PATIENCE * 2, silent.read_to_end(&mut rest));
         assert!(closed.await.is_ok());
-    }
-
-    #[tokio::test]
-    async fn a_connection_from_here_has_a_user() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let _client = TcpStream::connect(listener.local_addr().unwrap())
-            .await
-            .unwrap();
-        let (_stream, from) = listener.accept().await.unwrap();
-        let me = std::fs::metadata("/proc/self").unwrap().uid();
-        assert_eq!(user_of(from).unwrap(), Some(me));
     }
 }

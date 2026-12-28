@@ -60,6 +60,39 @@ impl Menu {
             None => "Contrail".into(),
         }
     }
+
+    fn lines(&self) -> Vec<Line> {
+        let mut lines = Vec::new();
+        if let Some(display) = &self.sharing_to {
+            lines.push(Line::Act(format!("Stop sharing to {display}"), Act::Stop));
+            lines.push(Line::Between);
+        } else if !self.displays.is_empty() {
+            let displays = self.displays.iter();
+            let displays = displays.map(|(id, name)| (name.clone(), Act::Share(id.clone())));
+            lines.push(Line::More(
+                "Share this screen to".into(),
+                displays.collect(),
+            ));
+            lines.push(Line::Between);
+        }
+        if self.can_receive {
+            lines.push(if self.receiving {
+                Line::Act("Stop being a display".into(), Act::Receive(false))
+            } else {
+                Line::Act("Use this computer as a display".into(), Act::Receive(true))
+            });
+        }
+        lines.push(Line::Act("Open Contrail".into(), Act::Open));
+        lines.push(Line::Act("Quit".into(), Act::Quit));
+        lines
+    }
+}
+
+enum Line {
+    Act(String, Act),
+    /// A menu of its own.
+    More(String, Vec<(String, Act)>),
+    Between,
 }
 
 #[derive(Debug, Clone)]
@@ -90,6 +123,8 @@ fn act(handle: &AppHandle, act: Act) {
 
 #[cfg(target_os = "linux")]
 pub use linux::Tray;
+#[cfg(windows)]
+pub use windows::Tray;
 
 #[cfg(target_os = "linux")]
 mod linux {
@@ -185,34 +220,20 @@ mod linux {
                 }
                 .into()
             };
-            let mut items = Vec::new();
-            if let Some(display) = &self.menu.sharing_to {
-                items.push(item(format!("Stop sharing to {display}"), Act::Stop));
-                items.push(MenuItem::Separator);
-            } else if !self.menu.displays.is_empty() {
-                let displays = self.menu.displays.iter();
-                items.push(
-                    Submenu {
-                        label: "Share this screen to".into(),
-                        submenu: displays
-                            .map(|(id, name)| item(name.clone(), Act::Share(id.clone())))
-                            .collect(),
-                        ..Default::default()
-                    }
-                    .into(),
-                );
-                items.push(MenuItem::Separator);
-            }
-            if self.menu.can_receive {
-                items.push(if self.menu.receiving {
-                    item("Stop being a display".into(), Act::Receive(false))
-                } else {
-                    item("Use this computer as a display".into(), Act::Receive(true))
-                });
-            }
-            items.push(item("Open Contrail".into(), Act::Open));
-            items.push(item("Quit".into(), Act::Quit));
-            items
+            let lines = self.menu.lines().into_iter().map(|line| match line {
+                Line::Act(label, what) => item(label, what),
+                Line::Between => MenuItem::Separator,
+                Line::More(label, lines) => Submenu {
+                    label: escaped(&label),
+                    submenu: lines
+                        .into_iter()
+                        .map(|(label, what)| item(label, what))
+                        .collect(),
+                    ..Default::default()
+                }
+                .into(),
+            });
+            lines.collect()
         }
     }
 
@@ -239,15 +260,129 @@ mod linux {
     }
 }
 
-/// Windows comes next. Until then the window is all there is.
-#[cfg(not(target_os = "linux"))]
-pub struct Tray;
+#[cfg(windows)]
+mod windows {
+    use std::sync::{Arc, Mutex, PoisonError};
 
-#[cfg(not(target_os = "linux"))]
-impl Tray {
-    pub async fn start(_handle: &AppHandle) -> Self {
-        Self
+    use tauri::image::Image;
+    use tauri::menu::{MenuBuilder, SubmenuBuilder};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+
+    use super::*;
+    use crate::system;
+
+    pub struct Tray {
+        handle: AppHandle,
+        icon: Option<TrayIcon>,
+        shown: Option<(Menu, bool)>,
+        /// What each line does. Its name is its place in here.
+        acts: Arc<Mutex<Vec<Act>>>,
     }
 
-    pub async fn update(&mut self, _view: &View, _receiving: &Receiving) {}
+    impl Tray {
+        pub async fn start(handle: &AppHandle) -> Self {
+            let acts: Arc<Mutex<Vec<Act>>> = Arc::default();
+            let chosen = acts.clone();
+            let made = TrayIconBuilder::with_id("contrail")
+                .icon(picture(system::taskbar_is_light()))
+                .tooltip("Contrail")
+                // As everywhere on Windows: the left button opens, the right one has the menu.
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|icon, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        act(icon.app_handle(), Act::Open);
+                    }
+                })
+                .on_menu_event(move |handle, event| {
+                    let place = event.id().as_ref().parse::<usize>();
+                    let acts = chosen.lock().unwrap_or_else(PoisonError::into_inner);
+                    let what = place.ok().and_then(|place| acts.get(place).cloned());
+                    drop(acts);
+                    if let Some(what) = what {
+                        act(handle, what);
+                    }
+                })
+                .build(handle);
+            let icon = made
+                .inspect_err(|error| tracing::warn!(%error, "there is no icon in the tray"))
+                .ok();
+            THERE.store(icon.is_some(), Ordering::Relaxed);
+            Self {
+                handle: handle.clone(),
+                icon,
+                shown: None,
+                acts,
+            }
+        }
+
+        pub async fn update(&mut self, view: &View, receiving: &Receiving) {
+            let now = (Menu::of(view, receiving), system::taskbar_is_light());
+            let Some(icon) = &self.icon else { return };
+            if self.shown.as_ref() == Some(&now) {
+                return;
+            }
+            // A new menu closes the old one, also when somebody is reading it.
+            let changed = self.menu(&now.0).and_then(|menu| {
+                icon.set_menu(Some(menu))?;
+                icon.set_tooltip(Some(now.0.title()))?;
+                icon.set_icon(Some(picture(now.1)))
+            });
+            if let Err(error) = changed {
+                tracing::warn!(%error, "the icon in the tray did not change");
+            }
+            self.shown = Some(now);
+        }
+
+        fn menu(&self, menu: &Menu) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+            let mut acts = Vec::new();
+            let mut name = |what: Act| {
+                acts.push(what);
+                (acts.len() - 1).to_string()
+            };
+            let mut items = MenuBuilder::new(&self.handle);
+            for line in menu.lines() {
+                items = match line {
+                    Line::Act(label, what) => items.text(name(what), escaped(&label)),
+                    Line::Between => items.separator(),
+                    Line::More(label, lines) => {
+                        let mut more = SubmenuBuilder::new(&self.handle, escaped(&label));
+                        for (label, what) in lines {
+                            more = more.text(name(what), escaped(&label));
+                        }
+                        items.item(&more.build()?)
+                    }
+                };
+            }
+            *self.acts.lock().unwrap_or_else(PoisonError::into_inner) = acts;
+            items.build()
+        }
+    }
+
+    /// An ampersand marks the key for the next letter here.
+    fn escaped(label: &str) -> String {
+        label.replace('&', "&&")
+    }
+
+    /// White, or nearly black on a light taskbar. Without the margin of the mark, which
+    /// would leave little of it at 16 pixels.
+    fn picture(light: bool) -> Image<'static> {
+        let icon = tauri::include_image!("icons/tray.png");
+        let (width, height) = (icon.width() as usize, icon.height() as usize);
+        let margin = width / 6;
+        let side = width - 2 * margin;
+        let ink = if light { 0x1c } else { 0xff };
+        let rgba = (0..side * side)
+            .flat_map(|at| {
+                let (x, y) = (margin + at % side, (height - side) / 2 + at / side);
+                let alpha = icon.rgba()[(y * width + x) * 4 + 3];
+                [ink, ink, ink, alpha]
+            })
+            .collect();
+        Image::new_owned(rgba, side as u32, side as u32)
+    }
 }

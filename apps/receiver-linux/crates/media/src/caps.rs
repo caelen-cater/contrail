@@ -60,23 +60,47 @@ impl VideoCodec {
     fn decoders(self) -> (&'static [&'static str], &'static [&'static str]) {
         match self {
             Self::H264 => (
-                &["v4l2h264dec", "v4l2slh264dec", "vah264dec", "nvh264dec"],
+                &[
+                    "d3d11h264dec",
+                    "v4l2h264dec",
+                    "v4l2slh264dec",
+                    "vah264dec",
+                    "nvh264dec",
+                ],
                 &["avdec_h264", "openh264dec"],
             ),
             Self::H265 => (
-                &["v4l2h265dec", "v4l2slh265dec", "vah265dec", "nvh265dec"],
+                &[
+                    "d3d11h265dec",
+                    "v4l2h265dec",
+                    "v4l2slh265dec",
+                    "vah265dec",
+                    "nvh265dec",
+                ],
                 &[],
             ),
             Self::Vp8 => (
-                &["v4l2vp8dec", "v4l2slvp8dec", "vavp8dec", "nvvp8dec"],
+                &[
+                    "d3d11vp8dec",
+                    "v4l2vp8dec",
+                    "v4l2slvp8dec",
+                    "vavp8dec",
+                    "nvvp8dec",
+                ],
                 &["vp8dec"],
             ),
             Self::Vp9 => (
-                &["v4l2vp9dec", "v4l2slvp9dec", "vavp9dec", "nvvp9dec"],
+                &[
+                    "d3d11vp9dec",
+                    "v4l2vp9dec",
+                    "v4l2slvp9dec",
+                    "vavp9dec",
+                    "nvvp9dec",
+                ],
                 &["vp9dec"],
             ),
             Self::Av1 => (
-                &["v4l2slav1dec", "vaav1dec", "nvav1dec"],
+                &["d3d11av1dec", "v4l2slav1dec", "vaav1dec", "nvav1dec"],
                 &["dav1ddec", "av1dec"],
             ),
         }

@@ -130,7 +130,7 @@ impl Encoder {
         (*CHOSEN.get_or_init(|| {
             let hardware = HARDWARE.iter().map(|kind| Encoder {
                 kind,
-                hardware: true,
+                hardware: is_hardware(kind.element),
             });
             let software = Encoder {
                 kind: &SOFTWARE,
@@ -209,6 +209,17 @@ impl Encoder {
         let _ = pipeline.set_state(gst::State::Null);
         ended
     }
+}
+
+/// Media Foundation has one that needs no hardware as well, under the same name.
+fn is_hardware(element: &str) -> bool {
+    gst::ElementFactory::find(element)
+        .and_then(|factory| {
+            factory
+                .metadata("klass")
+                .map(|kinds| kinds.contains("Hardware"))
+        })
+        .unwrap_or_default()
 }
 
 const TRIAL: Duration = Duration::from_secs(3);

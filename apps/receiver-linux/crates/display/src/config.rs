@@ -486,6 +486,9 @@ impl Default for Overlay {
 }
 
 fn machine_name() -> String {
+    #[cfg(windows)]
+    let host = std::env::var("COMPUTERNAME").unwrap_or_default();
+    #[cfg(not(windows))]
     let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
     let host = host.trim();
     if host.is_empty() || host == "localhost" {

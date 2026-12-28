@@ -20,8 +20,9 @@ contrail --quit              end the program
 
 Options
   --hidden                   start without the window
-  --settings <folder>        settings (~/.config/contrail)
-  --state <folder>           keys and known displays (~/.local/state/contrail)
+  --settings <folder>        settings (~/.config/contrail, or %APPDATA%\\Contrail)
+  --state <folder>           keys and known displays (~/.local/state/contrail, or
+                             %LOCALAPPDATA%\\Contrail)
   --version, --help
 ";
 
@@ -39,6 +40,9 @@ pub struct Arguments {
 pub enum Start {
     Run(Arguments),
     Say(String),
+    /// Take our place in Explorer's menus, or give it up. For the installer.
+    #[cfg(windows)]
+    Register(bool),
 }
 
 /// `folder` is where names of files are relative to.
@@ -58,6 +62,10 @@ pub fn parse(
                     env!("CARGO_PKG_VERSION")
                 )));
             }
+            #[cfg(windows)]
+            Long("register") => return Ok(Start::Register(true)),
+            #[cfg(windows)]
+            Long("unregister") => return Ok(Start::Register(false)),
             Long("hidden") => arguments.hidden = true,
             Long("quit") => arguments.quit = true,
             Long("display") => arguments.display = true,
@@ -124,7 +132,7 @@ mod tests {
         let words = words.iter().map(std::ffi::OsString::from);
         match parse(words, Path::new("/home/sam")).unwrap() {
             Start::Run(arguments) => arguments,
-            Start::Say(said) => panic!("{said}"),
+            _ => panic!("it does not start"),
         }
     }
 
@@ -138,10 +146,22 @@ mod tests {
             of("https://example.org/a.mp4"),
             "Play(\"https://example.org/a.mp4\")"
         );
-        assert_eq!(of("Films/a.mp4"), "File(\"/home/sam/Films/a.mp4\")");
-        assert_eq!(of("/tmp/a b.mp4"), "File(\"/tmp/a b.mp4\")");
-        assert_eq!(of("file:///tmp/a%20b.mp4"), "File(\"/tmp/a b.mp4\")");
         assert!(thing(" ", Path::new("/")).is_none());
+    }
+
+    #[test]
+    fn a_file_may_be_named_in_several_ways() {
+        #[cfg(windows)]
+        let (home, film, address) = (r"C:\Users\sam", r"D:\a b.mp4", "file:///D:/a%20b.mp4");
+        #[cfg(not(windows))]
+        let (home, film, address) = ("/home/sam", "/tmp/a b.mp4", "file:///tmp/a%20b.mp4");
+        let of = |what: &str| match thing(what, Path::new(home)) {
+            Some(Ask::File(path)) => path,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(of("a.mp4"), Path::new(home).join("a.mp4"));
+        assert_eq!(of(film), Path::new(film));
+        assert_eq!(of(address), Path::new(film));
     }
 
     #[test]

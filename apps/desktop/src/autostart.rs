@@ -1,9 +1,13 @@
-//! Starting with the desktop, in the way that every Linux desktop has.
+//! Starting with the desktop: a file that every Linux desktop reads, or a line in the
+//! registry of Windows.
 
+#[cfg(target_os = "linux")]
 use std::path::PathBuf;
 
+#[cfg(target_os = "linux")]
 use anyhow::Context;
 
+#[cfg(target_os = "linux")]
 const FILE: &str = "sh.contrail.Desktop.desktop";
 
 #[cfg(target_os = "linux")]
@@ -57,10 +61,8 @@ fn quoted(word: &str) -> String {
     out
 }
 
-#[cfg(not(target_os = "linux"))]
-pub fn set(_on: bool) -> anyhow::Result<()> {
-    anyhow::bail!("not built yet")
-}
+#[cfg(windows)]
+pub use crate::system::start_with_windows as set;
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {

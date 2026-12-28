@@ -10,6 +10,7 @@ use anyhow::{Context, bail};
 use serde_json::{Value, json};
 
 use crate::config::{Place, Store};
+use crate::folders;
 use crate::weather::{self, Found};
 
 pub const HELP: &str = "\
@@ -32,8 +33,12 @@ Options
   --name <name>                         what people see when they pick this display. Remembered
   --display auto|window|kiosk|headless  where to show things (auto)
   --windowed                            a window instead of the full screen
-  --config <file>                       settings (~/.config/contrail/receiver.toml)
-  --state <folder>                      keys and paired devices (~/.local/state/contrail)
+  --until-input-ends                    stop when the standard input is closed, for programs
+                                        that start this one
+  --config <file>                       settings (~/.config/contrail/receiver.toml, or
+                                        %APPDATA%\\Contrail\\receiver.toml on Windows)
+  --state <folder>                      keys and paired devices (~/.local/state/contrail, or
+                                        %LOCALAPPDATA%\\Contrail on Windows)
   --version, --help
 
 What the home screen shows: contrail-receiver set <name> <value>
@@ -74,6 +79,7 @@ pub enum Display {
 pub struct Options {
     pub display: Display,
     pub windowed: bool,
+    pub until_input_ends: bool,
     pub relay: Option<String>,
     pub name: Option<String>,
 }
@@ -90,6 +96,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Result<(C
     let mut options = Options {
         display: Display::Auto,
         windowed: false,
+        until_input_ends: false,
         relay: None,
         name: None,
     };
@@ -100,6 +107,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Result<(C
             Long("help") | Short('h') => return Ok((Command::Help, paths(config, state)?)),
             Long("version") | Short('V') => return Ok((Command::Version, paths(config, state)?)),
             Long("windowed") => options.windowed = true,
+            Long("until-input-ends") => options.until_input_ends = true,
             Long("relay") => options.relay = Some(parser.value()?.string()?),
             Long("name") => options.name = Some(parser.value()?.string()?),
             Long("config") => config = Some(PathBuf::from(parser.value()?)),
@@ -140,22 +148,11 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Result<(C
 }
 
 fn paths(config: Option<PathBuf>, state: Option<PathBuf>) -> anyhow::Result<Paths> {
-    let folder = |variable: &str, fallback: &str| {
-        let set = std::env::var_os(variable)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute());
-        set.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(fallback)))
-            .context("there is no home folder. Use --config and --state")
-    };
+    let nowhere = "there is no home folder. Use --config and --state";
+    let usual = || Some(folders::settings()?.join("receiver.toml"));
     Ok(Paths {
-        config: config.map_or_else(
-            || folder("XDG_CONFIG_HOME", ".config").map(|path| path.join("contrail/receiver.toml")),
-            Ok,
-        )?,
-        state: state.map_or_else(
-            || folder("XDG_STATE_HOME", ".local/state").map(|path| path.join("contrail")),
-            Ok,
-        )?,
+        config: config.or_else(usual).context(nowhere)?,
+        state: state.or_else(folders::state).context(nowhere)?,
     })
 }
 
@@ -534,6 +531,7 @@ mod tests {
             Command::Run(Options {
                 display: Display::Auto,
                 windowed: false,
+                until_input_ends: false,
                 relay: None,
                 name: None
             })
@@ -541,6 +539,7 @@ mod tests {
         let chosen = Options {
             display: Display::Headless,
             windowed: true,
+            until_input_ends: false,
             relay: Some("box.lan:8443".into()),
             name: Some("Den".into()),
         };

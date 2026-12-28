@@ -2,6 +2,8 @@
 
 #[cfg(target_os = "linux")]
 pub mod portal;
+#[cfg(windows)]
+pub mod windows;
 #[cfg(target_os = "linux")]
 pub mod x11;
 
@@ -54,12 +56,22 @@ pub async fn chooser() -> Chooser {
     Chooser::None
 }
 
+#[cfg(windows)]
+pub async fn chooser() -> Chooser {
+    if draws_a_pattern() {
+        Chooser::System
+    } else if windows::is_there() {
+        Chooser::Ours
+    } else {
+        Chooser::None
+    }
+}
+
 /// Lets the system ask. `token` lets it skip the question when it was answered before,
 /// and is good once. The next one comes back with the answer.
-#[cfg(target_os = "linux")]
 pub async fn ask_system(
     surface: Surface,
-    token: Option<&str>,
+    #[cfg_attr(windows, expect(unused_variables))] token: Option<&str>,
 ) -> Result<(Shot, Option<String>), Failure> {
     if draws_a_pattern() {
         return Ok((
@@ -70,30 +82,42 @@ pub async fn ask_system(
             None,
         ));
     }
-    let (stream, token) = portal::ask(surface, token).await?;
-    let shot = Shot {
-        source: Source::Portal(std::sync::Arc::new(stream)),
-        surface,
-        title: None,
-        crop: None,
-    };
-    Ok((shot, token))
+    #[cfg(windows)]
+    return Err(Reason::NoScreenCapture.into());
+    #[cfg(target_os = "linux")]
+    {
+        let (stream, token) = portal::ask(surface, token).await?;
+        let shot = Shot {
+            source: Source::Portal(std::sync::Arc::new(stream)),
+            surface,
+            title: None,
+            crop: None,
+        };
+        Ok((shot, token))
+    }
 }
 
 /// Screens first, then windows from the top down.
-#[cfg(target_os = "linux")]
 pub fn choices() -> Result<Vec<Choice>, Failure> {
-    x11::choices().map_err(|error| Failure::new(Reason::ScreenFailed).because(error))
+    #[cfg(windows)]
+    return Ok(windows::choices());
+    #[cfg(target_os = "linux")]
+    x11::choices().map_err(screen_failed)
 }
 
-#[cfg(target_os = "linux")]
 pub fn choose(choice: &Choice) -> Result<Shot, Failure> {
-    let target =
-        x11::target(choice).map_err(|error| Failure::new(Reason::ScreenFailed).because(error))?;
+    #[cfg(windows)]
+    let source = Source::Windows(windows::target(choice).map_err(screen_failed)?);
+    #[cfg(target_os = "linux")]
+    let source = Source::X11(x11::target(choice).map_err(screen_failed)?);
     Ok(Shot {
-        source: Source::X11(target),
+        source,
         surface: choice.surface,
         title: (choice.surface == Surface::Window).then(|| choice.name.clone()),
         crop: None,
     })
+}
+
+fn screen_failed(error: anyhow::Error) -> Failure {
+    Failure::new(Reason::ScreenFailed).because(error)
 }

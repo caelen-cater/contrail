@@ -3,7 +3,6 @@
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
 
 use axum::extract::ws::{WebSocket, WebSocketUpgrade};
@@ -425,14 +424,9 @@ async fn check_ui_key(
 ) -> Response {
     // The key is in the browser's command line, which every user of this computer can
     // read. Our page comes over IPv4, so a connection without a known user is not ours.
-    let is_ours = || {
-        let user = crate::serve::user_of(from).ok().flatten();
-        let me = std::fs::metadata("/proc/self").map(|me| me.uid()).ok();
-        user.is_some() && user == me
-    };
     let allowed = from.ip().to_canonical().is_loopback()
         && query.get("k").is_some_and(|key| same(key, &web.ui_key))
-        && is_ours();
+        && crate::owner::is_ours(from);
     if allowed {
         next.run(request).await
     } else {

@@ -7,6 +7,8 @@ mod bridge;
 mod hotkey;
 mod receiving;
 mod settings;
+#[cfg(windows)]
+mod system;
 mod tray;
 mod window;
 
@@ -14,18 +16,36 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::Context;
+use contrail_display::folders;
 use tauri::Manager;
 use tracing_subscriber::EnvFilter;
 
 use crate::app::App;
 use crate::arguments::{Arguments, Start};
 
+const NOWHERE: &str = "there is no home folder. Use --settings and --state";
+
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    system::use_the_terminal();
     let folder = std::env::current_dir().unwrap_or_default();
     let arguments = match arguments::parse(std::env::args_os().skip(1), &folder) {
         Ok(Start::Run(arguments)) => arguments,
         Ok(Start::Say(text)) => {
             print!("{text}");
+            return ExitCode::SUCCESS;
+        }
+        #[cfg(windows)]
+        Ok(Start::Register(on)) => {
+            let done = if on {
+                system::register()
+            } else {
+                system::unregister()
+            };
+            if let Err(error) = done {
+                eprintln!("contrail: {error:#}");
+                return ExitCode::FAILURE;
+            }
             return ExitCode::SUCCESS;
         }
         Err(error) => {
@@ -51,11 +71,11 @@ fn main() -> ExitCode {
 fn run(arguments: Arguments) -> anyhow::Result<()> {
     let settings = match &arguments.settings {
         Some(folder) => folder.clone(),
-        None => home("XDG_CONFIG_HOME", ".config")?,
+        None => folders::settings().context(NOWHERE)?,
     };
     let state = match &arguments.state {
         Some(folder) => folder.clone(),
-        None => home("XDG_STATE_HOME", ".local/state")?,
+        None => folders::state().context(NOWHERE)?,
     };
     // What the desktop finds our name and icon by.
     #[cfg(target_os = "linux")]
@@ -68,7 +88,7 @@ fn run(arguments: Arguments) -> anyhow::Result<()> {
                 let words = words.into_iter().skip(1).map(Into::into);
                 match arguments::parse(words, &PathBuf::from(folder)) {
                     Ok(Start::Run(arguments)) => handle.state::<App>().follow(handle, arguments),
-                    Ok(Start::Say(_)) => {}
+                    Ok(_) => {}
                     Err(error) => tracing::warn!(%error, "a second start made no sense"),
                 }
             },
@@ -112,18 +132,4 @@ fn run(arguments: Arguments) -> anyhow::Result<()> {
             }
         });
     Ok(())
-}
-
-fn home(variable: &str, fallback: &str) -> anyhow::Result<PathBuf> {
-    let set = std::env::var_os(variable)
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute());
-    #[cfg(windows)]
-    let home = std::env::var_os("LOCALAPPDATA");
-    #[cfg(not(windows))]
-    let home = std::env::var_os("HOME");
-    let folder = set
-        .or_else(|| Some(PathBuf::from(home?).join(fallback)))
-        .context("there is no home folder. Use --settings and --state")?;
-    Ok(folder.join("contrail"))
 }

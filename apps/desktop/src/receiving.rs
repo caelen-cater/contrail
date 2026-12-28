@@ -1,8 +1,9 @@
 //! This computer as a display.
 //!
-//! On Linux that is a program of its own, `contrail-receiver`: it draws with GTK 4, and this
-//! window with GTK 3, and the two cannot be in one process. It is run with its usual
-//! settings, so it is the same display whichever way it is started.
+//! That is a program of its own, `contrail-receiver`. On Linux it draws with GTK 4, and this
+//! window with GTK 3, and the two cannot be in one process. On Windows it is one too, so
+//! that a film which takes it down does not take down what this program sends. It is run
+//! with its usual settings, so it is the same display whichever way it is started.
 
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -10,20 +11,26 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, bail};
+use contrail_display::{folders, state::API_KEY};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
-use tokio::process::{Child, ChildStderr, Command};
+use tokio::process::{Child, ChildStderr, ChildStdin, Command};
 use tokio::sync::{mpsc, watch};
-use tokio::time::{Instant, sleep, timeout};
+use tokio::task::JoinHandle;
+use tokio::time::{Instant, timeout};
 
+#[cfg(not(windows))]
 const PROGRAM: &str = "contrail-receiver";
+#[cfg(windows)]
+const PROGRAM: &str = "contrail-receiver.exe";
 /// It takes a second or two. A computer that is busy may take longer.
 const START: Duration = Duration::from_secs(20);
 /// Nobody closes it faster than this.
 const TOO_SOON: Duration = Duration::from_secs(3);
 const LOOK_EVERY: Duration = Duration::from_millis(700);
+const GOODBYE: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -140,11 +147,11 @@ async fn run(
         let started = Instant::now();
         let mut failed = true;
         match start(&relay).await {
-            Ok((mut child, place, log)) => {
-                page.send_replace(Some(place.clone()));
-                let asked = follow(&mut child, &place, &mut asks, &view).await;
+            Ok(mut display) => {
+                page.send_replace(Some(display.page.clone()));
+                let asked = follow(&mut display, &mut asks, &view).await;
                 failed = !asked && started.elapsed() < TOO_SOON;
-                end(child).await;
+                let log = display.end().await;
                 if failed && let Ok(last) = log.await {
                     tracing::error!(%last, "the display ended by itself");
                 }
@@ -158,19 +165,45 @@ async fn run(
     }
 }
 
-/// The last thing that its log says comes out of the task.
-async fn start(relay: &str) -> anyhow::Result<(Child, Page, tokio::task::JoinHandle<String>)> {
+struct Display {
+    child: Child,
+    /// It ends when nobody can write to it any more, which is also how it finds out that
+    /// this program is gone.
+    input: ChildStdin,
+    page: Page,
+    /// The last thing that it said comes out of the task.
+    log: JoinHandle<String>,
+}
+
+impl Display {
+    /// Lets it say goodbye first.
+    async fn end(mut self) -> JoinHandle<String> {
+        drop(self.input);
+        if timeout(GOODBYE, self.child.wait()).await.is_err() {
+            let _ = self.child.kill().await;
+        }
+        self.log
+    }
+}
+
+async fn start(relay: &str) -> anyhow::Result<Display> {
     let program = program().context("contrail-receiver is not installed")?;
-    let mut child = Command::new(program)
-        .args(["--relay", relay])
+    let mut command = Command::new(program);
+    // Without this, Windows opens a black window for its log.
+    #[cfg(windows)]
+    command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    let mut child = command
+        .args(["--relay", relay, "--until-input-ends"])
         // Whoever looks into our window with it does not mean that one, and the address is
         // taken.
         .env_remove("WEBKIT_INSPECTOR_SERVER")
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()?;
+    // Waiting for its end would close it.
+    let input = child.stdin.take().context("no input")?;
     let errors = child.stderr.take().context("no log")?;
     let mut lines = BufReader::new(errors).lines();
     let port = match timeout(START, port_of(&mut lines)).await {
@@ -187,7 +220,12 @@ async fn start(relay: &str) -> anyhow::Result<(Child, Page, tokio::task::JoinHan
         last
     });
     let key = key().context("its key is missing")?;
-    Ok((child, Page { port, key }, log))
+    Ok(Display {
+        child,
+        input,
+        page: Page { port, key },
+        log,
+    })
 }
 
 /// It says where its settings page is before anything else.
@@ -210,24 +248,18 @@ fn port_in(line: &str) -> Option<u16> {
 
 /// Where the receiver keeps it for programs of the same person.
 fn key() -> Option<String> {
-    let set = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute());
-    let folder =
-        set.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/state")))?;
-    let key = std::fs::read_to_string(folder.join("contrail/api-key")).ok()?;
+    let key = std::fs::read_to_string(folders::state()?.join(API_KEY)).ok()?;
     Some(key.trim().to_owned())
 }
 
 /// Looks at what it is doing until it ends or has to. Says whether it had to.
 async fn follow(
-    child: &mut Child,
-    page: &Page,
+    display: &mut Display,
     asks: &mut mpsc::UnboundedReceiver<Ask>,
     view: &watch::Sender<Arc<Receiving>>,
 ) -> bool {
     loop {
-        if let Ok(status) = status(page).await {
+        if let Ok(status) = status(&display.page).await {
             let new = Arc::new(describe(&status));
             view.send_if_modified(|old| {
                 let changed = *old != new;
@@ -239,7 +271,7 @@ async fn follow(
         loop {
             tokio::select! {
                 // The person has closed its window.
-                _ = child.wait() => return false,
+                _ = display.child.wait() => return false,
                 ask = asks.recv() => match ask {
                     Some(Ask::Start { .. }) => {}
                     Some(Ask::Stop) | None => return true,
@@ -288,19 +320,6 @@ async fn status(page: &Page) -> anyhow::Result<Value> {
         Ok(serde_json::from_str(body)?)
     };
     timeout(Duration::from_secs(3), ask).await?
-}
-
-/// Lets it say goodbye first.
-async fn end(mut child: Child) {
-    #[cfg(unix)]
-    if let Some(id) = child.id() {
-        let _ = Command::new("kill").arg(id.to_string()).status().await;
-        if timeout(Duration::from_secs(2), child.wait()).await.is_ok() {
-            return;
-        }
-    }
-    let _ = child.kill().await;
-    sleep(Duration::from_millis(50)).await;
 }
 
 #[cfg(test)]
