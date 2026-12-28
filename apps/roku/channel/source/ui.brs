@@ -25,9 +25,17 @@ function uiFont(name as string, size as integer) as object
     return font
 end function
 
-' A Label is placed by its top. In every cut of the font the baseline is 1.09 times the size below that.
+' A Label is placed by its top. In every cut of the channel's font the baseline is 1.09 times the size below that.
+' The Roku does not tell where the baseline of its own font is. In most fonts it is a third of the size below the
+' middle of the line.
 sub uiPlace(label as object, x as float, baseline as float)
-    label.translation = [x, baseline - 1.09 * label.font.size]
+    size = label.font.size
+    if Left(label.font.uri, 4) = "pkg:"
+        above = 1.09 * size
+    else
+        above = 0.35 * size + label.boundingRect().height / 2
+    end if
+    label.translation = [x, baseline - above]
 end sub
 
 function uiWidth(label as object) as float

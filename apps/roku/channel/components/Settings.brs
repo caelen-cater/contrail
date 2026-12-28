@@ -48,7 +48,7 @@ function lines() as object
             value = ""
             if m.sure = device.id
                 value = "Forget it?"
-                help = "Press OK again to forget it. It then has to scan or type the code like anyone new."
+                help = "Press OK again to forget it. It then needs the code, like anyone new."
             end if
             list.push({ title: device.name, value: value, help: help, do: "forget", with: device.id })
         end for
@@ -124,14 +124,16 @@ sub draw()
     if last > list.Count() - 1 then last = list.Count() - 1
     for i = m.first to last
         line = list[i]
-        if i = m.at then uiPicture(m.page, "pkg:/images/pill.9.png", x + 28, y, width - 56, 82, "0xffffff24")
-        title = uiText(m.page, "", "label", 34, ink, x + 60, y + 53)
-        uiName(title, line.title, "label", 34)
-        value = uiText(m.page, "", "label", 34, uiAlpha(ink, 0.64), x + 60, y + 53)
+        if i = m.at then uiPicture(m.page, "pkg:/images/pill.9.png", x + 28, y - 1, width - 56, 86, "0xffffff24")
+        value = uiText(m.page, "", "label", 34, uiAlpha(ink, 0.64), 0, 0)
         uiName(value, line.value, "label", 34)
-        room = width - 120 - uiWidth(title) - 40
-        if uiWidth(value) > room then value.width = room
-        value.translation = [x + width - 60 - uiWidth(value), value.translation[1]]
+        if uiWidth(value) > 560 then value.width = 560
+        uiPlace(value, x + width - 60 - uiWidth(value), y + 54)
+        title = uiText(m.page, "", "label", 34, ink, 0, 0)
+        uiName(title, line.title, "label", 34)
+        room = value.translation[0] - 40 - (x + 60)
+        if uiWidth(title) > room then title.width = room
+        uiPlace(title, x + 60, y + 54)
         y = y + 84
     end for
 

@@ -31,6 +31,7 @@ sub drawName()
     shade = uiPicture(m.name, "pkg:/images/shade.png", 0, 0, 100, 160)
     label = uiText(m.name, "", "label", 26, "0xf4f8fbff", m.edge - 2, 94)
     uiName(label, m.top.name, "label", 26)
+    uiPlace(label, m.edge - 2, 94)
     width = uiWidth(label)
     if width > 1000
         width = 1000
@@ -102,7 +103,9 @@ sub drawTime()
     if weather = invalid then return
     if weather.picture = invalid then return
     uiPicture(m.time, "pkg:/images/" + weather.picture + ".png", x + 26, m.foot - 41, 52, 52, ink)
-    uiText(m.time, weather.temp.ToStr() + Chr(176), "figure", 41, ink, x + 86, m.foot)
+    temp = Abs(weather.temp).ToStr() + Chr(176)
+    if weather.temp < 0 then temp = Chr(8722) + temp
+    uiText(m.time, temp, "figure", 41, ink, x + 86, m.foot)
 end sub
 
 ' ------------------------------------------------------------------ the way in, low on the right
@@ -216,6 +219,13 @@ sub drawCode(code as object, x as float, baseline as float, width as float, ink 
         second.font = uiFont("code-" + cut.ToStr(), 50)
         if uiWidth(first) + uiWidth(second) + 42 <= width then exit for
     end for
+    wide = uiWidth(first) + uiWidth(second) + 42
+    if wide > width
+        size = Int(50 * width / wide)
+        first.font = uiFont("code-76", size)
+        second.font = uiFont("code-76", size)
+        uiPlace(first, x, baseline)
+    end if
     ' Letter spacing ends the second group too, and is not part of what one sees of it.
     uiPlace(second, x + width + 1.5 - uiWidth(second), baseline)
     from = x + uiWidth(first) - 1.5
