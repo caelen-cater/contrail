@@ -67,13 +67,19 @@ class SharingService : Service() {
             if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF, "contrail:sharing",
         ).apply { acquire() }
         scope.launch {
-            phone.desk.view.map { Shown(notice(it), it.showing?.held, it.showing?.source ?: it.wish?.source) }.distinctUntilChanged().collect {
+            phone.desk.view.map { Shown(notice(it), runs(it), it.showing?.source ?: it.wish?.source) }.distinctUntilChanged().collect {
                 if (types != 0) getSystemService(NotificationManager::class.java).notify(ID, notification(phone.desk.view.value))
             }
         }
     }
 
-    private data class Shown(val text: String, val held: Boolean?, val source: Source?)
+    private data class Shown(val text: String, val runs: Boolean?, val source: Source?)
+
+    /** Whether it moves, and so can be paused. Nothing for a photo, and for something that is still on its way. */
+    private fun runs(view: SendView): Boolean? {
+        val showing = view.showing ?: return null
+        return if (showing.source == Source.FILE) view.playing?.takeUnless { it.isPicture }?.isRunning else !showing.held
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -92,7 +98,7 @@ class SharingService : Service() {
                 stayAwake(screen = false)
             }
             STOP -> phone.desk.stop()
-            PAUSE -> phone.desk.paused(phone.desk.view.value.showing?.held != true)
+            PAUSE -> phone.desk.paused(runs(phone.desk.view.value) != false)
             else -> stopSelf()
         }
         return START_NOT_STICKY
@@ -156,7 +162,7 @@ class SharingService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .apply {
-                if (view.showing != null && view.showing?.source != Source.FILE) addAction(0, getString(if (view.showing?.held == true) R.string.go_on else R.string.pause), does(PAUSE))
+                runs(view)?.let { addAction(0, getString(if (it) R.string.pause else R.string.go_on), does(PAUSE)) }
                 addAction(0, getString(R.string.stop), does(STOP))
             }
             .build()

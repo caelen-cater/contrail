@@ -2,6 +2,7 @@ package sh.contrail.phone
 
 import android.app.Application
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,6 +20,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
 import org.junit.Test
@@ -29,6 +32,10 @@ import org.robolectric.annotation.GraphicsMode
 import sh.contrail.core.CastMode
 import sh.contrail.core.DeviceKind
 import sh.contrail.core.PlaybackState
+import sh.contrail.engine.QrMatrix
+import sh.contrail.engine.Settings
+import sh.contrail.engine.View
+import sh.contrail.engine.Weather
 import sh.contrail.engine.sending.Content
 import sh.contrail.engine.sending.Display
 import sh.contrail.engine.sending.Failure
@@ -48,7 +55,11 @@ import sh.contrail.phone.ui.PhoneScreen
 import sh.contrail.phone.ui.PhoneSettings
 import sh.contrail.phone.ui.StillPicture
 import sh.contrail.phone.ui.flight
+import sh.contrail.shared.design.Measured
+import sh.contrail.shared.display.Face
+import sh.contrail.shared.display.FaceMotion
 import sh.contrail.shared.display.Ink
+import sh.contrail.shared.display.Prompt
 import sh.contrail.sky.Scene as Sky
 import sh.contrail.sky.World
 
@@ -67,6 +78,7 @@ class PicturesTest {
         SIDEWAYS("w800dp-h360dp-land-notnight-xhdpi", "pictures"),
         TABLET("w1200dp-h800dp-land-notnight-xhdpi", "pictures"),
         TABLET_DARK("w1200dp-h800dp-land-night-xhdpi", "pictures"),
+        TABLET_UPRIGHT("w800dp-h1200dp-port-notnight-xhdpi", "pictures-720x1560"),
     }
 
     private val hours = mapOf("noon" to 13.0, "evening" to 18.5, "dusk" to 19.2, "night" to 22.5, "morning" to 6.6, "rain" to 15.0)
@@ -211,4 +223,27 @@ class PicturesTest {
 
     @Test
     fun `about the app`() = screen("settings-about", known, Page.ABOUT, shapes = listOf(Shape.PHONE))
+
+    /** What stands in front of the sky is the same as on a television, on a screen that stands upright too. */
+    @Test
+    fun `this device as a display`() {
+        val link = "https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=contrail.sh#k=AAECAwQFBgcICQoLDA0ODw"
+        val display = View(name = "Sam’s tablet", pairing = View.Pairing(listOf("K7", "4M9X"), "contrail.sh", link, QrMatrix.of(link), null), weather = Weather(2, true, 14.2, false, 17.0, 8.0, 40, 14.0, 240))
+        for ((shape, asks) in listOf(Shape.PHONE to false, Shape.PHONE to true, Shape.SIDEWAYS to true, Shape.TABLET to false, Shape.TABLET_UPRIGHT to true)) {
+            RuntimeEnvironment.setQualifiers("en-rGB-${shape.qualifiers}")
+            val hour = ZonedDateTime.of(2026, 12, 25, 18, 30, 0, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val look = Sky.guess(World(hour, lat = 41.88, lon = -87.63, hour = 18.5))
+            captureRoboImage(File(System.getProperty("contrail.pictures"), "display-${if (asks) "asks-" else ""}${shape.name.lowercase()}.png").path) {
+                Measured {
+                    val motion = remember { FaceMotion() }
+                    LaunchedEffect(Unit) { motion.show() }
+                    Box(Modifier.fillMaxSize()) {
+                        Sky(shape.skies, "evening")
+                        Face(display, Settings(name = "Sam’s tablet"), look, motion, now = hour)
+                        if (asks) Prompt(View.Approval(1, "Ana’s laptop", DeviceKind.Laptop, null, SystemClock.elapsedRealtime() + 60_000, 0), { _, _ -> })
+                    }
+                }
+            }
+        }
+    }
 }

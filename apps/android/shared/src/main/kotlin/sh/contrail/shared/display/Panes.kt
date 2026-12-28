@@ -111,9 +111,10 @@ fun Measures.PaneButton(text: String, primary: Boolean, modifier: Modifier = Mod
             .background(ground)
             .then(if (primary) Modifier else Modifier.border(.14.vmin, Color.White.copy(alpha = .14f), CircleShape))
             .clickable(touch, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 3.8.vmin, vertical = 1.5.vmin),
+            // Three of them have to stand side by side on the short side of a tablet too.
+            .padding(horizontal = (if (upright) 2.6 else 3.8).vmin, vertical = 1.5.vmin),
     ) {
-        BasicText(text, style = type(4.vminText, if (primary) Tokens.Colour.textOnSignal else Glass.ink, 560, 104f, Cut.TEXT, line = 1.2), maxLines = 1)
+        BasicText(text, style = type((if (upright) 3.6 else 4).vminText, if (primary) Tokens.Colour.textOnSignal else Glass.ink, 560, 104f, Cut.TEXT, line = 1.2), maxLines = 1)
     }
 }
 

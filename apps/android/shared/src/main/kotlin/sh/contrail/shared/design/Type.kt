@@ -64,7 +64,7 @@ object Mona {
 
 /** Sizes as shares of the display: 100 [vmin] are its shorter side, whatever its size and whatever its owner reads letters at. */
 @Stable
-class Measures(private val shorter: Float, private val density: Density) {
+class Measures(private val shorter: Float, private val density: Density, /** A tablet or a phone that stands on its short side. */ val upright: Boolean = false) {
     val Number.vmin: Dp get() = with(density) { (toFloat() / 100 * shorter).toDp() }
     val Number.vminText: TextUnit get() = with(density) { (toFloat() / 100 * shorter).toSp() }
     val Number.vminPx: Float get() = toFloat() / 100 * shorter
@@ -79,7 +79,7 @@ val LocalMeasures = staticCompositionLocalOf<Measures> { error("there is no disp
 fun Measured(content: @Composable Measures.() -> Unit) {
     val size = LocalWindowInfo.current.containerSize
     val density = Density(LocalDensity.current.density, fontScale = 1f)
-    val measures = remember(size, density.density) { Measures(min(size.width, size.height).toFloat(), density) }
+    val measures = remember(size, density.density) { Measures(min(size.width, size.height).toFloat(), density, size.height > size.width) }
     CompositionLocalProvider(LocalMeasures provides measures, LocalDensity provides density) { measures.content() }
 }
 
