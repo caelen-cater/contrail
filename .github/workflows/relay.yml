@@ -1,0 +1,127 @@
+# The relay that is deployed, over the real internet. ci.yml checks the one in this repository.
+name: Deployed relay
+
+on:
+  workflow_dispatch:
+    inputs:
+      relay:
+        description: Its address
+        default: https://contrail.caelen.workers.dev
+      turn:
+        description: Also cast through nothing but TURN
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['.github/workflows/relay.yml', 'e2e/src/apart.ts']
+
+concurrency:
+  group: relay-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # To pass the link from one job to another while both run.
+  actions: read
+
+env:
+  RELAY: ${{ inputs.relay || 'https://contrail.caelen.workers.dev' }}
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_VERSION: 1.100.1
+
+jobs:
+  conformance:
+    name: Conformance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - run: bun spec/conformance/src/main.ts relay $RELAY --limits --slow
+
+  receiver:
+    name: Build the display
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt)
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p contrail-receiver
+      - uses: actions/upload-artifact@v7
+        with: { name: receiver, path: target/debug/contrail-receiver, retention-days: 1 }
+
+  casts:
+    name: A display and browsers on one computer
+    needs: receiver
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+        working-directory: e2e
+      - uses: actions/download-artifact@v8
+        with: { name: receiver, path: target/debug }
+      - run: chmod +x target/debug/contrail-receiver && bun e2e/src/run.ts
+        env:
+          CONTRAIL_RELAY: ${{ env.RELAY }}
+          LATENCY_LIMIT: 250
+          # With CI set, a test that needs a relay of its own would count as failed.
+          CI: ''
+
+  display:
+    name: A display on one network
+    needs: receiver
+    strategy: &ways
+      fail-fast: false
+      matrix:
+        way: ${{ fromJSON(inputs.turn && '["direct", "relay"]' || '["direct"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt)
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with: { name: receiver, path: target/debug }
+      - run: |
+          chmod +x target/debug/contrail-receiver
+          (bun e2e/src/apart.ts display $RELAY link.txt > display.log 2>&1; echo $? > display.done) &
+          for i in $(seq 60); do [ -s link.txt ] && break; sleep 1; done
+          test -s link.txt || { cat display.log; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with: { name: 'link-${{ matrix.way }}', path: link.txt, retention-days: 1 }
+      - run: |
+          for i in $(seq 400); do [ -e display.done ] && break; sleep 1; done
+          cat display.log
+          exit $(cat display.done)
+
+  person:
+    name: A browser on another
+    needs: receiver
+    strategy: *ways
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+        working-directory: e2e
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          LINK: link-${{ matrix.way }}
+        run: |
+          for i in $(seq 60); do gh run download ${{ github.run_id }} -n $LINK 2>/dev/null && break; sleep 5; done
+          bun e2e/src/apart.ts person "$(cat link.txt)" ${{ matrix.way }}

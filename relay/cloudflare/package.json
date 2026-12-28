@@ -8,7 +8,7 @@
     "build": "bun tools/build.ts",
     "check": "tsc && tsc -p test && tsc -p test/files && tsc -p tools",
     "test": "vitest run",
-    "dev": "bun tools/build.ts --http && wrangler dev",
+    "dev": "bun tools/build.ts --http && wrangler dev --var HOSTS:",
     "deploy": "bun tools/build.ts && wrangler deploy"
   },
   "dependencies": { "@contrail/relay-core": "workspace:*", "hono": "5.0.5" },
