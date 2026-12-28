@@ -1,0 +1,50 @@
+name: Apple
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/apple/**', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_VERSION: 1.100.1
+
+jobs:
+  core:
+    name: Core for Apple platforms
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: What this machine has
+        run: |
+          sw_vers; uname -m; sysctl -n hw.ncpu hw.memsize; df -h / | tail -1
+          ls -d /Applications/Xcode*; xcodebuild -version; swift --version
+          xcodebuild -showsdks
+          xcrun simctl list devices available
+          which xcodegen tuist bun ffmpeg create-dmg swiftlint swiftformat || true
+          brew info xcodegen | head -3 || true
+          system_profiler SPDisplaysDataType | head -30
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-tvos,aarch64-apple-tvos-sim,aarch64-apple-darwin,x86_64-apple-darwin && rustup default $RUST_VERSION
+      - uses: Swatinem/rust-cache@v2
+      - run: core/build-bindings.sh apple
+      - run: core/contrail-ffi/tests/run.sh swift
+      - name: The package builds for every platform
+        working-directory: core/contrail-ffi/generated/apple
+        run: |
+          du -sh ContrailCoreFFI.xcframework ContrailCoreFFI.xcframework/*
+          for d in 'generic/platform=macOS' 'generic/platform=iOS' 'generic/platform=iOS Simulator' 'generic/platform=tvOS' 'generic/platform=tvOS Simulator'; do
+            echo "::group::$d"; xcodebuild build -quiet -scheme ContrailCore -destination "$d" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO; echo "::endgroup::"; echo "built for $d"
+          done
+      - run: tar cf contrail-core.tar -C core/contrail-ffi/generated apple
+      - uses: actions/upload-artifact@v7
+        with: { name: contrail-core, path: contrail-core.tar, retention-days: 3 }
