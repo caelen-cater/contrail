@@ -427,6 +427,55 @@ test('lets go of the display when it is taken out of the page, and not when it i
   }), [null, true, 'idle', 'idle'])
 })
 
+test('stays open when the page moves it, with what has been typed', async ({ page, open }) => {
+  await open(`${PLAIN}<div id="other"></div>`, 'mock=first')
+  await opener(page).click()
+  await page.keyboard.type('k74')
+  await page.evaluate(() => document.querySelector('#other').append(document.querySelector('contrail-button')))
+  const panel = page.locator('contrail-button [part=panel]')
+  assert.deepEqual([await panel.isVisible(), await within(page), await page.locator('[part=code]').inputValue()], [true, 'code', 'K7 4'])
+  const { x, y } = await panel.boundingBox()
+  assert.ok(x >= 0 && y >= 0, `the panel is at ${x}, ${y}`)
+  await opener(page).click()
+  assert.equal(await panel.isVisible(), false)
+  await opener(page).click()
+  assert.equal(await panel.isVisible(), true)
+})
+
+test('has nothing to send once a framework has taken the address away', async ({ page, open }) => {
+  await open(PLAIN, 'mock=known')
+  assert.deepEqual(await page.evaluate(() => {
+    const button = document.querySelector('contrail-button')
+    Object.assign(button, { src: undefined, poster: null, type: undefined, relay: null })
+    return button.getAttributeNames().sort()
+  }), ['title'])
+  await opener(page).click()
+  await page.getByText('There is nothing to send here').first().waitFor()
+})
+
+test('finds the films of two buttons again after the page was loaded once more', async ({ page, open }) => {
+  const two = ['one', 'two'].map(name => `<contrail-button src="/${name}.webm" title="Film ${name}"></contrail-button>`).join('')
+  await open(two, 'mock=known', "document.querySelectorAll('contrail-button')[1].contrail = new MockContrail(scenario('known'), 0.2)")
+  for (const at of [0, 1]) {
+    const which = page.locator('contrail-button').nth(at)
+    await which.locator('[part=button]').click()
+    await which.getByRole('button', { name: 'Kitchen TV' }).click()
+    await page.waitForFunction(at => document.querySelectorAll('contrail-button')[at].state === 'casting', at)
+    await page.keyboard.press('Escape')
+  }
+  // The display that the page finds next has the first film on it, under this name.
+  await page.evaluate(() => {
+    const kept = JSON.parse(sessionStorage.getItem('contrail.cast'))
+    if (Object.keys(kept).length !== 2) throw new Error(`it has kept ${JSON.stringify(kept)}`)
+    sessionStorage.setItem('contrail.cast', JSON.stringify({ ...kept, [`${location.origin}/one.webm`]: 'already-on-1' }))
+  })
+  await open(two, 'mock=playing')
+  await opener(page).click()
+  await page.locator('contrail-button').first().getByRole('button', { name: 'Kitchen TV' }).click()
+  await state(page, 'casting')
+  assert.deepEqual([await heading(page), await heard(page, 'cast')], ['Big Buck Bunny', []])
+})
+
 test('stays above the keyboard of a phone', async ({ page, open }) => {
   await page.addInitScript(() => {
     // As when a keyboard of 260 pixels is up: the window keeps its size, and less of it can be seen.

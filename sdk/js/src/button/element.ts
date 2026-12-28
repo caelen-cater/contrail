@@ -120,6 +120,11 @@ export class ContrailButton extends Base {
       delete (this as Partial<Record<typeof name, unknown>>)[name]
       Object.assign(this, { [name]: value })
     }
+    // Moved in the page while its panel was open: the browser has closed that, and taken the keyboard out of it.
+    if (!this.#open) return
+    this.#rise()
+    this.#place()
+    if (!document.activeElement || document.activeElement === document.body) this.#focus()
   }
 
   attributeChangedCallback(): void {
@@ -165,16 +170,22 @@ export class ContrailButton extends Base {
     return found instanceof HTMLMediaElement ? (found as HTMLVideoElement) : null
   }
 
+  /** Frameworks take a value away with `null` or `undefined`. */
+  #put(name: string, value: string | null | undefined): void {
+    if (value == null) this.removeAttribute(name)
+    else this.setAttribute(name, value)
+  }
+
   get src(): string { return this.getAttribute('src') ?? '' }
-  set src(value: string) { this.setAttribute('src', value) }
+  set src(value: string | null | undefined) { this.#put('src', value) }
   get poster(): string { return this.getAttribute('poster') ?? '' }
-  set poster(value: string) { this.setAttribute('poster', value) }
+  set poster(value: string | null | undefined) { this.#put('poster', value) }
   /** The type of what `src` leads to, such as `video/mp4`. The display finds out by itself without it. */
   get type(): string { return this.getAttribute('type') ?? '' }
-  set type(value: string) { this.setAttribute('type', value) }
+  set type(value: string | null | undefined) { this.#put('type', value) }
   /** The host that codes are looked up on. `contrail.sh` without it. */
   get relay(): string { return this.getAttribute('relay') ?? '' }
-  set relay(value: string) { this.setAttribute('relay', value) }
+  set relay(value: string | null | undefined) { this.#put('relay', value) }
 
   /** The sender behind the button. Set one of your own to share it with the rest of the page. */
   get contrail(): Client {
@@ -228,7 +239,7 @@ export class ContrailButton extends Base {
       this.#draw(this.#caster.view)
     })
     this.#panel.toggleAttribute('data-open', true)
-    this.#panel.showPopover?.()
+    this.#rise()
     this.#button.setAttribute('aria-expanded', 'true')
     // The list of displays may have changed.
     this.#codeLength = null
@@ -274,6 +285,15 @@ export class ContrailButton extends Base {
     // A message has been read, and whoever comes back wants to try again.
     if (this.#caster.view.scene === 'trouble' || this.#caster.view.note) this.#caster.cancel()
     this.dispatchEvent(new Event('close'))
+  }
+
+  /** Over everything else on the page. */
+  #rise(): void {
+    try {
+      this.#panel.showPopover?.()
+    } catch {
+      // It is there already.
+    }
   }
 
   /** Under the button, or over it when there is more room, and never off the side. */
@@ -366,27 +386,42 @@ export class ContrailButton extends Base {
   override addEventListener(type: string, listener: unknown, options?: boolean | AddEventListenerOptions): void {
     super.addEventListener(type, listener as EventListener, options)
   }
+
+  override removeEventListener<E extends keyof ContrailButtonEventMap>(type: E, listener: (event: ContrailButtonEventMap[E]) => void, options?: boolean | EventListenerOptions): void
+  override removeEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions): void
+  override removeEventListener(type: string, listener: unknown, options?: boolean | EventListenerOptions): void {
+    super.removeEventListener(type, listener as EventListener, options)
+  }
 }
 
 /** Stops a short name from being split over two lines. */
 const keepTogether = (text: string, name: string | null | undefined): string =>
   name && name.length <= 18 ? text.replaceAll(name, name.replaceAll(' ', '\u00a0')) : text
 
-/** The last cast of this tab, so that a page that was loaded again finds its film where it is and does not start it over. */
+/** What the buttons of this tab have sent: the address, and the cast. */
+function sent(): Record<string, string> {
+  try {
+    return { ...(JSON.parse(sessionStorage.getItem(OWN) ?? '{}') as Record<string, string>) }
+  } catch {
+    return {}
+  }
+}
+
+/** The last cast of an address, so that a page that was loaded again finds its film where it is and does not start it over. */
 function ownCast(address: () => string | null): OwnCast {
+  let last: string | null = null
   return {
     get sid() {
-      try {
-        const [sid, url] = JSON.parse(sessionStorage.getItem(OWN) ?? '[]') as string[]
-        return sid && url === address() ? sid : null
-      } catch {
-        return null
-      }
+      return sent()[address() ?? ''] ?? null
     },
     set sid(sid) {
+      const all = sent()
+      // The page may have given the button another address since.
+      delete all[last ?? address() ?? '']
+      last = sid && address()
+      if (sid && last) all[last] = sid
       try {
-        if (sid) sessionStorage.setItem(OWN, JSON.stringify([sid, address()]))
-        else sessionStorage.removeItem(OWN)
+        sessionStorage.setItem(OWN, JSON.stringify(all))
       } catch {
         // It then starts from the beginning after a reload.
       }
