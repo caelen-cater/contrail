@@ -62,7 +62,7 @@ const tests: Tests = {
   async 'a page that somebody shares from a browser'({ world, relay }) {
     const { env, listen } = await speakers(world)
     const tv = await world.receiver('Music room', relay, GUESTS, env)
-    const browser = await startBrowser()
+    const browser = await startBrowser({ sound: true })
     try {
       const ana = await Person.arrive(browser)
       const pattern = await ana.openPattern()
