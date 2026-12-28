@@ -1,0 +1,76 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "contrail"
+account_id = "aebdd8a687ff3190ad9a6f49262b3935"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+# contrail.sh goes live with the first deployment after these lines are switched on.
+# routes = [
+#   { pattern = "contrail.sh/*", zone_name = "contrail.sh" },
+#   { pattern = "www.contrail.sh/*", zone_name = "contrail.sh" },
+# ]
+
+# Files that are there are served without running the Worker, which costs nothing.
+# tools/build.ts makes the folder, and the headers that go with it.
+[assets]
+directory = "dist"
+binding = "ASSETS"
+html_handling = "drop-trailing-slash"
+not_found_handling = "404-page"
+run_worker_first = ["/v1/*", "/c/*", "/.well-known/*"]
+
+[vars]
+# The names people reach this relay by, the main one first. A device signs the name it dialled.
+HOSTS = "contrail.sh contrail.caelen.workers.dev"
+LOG_LEVEL = "warn"
+# So that installed apps open links to this relay. Both hold JSON, and are 404 while empty.
+APPLE_APP_SITE_ASSOCIATION = ""
+ANDROID_ASSET_LINKS = ""
+# What may be given out before devices get no more than a STUN server. The README has the sums.
+TURN_CREDENTIALS_PER_DEVICE_AND_DAY = 100
+TURN_CREDENTIALS_PER_MONTH = 20000
+TURN_GIGABYTES_PER_MONTH = 900
+TURN_API = "https://rtc.live.cloudflare.com"
+TURN_ANALYTICS_API = "https://api.cloudflare.com/client/v4/graphql"
+ACCOUNT_ID = "aebdd8a687ff3190ad9a6f49262b3935"
+
+[[durable_objects.bindings]]
+name = "CONTRAIL_ROOMS"
+class_name = "ContrailRoom"
+
+[[durable_objects.bindings]]
+name = "CONTRAIL_REGISTRY"
+class_name = "ContrailRegistry"
+
+[[durable_objects.bindings]]
+name = "CONTRAIL_LIMITERS"
+class_name = "ContrailLimiter"
+
+[exports.ContrailRoom]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.ContrailRegistry]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.ContrailLimiter]
+type = "durable-object"
+storage = "sqlite"
+
+# For each client address in each Cloudflare location. Only a first guard: it is
+# approximate, and the limits of the protocol are counted in ContrailLimiter.
+[[ratelimits]]
+name = "CONTRAIL_GUARD"
+namespace_id = "26687245"
+simple = { limit = 600, period = 60 }
+
+# Without `invocation_logs = false` every request would be logged with its address,
+# and so with codes and device IDs.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false

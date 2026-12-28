@@ -1,0 +1,12 @@
+# Secrets for "wrangler dev". Copy this file to .dev.vars, which git ignores.
+# The deployed relay has its own: wrangler secret put <NAME>.
+
+# Signs the tokens that devices use for the HTTP API. At least 32 characters: openssl rand -base64 48
+TOKEN_SECRET=only-for-development-only-for-development
+
+# TURN. Without the first two, devices get Cloudflare's STUN server and nothing else.
+#TURN_KEY_ID=
+#TURN_KEY_API_TOKEN=
+
+# Lets the relay look up how much TURN traffic there was. README.md says why.
+#TURN_ANALYTICS_TOKEN=

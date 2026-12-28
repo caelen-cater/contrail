@@ -1,0 +1,97 @@
+import { clientKey, Relay, type Assets, type CodeStore, type Connection } from "@contrail/relay-core";
+import { clock, relayConfig, relayTokens, type Env } from "./env.ts";
+import { limiters } from "./limiter.ts";
+import { workerLog } from "./log.ts";
+import { registry } from "./registry.ts";
+import { enterRoom } from "./room.ts";
+import { CloudflareTurn } from "./turn.ts";
+
+export { ContrailLimiter } from "./limiter.ts";
+export { ContrailRegistry } from "./registry.ts";
+export { ContrailRoom } from "./room.ts";
+
+const MINUTE = 60_000;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const [main] = relayConfig(env).names;
+    if (main !== undefined && url.host === `www.${main}`) {
+      return Response.redirect(`https://${main}${pathname}${url.search}`, 301);
+    }
+    // Files are served without this Worker, so what else comes here is not there.
+    if (!/^\/(v1|c|\.well-known)\//.test(pathname)) return env.ASSETS.fetch(request);
+
+    const connection: Connection = {
+      address: request.headers.get("CF-Connecting-IP") ?? "",
+      scheme: url.protocol === "http:" ? "http" : "https",
+    };
+    try {
+      if (!pathname.startsWith("/c/")) {
+        const { success } = await env.CONTRAIL_GUARD.limit({ key: clientKey(connection.address) });
+        if (!success) return problem(429, "rate_limited", "Too many requests.", { "Retry-After": "60" });
+      }
+      return await relayFor(env).fetch(request, connection, (admission) => enterRoom(env, admission));
+    } catch (error) {
+      workerLog(env.LOG_LEVEL)("error", "request_failed", { error: String(error) });
+      return problem(503, "internal", "Something went wrong.");
+    }
+  },
+} satisfies ExportedHandler<Env>;
+
+let relay: Relay | undefined;
+
+function relayFor(env: Env): Relay {
+  const log = workerLog(env.LOG_LEVEL);
+  return (relay ??= new Relay({
+    config: relayConfig(env),
+    clock,
+    codes: codes(env),
+    limiter: limiters(env),
+    tokens: relayTokens(env),
+    turn: new CloudflareTurn(env, () => registry(env), log),
+    assets: webSender(env),
+    associations: { apple: json(env.APPLE_APP_SITE_ASSOCIATION), android: json(env.ANDROID_ASSET_LINKS) },
+    log,
+  }));
+}
+
+function codes(env: Env): CodeStore {
+  let known = { length: 0, until: 0 };
+  return {
+    keep: (device, code) => registry(env).keep(device, code),
+    pick: (device, replace) => registry(env).pick(device, replace),
+    resolve: (code) => registry(env).resolve(code),
+    // Every visitor asks, and the answer changes a few times in the life of a relay.
+    async longest() {
+      if (clock.now() >= known.until) known = { length: await registry(env).longest(), until: clock.now() + MINUTE };
+      return known.length;
+    },
+  };
+}
+
+/** The web sender's page is /send here, because / belongs to the site. */
+function webSender({ ASSETS }: Env): Assets {
+  return {
+    async get(path, { url, headers }) {
+      const answer = await ASSETS.fetch(new URL(path === "/index.html" ? "/send" : path, url), { headers });
+      return answer.status === 200 || answer.status === 304 ? answer : null;
+    },
+  };
+}
+
+function json(value: unknown): string | undefined {
+  if (value === undefined || value === "") return undefined;
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+function problem(status: number, code: string, message: string, headers: Record<string, string> = {}): Response {
+  return Response.json(
+    { error: { code, message } },
+    {
+      status,
+      headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Retry-After", "Cache-Control": "no-store", ...headers },
+    },
+  );
+}

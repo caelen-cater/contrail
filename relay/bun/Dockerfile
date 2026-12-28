@@ -21,15 +21,16 @@ COPY core core
 COPY apps/receiver-linux apps/receiver-linux
 RUN core/build-wasm.sh
 
+# Bun wants the package.json of every member of the workspace, also of those that are not built here.
+FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS manifests
+WORKDIR /all
+COPY . .
+RUN mkdir /manifests && find . -name package.json -exec cp --parents {} /manifests \;
+
 FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS dependencies
 WORKDIR /src
-COPY package.json bun.lock tsconfig.base.json ./
-COPY apps/web/package.json apps/web/
-COPY e2e/package.json e2e/
-COPY relay/bun/package.json relay/bun/
-COPY relay/core/package.json relay/core/
-COPY sdk/js/package.json sdk/js/
-COPY spec/conformance/package.json spec/conformance/
+COPY bun.lock tsconfig.base.json ./
+COPY --from=manifests /manifests ./
 
 FROM dependencies AS web-build
 RUN bun install --frozen-lockfile --filter @contrail/web

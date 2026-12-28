@@ -17,8 +17,9 @@ export {
 export { MAX_ENVELOPE, PROTOCOLS, readEnvelope, type Envelope } from "./envelope.ts";
 export type * from "./host.ts";
 export { deviceIdOf, isDeviceId, signInInput, verifySignature, verifySignIn, type Role } from "./identity.ts";
-export { MemoryLimiter } from "./limiter.ts";
+export { drain, MemoryLimiter, type Bucket } from "./limiter.ts";
 export { Relay, type Connection, type RelayDeps, type Upgrade } from "./relay.ts";
 export { CLOSE, Room, type Admission, type Attachment, type RoomDeps } from "./room.ts";
 export { Tokens, type Claims, type IssuedToken } from "./tokens.ts";
 export { SharedSecretTurn } from "./turn.ts";
+export { webHeaders } from "./web.ts";

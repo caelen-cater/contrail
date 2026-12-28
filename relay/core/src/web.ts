@@ -37,6 +37,29 @@ const PERMISSIONS = [
   "midi=()",
 ].join(", ");
 
+/** For a relay that hands its files to a web server too, which then has to send them with the same headers. */
+export function webHeaders(path: string, scheme: "http" | "https"): Record<string, string> {
+  const always = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+  };
+  if (path.endsWith(".html")) {
+    return {
+      ...always,
+      "Cache-Control": "no-cache",
+      "Content-Security-Policy": contentSecurityPolicy(scheme),
+      "Permissions-Policy": PERMISSIONS,
+      "X-Frame-Options": "DENY",
+      // Browsers ignore it on plain HTTP, and complain.
+      ...(scheme === "https" && { "Cross-Origin-Opener-Policy": "same-origin" }),
+    };
+  }
+  // Vite puts a hash of the content in the names under /assets/.
+  const life = path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "public, max-age=3600";
+  return { ...always, "Cache-Control": life };
+}
+
 export async function serveFile(
   assets: Assets,
   path: string,
@@ -46,22 +69,6 @@ export async function serveFile(
   const found = await assets.get(path, request);
   if (!found) return null;
   const response = new Response(found.body, found);
-  const { headers } = response;
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Referrer-Policy", "no-referrer");
-  headers.set("Cross-Origin-Resource-Policy", "same-origin");
-  if (path.endsWith(".html")) {
-    headers.set("Cache-Control", "no-cache");
-    headers.set("Content-Security-Policy", contentSecurityPolicy(scheme));
-    headers.set("Permissions-Policy", PERMISSIONS);
-    headers.set("X-Frame-Options", "DENY");
-    // Browsers ignore it on plain HTTP, and complain.
-    if (scheme === "https") headers.set("Cross-Origin-Opener-Policy", "same-origin");
-  } else if (path.startsWith("/assets/")) {
-    // Vite puts a hash of the content in these names.
-    headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  } else {
-    headers.set("Cache-Control", "public, max-age=3600");
-  }
+  for (const [name, value] of Object.entries(webHeaders(path, scheme))) response.headers.set(name, value);
   return response;
 }

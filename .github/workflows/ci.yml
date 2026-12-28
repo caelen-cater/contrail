@@ -106,6 +106,35 @@ jobs:
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://localhost:8080/.well-known/contrail
           bun spec/conformance/src/main.ts relay http://localhost:8080 --limits
 
+  cloudflare:
+    name: The relay on Cloudflare
+    needs: [core, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WRANGLER_SEND_METRICS: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: web, path: apps/web/dist }
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+        working-directory: relay/cloudflare
+      - name: The bundle that would be deployed
+        run: bun run build && bun run wrangler deploy --dry-run
+        working-directory: relay/cloudflare
+      # In workerd on this machine. It needs no account.
+      - name: Conformance
+        run: |
+          cp relay/cloudflare/.dev.vars.example relay/cloudflare/.dev.vars
+          (cd relay/cloudflare && exec bun run wrangler dev --port 8787 --var HOSTS:) &
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://localhost:8787/.well-known/contrail
+          bun spec/conformance/src/main.ts relay http://localhost:8787 --limits --slow
+
   receiver:
     name: Linux receiver and end to end
     needs: [core, web]
