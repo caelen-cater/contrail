@@ -19,8 +19,8 @@ const [, , who, first, second] = process.argv
 if (!first || (who !== 'display' && who !== 'person')) throw new Error('See the top of this file')
 const FIVE_MINUTES = 300_000
 
-/** The port that a STUN server sees for one socket of ours. */
-function portSeenBy(host: string, port: number, socket: ReturnType<typeof createSocket>): Promise<number> {
+/** The address and port that a STUN server sees for one socket of ours. */
+function addressSeenBy(host: string, port: number, socket: ReturnType<typeof createSocket>): Promise<string> {
   return new Promise((resolve, reject) => {
     const id = randomBytes(12)
     const timer = setTimeout(() => reject(new Error(`${host} does not answer`)), 5000)
@@ -30,7 +30,8 @@ function portSeenBy(host: string, port: number, socket: ReturnType<typeof create
         // XOR-MAPPED-ADDRESS of RFC 8489.
         if (answer.readUInt16BE(at) !== 0x0020) continue
         clearTimeout(timer)
-        resolve(answer.readUInt16BE(at + 6) ^ 0x2112)
+        const address = [0x21, 0x12, 0xa4, 0x42].map((mask, i) => answer[at + 8 + i]! ^ mask)
+        resolve(`${address.join('.')}:${answer.readUInt16BE(at + 6) ^ 0x2112}`)
       }
     })
     socket.send(Buffer.concat([Buffer.from([0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42]), id]), port, host)
@@ -40,8 +41,8 @@ function portSeenBy(host: string, port: number, socket: ReturnType<typeof create
 async function isHardToReach(): Promise<boolean> {
   const socket = createSocket('udp4')
   try {
-    const seen = [await portSeenBy('stun.cloudflare.com', 3478, socket), await portSeenBy('stun.l.google.com', 19302, socket)]
-    console.log(`Two STUN servers see this computer at port ${seen.join(' and port ')}`)
+    const seen = [await addressSeenBy('stun.cloudflare.com', 3478, socket), await addressSeenBy('stun.l.google.com', 19302, socket)]
+    console.log(`Two STUN servers see this computer as ${seen.join(' and as ')}`)
     return seen[0] !== seen[1]
   } catch (error) {
     console.log((error as Error).message)
@@ -81,20 +82,31 @@ async function person(link: string, only?: string): Promise<void> {
   await ana.openPattern()
   await ana.page.goto(only === 'relay' ? link.replace('#', '&ice=relay#') : link)
   await ana.click('Share this screen')
-  const path = () =>
-    ana.page.evaluate(async () => {
+  // What each side offered, for a cast that finds no path. The addresses are those of two test computers.
+  let offered: string[] = []
+  const path = async () => {
+    const seen = await ana.page.evaluate(async () => {
       const peer = (window as unknown as { connections: RTCPeerConnection[] }).connections.at(-1)
       const stats = [...((await peer?.getStats())?.values() ?? [])]
       const pair = stats.find(entry => entry.id === stats.find(({ type }) => type === 'transport')?.selectedCandidatePairId)
       const kind = (id: string) => stats.find(entry => entry.id === id)?.candidateType as string
-      return pair && { from: kind(pair.localCandidateId), to: kind(pair.remoteCandidateId), milliseconds: Math.round(pair.currentRoundTripTime * 1000) }
+      return {
+        pair: pair && { from: kind(pair.localCandidateId), to: kind(pair.remoteCandidateId), milliseconds: Math.round(pair.currentRoundTripTime * 1000) },
+        offered: stats
+          .filter(({ type }) => type === 'local-candidate' || type === 'remote-candidate')
+          .map(({ type, candidateType, protocol, address, port }) => `${type}: ${candidateType} ${protocol} ${address ?? 'hidden'} ${port}`),
+      }
     })
+    if (seen.offered.length > 0) offered = seen.offered
+    return seen.pair
+  }
   try {
     const found = await until('a path between the two', path, 40_000)
     await Bun.sleep(5000)
     console.log(`Connected from a ${found.from} address to a ${found.to} address. The way there and back takes ${(await path())?.milliseconds} ms`)
     await Bun.sleep(25_000)
   } catch (error) {
+    console.log(offered.join('\n') || 'Nobody offered an address')
     if (isHard && only !== 'relay' && /apart/.test(await ana.title())) throw new NotRun(APART)
     throw new Error(`${(error as Error).message}. The page says: ${await ana.title()}. ${await ana.page.locator('.is-problem:visible').allInnerTexts()}`)
   } finally {
