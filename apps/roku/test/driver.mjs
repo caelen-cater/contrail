@@ -59,19 +59,18 @@ if (!isMainThread) {
         policy: policyOf(r.policy),
         relay: r.relay === null ? null : brs().call('addressParse', r.relay),
         addresses: [],
+        direct: r.direct ?? false,
         volume: { level: 100, muted: false },
         typedCodes: true,
       }
-      const receiver = new Receiver(brs(), options, r.state, emit)
-      const port = r.direct ? await receiver.takeDirect() : undefined
-      if (port) receiver.do('rxSetAddresses', [`127.0.0.1:${port}`])
+      const receiver = await Receiver.start(brs(), options, r.state, emit)
       receivers.set(handle, receiver)
       // Events carry the handle, so they come after the answer that names it.
       setImmediate(() => {
         ready = true
         for (const event of early) say({ ...event, handle })
       })
-      return { handle, deviceId: fromBrs(identity).id, port }
+      return { handle, deviceId: fromBrs(identity).id, port: receiver.port }
     },
     'receiver.approve': (r, x) => void x.do('rxAnswer', r.approval, r.allow ? (r.remember === false ? 'once' : 'always') : 'no'),
     'receiver.policy': (r, x) => void x.do('rxSetPolicy', policyOf(r.policy)),

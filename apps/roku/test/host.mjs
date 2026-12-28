@@ -44,6 +44,27 @@ export function fromBrs(x) {
   return x.getValue()
 }
 
+// The interpreter cuts a LongInteger to 32 bits before it shifts it. Roku documents its shifts for 32 bits only,
+// and nobody has said what a device does, so nothing in the channel may shift one. Here that is an error.
+for (const shift of ['leftShift', 'rightShift']) {
+  Int64.prototype[shift] = () => {
+    throw new Error('A LongInteger was shifted. What a Roku does then is not documented')
+  }
+}
+
+/** Makes a sum, difference or product that leaves 32 bits an error. Only ChaCha20 may count on it wrapping. */
+export function forbidOverflow() {
+  for (const [name, exact] of [['add', (a, b) => a + b], ['subtract', (a, b) => a - b], ['multiply', (a, b) => a * b]]) {
+    const plain = Int32.prototype[name]
+    Int32.prototype[name] = function (other) {
+      if (other instanceof Int32 && Math.abs(exact(this.getValue(), other.getValue())) > 2 ** 31) {
+        throw new Error(`${this.getValue()} ${name} ${other.getValue()} does not fit in an Integer`)
+      }
+      return plain.call(this, other)
+    }
+  }
+}
+
 const defaults = {
   ...brs.DefaultDeviceInfo,
   developerId: 'dev',

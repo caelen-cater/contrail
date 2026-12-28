@@ -155,7 +155,9 @@ function rxSeek(rx as object, sid as dynamic, position as longinteger) as dynami
 end function
 
 function rxVolume(rx as object, body as object) as dynamic
-    if not fieldIs(rx.caps, "volume", "bool") then return rxRefusal("not_supported", "this receiver has no volume")
+    works = false
+    if fieldIs(rx.caps, "volume", "bool") then works = rx.caps["volume"]
+    if not works then return rxRefusal("not_supported", "this receiver has no volume")
     if body["level"] <> invalid then rx.volume.level = body["level"]
     if body["muted"] <> invalid then rx.volume.muted = body["muted"]
     rxOrder(rx, { order: "volume", level: rx.volume.level, muted: rx.volume.muted })

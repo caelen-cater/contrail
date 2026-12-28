@@ -5,7 +5,7 @@ import { ed25519, ristretto255, ristretto255_hasher, x25519 } from '@noble/curve
 import { sha512 } from '@noble/hashes/sha2.js'
 import { chacha20 } from '@noble/ciphers/chacha.js'
 import { poly1305 } from '@noble/ciphers/_poly1305.js'
-import { Channel, brs, fromBrs, toBrs } from './host.mjs'
+import { Channel, brs, forbidOverflow, fromBrs, toBrs } from './host.mjs'
 
 const L = 2n ** 252n + 27742317777372353535851937790883648493n
 const scalar = (b) => BigInt(`0x${Buffer.from(b).reverse().toString('hex')}`) % L
@@ -42,8 +42,9 @@ const standins = {
   poly1305: (key, parts) => poly1305(Buffer.concat(parts.map((p) => Buffer.concat([p, Buffer.alloc((16 - (p.length % 16)) % 16)]))), bytes(key).subarray(0, 32)),
 }
 
-/** The channel with its slowest functions replaced. */
+/** The channel with its slowest functions replaced. The rest of it may not leave 32 bits. */
 export function fastChannel() {
+  forbidOverflow()
   const channel = new Channel()
   for (const [name, f] of Object.entries(standins)) {
     const signature = {

@@ -8,8 +8,18 @@ import { fromBrs } from './host.mjs'
 const { WebSocket, WebSocketServer } = createRequire(import.meta.url)('ws')
 
 export class Receiver {
-  /** options are those of rxNew, with BrightScript names. */
-  constructor(brs, options, kept, emit) {
+  /** options are those of rxNew. With direct, it also takes connections from the network, on this.port. */
+  static async start(brs, { direct, ...options }, kept, emit) {
+    const http = direct ? createServer() : null
+    if (http) {
+      await new Promise((resolve) => http.listen(0, resolve))
+      options.addresses = [`127.0.0.1:${http.address().port}`]
+    }
+    return new Receiver(brs, options, kept, emit, http)
+  }
+
+  constructor(brs, options, kept, emit, http) {
+    if (http) this.takeDirect(http)
     this.brs = brs
     this.emit = emit
     this.sockets = new Map()
@@ -83,17 +93,15 @@ export class Receiver {
     this.do('rxPosted', x.id, ...answer)
   }
 
-  /** Takes direct connections, as the channel does with roStreamSocket. Gives the port. */
-  async takeDirect() {
-    this.http = createServer()
-    new WebSocketServer({ server: this.http, path: '/v1/ws' }).on('connection', (ws) => {
+  takeDirect(http) {
+    this.http = http
+    this.port = http.address().port
+    new WebSocketServer({ server: http, path: '/v1/ws' }).on('connection', (ws) => {
       const id = this.do('rxAcceptDirect')
       if (!id) return ws.close(4008)
       this.sockets.set(id, ws)
       this.listen(id, ws)
     })
-    await new Promise((resolve) => this.http.listen(0, resolve))
-    return this.http.address().port
   }
 
   stop() {

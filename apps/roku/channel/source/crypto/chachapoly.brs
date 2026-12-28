@@ -16,8 +16,8 @@ function chacha20Stream(key as object, nonce as object, counter as integer, coun
     out[count * 64 - 1] = 0
     at = 0
     for block = counter to counter + count - 1
-        x = [1634760805, 857760878, 2036477234, 1797285236, k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], block, n0, n1, n2]
-        start = [1634760805, 857760878, 2036477234, 1797285236, k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], block, n0, n1, n2]
+        x = [&h61707865, &h3320646E, &h79622D32, &h6B206574, k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], block, n0, n1, n2]
+        start = [&h61707865, &h3320646E, &h79622D32, &h6B206574, k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], block, n0, n1, n2]
         for round = 1 to 10
             chachaQuarter(x, 0, 4, 8, 12)
             chachaQuarter(x, 1, 5, 9, 13)
