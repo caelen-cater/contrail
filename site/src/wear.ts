@@ -52,3 +52,17 @@ export function canPaint(anyhow: boolean): boolean {
 }
 /** The names that software renderers give themselves. */
 export const SOFTWARE = /swiftshader|llvmpipe|lavapipe|softpipe|swrast|software|basic render/i
+
+export interface Pane { x: number; y: number; width: number; height: number; radius: number; opacity: number }
+/** How far past the code the sky is kept quiet, in rem: veil.css. */
+const QUIET_PAST = 10
+
+/**
+ * Where the words stand on the first sky, as the scene wants to hear it: no glass, only a place that its sun keeps
+ * out of, as it keeps out of the display's own words. The column from the code down to the foot, and as far to the
+ * right as the sky is kept quiet, so that the sun stands in open sky beside the words and keeps all its light.
+ */
+export function wordsPane(code: DOMRect): Pane {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+  return { x: code.left, y: code.top, width: code.width + QUIET_PAST * rem, height: Math.max(code.height, innerHeight - code.top), radius: 0, opacity: 0 }
+}

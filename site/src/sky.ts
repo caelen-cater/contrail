@@ -1,7 +1,7 @@
 // The live sky of the display's home screen, behind the first plate. It is fetched once the page can be read and
 // used, and it draws only while it can be seen. Where it cannot run, the picture that stood in for it stays.
 import type { Day } from './day.ts'
-import { canPaint } from './wear.ts'
+import { canPaint, wordsPane } from './wear.ts'
 
 interface World { now: Date; hour: number | null; place: null; weather: null; lite: boolean; freeze: number | null; motion: string | null }
 interface Scene {
@@ -59,7 +59,7 @@ export function startSky(calm: MediaQueryList, day: Day): void {
     /** The low sun keeps out of the way of the code, as it keeps out of the way of the display's own words. */
     const clear = (): void => {
       const box = form?.getBoundingClientRect()
-      if (box?.width) scene.frost([{ x: box.left, y: box.top, width: box.width, height: box.height, radius: 0, opacity: 0 }])
+      if (box?.width) scene.frost([wordsPane(box)])
     }
     const tell = (): void => { scene.set(world()) }
     const run = (): void => {

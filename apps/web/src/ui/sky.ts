@@ -2,7 +2,7 @@ import { SCENE } from 'virtual:shared'
 import type { App } from '../app.ts'
 import { holdsThePicture, sceneOf, type State } from '../state.ts'
 import { reducedMotion } from './dom.ts'
-import { canPaint, followSky } from '../../../../site/src/wear.ts'
+import { canPaint, followSky, wordsPane } from '../../../../site/src/wear.ts'
 
 interface World { now: Date; hour: number | null; place: null; weather: null; lite: boolean; freeze: number | null; motion: string | null }
 interface Scene {
@@ -89,8 +89,9 @@ export function startSky(host: HTMLElement, app: App): void {
 
   /** The low sun keeps out of the way of the code, as it keeps out of the way of the display's own words. */
   function clear(): void {
+    // Where the card has taken the code's place, the sun stays where it was held.
     const box = document.querySelector('.code')?.getBoundingClientRect()
-    scene?.frost(box?.width ? [{ x: box.left, y: box.top, width: box.width, height: box.height, radius: 0, opacity: 0 }] : [])
+    if (box?.width) scene?.frost([wordsPane(box)])
   }
 
   function run(): void {
