@@ -107,8 +107,8 @@ sub draw()
     ink = m.colours.light
     x = 398
     width = 1124
-    uiPicture(m.page, "pkg:/images/shadow.9.png", x - 60, 76, width + 120, 908 + 60, m.colours.paneShadow)
-    uiPicture(m.page, "pkg:/images/pane.9.png", x, 118, width, 844, m.colours.pane)
+    uiPicture(m.page, "pkg:/images/shadow.9.png", x - 60, 66, width + 120, 928 + 60, m.colours.paneShadow)
+    uiPicture(m.page, "pkg:/images/pane.9.png", x, 108, width, 864, m.colours.pane)
     titles = { all: "Settings", who: "Who can cast", devices: "Remembered devices", towns: "Which one?", check: "Check this Roku" }
     uiText(m.page, titles[m.where], "name", 46, ink, x + 60, 212)
 
