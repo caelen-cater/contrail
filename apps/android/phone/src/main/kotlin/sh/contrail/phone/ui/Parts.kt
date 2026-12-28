@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -161,6 +162,9 @@ class Cell(val icon: Icon, val text: String, val label: String = text, val onCli
 @Composable
 fun Cells(modifier: Modifier = Modifier, cells: MutableList<Cell>.() -> Unit) = Column(modifier) {
     val paper = LocalPaper.current
+    val label = Kinds.label(paper.text).copy(textAlign = TextAlign.Center)
+    // Whoever has large letters gets larger ones here too, but only as large as four words side by side allow.
+    val fitted = label.copy(fontSize = label.fontSize * minOf(1f, 1.3f / LocalDensity.current.fontScale))
     Hair()
     Row(Modifier.height(IntrinsicSize.Min)) {
         buildList(cells).forEachIndexed { i, cell ->
@@ -171,7 +175,7 @@ fun Cells(modifier: Modifier = Modifier, cells: MutableList<Cell>.() -> Unit) = 
             ) {
                 Icon(cell.icon, paper.text, size = 24.dp)
                 Spacer(Modifier.height(7.dp))
-                BasicText(cell.text, style = Kinds.label(paper.text).copy(textAlign = TextAlign.Center), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(cell.text, style = fitted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

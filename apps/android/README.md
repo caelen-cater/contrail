@@ -5,7 +5,11 @@
 | `:phone`, for phones and tablets | Shares the screen, the camera, photos, files and links, and can be a display itself. Tested on emulators, not yet on a real device |
 | `:tv`, for Google TV, Android TV and Fire TV | Receives screens, links, files and photos. Tested on emulators, not yet on a real television |
 
-One television app serves all of them, because nothing in it needs Google Play services. New Fire TV Sticks run Vega OS, which cannot run Android apps at all, so there will be none for them.
+![Five screens of the phone app: the first start, the displays it knows, a shared screen, a film, and what to share, in the evening and in the dark](../../docs/phone/phone.webp)
+
+![The app on a tablet, by day and at dusk](../../docs/phone/tablet.webp)
+
+One television app serves all televisions, because nothing in it needs Google Play services. New Fire TV Sticks run Vega OS, which cannot run Android apps at all, so there will be none for them.
 
 ## Build it
 
@@ -136,6 +140,8 @@ adb shell am start -n sh.contrail.tv/.MainActivity --es server 192.168.1.5:8443 
 ```bash
 gh workflow run android.yml -f only="links from" -f times=8
 ```
+
+With `-f from=<number of a run>` it takes the apps that an earlier run has built, which is quicker while only the tests change.
 
 ## The remote
 

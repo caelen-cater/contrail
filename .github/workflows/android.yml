@@ -309,7 +309,8 @@ jobs:
         with: { name: receiver, path: target/debug, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - name: Start the phone
         timeout-minutes: 12
-        run: chmod +x target/debug/contrail-receiver && .github/android-emulator.sh phone ${{ matrix.device }} "system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}" ${{ inputs.gpu || 'swangle_indirect' }} 5554 -camera-back emulated -camera-front emulated
+        env: { EMULATOR_POSTER: apps/android/e2e/poster.png }
+        run: chmod +x target/debug/contrail-receiver && .github/android-emulator.sh phone ${{ matrix.device }} "system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}" ${{ inputs.gpu || 'swangle_indirect' }} 5554 -camera-back virtualscene -camera-front emulated
       - name: Cast from it
         timeout-minutes: 45
         env:

@@ -20,6 +20,12 @@ if [ -e /dev/kvm ] && [ ! -w /dev/kvm ]; then
   sudo udevadm trigger --name-match=kvm
   sleep 1
 fi
+if [ -n "${EMULATOR_POSTER:-}" ]; then
+  # A picture that hangs in front of the camera, in the room that `-camera-back virtualscene` stands in.
+  resources=$ANDROID_HOME/emulator/resources
+  cp "$EMULATOR_POSTER" "$resources/contrail.png"
+  printf 'poster contrail\nsize 1 1\nposition 0 0 -1.8\nrotation 0 0 0\ndefault contrail.png\n' >> "$resources/Toren1BD.posters"
+fi
 # Makes the key of this computer, which the device is given when it starts and not later.
 adb start-server
 nohup "$ANDROID_HOME/emulator/emulator" -avd "$name" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu "$gpu" -memory "${EMULATOR_MEMORY:-3072}" -cores "${EMULATOR_CORES:-4}" "$@" > "$name.log" 2>&1 &

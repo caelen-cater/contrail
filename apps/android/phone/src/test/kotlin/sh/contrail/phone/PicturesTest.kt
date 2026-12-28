@@ -224,6 +224,18 @@ class PicturesTest {
     @Test
     fun `about the app`() = screen("settings-about", known, Page.ABOUT, shapes = listOf(Shape.PHONE))
 
+    @Test
+    fun `for eyes that want large letters`() {
+        RuntimeEnvironment.setFontScale(1.7f)
+        try {
+            screen("large-home", known, shapes = listOf(Shape.PHONE))
+            screen("large-ready", there, shapes = listOf(Shape.PHONE))
+            screen("large-remote", there.copy(scene = Scene.REMOTE, playing = film), shapes = listOf(Shape.PHONE))
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
     /** What stands in front of the sky is the same as on a television, on a screen that stands upright too. */
     @Test
     fun `this device as a display`() {

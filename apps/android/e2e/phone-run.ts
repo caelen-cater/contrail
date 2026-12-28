@@ -267,14 +267,18 @@ const steps: Record<string, () => Promise<string | void>> = {
     return `${width}x${height}`
   },
 
-  async 'the scanner opens, and a link of a display opens the app'() {
+  async 'the scanner reads the code that hangs in front of the camera'() {
     await phone.say('home')
     await phone.front()
     await phone.tap(/^Scan the code/)
-    await phone.find('Scan the display')
-    await Bun.sleep(3000)
+    await phone.find('Scan the display').catch(() => {})
     await phone.picture('scan')
-    await phone.press('BACK')
+    // The one on poster.png. Nobody has a display with it, so all there is to see is that it was read.
+    await phone.waitFor('the display on the poster', view => view.display?.id === 'mfrggzdfmztwq2lknnwg', 60_000)
+  },
+
+  async 'a link of a display opens the app'() {
+    await phone.say('home')
     const { url } = (await tv.status()).pairing
     const link = url!.replace(/^https?:\/\/[^/]*\//, 'contrail://')
     await phone.shell('am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `'${link}'`)
