@@ -231,16 +231,8 @@ final class Desk {
     private func stage() {
         if let site = staged.value("SITE") { sender.site = site }
         if staged.value("ROLE") == "display" { beDisplay() }
-        // The panel of the menu bar cannot be opened by a program, and a test wants a window of a known size.
-        if staged.value("WINDOW") != nil {
-            let view: NSView = staged.value("ROLE") == "display" ? NSHostingView(rootView: DisplayWindow(desk: self)) : NSHostingView(rootView: SharePanel(desk: self))
-            if staged.value("ROLE") == "display" { view.setFrameSize(NSSize(width: 1280, height: 720)) } else { view.setFrameSize(view.fittingSize) }
-            let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            window.contentView = view
-            window.isReleasedWhenClosed = false
-            window.center()
-            window.orderFrontRegardless()
-        }
+        // The app itself does not exist yet while this is being made.
+        if staged.value("WINDOW") != nil { DispatchQueue.main.async { self.showWindow(isDisplay: self.host != nil) } }
         let puppet = Puppet(display: host?.model, sender: sender)
         puppet.more["mirror"] = { [weak self] _ in
             guard let self, let link = display else { return }
@@ -261,6 +253,21 @@ final class Desk {
         }
         staged.obey(puppet)
     }
+
+    /// The panel of the menu bar cannot be opened by a program, and a test wants a window of a known size.
+    private func showWindow(isDisplay: Bool) {
+        let view: NSView = isDisplay ? NSHostingView(rootView: DisplayWindow(desk: self)) : NSHostingView(rootView: SharePanel(desk: self))
+        view.setFrameSize(isDisplay ? NSSize(width: 1280, height: 720) : view.fittingSize)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = view
+        window.isReleasedWhenClosed = false
+        if let screen = NSScreen.main?.visibleFrame {
+            window.setFrameTopLeftPoint(isDisplay ? NSPoint(x: screen.minX, y: screen.maxY) : NSPoint(x: screen.maxX - view.frame.width - 20, y: screen.maxY - 20))
+        }
+        window.orderFrontRegardless()
+        staging = window
+    }
+    @ObservationIgnored private var staging: NSWindow?
     #endif
 }
 
