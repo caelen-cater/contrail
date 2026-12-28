@@ -90,7 +90,9 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.shell('am', 'start', '-W', '-n', 'sh.contrail.app/sh.contrail.phone.PatternActivity')
     await Bun.sleep(8000)
     const one = await tv.picture('mirror')
-    expect(look(one, [0.2, 0.1, 0.8, 0.9]).varied > 0.1, 'the mirror is one plain colour')
+    // The phone has turned, and its picture is as wide as the television. All around the pattern is grey, left and right alike.
+    const grey = (part: [number, number, number, number]) => { const { light, varied } = look(one, part); return Math.abs(light - 0.53) < 0.06 && varied < 0.05 }
+    expect(look(one, [0.1, 0.18, 0.9, 0.34]).varied > 0.3 && grey([0.01, 0.15, 0.055, 0.85]) && grey([0.945, 0.15, 0.99, 0.85]), 'the picture on the television has another shape than the screen of the phone')
     await Bun.sleep(1500)
     expect(Buffer.compare(one.data, (await tv.picture('mirror-later')).data) !== 0, 'the mirror does not move')
     await tv.press('BACK')

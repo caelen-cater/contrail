@@ -16,9 +16,9 @@ import org.webrtc.VideoSource
 import sh.contrail.engine.Log
 
 /**
- * This screen, or the one app that the person chose. The permission is good for one projection, and the projection for
- * one virtual display, so the display is made once and only its size changes: when the screen turns, when the app does,
- * and when another television wants another size.
+ * This screen, or the one app that the person chose. The permission is good for one projection, and from Android 14 on the
+ * projection for one virtual display. That one changes its size when the screen turns, when the app does, and when
+ * another television wants another size.
  *
  * [ended] is called when the system ends it: its own button was pressed, or the screen was locked.
  */
@@ -29,7 +29,7 @@ class ScreenFeed(private val context: Context, media: SendingMedia, private val 
     override val isScreen get() = true
     override val hasSound = sound && Build.VERSION.SDK_INT >= 29 && rtc.sound.open(projection)
     private val pictures: SurfaceTextureHelper = SurfaceTextureHelper.create("contrail-screen", rtc.egl.eglBaseContext)
-    private var surface = Surface(pictures.surfaceTexture)
+    private val surface = Surface(pictures.surfaceTexture)
     private val screens = context.getSystemService(DisplayManager::class.java)
     private var display: VirtualDisplay? = null
     private var closed = false
@@ -89,15 +89,14 @@ class ScreenFeed(private val context: Context, media: SendingMedia, private val 
         val density = context.resources.configuration.densityDpi
         pictures.setTextureSize(width, height)
         val made = display
-        if (made != null) {
-            // With the surface that it has, some versions go on filling pictures of the old shape, and stretch them.
-            made.surface = null
+        if (made != null && Build.VERSION.SDK_INT >= 34) {
             made.resize(width, height, density)
-            surface.release()
-            surface = Surface(pictures.surfaceTexture)
-            made.surface = surface
         } else {
+            // Older versions can stretch what they show on one that has been given another shape.
+            made?.release()
             display = projection.createVirtualDisplay("Contrail", width, height, density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null)
+        }
+        if (made == null) {
             pictures.startListening(::picture)
             pictures.handler.postDelayed(idle, IDLE)
         }
