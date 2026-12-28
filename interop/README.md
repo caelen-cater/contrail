@@ -38,6 +38,8 @@ contrail-send check --on "Living room"               # tries everything, and say
 
 It asks for the code on a Contrail display or an Apple TV once. While something is on, type `pause`, `play`, `seek 1:30`, `volume 40`, `stop` or `leave` and press Enter. `contrail-send --help` has the rest.
 
+The display fetches a file from this computer, so a firewall on this computer must let it in. `contrail-send` says so when a display never came, and [`DEVICES.md`](DEVICES.md#a-firewall-on-this-computer) says how.
+
 ## In an app
 
 ```toml
@@ -91,7 +93,9 @@ while let Some(update) = updates.recv().await {
 
 - `cast_io.add(name, address)` adds a device by its address, for networks that keep devices from finding each other.
 - **Who has to be asked for what.** A Cast device takes everybody on its network. Some televisions ask the person in front of them, and that is `ConnectionState::WaitingForApproval { number: false }`. An AirPlay device that shows a code says `WaitingForApproval { number: true }` when it is on the screen, as a Contrail display does, and the answer is `Command::ApprovalNumber`. One with a password has `needs_code`, and wants it in `connect`.
-- **AirPlay codes are typed once.** Every `Change::Save(pairing)` in `changes` has to be kept (`Pairing::to_bytes`) where only this person can read it, and handed to `airplay` at the next start. `Change::Forget` says that a device does not know this computer any more.
+- **AirPlay codes are typed once.** Every `Change::Save(pairing)` in `changes` has to be kept (`Pairing::to_bytes`) where only this person can read it, and handed to `airplay` at the next start.
+- **A known AirPlay device that cannot prove who it is has to show a code**, whatever it says about itself: `WaitingForApproval { number: true }` once more. `airplay_io.knows(&device.key)` tells this from the first time, and the app should say it, because the device may be another one. Nothing is lost when nobody types anything. One that has no code to show ends with `BackendError::Other(CHANGED)`. Only the person can say that a device was replaced, and then `airplay_io.forget(&device.key)` lets it in as a new one. `Change::Forget` is for the app's storage.
+- **A firewall on this computer** keeps devices from fetching files, and AirPlay devices from asking for the time, without which they play nothing. `Offer::was_asked_for` and `BackendError::Other(SHUT_OUT)` tell this from a film that does not play.
 - **A film on an AirPlay device ends when its app leaves.** On all others it plays on. `contrail-send` says so before it happens.
 - `Playback::position` was right when the event came. While the state is `Playing`, add the time since.
 - An app with a loop of its own can leave `run_hub` and drive the hub itself. It then needs `Hub::wake_with`, because Cast devices have news without being asked.
@@ -207,7 +211,7 @@ They were read for how the protocol works. No code was copied. The clips in `sen
 
 | The device | What happens |
 | --- | --- |
-| shows a code, as Apple TVs do | It is typed once. Both ends keep each other's keys and prove who they are from then on |
+| shows a code, as Apple TVs do | It is typed once. Both ends keep each other's keys and prove who they are from then on. If the device cannot, it has to show a code again, even if it now says that it takes everybody |
 | takes everybody, as many televisions do | Nothing is asked. The connection is encrypted, and nothing proves who is at its other end |
 | says that it takes everybody and then does not | It shows a code |
 | has a password | It takes the place of the code, once. A Mac or an Apple TV may ask for it again in another way (HTTP Digest), and that is not built |
@@ -261,6 +265,7 @@ contrail-receiver status                       # says whether it is in the list,
 - UxPlay's own sound goes to the speakers directly, so the volume is that of the phone. Music without a picture plays while the home screen stays.
 - New devices are asked for a code of four digits, which is on the settings page. That is UxPlay's `-pin`: `pyatv` in place of a phone was refused with a wrong code and let in with the right one. It keeps guests out and nothing more, because UxPlay leaves it to the device to ask. `tvpipe` never does, and was let in without a code. With `airplay.code` set to `""`, nobody is asked.
 - Films from Netflix and other protected video do not come through.
+- If UxPlay ends by itself, the log says only that, and the settings page has its last words. From the moment when a phone connects they are not kept, because they name it.
 - `airplay.arguments` in the settings file takes more of UxPlay's options, such as `["-p", "7000"]` for fixed ports behind a firewall. Only the file can name another program: neither the settings page nor the local API can.
 
 It needs GStreamer 1.24 or later on the display, because the pictures go from one program to the other through GStreamer's `unixfdsink` and `unixfdsrc`. That leaves out Debian 12. It also needs Avahi, without which UxPlay does not start.
@@ -275,7 +280,7 @@ Some of the test casts from `tvpipe`, on some runs every second one, never showe
 cargo test -p contrail-interop-airplay -p contrail-interop-cast -p contrail-interop-serve -p contrail-send
 ```
 
-These run on Linux, Windows and macOS. Finding devices with mDNS is only tested on Linux.
+These run on Linux, Windows and macOS, the last in a workflow of its own. Finding devices with mDNS is only tested on Linux.
 
 The stand-ins speak the protocols with code of their own, fetch what they are told to play and read its length. They do not decode anything.
 

@@ -56,6 +56,8 @@ pub struct Options {
     /// Whether what it announces says that a code is needed.
     pub says_so: bool,
     pub model: String,
+    /// It cannot reach the sender, as when that has a firewall.
+    pub is_shut_out: bool,
 }
 
 impl Default for Options {
@@ -66,6 +68,7 @@ impl Default for Options {
             has_queue: true,
             says_so: true,
             model: "AppleTV14,1".to_owned(),
+            is_shut_out: false,
         }
     }
 }
@@ -471,7 +474,12 @@ impl Device {
             } else {
                 "video/mp4"
             };
-            let film = film::fetch(&url, kind).await;
+            let is_shut_out = lock(&device).options.is_shut_out;
+            let film = if is_shut_out {
+                Err(film::NETWORK)
+            } else {
+                film::fetch(&url, kind).await
+            };
             let mut device = lock(&device);
             if let Some(item) = device.queue.iter_mut().find(|item| item.uuid == uuid) {
                 item.film = Some(film);
@@ -644,6 +652,7 @@ impl Line {
         }
         match (method, bare) {
             ("GET", "/info") => reply_with(lock(&self.device).info()),
+            ("POST", "/pair-pin-start") if door == Door::Open => reply(404),
             ("POST", "/pair-pin-start") => {
                 let shows = matches!(door, Door::Code(_));
                 lock(&self.device).showing = shows.then_some(self.number);
@@ -790,6 +799,9 @@ impl Line {
 
     /// Real ones ask three times, and go on only then.
     async fn has_clock(&self, port: u16) -> bool {
+        if lock(&self.device).options.is_shut_out {
+            return false;
+        }
         let Ok(socket) = UdpSocket::bind((self.here, 0)).await else {
             return false;
         };

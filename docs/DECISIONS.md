@@ -263,6 +263,9 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Pairing, the session and the queue are our own code.** The Rust crates for it are GPL or AGPL, or keep the key that is needed for devices that take everybody to themselves.
 - **Property lists are read by our own reader, with limits.** A few hundred bytes from a stranger can stand for more values than there is memory, and the usual crate follows them.
 - **A device that has lost its pairing gets nothing less than a code again.** It could be another device that says it is this one, and that a television takes everybody is its own claim.
+- **A pairing is kept until there is a new one, or until the person lets go of it.** Deleted after the first failed proof, it would leave a device that nobody knows, which gets in at the second try. And a bad network would cost the owner the code.
+- **`contrail-send` says "firewall" only when nobody came for the file.** The same error otherwise means that the device cannot play it, and in a report the two must not be mixed up.
+- **UxPlay's words are kept only while no phone has connected, and never logged.** They have the name and the address of the phone in them.
 - **Each AirPlay device gets a key of its own from us.** Two of them cannot find out that they know the same computer.
 - **A live screen on AirPlay is `tvpipe` without FairPlay.** FairPlay exists only under the GPL and LGPL. HomeKit pairing gives a secret that current devices take in its place, and `tvpipe` is Apache-2.0, needs nothing beyond `ring`, and has been seen on real devices, which our own code would not have been.
 - **AirPlay on a Contrail display is the owner's own UxPlay, as a separate program.** Nothing that receives AirPlay's video has a licence that we could use. It is off by default, a build can leave it out, and only the settings file can name the program.

@@ -140,9 +140,22 @@ impl Channel {
 
     /// From here on everything is encrypted, under keys that both sides make from a
     /// secret. They have names as the device sees them, `write` for what this end writes.
-    pub fn encrypt(&mut self, secret: &[u8], salt: &str, write: &str, read: &str) {
+    ///
+    /// Fails if something is left that came before. The device has said all it had to, so
+    /// that is from somebody in between, and would be taken for the device's own words.
+    pub fn encrypt(
+        &mut self,
+        secret: &[u8],
+        salt: &str,
+        write: &str,
+        read: &str,
+    ) -> io::Result<()> {
+        if !self.plain.is_empty() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
         let key = |info| Direction::new(derive(secret, salt, info));
         self.keys = Some((key(write), key(read)));
+        Ok(())
     }
 
     pub async fn send(&mut self, message: &Message) -> io::Result<()> {

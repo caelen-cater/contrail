@@ -28,6 +28,18 @@ It plays a film of ten seconds, pauses it, goes to another place in it, changes 
 
 If the device is not in the list, give its address, which is in its settings: `--on 192.168.1.20`. A device that only takes the people in its Apple Home has to let in everybody on the same network first: in the Home app, under Home Settings, Speakers & TV.
 
+### A firewall on this computer
+
+The device fetches the film from this computer, and an AirPlay device asks it for the time first. If the check says that the display did not get through to this computer, it is not the device's fault, and does not belong in the table.
+
+- **Windows** asks the first time. Allow `contrail-send` on private networks. If you said no then, it is under Windows Security, Firewall & network protection, Allow an app through firewall.
+- **macOS** asks too. If you said no then, it is in System Settings under Network, Firewall, Options.
+- **Linux** asks nothing. With `ufw`, let in the device by its address: `sudo ufw allow from 192.168.1.20`. With `firewalld`: `sudo firewall-cmd --zone=trusted --add-source=192.168.1.20`, which lasts until the next start.
+
+A firewall can also keep the list empty. `--on` with the address of the device goes past that.
+
+### The report
+
 What it prints has the maker, the model and the version of the device in it, and for AirPlay the names of the last requests when something fails. There are no names, addresses or anything else about you or your network in it. Please pass it on as it is, whether it worked or not. For Google Cast, add the firmware version, which the Google Home app shows. A row in the table above is just as good.
 
 # Apple devices that showed their screen on a Contrail display

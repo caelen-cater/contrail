@@ -21,9 +21,11 @@ pub enum Film {
     Endless,
 }
 
+/// What a player says when there is no way to a film.
+pub const NETWORK: u64 = 103;
+
 /// Gives the number that a real player would give for its failure.
 pub async fn fetch(url: &str, mime: &str) -> Result<Film, u64> {
-    const NETWORK: u64 = 103;
     const FORMAT: u64 = 104;
     let bytes = match timeout(Duration::from_secs(20), get(url)).await {
         Ok(Some(bytes)) => bytes,

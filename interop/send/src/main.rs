@@ -24,6 +24,8 @@ Plays links and files on the displays around.
   contrail-send play <link or file>    play something, and control it
   contrail-send control                control what is already on
   contrail-send check                  try everything on one display, and say how it went
+  contrail-send forget                 let an AirPlay device in as a new one, after it was
+                                       reset or replaced
 
   --on <display>       its name, or a part of it. Also the link behind its QR code,
                        or the address of a Google Cast or AirPlay device
@@ -59,6 +61,7 @@ enum Task {
     Play,
     Control,
     Check,
+    Forget,
 }
 
 fn read() -> Result<Option<(Task, Wish, Option<PathBuf>)>> {
@@ -93,6 +96,7 @@ fn read() -> Result<Option<(Task, Wish, Option<PathBuf>)>> {
                     Some("play") => Task::Play,
                     Some("control") => Task::Control,
                     Some("check") => Task::Check,
+                    Some("forget") => Task::Forget,
                     _ => bail!("Try contrail-send --help."),
                 });
             }
@@ -118,7 +122,18 @@ async fn run() -> Result<()> {
         Task::List => list(&mut displays).await,
         Task::Play | Task::Control => play::play(&mut displays, wish).await,
         Task::Check => check::check(&mut displays, wish).await,
+        Task::Forget => forget(&mut displays, &wish).await,
     }
+}
+
+async fn forget(displays: &mut Displays, wish: &Wish) -> Result<()> {
+    let choice = play::choose(displays, &mut play::lines(), wish).await?;
+    if displays.forget(&choice) {
+        println!("{} is a new device from here on.", choice.name);
+    } else {
+        println!("There is nothing to forget about {}.", choice.name);
+    }
+    Ok(())
 }
 
 async fn list(displays: &mut Displays) -> Result<()> {

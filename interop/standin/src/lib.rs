@@ -52,6 +52,8 @@ pub struct Options {
     pub asks_for: Option<Duration>,
     /// Asks "are you there" this often.
     pub heartbeat: Duration,
+    /// It cannot reach the sender, as when that has a firewall.
+    pub is_shut_out: bool,
 }
 
 impl Default for Options {
@@ -61,6 +63,7 @@ impl Default for Options {
             fixed_volume: false,
             asks_for: None,
             heartbeat: Duration::from_secs(5),
+            is_shut_out: false,
         }
     }
 }
@@ -687,7 +690,12 @@ impl Device {
         let shared = shared.clone();
         tokio::spawn(async move {
             let text = |name: &str| media[name].as_str().unwrap_or_default().to_owned();
-            let found = film::fetch(&text("contentId"), &text("contentType")).await;
+            let is_shut_out = lock(&shared).options.is_shut_out;
+            let found = if is_shut_out {
+                Err(film::NETWORK)
+            } else {
+                film::fetch(&text("contentId"), &text("contentType")).await
+            };
             let mut device = lock(&shared);
             let Some(session) = device.app.as_ref().map(|app| app.session.clone()) else {
                 return;

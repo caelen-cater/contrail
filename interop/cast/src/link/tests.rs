@@ -500,6 +500,63 @@ fn nonsense(rng: &mut Rng, depth: u32) -> Value {
     }
 }
 
+/// The same message with some of what is in it changed to something else.
+fn spoilt(rng: &mut Rng, value: Value) -> Value {
+    if rng.below(6) == 0 {
+        return nonsense(rng, 1);
+    }
+    match value {
+        Value::Array(list) => list.into_iter().map(|part| spoilt(rng, part)).collect(),
+        Value::Object(parts) => {
+            let parts = parts.into_iter();
+            let spoilt = parts.map(|(name, part)| {
+                let part = if name == "type" {
+                    part
+                } else {
+                    spoilt(rng, part)
+                };
+                (name, part)
+            });
+            Value::Object(spoilt.collect())
+        }
+        value => value,
+    }
+}
+
+/// What nearly makes sense gets further than what makes none.
+#[test]
+fn a_device_that_gets_its_numbers_wrong_does_no_harm() {
+    let mut rng = Rng::seeded_for_tests(11);
+    for _ in 0..300 {
+        let mut talk = Talk::new();
+        talk.playing();
+        for _ in 0..30 {
+            let state = rng.pick(&["PLAYING", "PAUSED", "BUFFERING", "IDLE"]);
+            let position = rng.pick(&[0.0, 7.5, 599.0]);
+            let body = spoilt(&mut rng, media(state, position));
+            talk.device(APP, MEDIA, body);
+            let volume = spoilt(&mut rng, status(Some((PLAYER, true))));
+            talk.device(PLATFORM, RECEIVER, volume);
+            talk.wait(u64::from(rng.below(12_000)));
+        }
+    }
+}
+
+#[test]
+fn a_position_beyond_all_reason_does_no_harm() {
+    let mut talk = Talk::new();
+    talk.playing();
+    let mut far = media("PLAYING", 1e300);
+    far["status"][0]["playbackRate"] = json!(1e300);
+    far["status"][0]["media"]["duration"] = json!(1e300);
+    talk.device(APP, MEDIA, far);
+    let century = 100 * 365 * 24 * 3_600_000;
+    assert_eq!(talk.shown().position, century);
+    talk.wait(9_000);
+    talk.device(APP, MEDIA, media("PLAYING", 12.0));
+    assert_eq!(talk.shown().position, 12_000);
+}
+
 #[test]
 fn a_device_that_talks_nonsense_does_no_harm() {
     let mut rng = Rng::seeded_for_tests(7);

@@ -61,7 +61,7 @@ mod tlv;
 mod vectors;
 mod wire;
 
-pub use link::PRIVATE;
+pub use link::{CHANGED, PRIVATE, SHUT_OUT};
 #[cfg(feature = "mirror")]
 pub use mirror::{Frame, Frames, MirrorEvent, MirrorOffer};
 pub use pairing::Pairing;
@@ -80,7 +80,7 @@ pub struct DiscoveryError(#[from] mdns_sd::Error);
 pub enum Change {
     /// Keep this in place of what there was for the same device.
     Save(Pairing),
-    /// The device with this name does not know this computer any more.
+    /// What there was for the device with this name is of no more use.
     Forget(String),
 }
 
@@ -156,8 +156,20 @@ struct Running {
 
 impl State {
     fn pairing(&self, id: &str, key: Option<[u8; 32]>) -> Option<&Pairing> {
-        let mut pairings = self.pairings.iter();
-        pairings.find(|pairing| pairing.device == id || Some(pairing.key) == key)
+        let find = |fits: &dyn Fn(&Pairing) -> bool| self.pairings.iter().find(|its| fits(its));
+        find(&|pairing| pairing.device == id).or_else(|| find(&|its| Some(its.key) == key))
+    }
+
+    fn known_as(&self, device: &DeviceKey) -> Option<&Pairing> {
+        let found = self.known.get(&device.id);
+        self.pairing(&device.id, found.and_then(|found| found.about.key))
+    }
+
+    /// Drops every pairing that is not to be kept.
+    fn retain(&mut self, keep: impl Fn(&Pairing) -> bool) {
+        for gone in self.pairings.extract_if(.., |pairing| !keep(pairing)) {
+            let _ = self.changes.send(Change::Forget(gone.device));
+        }
     }
 }
 
@@ -228,15 +240,11 @@ impl Home for Guest {
         let mut state = self.shared.lock();
         state
             .pairings
-            .retain(|known| known.device != pairing.device && known.key != pairing.key);
+            .retain(|known| known.device != pairing.device);
+        // The same one under another name, such as its address.
+        state.retain(|known| known.key != pairing.key);
         state.pairings.push(pairing.clone());
         let _ = state.changes.send(Change::Save(pairing));
-    }
-
-    fn forget(&self, device: &str) {
-        let mut state = self.shared.lock();
-        state.pairings.retain(|known| known.device != device);
-        let _ = state.changes.send(Change::Forget(device.to_owned()));
     }
 }
 
@@ -312,6 +320,21 @@ impl AirPlayIo {
             addresses: vec![address],
         });
         key(id)
+    }
+
+    /// Whether this computer has been paired with a device. If it then wants a code all the
+    /// same, it is not certain that it is still the same one.
+    pub fn knows(&self, device: &DeviceKey) -> bool {
+        self.0.lock().known_as(device).is_some()
+    }
+
+    /// Forgets a device, so that it is let in as a new one. This is for a person to decide,
+    /// who knows that it has been reset or replaced. What follows is a [`Change::Forget`].
+    pub fn forget(&self, device: &DeviceKey) {
+        let mut state = self.0.lock();
+        while let Some(name) = state.known_as(device).map(|known| known.device.clone()) {
+            state.retain(|known| known.device != name);
+        }
     }
 
     /// What a device is, in words for a report: its maker, model and version, and nothing

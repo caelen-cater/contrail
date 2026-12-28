@@ -55,6 +55,7 @@ type Files = Arc<Mutex<HashMap<String, Served>>>;
 struct Served {
     path: PathBuf,
     mime: &'static str,
+    was_asked_for: bool,
 }
 
 /// An HTTP server on a port of its own, for as long as it or one of its offers lives.
@@ -116,7 +117,12 @@ impl FileServer {
         } else {
             "file".to_owned()
         };
-        lock(&self.0.files).insert(token.clone(), Served { path, mime });
+        let served = Served {
+            path,
+            mime,
+            was_asked_for: false,
+        };
+        lock(&self.0.files).insert(token.clone(), served);
         Ok(Offer {
             server: self.clone(),
             token,
@@ -136,6 +142,13 @@ impl Offer {
     /// The type of the file, from its ending.
     pub fn mime(&self) -> &'static str {
         self.mime
+    }
+
+    /// Whether anybody has come for the file. When a device says that it cannot open it
+    /// and has never been here, something keeps it out, such as a firewall.
+    pub fn was_asked_for(&self) -> bool {
+        let files = lock(&self.server.0.files);
+        files.get(&self.token).is_some_and(|its| its.was_asked_for)
     }
 }
 
@@ -233,23 +246,24 @@ fn nothing(status: StatusCode) -> Response<Body> {
 }
 
 async fn answer(request: &Request<Incoming>, files: &Files) -> Response<Body> {
+    let token = request.uri().path().split('/').nth(1).unwrap_or_default();
+    let served = lock(files).get_mut(token).map(|served| {
+        served.was_asked_for = true;
+        served.clone()
+    });
     let mut response = match *request.method() {
         Method::OPTIONS => nothing(StatusCode::NO_CONTENT),
-        Method::GET | Method::HEAD => {
-            let token = request.uri().path().split('/').nth(1).unwrap_or_default();
-            let served = lock(files).get(token).cloned();
-            match served {
-                Some(served) => {
-                    let range = request.headers().get(header::RANGE);
-                    let range = range.and_then(|range| range.to_str().ok());
-                    let is_head = request.method() == Method::HEAD;
-                    send(&served, range, is_head)
-                        .await
-                        .unwrap_or_else(|_| nothing(StatusCode::NOT_FOUND))
-                }
-                None => nothing(StatusCode::NOT_FOUND),
+        Method::GET | Method::HEAD => match served {
+            Some(served) => {
+                let range = request.headers().get(header::RANGE);
+                let range = range.and_then(|range| range.to_str().ok());
+                let is_head = request.method() == Method::HEAD;
+                send(&served, range, is_head)
+                    .await
+                    .unwrap_or_else(|_| nothing(StatusCode::NOT_FOUND))
             }
-        }
+            None => nothing(StatusCode::NOT_FOUND),
+        },
         _ => nothing(StatusCode::METHOD_NOT_ALLOWED),
     };
     // Players of other systems are web pages, and a web page asks before it reads.

@@ -73,23 +73,63 @@ pub fn state(playback: &Playback, position: Millis) -> String {
     words
 }
 
+/// Something between a display and this computer, which has nothing to do with what was to
+/// be played.
+pub fn shut_out(display: &str) -> String {
+    format!(
+        "{display} did not get through to this computer. A firewall on this computer may keep it out: let contrail-send through, then try again."
+    )
+}
+
+/// Where something is played from.
+#[derive(Clone, Copy, Debug)]
+pub enum Source {
+    Link,
+    /// A file of this computer, and whether the display has come for it.
+    File {
+        was_asked_for: bool,
+    },
+}
+
 /// Why a film stopped.
-pub fn failed(error: Option<&ErrorCode>, display: &str) -> String {
-    let (what, next) = match error {
-        Some(ErrorCode::Drm) => (
+pub fn failed(error: Option<&ErrorCode>, source: Source, display: &str) -> String {
+    let nearly_always = "MP4 videos, MP3 music and JPEG or PNG pictures nearly always work.";
+    let (what, next) = match (error, source) {
+        (Some(ErrorCode::Drm), _) => (
             "This video is protected.".to_owned(),
             "Its makers do not let it leave their own apps. Try their app on the TV itself.",
         ),
-        Some(ErrorCode::Format) => (
-            format!("{display} cannot play this format."),
-            "MP4 videos, MP3 music and JPEG or PNG pictures nearly always work.",
-        ),
-        _ => (
+        (Some(ErrorCode::Format), _) => {
+            (format!("{display} cannot play this format."), nearly_always)
+        }
+        (_, Source::Link) => (
             format!("{display} could not open that."),
             "The address may be wrong, or only work where you are signed in. Use one that leads straight to a video, a picture or music.",
         ),
+        (
+            _,
+            Source::File {
+                was_asked_for: true,
+            },
+        ) => (
+            format!("{display} could not open that file."),
+            nearly_always,
+        ),
+        (
+            _,
+            Source::File {
+                was_asked_for: false,
+            },
+        ) => return shut_out(display),
     };
     format!("{what} {next}")
+}
+
+/// Before the code of a device is asked for that has been let in with one before.
+pub fn doubt(display: &str) -> String {
+    format!(
+        "{display} cannot prove that it is the device that you know. It may have been reset, or something else goes by its name. Only a number on its screen can tell. If it is yours and shows none, contrail-send forget lets it in."
+    )
 }
 
 /// Why something else did not work.
@@ -113,6 +153,14 @@ pub fn refused(error: &BackendError, display: &str) -> String {
         BackendError::Other(reason) if reason == contrail_interop_airplay::PRIVATE => format!(
             "{display} only takes the people in its Apple Home, or its owner. In the Home app, under Speakers & TV, or in its own settings for AirPlay, let in everybody on the same network."
         ),
+        #[cfg(feature = "airplay")]
+        BackendError::Other(reason) if reason == contrail_interop_airplay::SHUT_OUT => {
+            shut_out(display)
+        }
+        #[cfg(feature = "airplay")]
+        BackendError::Other(reason) if reason == contrail_interop_airplay::CHANGED => format!(
+            "{display} is not the device that you know, or it has been reset. If you are sure that it is yours, start again with contrail-send forget --on and its name."
+        ),
         BackendError::Other(reason) => {
             format!("Something went wrong with {display}. Try again. ({reason})")
         }
@@ -122,6 +170,21 @@ pub fn refused(error: &BackendError, display: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_film_from_here_is_not_blamed_on_an_address() {
+        let why = |from| failed(Some(&ErrorCode::LoadFailed), from, "TV");
+        assert!(why(Source::Link).contains("address"));
+        for (was_asked_for, words) in [(false, "firewall"), (true, "open that file")] {
+            let why = why(Source::File { was_asked_for });
+            assert!(why.contains(words) && !why.contains("address"), "{why}");
+        }
+        let protected = Some(&ErrorCode::Drm);
+        let here = Source::File {
+            was_asked_for: false,
+        };
+        assert!(failed(protected, here, "TV").contains("protected"));
+    }
 
     #[test]
     fn times_are_read_and_written() {

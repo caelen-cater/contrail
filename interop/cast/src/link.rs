@@ -48,6 +48,11 @@ const ENDED_FOR: Millis = 3_000;
 const ERROR_FOR: Millis = 10_000;
 /// A position that is off by more than this is a jump, and less is only the network.
 const JUMP: Millis = 1_500;
+/// A hundred years, in seconds. Live films may count from 1970, and nothing is further
+/// away. With this, something can be added to every time that a device names.
+const FURTHEST: f64 = 100.0 * 365.0 * 24.0 * 3600.0;
+/// Players go up to twice the speed. Nobody would notice more than this.
+const FASTEST: f64 = 100.0;
 
 /// What to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -1277,7 +1282,7 @@ fn read_playing(status: &Value, last: Option<&Playing>, now: Millis) -> Option<P
         .get("media")
         .or_else(|| extended.and_then(|extended| extended.get("media")));
     let number = |value: Option<&Value>| value.and_then(Value::as_f64);
-    let millis = |seconds: f64| (seconds.max(0.0) * 1000.0).round() as Millis;
+    let millis = |seconds: f64| (seconds.clamp(0.0, FURTHEST) * 1000.0).round() as Millis;
     let is_loading = extended
         .and_then(|extended| extended.get("playerState"))
         .is_some_and(|state| state == "LOADING");
@@ -1338,7 +1343,7 @@ fn read_playing(status: &Value, last: Option<&Playing>, now: Millis) -> Option<P
         },
         rate: number(status.get("playbackRate"))
             .or(last.map(|last| last.rate))
-            .unwrap_or(1.0),
+            .map_or(1.0, |rate| rate.clamp(0.0, FASTEST)),
         duration: duration.filter(|_| !is_live && !is_picture),
         is_picture,
         can_pause: can(1, "pause", last.map(|last| last.can_pause)),

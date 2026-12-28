@@ -44,7 +44,12 @@ async fn a_film_in_parts_and_not_a_word_about_its_name() {
     assert!(url.ends_with("/file.mp4"), "{url}");
     assert_eq!(url.split('/').nth(3).unwrap().len(), 32);
 
+    let guess = url.replace(url.split('/').nth(3).unwrap(), &"0".repeat(32));
+    let (head, body) = ask(&guess, "GET", "").await;
+    assert!(head.starts_with("http/1.1 404"), "{head}");
+    assert!(body.is_empty() && !offer.was_asked_for());
     let (head, body) = ask(&url, "GET", "").await;
+    assert!(offer.was_asked_for());
     assert!(head.starts_with("http/1.1 200"), "{head}");
     assert!(head.contains("content-type: video/mp4") && head.contains("accept-ranges: bytes"));
     assert!(head.contains("access-control-allow-origin: *"));
@@ -63,12 +68,6 @@ async fn a_film_in_parts_and_not_a_word_about_its_name() {
     let (head, _) = ask(&url, "POST", "").await;
     assert!(head.starts_with("http/1.1 405"), "{head}");
 
-    let guess = url.replace(url.split('/').nth(3).unwrap(), &"0".repeat(32));
-    let (head, body) = ask(&guess, "GET", "").await;
-    assert!(
-        head.starts_with("http/1.1 404") && body.is_empty(),
-        "{head}"
-    );
     drop(offer);
     let (head, _) = ask(&url, "GET", "").await;
     assert!(head.starts_with("http/1.1 404"), "{head}");

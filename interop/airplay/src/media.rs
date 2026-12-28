@@ -57,8 +57,12 @@ pub fn time(at: Millis) -> Value {
     .into()
 }
 
+/// A hundred years. Live films may count from 1970, and nothing is further away.
+const FURTHEST: f64 = 100.0 * 365.0 * 24.0 * 3600.0;
+
+/// Never so much that something could not be added to it.
 fn millis(seconds: f64) -> Millis {
-    (seconds.max(0.0) * 1000.0).round() as Millis
+    (seconds.clamp(0.0, FURTHEST) * 1000.0).round() as Millis
 }
 
 /// Such a time, or a plain number of seconds. A live film has a length that is no number.
@@ -236,6 +240,32 @@ mod tests {
             duration: None,
         };
         assert_eq!(from_queue(&info, "A"), said);
+    }
+
+    #[test]
+    fn a_position_beyond_all_reason_does_no_harm() {
+        for far in [1e300, f64::INFINITY, f64::NAN, -1e300] {
+            let at = Map::from([("value", far.into()), ("timescale", 1e-300.into())]);
+            for (position, duration) in [
+                (far.into(), far.into()),
+                (far.into(), 60.0.into()),
+                (Value::from(at.clone()), Value::from(at)),
+            ] {
+                let info = Map::from([
+                    ("playbackState", "playing".into()),
+                    ("readyToPlay", true.into()),
+                    ("rate", 1.0.into()),
+                    ("position", position),
+                    ("duration", duration),
+                ]);
+                for said in [from_queue(&info, "A"), from_playback_info(&info, true)] {
+                    if let Said::On { position, .. } = said {
+                        assert!(position <= millis(FURTHEST));
+                    }
+                }
+            }
+        }
+        assert_eq!(millis(f64::NAN), 0);
     }
 
     #[test]

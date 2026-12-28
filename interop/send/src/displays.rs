@@ -235,6 +235,28 @@ impl Displays {
         sent.await.unwrap_or(Ok(()))
     }
 
+    /// Whether an AirPlay device has been let in with a code before. One that asks for it
+    /// again may be another one. Contrail displays prove who they are in any case.
+    #[allow(unused_variables)]
+    pub fn knows(&self, choice: &Choice) -> bool {
+        #[cfg(feature = "airplay")]
+        return choice.key.system == airplay::SYSTEM && self.airplay.knows(&choice.key);
+        #[cfg(not(feature = "airplay"))]
+        false
+    }
+
+    /// Lets go of what was agreed on with a device. False if there is nothing of that kind.
+    #[allow(unused_variables)]
+    pub fn forget(&mut self, choice: &Choice) -> bool {
+        let is_known = self.knows(choice);
+        #[cfg(feature = "airplay")]
+        if is_known {
+            self.airplay.forget(&choice.key);
+            self.keep_changes();
+        }
+        is_known
+    }
+
     /// What kind of device it is, without saying whose.
     pub fn describe(&self, device: &DeviceKey) -> String {
         match device.system.as_str() {

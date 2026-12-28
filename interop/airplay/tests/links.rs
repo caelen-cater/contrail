@@ -1,7 +1,11 @@
 //! The whole backend, in a hub, against a pretend device on this machine.
 #![allow(clippy::unwrap_used)]
 
-use std::{net::SocketAddr, time::Duration};
+use std::{
+    net::SocketAddr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use contrail_airplay_standin::{Door, Options, StandIn};
 use contrail_core::{
@@ -13,7 +17,7 @@ use contrail_core::{
     message::{ErrorCode, PlaybackState},
     net::{HubHandle, HubUpdate, Net, TlsOptions},
 };
-use contrail_interop_airplay::{AirPlayIo, Change, Pairing, airplay};
+use contrail_interop_airplay::{AirPlayIo, CHANGED, Change, Pairing, airplay};
 use contrail_testkit::profile;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional},
@@ -95,18 +99,38 @@ impl App {
         .await;
     }
 
-    fn add(&self, device: &StandIn) -> DeviceKey {
-        let address = SocketAddr::from(([127, 0, 0, 1], device.address.port()));
+    fn add(&self, port: u16) -> DeviceKey {
+        let address = SocketAddr::from(([127, 0, 0, 1], port));
         self.io.add("Pretend TV", address)
     }
 
     async fn connect(&mut self, device: &StandIn, code: Option<&'static str>) -> Connection {
-        let key = self.add(device);
+        self.connect_to(device.address.port(), code).await
+    }
+
+    async fn connect_to(&mut self, port: u16, code: Option<&'static str>) -> Connection {
+        let key = self.add(port);
         self.hub
             .with(move |hub, now| hub.connect(now, &key, code))
             .await
             .unwrap()
             .unwrap()
+    }
+
+    /// What becomes of a connection that has just been asked for.
+    async fn first_state(&mut self) -> ConnectionState {
+        self.next(|event| match event {
+            BackendEvent::Connection(_, ConnectionState::Connecting) => None,
+            BackendEvent::Connection(_, state) => Some(state.clone()),
+            _ => None,
+        })
+        .await
+    }
+
+    async fn leave(&mut self, connection: Connection) {
+        self.hub
+            .with(move |hub, now| hub.disconnect(now, &connection))
+            .await;
     }
 
     async fn reach(&mut self, device: &StandIn) -> Connection {
@@ -187,6 +211,103 @@ async fn tv(door: Door, has_queue: bool) -> StandIn {
         ..Options::default()
     };
     StandIn::start(options).await.unwrap()
+}
+
+/// What somebody between an app and its device does when the two prove who they are.
+#[derive(Clone, Copy, Debug)]
+enum Mischief {
+    Nothing,
+    /// Closes the connection, this many times.
+    HangsUp(u32),
+    SaysNotNow,
+    /// Says something more in the name of the device, right behind its last word.
+    AddsAnAnswer,
+}
+
+struct Middle {
+    port: u16,
+    does: Arc<Mutex<(u16, Mischief)>>,
+}
+
+impl Middle {
+    async fn new(device: &StandIn) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let start = (device.address.port(), Mischief::Nothing);
+        let does = Arc::new(Mutex::new(start));
+        let shared = does.clone();
+        tokio::spawn(async move {
+            while let Ok((app, _)) = listener.accept().await {
+                tokio::spawn(pass_on(app, shared.clone()));
+            }
+        });
+        Self { port, does }
+    }
+
+    fn leads_to(&self, device: &StandIn) {
+        self.does.lock().unwrap().0 = device.address.port();
+    }
+
+    fn does(&self, what: Mischief) {
+        self.does.lock().unwrap().1 = what;
+    }
+}
+
+async fn pass_on(mut app: TcpStream, does: Arc<Mutex<(u16, Mischief)>>) {
+    let port = does.lock().unwrap().0;
+    let mut device = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let (mut asked, mut said) = (vec![0; 65_536], vec![0; 65_536]);
+    let mut proofs = 0;
+    loop {
+        // Both ends say one thing at a time, and all of it at once.
+        tokio::select! {
+            length = app.read(&mut asked) => {
+                let Ok(length @ 1..) = length else { return };
+                if asked[..length].windows(12).any(|part| part == b"/pair-verify") {
+                    proofs += 1;
+                    let is_hung_up = match &mut does.lock().unwrap().1 {
+                        Mischief::HangsUp(times @ 1..) => {
+                            *times -= 1;
+                            true
+                        }
+                        _ => false,
+                    };
+                    if is_hung_up {
+                        return;
+                    }
+                }
+                let _ = device.write_all(&asked[..length]).await;
+            }
+            length = device.read(&mut said) => {
+                let Ok(length @ 1..) = length else { return };
+                let mischief = does.lock().unwrap().1;
+                let mut said = said[..length].to_vec();
+                match mischief {
+                    Mischief::SaysNotNow if proofs == 1 => {
+                        said = b"RTSP/1.0 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n".to_vec();
+                    }
+                    Mischief::AddsAnAnswer if proofs == 2 => {
+                        proofs = 0;
+                        said.extend(b"RTSP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n");
+                    }
+                    _ => {}
+                }
+                let _ = app.write_all(&said).await;
+            }
+        }
+    }
+}
+
+/// A device that has shown its code, somebody between it and the app, and the app.
+async fn paired() -> (StandIn, Middle, App) {
+    let tv = tv(Door::Code("0417".into()), true).await;
+    let middle = Middle::new(&tv).await;
+    let mut app = App::new(vec![]);
+    let connection = app.connect_to(middle.port, None).await;
+    type_code(&mut app, &connection, "0417").await;
+    app.connection(ConnectionState::Ready).await;
+    assert!(matches!(app.changes.recv().await, Some(Change::Save(_))));
+    (tv, middle, app)
 }
 
 fn names(device: &StandIn) -> Vec<String> {
@@ -314,18 +435,94 @@ async fn a_code_is_typed_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_that_has_forgotten_this_computer_asks_again() {
-    let tv = tv(Door::Code("0417".into()), true).await;
-    let mut app = App::new(vec![]);
-    let connection = app.connect(&tv, None).await;
-    type_code(&mut app, &connection, "0417").await;
-    app.connection(ConnectionState::Ready).await;
-    assert!(matches!(app.changes.recv().await, Some(Change::Save(_))));
+    let (tv, middle, mut app) = paired().await;
     tv.forget_guests();
-    let connection = app.connect(&tv, None).await;
+    // Until somebody types the code, everything is as it was.
+    let connection = app.connect_to(middle.port, None).await;
+    type_code(&mut app, &connection, "1234").await;
+    app.connection(ConnectionState::Ended(BackendError::Code))
+        .await;
+    assert!(app.changes.try_recv().is_err());
+    let connection = app.connect_to(middle.port, None).await;
     type_code(&mut app, &connection, "0417").await;
     app.connection(ConnectionState::Ready).await;
-    assert!(matches!(app.changes.recv().await, Some(Change::Forget(_))));
     assert!(matches!(app.changes.recv().await, Some(Change::Save(_))));
+    assert!(app.changes.try_recv().is_err());
+}
+
+/// One that says it takes everybody would otherwise get in where the first one was.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_device_does_not_get_in_under_a_known_name() {
+    let (_tv, middle, mut app) = paired().await;
+    let imposters = [tv(Door::Everybody, true).await, tv(Door::Open, false).await];
+    for imposter in &imposters {
+        middle.leads_to(imposter);
+        for _ in 0..3 {
+            let connection = app.connect_to(middle.port, None).await;
+            let state = app.first_state().await;
+            assert_ne!(state, ConnectionState::Ready);
+            assert!(app.changes.try_recv().is_err());
+            app.leave(connection).await;
+        }
+        assert_eq!(imposter.plays(), None);
+        assert_eq!(imposter.pictures(), []);
+    }
+    // One that knows nothing of codes cannot be the one that showed one.
+    let changed = BackendError::Other(CHANGED.to_owned());
+    app.connect_to(middle.port, None).await;
+    assert_eq!(app.first_state().await, ConnectionState::Ended(changed));
+
+    // Unless the person says so.
+    middle.leads_to(&imposters[0]);
+    let key = app.add(middle.port);
+    assert!(app.io.knows(&key));
+    app.io.forget(&key);
+    assert!(!app.io.knows(&key));
+    assert!(matches!(app.changes.recv().await, Some(Change::Forget(_))));
+    app.connect_to(middle.port, None).await;
+    assert_eq!(app.first_state().await, ConnectionState::Ready);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bad_network_costs_nobody_their_code() {
+    let (_tv, middle, mut app) = paired().await;
+    middle.does(Mischief::HangsUp(1));
+    app.connect_to(middle.port, None).await;
+    assert_eq!(app.first_state().await, ConnectionState::Ready);
+
+    middle.does(Mischief::HangsUp(99));
+    let connection = app.connect_to(middle.port, None).await;
+    let code = ConnectionState::WaitingForApproval { number: true };
+    assert_eq!(app.first_state().await, code);
+    app.leave(connection).await;
+
+    middle.does(Mischief::SaysNotNow);
+    app.connect_to(middle.port, None).await;
+    let not_now = BackendError::Other("it answered with 503".into());
+    assert_eq!(app.first_state().await, ConnectionState::Ended(not_now));
+
+    middle.does(Mischief::Nothing);
+    app.connect_to(middle.port, None).await;
+    assert_eq!(app.first_state().await, ConnectionState::Ready);
+    assert!(app.changes.try_recv().is_err());
+}
+
+/// An answer in plain text that arrives together with the last one before encryption would
+/// be taken for the answer to the first question after it.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_in_between_can_answer_for_a_device() {
+    let (tv, middle, mut app) = paired().await;
+    middle.does(Mischief::AddsAnAnswer);
+    let connection = app.connect_to(middle.port, None).await;
+    assert_ne!(app.first_state().await, ConnectionState::Ready);
+    app.leave(connection).await;
+    middle.does(Mischief::Nothing);
+    let connection = app.connect_to(middle.port, None).await;
+    assert_eq!(app.first_state().await, ConnectionState::Ready);
+    let url = film(60).await;
+    app.play(&connection, &url, 0, false).await;
+    app.state(PlaybackState::Playing).await;
+    assert_eq!(tv.plays().as_deref(), Some(&*url));
 }
 
 #[tokio::test(flavor = "multi_thread")]

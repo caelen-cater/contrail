@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Result, bail};
 use contrail_core::{
     backend::{BackendError, BackendEvent, Cast, Command, Connection, ConnectionState, Playback},
-    message::PlaybackState,
+    message::{ErrorCode, PlaybackState},
 };
 use contrail_interop_serve::FileServer;
 use tokio::time::timeout;
@@ -33,6 +33,8 @@ struct Check<'a> {
     last: Option<Playback>,
     began: Instant,
     failures: u32,
+    /// The display did not get through to this computer.
+    is_shut_out: bool,
     /// Somebody is there to say what the display shows.
     #[cfg_attr(
         not(any(feature = "airplay", feature = "google-cast")),
@@ -77,7 +79,8 @@ impl Check<'_> {
                             return Ok(String::new());
                         }
                         if has_failed {
-                            return Err(format!("{:?}", playback.error));
+                            let code = playback.error.as_ref().map(ErrorCode::as_str);
+                            return Err(code.unwrap_or("it did not say why").to_owned());
                         }
                     }
                     Some(BackendEvent::Refused(_, error)) => return Err(error.to_string()),
@@ -92,6 +95,7 @@ impl Check<'_> {
                         let _ = self.displays.command(&self.on, code).await;
                     }
                     Some(BackendEvent::Connection(_, ConnectionState::Ended(error))) => {
+                        self.is_shut_out |= is_shut_out(&error);
                         return Err(format!("the connection ended: {error}"));
                     }
                     Some(_) => {}
@@ -139,6 +143,7 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
         last: None,
         began,
         failures: 0,
+        is_shut_out: false,
         has_person,
     };
     let how = check.wait(|_| true).await;
@@ -157,6 +162,7 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
     let device = list.iter().find(|device| device.key == choice.key);
     let why = match choice.key.system.as_str() {
         "contrail" => Some("this program has no browser to make one with"),
+        _ if check.is_shut_out => Some("the film did not get through"),
         _ if device.is_some_and(|device| device.abilities.mirror) => None,
         _ => Some("the display says that it takes none"),
     };
@@ -168,7 +174,7 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
         None => {}
     }
 
-    let failures = check.failures;
+    let (failures, is_shut_out) = (check.failures, check.is_shut_out);
     let on = check.on.clone();
     displays.leave(&on).await;
     println!();
@@ -176,6 +182,9 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
         0 => println!("Everything worked."),
         1 => println!("One thing did not work."),
         _ => println!("{failures} things did not work."),
+    }
+    if is_shut_out {
+        bail!(words::shut_out("The display"));
     }
     if failures > 0 {
         bail!("Please pass this on as it is. Nothing in it is about you or your network.");
@@ -201,7 +210,15 @@ async fn film(check: &mut Check<'_>, replace: bool) -> Result<()> {
         start_at: 0,
     };
     check.ask(Command::Cast { cast, replace }).await;
-    if check.state("a film starts", PlaybackState::Playing).await {
+    let is_on = |playback: &Playback| playback.state == PlaybackState::Playing;
+    let mut how = check.wait(is_on).await;
+    if let Err(why) = &mut how
+        && !offer.was_asked_for()
+    {
+        check.is_shut_out |= why == ErrorCode::LoadFailed.as_str();
+        *why += ", and the display never came to fetch the film";
+    }
+    if check.report("a film starts", how) {
         check.ask(Command::Pause).await;
         check.state("it pauses", PlaybackState::Paused).await;
         check.ask(Command::Seek(6_000)).await;
@@ -222,6 +239,14 @@ async fn film(check: &mut Check<'_>, replace: bool) -> Result<()> {
     drop(offer);
     let _ = std::fs::remove_file(path);
     Ok(())
+}
+
+#[allow(unused_variables)]
+fn is_shut_out(error: &BackendError) -> bool {
+    #[cfg(feature = "airplay")]
+    return *error == BackendError::Other(contrail_interop_airplay::SHUT_OUT.to_owned());
+    #[cfg(not(feature = "airplay"))]
+    false
 }
 
 async fn volume(check: &mut Check<'_>) {

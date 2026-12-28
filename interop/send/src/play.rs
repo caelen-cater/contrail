@@ -18,7 +18,7 @@ use tokio::{sync::mpsc, time::interval};
 use crate::{
     Wish,
     displays::{Choice, Displays},
-    words,
+    words::{self, Source},
 };
 
 pub type Lines = mpsc::UnboundedReceiver<String>;
@@ -95,7 +95,7 @@ impl Shown {
             PlaybackState::Playing => self.at.elapsed().as_millis() as Millis,
             _ => 0,
         };
-        let position = playback.position + gone;
+        let position = playback.position.saturating_add(gone);
         playback.duration.map_or(position, |end| position.min(end))
     }
 }
@@ -170,6 +170,9 @@ pub async fn play(displays: &mut Displays, mut wish: Wish) -> Result<()> {
                     ConnectionState::Connecting => {}
                     ConnectionState::WaitingForApproval { number } => {
                         asks_for_number = number;
+                        if number && displays.knows(&choice) {
+                            screen.say(&words::doubt(&name));
+                        }
                         screen.say(&if number {
                             format!("Type the number on {name}, and press Enter.")
                         } else {
@@ -195,7 +198,10 @@ pub async fn play(displays: &mut Displays, mut wish: Wish) -> Result<()> {
                     screen.show(&now, changed);
                     let playback = &now.playback;
                     if playback.own && playback.state == PlaybackState::Error {
-                        let words = words::failed(playback.error.as_ref(), &name);
+                        let source = file.as_ref().map_or(Source::Link, |file: &Offer| {
+                            Source::File { was_asked_for: file.was_asked_for() }
+                        });
+                        let words = words::failed(playback.error.as_ref(), source, &name);
                         displays.command(&on, Command::Stop).await.map_err(|error| anyhow::anyhow!(refused(&error)))?;
                         displays.leave(&on).await;
                         screen.say("");
@@ -352,7 +358,7 @@ fn read(line: &str, shown: Option<&Shown>) -> Typed {
             let here = shown.map_or(0, Shown::position);
             let step = |text| words::time(text);
             let time = if let Some(on) = to.strip_prefix('+') {
-                step(on).map(|time| here + time)
+                step(on).map(|time| here.saturating_add(time))
             } else if let Some(back) = to.strip_prefix('-') {
                 step(back).map(|time| here.saturating_sub(time))
             } else {

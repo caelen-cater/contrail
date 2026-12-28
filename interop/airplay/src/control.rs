@@ -5,7 +5,10 @@ use std::{
     collections::VecDeque,
     io,
     net::SocketAddr,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -41,6 +44,8 @@ pub enum Trouble {
     Silent,
     /// It said no, with this number.
     Status(u16),
+    /// It does not go on, and nothing from it has come through that it has to ask first.
+    ShutOut,
     Pairing(PairingError),
 }
 
@@ -181,6 +186,12 @@ impl Control {
             Ok(answer) => answer?,
             Err(_) => return Err(Trouble::Silent),
         };
+        // Not every device says which question it answers. One that names another is out of
+        // step, or it is not the device.
+        let number = answer.header("CSeq").and_then(|text| text.parse().ok());
+        if number.is_some_and(|number: u32| number != self.number) {
+            return Err(Trouble::Closed);
+        }
         match answer.status() {
             200..=299 => Ok(answer),
             status => Err(Trouble::Status(status)),
@@ -226,14 +237,15 @@ impl Control {
         Ok(self.exchange(message).await?.body)
     }
 
-    fn agree(&mut self, secret: &[u8]) {
+    fn agree(&mut self, secret: &[u8]) -> Result<(), Trouble> {
         self.channel.encrypt(
             secret,
             "Control-Salt",
             "Control-Write-Encryption-Key",
             "Control-Read-Encryption-Key",
-        );
+        )?;
         self.secret = Some(secret.to_vec());
+        Ok(())
     }
 
     /// For a device that takes everybody.
@@ -243,8 +255,7 @@ impl Control {
         let (setup, proof) = Setup::new(&answer, code, rng)?;
         let answer = self.pair("/pair-setup", kind, proof).await?;
         let secret = setup.secret(&answer)?.to_vec();
-        self.agree(&secret);
-        Ok(())
+        self.agree(&secret)
     }
 
     pub async fn show_code(&mut self) -> Result<(), Trouble> {
@@ -278,8 +289,7 @@ impl Control {
         let (proof, secret) = verify.prove(&answer)?;
         let answer = self.pair("/pair-verify", kind, proof).await?;
         Verify::finish(&answer)?;
-        self.agree(&secret);
-        Ok(())
+        self.agree(&secret)
     }
 }
 
@@ -311,11 +321,18 @@ impl Session {
     pub async fn new(control: &mut Control, name: &str, rng: &mut Rng) -> Result<Self, Trouble> {
         let socket = UdpSocket::bind((control.here.ip(), 0)).await?;
         let port = socket.local_addr()?.port();
+        let was_asked = Arc::new(AtomicBool::new(false));
         let mut session = Self {
             id: uuid(rng),
             way: Way::Play,
             events: None,
-            clock: tokio::spawn(tell_the_time(socket, control.device)),
+            clock: tokio::spawn(tell_the_time(socket, control.device, was_asked.clone())),
+        };
+        let why = |trouble| match trouble {
+            Trouble::Silent | Trouble::Status(500..) if !was_asked.load(Ordering::Relaxed) => {
+                Trouble::ShutOut
+            }
+            trouble => trouble,
         };
         let me = made_up_address(rng);
         let body = Map::from([
@@ -339,7 +356,7 @@ impl Session {
         let answer = match control.rtsp("SETUP", Some(&body)).await {
             // The oldest ones play without any of this.
             Err(Trouble::Status(_)) if control.secret.is_none() => return Ok(session),
-            answer => answer?,
+            answer => answer.map_err(why)?,
         };
         control.session = answer.header("Session").map(str::to_owned);
         let port = answer.map().and_then(|map| map.whole("eventPort"));
@@ -351,7 +368,7 @@ impl Session {
             Ok(_) | Err(Trouble::Status(_)) => {}
             Err(trouble) => return Err(trouble),
         }
-        control.rtsp("RECORD", None).await?;
+        control.rtsp("RECORD", None).await.map_err(why)?;
         // The answers to commands come as events.
         if session.events.is_some() {
             session.way = commands(control, &me, rng).await?;
@@ -391,12 +408,13 @@ async fn open_events(control: &Control, port: u16) -> Option<Channel> {
             let mut channel = Channel::new(stream);
             if let Some(secret) = &control.secret {
                 // Those are named as seen from the device.
-                channel.encrypt(
+                let encrypted = channel.encrypt(
                     secret,
                     "Events-Salt",
                     "Events-Read-Encryption-Key",
                     "Events-Write-Encryption-Key",
                 );
+                encrypted.ok()?;
             }
             return Some(channel);
         }
@@ -439,7 +457,7 @@ fn made_up_address(rng: &mut Rng) -> String {
 }
 
 /// Devices ask for the time before they play, and wait for the answer.
-async fn tell_the_time(socket: UdpSocket, device: SocketAddr) {
+async fn tell_the_time(socket: UdpSocket, device: SocketAddr, was_asked: Arc<AtomicBool>) {
     let mut request = [0; 64];
     loop {
         // An error here is about an answer that did not arrive, not about the socket.
@@ -450,6 +468,7 @@ async fn tell_the_time(socket: UdpSocket, device: SocketAddr) {
             continue;
         }
         if let Some(answer) = time_answer(&request[..size], now()) {
+            was_asked.store(true, Ordering::Relaxed);
             let _ = socket.send_to(&answer, from).await;
         }
     }
@@ -480,6 +499,8 @@ fn time_answer(request: &[u8], now: u64) -> Option<[u8; 32]> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
     use super::*;
 
     #[test]
@@ -494,6 +515,28 @@ mod tests {
         // Another answer, or two of these would go on for ever.
         assert!(time_answer(&answer, 0).is_none());
         assert!(time_answer(&request[..31], 0).is_none());
+    }
+
+    #[tokio::test]
+    async fn an_answer_to_another_question_is_not_taken() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            for number in ["CSeq: 1\r\n", "", "CSeq: 2\r\n"] {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let answer = format!("RTSP/1.0 200 OK\r\n{number}\r\n");
+                stream.write_all(answer.as_bytes()).await.unwrap();
+                // Until the question has been read, closing would take the answer back.
+                let _ = stream.read(&mut [0; 4096]).await;
+                let _ = stream.read(&mut [0; 4096]).await;
+            }
+        });
+        for expected in [Ok(()), Ok(()), Err(Trouble::Closed)] {
+            let trace = Trace::default();
+            let dialled = Control::dial(&[address], trace, &mut Rng::system()).await;
+            let mut control = dialled.ok().unwrap();
+            assert_eq!(control.info().await.map(drop), expected);
+        }
     }
 
     #[test]

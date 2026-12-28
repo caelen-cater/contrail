@@ -272,27 +272,122 @@ async fn the_check_says_what_came_before_a_failure() {
     assert!(!sender.ends().await);
 }
 
+/// Runs it to its end, with nobody at the keyboard: whether it worked, and what it said in
+/// both ways.
+async fn run(state: &Path, words: &[&str]) -> (bool, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_contrail-send"))
+        .arg("--state")
+        .arg(state)
+        .args(words)
+        .stdin(Stdio::null())
+        .output();
+    let output = timeout(PATIENCE, output).await.unwrap().unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    let (said, errors) = (text(output.stdout), text(output.stderr));
+    (output.status.success(), said, errors)
+}
+
+/// A device can be reached and cannot reach back, which is nobody's fault but this
+/// computer's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_firewall_on_this_computer_is_named() {
+    let folder = tempfile::tempdir().unwrap();
+    let film = film(folder.path());
+    let tv = StandIn::start(Options {
+        is_shut_out: true,
+        ..Options::default()
+    });
+    let tv = tv.await.unwrap();
+    let start = |door| {
+        airplay::StandIn::start(airplay::Options {
+            is_shut_out: true,
+            door,
+            ..airplay::Options::default()
+        })
+    };
+    let other = start(airplay::Door::Everybody).await.unwrap();
+    let old = start(airplay::Door::Open).await.unwrap();
+    for port in [tv.address.port(), other.address.port(), old.address.port()] {
+        let address = format!("127.0.0.1:{port}");
+        let words = ["play", &film, "--on", &address];
+        let (worked, _, errors) = run(folder.path(), &words).await;
+        assert!(!worked && errors.contains("firewall"), "{errors}");
+        assert!(!errors.contains("address"), "{errors}");
+    }
+    let address = format!("127.0.0.1:{}", tv.address.port());
+    let (worked, said, errors) = run(folder.path(), &["check", "--on", &address]).await;
+    assert!(!worked && errors.contains("firewall"), "{errors}");
+    assert!(
+        said.contains("load_failed, and the display never came"),
+        "{said}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_device_in_the_place_of_a_known_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let film = film(folder.path());
+    let options = airplay::Options {
+        door: airplay::Door::Code("0417".into()),
+        ..airplay::Options::default()
+    };
+    let tv = airplay::StandIn::start(options).await.unwrap();
+    let port = tv.address.port();
+    let address = format!("127.0.0.1:{port}");
+    let words = ["play", &film, "--on", &address];
+    let mut sender = Sender::start(folder.path(), &words);
+    sender.says("Type the number on").await;
+    sender.hears("0417").await;
+    sender.says("Playing  Holiday").await;
+    sender.hears("leave").await;
+    assert!(sender.ends().await);
+
+    drop(tv);
+    let options = airplay::Options {
+        port,
+        ..airplay::Options::default()
+    };
+    // The place is free a moment later.
+    let mut other = airplay::StandIn::start(options.clone()).await;
+    for _ in 0..50 {
+        if other.is_err() {
+            sleep(Duration::from_millis(100)).await;
+            other = airplay::StandIn::start(options.clone()).await;
+        }
+    }
+    let other = other.unwrap();
+    for _ in 0..2 {
+        let mut sender = Sender::start(folder.path(), &words);
+        sender.says("cannot prove that it is the device").await;
+        sender.says("Type the number on").await;
+    }
+    assert_eq!(other.plays(), None);
+    for expected in ["is a new device", "nothing to forget"] {
+        let (worked, said, _) = run(folder.path(), &["forget", "--on", &address]).await;
+        assert!(worked && said.contains(expected), "{said}");
+    }
+    watch(folder.path(), &film, &address).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn what_cannot_be_played_is_said_and_not_shown() {
     let folder = tempfile::tempdir().unwrap();
     let tv = StandIn::start(Options::default()).await.unwrap();
     let address = format!("127.0.0.1:{}", tv.address.port());
     let run = async |words: &[&str]| {
-        let output = Command::new(env!("CARGO_BIN_EXE_contrail-send"))
-            .arg("--state")
-            .arg(folder.path())
-            .args(words)
-            .stdin(Stdio::null())
-            .output();
-        let output = timeout(PATIENCE, output).await.unwrap().unwrap();
-        let words = String::from_utf8(output.stderr).unwrap();
-        (output.status.success(), words)
+        let (worked, _, words) = run(folder.path(), words).await;
+        (worked, words)
     };
+    let text = folder.path().join("letter.mp4");
+    std::fs::write(&text, "Dear reader,").unwrap();
+    let text = text.display().to_string();
     let missing = "http://127.0.0.1:9/film.mp4";
     let (worked, words) = run(&["play", missing, "--on", &address]).await;
     assert!(!worked && words.contains("could not open that"), "{words}");
     let (worked, words) = run(&["play", "/nowhere.mp4", "--on", &address]).await;
     assert!(!worked && words.contains("not a file"), "{words}");
+    let (worked, words) = run(&["play", &text, "--on", &address]).await;
+    assert!(!worked && words.contains("MP4 videos"), "{words}");
     let (worked, words) = run(&["play", missing, "--on", "127.0.0.1:9"]).await;
     assert!(!worked && words.contains("did not answer"), "{words}");
     sleep(Duration::from_millis(100)).await;

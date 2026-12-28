@@ -63,7 +63,6 @@ pub trait Home: Send + Sync {
     /// The device has said more about itself than there was in the list.
     fn learnt(&self, id: &str, about: &About);
     fn save(&self, pairing: Pairing);
-    fn forget(&self, device: &str);
 }
 
 /// Why a link is over, unless the app has closed it.
@@ -73,6 +72,17 @@ type End = Option<BackendError>;
 /// or only its owner. No code helps against that.
 pub const PRIVATE: &str = "it only takes the people in its Apple Home, or its owner";
 
+/// What [`BackendError::Other`] says when a device cannot prove that it is the one that
+/// this computer was paired with, and has no code to show either. It may have been reset, or
+/// be another one that goes by the same name. [`AirPlayIo::forget`] lets it in as a new one.
+///
+/// [`AirPlayIo::forget`]: crate::AirPlayIo::forget
+pub const CHANGED: &str = "it cannot prove that it is the device that it was";
+
+/// What [`BackendError::Other`] says when a device takes requests, and nothing that it sends
+/// by itself gets here. That is mostly a firewall on this computer.
+pub const SHUT_OUT: &str = "nothing that it sends reaches this computer";
+
 fn end(trouble: Trouble) -> BackendError {
     match trouble {
         Trouble::Closed | Trouble::Silent => BackendError::Unreachable,
@@ -80,7 +90,27 @@ fn end(trouble: Trouble) -> BackendError {
         Trouble::Status(403) => BackendError::Other(PRIVATE.to_owned()),
         Trouble::Status(401 | 470) => BackendError::Refused,
         Trouble::Status(status) => BackendError::Other(format!("it answered with {status}")),
+        Trouble::ShutOut => BackendError::Other(SHUT_OUT.to_owned()),
         Trouble::Pairing(error) => BackendError::Other(error.to_string()),
+    }
+}
+
+/// The same for a device that has been paired before and could not prove it.
+fn end_changed(trouble: Trouble) -> BackendError {
+    match trouble {
+        Trouble::Closed | Trouble::Pairing(PairingError::Rejected) => end(trouble),
+        _ if is_refusal(trouble) => BackendError::Other(CHANGED.to_owned()),
+        _ => end(trouble),
+    }
+}
+
+/// Whether a device may have said that it does not know this computer. One that is busy,
+/// starting or broken says nothing about that.
+fn is_refusal(trouble: Trouble) -> bool {
+    match trouble {
+        Trouble::Pairing(PairingError::TooMany) | Trouble::Silent | Trouble::ShutOut => false,
+        Trouble::Status(status) => status != 403 && status < 500,
+        Trouble::Pairing(_) | Trouble::Closed => true,
     }
 }
 
@@ -276,46 +306,59 @@ impl Task {
     /// Connects, and comes to an understanding with the device about who is who.
     async fn open(&mut self) -> Result<(), End> {
         let mut control = self.dial().await?;
-        let pairing = self.link.home.pairing(&self.link.found.id, self.about.key);
-        let mut has_changed = false;
-        if let Some(pairing) = pairing {
-            match control.verify(&pairing, &mut self.rng).await {
-                Ok(()) => return self.opened(control),
-                Err(trouble @ (Trouble::Silent | Trouble::Status(403))) => {
-                    return Err(Some(end(trouble)));
-                }
-                // One of the two has forgotten the other, or it is another device that
-                // says it is this one. Only a code can tell, so nothing less will do.
-                Err(_) => {
-                    self.link.home.forget(&pairing.device);
-                    has_changed = true;
-                    control = self.dial().await?;
-                }
+        let known = self.link.home.pairing(&self.link.found.id, self.about.key);
+        if let Some(pairing) = &known {
+            let mut went = control.verify(pairing, &mut self.rng).await;
+            // Mostly the network, but some may have no other way to say no.
+            if went == Err(Trouble::Closed) {
+                control = self.dial().await?;
+                went = control.verify(pairing, &mut self.rng).await;
             }
+            match went {
+                Ok(()) => return self.opened(control),
+                Err(trouble) if !is_refusal(trouble) => return Err(Some(end(trouble))),
+                Err(_) => {}
+            }
+            // One of the two has forgotten the other, or it is another device that says it
+            // is this one. Only a code can tell. What it says about its door does not count,
+            // and until there is a new pairing the old one stays, or the next try would find
+            // a device that nobody knows.
+            control = self.dial().await?;
+            return self.introduce_with_code(control, end_changed).await;
         }
         match self.about.door() {
-            _ if has_changed => {}
             Door::Open => return self.opened(control),
             Door::Everybody => {
-                match control.pair_for_now(NO_CODE, &mut self.rng).await {
+                let mut went = control.pair_for_now(NO_CODE, &mut self.rng).await;
+                if went == Err(Trouble::Closed) {
+                    control = self.dial().await?;
+                    went = control.pair_for_now(NO_CODE, &mut self.rng).await;
+                }
+                match went {
                     Ok(()) => return self.opened(control),
-                    Err(Trouble::Silent) => return Err(Some(end(Trouble::Silent))),
+                    Err(trouble) if !is_refusal(trouble) => return Err(Some(end(trouble))),
                     // Not everybody after all.
                     Err(_) => control = self.dial().await?,
                 }
             }
             Door::Password => {
                 let password = self.link.code.take().ok_or(Some(BackendError::Code))?;
-                return self.introduce(control, &password).await;
+                return self.introduce(control, &password, end).await;
             }
             Door::Code => {}
         }
-        control
-            .show_code()
-            .await
-            .map_err(|trouble| Some(end(trouble)))?;
+        self.introduce_with_code(control, end).await
+    }
+
+    async fn introduce_with_code(
+        &mut self,
+        mut control: Control,
+        why: fn(Trouble) -> BackendError,
+    ) -> Result<(), End> {
+        let shown = control.show_code().await;
+        shown.map_err(|trouble| Some(why(trouble)))?;
         let code = self.ask_for_code().await?;
-        self.introduce(control, code.trim()).await
+        self.introduce(control, code.trim(), why).await
     }
 
     async fn dial(&mut self) -> Result<Control, End> {
@@ -370,8 +413,13 @@ impl Task {
         }
     }
 
-    async fn introduce(&mut self, mut control: Control, code: &str) -> Result<(), End> {
-        let fail = |trouble| Some(end(trouble));
+    async fn introduce(
+        &mut self,
+        mut control: Control,
+        code: &str,
+        why: fn(Trouble) -> BackendError,
+    ) -> Result<(), End> {
+        let fail = |trouble| Some(why(trouble));
         let (id, name) = (&self.link.found.id, &self.link.name);
         let paired = control.pair_for_good(id, code, name, &mut self.rng).await;
         let pairing = paired.map_err(fail)?;
@@ -791,7 +839,9 @@ impl Task {
                 self.control = None;
                 Ok(false)
             }
-            Err(trouble @ (Trouble::Closed | Trouble::Silent)) => Err(Some(end(trouble))),
+            Err(trouble @ (Trouble::Closed | Trouble::Silent | Trouble::ShutOut)) => {
+                Err(Some(end(trouble)))
+            }
             Err(trouble) => {
                 self.refuse(end(trouble));
                 Ok(false)
