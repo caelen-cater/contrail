@@ -51,7 +51,7 @@ export class Stage extends Emitter<{ news: News }> {
   #what: What | null = null
   #live: Live | null = null
   #choosing: 'choosing' | 'choose' | null = null
-  #clicked = deferred<Promise<Capture>>()
+  #clicked = deferred<Capture>()
   /** When the last status came. */
   #at = Date.now()
   #codeLength: number | null = null
@@ -210,7 +210,7 @@ export class Stage extends Emitter<{ news: News }> {
       const stop = this.#caster.on('view', ({ scene }) => scene !== 'connecting' && left.reject(new ContrailError('cancelled')))
       left.promise.catch(() => {})
       try {
-        const { stream, surface } = this.#host.needsClick ? await Promise.race([this.#clicked.promise.then(picking => picking), left.promise]) : await captureScreen(PICKER)
+        const { stream, surface } = this.#host.needsClick ? await Promise.race([this.#clicked.promise, left.promise]) : await captureScreen(PICKER)
         return { stream, surface: SURFACES[surface], speaker: null }
       } finally {
         stop()
@@ -252,7 +252,7 @@ export class Stage extends Emitter<{ news: News }> {
       case 'change': return void caster.change()
       case 'answer': return void caster.answer(order.number)
       case 'take over': return void caster.takeOver()
-      case 'choose': return this.#clicked.resolve(captureScreen(PICKER))
+      case 'choose': return void captureScreen(PICKER).then(this.#clicked.resolve, this.#clicked.reject)
       case 'cancel':
         this.#resuming = false
         return caster.cancel()

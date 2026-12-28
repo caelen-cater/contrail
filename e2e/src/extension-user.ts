@@ -78,7 +78,7 @@ export class User {
       channel, headless: false, viewport: null, env: screen.env,
       args: [
         '--enable-unsafe-extension-debugging', '--no-first-run', `--remote-debugging-port=${port}`, '--no-proxy-server', '--no-sandbox', '--disable-gpu',
-        '--window-position=0,0', '--window-size=1280,720', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
+        '--window-position=0,0', '--window-size=1280,720', '--hide-scrollbars',
       ],
       ignoreDefaultArgs: ['--enable-automation', '--mute-audio', '--disable-extensions'],
     })

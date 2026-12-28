@@ -45,6 +45,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     const receiver = await world.receiver('Kitchen TV', relay)
     const user = await User.arrive(world, screen, relay, { asked: false })
     const page = await user.open(PATTERN)
+    await page.mouse.click(640, 600)
     await page.evaluate(() => {
       const context = new AudioContext()
       const tone = new OscillatorNode(context, { frequency: 440 })

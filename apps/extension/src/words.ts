@@ -61,8 +61,8 @@ export function explain({ reason, details }: Trouble, name: string | null, site:
 
 const isPicture = ({ status }: Shown): boolean => status?.media?.mime?.startsWith('image/') ?? false
 
-/** The heading and the sentence under it, once a display has been picked. */
-export function heading(shown: Shown): Message {
+/** The heading and the sentence under it, once a display has been picked. `here`: this is the window that has to stay open. */
+export function heading(shown: Shown, here = false): Message {
   const { scene, what, me, inside } = shown
   const tv = shown.device?.name ?? 'the display'
   switch (scene) {
@@ -74,15 +74,15 @@ export function heading(shown: Shown): Message {
     case 'choose': return { title: `Now choose what goes on ${tv}`, body: 'Your browser asks which window or screen it is.' }
     case 'replace': return { title: `${shown.replace!.owner} is showing something on ${tv}. Replace it?`, body: '' }
     case 'trouble': return explain(shown.error!, shown.device?.name ?? null, shown.site, what?.kind === 'tab')
-    case 'remote': return shown.live ? sending(shown, tv) : playing(shown, tv)
+    case 'remote': return shown.live ? sending(shown, tv, here) : playing(shown, tv)
     case 'pick': return { title: '', body: '' }
   }
 }
 
-function sending({ live, scene }: Shown, tv: string): Message {
+function sending({ live }: Shown, tv: string, here: boolean): Message {
   if (live!.held) return { title: `Paused on ${tv}`, body: 'It keeps the last picture. Nobody sees what you do now.' }
   const what = { tab: 'Your tab', window: 'Your window', monitor: 'Your screen', unknown: 'Your screen' }[live!.surface]
-  return { title: `${what} is on ${tv}`, body: live!.inWindow ? 'Leave the window of Contrail open. You can minimise it.' : live!.surface === 'tab' ? 'It goes on while you use other tabs.' : '' }
+  return { title: `${what} is on ${tv}`, body: live!.inWindow ? `Leave ${here ? 'this window' : 'the window of Contrail'} open. You can minimise it.` : live!.surface === 'tab' ? 'It goes on while you use other tabs.' : '' }
 }
 
 function playing(shown: Shown, tv: string): Message {

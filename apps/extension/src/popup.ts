@@ -41,15 +41,28 @@ const view = mount(document.getElementById('app')!, {
   here, first: FIRST, settingsOnly,
   // The browser takes the popup away for its question.
   allow: () => void chrome.permissions.request({ permissions: ['tabCapture'] }).then(() => close()),
-  // In Firefox a window or a screen has to be chosen in a page that stays, and nothing else needs one.
-  launch: isFirefox ? order => 'what' in order && order.what.kind === 'screen' && launch(order) : undefined,
-} as Parameters<typeof mount>[1])
+  ...(isFirefox && { launch }),
+})
 
-function launch(order: Order): true {
-  void chrome.storage.session.set({ [ORDER]: order })
-    .then(() => chrome.windows.create({ url: 'share.html', type: 'popup', width: 392, height: 640 }))
-    .then(() => close())
+/** In Firefox a window or a screen has to be chosen in a page that stays, and nothing else needs one. */
+function launch(order: Order): boolean {
+  if (order.do === 'choose') void moveToWindow(id => chrome.windows.update(id, { focused: true }))
+  else if ('what' in order && order.what.kind === 'screen') void openWindow(order)
+  else return false
   return true
+}
+
+async function moveToWindow(act: (id: number) => Promise<unknown>): Promise<void> {
+  const [there] = await chrome.runtime.getContexts({ contextTypes: ['TAB'] as chrome.runtime.ContextType[], documentUrls: [chrome.runtime.getURL('share.html')] })
+  if (there) await act(there.windowId)
+}
+
+async function openWindow(order: Order): Promise<void> {
+  // One that is still there has nothing on a display, or this popup would show that.
+  await moveToWindow(id => chrome.windows.remove(id))
+  await chrome.storage.session.set({ [ORDER]: order })
+  await chrome.windows.create({ url: 'share.html', type: 'popup', width: 392, height: 640 })
+  close()
 }
 
 if (tab?.id !== undefined && !settingsOnly) {

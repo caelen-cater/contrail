@@ -214,6 +214,16 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await user.reads('popup', 'Paused on Kitchen TV')
     await user.click('popup', 'Stop')
     await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+    await user.close()
+
+    // The next one is a press on the display, and the window of the last one makes way.
+    await user.open()
+    await user.click('popup', 'Kitchen TV')
+    await user.reads('window', 'Now choose what goes on Kitchen TV')
+    const windows = await user.firefox.run<number>('browser', `return [...Services.wm.getEnumerator('navigator:browser')].length`)
+    expect(windows === 2, `there are ${windows} windows`)
+    await user.click('window', 'Cancel')
+    await user.reads('window', 'Send your screen to')
     return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn to decoded`
   },
 

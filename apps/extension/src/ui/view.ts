@@ -236,7 +236,7 @@ export function mount(root: HTMLElement, { here: at, first, allow, launch, setti
       sign: text || image || ['approve', 'number'].includes(shown.scene) ? null : shown.scene === 'trouble' ? 'lost' : isRemote || shown.scene === 'choose' ? 'mark' : 'searching',
       dim: Boolean(shown.status?.hidden) || shown.connection === 'down' || Boolean(shown.live?.held),
     })
-    const said = heading(shown)
+    const said = heading(shown, document.body.dataset['open'] === 'share')
     setWords(isRemote && covers ? { ...said, body: '' } : said, isRemote ? covers : '')
     // From another tab, one press moves the picture over.
     const other = isRemote && here.tabs === 'yes' && here.tab?.can && !(shown.what?.kind === 'tab' && shown.what.tabId === here.tab.id && shown.live)
