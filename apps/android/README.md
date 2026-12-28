@@ -181,7 +181,7 @@ Nobody has run the app on a real one yet. To check, with a display on the same W
 - **Sound.** Switch on **Send the sound too** and play a video in a browser. Lips and voice agree, the phone itself can be silent, and the green light of the microphone stays off. Netflix and calls stay silent.
 - **The lock.** Lock the phone during a mirror. From Android 15 on the system ends it, and both sides say so.
 - **Turning, an incoming call, and an hour of sharing.** The phone gets warm but not hot.
-- **Photos.** Send one that the camera of the phone made (HEIC on many), and a long 4K video, then jump about in it.
+- **Photos.** On Android 9 to 12, pick a photo and a file with the buttons of the app: the list there is the system's, and only that of Android 16 has been tried. Send one that the camera of the phone made (HEIC on many), and a long 4K video, then jump about in it.
 - **Volume keys** change the display while it plays a film.
 - **The back of a tablet.** Use it as a display for a day: the sky moves, it stays cool, and touching it answers a question.
 

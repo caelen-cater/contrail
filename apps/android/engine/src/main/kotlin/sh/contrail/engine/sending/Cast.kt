@@ -65,8 +65,8 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
         /** Another one is on its way. */
         var leaving = false
 
-        /** Every address of ours that it has gone out from. */
-        val ways = HashSet<String>()
+        /** Every address of ours that it has gone out from, and whether the system preferred it then. */
+        val ways = HashMap<String, Boolean>()
 
         /** When to see whether they are all still there. */
         var lookAt: Long? = null
@@ -243,7 +243,7 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
                 }
             }
             is MediaNews.Way -> {
-                if (desk.media.isOurs(news.from)) line.ways += news.from
+                if (desk.media.isOurs(news.from)) line.ways[news.from] = desk.media.isPreferred(news.from)
                 look(line)
             }
             is MediaNews.NoPath -> if (line.leaving) {} else if (line.wasUp) line.mendAt = now else broke(Failure(Reason.NO_PATH, news.detail))
@@ -316,11 +316,12 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
     /**
      * WebRTC goes on by itself over another network, but some displays go on talking to the old address (libnice does, in
      * the ones for Linux and Windows). They get pictures then and cannot say that they miss one, and stand still for ever.
+     * And when the Wi-Fi is back, the mobile network goes half a minute later and would take the picture along.
      */
     private fun leaveIfGone(line: Line) {
         if (line.leaving || !line.wasUp) return
-        val gone = line.ways.count { !desk.media.isOurs(it) }
-        Log.info("$gone of the ${line.ways.size} ways that the media went are gone")
+        val gone = line.ways.count { (address, preferred) -> !desk.media.isOurs(address) || (preferred && !desk.media.isPreferred(address)) }
+        Log.info("$gone of the ${line.ways.size} ways that the media went have gone or have become second best")
         if (gone == 0) return
         line.mendAt = now
     }

@@ -1,6 +1,7 @@
 package sh.contrail.shared.media.sending
 
 import android.content.Context
+import android.net.ConnectivityManager
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -24,6 +25,12 @@ class SendingMedia(private val context: Context) : MediaMaker {
         LivePeer(rtc, feed as VideoFeed, servers, terms, report)
 
     override fun files(servers: List<IceServer>, files: FileAnswers, report: (MediaNews) -> Unit): MediaConnection = FilePeer(rtc, files, servers, report)
+
+    override fun isPreferred(address: String): Boolean {
+        val networks = context.getSystemService(ConnectivityManager::class.java)
+        val now = networks.getLinkProperties(networks.activeNetwork ?: return false) ?: return false
+        return now.linkAddresses.any { it.address.hostAddress?.substringBefore('%') == address }
+    }
 
     internal class Rtc(context: Context) {
         init {

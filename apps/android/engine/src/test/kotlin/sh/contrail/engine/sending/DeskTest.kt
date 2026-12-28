@@ -75,6 +75,8 @@ class DeskTest {
 
         override fun files(servers: List<IceServer>, files: FileAnswers, report: (MediaNews) -> Unit) = throw IllegalStateException("there are no files here")
         override fun isOurs(address: String) = address in ours
+        @Volatile var preferred = "192.168.1.20"
+        override fun isPreferred(address: String) = address == preferred
     }
 
     @Test
@@ -105,6 +107,15 @@ class DeskTest {
         desk.networkChanged()
         Thread.sleep(2_000)
         assertEquals("one is enough", 2, media.made.size)
+        // The first one is back, and what stood in for it will go in half a minute.
+        media.preferred = "10.40.0.7"
+        media.made.last()(MediaNews.Way("10.40.0.7"))
+        desk.settled()
+        media.ours += "192.168.1.20"
+        media.preferred = "192.168.1.20"
+        desk.networkChanged()
+        while (bench.player.offers.size < 3 && System.nanoTime() < deadline + 5_000_000_000) Thread.sleep(10)
+        assertEquals(listOf(1L, 2L, 3L), bench.player.offers)
         assertEquals(Scene.MIRROR, desk.view.value.scene)
     }
 

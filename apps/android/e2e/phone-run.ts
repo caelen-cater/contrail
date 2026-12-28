@@ -485,6 +485,9 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.waitFor('the photo on the card', view => view.scene === 'remote' && view.playing?.mime === 'image/png')
     await Bun.sleep(2500)
     await phone.picture('photo')
+    // The display has all of it by now, and nothing moves on the connection for as long as people look at it.
+    await Bun.sleep(25_000)
+    expect((await tv.status()).cast.state === 'playing', 'the photo did not stay')
     await phone.tap('Stop')
     await idle()
     const way = `as ${cast.session?.mode}`
@@ -501,19 +504,17 @@ const steps: Record<string, () => Promise<string | void>> = {
   },
 
   async 'a photo and a file that are picked on the phone'() {
+    if (sdk < 31) return 'not run: the list of files of this Android takes no taps from a test'
     await atTheDisplay()
     await inTheGallery('plan.png', 'images')
     /** Whatever the system calls it: a photo with its date in the picker for photos, and its name among the files. */
     const pick = async (name: string) => {
       await Bun.sleep(1500)
       await phone.picture(name)
-      // A tap that comes while the list is still being filled is lost, and Android 11 takes none on the name.
-      for (let i = 0; i < 6 && phone.view?.scene === 'ready'; i++) {
-        const found = await phone.find(/^plan\.png|^(photo|image|picture|media)\b.*\d/i, 40_000).catch(error => { if (phone.view?.scene === 'ready') throw error })
-        if (!found) break
-        const above = i % 2 && found.bounds[3] - found.bounds[1] < 200 ? 240 : 0
-        await phone.shell('input', 'tap', String(Math.round(found.x)), String(Math.round(found.y - above)))
-        await Bun.sleep(2500)
+      // A tap that comes while the list is still being filled is lost.
+      for (let i = 0; i < 4 && phone.view?.scene === 'ready'; i++) {
+        await phone.tap(/^plan\.png|^(photo|image|picture|media)\b.*\d/i, 40_000).catch(error => { if (phone.view?.scene === 'ready') throw error })
+        await Bun.sleep(1500)
         const more = (await phone.nodes()).find(({ text }) => /^(Done|Add|Select|Open)\b/i.test(text))
         if (more) await phone.tap(more.text)
       }

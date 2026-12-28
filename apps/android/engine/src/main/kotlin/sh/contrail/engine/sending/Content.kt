@@ -107,6 +107,9 @@ interface MediaMaker {
         false
     }
 
+    /** Whether it is the address that the system would use now. Wi-Fi that has come back is better than what stood in for it. */
+    fun isPreferred(address: String): Boolean = isOurs(address)
+
     /** What the display can take. */
     data class Terms(val video: List<VideoCapability>, val sound: Boolean, val held: Boolean)
 }

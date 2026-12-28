@@ -158,11 +158,14 @@ export class Phone {
    */
   async typeInto(label: string, text: string): Promise<void> {
     await this.find(label)
-    for (let i = 0; i < 8; i++) {
+    let tries = 0
+    for (let looks = 0; looks < 40 && tries < 8; looks++) {
       const nodes = await this.nodes()
+      // A page that moves shows nothing. That is no reason to type again.
       if (!nodes.length) continue
       // It is gone once what was typed has been taken.
-      if (i > 0 && !nodes.some(node => node.label === label)) return
+      if (tries > 0 && !nodes.some(node => node.label === label)) return
+      tries++
       // The words for a screen reader and the text are two nodes.
       const there = nodes.find(node => node.typed)?.text ?? ''
       if (there === text) return

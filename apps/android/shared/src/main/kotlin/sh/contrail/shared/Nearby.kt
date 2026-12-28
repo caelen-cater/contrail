@@ -70,7 +70,7 @@ class Nearby(context: Context) : ReceiverHost.Network {
         announced = null
     }
 
-    /** Calls [changed] whenever there is another network, or another address on it. */
+    /** Calls [changed] whenever there is another network, another address on it, or another one that the system prefers. */
     fun watch(changed: () -> Unit): AutoCloseable {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = changed()
@@ -78,8 +78,15 @@ class Nearby(context: Context) : ReceiverHost.Network {
             override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = changed()
         }
         val any = NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+        val preferred = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = changed()
+        }
         networks.registerNetworkCallback(any, callback)
-        return AutoCloseable { networks.unregisterNetworkCallback(callback) }
+        networks.registerDefaultNetworkCallback(preferred)
+        return AutoCloseable {
+            networks.unregisterNetworkCallback(callback)
+            networks.unregisterNetworkCallback(preferred)
+        }
     }
 
     private class Announcement : NsdManager.RegistrationListener {
