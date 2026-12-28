@@ -61,7 +61,8 @@ export function startSky(calm: MediaQueryList, day: Day): void {
       const box = form?.getBoundingClientRect()
       if (box?.width) scene.frost([wordsPane(box)])
     }
-    const tell = (): void => { scene.set(world()) }
+    // With the time goes where the words stand: by day the sun keeps further from them.
+    const tell = (): void => { scene.set(world()); clear() }
     const run = (): void => {
       const should = seen && !document.hidden
       if (should === running) return

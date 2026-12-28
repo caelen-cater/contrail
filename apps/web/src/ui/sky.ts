@@ -103,7 +103,10 @@ export function startSky(host: HTMLElement, app: App): void {
     if (!should) return scene.stop()
     scene.set(world())
     scene.start()
-    clock = setInterval(() => scene?.set(world()), FOLLOW)
+    clock = setInterval(() => {
+      scene?.set(world())
+      clear()
+    }, FOLLOW)
   }
 
   async function begin(): Promise<void> {
