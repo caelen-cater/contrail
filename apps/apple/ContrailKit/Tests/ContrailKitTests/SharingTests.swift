@@ -109,7 +109,7 @@ import Testing
         view.display = "Kitchen TV"
         var said: [String] = []
         let film = SendView.Playing(title: "A film", duration: 60_000)
-        let scenes: [SendView.Scene] = [.home, .finding, .ready, .queue, .approve(until: Date()), .number(until: Date()), .sending, .replace(owner: nil), .mirror(isHeld: false), .mirror(isHeld: true), .remote(film)]
+        let scenes: [SendView.Scene] = [.home, .finding, .ready, .asking, .queue, .approve(until: Date()), .number(until: Date()), .sending, .replace(owner: nil), .mirror(isHeld: false), .mirror(isHeld: true), .remote(film)]
             + ShareFailure.Reason.allCases.map { .trouble(ShareFailure($0)) }
         for scene in scenes {
             view.scene = scene

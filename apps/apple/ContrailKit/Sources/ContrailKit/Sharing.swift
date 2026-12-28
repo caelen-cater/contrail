@@ -139,7 +139,7 @@ public struct SendView: Equatable, Sendable {
     public enum Scene: Equatable, Sendable {
         case home, finding, ready
         /// Being let in: other people are asked about first, somebody has to press a button there, or a number is typed here.
-        case queue, approve(until: Date), number(until: Date)
+        case asking, queue, approve(until: Date), number(until: Date)
         case sending, replace(owner: String?)
         case mirror(isHeld: Bool), remote(Playing)
         case trouble(ShareFailure)
@@ -241,7 +241,8 @@ extension Sharing {
     private func scene(_ link: DisplayLink) -> SendView.Scene {
         if let failure = link.ended ?? trouble { return failure.reason == .busy ? .replace(owner: failure.owner) : .trouble(failure) }
         switch link.approval {
-        case .waiting: return link.capabilities == nil ? .queue : .ready
+        case .waiting: return link.capabilities == nil ? .asking : .ready
+        case .queued: return .queue
         case .asking(let number, let until): return number ? .number(until: until) : .approve(until: until)
         case .accepted: break
         }

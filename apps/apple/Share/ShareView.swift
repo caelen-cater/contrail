@@ -44,7 +44,7 @@ struct ShareView: View {
                     Heading("No display yet", "Open Contrail and scan the code on a display. From then on it is listed here.")
                     quiet("Close", nil, parcel.leave)
                 }
-            case .finding, .queue, .approve, .number, .ready, .sending:
+            case .finding, .asking, .queue, .approve, .number, .ready, .sending:
                 waiting(view)
                 Way().padding(.horizontal, margin).padding(.top, 20)
                 quiet("Cancel", nil, parcel.leave)
@@ -75,7 +75,7 @@ struct ShareView: View {
     /// A display that has forgotten this device may ask about it again.
     private func waiting(_ view: SendView) -> Heading {
         switch view.scene {
-        case .approve, .queue: Heading(view)
+        case .approve, .asking, .queue: Heading(view)
         default: Heading("Putting it on \(view.display ?? "the display")", "This takes a moment.")
         }
     }

@@ -55,11 +55,11 @@ public enum Words {
         case .badLink:
             return say("This link is not complete", "Part of it is missing. Scan the QR code on the display again, or type the code next to it.", .typeCode)
         case .linkChanged:
-            return say("The code on \(tv) has changed", "It changes after each use, and every hour. Scan the new QR code, or type the new code.", .typeCode)
+            return say("The code on \(tv) has changed", "It changes after each use, and every hour. Scan or type the new one.", .typeCode)
         case .badCode:
             return say("That code did not work", "Look at the display again. The code may have changed since you read it.", .typeCode)
         case .codeUnknown:
-            return say("\(site) does not know this code", "Look at the code again, and check that the display says \(site) next to it.", .typeCode)
+            return say("\(site) does not know this code", "It changes after each use, and every hour. Look again, and check that the display says \(site) next to it.", .typeCode)
         case .tooManyCodes:
             let wait = failure.retryAfter.map { comeBack(in: $0, from: now) } ?? "in about 15 minutes"
             return say("Too many wrong codes", "\(Tv) takes typed codes again \(wait). Scanning its QR code still works.", .typeCode)
@@ -141,6 +141,7 @@ public enum Words {
     /// The heading of a scene, and the sentence under it.
     public static func heading(_ view: SendView) -> (title: String, body: String) {
         let tv = view.display.map(together) ?? "the display", device = view.device
+        if !view.isConnected { return ("The connection to \(tv) dropped", "Getting it back. This takes a moment.") }
         switch view.scene {
         case .home:
             if let wish = view.wish { return ("Where should \(thing(wish)) go?", view.choices.isEmpty ? "Scan the code on a display, or type it." : "") }
@@ -148,14 +149,15 @@ public enum Words {
             return (view.choices.contains(where: \.isKnown) ? "Your displays" : "On this network", "")
         case .finding: return ("Finding the display", "This takes a moment.")
         case .ready: return ("Share to \(view.display.map(together) ?? "this display")", "Nothing is shown until you choose something.")
+        case .asking: return ("Asking \(tv)", "This takes a moment.")
         case .queue: return ("Waiting for \(tv)", "It asks about one person at a time. Yours comes up by itself.")
         case .approve: return ("Say yes on \(tv)", "It is asking about \(view.me). Use its remote or touch its screen.")
-        case .number: return ("Type the number on \(tv)", "It shows two digits for \(view.me).")
+        case .number: return ("Type the number \(tv) shows", "Two digits, for \(view.me).")
         case .sending: return ("Putting it on \(tv)", "This takes a moment.")
         case .replace(let owner): return ("\(owner ?? "Someone") is showing something on \(tv)", "Yours can replace it.")
         case .mirror(isHeld: true): return ("Paused on \(tv)", "It keeps the last picture. Nobody sees what you do now.")
         case .mirror:
-            return view.source == .camera ? ("Your camera is on \(tv)", "Keep Contrail open.")
+            return view.source == .camera ? ("\(view.display.map(together) ?? "The display") shows your camera", "Keep Contrail open.")
                 : ("Your screen is on \(tv)", "Go to any other app. It stays there until you stop it.")
         case .remote(let playing): return heading(playing, tv, device)
         case .trouble(let failure):
@@ -179,7 +181,8 @@ public enum Words {
     /// What stands between this device and the cast, or what has just happened to it.
     public static func line(_ view: SendView) -> String? {
         let tv = view.display ?? "the display", Tv = view.display ?? "The display"
-        if !view.isConnected { return "The connection to \(tv) dropped. Getting it back." }
+        // While the connection is down nobody knows, and the heading says that it is.
+        if !view.isConnected { return nil }
         switch view.hidden {
         case .displayOff: return "\(Tv) seems to be switched off."
         case .some: return "\(Tv) is showing something else for a moment. This comes back by itself."

@@ -50,26 +50,33 @@ public enum TypeKind {
         }
     }
 
-    /// Between the lines, as a share of the size.
-    var leading: CGFloat { self == .title ? 0.02 : 0.2 }
+    /// From one line to the next, as a share of the size.
+    var height: CGFloat {
+        switch self {
+        case .title: 1.18
+        case .body, .small: 1.42
+        default: 1.26
+        }
+    }
     /// A title is large already.
     var most: CGFloat { self == .title ? 1.5 : 2.4 }
 }
 
 private struct Scaled: ViewModifier {
-    let mona: Mona, leading: CGFloat, most: CGFloat
+    let mona: Mona, height: CGFloat, most: CGFloat
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     func body(content: Content) -> some View {
-        let size = mona.size * min(scale, most)
-        content.mona(mona.with(size: size)).lineSpacing(size * leading)
+        let typed = content.mona(mona.with(size: mona.size * min(scale, most)))
+        // The typeface asks for 1.43 of its size. Before these systems a view could only add to that.
+        if #available(iOS 26, macOS 26, tvOS 26, *) { typed.lineHeight(.multiple(factor: height)) } else { typed }
     }
 }
 
 extension View {
-    public func typed(_ kind: TypeKind) -> some View { modifier(Scaled(mona: kind.mona, leading: kind.leading, most: kind.most)) }
+    public func typed(_ kind: TypeKind) -> some View { modifier(Scaled(mona: kind.mona, height: kind.height, most: kind.most)) }
     /// Type of its own, which grows with the size that a person has chosen.
-    public func typed(_ mona: Mona, most: CGFloat = 2) -> some View { modifier(Scaled(mona: mona, leading: 0, most: most)) }
+    public func typed(_ mona: Mona, height: CGFloat = 1.38, most: CGFloat = 2) -> some View { modifier(Scaled(mona: mona, height: height, most: most)) }
 
     /// The card itself.
     public func paper(radius: CGFloat = Paper.radius) -> some View {
@@ -104,13 +111,13 @@ public struct BroadStyle: ButtonStyle {
         @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
         var body: some View {
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 if let icon {
                     IconView(icon).frame(width: size(icon), height: size(icon)).foregroundStyle(isStop ? Paper.problem : colour)
                 }
-                configuration.label.typed(.button).multilineTextAlignment(.center)
+                configuration.label.typed(.button).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
             }
-            .foregroundStyle(colour).padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 50)
+            .foregroundStyle(colour).padding(.horizontal, 12).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 50)
             .background(look == .main ? Tokens.Colour.signal : configuration.isPressed ? Paper.press : Paper.tint, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
             .brightness(look == .main && configuration.isPressed ? -0.05 : 0).opacity(isEnabled ? 1 : 0.45)
             .contentShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
@@ -177,7 +184,7 @@ public struct RowStyle: ButtonStyle {
             if let value { Text(value).typed(.body).foregroundStyle(Paper.soft).lineLimit(1).truncationMode(.middle) }
             if let end { IconView(end, weight: 2).frame(width: 17, height: 17).foregroundStyle(Paper.soft) }
         }
-        .padding(.vertical, 12).padding(.horizontal, 20).frame(minHeight: 54).contentShape(Rectangle())
+        .padding(.vertical, 12).padding(.horizontal, 22).frame(minHeight: 54).contentShape(Rectangle())
         .background(configuration.isPressed ? Paper.tint : .clear)
     }
 }

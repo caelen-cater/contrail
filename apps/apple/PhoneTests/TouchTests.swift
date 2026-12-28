@@ -10,7 +10,7 @@ final class TouchTests: XCTestCase {
     private func start(_ more: [String: String] = ["CONTRAIL_FORGET": "1"]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment = ["CONTRAIL_SITE": "http://localhost:8391", "CONTRAIL_NAME": "Ada’s phone", "CONTRAIL_PATTERN": "1", "CONTRAIL_HOUR": "13"].merging(more) { $1 }
+        app.launchEnvironment = ["CONTRAIL_SITE": "http://localhost:8391", "CONTRAIL_NAME": "Ada’s phone", "CONTRAIL_PATTERN": "1", "CONTRAIL_HOUR": "13", "CONTRAIL_CLOCK": "90"].merging(more) { $1 }
         app.launch()
         return app
     }

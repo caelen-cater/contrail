@@ -18,7 +18,7 @@ struct Heading: View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title).typed(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             if !words.isEmpty { Text(words).typed(.body).foregroundStyle(Paper.soft).fixedSize(horizontal: false, vertical: true) }
-            if let line { Text(line).typed(Mona(15, weight: 560), most: 2.4).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
+            if let line { Text(line).typed(Mona(15, weight: 560), most: 2.4).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.top, 24)
     }

@@ -202,7 +202,8 @@ private struct Showing: View {
     var body: some View {
         let tv = link.name ?? "the display"
         switch link.approval {
-        case .waiting: wait("Waiting for \(tv)", "It asks about one person at a time. Yours comes up by itself.")
+        case .waiting: wait("Asking \(tv)", "This takes a moment.")
+        case .queued: wait("Waiting for \(tv)", "It asks about one person at a time. Yours comes up by itself.")
         case .asking(number: false, _): wait("Say yes on \(tv)", "It is asking about \(desk.sender.name). Use its remote or touch the screen.")
         case .asking(number: true, _): NumberEntry(desk: desk, link: link, display: tv)
         case .accepted:
@@ -289,7 +290,7 @@ private struct NumberEntry: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Heading(title: "Type the number on \(display)", words: isWrong ? "That is not the number. Look at \(display) again." : "It shows two digits for \(desk.sender.name).")
+            Heading(title: "Type the number \(display) shows", words: isWrong ? "That is not the number. Look at \(display) again." : "Two digits, for \(desk.sender.name).")
             TextField("", text: $number).textFieldStyle(.plain).multilineTextAlignment(.center).hint("00", for: number, alignment: .center, strength: 0.34).mona(Mona(44, weight: 640, width: 112, cut: 100, spacing: 0.08))
                 .focused($isTyping).frame(height: 72).background(Paper.tint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isWrong ? Paper.problem : Paper.ink, lineWidth: 2) }

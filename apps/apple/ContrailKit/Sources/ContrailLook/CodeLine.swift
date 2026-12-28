@@ -69,21 +69,28 @@ public struct UnseenField: UIViewRepresentable {
         return field
     }
 
+    /// The keyboard goes when the field does.
+    public static func dismantleUIView(_ field: UITextField, coordinator: Coordinator) {
+        coordinator.isGone = true
+        field.resignFirstResponder()
+    }
+
     public func updateUIView(_ field: UITextField, context: Context) {
-        context.coordinator.parent = self
+        let coordinator = context.coordinator
+        coordinator.parent = self
         if field.text != text { field.text = text }
         field.accessibilityLabel = label
         field.accessibilityValue = text.map(String.init).joined(separator: " ")
         field.isUserInteractionEnabled = isActive
         // The field has no window yet while it is being made.
         if isActive != field.isFirstResponder {
-            DispatchQueue.main.async { if isActive { field.becomeFirstResponder() } else { field.resignFirstResponder() } }
+            DispatchQueue.main.async { if isActive, !coordinator.isGone { field.becomeFirstResponder() } else { field.resignFirstResponder() } }
         }
     }
 
     @MainActor
     public final class Coordinator: NSObject, UITextFieldDelegate {
-        var parent: UnseenField
+        var parent: UnseenField, isGone = false
         init(_ parent: UnseenField) { self.parent = parent }
 
         public func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {

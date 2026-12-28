@@ -7,6 +7,8 @@ import Observation
 public final class DisplayLink: Identifiable {
     public enum Approval: Equatable, Sendable {
         case waiting
+        /// The display asks about somebody else first.
+        case queued
         /// The display asks. With `number`, the person types what it shows.
         case asking(number: Bool, until: Date)
         case accepted(remembered: Bool)
@@ -388,7 +390,7 @@ public final class DisplayLink: Identifiable {
             switch state {
             case .pending(let method?, let timeout):
                 approval = .asking(number: method == .number, until: Date(timeIntervalSinceNow: Double(timeout ?? 60)))
-            case .pending(nil, _): approval = .waiting
+            case .pending(nil, _): approval = .queued
             case .accepted(let remember): approval = .accepted(remembered: remember)
             // The link ends as well, and says why.
             case .denied: break

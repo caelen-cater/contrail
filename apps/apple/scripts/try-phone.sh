@@ -16,19 +16,20 @@ HTTP_PORT=$relay HTTPS_PORT=off PUBLIC_HOST=http://localhost:$relay DATA_DIR=$PW
 pids="$pids $!"
 bun scripts/media.ts serve "$PWD/build/media" $films > build/films.log 2>&1 &
 pids="$pids $!"
-CONTRAIL_FORGET=1 CONTRAIL_SITE=http://localhost:$relay CONTRAIL_PUPPET=$display CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME="Meeting room" "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/display.log 2>&1 &
+CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_SITE=http://localhost:$relay CONTRAIL_PUPPET=$display CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME="Meeting room" "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/display.log 2>&1 &
 pids="$pids $!"
 
 phone=$(scripts/simulator.sh iOS 'iPhone 17')
 failed=0
+# The sky stands still (CONTRAIL_CLOCK) wherever it is not looked at: a simulator draws it without a graphics card.
 step() { echo "== $1  $(date -u +%H:%M:%S)"; }
 
 step 'the conformance suite against the app as a sender'
-scripts/in-simulator.sh $app "$phone" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=$sender CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
+scripts/in-simulator.sh $app "$phone" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$sender CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
 bun scripts/conformance.ts sender --port $sender || failed=1
 
 step 'everything that it can cast, to the Mac app as a display'
-scripts/in-simulator.sh $app "$phone" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=$sender CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
+scripts/in-simulator.sh $app "$phone" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$sender CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
 cat > build/picture.sh <<PICTURE
 #!/bin/sh
 xcrun simctl io "$phone" screenshot "$pictures/cast-\$1.png"
@@ -64,7 +65,7 @@ scripts/gallery.sh $app "$pad" pad-dark 23 dark large across start home code rea
 
 step 'the conformance suite against the iPad as a display'
 xcrun simctl ui "$pad" content_size large
-scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk" CONTRAIL_HOUR=18.5 CONTRAIL_WEATHER=2,48,14 CONTRAIL_SHOWN=contrail.sh
+scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk" CONTRAIL_HOUR=18.5 CONTRAIL_WEATHER=2,48,14 CONTRAIL_SHOWN=contrail.sh
 bun scripts/tell.ts 9104 link > /dev/null || failed=1
 sleep 12
 xcrun simctl io "$pad" screenshot "$pictures/pad-display.png" > /dev/null 2>&1

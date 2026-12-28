@@ -77,6 +77,15 @@ struct AskPicture: View {
         .smokedGlass(radius: 16, vmin: 5)
     }
 
+    /// Where the next digit goes.
+    private struct Caret: View {
+        @State private var isOff = false
+        var body: some View {
+            Capsule().fill(Tokens.Colour.signal).frame(width: 2.5, height: 34).frame(maxHeight: .infinity).opacity(isOff ? 0 : 1)
+                .animation(.linear(duration: 0.12).delay(0.45).repeatForever(autoreverses: true), value: isOff).onAppear { isOff = true }
+        }
+    }
+
     /// Two places, a digit in each. The one that the next digit goes to is lit.
     private struct Places: View {
         let digits: String
@@ -85,6 +94,7 @@ struct AskPicture: View {
                 ForEach(0..<2, id: \.self) { i in
                     let digit = Array(digits).dropFirst(i).first, isNext = i == digits.count
                     ZStack(alignment: .bottom) {
+                        if isNext { Caret() }
                         if let digit { Text(String(digit)).mona(Mona(44, weight: 640, width: 112, cut: 72)).frame(maxHeight: .infinity) }
                         Capsule().fill(isNext ? Tokens.Colour.signal : .white.opacity(digit == nil ? 0.24 : 0.6)).frame(height: 3)
                     }

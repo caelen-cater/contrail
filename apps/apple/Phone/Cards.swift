@@ -43,7 +43,7 @@ private struct MainCard: View {
         case .home: HomeCard(pocket: pocket, view: view)
         case .finding: EmptyView()
         case .ready: ReadyCard(pocket: pocket, view: view)
-        case .queue, .sending: WaitingCard(view: view) { pocket.leave() }
+        case .asking, .queue, .sending: WaitingCard(view: view) { pocket.leave() }
         case .approve(let until): AskingCard(pocket: pocket, view: view, until: until, hasNumber: false)
         case .number(let until): AskingCard(pocket: pocket, view: view, until: until, hasNumber: true)
         case .replace: ReplaceCard(pocket: pocket, view: view)

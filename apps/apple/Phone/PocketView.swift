@@ -178,7 +178,7 @@ private struct SkyCode: View {
                 }
                 .animation(.smooth(duration: Tokens.Motion.base), value: code.canGo)
             } else { Way(line: colour.opacity(0.34)) }
-            Text(words(isBusy)).typed(Mona(15.5, weight: code.problem == nil || isBusy ? 480 : 580), most: 2).lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+            Text(words(isBusy)).typed(Mona(15.5, weight: code.problem == nil || isBusy ? 480 : 580), most: 2).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
                 .accessibilityAddTraits(.updatesFrequently)
         }
         .foregroundStyle(colour).shadow(color: .black.opacity(ink.isNameLight ? 0.24 : 0), radius: 9)
