@@ -3,7 +3,19 @@ name: Browser
 on:
   push:
     branches: [main]
-    paths: ['sdk/js/**', 'apps/extension/**', 'core/**', 'design/tokens.json', 'design/icons/**', 'e2e/src/**', '.github/workflows/browser.yml']
+    paths:
+      - 'sdk/js/**'
+      - 'apps/extension/**'
+      - 'core/contrail-core/src/**'
+      - 'core/contrail-wasm/**'
+      - 'core/build-wasm.sh'
+      - 'design/tokens.json'
+      - 'design/icons/**'
+      - 'e2e/src/sdk.ts'
+      - 'e2e/src/browser.ts'
+      - 'e2e/src/world.ts'
+      - 'e2e/src/media.ts'
+      - '.github/workflows/browser.yml'
   workflow_dispatch:
 
 concurrency:
