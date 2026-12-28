@@ -172,6 +172,7 @@ mod linux {
                 .object_server()
                 .at(&request, Request(true))
                 .await?;
+            respond(connection, &request, HashMap::new());
             Ok(request)
         }
 
@@ -213,6 +214,16 @@ mod linux {
     }
 
     /// The portal answers with a signal, after the call itself has come back.
+    fn respond(connection: &Connection, request: &OwnedObjectPath, results: Answer) {
+        let (connection, place) = (connection.clone(), request.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if let Ok(emitter) = SignalEmitter::new(&connection, place) {
+                let _ = Request::response(&emitter, 0, results).await;
+            }
+        });
+    }
+
     async fn answer(
         header: &Header<'_>,
         connection: &Connection,
@@ -224,13 +235,7 @@ mod linux {
             .object_server()
             .at(&request, Request(false))
             .await?;
-        let (connection, place) = (connection.clone(), request.clone());
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-            if let Ok(emitter) = SignalEmitter::new(&connection, place) {
-                let _ = Request::response(&emitter, 0, results).await;
-            }
-        });
+        respond(connection, &request, results);
         Ok(request)
     }
 

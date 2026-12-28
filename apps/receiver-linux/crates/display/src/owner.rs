@@ -67,13 +67,15 @@ mod system {
         let wanted = (u32::from_ne_bytes(ip), u32::from(port.to_be()));
         let rows = &table[1..];
         const WORDS: usize = size_of::<MIB_TCPROW_OWNER_PID>() / 4;
-        rows.chunks_exact(WORDS).take(count).find_map(|row| {
-            // State, our address and port, theirs, and the process.
-            let [_, address, port, _, _, process] = *row else {
-                return None;
-            };
-            ((address, port & 0xffff) == wanted).then_some(process)
-        })
+        rows.as_chunks::<WORDS>()
+            .0
+            .iter()
+            .take(count)
+            .find_map(|row| {
+                // State, our address and port, theirs, and the process.
+                let [_, address, port, _, _, process] = *row;
+                ((address, port & 0xffff) == wanted).then_some(process)
+            })
     }
 
     /// The number of rows, and then the rows.

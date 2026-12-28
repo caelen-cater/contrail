@@ -128,9 +128,17 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
         working-directory: apps/desktop
-      - run: cargo clippy --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop --all-targets -- -D warnings
       - run: cargo test --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop
       - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --examples
+      - name: What this computer is
+        run: |
+          Get-ComputerInfo -Property WindowsProductName, OsVersion, CsNumberOfLogicalProcessors
+          Get-CimInstance Win32_VideoController | Format-Table Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution
+          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
+          Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' | Format-Table pv
+          Get-Command makensis, ffmpeg -ErrorAction SilentlyContinue | Format-Table Name, Source
+          gst-inspect-1.0 d3d11
+          gst-inspect-1.0 mediafoundation
       # The films of the tests, and a screen of the size that the picture of the tests has.
       - run: |
           choco install ffmpeg --yes --no-progress | Select-Object -Last 3
@@ -157,3 +165,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: windows, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
+      - if: '!cancelled()'
+        run: cargo clippy --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop --all-targets -- -D warnings
