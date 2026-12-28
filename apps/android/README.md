@@ -129,13 +129,21 @@ The phone app the same way. It needs the receiver for Linux as well (`cargo buil
 bun apps/android/e2e/phone-run.ts apps/android/phone/build/outputs/apk/debug/phone-universal-debug.apk pictures
 ```
 
+With `pipewire`, `wireplumber`, `pipewire-pulse` and `pulseaudio-utils` installed it also listens to what the display plays. For the scanner, the camera of the emulator has to look at `e2e/poster.png`, as [`.github/android-emulator.sh`](../../.github/android-emulator.sh) arranges.
+
+From the phone app on one emulator to the television app on another, through a TURN server (`coturn`):
+
+```bash
+PHONE=emulator-5556 TELEVISION=emulator-5554 bun apps/android/e2e/pair-run.ts apps/android/phone/build/outputs/apk/debug/phone-universal-debug.apk apps/android/tv/build/outputs/apk/debug/tv-universal-debug.apk pictures
+```
+
 A debug build takes settings from whoever starts it, and writes what is on its display to the log, the link included. A release build does neither. The names are in `tv/src/debug` and `phone/src/debug`.
 
 ```bash
 adb shell am start -n sh.contrail.tv/.MainActivity --es server 192.168.1.5:8443 --es place Chicago,41.88,-87.63,US --es hour 18.5
 ```
 
-[`.github/workflows/android.yml`](../../.github/workflows/android.yml) does all of this, on televisions with API 36 and 28 and on plain Android with API 30, which has nothing of Google's, on phones with API 36 and 30, and on a tablet. It can be started by hand for a few steps and many times over, for what goes wrong only now and then:
+[`.github/workflows/android.yml`](../../.github/workflows/android.yml) does all of this, on televisions with API 36 and 28 and on plain Android with API 30, which has nothing of Google's, on phones with API 36 and 30, on a tablet, and from a phone to a television. It can be started by hand for a few steps and many times over, for what goes wrong only now and then:
 
 ```bash
 gh workflow run android.yml -f only="links from" -f times=8
