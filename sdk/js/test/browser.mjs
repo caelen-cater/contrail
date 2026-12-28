@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url'
 import * as playwright from 'playwright'
 
 const NAME = process.env.BROWSER ?? 'chromium'
-const policy = () => [
-  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "img-src 'self'", "font-src 'self'", "media-src 'self'", "connect-src 'self' https: wss: " + address(near),
+const policy = (scripts = "'self' 'wasm-unsafe-eval'") => [
+  "default-src 'none'", `script-src ${scripts}`, "style-src 'self'", "img-src 'self'", "font-src 'self'", "media-src 'self'", "connect-src 'self' https: wss: " + address(near),
   "base-uri 'none'", "form-action 'none'", "require-trusted-types-for 'script'",
 ].join('; ')
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.webm': 'video/webm' }
@@ -54,7 +54,7 @@ const server = createServer((request, response) => {
   const extra = decodeURIComponent(search.slice(1))
   if (pathname === '/page.js') return send(SCRIPT + extra, TYPES['.js'])
   if (pathname === '/page.css') return send(STYLE + extra, TYPES['.css'])
-  if (served[pathname]) return send(page(served[pathname]), TYPES['.html'])
+  if (served[pathname]) return send(page(served[pathname]), TYPES['.html'], { 'content-security-policy': policy(served[pathname].scripts) })
   const file = pathname === '/mona-sans.woff2' ? join(root, '../../design/fonts/mona-sans.woff2') : pathname === '/film.webm' ? join(folder, 'film.webm') : pathname.startsWith('/dist/') ? join(root, pathname) : null
   if (!file || !existsSync(file)) return response.writeHead(pathname === '/favicon.ico' ? 204 : 404).end()
   const range = /bytes=(\d+)-(\d*)/.exec(request.headers.range ?? '')
@@ -114,6 +114,72 @@ test('puts a film on a display from the keyboard alone, and tells the page about
   assert.deepEqual(await heard(page, 'statechange'), ['connecting', 'waiting', 'connecting', 'casting', 'idle'])
   assert.deepEqual([await heard(page, 'cast'), await heard(page, 'end')], [[new URL('/film.webm', page.url()).href], ['done']])
   assert.deepEqual([(await heard(page, 'open')).length, (await heard(page, 'close')).length], [2, 1])
+})
+
+test('keeps what is typed in it from the shortcuts of the page', async ({ page, open }) => {
+  // As players do it: every key counts, except in a box to type in and Space on a button.
+  await open(`${PLAIN}<input id="other"><button id="next">Next</button>`, 'mock=first&pace=1', `
+    window.pressed = []
+    for (const type of ['keydown', 'keypress', 'keyup']) window.addEventListener(type, ({ target, key }) => {
+      if (!target.closest('input') && !(key === ' ' && target.closest('button'))) window.pressed.push(type + ' ' + key)
+    })`)
+  const pressed = () => page.evaluate(() => window.pressed.splice(0))
+  await opener(page).focus()
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(50)
+  assert.equal(await within(page), 'code')
+  await page.keyboard.type('k74m9')
+  await page.keyboard.press('ArrowLeft')
+  assert.deepEqual(await pressed(), [])
+  assert.equal(await page.locator('contrail-button [part=code]').inputValue(), 'K7 4M9')
+  await page.keyboard.press('Tab')
+  assert.deepEqual(await pressed(), ['keydown Tab', 'keyup Tab'])
+  await page.keyboard.press('Shift+Tab')
+  await pressed()
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('contrail-button [part=panel]').isVisible(), false)
+  assert.deepEqual(await pressed(), ['keydown Escape', 'keyup Escape'])
+  await page.keyboard.press('k')
+  assert.deepEqual(await pressed(), ['keydown k', 'keypress k', 'keyup k'], 'the page has lost its shortcuts')
+})
+
+test('leaves the page as it was until something happens', async ({ page, open }) => {
+  // Whoever renders pages on a server compares the two.
+  await open(PLAIN, 'mock=known')
+  assert.equal(await page.evaluate(() => document.querySelector('contrail-button').outerHTML), PLAIN)
+  await opener(page).click()
+  await page.keyboard.press('Escape')
+  assert.equal(await page.evaluate(() => document.querySelector('contrail-button').outerHTML), PLAIN)
+  await playing(page)
+  await button(page, 'Stop').click()
+  await state(page, 'idle')
+})
+
+test('looks codes up where the relay attribute says, also when that changes', async ({ page, open, complaints }) => {
+  await page.route(url => /example/.test(url.hostname), route => route.abort())
+  await open(PLAIN.replace('<contrail-button', '<contrail-button relay="https://one.example.org"'), '')
+  const relay = () => page.evaluate(() => document.querySelector('contrail-button').contrail.relay)
+  const change = to => page.evaluate(to => { document.querySelector('contrail-button').relay = to }, to)
+  assert.equal(await relay(), 'https://one.example.org')
+  await opener(page).click()
+  await page.locator('[part=body]').getByText('It is next to one.example.org, in two groups.').waitFor()
+  await change('two.example.org')
+  await page.locator('[part=body]').getByText('It is next to two.example.org, in two groups.').waitFor()
+  assert.equal(await within(page), 'code')
+  await page.keyboard.type('k74m9x')
+  await page.keyboard.press('Enter')
+  await page.getByText('No connection to two.example.org').waitFor()
+  await page.keyboard.press('Escape')
+  await change('three.example.org')
+  assert.equal(await relay(), 'three.example.org')
+  // One that the page has made itself is the page's business.
+  assert.equal(await page.evaluate(() => {
+    const button = document.querySelector('contrail-button')
+    button.contrail = Object.create(button.contrail, { relay: { value: 'mine' } })
+    button.relay = 'four.example.org'
+    return button.contrail.relay
+  }), 'mine')
+  complaints.length = 0
 })
 
 test('is a remote control that follows whoever else has one', async ({ page, open }) => {
@@ -236,6 +302,7 @@ test('explains a wrong code next to it, and leaves it to be mended', async ({ pa
   await page.getByText('That is not the whole code yet').waitFor()
   await page.keyboard.type('9q')
   await page.getByText('That code did not work').waitFor()
+  assert.deepEqual([await heard(page, 'failure'), await heard(page, 'statechange')], [['bad_code'], []])
   await page.keyboard.type('k7')
   assert.equal(await page.locator('contrail-button [part=code]').inputValue(), 'K7')
   await page.keyboard.type('4m9x')
@@ -253,6 +320,37 @@ test('loads nothing but itself before the first click, and says so when the rest
   await page.keyboard.press('Enter')
   await page.getByText('Part of this page did not load').waitFor()
   assert.ok(files().includes('/dist/client.js'))
+  assert.ok(complaints.some(text => text.startsWith('Contrail: the rest of the library did not load')), complaints.join('; '))
+  complaints.length = 0
+})
+
+test('tells whoever made the page that its policy is in the way, and does not send visitors to their router', async ({ page, open, complaints }) => {
+  await open(PLAIN, '', '', '', "'self'")
+  await opener(page).click()
+  await page.keyboard.type('k74m9x')
+  await page.keyboard.press('Enter')
+  const problem = page.locator('contrail-button [part=problem]')
+  await problem.getByText('This page is not set up to send anything').waitFor()
+  assert.doesNotMatch(await problem.innerText(), /internet|again\.$/)
+  assert.deepEqual([await heard(page, 'failure'), await page.evaluate(() => document.querySelector('contrail-button').state)], [['page_broken'], 'idle'])
+  assert.equal(complaints.filter(text => text.startsWith("Contrail: the Content Security Policy of this page needs 'wasm-unsafe-eval' in script-src")).length, 1, complaints.join('; '))
+  complaints.length = 0
+})
+
+test('needs no WebRTC for an address, and does not call a browser without WebAssembly old', async ({ page, open, complaints }) => {
+  await page.route(url => url.hostname === 'contrail.sh', route => route.abort())
+  await page.addInitScript(() => { delete window.RTCPeerConnection })
+  const attempt = async text => {
+    await open(PLAIN, '')
+    await opener(page).click()
+    await page.keyboard.type('k74m9x')
+    await page.keyboard.press('Enter')
+    await page.locator('contrail-button').getByText(text).waitFor()
+  }
+  await attempt('No connection to contrail.sh')
+  await page.addInitScript(() => { delete window.WebAssembly })
+  await attempt('It is too old, or one of its privacy settings is in the way.')
+  assert.deepEqual(await heard(page, 'failure'), ['browser_too_old'])
   complaints.length = 0
 })
 
@@ -290,8 +388,8 @@ test('lets go of the display when it is taken out of the page, and not when it i
     const { session } = button
     button.remove()
     await new Promise(resolve => setTimeout(resolve, 50))
-    return [button.session, session.status.session !== undefined]
-  }), [null, true])
+    return [button.session, session.status.session !== undefined, button.state, window.heard.filter(({ type }) => type === 'statechange').at(-1).detail]
+  }), [null, true, 'idle', 'idle'])
 })
 
 test('stays above the keyboard of a phone', async ({ page, open }) => {
@@ -511,9 +609,9 @@ async function attempt(browser, origin, name, run, { needs, ...options }) {
   page.on('console', message => message.type() === 'error' && !byPlaywright(message.text()) && complaints.push(message.text()))
   page.on('request', request => requests.push(request.url()))
   let pages = 0
-  const open = async (tag, query, script = '', style = '') => {
+  const open = async (tag, query, script = '', style = '', scripts = undefined) => {
     const path = `/${name.length}-${++pages}`
-    served[path] = { tag, script, style }
+    served[path] = { tag, script, style, scripts }
     await page.goto(`${origin}${path}?${query}`)
     await page.waitForFunction(() => window.ready)
   }

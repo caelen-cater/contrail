@@ -31,6 +31,10 @@ const STATES: Readonly<Record<Scene, ContrailButtonState>> = {
   pick: 'idle', connecting: 'connecting', queue: 'connecting', approve: 'waiting', number: 'waiting', replace: 'waiting', remote: 'casting', trouble: 'failed',
 }
 const GAP = 8
+/** Where the keyboard goes is the page's business as well. */
+const FOR_THE_PAGE = ['Escape', 'Tab']
+/** What presses a button. */
+const PRESSES = ['Enter', ' ']
 const OWN = 'contrail.cast'
 
 /** Buttons with the same relay share one sender. */
@@ -55,6 +59,7 @@ let sheet: CSSStyleSheet | undefined
  * ```
  */
 export class ContrailButton extends Base {
+  static readonly observedAttributes = ['relay']
   readonly #button: HTMLButtonElement
   readonly #panel: HTMLElement
   readonly #saying = h('span', { hidden: true })
@@ -66,6 +71,8 @@ export class ContrailButton extends Base {
   readonly #spoken = h('p', { class: 'unseen', role: 'status' })
   readonly #caster: Caster
   #client: Client | null = null
+  /** The `relay` that the client was made for. `undefined` when the page has set one of its own. */
+  #clientOf: string | null | undefined
   #codeLength: Promise<number | null> | null = null
   #player: Player | null = null
   #part: Part | null = null
@@ -86,6 +93,11 @@ export class ContrailButton extends Base {
     if (!sheet) (sheet = new CSSStyleSheet()).replaceSync(CSS)
     root.adoptedStyleSheets = [sheet]
     root.append(this.#button, this.#panel, this.#spoken)
+    // The page sees every key in here as one on this element, which no shortcut of a player takes for a box to type in.
+    for (const type of ['keydown', 'keypress', 'keyup'] as const) {
+      this.#panel.addEventListener(type, event => FOR_THE_PAGE.includes(event.key) || event.stopPropagation())
+      this.#button.addEventListener(type, event => PRESSES.includes(event.key) && event.stopPropagation())
+    }
 
     this.#caster = new Caster(() => this.contrail, () => this.#media(), ownCast(() => this.#address()))
     this.#caster.on('view', view => this.#draw(view))
@@ -106,7 +118,10 @@ export class ContrailButton extends Base {
       delete (this as Partial<Record<typeof name, unknown>>)[name]
       Object.assign(this, { [name]: value })
     }
-    this.#reflect()
+  }
+
+  attributeChangedCallback(): void {
+    if (this.#open) this.#draw(this.#caster.view)
   }
 
   disconnectedCallback(): void {
@@ -160,11 +175,19 @@ export class ContrailButton extends Base {
 
   /** The sender behind the button. Set one of your own to share it with the rest of the page. */
   get contrail(): Client {
-    return (this.#client ??= clientFor(this.getAttribute('relay')))
+    const relay = this.getAttribute('relay')
+    if (!this.#client || (this.#clientOf !== undefined && this.#clientOf !== relay && !this.#caster.isBusy)) {
+      this.contrail = clientFor(relay)
+      this.#clientOf = relay
+    }
+    return this.#client!
   }
 
   set contrail(client: Client) {
     this.#client = client
+    this.#clientOf = undefined
+    this.#codeLength = null
+    this.#partOf = null
   }
 
   get state(): ContrailButtonState { return this.#state }
@@ -188,18 +211,18 @@ export class ContrailButton extends Base {
   open(): void {
     if (this.#open || !this.isConnected) return
     this.#open = true
-    const { contrail } = this
     // The rest of the code comes while the person reads. If it does not, whatever they do next says so.
     void loadTroubles().then(() => {
       if (!this.#open) return
       this.#caster.check()
       this.#draw(this.#caster.view)
     })
-    this.#codeLength = contrail.codeLength().catch(() => null)
-    this.#partOf = null // The list of displays may have changed.
     this.#panel.toggleAttribute('data-open', true)
     this.#panel.showPopover?.()
     this.#button.setAttribute('aria-expanded', 'true')
+    // The list of displays may have changed.
+    this.#codeLength = null
+    this.#partOf = null
     this.#draw(this.#caster.view)
     this.#focus()
     const place = () => this.#place()
@@ -279,7 +302,8 @@ export class ContrailButton extends Base {
       const changed = make !== this.#partOf
       if (changed) {
         this.#part?.remove?.()
-        const around: Around = { caster: this.#caster, client: this.contrail, codeLength: this.#codeLength! }
+        this.#codeLength ??= this.contrail.codeLength().catch(() => null)
+        const around: Around = { caster: this.#caster, client: this.contrail, codeLength: this.#codeLength }
         this.#partOf = make
         this.#part = make(around)
         const held = this.#panel.contains(this.shadowRoot!.activeElement)
@@ -305,7 +329,8 @@ export class ContrailButton extends Base {
     if (this.#open || this.#state !== 'idle') setText(this.#spoken, text)
   }
 
-  #reflect(view: View = this.#caster.view): void {
+  /** Without the attribute it is idle: a page that a server has rendered finds its button as it was sent. */
+  #reflect(view: View): void {
     const state = STATES[view.scene]
     const session = this.#caster.session
     if (state === 'casting' && !this.#player && session) {
@@ -316,10 +341,9 @@ export class ContrailButton extends Base {
       this.#player = null
     }
     this.#button.classList.toggle('is-on', state === 'casting')
-    if (!this.isConnected) return
-    this.setAttribute('state', state)
     if (state === this.#state) return
     this.#state = state
+    this.setAttribute('state', state)
     this.#tell('statechange', { state })
   }
 

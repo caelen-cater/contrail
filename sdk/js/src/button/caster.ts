@@ -74,6 +74,11 @@ export class Caster extends Emitter<CasterEvents> {
     return this.#session
   }
 
+  /** Something is on a display, or on its way there. */
+  get isBusy(): boolean {
+    return this.view.checking || !['pick', 'trouble'].includes(this.view.scene)
+  }
+
   #set(change: Partial<View>): void {
     this.view = { ...this.view, ...change }
     this.emit('view', this.view)
@@ -92,7 +97,10 @@ export class Caster extends Emitter<CasterEvents> {
       this.#set({ checking: false })
       await this.pick(device)
     } catch (thrown) {
-      if (now === this.#try) this.#set({ checking: false, codeError: ContrailError.from(thrown) })
+      if (now !== this.#try) return
+      const error = ContrailError.from(thrown)
+      this.#set({ checking: false, codeError: error })
+      this.#report(error)
     }
   }
 
@@ -219,8 +227,10 @@ export class Caster extends Emitter<CasterEvents> {
   async answer(number: string): Promise<void> {
     this.#set({ numberWrong: false })
     await this.#session?.answer(number).catch(thrown => {
-      const { reason } = ContrailError.from(thrown)
-      if (reason === 'wrong_number') this.#set({ numberWrong: true })
+      const error = ContrailError.from(thrown)
+      if (error.reason !== 'wrong_number') return // The display ends it, which says more.
+      this.#set({ numberWrong: true })
+      this.#report(error)
     })
   }
 
@@ -257,24 +267,32 @@ export class Caster extends Emitter<CasterEvents> {
   stop(): void { this.#control(session => session.stop()) }
 
   #control(act: (session: Session) => Promise<void>): void {
-    if (!this.#session) return
-    act(this.#session).catch(thrown => {
-      const { reason } = ContrailError.from(thrown)
+    const session = this.#session
+    if (!session) return
+    act(session).catch(thrown => {
+      const error = ContrailError.from(thrown)
+      const { reason } = error
+      if (session !== this.#session) return // Something has said more about it already.
       // The status that follows shows that it is over.
       if (reason === 'nothing_on' || reason === 'cancelled') return
       const tv = this.view.device?.name
       this.#set({ note: reason === 'not_supported' ? `${tv} cannot do that with what is on now.` : `${tv} did not react. Try again.` })
+      this.#report(error)
     })
   }
 
   #fail(thrown: unknown): void {
     const error = ContrailError.from(thrown)
     if (error.reason === 'cancelled') return
-    // The panel can only say that something went wrong. Whoever looks into it needs more.
-    if (error.reason === 'unexpected') console.error('Contrail:', error.message, error.details.cause ?? '')
     const { device } = this.view
     this.#leave()
     this.#set({ ...NOTHING, scene: 'trouble', device, error })
+    this.#report(error)
+  }
+
+  #report(error: ContrailError): void {
+    // People only read that something went wrong. Whoever looks after the page needs more.
+    if (error.reason === 'unexpected' || error.reason === 'page_broken') console.error('Contrail:', error.message, error.details.cause ?? '')
     this.emit('failure', error)
   }
 

@@ -2,7 +2,7 @@
  * What went wrong and what to do next, in the words of the web sender. A file of its own, because it is
  * a third of all words, and nobody needs them before the panel has been opened.
  */
-import type { ContrailError, FailureReason } from '../error.ts'
+import { plainSite, type ContrailError, type FailureReason } from '../error.ts'
 import type { Message } from './words.ts'
 
 const ofSeconds = (seconds: number): string => {
@@ -17,7 +17,7 @@ const CODE = 'Type the new code'
 export function explain({ reason, details }: ContrailError, name: string | null, site: string): Message {
   const tv = name ?? 'the display'
   const Tv = name ?? 'The display'
-  const host = details.relay ?? site
+  const host = plainSite(details.relay ?? site)
   const say = (title: string, body: string, again?: string): Message => ({ title, body, ...(again && { again }) })
   const reasons: Partial<Record<FailureReason, () => Message>> = {
     bad_link: () => say('This link is not complete', 'Part of it is missing. Type the code next to it instead.', 'Type the code'),
@@ -50,8 +50,10 @@ export function explain({ reason, details }: ContrailError, name: string | null,
     format: () => say(`${Tv} cannot play this format`, 'MP4 videos, MP3 music and JPEG or PNG pictures nearly always work.'),
     protected: () => say('This video is protected', 'Its makers do not let it leave their own apps, so it cannot be sent to a display. Try their app on the TV itself.'),
     network_blocked: () => say(`This browser may not reach ${tv}`, 'Allow this page to use devices on your network. The setting is next to the address at the top of the browser.', RETRY),
-    browser_too_old: () => say('This browser is too old', 'Update it, or open this page in a current Chrome, Edge, Firefox or Safari.'),
-    page_broken: () => say('Part of this page did not load', 'Check your internet connection, then try again.', RETRY),
+    browser_too_old: () => say('This browser cannot do that', 'It is too old, or one of its privacy settings is in the way. Update it, or open this page in another browser.'),
+    page_broken: () => details.byPolicy
+      ? say('This page is not set up to send anything', 'That is not on your side, and trying again does not help. Tell whoever looks after the page.')
+      : say('Part of this page did not load', 'Check your internet connection, then try again.', RETRY),
   }
   return reasons[reason]?.() ?? say(`Something went wrong with ${tv}`, 'Try again. If it keeps happening, switch the display off and on.', RETRY)
 }

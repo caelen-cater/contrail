@@ -484,6 +484,8 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     const caps = await Promise.race([this.#let.promise, this.#gone.promise])
     if (cancels !== this.#cancels) throw new ContrailError('cancelled')
     if (!caps.modes.includes(mode)) throw new ContrailError('not_supported', { mode })
+    // An address needs none, so whoever has switched it off can still send one.
+    if (mode !== 'url' && typeof RTCPeerConnection !== 'function') throw new ContrailError('browser_too_old', { message: 'this browser has no WebRTC' })
     if (this.#showing) this.#drop(this.#showing)
     const showing: Showing = { sid: newSid(), mode, open: false, up: false }
     this.#showing = showing
@@ -704,7 +706,7 @@ function newSid(): string {
 
 /** Loads the engine and everything that is kept, and resolves when the client can be used. */
 export async function createContrail(options: ContrailOptions = {}, kept = new Kept(options)): Promise<Contrail> {
-  if (typeof WebAssembly !== 'object' || typeof RTCPeerConnection !== 'function') throw new ContrailError('browser_too_old')
+  if (typeof WebAssembly !== 'object') throw new ContrailError('browser_too_old', { message: 'this browser has no WebAssembly' })
   await Promise.all([loadCore(options.wasm), kept.load()])
   return new ContrailClient(options, kept, await kept.identity(core))
 }

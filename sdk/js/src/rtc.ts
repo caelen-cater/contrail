@@ -171,7 +171,9 @@ abstract class MediaLink {
   #fail(error: ContrailError): void {
     if (this.#over) return
     this.stop()
-    this.#hooks.failed(this.#everUp && error.reason === 'no_path' ? new ContrailError('connection_lost', { cause: error }) : error)
+    // A display that has gone without a word does not answer the offer of a new connection either.
+    const broke = this.#everUp && (error.reason === 'no_path' || error.reason === 'timeout')
+    this.#hooks.failed(broke ? new ContrailError('connection_lost', { message: error.message, cause: error }) : error)
   }
 }
 

@@ -5,6 +5,7 @@
 import init, * as core from '../../../core/contrail-wasm/pkg/contrail_wasm.js'
 
 import type { ContrailOptions } from './api.ts'
+import { ContrailError } from './error.ts'
 
 export { core }
 
@@ -12,10 +13,21 @@ let loading: Promise<unknown> | undefined
 
 /** The package knows its own WebAssembly file by `new URL(…, import.meta.url)`, which browsers and bundlers both follow. */
 export function loadCore(file?: ContrailOptions['wasm']): Promise<unknown> {
-  loading ??= init(file === undefined ? undefined : { module_or_path: file })
+  loading ??= init(file === undefined ? undefined : { module_or_path: file }).catch(thrown => {
+    throw mayRun() ? thrown : new ContrailError('page_broken', { byPolicy: true, cause: thrown, message: "the Content Security Policy of this page needs 'wasm-unsafe-eval' in script-src" })
+  })
   // A network that was down for a moment is no reason to fail for good.
   loading.catch(() => (loading = undefined))
   return loading
+}
+
+/** Every browser words its complaint about a policy differently. A program of no lines at all brings it out as well. */
+function mayRun(): boolean {
+  try {
+    return Boolean(new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)))
+  } catch {
+    return false
+  }
 }
 
 export type Body = Readonly<Record<string, unknown>>

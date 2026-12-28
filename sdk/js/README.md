@@ -12,9 +12,10 @@ Put a video, a file or a screen on a [Contrail](https://github.com/caelen-cater/
 
 You need a display. A Linux computer that runs the [receiver](https://github.com/caelen-cater/contrail#try-it) is one, and steps 1 and 2 there also start the relay that helps the two find each other.
 
-**1. Get the package.** It is not on npm yet. In a copy of the repository:
+**1. Get the package.** It is not on npm yet. In a copy of the repository, with [Bun](https://bun.sh) 1.4, [Node](https://nodejs.org) 22 and [Rust](https://rustup.rs) installed, or newer ones:
 
 ```bash
+rustup target add wasm32-unknown-unknown
 bun install && core/build-wasm.sh && node sdk/js/scripts/build.mjs
 ```
 
@@ -62,11 +63,11 @@ button.addEventListener('cast', ({ detail }) => console.log(`${detail.media.titl
 | Event | `detail` | |
 | --- | --- | --- |
 | `open`, `close` | | The panel |
-| `statechange` | `{ state }` | `idle`, `connecting`, `waiting` (for a person), `casting` or `failed`. The `state` attribute says the same, for CSS |
+| `statechange` | `{ state }` | `idle`, `connecting`, `waiting` (for a person), `casting` or `failed`. The `state` attribute says the same, for CSS. It is not there before the first change, so that a page rendered on a server stays as it was sent |
 | `cast` | `{ device, media }` | It is on the display |
 | `status` | `Status` | At every change on the display, whoever made it |
 | `end` | `CastEnd` | It is not there any more, and `reason` says why |
-| `failure` | `ContrailError` | Something did not work. The panel has said so already |
+| `failure` | `ContrailError` | Something did not work. The panel has said so already. After a wrong code or number the state stays as it is, because the person can type another |
 
 They do not bubble, like those of a `<video>`. `button.open()`, `close()`, `toggle()` and `stop()` do what they say, `button.session` is the connection while there is one, and `button.contrail` is the sender behind it, which you can set to one of your own.
 
@@ -93,7 +94,7 @@ contrail-button[state="casting"] { outline: 2px solid }
 
 Parts: `button`, `icon`, `label`, `panel`, `heading`, `body`, `note`, `close`, `displays`, `display`, `code`, `problem`, `main`, `secondary`, `progress`, `number`, `seek`, `time`, `play`, `jump`, `mute`, `volume`, `stop`.
 
-It weighs 14 KB compressed. The first click loads another 12 KB and the engine, a WebAssembly file of 143 KB, or 117 KB with Brotli.
+It weighs 15 KB compressed. The first click loads another 12 KB and the engine, a WebAssembly file of 143 KB, or 117 KB with Brotli.
 
 ## The library
 
@@ -139,7 +140,7 @@ A wrong code costs the display one of the few guesses it allows. Call `pairCode`
 script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://contrail.sh wss://contrail.sh
 ```
 
-The button needs nothing in `style-src`, and it works with Trusted Types.
+The button needs nothing in `style-src`, and it works with Trusted Types. Without `'wasm-unsafe-eval'` it can send nothing. The console and the `failure` event then say why.
 
 **Bundlers.** Vite and webpack find the WebAssembly file by themselves. esbuild does not: copy `node_modules/@contrail/sdk/contrail_wasm_bg.wasm` next to what it makes, or say where the file is with `new Contrail({ wasm: '/contrail_wasm_bg.wasm' })`.
 
@@ -151,7 +152,7 @@ The button needs nothing in `style-src`, and it works with Trusted Types.
 
 **The local network.** Chrome asks the visitor once before a page from the internet may reach a relay on their own network. After a no, everything fails with `network_blocked`.
 
-**Browsers.** Chrome and Edge 111, Firefox 115, Safari 16.4, and newer.
+**Browsers.** Chrome and Edge 111, Firefox 115, Safari 16.4, and newer. Some people switch WebRTC off: they can still send an address, and only a screen or a file fails with `browser_too_old`.
 
 **Trying it without a display.** `@contrail/sdk/mock` has a make-believe one, for development and tests. Its code is `K7 4M9X` and its number `47`:
 
@@ -167,7 +168,7 @@ The rest of the repository uses the TypeScript in `src/` as it is. `dist/` is on
 ```bash
 bun run check           # types, and whether src/button/made.ts is up to date
 bun run make            # made.ts, after a change in button.css, design/tokens.json or design/icons
-bun run test            # logic, words, storage
+bun run test            # logic, words, storage, a connection that breaks
 bun run build           # dist/, which is the package, and what it weighs
 bun run test:browser    # the button in a real browser. BROWSER=firefox or webkit, --pictures <folder>
 bun run test:package    # npm pack, into an empty project, with and without bundlers

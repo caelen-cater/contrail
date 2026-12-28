@@ -77,6 +77,19 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     expect(problems.length === 0, `the page had problems: ${problems.join('; ')}`)
   },
 
+  async 'a browser without WebRTC sends an address all the same'({ world, relay, browser, site }) {
+    const receiver = await world.receiver('Hall', relay, '[policy]\napproval = "open"\n')
+    const { page, problems } = await Person.arrive(browser)
+    await page.addInitScript(() => Reflect.deleteProperty(globalThis, 'RTCPeerConnection'))
+    await page.goto(`${site}/button.html`)
+    await press(page, 'Send to Contrail')
+    await page.keyboard.type(await code(receiver))
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing' && cast.media?.title === 'Flower')
+    await press(page, 'Stop')
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+    expect(problems.length === 0, `the page had problems: ${problems.join('; ')}`)
+  },
+
   async 'a player on the page hands its film over, follows it and controls it'({ world, relay, browser, site }) {
     const receiver = await world.receiver('Studio', relay, '[policy]\napproval = "open"\n')
     const { page } = await Person.arrive(browser)

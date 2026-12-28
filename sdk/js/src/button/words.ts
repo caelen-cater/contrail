@@ -1,5 +1,5 @@
 /** Every sentence of the button and its panel, in the words of the web sender: what went wrong, then what to do next. */
-import type { ContrailError } from '../error.ts'
+import { plainSite, type ContrailError } from '../error.ts'
 import type { View } from './caster.ts'
 
 export interface Message {
@@ -35,7 +35,7 @@ function happening(view: View): string {
 export function heading(view: View, { me, site, known, title }: { me: string; site: string; known: boolean; title: string }): Message {
   const tv = view.device?.name ?? 'the display'
   switch (view.scene) {
-    case 'pick': return known ? { title: 'Send to a display', body: '' } : { title: 'Type the code on the display', body: `It is next to ${site}, in two groups.` }
+    case 'pick': return known ? { title: 'Send to a display', body: '' } : { title: 'Type the code on the display', body: `It is next to ${plainSite(site)}, in two groups.` }
     case 'connecting': return { title: view.approval ? `Putting it on ${tv}` : `Finding ${tv}`, body: 'This takes a moment.' }
     case 'queue': return { title: `Waiting for ${tv}`, body: 'It asks about one person at a time. Yours comes up by itself.' }
     case 'approve': return { title: `Say yes on ${tv}`, body: `It is asking about ${me}. Use its remote or touch the screen.` }

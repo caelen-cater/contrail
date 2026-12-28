@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { View } from '../src/button/caster.ts'
 import { findLink, isWhole, readCode } from '../src/button/code.ts'
 import { explain } from '../src/button/troubles.ts'
@@ -31,6 +31,20 @@ it('has words for everything that can go wrong, without any of ours', () => {
     expect(`${title} ${body} ${onButton(view, title)}`).not.toMatch(JARGON)
   }
   for (const char of '0O1ILÄ') expect(straying(char)).toMatch(/^No code|^Codes/)
+})
+
+it('writes the address of a relay as the display does', () => {
+  vi.stubGlobal('navigator', { onLine: true })
+  const view = { scene: 'pick', device: null } as View
+  expect(heading(view, { me: '', site: 'https://192.168.1.5:8443', known: false, title: '' }).body).toBe('It is next to 192.168.1.5:8443, in two groups.')
+  expect(explain(new ContrailError('no_connection', { relay: 'http://localhost:8080' }), null, 'contrail.sh').title).toBe('No connection to localhost:8080')
+  expect(explain(new ContrailError('relay_busy'), null, 'https://contrail.sh').title).toBe('contrail.sh is busy')
+  vi.unstubAllGlobals()
+})
+
+it('sends nobody to their router when the page is at fault', () => {
+  const { body, again } = explain(new ContrailError('page_broken', { byPolicy: true }), null, 'contrail.sh')
+  expect([/internet/.test(body), again]).toEqual([false, undefined])
 })
 
 it('reads a code as people type it', () => {

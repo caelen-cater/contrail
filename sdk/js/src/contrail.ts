@@ -57,7 +57,7 @@ class LazyContrail extends Emitter<ContrailEvents> implements Client {
       for (const event of ['device', 'devices', 'lost'] as const) client.on(event, value => this.emit(event, value as never))
       return (this.#client = client)
     } catch (thrown) {
-      throw thrown instanceof ContrailError ? thrown : new ContrailError('page_broken', { cause: thrown })
+      throw thrown instanceof ContrailError ? thrown : new ContrailError('page_broken', { message: 'the rest of the library did not load', cause: thrown })
     }
   }
 

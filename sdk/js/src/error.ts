@@ -99,7 +99,7 @@ export type FailureReason =
   | 'camera_in_use'
   /** This page may not reach devices on the local network, which some browsers ask about. */
   | 'network_blocked'
-  /** The browser lacks something the client needs, such as WebRTC or WebAssembly. */
+  /** The browser lacks WebAssembly or, for anything but an address, WebRTC. It is old, or somebody has switched them off. */
   | 'browser_too_old'
   /** Part of the program did not load. */
   | 'page_broken'
@@ -117,13 +117,18 @@ export interface FailureDetails {
   owner?: string
   /** With `busy`: the cast to name in `ShowOptions.takeover`. */
   sid?: string
-  /** With reasons about a relay: its host. */
+  /** With reasons about a relay: its address, as it was given. */
   relay?: string
+  /** With `page_broken`: the page's own Content Security Policy is in the way, and trying again is no use. */
+  byPolicy?: boolean
   /** With `not_supported`: what was asked. */
   mode?: 'url' | 'mirror' | 'file'
   /** What caused it, if that was an exception. */
   cause?: unknown
 }
+
+/** The address of a relay as the display writes it next to its code. */
+export const plainSite = (site: string): string => site.replace(/^https?:\/\//, '')
 
 /** The one kind of error this library throws. */
 export class ContrailError extends Error {

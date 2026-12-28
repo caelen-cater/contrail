@@ -44,25 +44,26 @@ describe('from a code to a film on the display', () => {
   })
 
   it('takes the number that the display shows, and says when it is another', async () => {
-    const { caster, view } = start('number')
+    const { caster, view, heard } = start('number')
     void caster.type('K74M9X')
     await pass(2000)
     expect(view().scene).toBe('number')
     void caster.answer('12')
     await pass(500)
-    expect([view().scene, view().numberWrong]).toEqual(['number', true])
+    expect([view().scene, view().numberWrong, heard]).toEqual(['number', true, ['failure']])
     void caster.answer(NUMBER)
     await pass(3000)
     expect(view().scene).toBe('remote')
   })
 
   it('tries a wrong code once, and stays with the box for it', async () => {
-    const { caster, client, view } = start('first')
+    const { caster, client, view, heard } = start('first')
     const tried = vi.spyOn(client, 'pairCode')
     void caster.type('K74M9Q')
     void caster.type('K74M9Q')
     await pass(2000)
     expect(tried).toHaveBeenCalledOnce()
+    expect(heard).toEqual(['failure'])
     expect([view().scene, view().codeError?.reason, view().checking]).toEqual(['pick', 'bad_code', false])
     void caster.type('K74M9X')
     expect(view().codeError).toBeNull()
@@ -171,6 +172,16 @@ describe('failures', () => {
     await pass(10_000)
     other.caster.retry()
     expect(other.view().scene).toBe('pick')
+  })
+
+  it.each(['page_broken', 'browser_too_old', 'no_connection'] as const)('of a code are told to the page as well: %s', async reason => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { caster, client, heard, view } = start('first')
+    vi.spyOn(client, 'pairCode').mockRejectedValue(new ContrailError(reason))
+    void caster.type('K74M9X')
+    await pass(100)
+    expect([view().scene, view().codeError?.reason, heard, said.mock.calls.length]).toEqual(['pick', reason, ['failure'], reason === 'page_broken' ? 1 : 0])
+    said.mockRestore()
   })
 
   it('come before the choice of a display when there is nothing to send', () => {
