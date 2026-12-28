@@ -223,8 +223,8 @@ pub(super) fn fill(
 pub(super) struct Work {
     encoder: Encoder,
     report: Reporter,
-    /// When it was given a picture, if nothing has come out since then.
-    owing: Mutex<Option<Instant>>,
+    /// When it was given the first and the last picture since something came out of it.
+    owing: Mutex<Option<(Instant, Instant)>>,
     given: AtomicBool,
     connected: AtomicBool,
     failed: AtomicBool,
@@ -234,6 +234,8 @@ pub(super) struct Work {
 /// longer for one, and there is nothing after OpenH264 to go to.
 const PATIENCE: Duration = Duration::from_secs(3);
 const PATIENCE_WITH_THE_LAST: Duration = Duration::from_secs(10);
+/// There are several pictures a second, so in a longer gap the computer was asleep.
+const ASLEEP: Duration = Duration::from_secs(2);
 
 impl Work {
     fn new(encoder: Encoder, report: &Reporter) -> Self {
@@ -271,7 +273,7 @@ impl Work {
         Ok(())
     }
 
-    fn owing(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+    fn owing(&self) -> std::sync::MutexGuard<'_, Option<(Instant, Instant)>> {
         self.owing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -284,14 +286,19 @@ impl Work {
             *owing = None;
             return;
         }
-        let since = *owing.get_or_insert_with(Instant::now);
+        let now = Instant::now();
+        let since = match *owing {
+            Some((since, last)) if now - last < ASLEEP => since,
+            _ => now,
+        };
+        *owing = Some((since, now));
         drop(owing);
         let patience = if self.encoder.is_last() {
             PATIENCE_WITH_THE_LAST
         } else {
             PATIENCE
         };
-        if since.elapsed() > patience {
+        if now - since > patience {
             self.failed("no picture comes out of it");
         }
     }
