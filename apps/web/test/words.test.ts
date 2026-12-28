@@ -11,7 +11,7 @@ const say = (reason: FailureReason, details: FailureDetails = {}, other: Partial
 /** A `Record`, so that leaving out a reason does not compile. */
 const EVERY: Record<FailureReason, true> = {
   bad_link: true, link_changed: true, bad_code: true, code_unknown: true, too_many_codes: true, needs_app: true, offline: true,
-  no_connection: true, relay_busy: true, relay_refused: true, timeout: true, forgotten: true, wrong_device: true, crowded: true,
+  no_connection: true, relay_down: true, relay_busy: true, relay_refused: true, timeout: true, forgotten: true, wrong_device: true, crowded: true,
   out_of_date: true, declined: true, no_answer: true, not_allowed: true, wrong_number: true, too_many_numbers: true, code_replaced: true,
   visit_over: true, switched_off: true, busy: true, not_supported: true, nothing_on: true, bad_address: true, load_failed: true, format: true,
   protected: true, file_gone: true, no_path: true, connection_lost: true, insecure_page: true, no_screen_capture: true, cancelled: true,

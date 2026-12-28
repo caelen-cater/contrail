@@ -23,7 +23,8 @@ export default {
     }
     // Files are served without this Worker, so what else comes here is not there.
     if (!/^\/(v1|c|\.well-known)\//.test(pathname)) return env.ASSETS.fetch(request);
-    if (isSwitchedOff(env)) return problem(503, "internal", "This relay is switched off.", { "Retry-After": "3600" });
+    // The page still comes, so that whoever follows a link reads there what is the matter.
+    if (isSwitchedOff(env) && !pathname.startsWith("/c/")) return problem(503, "internal", "This relay is switched off.", { "Retry-After": "3600" });
 
     const connection: Connection = {
       address: request.headers.get("CF-Connecting-IP") ?? "",

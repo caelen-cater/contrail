@@ -21,8 +21,10 @@ export type FailureReason =
   | 'needs_app'
   /** The display is not connected to its relay (`peer_offline`, `relay.ready` with `online` false). */
   | 'offline'
-  /** The relay cannot be reached: no network, or the relay is down. */
+  /** The relay cannot be reached: no network, or the relay is gone. */
   | 'no_connection'
+  /** The relay answers that it is out of order, or somebody has switched it off (500 and above). */
+  | 'relay_down'
   /** The relay has too many requests from here (429, close 4008, `rate_limited`). */
   | 'relay_busy'
   /** The relay refused this sender (close 4000 or 4003, `not_allowed`, `unauthorized`). */

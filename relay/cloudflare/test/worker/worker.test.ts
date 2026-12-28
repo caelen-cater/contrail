@@ -16,11 +16,12 @@ describe("the Worker", () => {
     expect([answer.status, answer.headers.get("Location")]).toEqual([301, `https://relay.test${path}`]);
   });
 
-  it("answers with nothing but 503 when it is switched off", async () => {
-    for (const path of ["/v1/pair/code/K7", `/v1/ws?room=${new Device().id}`, "/.well-known/contrail", `/c/${new Device().id}`]) {
+  it("answers with 503 and the page that sends when it is switched off", async () => {
+    for (const path of ["/v1/pair/code/K7", `/v1/ws?room=${new Device().id}`, "/.well-known/contrail"]) {
       const answer = await ask(path, { SWITCHED_OFF: true });
       expect([answer.status, answer.headers.get("Retry-After")]).toEqual([503, "3600"]);
     }
+    expect((await ask(`/c/${new Device().id}`, { SWITCHED_OFF: true })).status).toBe(200);
     expect((await ask("/.well-known/contrail", { SWITCHED_OFF: "false" })).status).toBe(200);
   });
 

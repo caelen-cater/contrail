@@ -170,6 +170,13 @@ test('looks codes up where the relay attribute says, also when that changes', as
   await page.keyboard.press('Enter')
   await page.getByText('No connection to two.example.org').waitFor()
   await page.keyboard.press('Escape')
+  await page.route('https://down.example.org/**', route => route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: '' }))
+  await change('down.example.org')
+  await opener(page).click()
+  await page.keyboard.type('k74m9x')
+  await page.keyboard.press('Enter')
+  await page.getByText('down.example.org is out of order').waitFor()
+  await page.keyboard.press('Escape')
   await change('three.example.org')
   assert.equal(await relay(), 'three.example.org')
   // One that the page has made itself is the page's business.

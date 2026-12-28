@@ -7,7 +7,7 @@ import { core, loadCore, type Body, type IceServers, type LinkEvent, type Target
 import { LinkDriver, refusal, seconds } from './driver.ts'
 import { Emitter } from './emitter.ts'
 import { ContrailError, type FailureDetails, type FailureReason } from './error.ts'
-import { noConnection } from './network.ts'
+import { noConnection, originOf, relayAddress } from './network.ts'
 import { positionAt } from './position.ts'
 import { FileLink, MirrorLink } from './rtc.ts'
 import { Kept, toBytes, toText } from './storage.ts'
@@ -44,13 +44,6 @@ function endingOf({ reason, why = '', retryAfter }: Ended, scanned: boolean): Co
   if (reason === 'denied') return new ContrailError(DENIALS[why] ?? 'declined', details)
   if (reason === 'closed') return new ContrailError(GOODBYES[why] ?? 'switched_off', details)
   return new ContrailError(ENDINGS[reason], details)
-}
-
-/** A bare host means https, except on this machine. The relay that served this page over plain http is on that. */
-function relayAddress(host: string): string {
-  const page = globalThis.location
-  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)
-  return page?.protocol === 'http:' && host === page.host && !local ? page.origin : host
 }
 
 /** A link that is on its way, or waiting to ask the display to let this browser in. */
@@ -303,7 +296,7 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
     if (result.receiver) return result.receiver
     if (result.error === 'no-such-code') throw new ContrailError('code_unknown', { relay })
     if (result.error === 'rate-limited') throw new ContrailError('relay_busy', { relay, ...(result.retryAfter && { retryAfter: result.retryAfter }) })
-    throw new ContrailError('no_connection', { relay })
+    throw new ContrailError(answer.status >= 500 ? 'relay_down' : 'no_connection', { relay })
   }
 
   #changed(): void {
@@ -318,12 +311,6 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
       this.emit('device', device)
     }
   }
-}
-
-function originOf(relay: string): string {
-  const address = relayAddress(relay)
-  if (address.includes('://')) return address
-  return `${/^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(address) ? 'http' : 'https'}://${address}`
 }
 
 /** Our own cast. `open` is when the display has agreed to it, and `up` when it can be seen. */

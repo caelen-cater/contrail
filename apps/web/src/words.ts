@@ -94,6 +94,11 @@ export function explain(error: ContrailError, around: Around): Message {
           body: 'Connect to the internet, then try again.',
           remedies: [RETRY],
         },
+    relay_down: () => ({
+      title: `${site} is out of order`,
+      body: 'That is not on your side. Try again in a while.',
+      remedies: [RETRY],
+    }),
     relay_busy: () => ({
       title: `${site} is busy`,
       body: `Too many people on your network are connecting at once. Try again ${comeBack(details.retryAfter ?? 30, around.now)}.`,

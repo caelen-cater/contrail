@@ -29,6 +29,7 @@ export function explain({ reason, details }: ContrailError, name: string | null,
     no_connection: () => navigator.onLine
       ? say(`No connection to ${host}`, 'Check your internet connection. Some work and guest networks block sites like this one.', RETRY)
       : say('You are offline', 'Connect to the internet, then try again.', RETRY),
+    relay_down: () => say(`${host} is out of order`, 'That is not on your side. Try again in a while.', RETRY),
     relay_busy: () => say(`${host} is busy`, `Too many people on your network are connecting at once. Try again in ${ofSeconds(details.retryAfter ?? 30)}.`, RETRY),
     relay_refused: () => say(`${host} turned this page away`, 'Reload the page, then try again.'),
     timeout: () => say(`${Tv} did not answer`, 'It may be starting up or have a slow connection. Give it a moment.', RETRY),

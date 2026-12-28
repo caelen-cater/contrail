@@ -420,7 +420,7 @@ describe('known displays', () => {
 })
 
 describe('failures', () => {
-  const BEFORE_THE_TAP: FailureReason[] = ['link_changed', 'needs_app', 'offline', 'no_connection', 'relay_busy', 'timeout', 'wrong_device', 'out_of_date']
+  const BEFORE_THE_TAP: FailureReason[] = ['link_changed', 'needs_app', 'offline', 'no_connection', 'relay_down', 'relay_busy', 'timeout', 'wrong_device', 'out_of_date']
   const AFTER_THE_TAP: FailureReason[] = ['forgotten', 'crowded', 'declined', 'no_answer', 'not_allowed', 'code_replaced', 'not_supported', 'no_path', 'protected', 'connection_lost', 'visit_over', 'switched_off']
 
   it.each(BEFORE_THE_TAP)('%s shows before anything is asked', async reason => {

@@ -214,6 +214,6 @@ We recommend the paid plan, and with it three things. None of them is a wall.
 bunx wrangler deploy --var SWITCHED_OFF:true
 ```
 
-From then on `/v1/*`, `/c/*` and `/.well-known/*` answer 503, and each room closes its sockets when it next wakes up, which takes four minutes at most. When we tried it, a test display was cut off after less than three. Only the site and `/send` stay. Casts that are running go on. `bun run deploy` switches it on again, and everybody comes back by themselves: devices keep trying, at most every 30 seconds each. To close every socket once and go on, do one after the other, with five minutes in between.
+From then on `/v1/*` and `/.well-known/*` answer 503, and each room closes its sockets when it next wakes up, which takes four minutes at most. When we tried it, a test display was cut off after less than three. The site and the page that sends stay, and the page says that the relay is out of order. Casts that are running go on. `bun run deploy` switches it on again, and everybody comes back by themselves: devices keep trying, at most every 30 seconds each. To close every socket once and go on, do one after the other, with five minutes in between.
 
 To take the site away too, delete the routes in the dashboard.

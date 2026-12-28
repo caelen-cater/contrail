@@ -6,7 +6,7 @@ import { clock, heading, onButton, spokenTime, straying } from '../src/button/wo
 import { ContrailError, type FailureReason } from '../src/error.ts'
 
 const REASONS: FailureReason[] = [
-  'bad_link', 'link_changed', 'bad_code', 'code_unknown', 'too_many_codes', 'needs_app', 'offline', 'no_connection', 'relay_busy', 'relay_refused', 'timeout',
+  'bad_link', 'link_changed', 'bad_code', 'code_unknown', 'too_many_codes', 'needs_app', 'offline', 'no_connection', 'relay_down', 'relay_busy', 'relay_refused', 'timeout',
   'forgotten', 'wrong_device', 'crowded', 'out_of_date', 'declined', 'no_answer', 'not_allowed', 'too_many_numbers', 'code_replaced', 'visit_over', 'switched_off',
   'busy', 'not_supported', 'nothing_on', 'bad_address', 'load_failed', 'format', 'protected', 'network_blocked', 'browser_too_old', 'page_broken', 'unexpected',
 ]

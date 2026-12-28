@@ -70,7 +70,7 @@ type Stage = 'load' | 'find' | 'code' | 'capture' | 'join' | 'ask' | 'show' | 'l
 
 const STAGES: Readonly<Record<FailureReason, Stage>> = {
   page_broken: 'load', browser_too_old: 'load',
-  bad_link: 'find', link_changed: 'find', needs_app: 'find', offline: 'find', no_connection: 'find', relay_busy: 'find',
+  bad_link: 'find', link_changed: 'find', needs_app: 'find', offline: 'find', no_connection: 'find', relay_down: 'find', relay_busy: 'find',
   relay_refused: 'find', timeout: 'find', wrong_device: 'find', out_of_date: 'find',
   bad_code: 'code', code_unknown: 'code', too_many_codes: 'code',
   insecure_page: 'capture', no_screen_capture: 'capture', cancelled: 'capture', screen_blocked_by_system: 'capture',
