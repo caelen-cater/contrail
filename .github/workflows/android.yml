@@ -287,7 +287,7 @@ jobs:
           # As it is sold now, without anything of Google's, and a tablet that stands somewhere as a display.
           - { name: Phone, api: 36, image: google_apis, abi: x86_64, device: pixel_7 }
           - { name: Phone, api: 30, image: default, abi: x86_64, device: pixel_4 }
-          - { name: Tablet, api: 35, image: google_apis, abi: x86_64, device: pixel_tablet, only: 'the first start,typed code,as a display,in the dark' }
+          - { name: Tablet, api: 35, image: google_apis, abi: x86_64, device: pixel_tablet, size: 1600x1000, density: 200, only: 'the first start,typed code,as a display,in the dark' }
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -311,7 +311,7 @@ jobs:
         with: { name: receiver, path: target/debug, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - name: Start the phone
         timeout-minutes: 12
-        env: { EMULATOR_POSTER: apps/android/e2e/poster.png }
+        env: { EMULATOR_POSTER: apps/android/e2e/poster.png, EMULATOR_SIZE: '${{ matrix.size }}', EMULATOR_DENSITY: '${{ matrix.density }}' }
         run: chmod +x target/debug/contrail-receiver && .github/android-emulator.sh phone ${{ matrix.device }} "system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}" ${{ inputs.gpu || 'swangle_indirect' }} 5554 -camera-back virtualscene -camera-front emulated
       - name: Cast from it
         timeout-minutes: 45
