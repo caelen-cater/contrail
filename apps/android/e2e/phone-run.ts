@@ -108,7 +108,9 @@ const approve = () => until('someone to ask', async () => (await tv.status()).ap
 /** Shares the screen, unless it is shared already. */
 async function share(): Promise<void> {
   if (phone.view?.scene === 'mirror') return
-  await atTheDisplay()
+  // A display that does not know the phone yet has not said its name.
+  if (phone.view?.scene === 'ready') await phone.front()
+  else await atTheDisplay()
   await phone.tap('Share this screen')
   await phone.agreeToFilm().catch(async () => {
     // On a slow emulator the part of the system that asks may end instead, right after the start.
