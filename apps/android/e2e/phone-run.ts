@@ -512,8 +512,9 @@ const steps: Record<string, () => Promise<string | void>> = {
         const more = (await phone.nodes()).find(({ text }) => /^(Done|Add|Select|Open)\b/i.test(text))
         if (more) await phone.tap(more.text)
       }
-      await tv.waitFor('the photo', ({ cast }) => cast.state === 'playing' && cast.media?.mime === 'image/png', 60_000)
-      await phone.waitFor('the photo on the card', view => view.scene === 'remote' && view.playing?.mime === 'image/png')
+      // Whichever photo stands first. The one of the step before is a JPEG by now.
+      await tv.waitFor('the photo', ({ cast }) => cast.state === 'playing' && (cast.media?.mime ?? '').startsWith('image/'), 60_000)
+      await phone.waitFor('the photo on the card', view => view.scene === 'remote' && view.playing?.mime?.startsWith('image/'))
       await phone.tap('Stop')
       await idle()
       await phone.scene('ready')
@@ -528,7 +529,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     if (sdk < 34) return 'not run: this Android has only the whole screen'
     await atTheDisplay()
     await phone.tap('Share this screen')
-    await phone.agreeToFilm('Settings')
+    await phone.agreeToFilm('Clock')
     await tv.waitFor('the app', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'mirror', 40_000)
     await until('the app on the display', () => readFrames(tv.frames).length > 3 && varied() > 5, 30_000)
     const { width, height } = readFrames(tv.frames).at(-1)!
@@ -562,9 +563,8 @@ const steps: Record<string, () => Promise<string | void>> = {
       const stack = /(?:Task|Stack) id=(\d+)/.exec(stacks.find(text => text.includes(`${APP}/`)) ?? '')?.[1]
       expect(stack, `the app has no task: ${stacks.join(' | ').slice(0, 400)}`)
       await phone.shell('am', 'stack', 'remove', stack)
-      await Bun.sleep(3000)
-      const activities = await phone.shell('dumpsys', 'activity', 'activities').text()
-      expect(!activities.includes(`${APP}/sh.contrail.phone.MainActivity`) || !/Hist.*sh\.contrail\.phone\.MainActivity/.test(activities), 'the app is still open')
+      await until('the app to be gone from the screen', async () => !(await phone.shell('am', 'stack', 'list').text()).includes(`${APP}/`), 15_000)
+      await Bun.sleep(1500)
       const now = await lent()
       await phone.say('seek 40000')
       await tv.waitFor('the jump', ({ cast }) => (cast.media?.position ?? 0) > 39_000 && cast.state === 'playing', 20_000)

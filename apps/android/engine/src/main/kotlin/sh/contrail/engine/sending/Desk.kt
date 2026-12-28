@@ -282,6 +282,7 @@ class Desk(
 
     /** This device is on another network, or on one again. */
     fun networkChanged() = act {
+        visit?.isApart = false
         visit?.hurry()
         visit?.cast?.networkChanged()
         askCodeLength()

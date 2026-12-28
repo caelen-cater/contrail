@@ -215,6 +215,12 @@ const steps: Record<string, () => Promise<string | void>> = {
     await tv.waitFor('the file', state => state.phase === 'LIVE', 40_000)
     await settle()
     expect(look(await tv.picture('file'), [0.1, 0.1, 0.9, 0.9]).varied > 0.05, 'the file is one plain colour')
+    // A photo has all of its bytes in a moment, and then nothing moves on the connection for as long as people look at it.
+    await ana.page.locator('input[type=file]').first().setInputFiles(join(films.folder, 'plan.png'))
+    await tv.waitFor('the photo', state => state.phase === 'LIVE' && state.title === 'plan', 40_000)
+    await Bun.sleep(35_000)
+    expect(tv.state.phase === 'LIVE' && tv.state.title === 'plan' && !tv.state.notice, 'the photo did not stay')
+    await shows('photo', 'file-photo')
     await tv.press('MEDIA_STOP')
     await tv.waitFor('home', home)
     await ana.leave()

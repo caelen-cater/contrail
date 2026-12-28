@@ -107,7 +107,7 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
             is Content.Live -> CastMode.Mirror
             is Content.Link -> CastMode.Url
             // Straight across the network when nothing is in between, and over the media connection otherwise.
-            is Content.File -> if (visit.localAddress() != null && CastMode.Url in modes) CastMode.Url else CastMode.File
+            is Content.File -> if (!visit.isApart && visit.localAddress() != null && CastMode.Url in modes) CastMode.Url else CastMode.File
         }
         if (wanted !in modes) return desk.fail(Failure(Reason.NOT_SUPPORTED, "the display has no $wanted", mode = wanted))
         desk.remember(content)
@@ -173,6 +173,7 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
      */
     private fun sendOverChannel() {
         Log.info("the display cannot fetch the file, so it goes over the media connection")
+        visit.isApart = true
         unserve()
         sid = newSessionId()
         loaded = false

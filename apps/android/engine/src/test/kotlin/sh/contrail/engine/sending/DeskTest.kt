@@ -166,6 +166,15 @@ class DeskTest {
         // The player of this display fetches nothing, as if there were no way from it to the phone.
         while (bench.player.last?.source !is MediaSource.File && System.nanoTime() < deadline) Thread.sleep(50)
         assertTrue("it is still told to fetch ${bench.player.last?.source}", bench.player.last?.source is MediaSource.File)
+        // The next one does not wait to find that out again.
+        val before = bench.player.last
+        desk.show(Content.File(outgoing(file.path)))
+        while (bench.player.last === before && System.nanoTime() < deadline + 5_000_000_000) Thread.sleep(20)
+        assertTrue(bench.player.last !== before && bench.player.last?.source is MediaSource.File)
+        desk.networkChanged()
+        desk.show(film)
+        desk.show(Content.File(outgoing(file.path)))
+        desk.until("the file, straight across the other network") { (bench.player.last?.source as? MediaSource.Url)?.url?.contains("/f/") == true }
     }
 
     @Test

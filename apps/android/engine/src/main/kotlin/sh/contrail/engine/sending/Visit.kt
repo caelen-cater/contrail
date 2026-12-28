@@ -71,6 +71,9 @@ internal class Visit(private val desk: Desk, val id: String, private var way: Wa
     private var online: Boolean? = null
     private var giveUpAt: Long? = null
     var cast: Cast? = null
+
+    /** The display could not fetch a file from this device. The next one need not try that way again. */
+    var isApart = false
     private val asked = HashMap<Long, (Outcome) -> Unit>()
 
     val isAccepted get() = approval == Approval.ACCEPTED
