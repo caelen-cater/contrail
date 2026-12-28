@@ -42,6 +42,7 @@ const RELAY: Record<RelayFault, string> = {
   "no-limits": "relay.limits.turn",
   "limits-too-strict": "relay.limits.new-codes",
   "one-queue-for-the-room": "relay.limits.pake-flood",
+  "turn-without-saying-so": "relay.turn.credentials",
 };
 
 const RECEIVER: Record<ReceiverFault, string> = {

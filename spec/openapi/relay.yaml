@@ -90,7 +90,7 @@ paths:
       security: [{ deviceToken: [] }]
       responses:
         "200":
-          description: ICE servers, in the shape of RTCIceServer. Empty when the relay has none
+          description: ICE servers, in the shape of RTCIceServer. STUN servers alone, or nothing, when the relay has no TURN server or its limit is reached
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IceServers" }
@@ -179,7 +179,7 @@ components:
         features:
           type: array
           items: { type: string }
-          description: "Known values: pair-code, turn, web"
+          description: "Known values: pair-code, turn (it has a TURN server, not only STUN), web"
         maxEnvelope: { type: integer, minimum: 65536 }
         codeLength:
           type: integer

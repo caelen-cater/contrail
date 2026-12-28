@@ -262,7 +262,7 @@ A receiver sends `renew` as soon as it gets `relay.ready`, and again each time h
 
 **`GET /v1/pair/code/:code`** needs no token. It answers `{ "deviceId": "..." }`, or 404.
 
-**`POST /v1/turn`** needs any token. It answers `{ "iceServers": [...], "ttl": 3600 }`. `iceServers` has the shape of WebRTC's `RTCIceServer` list. It is empty when the relay has no TURN server, or has reached the amount its operator is willing to pay for. Credentials last at most one hour.
+**`POST /v1/turn`** needs any token. It answers `{ "iceServers": [...], "ttl": 3600 }`. `iceServers` has the shape of WebRTC's `RTCIceServer` list. It names no TURN server when the relay has none, or has reached the amount its operator is willing to pay for. It then holds STUN servers alone, or nothing. Credentials last at most one hour.
 
 **`GET /c/:deviceId`** serves the web sender for any well-formed device ID, whether or not the device exists. `GET /send` serves the same page, ready for a typed code. `GET /` does too, unless the relay has a site there, which then has to offer a field for the code.
 
@@ -278,6 +278,14 @@ A receiver sends `renew` as soon as it gets `relay.ready`, and again each time h
   "codeLength": 6
 }
 ```
+
+`features` says what this relay has:
+
+| Name | The relay |
+| --- | --- |
+| `pair-code` | gives out typed codes and finds the receiver that has one |
+| `turn` | has a TURN server and gives out credentials for it, up to what its operator is willing to pay for. A relay that only names STUN servers MUST NOT list this |
+| `web` | serves the web sender |
 
 `codeLength` is optional: the number of characters in the longest code this relay has given out and not yet forgotten, both halves together. A sender app can then connect as soon as a code is complete. Without it, the app waits for the person to press a button, because `K74M9X` may be the beginning of a longer code, and a wrong guess is not free.
 

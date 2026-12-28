@@ -601,19 +601,24 @@ test("token.refused", "5.3", "A missing, wrong or altered token is 401", async (
   status(await target.request("POST", "/v1/turn", { headers: { Authorization: `Basic ${good}` } }), 401, "unauthorized", "a token in the wrong scheme");
 });
 
-test("turn.credentials", "5.3", "Both roles get ICE servers that last at most an hour", async ({ target, duo }) => {
+test("turn.credentials", "5.3", "Both roles get ICE servers that last at most an hour, with a TURN server only if the relay lists one", async ({ target, duo }) => {
   const { sender, receiver } = await duo();
+  let relayed = 0;
   for (const s of [sender, receiver]) {
     const a = await target.request("POST", "/v1/turn", { token: s.ready.token });
     if (a.status === 404 && !target.has("turn")) skip("this relay has no TURN");
     status(a, 200, null, "POST /v1/turn");
-    if (!target.has("turn")) equal(a.body.iceServers, [], "iceServers of a relay without TURN");
     for (const server of a.body.iceServers)
       for (const url of server.urls) {
         check(/^(stun|stuns|turn|turns):/.test(url), "not the URL of an ICE server", "stun: or turn:", url);
-        if (/^turns?:/.test(url)) check(server.username && server.credential, "a TURN server without credentials", "username and credential", server);
+        if (!/^turns?:/.test(url)) continue;
+        relayed++;
+        check(target.has("turn"), 'a TURN server from a relay that does not list "turn" in its features', "STUN servers alone, or none", server);
+        check(server.username && server.credential, "a TURN server without credentials", "username and credential", server);
       }
   }
+  // A limit on what TURN may cost is allowed, so this cannot be told from a relay that promises what it has not.
+  if (target.has("turn") && relayed === 0) skip('the relay lists "turn" and gave no TURN server: either its limit is reached, or it should not list it');
 });
 
 // ---------------------------------------------------------------- typed codes

@@ -40,7 +40,8 @@ export type RelayFault =
   | "says-peers-to-senders"
   | "no-limits"
   | "limits-too-strict"
-  | "one-queue-for-the-room";
+  | "one-queue-for-the-room"
+  | "turn-without-saying-so";
 
 interface SocketData {
   room: string;
@@ -227,7 +228,8 @@ export class ModelRelay {
       const who = this.token(request);
       if (!who) return this.error(401, "unauthorized", "A token is needed");
       const wait = this.over("turn", who.id, 10, 60_000);
-      return wait === null ? this.json(200, { iceServers: [], ttl: 3600 }) : this.tooMany(wait);
+      const iceServers = this.has("turn-without-saying-so") ? [{ urls: ["turn:turn.example:3478"], username: "a", credential: "b" }] : [];
+      return wait === null ? this.json(200, { iceServers, ttl: 3600 }) : this.tooMany(wait);
     }
     return this.error(404, "not_found", "No such route");
   }
