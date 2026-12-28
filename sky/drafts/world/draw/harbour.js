@@ -137,8 +137,8 @@ export class Wakes {
       vec3 at = eye + rel; float s = k.x, x = abs(k.y), w = max(abs(dFdx(k.y)) + abs(dFdy(k.y)), .01); vec4 g = texture(grain, at.xz / 19.), g2 = texture(grain, at.xz / 5.3);
       float half_ = k.z * (.36 + .22 * smoothstep(0., 25., s)) + .006 * s, foam = between(x, -half_, half_, w) * (.9 * exp(-s / 38.) * smoothstep(.3, .7, g2.g + exp(-s / 12.) * .6) + .20 * exp(-s / 260.) * smoothstep(.25, .75, g.r + .3 * exp(-s / 90.)));
       // The arms are the crests of many short waves, one behind the other, each a little further out
-      float arm = .34 * s + k.z * .45, every = .30 * k.w * k.w + 2., turn_ = fract((s * .82 - x * .57) / every), crests = smoothstep(.0, .25, turn_) * smoothstep(.62, .3, turn_); crests = mix(crests, .3, smoothstep(.3, 1., w / every * 2.));
-      float wide = 1. + .05 * s; foam += between(x, arm - wide, arm + wide * .25, w) * crests * (.70 * exp(-s / 40.) + .13 * exp(-s / 190.)) * (.5 + g.g);
+      float arm = .34 * s + k.z * .45, every = .17 * k.w * k.w + 2., turn_ = fract((s * .82 - x * .57) / every), crests = smoothstep(.0, .25, turn_) * smoothstep(.62, .3, turn_); crests = mix(crests, .3, smoothstep(.3, 1., w / every * 2.));
+      float wide = 1.2 + .085 * s; foam += between(x, arm - wide, arm + wide * .2, w) * smoothstep(arm - wide * 1.1, arm, x) * crests * (.62 * exp(-s / 36.) + .11 * exp(-s / 170.)) * (.5 + g.g);
       foam *= smoothstep(-1., 3., s) * smoothstep(1100., 600., s); vec3 c = vec3(.62) * (sunAt(at) * max(sunTo.y, 0.) + skyAt(at, vec3(0., 1., 0.))) / PI; vec4 a = airTo(at); foam = clamp(foam, 0., 1.); o = vec4((c * a.w + a.rgb) * foam, foam);
     }`, 'wakes')
     this.array = gl.createVertexArray(); this.buffer = gl.createBuffer(); gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)

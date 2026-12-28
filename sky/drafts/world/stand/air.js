@@ -91,7 +91,7 @@ export const AIR = `${COMMON} ${LIGHT} ${TURN}
 uniform sampler2D airSky, airRound, airCloud; uniform sampler3D airWay; uniform vec4 lens; uniform vec3 ahead, aside, above, eye; uniform float exposure, airTime, cloudy;
 vec3 sunAt(vec3 at) { return sunLight * through(at, sunTo) * smoothstep(-.012, .004, dot(normalize(at + vec3(0., R, 0.)), sunTo) + sqrt(max(at.y, 0.) * 2. / R)) * exposure; }
 vec3 moonAt(vec3 at) { return moonLight * through(at, moonTo) * exposure; }
-vec3 glow() { return vec3(.45, .62, 1.) * 2.2e-6; }
+vec3 glow() { return vec3(.45, .62, 1.) * 4.5e-6; }
 vec3 skyAt(vec3 at, vec3 n) {
   vec3 l = .282095 * texelFetch(airRound, ivec2(0, 0), 0).rgb + .488603 * (n.y * texelFetch(airRound, ivec2(1, 0), 0).rgb + n.z * texelFetch(airRound, ivec2(2, 0), 0).rgb + n.x * texelFetch(airRound, ivec2(3, 0), 0).rgb);
   l += 1.092548 * (n.x * n.y * texelFetch(airRound, ivec2(4, 0), 0).rgb + n.y * n.z * texelFetch(airRound, ivec2(5, 0), 0).rgb + n.x * n.z * texelFetch(airRound, ivec2(7, 0), 0).rgb);
@@ -120,7 +120,7 @@ uniform sampler2D picture; uniform float stars;
 void main() {
   vec3 c = texelFetch(picture, ivec2(gl_FragCoord.xy), 0).rgb;
   c *= 1.5; float l = dot(c, vec3(.25, .65, .1)); // a long shoulder: the sun on the sea is a hundred times as bright as the land
-  c = mix(c, l * vec3(.80, .95, 1.22), night * .55 * (1. - smoothstep(.02, .5, l))); // eyes see little colour in the dark
+  c = mix(c, l * vec3(.62, .92, 1.45), night * .42 * (1. - smoothstep(.02, .5, l))); // eyes see little colour in the dark
   c = c * (1. + c / 400.) / (1. + c); c = min(c, 1.); c = mix(vec3(dot(c, vec3(.25, .65, .1))), c, 1.2);
   c = max(mix(c, c * c * (3. - 2. * c), .75), 0.);
   c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c));

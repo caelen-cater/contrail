@@ -48,14 +48,16 @@ export class World {
   constructor(gl, { air, step = 3, seed = 7, make = null, skip = [] } = {}) {
     Object.assign(this, { gl, air, step, seed, skip, frames: {} })
     for (const name of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear', 'EXT_float_blend']) gl.getExtension(name)
-    this.water = new Water(gl)
+    // What a step costs and gives. 3: nothing is spared, 2: ordinary computers, 1: small ones, 0: the least that is still this place
+    this.how = { map: [512, 512, 1024, 1024][step], wide: [512, 1024, 2048, 2048][step], shade: [512, 512, 1024, 1024][step], page: [512, 512, 1024, 1024][step], waves: [128, 128, 256, 256][step] }
+    this.water = new Water(gl, this.how.waves)
     this.ground = new Ground(gl, air.source, WATER)
     this.leanProgram = program(gl, WHOLE, LEAN, 'lean')
     this.useProgram = program(gl, WHOLE, USE, 'use')
     this.topsProgram = program(gl, WHOLE, TOPS, 'tops')
     this.shadeProgram = program(gl, WHOLE, SHADE, 'shade')
     this.houses = new Houses(gl, air.source)
-    this.trees = new Trees(gl, air.source)
+    this.trees = new Trees(gl, air.source, { page: this.how.page })
     this.solid = new Solid(gl, air.source); this.things = new Things(gl, air.source); this.wakes = new Wakes(gl, air.source); this.lights = new Lights(gl, air.source, WATER)
     this.grass = new Grass(gl, air.source); this.screen = eveningPicture(gl)
     this.took = {}
@@ -64,14 +66,14 @@ export class World {
 
   async build(make) {
     const { gl } = this, start = performance.now()
-    const land = this.land = await (make ?? inWorker)(this.seed), n = land.maps[0].n
+    const land = this.land = await (make ?? inWorker)(this.seed, this.how.map), n = land.maps[0].n
     this.took.make = performance.now() - start
     this.mapAt = new Float32Array(land.maps.flatMap(m => [m.x0, m.z0, m.cell, m.n]))
     this.heights = texture(gl, { width: n, deep: MAPS, format: 'r32f', near: true })
     this.facts = texture(gl, { width: n, deep: MAPS, format: 'rgba16f' })
     this.slopes = texture(gl, { width: n, deep: MAPS, format: 'rg16f', levels: true, sharp: 8 })
-    this.shades = texture(gl, { width: 1024, deep: MAPS, format: 'r16f' })
-    this.shadeNow = [0, 1].map(() => texture(gl, { width: 1024, format: 'r16f' }))
+    this.shades = texture(gl, { width: this.how.shade, deep: MAPS, format: 'r16f' })
+    this.shadeNow = [0, 1].map(() => texture(gl, { width: this.how.shade, format: 'r16f' }))
     this.surface = texture(gl, { width: n, deep: MAPS, format: 'r32f', near: true })
     this.grain = texture(gl, { width: 512, format: 'rgba8', data: land.grain, levels: true, repeat: true, sharp: 4 }); this.grain.mips()
     let longest = 0
@@ -105,7 +107,7 @@ export class World {
 
   /** The picture of the land from above, in three widths, a piece at a time. */
   async paint(land) {
-    const { gl } = this, n = [512, 1024, 2048, 2048][this.step], cells = [16, 64, 256], many = [2, 4, 5, 6][this.step], pieces = 4
+    const { gl } = this, n = this.how.wide, cells = [16, 64, 256], many = [2, 4, 5, 6][this.step], pieces = 4
     this.wideLand = texture(gl, { width: n, deep: 3, format: 'srgb8', levels: true, sharp: [2, 4, 8, 8][this.step] }); this.wideAt = new Float32Array(12)
     this.ground.wide.check?.()
     for (let i = 0; i < 3; i++) {
@@ -163,7 +165,7 @@ export class World {
     const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.021 * frame.camera.exposure, screen: this.screen, time: frame.time }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE)
     const has = name => !this.skip.includes(name)
-    if (has('ground')) this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: [1, 2, 3, 4][this.step], procedural: [3, 6, 12, 14][this.step], wideLand: this.wideLand, wideAt: this.wideAt }, tiles)
+    if (has('ground')) this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: [1, 2, 3, 4][this.step], procedural: [3, 7, 14, 24][this.step], wideLand: this.wideLand, wideAt: this.wideAt }, tiles)
     gl.disable(gl.CULL_FACE)
     if (has('trees')) this.trees.shadows(shared, planes, treeRing)
     const houses = has('houses') && this.houses.draw(shared, planes, houseRing)
@@ -216,11 +218,11 @@ function crowns(gl, frames) {
   return t
 }
 
-function inWorker(seed) {
+function inWorker(seed, n) {
   return new Promise((done, fail) => {
     const worker = new Worker(new URL('./make/worker.js', import.meta.url), { type: 'module' })
     worker.onmessage = ({ data }) => { done(data); worker.terminate() }
     worker.onerror = event => { fail(new Error(event.message)); worker.terminate() }
-    worker.postMessage({ seed })
+    worker.postMessage({ seed, n })
   })
 }

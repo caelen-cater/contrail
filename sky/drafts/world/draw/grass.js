@@ -7,7 +7,7 @@ const CELL = 0.42, SPAN = 24, BLADES = 7
 
 const VERTEX = `
 layout(location = 0) in vec4 patch_; uniform mat4 turn; uniform vec3 eye; uniform float time, reach;
-out vec3 rel, n, tone; out float up; flat out vec2 root;
+out vec3 rel; flat out vec3 n, tone; out float up; flat out vec2 root;
 ${EARTH} ${MAP} ${DICE} ${FIELDS} ${LANDUSE} ${PLOT}
 void main() {
   int i = gl_InstanceID, b = gl_VertexID / 3, k = gl_VertexID % 3; ivec2 c = ivec2(patch_.xy) + ivec2(i % ${SPAN}, i / ${SPAN}); uint h = dice2(c); vec2 p = (vec2(c) + vec2(unit(h), unit(again(h)))) * ${CELL};
@@ -25,11 +25,12 @@ void main() {
   n = normalize(vec3(dir.x * .55, .8, dir.y * .55)); tone = colour * mix(vec3(.9), vec3(1.25, 1.12, .95), unit(again(hb + 5u))); gl_Position = turn * vec4(rel, 1.);
 }`
 const FRAGMENT = air => `
-in vec3 rel, n, tone; in float up; flat in vec2 root; layout(location = 0) out vec4 o; ${EARTH} ${MAP} ${DICE} ${air} ${HOME} uniform sampler2D grain; uniform float lampLight;
+in vec3 rel; flat in vec3 n, tone; in float up; flat in vec2 root; layout(location = 0) out vec4 o; ${EARTH} ${MAP} ${DICE} ${air} ${HOME} uniform sampler2D grain; uniform float lampLight;
 void main() {
+  float tip = clamp(up, 0., 1.); // a blade is thinner than a pixel, and at its rim the card guesses beyond it
   vec3 at = eye + rel, v = normalize(rel), m = normalize(n), to = sunTo.y < -.02 ? moonTo : sunTo; float w; int l = mapFor(root, 0, w); float dark = smoothstep(.5, -.5, textureLod(shades, onMap(l, root), 0.).r) * shadeAt(at);
-  vec3 sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02); float through_ = pow(max(dot(v, to), 0.), 3.) * up;
-  vec3 c = tone * (sun * dark * (max(dot(m, to), 0.) * .8 + .25 * to.y + through_ * 1.2) + skyAt(at, vec3(0., 1., 0.)) * (.45 + .55 * up)) / PI * (.55 + .75 * up) + tone * homeGlow(at, vec3(0., 1., 0.)) * (.4 + 1.1 * up) + tone * lampLight * textureLod(facts, onMap(l, root), 0.).w;
+  vec3 sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02); float through_ = pow(max(dot(v, to), 0.), 3.) * tip;
+  vec3 c = tone * (sun * dark * (max(dot(m, to), 0.) * .8 + .25 * to.y + through_ * 1.2) + skyAt(at, vec3(0., 1., 0.)) * (.55 + .45 * tip)) / PI * (.78 + .5 * tip) + tone * homeGlow(at, vec3(0., 1., 0.)) * (.5 + 1. * tip) + tone * lampLight * textureLod(facts, onMap(l, root), 0.).w;
   vec4 a = airTo(at); o = vec4(c * a.w + a.rgb, 1.);
 }`
 

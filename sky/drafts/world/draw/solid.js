@@ -65,7 +65,7 @@ float between(float g, float a, float b, float w) { return clamp((min(g + w * .5
 /** Light on a thing: at is where it is, m where it faces, high how far above the ground. */
 vec3 lightOn(vec3 at, vec3 m, float high, float open) {
   float w; int l = mapFor(at.xz, 0, w); float dark = smoothstep(.5, -.5, textureLod(shades, onMap(l, at.xz + m.xz * 1.2), 0.).r - high) * shadeAt(at);
-  vec3 sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02), to = sunTo.y < -.02 ? moonTo : sunTo; vec3 lamps = lampLight * factsAt(at.xz + m.xz * 2.).w * vec3(1., .72, .42) * exp(-max(high, 0.) / 5.) * .5;
+  vec3 sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02), to = sunTo.y < -.02 ? moonTo : sunTo; vec3 lamps = lampLight * factsAt(at.xz + m.xz * 2.).w * vec3(1., .60, .28) * exp(-max(high, 0.) / 5.) * .5;
   return (sun * max(dot(m, to), 0.) * dark + skyAt(at, m) * open + (sun * max(to.y, 0.) + skyAt(at, vec3(0., 1., 0.))) * vec3(.05, .055, .035) * (1. - m.y)) / PI + lamps;
 }`
 

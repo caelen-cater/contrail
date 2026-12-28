@@ -1,19 +1,19 @@
 // The sea: waves that are sums of many small ones and repeat without a seam, the sky and the sun in them, foam at the shore.
 import { WHOLE, into, program, texture, whole } from './gl.js'
 
-const TILES = [2311, 337, 61, 11.3], N = 256
+const TILES = [2311, 523, 101, 23]
 
 // Each texel adds up waves whose lengths fit the tile. Besides the slope, its square is kept, so that when far waves
 // melt into one pixel the sea stays as rough as it was (after Bruneton, Neyret, Holzschuch, 2010, and LEAN mapping).
 const WAVES = `in vec2 spot; layout(location = 0) out vec4 o;
-uniform vec4 list[48]; uniform float time;
+uniform vec4 list[48]; uniform float height;
 void main() {
   vec2 s = vec2(0.); float h = 0., crest = 0.;
   for (int i = 0; i < 48; i++) {
     vec4 w = list[i]; float a = 6.2831853 * dot(spot, w.xy) + w.w, k = length(w.xy);
     float c = cos(a), q = sin(a); s += w.z * w.xy / k * c; h += w.z * q; crest += w.z * q;
   }
-  o = vec4(s, dot(s, s), smoothstep(2.6, 3.6, crest / sqrt(24. * list[0].z * list[0].z)));
+  o = vec4(s, dot(s, s), smoothstep(2.6, 3.6, crest / height));
 }`
 
 export const WATER = `
@@ -62,14 +62,14 @@ vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
 `
 
 export class Water {
-  constructor(gl) {
+  constructor(gl, n = 256) {
     this.gl = gl; this.frames = {}
     this.program = program(gl, WHOLE, WAVES, 'waves')
-    this.one = texture(gl, { width: N, deep: 4, format: 'rgba16f', levels: true, repeat: true, sharp: 4 })
+    this.one = texture(gl, { width: n, deep: 4, format: 'rgba16f', levels: true, repeat: true, sharp: 4 })
     // Waves of a fresh breeze: from the swell of 300 m down to ripples of 20 cm
     const wind = [0.86, 0.5], roll = (() => { let s = 77; return () => { s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b1 | 0; return ((s ^ (s >>> 12)) >>> 0) / 4294967296 } })()
     this.lists = TILES.map((tile, t) => {
-      const list = [], low = [5, 4, 4, 3][t], high = [26, 30, 32, 44][t]
+      const list = [], low = [6, 6, 6, 6][t], high = [24, 28, 32, 80][t]
       while (list.length < 48) {
         const k = low * (high / low) ** roll(), a = (roll() + roll() + roll() - 1.5) * 1.9 + Math.atan2(wind[1], wind[0]) - t * 0.7, x = Math.round(Math.cos(a) * k), y = Math.round(Math.sin(a) * k)
         if (!x && !y) continue
@@ -77,7 +77,8 @@ export class Water {
         list.push([x, y, 0, roll() * 6.2831853, Math.sqrt(g + 7.3e-5 * (6.2831853 / long) ** 3), long])
       }
       const steep = [0.0005, 0.0045, 0.0105, 0.0145][t] // the variance of slope that this tile brings
-      for (const w of list) w[2] = Math.sqrt(steep * 2 / 48)
+      const strong = list.map(() => Math.sqrt(-Math.log(roll() * 0.98 + 0.01))), all = strong.reduce((sum, a) => sum + a * a / 2, 0); list.forEach((w, i) => { w[2] = strong[i] * Math.sqrt(steep / all) })
+      list.height = Math.sqrt(steep)
       return list
     })
     this.size = TILES
@@ -89,7 +90,7 @@ export class Water {
     for (let t = 0; t < 4; t++) {
       this.lists[t].forEach((w, i) => { data[i * 4] = w[0]; data[i * 4 + 1] = w[1]; data[i * 4 + 2] = w[2]; data[i * 4 + 3] = (w[3] - w[4] * time) % 6.2831853 })
       into(gl, this.frames, this.one, t)
-      gl.uniform4fv(this.program.at('list'), data); whole(gl)
+      gl.uniform4fv(this.program.at('list'), data); gl.uniform1f(this.program.at('height'), this.lists[t].height); whole(gl)
     }
     this.one.mips()
   }

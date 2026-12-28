@@ -61,7 +61,7 @@ void main() {
   float l0; int l = mapFor(place, 0, l0); float dark = smoothstep(.6, -.6, textureLod(shades, onMap(l, at.xz + m.xz * mapAt[l].z), 0.).r - max(local.y, 0.)) * shadeAt(at);
   vec3 sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02), to = sunTo.y < -.02 ? moonTo : sunTo; float open = part == 2 ? 1. : mix(.55, .95, low);
   vec3 bounce = (sun * max(to.y, 0.) + skyAt(at, vec3(0., 1., 0.))) / PI * vec3(.09, .10, .06) * (part == 2 ? 0. : .5);
-  vec4 fact = factsAt(at.xz + m.xz * 2.5); vec3 lamps = lampLight * fact.w * vec3(1., .72, .42) * exp(-max(local.y, 0.) / 5.) * (part == 2 ? .22 : 1.3);
+  vec4 fact = factsAt(at.xz + m.xz * 2.5); vec3 lamps = lampLight * fact.w * vec3(1., .60, .28) * exp(-max(local.y, 0.) / 5.) * (part == 2 ? .22 : 1.3);
   vec3 light = (sun * max(dot(m, to), 0.) * dark + skyAt(at, m) * open) / PI + bounce + lamps;
   vec4 a = airTo(at); o = vec4((c * (1. - wax) * light + more) * a.w + a.rgb, 1.);
 }`

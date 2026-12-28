@@ -10,7 +10,7 @@ ${EARTH} ${MAP}
 void main() {
   float g = b.w > .5 ? heightAt(a.xz) : 0.; vec3 at = fromEye(a.xz, g + a.y, eye); float d = length(at), r = max(.16 / (d * angle), .85), size = wide > 0. ? wide * r : 2.6 * r;
   vec4 p = turn * vec4(at * (1. - min(.9, .5 * d / 60.) / d), 1.); vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2. - 1.;
-  q = corner * size; core = r; float big = r * angle; c = b.rgb * a.w * 91. * lampLight / (d * d * 1.5708 * big * big); c = min(c, vec3(60. * b.rgb)); 
+  q = corner * size; core = r; float big = r * angle; c = b.rgb * a.w * 64. * lampLight / (d * d * 1.5708 * big * big); c *= 1. / (1. + max(c.r, max(c.g, c.b)) / 9.); 
   p.xy += corner * size * pixel * p.w; gl_Position = p;
 }`
 const FRAGMENT = air => `
@@ -55,11 +55,11 @@ export class Lights {
   set(land, water, pier) {
     const near = [], far = [], wet = [], { lamps, lights, houses, harbour, town } = land
     const put = (x, z, y, strong, colour) => { near.push(x, y, z, strong, ...colour, 1); if (Math.hypot(x - town.x, z - town.z) < 1500 && water(x, z) < 52) wet.push(x, y, z, strong, ...colour, 1) }
-    for (let i = 0; i < lamps.length; i += 4) { const cold = (i * 7919 % 97) / 97; put(lamps[i], lamps[i + 1], lamps[i + 2], lamps[i + 3] ? 0.5 : 1, cold < 0.75 ? [1, 0.62, 0.30] : [1, 0.86, 0.66]) }
+    for (let i = 0; i < lamps.length; i += 4) { const cold = (i * 7919 % 97) / 97; put(lamps[i], lamps[i + 1], lamps[i + 2], (lamps[i + 3] ? 0.5 : 1) * (0.7 + 0.6 * (i * 104729 % 89) / 89), cold < 0.62 ? [1, 0.52, 0.19] : cold < 0.86 ? [1, 0.68, 0.36] : [1, 0.88, 0.70]) }
     for (let i = 0; i < harbour.pier.length; i += 4) { const [x, z] = harbour.pier[i]; near.push(x, 6.5, z, 0.7, 1, 0.66, 0.34, 0); wet.push(x, 6.5, z, 0.7, 1, 0.66, 0.34, 0) }
     // The windows of a house, seen from so far that they are one point
     for (let i = 0; i < houses.length; i += 8) { const luck = houses[i + 7]; if (luck > 0.72) continue; put(houses[i] + Math.sin(houses[i + 2]) * houses[i + 4] * 0.55, houses[i + 1] + Math.cos(houses[i + 2]) * houses[i + 4] * 0.55, 2, 0.16 + 0.42 * (luck * 7 % 1), luck * 13 % 1 < 0.8 ? [1, 0.60, 0.28] : [1, 0.82, 0.60]) }
-    for (let i = 0; i < lights.length; i += 4) { const t = lights[i + 3], cold = t > 0.78; far.push(lights[i], 7, lights[i + 1], lights[i + 2] * 3.6, ...(cold ? [1, 0.88, 0.72] : t > 0.75 ? [1, 0.3, 0.16] : [1, 0.62, 0.30]), 1) }
+    for (let i = 0; i < lights.length; i += 4) { const t = lights[i + 3], cold = t > 0.78; far.push(lights[i], 7, lights[i + 1], lights[i + 2] * 3.6, ...(cold ? [1, 0.88, 0.72] : t > 0.75 ? [1, 0.3, 0.16] : [1, 0.55, 0.22]), 1) }
     const domes = [town.x, 150, town.z, 0.012, 1, 0.62, 0.32, 1500]
     for (const [x, z, reach] of land.places) if (reach > 250) domes.push(x, 100, z, 0.010, 1, 0.62, 0.32, reach * 2.4)
     for (const [x, z, big] of land.cities) domes.push(x, 260, z, 0.012 + 0.022 * big, 1, 0.64, 0.36, 2200 + 3400 * big)

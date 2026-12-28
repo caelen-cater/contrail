@@ -99,7 +99,7 @@ vec3 leafLight(vec3 at, vec3 rel, vec3 n, float open, float hue, float leafy, ve
   float facing = max(dot(n, to) * .72 + .28 * to.y + .12, 0.) * smoothstep(.05, .7, open), through_ = pow(max(dot(v, to), 0.), 4.) * open * .8;
   vec3 leaf = look > 1.5 && look < 2.5 ? vec3(.020, .040, .016) : mix(vec3(.030, .058, .018), vec3(.054, .080, .024), hue * .6 + .4 * fract(kind.x * 17.)); leaf = mix(vec3(.075, .060, .045), leaf, leafy);
   vec3 light = (sun * dark * (facing + through_ * vec3(1.2, 1.3, .5)) + skyAt(at, normalize(n + vec3(0., .5, 0.))) * (.18 + .82 * open)) / PI;
-  light += lampLight * factsAt(at.xz).w * vec3(1., .72, .42) * exp(-high / 4.) * .5 + homeGlow(at, n) * (.3 + .7 * open); return leaf * light;
+  light += lampLight * factsAt(at.xz).w * vec3(1., .60, .28) * exp(-high / 4.) * .5 + homeGlow(at, n) * (.3 + .7 * open); return leaf * light;
 }
 float treeDark(vec3 at, float high, float tall) { float w0; int m = mapFor(at.xz, 0, w0); return smoothstep(3., -1., textureLod(shades, onMap(m, at.xz), 0.).r - high - tall * .3) * shadeAt(at); }
 `
@@ -235,7 +235,7 @@ export class Trees {
   draw(values, planes, ring) {
     const { gl, list, some } = this, [ex, ey, ez] = values.eye; let a = 0, count = 0
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
-    const all = { ...values, book: this.book, ways: this.ways, cut: 0.04 }
+    const all = { ...values, book: this.book, ways: this.ways, cut: gl.getParameter(gl.SAMPLES) > 1 ? 0.04 : 0.5 }
     const close = [[], [], [], []], nearTree = values.nearTree
     for (let i = 0; i < list.length; i += 4) {
       const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey, d = Math.hypot(x, y, z)

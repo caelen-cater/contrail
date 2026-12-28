@@ -222,8 +222,8 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
     if (level < 4) {
       const reach = Math.max(34, step * 1.5)
       for (const h of houses) splat(h[0], h[1], reach, (k, d) => { lived[k] = Math.max(lived[k], smooth(reach, 12, d)) })
-      const pool = Math.max(26, step * 1.4), even = Math.min(1, (18 / step) ** 2)
-      for (const l of lamps) splat(l[0], l[1], pool, (k, d) => { lit[k] += (step > 10 ? even * (1 - d / pool) : (1 - d / pool) / (1 + (d / 6.5) ** 2) ** 1.5) * (l[3] ? 0.6 : 1) })
+      const pool = Math.max(34, step * 1.4), even = Math.min(1, (26 / step) ** 2)
+      for (const l of lamps) splat(l[0], l[1], pool, (k, d) => { lit[k] += (step > 10 ? even * Math.max(0, 1 - d / pool) : Math.max(0, 1 - d / pool) ** 1.5 / (1 + (d / 12) ** 2)) * (l[3] ? 0.6 : 1) })
     }
     // How high the houses stand, in steps of 12.5 cm, for the shadows they throw
     const tall = new Uint8Array(size2)

@@ -11,6 +11,7 @@ gl.getExtension('EXT_color_buffer_float')
 const air = new Air(gl), world = new World(gl, { air, step, skip: (ask.get('skip') ?? '').split(',') })
 
 // The engine's picture: many samples for each pixel, high dynamic range, with depth
+canvas.addEventListener('webglcontextlost', () => console.error('context lost'))
 const frames = {}, samples = step >= 2 ? Math.min(4, gl.getParameter(gl.MAX_SAMPLES)) : 0, colour = gl.createRenderbuffer(), deep = gl.createRenderbuffer(), many = gl.createFramebuffer(), picture = texture(gl, { width, height, format: 'rgba16f', near: true })
 gl.bindRenderbuffer(gl.RENDERBUFFER, colour); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA16F, width, height)
 gl.bindRenderbuffer(gl.RENDERBUFFER, deep); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT32F, width, height)
@@ -35,5 +36,5 @@ function draw(t) {
 const ready = world.ready.then(() => {
   console.warn(JSON.stringify({ took: Object.fromEntries(Object.entries(world.took).map(([k, v]) => [k, Math.round(v)])), megabytes: Math.round(gl.held / 1048576) }))
 })
-window.film = { ready, draw, canvas, world, gl }
+window.film = { ready, draw: t => { if (gl.isContextLost()) throw new Error('context lost'); draw(t) }, canvas, world, gl }
 if (!ask.has('film')) ready.then(() => { const start = performance.now(), run = () => { draw((performance.now() - start) / 1000 % (shot.seconds ?? 4)); requestAnimationFrame(run) }; run() })
