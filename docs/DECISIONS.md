@@ -244,7 +244,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The installer for Windows asks nothing and needs no administrator.** There is nothing worth asking, and what it changes belongs to the person who runs it.
 - **"Send to Contrail" is a plain entry in the registry.** Windows 11 shows it under "Show more options". The short menu takes a signed package.
 - **The level of a mirror is written into the offer, and webrtcbin does not know it.** It would hold the encoder to it, and Media Foundation's then takes the lowest level there is and refuses the picture.
-- **The Flatpak has only our own programs in it.** GNOME's runtime has GStreamer and both versions of GTK and WebKit.
+- **The Flatpak has our own programs in it, and OpenH264.** GNOME's runtime has GStreamer and both versions of GTK and WebKit, and for H.264 it only has x264, which is under the GPL.
 
 ## Google Cast and AirPlay
 

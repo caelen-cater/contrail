@@ -127,7 +127,8 @@ jobs:
   flatpak-installed:
     name: Flatpak on a computer that has never seen it
     needs: flatpak
-    runs-on: ubuntu-24.04
+    # What Ubuntu 24.04 has between a Flatpak and the desktop is too old, see packaging/flatpak.
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -272,9 +273,16 @@ jobs:
         with: { name: contrail-windows, path: dist/*.exe, retention-days: 14 }
 
   windows-installed:
-    name: On a Windows that has never seen it
+    name: On ${{ matrix.system }} that has never seen it
     needs: [windows-package, web]
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Windows Server 2025, runner: windows-latest }
+          # A real Windows 11, on ARM, where it runs what is made for Intel.
+          - { system: Windows 11, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     defaults:
       run: { shell: pwsh }
@@ -307,4 +315,4 @@ jobs:
         env: { LATENCY_LIMIT: 250 }
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: installed-on-windows, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
+        with: { name: 'installed-on-${{ matrix.runner }}', path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }

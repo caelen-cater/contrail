@@ -3,8 +3,8 @@
 #   bun install && bun run --cwd apps/desktop build
 #   apps/desktop/packaging/flatpak/build.sh dist
 #
-# GStreamer, both versions of GTK and both of WebKit are in GNOME's runtime, so nothing but
-# our two programs is in the package. Flathub builds without a network: before it goes there,
+# GStreamer, both versions of GTK and both of WebKit are in GNOME's runtime. It has no free
+# encoder for H.264, so OpenH264 and its plugin come along, and nothing else. Flathub builds without a network: before it goes there,
 # the crates have to be listed as sources (flatpak-cargo-generator), and the pages have to be
 # built in here.
 id: sh.contrail.Desktop
@@ -34,8 +34,33 @@ build-options:
     CARGO_HOME: /run/build/contrail/cargo
     CARGO_NET_RETRY: '5'
 cleanup:
+  - /include
+  - /lib/pkgconfig
   - /share/doc
+  - '*.a'
 modules:
+  - name: openh264
+    buildsystem: meson
+    config-opts:
+      - -Dtests=disabled
+    post-install:
+      - install -Dm644 -t /app/share/licenses/sh.contrail.Desktop/openh264 LICENSE
+    sources:
+      - type: archive
+        url: https://github.com/cisco/openh264/archive/refs/tags/v2.6.0.tar.gz
+        sha256: 558544ad358283a7ab2930d69a9ceddf913f4a51ee9bf1bfb9e377322af81a69
+  # One plugin of many, in the version of the runtime's GStreamer.
+  - name: gst-openh264
+    buildsystem: simple
+    build-commands:
+      - meson setup build --prefix=/app --libdir=lib --auto-features=disabled -Dopenh264=enabled
+      - ninja -C build ext/openh264/libgstopenh264.so
+      - install -Dm755 -t /app/lib/gstreamer-1.0 build/ext/openh264/libgstopenh264.so
+      - install -Dm644 -t /app/share/licenses/sh.contrail.Desktop/gst-openh264 COPYING
+    sources:
+      - type: archive
+        url: https://gstreamer.freedesktop.org/src/gst-plugins-bad/gst-plugins-bad-1.28.6.tar.xz
+        sha256: 6636f2c2289ceda52c4aba971338c81e2b5780d3381bd3673c1c116ec87587c3
   - name: contrail
     buildsystem: simple
     build-commands:

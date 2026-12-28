@@ -11,6 +11,9 @@ flatpak install --user --noninteractive "$package"
 flatpak info --user --show-permissions $id | tee "$seen/permissions.txt"
 flatpak run $id --version
 flatpak run --command=contrail-receiver $id --version
+for part in openh264enc webrtcbin pipewiresrc pulsesrc playbin3 avdec_h264 avdec_aac; do
+  flatpak run --command=gst-inspect-1.0 $id --exists $part || { echo "there is no $part in the sandbox"; exit 1; }
+done
 
 export LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 id seen
 Xvfb :9 -screen 0 1280x800x24 -nolisten tcp &
@@ -20,7 +23,7 @@ unset WAYLAND_DISPLAY
 sleep 1
 dbus-run-session -- bash -c '
   set -euo pipefail
-  until_() { for _ in $(seq 1 90); do eval "$2" && { echo "ok    $1"; return; }; sleep 0.5; done; import -window root "$seen/failed.png"; echo "waited for: $1"; tail -50 "$seen"/*.log; exit 1; }
+  until_() { for _ in $(seq 1 90); do eval "$2" && { echo "ok    $1"; return; }; sleep 0.5; done; import -window root "$seen/failed.png"; echo "waited for: $1"; tail -n 50 "$seen"/*.log; exit 1; }
   flatpak run $id 2> "$seen/contrail.log" & app=$!
   until_ "the window" "xdotool search --onlyvisible --name ^Contrail\$ > /dev/null 2>&1"
   sleep 4
