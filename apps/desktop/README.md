@@ -71,4 +71,27 @@ bun src/speakers.ts              # what comes out of the speakers of a display, 
 
 `desktop-windows.ts` moves the mouse and presses keys, so it is for a computer that nobody uses. From Linux, `cargo clippy --target x86_64-pc-windows-gnu` with mingw and `PKG_CONFIG_ALLOW_CROSS=1` finds most mistakes in the Windows part without a Windows.
 
-The last one needs `xvfb openbox dbus xdotool webkit2gtk-driver`, and the first `pipewire wireplumber pipewire-pulse pulseaudio-utils` for the sound and for the portal, which `crates/sender/examples/portal.rs` stands in for. `examples/tray.rs` does the same for a panel with a tray, and `crates/sender/examples/send/stand_in.rs` for an encoder on a graphics card, with its limits and its failures. A test whose programs are missing is left out, and says so. The pictures that are sent have the time drawn into them, and it reads that back from what the display decoded.
+`desktop-app.ts` needs `xvfb openbox dbus xdotool webkit2gtk-driver`, and `desktop.ts` needs `pipewire wireplumber pipewire-pulse pulseaudio-utils` for the sound and for the portal, which `crates/sender/examples/portal.rs` stands in for. `examples/tray.rs` does the same for a panel with a tray, and `crates/sender/examples/send/stand_in.rs` for an encoder on a graphics card, with its limits and its failures. A test whose programs are missing is left out, and says so. The pictures that are sent have the time drawn into them, and it reads that back from what the display decoded.
+
+## What needs real hardware
+
+The app has only run on hosted computers so far, without a graphics card, a second screen or a Wi-Fi between the two ends. To check, with a display on another computer in the same network:
+
+- **The encoder of a graphics card.** Start `contrail` from a terminal and share the screen. The line `sharing` names the encoder, and it should not be `openh264enc`. Only Media Foundation has been seen at work so far, as `mfh264enc` on a computer without a card. In the tests a stand-in takes the place of a card, with its limits and its failures. Try an NVIDIA, an AMD and an Intel card, and a window that is only a few centimetres high.
+- **A real Wayland desktop.** On GNOME, KDE and one more: the desktop asks once what to share, the shared window can be moved and hidden, and the key that stops sharing works. The tests ask a stand-in for the portal, with a real PipeWire behind it.
+- **Several screens**, also with different scales. Share each of them, a window that goes from one to the other, and a part of the second one.
+- **HDR.** Switch it on in Windows and share the screen. The colours should be about right on a display without HDR. Nothing here was made for it.
+- **A Wi-Fi.** Share a film with its sound for ten minutes. The picture keeps up with the hand, and lips and voice agree.
+- **Windows 11 on an Intel or AMD processor.** The installer ran on Windows Server 2025, and on Windows 11 on ARM only.
+- **An evening as a display**, on a computer with a screen: the sky moves without a stutter, and the computer does not go to sleep.
+
+**How late the picture is.** Half of all pictures are at most this late, from the moment when a browser draws the time into one until the display has decoded it, at 1280 by 720 and 30 pictures a second:
+
+| From | To | |
+| --- | --- | --- |
+| Linux, an X11 desktop | The same computer | 11 ms |
+| Linux, through the portal and PipeWire | The same computer | 19 ms |
+| Windows | The same computer | 42 ms |
+| Windows | Linux in WSL 2 on that computer | 46 ms |
+
+That is with the encoder in software, on GitHub's machines on 28 December 2026. A Wi-Fi and the television come on top of it.

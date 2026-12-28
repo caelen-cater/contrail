@@ -54,7 +54,7 @@ core/build-bindings.sh apple              # also the Swift package generated/app
 
 `generated/` is not in the repository. The sources and the library belong together: both check at the start that they came from the same build.
 
-The `android` part was run with NDK 29.0.14206865 and cargo-ndk 4.1.2. The 64-bit libraries it makes have 16 KB pages, are 1.4 MB for `arm64-v8a`, and carry the receivers for television in `apps/android`. The `apple` part was written from the documentation of Xcode, on a machine without it.
+The `android` part was run with NDK 29.0.14206865 and cargo-ndk 4.1.2. The 64-bit libraries it makes have 16 KB pages, are 1.4 MB for `arm64-v8a`, and carry the receivers for television in `apps/android`. The `apple` part runs on GitHub's Macs, with Xcode 26.6 and newer, and the apps in `apps/apple` are built on what it makes.
 
 ### In an Android app
 

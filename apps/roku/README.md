@@ -80,12 +80,12 @@ There is a line for each part. After one that ends in `false` comes another with
 
 ### 5. Share something
 
-`contrail.sh` may not be up yet when you read this. You can [run your own](../../README.md) on the computer, and tell the Roku its address: press **OK**, then **Address**.
-
 1. On a phone, scan the QR code. Or go to the address on the screen and type the code.
 2. Choose **Link**, and give it the address of a video, for example `https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8`.
 3. The Roku asks about you. Press **OK** on **Allow**.
 4. Pause it, move it, stop it from the phone. **Back** on the remote ends it as well.
+
+The Roku and the phone find each other through `contrail.sh`. With [a relay of your own](../../README.md#with-a-relay-of-your-own), press **OK** and then **Address** first, and give the Roku its address.
 
 What we would like to know: which step went wrong, the model and the version of the Roku, how smooth the home screen is, and what port 8085 said.
 

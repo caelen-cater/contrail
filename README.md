@@ -133,7 +133,7 @@ curl http://localhost:27272/v1/show -H "Authorization: Bearer $(contrail-receive
 
 By default the display asks before it lets in a device it does not know, with buttons, or with a number to type when nothing can press a button on it. The code changes after every cast and every hour, so that an old one is no use from home. Wrong guesses are counted on the display itself, not on the server.
 
-A device proves who it is with a key it made itself. Between the two, everything is encrypted with [Noise](https://noiseprotocol.org), and a typed code goes through a password-authenticated key exchange, so that not even the relay can use it. [spec/PROTOCOL.md](spec/PROTOCOL.md) has all of it, and section 17 says what it does not protect from.
+A device proves who it is with a key it made itself. Between the two, everything is encrypted with [Noise](https://noiseprotocol.org), and a typed code goes through a password-authenticated key exchange, so that not even the relay can use it. [spec/PROTOCOL.md](spec/PROTOCOL.md) has all of it, and section 17 says what it does not protect from. If you find a weakness, please [report it in private](SECURITY.md).
 
 Protected video (Netflix, Disney+ and others) can't be cast or mirrored: their owners only allow certain devices.
 
@@ -166,7 +166,7 @@ cargo test && cargo test -p contrail-receiver -p contrail-display -p contrail-me
 cargo build -p contrail-receiver && bun run --cwd e2e test
 ```
 
-The last one starts everything, shares a moving pattern from a browser, reads the decoded pictures, and measures how late they are. It needs `ffmpeg`, and `bunx playwright install chromium` once. [.github/workflows/ci.yml](.github/workflows/ci.yml) has the rest of the checks.
+The last one starts everything, shares a moving pattern from a browser, reads the decoded pictures, and measures how late they are. It needs `ffmpeg`, and `bunx playwright install chromium` once. [.github/workflows/ci.yml](.github/workflows/ci.yml) has the rest of the checks, and [CONTRIBUTING.md](CONTRIBUTING.md) what to know before you change something.
 
 ## Licence
 

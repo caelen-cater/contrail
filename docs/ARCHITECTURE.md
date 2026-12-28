@@ -120,7 +120,7 @@ PUT  /v1/weather                { unit: "auto" | "c" | "f", service, lookup }
 
 It is on port 27272, together with the socket for apps on the same network and a settings page at `/`.
 
-First real use: a TV by a door that shows a team dashboard all day. People cast slides over it with the code, and a task app pushes an announcement for five minutes with `/v1/show`.
+What it was made for first: a TV by a door that shows a team dashboard all day, while people cast slides over it with the code, and a task app pushes an announcement for five minutes with `/v1/show`.
 
 The receiver is three parts: the core engine, a GStreamer player that knows nothing about the protocol, and a **stage** that puts pages, video and our own UI on the display. Our UI is a small web page (`apps/receiver-linux/ui`) in every stage. Going between home screen and cast always passes through black, and video is put in place or taken away only while the page says it is black.
 
@@ -160,7 +160,7 @@ What each one is built with. How far it is stands in the [README](../README.md).
 
 ## SDK shape
 
-The same shape in every language, all wrapping the core. In JavaScript this is [`sdk/js`](../sdk/js):
+Every library wraps the core. The one for JavaScript is [`sdk/js`](../sdk/js):
 
 ```ts
 const contrail = new Contrail({ relay })
@@ -173,3 +173,5 @@ await session.cast({ url, title, poster, mime })
 await session.mirror(stream)
 session.on('status', status => ui.update(status))
 ```
+
+Swift and Kotlin have the core itself, in [`core/contrail-ffi`](../core/contrail-ffi): a `SenderLink` or a `Receiver`, which opens no sockets and which the app drives in a loop.

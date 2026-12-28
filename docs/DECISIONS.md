@@ -148,7 +148,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Files are served without running the Worker.** They then cost nothing and stay up when a day's requests are used up. Their headers are written into a file at build time, from the same code that sets them on a relay of one's own.
 - **Each file with a hash in its name has a header rule of its own.** One rule for the folder would also let browsers remember for a year that a file is missing, and right after a deployment one can be.
 - **`www` redirects files with a `Refresh` header.** The Worker does not run for files, and running it for every page only for that name would cost a request each time.
-- **`contrail.sh` is switched on by taking the `#` from two lines of `wrangler.toml`.** Whoever deploys before that cannot put an unfinished site on the real name by mistake, and afterwards there is no flag to forget.
+- **`contrail.sh` was switched on by taking the `#` from two lines of `wrangler.toml`.** Until then nobody could put an unfinished site on the real name by mistake, and there is no flag left to forget.
 - **`ping` is 60 seconds, not 30.** The room wakes up every third interval to look for silent devices, and that is most of what an idle display costs. Longer would not do, because Cloudflare drops a socket that has been quiet for 100 seconds.
 - **Limits are counted in one object for each address, and written down only when it comes near one.** Counting them all in one place would let a flood from many addresses take the codes down with it, and every row costs.
 - **The object that counts an address does not know which one.** Cloudflare's analytics list objects by name.
@@ -184,8 +184,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **"Works today" means run for real on that system.** An emulator, a simulator or CI is "in testing", so that the page never promises what nobody has seen.
 - **Links to pages that are not written lead into this page or the repository.** A landing page must not ship with dead links.
 - **A blocking script of a few lines chooses the first sky.** Without it the evening sky would flash before the visitor's own on every visit. It is on the same host and a fraction of a kilobyte.
-- **The code leaves as a trail and the sky gives way to the sender's ground colour.** The next page then appears on the colour that is already there, and the two feel like one.
-- **The site is built by Bun alone.** One page, one stylesheet and three small scripts do not need a bundler's configuration, and the build is the same forty lines on every machine.
+- **A finished code stays where it was typed, and its line becomes a trail.** The page that sends begins with the same sky, the same code and the same trail, and the two feel like one.
+- **The site is built by Bun alone.** A few plain pages, two stylesheets and some small scripts do not need a bundler's configuration, and one script makes them the same way on every machine.
 - **The pages for reading are paper, with a strip of the sky along the top.** A whole sky behind long text makes it harder to read, and a page without any sky would belong to another site.
 - **Each of those pages has its own hour, and in the dark all have the night.** The landing page goes through one day, and the pages behind it are places in that day. A bright noon above the night's ink would be two lights at once.
 - **A command on the site has to stand in the README it comes from, and the build stops when it does not.** A site that is written once and a README that changes every week drift apart, and a command that does not work is worse than none.
@@ -204,7 +204,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The site says what the hosted service does today, not what the protocol can do.** Across the internet a link plays, and a screen or a file does not get through everywhere, until the service has a server that passes video on.
 - **A pasted link from a display opens that display on this host, and one that names another service is left to that service.** A link is no code, and each service serves its own page that sends.
 - **The scene asks for a graphics card that is one.** Drawn in software, its first frame holds the page for over a second, and the still sky is the same picture.
-- **The logo over the sky stays in one colour and at the page's own margin.** The teal mark of the page that sends has no contrast on a blue sky, and the code leaves through a ground of the sender's colour, so the two logos are never seen at once.
+- **The logo over the sky stays in one colour and at the page's own margin.** A teal mark has no contrast on a blue sky. The page that sends has the same logo in the same place.
 - **The first sky is deepened as soft light, not tinted.** A flat navy over the day made white letters readable and turned the sun lilac and the clouds grey. Soft light deepens the blue and leaves white white, so the sun, the clouds and the trails keep their light. Where the code stands, whatever is brighter than the blue of that height gives way to it, softly, and nowhere else: a quiet place in the sky and not a shade over it. Both layers are in `site/src/veil.css`, which the page that sends takes too. The scene itself is untouched, so the display, Android and Apple keep their sky.
 - **The depth is the same across the whole sky, and the quiet place has no edge.** A quiet place that also had to deepen the blue showed as an oval, because the sky beside it was paler. The soft light now goes over the whole width down to under the words, twice where the sun is low and its sky pale, and the sky pales towards the ground below that as a clear one does. What is left for the quiet place is clouds and trails behind the lines of words, in a blue that is there anyway.
 - **Under three and a half degrees the low sun has light ink.** The sky overhead is deep again by then, and the pale veil that dark ink needed there made the sunset milky. Between that and eleven degrees the air is pale and the ink is dark, lifted by soft light instead of a cream tint.
@@ -380,6 +380,4 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The home screen moves by a few pixels every minute.** Some televisions remember what stands still, and Roku lets no channel touch the screensaver.
 - **It is no screensaver itself.** A screensaver on a Roku gets no keys, so it could not ask whether to let someone in.
 - **The arithmetic is replaced in the conformance run and in no other.** A key exchange takes the interpreter a third of a second, the suite makes hundreds of them, and it measures time. The vectors and the casts in the simulator use the real one.
-
-## Project
 

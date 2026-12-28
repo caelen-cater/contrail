@@ -19,7 +19,7 @@ The landing page and the web sender are meant to be one thing, so they share wha
 
 ## The idea
 
-The sky is the page. The first screen is the live sky of the display's home screen, at the visitor's own hour, with the code box standing in it. Moving down the page goes through one day: fog at 07:18, noon, the evening, dusk and the night, each with one thing to say. A finished code leaves as a trail across the sky, to `/send#code=<CODE>`, and the sky gives way to the ground colour of the page that sends.
+The sky is the page. The first screen is the live sky of the display's home screen, at the visitor's own hour, with the code box standing in it. Moving down the page goes through one day: fog at 07:18, noon, the evening, dusk and the night, each with one thing to say. A finished code stays where it was typed and its line becomes a trail, on the way to `/send#code=<CODE>`, which begins with the same sky.
 
 On the second plate stands a display, in the same morning its own home screen shows. As the page is moved it goes through a cast in four moments: the home screen with its card, the typed code arriving as a trail, the question with Allow, and through black, where the display names who is about to share, to what plays: the screen of a laptop, with a recipe open on it. Under the display stands what the page that sends says then. Its face is set in hundredths of the screen's height, with the numbers of `apps/receiver-linux/ui/screens/sky/face/face.css`, so it is the real home screen at any size and not a picture of it.
 
