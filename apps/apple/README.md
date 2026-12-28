@@ -4,11 +4,9 @@ One Xcode project, made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) fro
 
 | App | What it is for | State |
 | --- | --- | --- |
-| `TV/` | A display: the home screen, the question about somebody new, films, streams, pictures, files and mirrors, settings with the remote | Written, and not yet seen running |
-| `Mac/` | Shares a screen, a window, an app, a link or a file from the menu bar, and can be a display itself | Written, and not yet seen running |
-| iPhone and iPad | | To be built |
-
-The package's own code for a display and for a sender has passed the conformance suite on Linux, in a program without a screen (`contrail-probe`). There, the video player is a pretend one.
+| `TV/` | A display: the home screen, the question about somebody new, films, streams, pictures, files and mirrors, settings with the remote | Runs in the simulator, and passes the conformance suite there. Not yet tried on an Apple TV |
+| `Mac/` | Shares a screen, a window, an app, a link or a file from the menu bar, and can be a display itself | Runs on GitHub's Macs, and passes the conformance suite in both roles. The system's picker needs a person, so sharing a real screen has not been tried: the tests share a picture and a tone made for it |
+| iPhone and iPad | | To be built. The package builds for them |
 
 ## Build
 
@@ -34,7 +32,7 @@ Choose the scheme `ContrailTV` or `ContrailMac` and press Run. For a device, set
 | `ContrailLook` | Type, colours, the face of the home screen, the question, and `DisplayStage`, which takes the display from home through black to a cast and back |
 | `contrail-probe` | The package without a screen, for tests |
 
-What does not need Apple's frameworks builds on Linux too, and is tested there. A round there takes seconds, and on GitHub's Macs minutes:
+What does not need Apple's frameworks builds on Linux too, and is tested there. A round there takes seconds, and on GitHub's Macs minutes. GitHub also runs short of machines with Apple's processors, which only the job for Apple TV needs: when that one was given up, *Re-run failed jobs* tries again.
 
 ```bash
 core/build-bindings.sh && apps/apple/scripts/linux-core.sh && swift test --package-path apps/apple/ContrailKit
@@ -64,7 +62,7 @@ apps/apple/scripts/build.sh ContrailMac generic/platform=macOS && apps/apple/scr
 apps/apple/scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator' && apps/apple/scripts/try-tv.sh
 ```
 
-They run the conformance suite against the apps, cast an MP4, a stream, a picture, a file and a mirror from one to the other, and leave pictures in `apps/apple/build/pictures`. They want [Bun](https://bun.sh), and films in `build/media`, which `bun scripts/media.ts make build/media` makes with ffmpeg. The second wants the Mac app built as well, because that is what casts.
+They run the conformance suite against the apps, cast an MP4, a stream, a picture, a file and a mirror with sound from one to the other, and leave pictures in `apps/apple/build/pictures`. The second also presses the buttons of the remote (`TVTests`). They want [Bun](https://bun.sh), and films in `build/media`, which `bun scripts/media.ts make build/media` makes with ffmpeg. The second wants the Mac app built as well, because that is what casts.
 
 Debug builds take commands on a port of their own machine when they are started with `CONTRAIL_PUPPET=9100`: `bun scripts/tell.ts 9100 state`. `Staged.swift` lists what else can be set, such as `CONTRAIL_HOUR=18.5` for a home screen in the evening. Release builds have none of it.
 
@@ -72,6 +70,7 @@ Debug builds take commands on a port of their own machine when they are started 
 
 - **Who may be let in.** The Apple TV asks with buttons from the start, because whoever opened the app had its remote in their hand.
 - **A Mac is two devices.** As a display it has keys of its own, so that a Mac can forget its displays and still be one.
+- **The sound of a Mac goes along with its screen.** WebRTC knows only microphones, so `MirrorSound` plays the sound into an engine that is connected to no device. Nobody is asked for a microphone. The Mac plays the sound as well, unless it is muted.
 - **WebRTC** is [LiveKit's build](https://github.com/livekit/webrtc-xcframework), because it also has one for Apple TV. Its classes begin with `LK`.
 - **Pictures from a plain `http` address on the internet** are meant to be refused: Apple's rules make an exception for films only.
 - **Protected video** cannot be cast by anyone outside the deals of its owners. The apps say so.

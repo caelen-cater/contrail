@@ -265,7 +265,9 @@ final class Desk {
 
     /// The panel of the menu bar cannot be opened by a program, and a test wants a window of a known size.
     private func showWindow(isDisplay: Bool) {
-        let view: NSView = isDisplay ? NSHostingView(rootView: DisplayWindow(desk: self)) : NSHostingView(rootView: SharePanel(desk: self))
+        if staged.value("DARK") != nil { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        let view: NSView = isDisplay ? NSHostingView(rootView: DisplayWindow(desk: self))
+            : staged.value("WINDOW") == "settings" ? NSHostingView(rootView: SettingsView(desk: self)) : NSHostingView(rootView: SharePanel(desk: self))
         view.setFrameSize(isDisplay ? NSSize(width: 1280, height: 720) : view.fittingSize)
         let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view

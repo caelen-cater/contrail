@@ -37,6 +37,17 @@ screencapture -x "$pictures/mac-\$1.png"
 PICTURE
 chmod +x build/picture.sh
 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
+
+# The panel once more, and the settings, in both appearances.
+for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1"; do
+  set -- $look
+  env CONTRAIL_WINDOW="$2" ${3:+CONTRAIL_DARK=1} "$app" > /dev/null 2>&1 &
+  one=$!
+  sleep 5
+  build/picture.sh "$1" 2>/dev/null
+  kill $one 2>/dev/null || true
+done
+
 tail -20 build/sender.log build/panel.log build/display.log
 scripts/post-mortem.sh $pids
 exit $failed

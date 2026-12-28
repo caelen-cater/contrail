@@ -232,6 +232,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A Mac that is a display has other keys than the Mac that shares.** Both would otherwise be one device to everybody else, and it could not share to itself in a test.
 - **The Apple TV asks with buttons from the start.** Whoever opened the app had its remote in their hand, which is all that the number is there to find out.
 - **Apps start at iOS and tvOS 17 and macOS 14.** The system's picker for sharing a screen begins there, and so does WebRTC on Apple TV.
+- **A mirror from a Mac has a WebRTC factory of its own, whose audio engine is connected to no device.** The usual one takes sound from a microphone, and would ask for it.
 - **Debug builds take commands on a port of their own machine.** A test then presses the same buttons in the simulator, on a Mac and in the program for Linux, and release builds contain none of it.
 
 ## Desktop
