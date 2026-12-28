@@ -569,18 +569,23 @@ impl Contrail {
 
     fn target(&self, id: &DeviceId, code: Option<&str>) -> Result<Target, BackendError> {
         let nearby = self.nearby.get(id);
-        let direct = nearby
+        let mut direct = nearby
             .map(|device| device.direct.clone())
             .unwrap_or_default();
+        // A scanned link works in the place of a code.
+        let link = code.and_then(|code| PairingLink::parse(code).ok());
         if let Some(pairing) = self.pairings.get(id) {
+            // It also says where the receiver is, on networks that do not.
+            if let Some(link) = link.filter(|link| link.receiver == *id) {
+                direct.extend(link.direct);
+            }
             return Ok(Target::Paired {
                 pairing: pairing.clone(),
                 direct,
             });
         }
         let code = code.ok_or(BackendError::Code)?;
-        // A scanned link works in the place of a code.
-        if let Ok(link) = PairingLink::parse(code) {
+        if let Some(link) = link {
             return if link.receiver == *id {
                 Ok(Target::Link(link))
             } else {

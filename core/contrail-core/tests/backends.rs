@@ -445,8 +445,8 @@ fn a_device_nobody_has_is_not_found() {
     );
 }
 
-#[test]
-fn a_known_display_is_reached_as_soon_as_it_is_seen() {
+/// An app that knows the display, and has just started on a network that says nothing of it.
+fn a_known_display_out_of_sight() -> (App, DeviceKey) {
     let mut app = App::with_relay(Some("relay.example"));
     app.settle();
     let tv = app.hub.devices()[1].key.clone();
@@ -459,13 +459,27 @@ fn a_known_display_is_reached_as_soon_as_it_is_seen() {
     app.settle();
     app.hub.disconnect(app.now, &connection);
     app.settle();
-
-    // The app has just started, and connects before the network has said anything.
     app.io.lost(&DeviceId::parse(&tv.id).unwrap());
+    (app, tv)
+}
+
+#[test]
+fn a_known_display_is_reached_as_soon_as_it_is_seen() {
+    let (mut app, tv) = a_known_display_out_of_sight();
     let connection = app.hub.connect(app.now, &tv, None).unwrap();
     app.settle();
     assert_ne!(app.state(&connection), Some(&ConnectionState::Ready));
     app.announce();
     app.settle();
     assert_eq!(app.state(&connection), Some(&ConnectionState::Ready));
+}
+
+#[test]
+fn a_link_says_where_a_known_display_is() {
+    let (mut app, tv) = a_known_display_out_of_sight();
+    let link = app.receiver.offer().url.unwrap();
+    let connection = app.hub.connect(app.now, &tv, Some(&link)).unwrap();
+    app.settle();
+    assert_eq!(app.state(&connection), Some(&ConnectionState::Ready));
+    assert!(app.hub.direct_address(&connection).is_some());
 }
