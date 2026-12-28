@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use contrail_receiver::config::{Corner, Size};
 use contrail_receiver::director::Phase;
+use contrail_receiver::media::{self, MediaEvent, Player, Volume};
 use contrail_receiver::stage::{
     self, Ask, CornerCode, Kind, Notice, Order, Overlay, Prompt, StageEvent, StageOptions, Started,
 };
@@ -109,6 +110,7 @@ fn inside() {
     kiosk.plays_over_their_page_and_asks();
     kiosk.brings_back_the_browser();
     kiosk.shows_a_page_over_a_cast();
+    kiosk.shows_the_pictures_of_another_program();
 
     let Kiosk { started, .. } = kiosk;
     (started.control)(Order::Quit);
@@ -324,6 +326,57 @@ impl Kiosk {
         self.order(Order::Show(None));
         until("the cast again", |screen| screen.is(1200, 600, GREEN));
         video.set_state(gst::State::Null).unwrap();
+    }
+
+    /// As the owner's UxPlay hands them over, from a phone that is held upright.
+    fn shows_the_pictures_of_another_program(&mut self) {
+        let folder = tempfile::tempdir().unwrap();
+        let socket = folder.path().join("video");
+        let other = gst::parse::launch(&format!(
+            "videotestsrc pattern=green is-live=true \
+             ! video/x-raw,format=I420,width=720,height=1280,framerate=30/1 \
+             ! unixfdsink sync=false async=false socket-path=\"{}\"",
+            socket.display()
+        ))
+        .unwrap();
+        other.set_state(gst::State::Playing).unwrap();
+        while !socket.exists() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let (events, mut inbox) = tokio::sync::mpsc::unbounded_channel();
+        let volume = Volume {
+            level: 100,
+            muted: false,
+        };
+        let output = self.started.output.clone();
+        let player = Player::new(output, media::probe(), volume, events);
+        self.overlay(|overlay| overlay.phase = Phase::Starting);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Black));
+        player.watch(&socket).unwrap();
+        self.order(Order::Video(true));
+        self.overlay(|overlay| overlay.phase = Phase::Live);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Cast));
+        until("a phone's screen", |screen| {
+            screen.is(640, 30, GREEN)
+                && screen.is(640, 690, GREEN)
+                && screen.is(200, 360, BLACK)
+                && screen.is(1080, 360, BLACK)
+        });
+        assert_eq!(inbox.blocking_recv().unwrap().event, MediaEvent::FirstFrame);
+
+        // The program is stopped, and the last picture stays until the curtain is down.
+        other.set_state(gst::State::Null).unwrap();
+        assert_eq!(inbox.blocking_recv().unwrap().event, MediaEvent::Ended);
+        self.overlay(|overlay| overlay.phase = Phase::Ending);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Black));
+        self.order(Order::Video(false));
+        player.stop();
+        self.overlay(|overlay| overlay.phase = Phase::Home);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Home));
+        until("their page after the phone", |screen| {
+            screen.is(640, 360, THEIRS)
+        });
     }
 
     fn ask(&mut self, ask: Ask) {
