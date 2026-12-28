@@ -744,6 +744,8 @@ The data channel has the label `contrail.file.1`, is reliable and ordered, and i
 
 `len` is at most 4 MiB. A receiver has at most 4 reads open. A sender keeps no more than 1 MiB waiting in the channel's send buffer. It answers each `read` from the file it names, with kind `2` if it no longer has it, and keeps the previous file until the new `media.load` has been answered with `ok`.
 
+Nothing travels on the channel once the receiver has what it needs, such as a whole photo or enough of a film that is paused. **That silence is not a lost connection**, and neither side may take it for one. A receiver that wants to know whether the sender is still there asks for 1 byte at `off` = `size`. A read that starts at or after the end of the file is answered with kind `1` and no data, so this costs the sender nothing. The connection counts as down when a `read` stays unanswered.
+
 ## 14. Versions and compatibility
 
 The protocol has one version number, in `v`, `proto` and the `v1` in paths. It changes only when old and new cannot talk. Everything else is added in place, under these rules:

@@ -17,7 +17,8 @@ use super::{Feed, MediaEvent, Reporter};
 use crate::failure::{Failure, Reason};
 
 /// The display answers what it gets several times a second, and at least every five
-/// seconds when it gets nothing.
+/// seconds when it gets nothing. One that reads a file has nothing to say once it has all
+/// of it, see `files::Reads::is_due`.
 const SILENCE: Duration = Duration::from_secs(9);
 /// It takes us for gone after four seconds without a packet, and with nothing moving on
 /// the screen these reports are all there is.
@@ -75,7 +76,7 @@ impl Peer {
             _feed: Some(feed),
             _channel: None,
         };
-        let begun = peer.begin(report);
+        let begun = peer.begin(report, || true);
         if peer
             .held
             .as_ref()
@@ -97,7 +98,7 @@ impl Peer {
         let (pipeline, webrtc) = parts(ice_servers)?;
         // There are no channels before this.
         pipeline.set_state(gst::State::Ready)?;
-        let channel = files::channel(&webrtc, files, &report)?;
+        let (channel, reads) = files::channel(&webrtc, files, &report)?;
         let peer = Self {
             report: report.clone(),
             pipeline,
@@ -107,17 +108,22 @@ impl Peer {
             _feed: None,
             _channel: Some(channel),
         };
-        peer.begin(report)?;
+        peer.begin(report, move || reads.is_due())?;
         Ok(peer)
     }
 
-    fn begin(&self, report: Reporter) -> anyhow::Result<()> {
+    fn begin(
+        &self,
+        report: Reporter,
+        due: impl Fn() -> bool + Send + 'static,
+    ) -> anyhow::Result<()> {
         self.connect_signals(&report);
         let out = report.clone();
         watch_silence(
             &self.pipeline,
             self.stopped.clone(),
             SILENCE,
+            due,
             move |quiet| {
                 out.say(MediaEvent::Connected(!quiet));
             },

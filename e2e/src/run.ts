@@ -159,6 +159,27 @@ const tests: Record<string, Test> = {
     await receiver.waitFor('the end, because its sender left', ({ showing }) => showing === 'home', 45_000)
   },
 
+  async 'a photo and a film that somebody pauses stay on, although nothing more is fetched'({ world, relay, browser, media }) {
+    const stays = async (name: string, file: string, pause: boolean) => {
+      const receiver = await world.receiver(name, relay, '[policy]\napproval = "open"\n')
+      const ana = await Person.arrive(browser)
+      await ana.scan(receiver)
+      await ana.page.getByRole('button', { name: /file|photo or video/i }).first().waitFor()
+      await ana.page.locator('input[type=file]').first().setInputFiles(`${media.folder}/${file}`)
+      await receiver.waitFor(`${file} from a file`, ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'file')
+      if (pause) await ana.click(/^Pause$/)
+      const state = pause ? 'paused' : 'playing'
+      const { cast } = await receiver.waitFor(`${file} to be ${state}`, status => status.cast.state === state)
+      for (const end = performance.now() + 60_000; performance.now() < end; await Bun.sleep(500)) {
+        const now = await receiver.status()
+        expect(now.showing === 'cast' && now.cast.state === state && now.cast.session?.sid === cast.session?.sid, `${file} did not stay on: ${JSON.stringify(now.cast)}`)
+      }
+      if (pause) await ana.click(/^Play$/)
+      await receiver.waitFor(`${file} to go on`, status => status.cast.state === 'playing')
+    }
+    await Promise.all([stays('Mantelpiece', 'plan.png', false), stays('Bedroom', 'film.mp4', true)])
+  },
+
   async 'a file follows another file, and takes the place of a screen'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Cinema', relay, '[policy]\napproval = "open"\n')
     const [sam, ana] = await Promise.all([Person.arrive(browser), Person.arrive(browser)])

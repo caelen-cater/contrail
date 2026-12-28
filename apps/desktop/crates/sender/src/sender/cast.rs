@@ -381,6 +381,7 @@ impl Desk {
             return;
         }
         cast.generation += 1;
+        tracing::debug!(number = cast.generation, "a new media connection");
         let ttl = only_relayed().unwrap_or(servers.ttl);
         let ever_up = cast.connection.as_ref().is_some_and(|old| old.ever_up);
         drop_peer(cast.connection.replace(Connection {

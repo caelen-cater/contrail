@@ -28,7 +28,7 @@ const FILE_CHANNEL: &str = "contrail.file.1";
 /// through, so this costs nothing on a good network.
 const JITTER_BUFFER: u32 = 40;
 
-/// A browser sends something at least every second.
+/// A browser that shares its screen sends something at least every second.
 const SILENCE: Duration = Duration::from_secs(4);
 /// How long video may arrive without a picture coming out before a fresh one is asked
 /// for, and asked for again. Browsers ignore a request that comes less than 300 ms
@@ -83,12 +83,19 @@ impl Mirror {
         };
         mirror.connect_signals(&report);
         let out = report.clone();
-        watch_silence(
-            &mirror.pipeline,
-            mirror.stopped.clone(),
-            SILENCE,
-            move |quiet| out.send(MediaEvent::Connected(!quiet)),
-        );
+        if lines.is_empty() {
+            mirror
+                .files
+                .watch(move |here| out.send(MediaEvent::Connected(here)));
+        } else {
+            watch_silence(
+                &mirror.pipeline,
+                mirror.stopped.clone(),
+                SILENCE,
+                || true,
+                move |quiet| out.send(MediaEvent::Connected(!quiet)),
+            );
+        }
         mirror.connect_media(options.decoders, output, &report);
         mirror.watch_bus(&report);
         mirror.pipeline.set_state(gst::State::Playing)?;

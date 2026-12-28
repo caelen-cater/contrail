@@ -112,13 +112,15 @@ pub fn add_candidate(
         .spawn(look_up);
 }
 
-/// webrtcbin does not notice that the other side is gone. A live peer sends something now
-/// and then, so silence says it instead. `heard` is told `true` when nothing has come for
-/// longer than `limit`, and `false` when something comes again.
+/// webrtcbin does not notice that the other side is gone, so silence says it instead.
+/// `heard` is told `true` when nothing has come for longer than `limit`, and `false` when
+/// something comes again. Silence only counts while something is `due`: a peer that shares
+/// a screen always sends something now and then, and one that reads a file may have it all.
 pub fn watch_silence(
     pipeline: &gst::Pipeline,
     stopped: Arc<AtomicBool>,
     limit: Duration,
+    due: impl Fn() -> bool + Send + 'static,
     heard: impl Fn(bool) + Send + 'static,
 ) {
     let started = Instant::now();
@@ -156,7 +158,7 @@ pub fn watch_silence(
                 .elapsed()
                 .saturating_sub(Duration::from_millis(last))
                 > limit;
-            if quiet != silent {
+            if quiet != silent && (!quiet || due()) {
                 silent = quiet;
                 heard(quiet);
             }

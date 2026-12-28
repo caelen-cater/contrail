@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use contrail_core::cbor::Map;
 use contrail_core::rng::Rng;
@@ -15,6 +15,10 @@ const READ_LENGTH: u64 = 1024 * 1024;
 const MAX_OPEN_READS: usize = 4;
 const HEADER: usize = 5;
 const PATIENCE: Duration = Duration::from_secs(20);
+/// How long it may be quiet before the sender is asked whether it is still there.
+const QUIET: Duration = Duration::from_secs(2);
+/// How long an answer may take before the sender counts as gone.
+const SILENCE: Duration = Duration::from_secs(4);
 
 /// Sends one binary message to the peer.
 pub(super) type Send = Box<dyn Fn(&[u8]) + std::marker::Send + Sync>;
@@ -37,6 +41,20 @@ struct State {
     next_read: u32,
     reads: HashMap<u32, SyncSender<Chunk>>,
     files: HashMap<u64, File>,
+    /// The file that was offered last, and its size.
+    last: Option<(u64, u64)>,
+    /// Since when nothing has come, or since when an answer is owed.
+    quiet_since: Option<Instant>,
+    /// Whether something has come since the last look.
+    heard: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sign {
+    Here,
+    Gone,
+    /// Nothing has come, and nothing had to.
+    None,
 }
 
 #[derive(Clone)]
@@ -79,8 +97,35 @@ impl ChannelFiles {
 
     /// The data channel is open.
     pub(super) fn opened(&self, send: Send) {
-        self.shared.lock().send = Some(Arc::new(send));
+        let mut state = self.shared.lock();
+        state.send = Some(Arc::new(send));
+        state.quiet_since = Some(Instant::now());
+        drop(state);
         self.shared.changed.notify_all();
+    }
+
+    /// Tells `connected` when the sender does not answer any more, and when it does again.
+    pub(super) fn watch(&self, connected: impl Fn(bool) + std::marker::Send + 'static) {
+        let shared = Arc::downgrade(&self.shared);
+        let watch = move || {
+            let mut here = true;
+            while let Some(shared) = shared.upgrade() {
+                let sign = shared.look(Instant::now());
+                let closed = shared.lock().closed;
+                drop(shared);
+                if sign != Sign::None && here != (sign == Sign::Here) {
+                    here = !here;
+                    connected(here);
+                }
+                if closed {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        };
+        let _ = std::thread::Builder::new()
+            .name("channel-watch".into())
+            .spawn(watch);
     }
 
     pub(super) fn closed(&self) {
@@ -104,6 +149,8 @@ impl ChannelFiles {
             _ => return,
         };
         let mut state = self.shared.lock();
+        state.quiet_since = Some(Instant::now());
+        state.heard = true;
         let reader = if matches!(chunk, Chunk::Data(_)) {
             state.reads.get(&id).cloned()
         } else {
@@ -123,7 +170,10 @@ impl ChannelFiles {
             size,
             mime: mime.unwrap_or("application/octet-stream").to_owned(),
         };
-        self.shared.lock().files.insert(id, file);
+        let mut state = self.shared.lock();
+        state.files.insert(id, file);
+        state.last = Some((id, size));
+        drop(state);
         // The player looks at the extension when the type does not help.
         let extension: String = name
             .rsplit_once('.')
@@ -172,14 +222,44 @@ impl Shared {
             return None;
         }
         let send = state.send.clone()?;
-        let id = state.next_read;
-        state.next_read = state.next_read.wrapping_add(1);
         // Small messages are allowed, but nobody sends a read in pieces of under 1 KB.
         let (sender, receiver) = sync_channel((length / 1024) as usize + 8);
-        state.reads.insert(id, sender);
+        let id = state.ask(sender, Instant::now());
         drop(state);
         send(&request("read", id, Some((file, offset, length))));
         Some((id, receiver))
+    }
+
+    /// Whether the sender is there. A channel on which nobody has asked for anything is quiet: a
+    /// photo has long been fetched, and a film that is paused needs no more. So a quiet sender
+    /// is asked for the byte after the end of the file, which it can answer without reading.
+    fn look(&self, now: Instant) -> Sign {
+        let mut state = self.lock();
+        if state.closed {
+            return Sign::Gone;
+        }
+        if std::mem::take(&mut state.heard) {
+            return Sign::Here;
+        }
+        let quiet = state
+            .quiet_since
+            .map_or(Duration::ZERO, |since| now.saturating_duration_since(since));
+        if !state.reads.is_empty() {
+            return if quiet > SILENCE {
+                Sign::Gone
+            } else {
+                Sign::None
+            };
+        }
+        if quiet > QUIET
+            && let Some(send) = state.send.clone()
+        {
+            let (file, size) = state.last.unwrap_or_default();
+            let id = state.ask(sync_channel(1).0, now);
+            drop(state);
+            send(&request("read", id, Some((file, size, 1))));
+        }
+        Sign::None
     }
 
     fn cancel(&self, id: u32) {
@@ -191,6 +271,19 @@ impl Shared {
         if was_open && let Some(send) = send {
             send(&request("cancel", id, None));
         }
+    }
+}
+
+impl State {
+    /// A new read, whose answer goes to `reader`.
+    fn ask(&mut self, reader: SyncSender<Chunk>, now: Instant) -> u32 {
+        if self.reads.is_empty() {
+            self.quiet_since = Some(now);
+        }
+        let id = self.next_read;
+        self.next_read = self.next_read.wrapping_add(1);
+        self.reads.insert(id, reader);
+        id
     }
 }
 
@@ -394,7 +487,8 @@ mod tests {
             let (Some(offset), Some(length)) = (get("off"), get("len")) else {
                 return;
             };
-            let part = content[offset as usize..(offset + length) as usize].to_vec();
+            let end = content.len().min((offset + length) as usize);
+            let part = content[offset as usize..end].to_vec();
             let files = weak.upgrade().unwrap();
             std::thread::spawn(move || {
                 let message =
@@ -473,6 +567,56 @@ mod tests {
                 .0
                 .starts_with("HTTP/1.1 404")
         );
+    }
+
+    #[test]
+    fn a_sender_that_answers_is_here_however_little_is_asked_of_it() {
+        let files = Arc::new(ChannelFiles::start().unwrap());
+        sender(&files, vec![1, 2, 3]);
+        get(&files.serve(1, "photo.jpg", 3, None), None);
+        let mut now = Instant::now();
+        let mut heard = 0;
+        for _ in 0..40 {
+            now += Duration::from_secs(3);
+            let sign = files.shared.look(now);
+            assert_ne!(sign, Sign::Gone);
+            heard += u32::from(sign == Sign::Here);
+            // The answer comes from a thread of its own.
+            while !files.shared.lock().reads.is_empty() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        assert!(heard >= 19, "only {heard} answers in two minutes");
+    }
+
+    #[test]
+    fn a_sender_that_does_not_answer_is_gone_until_it_does() {
+        let files = Arc::new(ChannelFiles::start().unwrap());
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        // The channel is not open yet, and others look after that.
+        assert_eq!(files.shared.look(at(60_000)), Sign::None);
+
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let requests = asked.clone();
+        files.opened(Box::new(move |bytes| {
+            requests.lock().unwrap().push(Map::decode(bytes).unwrap());
+        }));
+        files.serve(7, "photo.jpg", 3, None);
+        assert_eq!(files.shared.look(at(1000)), Sign::None);
+        assert!(asked.lock().unwrap().is_empty(), "asked too soon");
+        assert_eq!(files.shared.look(at(3000)), Sign::None);
+        assert_eq!(files.shared.look(at(6500)), Sign::None);
+        assert_eq!(files.shared.look(at(7500)), Sign::Gone);
+        let question = asked.lock().unwrap().clone();
+        let number = |key: &str| question[0].uint(key).unwrap();
+        assert_eq!(question.len(), 1, "one question is enough");
+        assert_eq!((number("file"), number("off"), number("len")), (7, 3, 1));
+
+        files.message(&[0, 0, 0, 0, 1]);
+        assert_eq!(files.shared.look(at(8000)), Sign::Here);
+        files.closed();
+        assert_eq!(files.shared.look(at(8500)), Sign::Gone);
     }
 
     #[test]

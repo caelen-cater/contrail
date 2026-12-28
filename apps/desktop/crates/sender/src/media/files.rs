@@ -56,6 +56,9 @@ struct Queue {
     now: Option<u32>,
     cancelled: HashSet<u32>,
     closed: bool,
+    /// Whether this display looks now and then whether we are still there. It does that by
+    /// asking for what comes after the end of the file.
+    looks_after_us: bool,
 }
 
 #[derive(Default)]
@@ -78,11 +81,27 @@ impl Shared {
     }
 }
 
+/// What the display has asked for on one channel.
+pub(super) struct Reads {
+    shared: Arc<Shared>,
+    channel: glib::WeakRef<WebRTCDataChannel>,
+}
+
+impl Reads {
+    /// Whether the display would be saying something if it were there. It is silent for as long
+    /// as a photo or a film that is paused is on, unless it is one of those that look after us.
+    pub(super) fn is_due(&self) -> bool {
+        let queue = self.shared.lock();
+        let waits = |channel: WebRTCDataChannel| channel.property::<u64>("buffered-amount") > 0;
+        queue.looks_after_us || !queue.reads.is_empty() || self.channel.upgrade().is_some_and(waits)
+    }
+}
+
 pub(super) fn channel(
     webrtc: &gst::Element,
     files: Arc<Files>,
     report: &Reporter,
-) -> anyhow::Result<WebRTCDataChannel> {
+) -> anyhow::Result<(WebRTCDataChannel, Reads)> {
     let options = gst::Structure::builder("options")
         .field("ordered", true)
         .build();
@@ -110,11 +129,15 @@ pub(super) fn channel(
         end.changed.notify_all();
         None
     });
+    let reads = Reads {
+        shared: shared.clone(),
+        channel: channel.downgrade(),
+    };
     let (out, report, shared) = (channel.downgrade(), report.clone(), Arc::downgrade(&shared));
     std::thread::Builder::new()
         .name("file-reads".into())
         .spawn(move || work(&shared, &out, &report))?;
-    Ok(channel)
+    Ok((channel, reads))
 }
 
 /// `read` or `cancel`, from the display.
@@ -142,7 +165,9 @@ fn hear(bytes: &[u8], files: &Files, shared: &Shared, channel: &WebRTCDataChanne
             let Some(file) = opened.filter(|_| length <= LONGEST_READ) else {
                 return send(channel, id, 2, b"no such file");
             };
+            let is_past_the_end = file.metadata().is_ok_and(|about| at >= about.len());
             let mut queue = shared.lock();
+            queue.looks_after_us |= is_past_the_end;
             if queue.reads.len() >= MOST_READS {
                 drop(queue);
                 return send(channel, id, 2, b"too many reads");

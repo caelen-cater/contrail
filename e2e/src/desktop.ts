@@ -195,6 +195,21 @@ const tests: Tests = {
     await tv.waitFor('a picture after it', ({ cast }) => cast.state === 'playing' && cast.media?.mime === 'image/png')
   },
 
+  async 'a photo stays on, although the display has all of it'({ world, relay, media }) {
+    const tv = await world.receiver('Mantelpiece', relay, GUESTS)
+    const ana = await Desk.start(world, 'ana', relay)
+    ana.say(`code ${(await tv.status()).pairing.code}`)
+    await ana.scene('ready')
+    ana.say(`file ${media.folder}/plan.png`)
+    const { cast } = await tv.waitFor('the photo', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'file')
+    for (const end = performance.now() + 30_000; performance.now() < end; await Bun.sleep(500)) {
+      const now = await tv.status()
+      expect(now.cast.state === 'playing' && now.cast.session?.sid === cast.session?.sid, `it did not stay on: ${JSON.stringify(now.cast)}`)
+      expect(ana.view?.scene === 'remote', `the window says ${JSON.stringify(ana.view)}`)
+    }
+    expect(world.log('ana').split('a new media connection').length === 2, 'this end took the connection for broken')
+  },
+
   async 'someone else is asked about before their cast is replaced'({ world, relay, media }) {
     const tv = await world.receiver('Hall', relay, GUESTS)
     const [sam, ana] = [await Desk.start(world, 'sam', relay), await Desk.start(world, 'ana', relay)]
