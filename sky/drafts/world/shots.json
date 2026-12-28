@@ -1,0 +1,4 @@
+[
+  { "name": "high", "page": "index.html?film=1&shot=high", "width": 1920, "height": 1080, "from": 0, "seconds": 4, "fps": 30, "measure": true },
+  { "name": "bay", "page": "index.html?film=1&shot=bay", "width": 1920, "height": 1080, "from": 0, "seconds": 4, "fps": 30, "measure": true }
+]
