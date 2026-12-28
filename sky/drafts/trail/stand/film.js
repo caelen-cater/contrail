@@ -1,6 +1,6 @@
 // The page that is filmed: index.html?shot=beside. Every shot is a camera, a sun and a few flights, all of them
 // functions of the time. Without the film tool the shot runs by itself.
-import { HEAD, WHOLE, program, target, add, less, times, unit, cross, long, mix, clamp, smooth, looking, perspective } from '../gl.js'
+import { HEAD, WHOLE, program, less, times, unit, cross, looking, perspective } from '../gl.js'
 import { makeGrain } from '../noise.js'
 import { makeAir } from './air.js'
 import { makeTrails, QUALITY } from '../trail.js'

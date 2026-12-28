@@ -9,7 +9,7 @@
 //   to 40 s        drawn into the two vortices of the wing, round each other and downwards, with a thin curtain above
 //   to 3 min       the vortices swing (Crow's instability), touch every few hundred metres and break into loops and puffs
 //   to its end     a band that the wind shears into fibres, thinner and thinner, until it is gone
-import { HEAD, WHOLE, program, target, texture, add, less, dot, clamp, mix, smooth, wrap, wander, multiply, turned } from './gl.js'
+import { HEAD, WHOLE, program, target, texture, less, dot, clamp, mix, smooth, wrap, wander, multiply, turned } from './gl.js'
 import { INTO, LAP, DRAWN } from './noise.js'
 
 const EARTH = 6371000
@@ -19,8 +19,8 @@ const TILE = 2048                                       // the widest cube of gr
 export const ROUND = LAP * TILE                         // after so many metres of flight the grain comes again (40 km)
 const WAVES = 4096, WAVE = ROUND / 98                   // how far apart the vortices touch, in metres: about 400
 
-/** What an aircraft leaves behind: from how far out the exhaust comes, and where the wing's vortices are. */
 const SHEAR = [0.0042, 0.0025]                         // how much faster the wind blows a metre higher up: across the trail, along it
+/** What an aircraft leaves behind: from how far out the exhaust comes, and where the wing's vortices are. */
 export const WAKE = { engine: 9.6, nozzle: 1.5, vortex: 23, sink: 1.75 }
 
 /** A stretch of trail by its age in seconds. Metres, and density as the share of light lost in a metre. */
@@ -129,7 +129,7 @@ layout(location = 1) out vec4 where;                    // how far away it is
 uniform sampler2D hull, depth;
 uniform sampler3D grain, grain1, grain2, grain3;
 uniform vec3 corner[4]; uniform vec3 eye; uniform vec2 deep; uniform vec2 reach;
-uniform float pixel, inside, rush, scatter; uniform vec2 a4Lean; uniform vec3 bandLap;
+uniform float pixel, inside, rush; uniform vec2 a4Lean; uniform vec3 bandLap;
 uniform vec3 towards; uniform vec3 flashAt[3], flash[3];  // the aircraft's own lights: where they are from the eye, and how strong
 ${air}
 ${PLACES}
@@ -344,7 +344,7 @@ void main() {
       vec3 sun = mix(sun0, sun1, clamp((t - first) / max(far - first, 1.), 0., 1.));
       float upper = .5 + .5 * clamp((q.z - here.y) / here.z, -1., 1.) * (band ? .5 : .9);
       vec3 round_ = mix(below, above, upper) * mix(1., .62, clamp(core * .6, 0., 1.));
-      vec3 glow = sun * (one * exp(-shade) * scatter + often) + round_ * 1.15;
+      vec3 glow = sun * (one * exp(-shade) + often) + round_ * 1.15;
       if (flash[0].x + flash[2].x > 0.) for (int k = 0; k < 3; k++) { vec3 to = flashAt[k] - way * t; glow += flash[k] / max(dot(to, to), 100.) * .16 * exp(-.5 * core); }
       float kept = exp(-dens * dt);
       got += left * (1. - kept) * glow;
@@ -443,7 +443,7 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
         march.use().set({
           ...values, ...air.values(frame), hull: box.textures[0], depth: scene.depth, deep: [scene.near, scene.far], corner: corners, eye: frame.camera.position,
           grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: hurry(Math.abs(dot(drift, at.ahead)) * (frame.step ?? 1 / 30)),
-          towards: lit.towards, scatter: 1, a4Lean: flight.shear ?? SHEAR, bandLap: lapOf(at.flown, flight.shear ?? SHEAR), flashAt: flight.flash ? flight.flash.places.flat() : none, flash: flight.flash ? flight.flash.lights.flat() : none,
+          towards: lit.towards, a4Lean: flight.shear ?? SHEAR, bandLap: lapOf(at.flown, flight.shear ?? SHEAR), flashAt: flight.flash ? flight.flash.places.flat() : none, flash: flight.flash ? flight.flash.lights.flat() : none,
         }).whole()
         gl.bindFramebuffer(gl.FRAMEBUFFER, scene.frame); gl.viewport(0, 0, width, height)
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE)

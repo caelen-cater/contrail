@@ -21,7 +21,7 @@ export const DRAWN = [0, 0.16, 0.55, 1.8]
 
 const MAKE = `${HEAD}
 in vec2 at; out vec4 grain;
-uniform float layer; uniform float cells;
+uniform float layer;
 uvec3 pcg(uvec3 v) {
   v = v * 1664525u + 1013904223u;
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;

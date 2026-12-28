@@ -2,7 +2,7 @@
 // glass, and three streaks on the fin. Lines, windows and doors are worked out for every pixel, so they stay thin close
 // by and melt away far off instead of flickering. The sun's shadow of the aircraft on itself comes from a depth picture
 // of it; how much of the sky each corner sees is found once, at the start.
-import { HEAD, WHOLE, program, target, texture, add, less, times, dot, cross, unit, long, multiply, turned, lot, clamp, smooth, mix } from './gl.js'
+import { HEAD, program, target, texture, add, less, times, dot, cross, unit, long, multiply, turned, lot, clamp, smooth, mix } from './gl.js'
 import { build, FLOATS, SKIN, NOSE, LIGHTS, ENGINE } from './shape.js'
 
 const SHADOW = 2048, REACH = 37                         // the depth picture's side in pixels, and how much it holds, in metres each way
@@ -51,7 +51,7 @@ const PAINT = air => `${HEAD}
 in vec3 at, way, facing, shadow, rest; flat in int skin; in vec2 mark; in float free;
 out vec4 seen;
 uniform highp sampler2DShadow shade; uniform vec3 eye, towards, streak[3], ground, over; uniform mat3 turn;
-uniform float night, blink, cabin, seed, spin, brightest; uniform vec3 beam;
+uniform float night, cabin, seed, spin, brightest; uniform vec3 beam;
 ${air}
 float across(float d, float w) { return clamp(.5 - d / w, 0., 1.); }                     // the share of a pixel w wide inside an edge
 float line(float d, float thick, float w) { float t = max(thick, w); return clamp(.5 + (.5 * t - abs(d)) / w, 0., 1.) * thick / t; }
