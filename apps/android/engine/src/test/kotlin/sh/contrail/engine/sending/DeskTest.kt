@@ -147,6 +147,21 @@ class DeskTest {
     }
 
     @Test
+    fun `a file that the display never comes for goes another way`() {
+        val file = folder.newFile("Harbour.mp4").apply { writeBytes(ByteArray(5000)) }
+        val desk = phone()
+        desk.open(link())
+        desk.scene(Scene.READY)
+        desk.show(Content.File(outgoing(file.path)))
+        answer(allow = true)
+        bench.until("the file") { it.cast != null }
+        val deadline = System.nanoTime() + 15_000_000_000
+        // The player of this display fetches nothing, as if there were no way from it to the phone.
+        while (bench.player.last?.source !is MediaSource.File && System.nanoTime() < deadline) Thread.sleep(50)
+        assertTrue("it is still told to fetch ${bench.player.last?.source}", bench.player.last?.source is MediaSource.File)
+    }
+
+    @Test
     fun `whoever is showing something is asked about first`() {
         val sam = phone()
         letIn(sam)

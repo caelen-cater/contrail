@@ -99,7 +99,7 @@ internal class Visit(private val desk: Desk, val id: String, private var way: Wa
 
     /** Something was due. */
     fun late() {
-        cast?.mendIfDue()
+        cast?.late()
         if (giveUpAt?.let { now >= it } != true) return
         giveUpAt = null
         hangUp()

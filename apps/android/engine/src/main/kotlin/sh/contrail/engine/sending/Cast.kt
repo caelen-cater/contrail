@@ -35,6 +35,9 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
 
     /** The address of the file, while a display on this network reads it. */
     private var served: String? = null
+
+    /** When the display should have come for it. */
+    private var expectedBy: Long? = null
     private val answers = FileAnswers { why -> desk.loop.post { if (isOurs) broke(Failure(Reason.FILE_GONE, why)); desk.followUp() } }
     private var line: Line? = null
     private var generation = 0L
@@ -62,7 +65,16 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
     private val isOurs get() = visit.cast === this
     private val now get() = desk.loop.now
 
-    fun deadline(): Long? = listOfNotNull(line?.mendAt, line?.checkAt).minOrNull()
+    fun deadline(): Long? = listOfNotNull(line?.mendAt, line?.checkAt, expectedBy).minOrNull()
+
+    /** Something was due. */
+    fun late() {
+        if (expectedBy?.let { now >= it } == true) {
+            expectedBy = null
+            if (canTakeOtherWay()) return sendOverChannel()
+        }
+        mendIfDue()
+    }
 
     /** Lets go of everything on this side. */
     fun close() {
@@ -71,7 +83,14 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
         unserve()
     }
 
+    /** Whether the display never came for the file, and takes it another way too. */
+    private fun canTakeOtherWay(): Boolean {
+        val address = served ?: return false
+        return CastMode.File in visit.capabilities?.modes.orEmpty() && !desk.shelf.wasAskedFor(address)
+    }
+
     private fun unserve() {
+        expectedBy = null
         served?.let(desk.shelf::remove)
         served = null
     }
@@ -159,6 +178,7 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
             if (!isOurs || sid != loading) return@ask
             if (outcome.worked) {
                 loaded = true
+                if (served != null) expectedBy = now + COME_FOR_IT
                 seeIfUp()
             } else {
                 outcome.failure?.let(::broke)
@@ -230,7 +250,7 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
     }
 
     /** Another connection for the same cast, when the old one has not come back by itself. */
-    fun mendIfDue() {
+    private fun mendIfDue() {
         val line = line ?: return
         if (line.checkAt?.let { now >= it } == true) {
             line.checkAt = null
@@ -277,7 +297,8 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
         if (status.state != PlaybackState.ERROR) return seeIfUp(status)
         val problem = status.problem
         // A file that the display could not fetch goes another way before anyone hears of it.
-        if (problem?.code is ErrorCode.LoadFailed && served != null && CastMode.File in visit.capabilities?.modes.orEmpty()) return sendOverChannel()
+        // Some displays say that they cannot play what they could not even reach.
+        if (served != null && CastMode.File in visit.capabilities?.modes.orEmpty() && (problem?.code is ErrorCode.LoadFailed || canTakeOtherWay())) return sendOverChannel()
         broke((problem?.code ?: ErrorCode.Internal).asFailure(problem?.detail.orEmpty()))
     }
 
@@ -299,6 +320,9 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
 
     private companion object {
         const val MEND = 3_000L
+
+        /** How long a display on this network may take before it asks for a file. Where devices are kept apart, it would only give up much later. */
+        const val COME_FOR_IT = 5_000L
 
         /** What every display takes, for one that does not say. */
         val USUAL = VideoCapability("h264", 1920, 1080, 30)

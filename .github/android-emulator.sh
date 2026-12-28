@@ -42,5 +42,12 @@ done
 # Right after it has started, apps of the system answer late, and a window that says so would lie over ours for ever.
 adb shell settings put global hide_error_dialogs 1
 sleep 10
+# It goes on starting things for a while. A test in the middle of that would find a system that does not answer.
+for i in $(seq 25); do
+  load=$(timeout 10 adb shell cut -d. -f1 /proc/loadavg 2>/dev/null | tr -d '\r' || true)
+  [ "${load:-9}" -lt 3 ] && break
+  sleep 4
+done
+echo "it has settled down after $((i * 4)) seconds, to a load of ${load:-?}"
 adb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000'
 adb shell 'getprop ro.build.fingerprint; wm size; wm density; pm list packages | grep -c com.google.android.gms' || true

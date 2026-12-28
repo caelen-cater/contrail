@@ -64,6 +64,9 @@ class Desk(
         fun put(file: OutgoingFile, host: String): String
 
         fun remove(address: String)
+
+        /** Whether a display has come for it, so that there is a way from there to here. */
+        fun wasAskedFor(address: String): Boolean
     }
 
     private val shown = MutableStateFlow(SendView())

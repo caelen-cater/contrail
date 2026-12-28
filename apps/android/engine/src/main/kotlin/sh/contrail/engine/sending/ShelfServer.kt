@@ -19,7 +19,7 @@ class ShelfServer : Desk.Shelf {
 
     @Synchronized
     override fun remove(address: String) {
-        val path = "/" + address.substringAfter("://").substringAfter('/')
+        val path = path(address)
         shelf.remove(path)
         up -= path
         if (up.isEmpty()) {
@@ -27,4 +27,8 @@ class ShelfServer : Desk.Shelf {
             server = null
         }
     }
+
+    override fun wasAskedFor(address: String) = shelf.wasAskedFor(path(address))
+
+    private fun path(address: String) = "/" + address.substringAfter("://").substringAfter('/')
 }

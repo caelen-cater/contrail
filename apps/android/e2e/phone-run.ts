@@ -90,6 +90,24 @@ async function atTheDisplay(): Promise<void> {
   await phone.scene('ready', 'remote')
 }
 
+/** Says yes at the display, once the phone and its emulator have come so far. */
+const approve = () => until('someone to ask', async () => (await tv.status()).approval, 120_000).then(() => tv.approve())
+
+/** Shares the screen, unless it is shared already. */
+async function share(): Promise<void> {
+  if (phone.view?.scene === 'mirror') return
+  if (phone.view?.scene !== 'ready') await atTheDisplay()
+  await phone.tap('Share this screen')
+  await phone.agreeToFilm().catch(async () => {
+    // On a slow emulator the part of the system that asks may end instead, right after the start.
+    await phone.front()
+    await phone.scene('ready')
+    await phone.tap('Share this screen')
+    await phone.agreeToFilm()
+  })
+  await phone.scene('mirror')
+}
+
 const steps: Record<string, () => Promise<string | void>> = {
   async 'the first start'() {
     await phone.open({ server: relay.host, name: 'Sam’s phone', hour: '13.0' }, { forget: true })
@@ -109,11 +127,9 @@ const steps: Record<string, () => Promise<string | void>> = {
     expect((await tv.status()).approval === null, 'the display asked before anyone pressed Share')
     await Bun.sleep(1200)
     await phone.picture('ready')
-    await phone.tap('Share this screen')
-    const approval = tv.approve()
-    await phone.agreeToFilm()
+    const approval = approve()
+    await share()
     await approval
-    await phone.scene('mirror')
     await tv.waitFor('the picture', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'mirror')
     expect(phone.view?.display?.known, 'the display is not remembered')
     await Bun.sleep(1500)
@@ -123,6 +139,7 @@ const steps: Record<string, () => Promise<string | void>> = {
   },
 
   async 'the mirror shows another app, on time and turned'() {
+    await share()
     await phone.shell('settings', 'put', 'system', 'accelerometer_rotation', '0')
     const clock = await phone.clock()
     await phone.shell('am', 'start', '-W', '-n', `${APP}/sh.contrail.phone.PatternActivity`)
@@ -144,10 +161,7 @@ const steps: Record<string, () => Promise<string | void>> = {
 
   async 'a screen on which nothing moves goes on, pauses, and stops from the notification'() {
     if (phone.view?.scene !== 'mirror') {
-      await atTheDisplay()
-      await phone.tap('Share this screen')
-      await phone.agreeToFilm()
-      await phone.scene('mirror')
+      await share()
       await phone.press('HOME')
     }
     await Bun.sleep(1500)
@@ -180,9 +194,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     if (!speakers) return 'not run'
     await atTheDisplay()
     await phone.tap('Send the sound too')
-    await phone.tap('Share this screen')
-    await phone.agreeToFilm()
-    await phone.scene('mirror')
+    await share()
     await phone.picture('mirror-with-sound')
     await phone.shell('am', 'start', '-W', '-n', `${APP}/sh.contrail.phone.PatternActivity`, '--ei', 'tone', '440')
     let heard = 0
@@ -197,10 +209,7 @@ const steps: Record<string, () => Promise<string | void>> = {
   },
 
   async 'a locked phone stops sharing, or goes on, and says which'() {
-    await atTheDisplay()
-    await phone.tap('Share this screen')
-    await phone.agreeToFilm()
-    await phone.scene('mirror')
+    await share()
     await phone.press('SLEEP')
     await Bun.sleep(5000)
     const scene = phone.view!.scene
@@ -430,7 +439,7 @@ if (release) {
     await Bun.sleep(1000)
     await phone.typeInto('Code on the display', (await tv.status()).pairing.code!.replaceAll(' ', ''))
     await phone.tap('Share this screen', 40_000)
-    const approval = tv.approve()
+    const approval = approve()
     phone.view = undefined
     await phone.agreeToFilm()
     await approval
