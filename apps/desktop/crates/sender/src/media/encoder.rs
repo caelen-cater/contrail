@@ -2,8 +2,8 @@
 //!
 //! x264 is not in the list. It is under the GPL, so nothing that we ship may need it.
 
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use gst::glib;
@@ -17,6 +17,9 @@ struct Kind {
     /// Tried one by one. Versions of GStreamer differ in what they know.
     set: &'static [(&'static str, &'static str)],
 }
+
+/// The name of the encoder in a pipeline, to tell where an error comes from.
+pub(super) const ENCODER: &str = "contrail-encoder";
 
 /// The largest distance between two pictures that stand on their own. The display asks
 /// for one when it needs it, and each costs as much as many others.
@@ -122,12 +125,31 @@ pub struct Encoder {
     pub hardware: bool,
 }
 
+/// How long one that has failed at its work is left alone. A graphics card can have been
+/// busy with something else.
+const REST: Duration = Duration::from_secs(600);
+
+struct Known {
+    chosen: Option<Encoder>,
+    struck: Vec<(&'static str, Instant)>,
+}
+
+static KNOWN: Mutex<Known> = Mutex::new(Known {
+    chosen: None,
+    struck: Vec::new(),
+});
+
 impl Encoder {
     /// The best one that works. Being installed is not enough: the driver may be missing,
     /// or too old for the card. So each has to encode a few pictures first.
     pub fn choose() -> anyhow::Result<Self> {
-        static CHOSEN: OnceLock<Option<Encoder>> = OnceLock::new();
-        (*CHOSEN.get_or_init(|| {
+        let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        let struck = known.struck.len();
+        known.struck.retain(|(_, at)| at.elapsed() < REST);
+        if known.struck.len() < struck {
+            known.chosen = None;
+        }
+        if known.chosen.is_none() {
             let hardware = HARDWARE.iter().map(|kind| Encoder {
                 kind,
                 hardware: is_hardware(kind.element),
@@ -136,13 +158,52 @@ impl Encoder {
                 kind: &SOFTWARE,
                 hardware: false,
             };
-            hardware.chain([software]).find(Encoder::works)
-        }))
-        .context("no H.264 encoder works here")
+            known.chosen = hardware
+                .chain([software])
+                .filter(|one| !known.struck.iter().any(|(name, _)| *name == one.name()))
+                .find(Encoder::works);
+        }
+        known.chosen.context("no H.264 encoder works here")
+    }
+
+    /// Passes this one over the next time. `false` when nothing comes after it.
+    pub fn strike(&self) -> bool {
+        if self.is_last() {
+            return false;
+        }
+        let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        known.chosen = None;
+        known.struck.push((self.name(), Instant::now()));
+        true
+    }
+
+    pub fn is_last(&self) -> bool {
+        self.name() == SOFTWARE.element
     }
 
     pub fn name(&self) -> &'static str {
         self.kind.element
+    }
+
+    /// The smallest picture that it takes. For chips that is up to 160 pixels.
+    pub fn least(&self) -> (u32, u32) {
+        let smallest = |side: &str| {
+            let templates = gst::ElementFactory::find(self.name())?.static_pad_templates();
+            let sink = templates
+                .iter()
+                .find(|template| template.direction() == gst::PadDirection::Sink)?
+                .caps();
+            let sides = sink.iter().filter_map(|kind| {
+                let range = kind
+                    .get::<gst::IntRange<i32>>(side)
+                    .map(|range| range.min());
+                range.or_else(|_| kind.get::<i32>(side)).ok()
+            });
+            sides.min()
+        };
+        let side =
+            |name: &str| (smallest(name).unwrap_or_default().max(16) as u32).next_multiple_of(2);
+        (side("width"), side("height"))
     }
 
     /// The most pixels a second that it keeps up with, and leaves room for other programs.
@@ -155,7 +216,9 @@ impl Encoder {
     }
 
     pub fn make(&self, bits: u32) -> anyhow::Result<gst::Element> {
-        let element = gst::ElementFactory::make(self.kind.element).build()?;
+        let element = gst::ElementFactory::make(self.kind.element)
+            .name(ENCODER)
+            .build()?;
         for (name, value) in self.kind.set {
             set(&element, name, value);
         }
@@ -258,6 +321,42 @@ mod tests {
         if encoder.kind.element == SOFTWARE.element {
             assert_eq!(element.property::<u32>("bitrate"), 2_000_000);
         }
+    }
+
+    #[test]
+    fn one_that_has_failed_is_passed_over_but_never_the_last() {
+        gst::init().unwrap();
+        let last = Encoder {
+            kind: &SOFTWARE,
+            hardware: false,
+        };
+        assert!(!last.strike());
+        let first = Encoder {
+            kind: &HARDWARE[0],
+            hardware: true,
+        };
+        assert!(first.strike());
+        assert_ne!(Encoder::choose().unwrap().name(), first.name());
+    }
+
+    #[test]
+    fn the_smallest_picture_is_what_the_encoder_says() {
+        gst::init().unwrap();
+        let of = |kind: &'static Kind| {
+            let encoder = Encoder {
+                kind,
+                hardware: false,
+            };
+            encoder.least()
+        };
+        assert_eq!(of(&SOFTWARE), (16, 16));
+        // It is not installed, so nobody can say.
+        const NONE: Kind = Kind {
+            element: "no-such-encoder",
+            unit: 1,
+            set: &[],
+        };
+        assert_eq!(of(&NONE), (16, 16));
     }
 
     #[test]

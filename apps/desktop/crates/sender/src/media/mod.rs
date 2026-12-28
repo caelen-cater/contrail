@@ -13,7 +13,7 @@ mod still;
 pub use encoder::Encoder;
 pub use files::Files;
 pub use mirror::{Limit, MirrorOptions};
-pub use peer::Peer;
+pub use peer::{EncoderFailed, Peer};
 pub use shot::{Area, Feed, Shot, Source, Surface};
 
 pub(crate) use encoder::filter;
@@ -35,6 +35,8 @@ pub enum MediaEvent {
     /// The connection came up or went down.
     Connected(bool),
     Failed(Failure),
+    /// The next connection has another one, so this is no trouble yet.
+    EncoderFailed,
     /// The window was closed, or the person used the desktop's own button to stop.
     SourceEnded,
     /// A small JPEG of what is shared, about once a second.

@@ -1,15 +1,18 @@
 //! From the screen to the network: scale, encode, pack, and keep to what the network
 //! can carry.
 
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use contrail_media::peer::CONGESTION_CONTROL;
 use gst::prelude::*;
 use gst_webrtc::{WebRTCRTPTransceiver, WebRTCRTPTransceiverDirection};
 
-use super::encoder::{CODED, Encoder, filter};
+use super::encoder::{CODED, ENCODER, Encoder, filter};
 use super::{Feed, MediaEvent, Reporter, Surface, sound, still};
+use crate::failure::{Failure, Reason};
 
 /// The name of everything before the encoder, to tell where an error comes from.
 pub(super) const SOURCE: &str = "contrail-source";
@@ -41,10 +44,11 @@ pub struct MirrorOptions {
     pub held: bool,
 }
 
-/// The parts that a pause closes.
+/// The parts that a pause closes, and the encoder.
 pub(super) struct Held {
     video: gst::Element,
     audio: Option<gst::Element>,
+    pub(super) work: Arc<Work>,
 }
 
 impl Held {
@@ -70,6 +74,7 @@ pub(super) fn fill(
     feed: &Feed,
     options: &MirrorOptions,
     report: &Reporter,
+    stopped: &Arc<AtomicBool>,
 ) -> anyhow::Result<Held> {
     let encoder = Encoder::choose()?;
     let fps = options
@@ -77,6 +82,8 @@ pub(super) fn fill(
         .fps
         .min(if encoder.hardware { 60 } else { 30 });
     tracing::info!(encoder = encoder.name(), fps, "sharing");
+
+    let work = Arc::new(Work::new(encoder, report));
 
     let source = feed.element(fps)?;
     let inside = gst::Bin::with_name(SOURCE);
@@ -100,7 +107,12 @@ pub(super) fn fill(
             set: START,
         }),
     });
-    fit(&scale, &size, options.limit, encoder.speed() / fps, &steer)?;
+    let room = Room {
+        limit: options.limit,
+        least: encoder.least(),
+        pixels: encoder.speed() / fps,
+    };
+    fit(&scale, &size, room, &steer)?;
     let coded = filter(CODED)?;
     let pack = gst::ElementFactory::make("rtph264pay")
         .property("pt", VIDEO_PAYLOAD as u32)
@@ -112,7 +124,11 @@ pub(super) fn fill(
          packetization-mode=(string)1,extmap-1=(string){CONGESTION_CONTROL}"
     );
     let packed = filter(&video_caps)?;
+    let queue = newest()?;
+    // It is the one to complain when the encoder gives up without a word.
+    queue.set_property("name", format!("{ENCODER}-queue"));
     let (into, out) = still::bridge(fps)?;
+    work.watch(&out, &video_gate, &encode)?;
     pipeline.add_many([&source, &into])?;
     source.link(&into)?;
     let chain = [
@@ -120,7 +136,7 @@ pub(super) fn fill(
         &scale,
         &size,
         &video_gate,
-        &newest()?,
+        &queue,
         &encode,
         &coded,
         &pack,
@@ -133,7 +149,11 @@ pub(super) fn fill(
     }
 
     // Congestion control sits where the packets leave, and tells the encoder.
-    let sound = if options.sound { sound::source() } else { None };
+    let sound = if options.sound {
+        sound::source(stopped)?
+    } else {
+        None
+    };
     let spare = if sound.is_some() { SOUND } else { 0 };
     webrtc.connect("request-aux-sender", false, move |_| {
         let control = gst::ElementFactory::make("rtpgccbwe")
@@ -181,17 +201,7 @@ pub(super) fn fill(
              encoding-params=(string)2,extmap-1=(string){CONGESTION_CONTROL}"
         );
         let packed = filter(&caps)?;
-        let make = |name: &str| gst::ElementFactory::make(name).build();
-        let (convert, resample) = (make("audioconvert")?, make("audioresample")?);
-        let raw = filter("audio/x-raw,rate=48000,channels=2")?;
-        let queue = gst::ElementFactory::make("queue")
-            .property_from_str("leaky", "downstream")
-            // What waited for the connection to come up is old by then.
-            .property("max-size-time", 30_000_000u64)
-            .build()?;
-        let chain = [
-            &source, &queue, &convert, &resample, &raw, &gate, &encode, &pack, &packed,
-        ];
+        let chain = [&source, &gate, &encode, &pack, &packed];
         pipeline.add_many(chain)?;
         gst::Element::link_many(chain)?;
         offer(
@@ -204,7 +214,110 @@ pub(super) fn fill(
     Ok(Held {
         video: video_gate,
         audio: audio_gate,
+        work,
     })
+}
+
+/// Whether the encoder does its work. Some say so when they cannot go on, and some only
+/// stop giving anything.
+pub(super) struct Work {
+    encoder: Encoder,
+    report: Reporter,
+    /// When it was given a picture, if nothing has come out since then.
+    owing: Mutex<Option<Instant>>,
+    given: AtomicBool,
+    connected: AtomicBool,
+    failed: AtomicBool,
+}
+
+/// The first picture takes a driver a moment. A computer that has too much to do may need
+/// longer for one, and there is nothing after OpenH264 to go to.
+const PATIENCE: Duration = Duration::from_secs(3);
+const PATIENCE_WITH_THE_LAST: Duration = Duration::from_secs(10);
+
+impl Work {
+    fn new(encoder: Encoder, report: &Reporter) -> Self {
+        Self {
+            encoder,
+            report: report.clone(),
+            owing: Mutex::default(),
+            given: AtomicBool::default(),
+            connected: AtomicBool::default(),
+            failed: AtomicBool::default(),
+        }
+    }
+
+    /// Pictures come out of `from` several times a second, also when nothing moves.
+    fn watch(
+        self: &Arc<Self>,
+        from: &gst::Element,
+        gate: &gst::Element,
+        encode: &gst::Element,
+    ) -> anyhow::Result<()> {
+        let (work, gate) = (self.clone(), gate.downgrade());
+        let pad = from.static_pad("src").context("no pad")?;
+        pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+            let held = gate.upgrade().is_none_or(|gate| gate.property("drop"));
+            work.take(held);
+            gst::PadProbeReturn::Ok
+        });
+        let work = self.clone();
+        let pad = encode.static_pad("src").context("no pad")?;
+        pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+            work.given.store(true, Ordering::Relaxed);
+            *work.owing() = None;
+            gst::PadProbeReturn::Ok
+        });
+        Ok(())
+    }
+
+    fn owing(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+        self.owing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn take(&self, held: bool) {
+        // Between the first picture and the connection it stands still: nobody takes what
+        // it gives.
+        let waits = self.given.load(Ordering::Relaxed) && !self.connected.load(Ordering::Relaxed);
+        let mut owing = self.owing();
+        if held || waits {
+            *owing = None;
+            return;
+        }
+        let since = *owing.get_or_insert_with(Instant::now);
+        drop(owing);
+        let patience = if self.encoder.is_last() {
+            PATIENCE_WITH_THE_LAST
+        } else {
+            PATIENCE
+        };
+        if since.elapsed() > patience {
+            self.failed("no picture comes out of it");
+        }
+    }
+
+    pub(super) fn connected(&self, connected: bool) {
+        *self.owing() = None;
+        self.connected.store(connected, Ordering::Relaxed);
+    }
+
+    /// Only the first word counts: one failure leads to others.
+    pub(super) fn failed(&self, why: &str) {
+        if self.failed.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        tracing::warn!(encoder = self.encoder.name(), why, "the encoder failed");
+        if self.encoder.strike() {
+            self.report.say(MediaEvent::EncoderFailed);
+        } else {
+            self.report
+                .fail(Failure::new(Reason::NoEncoder).because(why));
+        }
+    }
+
+    pub(super) fn has_failed(&self) -> bool {
+        self.failed.load(Ordering::Relaxed)
+    }
 }
 
 /// Sets the encoder's bitrate, from what the network carries and what the picture is worth.
@@ -264,13 +377,21 @@ fn offer(webrtc: &gst::Element, packed: &gst::Element, caps: &str) -> anyhow::Re
     Ok(())
 }
 
-/// Keeps the picture within what the display takes and the encoder manages, whatever size
-/// a window gets.
+/// What a picture has to fit into.
+#[derive(Clone, Copy)]
+struct Room {
+    limit: Limit,
+    /// The encoder takes no smaller one than this,
+    least: (u32, u32),
+    /// and manages no larger one.
+    pixels: u32,
+}
+
+/// Keeps the picture within that, whatever size a window gets.
 fn fit(
     scale: &gst::Element,
     size: &gst::Element,
-    limit: Limit,
-    pixels: u32,
+    room: Room,
     steer: &Arc<Steer>,
 ) -> anyhow::Result<()> {
     let (size, steer) = (size.downgrade(), steer.clone());
@@ -281,7 +402,7 @@ fn fit(
             && let Ok(video) = gst_video::VideoInfo::from_caps(caps.caps())
             && let Some(size) = size.upgrade()
         {
-            let (width, height) = fitted(video.width(), video.height(), limit, pixels);
+            let (width, height) = fitted(video.width(), video.height(), room);
             let caps = gst::Caps::builder("video/x-raw")
                 .field("format", gst::List::new(["NV12", "I420"]))
                 .field("width", width as i32)
@@ -296,18 +417,22 @@ fn fit(
     Ok(())
 }
 
-/// Encoders take even sizes, and this one nothing below 16.
-fn fitted(width: u32, height: u32, limit: Limit, pixels: u32) -> (u32, u32) {
+/// Encoders take even sizes. A picture that is too small for one is enlarged, as far as the
+/// display has room for it. A narrow strip is still too low then, and `videoconvertscale`
+/// puts it between black bars, which is what the display would do with it.
+fn fitted(width: u32, height: u32, room: Room) -> (u32, u32) {
     let (w, h) = (f64::from(width.max(1)), f64::from(height.max(1)));
-    let shrink = [
-        f64::from(limit.width) / w,
-        f64::from(limit.height) / h,
-        (f64::from(pixels) / (w * h)).sqrt(),
+    let most = [
+        f64::from(room.limit.width) / w,
+        f64::from(room.limit.height) / h,
+        (f64::from(room.pixels) / (w * h)).sqrt(),
     ]
     .into_iter()
-    .fold(1.0, f64::min);
-    let even = |length: f64| ((length * shrink / 2.0).floor() as u32 * 2).max(16);
-    (even(w), even(h))
+    .fold(f64::INFINITY, f64::min);
+    let least = (f64::from(room.least.0) / w).max(f64::from(room.least.1) / h);
+    let scale = least.max(1.0).min(most);
+    let even = |length: f64, least: u32| ((length * scale / 2.0).floor() as u32 * 2).max(least);
+    (even(w, room.least.0), even(h, room.least.1))
 }
 
 /// The most bits that a picture of this size is worth.
@@ -384,15 +509,42 @@ mod tests {
 
     #[test]
     fn a_picture_keeps_its_shape_within_the_limits() {
+        let fitted = |width, height, pixels| {
+            let room = Room {
+                limit: TV,
+                least: (16, 16),
+                pixels,
+            };
+            super::fitted(width, height, room)
+        };
         let plenty = 3840 * 2160;
-        assert_eq!(fitted(1920, 1080, TV, plenty), (1920, 1080));
-        assert_eq!(fitted(3840, 2160, TV, plenty), (1920, 1080));
+        assert_eq!(fitted(1920, 1080, plenty), (1920, 1080));
+        assert_eq!(fitted(3840, 2160, plenty), (1920, 1080));
         // A tall window stays tall.
-        assert_eq!(fitted(1000, 2000, TV, plenty), (540, 1080));
+        assert_eq!(fitted(1000, 2000, plenty), (540, 1080));
         // Nothing is made larger, and nothing is odd.
-        assert_eq!(fitted(641, 361, TV, plenty), (640, 360));
+        assert_eq!(fitted(641, 361, plenty), (640, 360));
         // A slow computer.
-        assert_eq!(fitted(1920, 1080, TV, 1280 * 720), (1280, 720));
-        assert_eq!(fitted(3, 3, TV, plenty), (16, 16));
+        assert_eq!(fitted(1920, 1080, 1280 * 720), (1280, 720));
+        assert_eq!(fitted(3, 3, plenty), (16, 16));
+    }
+
+    #[test]
+    fn a_picture_is_never_too_small_for_the_encoder() {
+        let fitted = |width, height, least| {
+            let room = Room {
+                limit: TV,
+                least,
+                pixels: 3840 * 2160,
+            };
+            super::fitted(width, height, room)
+        };
+        // The smallest that AMF and NVENC take.
+        assert_eq!(fitted(400, 100, (128, 128)), (512, 128));
+        assert_eq!(fitted(100, 300, (160, 64)), (160, 480));
+        assert_eq!(fitted(400, 300, (128, 128)), (400, 300));
+        // There is not enough room to make these strips high or wide enough.
+        assert_eq!(fitted(1900, 24, (128, 128)), (1920, 128));
+        assert_eq!(fitted(24, 1000, (128, 128)), (128, 1080));
     }
 }

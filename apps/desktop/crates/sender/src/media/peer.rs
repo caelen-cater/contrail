@@ -10,6 +10,7 @@ use contrail_media::peer::{self, add_candidate, check, raise_h264_level, watch_s
 use gst::prelude::*;
 use gst_webrtc::{WebRTCDataChannel, WebRTCSDPType, WebRTCSessionDescription};
 
+use super::encoder::ENCODER;
 use super::files::{self, Files};
 use super::mirror::{self, Held, MirrorOptions, VIDEO_PAYLOAD};
 use super::{Feed, MediaEvent, Reporter};
@@ -28,6 +29,17 @@ const ONLY_RELAYED: &str = "CONTRAIL_ONLY_RELAYED";
 
 pub(crate) fn only_relayed() -> Option<u64> {
     std::env::var(ONLY_RELAYED).ok()?.parse().ok()
+}
+
+/// Nothing came of a connection because its encoder does not work after all. The next one
+/// takes another.
+#[derive(Debug)]
+pub struct EncoderFailed;
+
+impl std::fmt::Display for EncoderFailed {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("the encoder does not work after all")
+    }
 }
 
 pub struct Peer {
@@ -50,8 +62,8 @@ impl Peer {
         report: Reporter,
     ) -> anyhow::Result<Self> {
         let (pipeline, webrtc) = parts(ice_servers)?;
-        let held = mirror::fill(&pipeline, &webrtc, &feed, options, &report)?;
         let stopped = Arc::default();
+        let held = mirror::fill(&pipeline, &webrtc, &feed, options, &report, &stopped)?;
         let out = report.clone();
         feed.watch(&stopped, move || out.say(MediaEvent::SourceEnded));
         let peer = Self {
@@ -63,7 +75,16 @@ impl Peer {
             _feed: Some(feed),
             _channel: None,
         };
-        peer.begin(report)?;
+        let begun = peer.begin(report);
+        if peer
+            .held
+            .as_ref()
+            .is_some_and(|held| held.work.has_failed())
+        {
+            begun.context(EncoderFailed)?;
+        } else {
+            begun?;
+        }
         Ok(peer)
     }
 
@@ -151,10 +172,15 @@ impl Peer {
             });
 
         let out = report.clone();
+        let work = self.held.as_ref().map(|held| held.work.clone());
         self.webrtc
             .connect_notify(Some("connection-state"), move |webrtc, _| {
                 use gst_webrtc::WebRTCPeerConnectionState as State;
-                match webrtc.property::<State>("connection-state") {
+                let state = webrtc.property::<State>("connection-state");
+                if let Some(work) = &work {
+                    work.connected(state == State::Connected);
+                }
+                match state {
                     State::Connected => {
                         report_often(webrtc);
                         out.say(MediaEvent::Connected(true));
@@ -171,6 +197,7 @@ impl Peer {
             return;
         };
         let report = report.clone();
+        let work = self.held.as_ref().map(|held| held.work.clone());
         bus.set_sync_handler(move |_, message| {
             match message.view() {
                 gst::MessageView::Error(error) => {
@@ -178,8 +205,13 @@ impl Peer {
                     tracing::warn!(?source, error = %error.error(), debug = ?error.debug(), "sending failed");
                     // Everything before the encoder is the screen, and the only thing
                     // that goes wrong there is that it is not there any more.
-                    if source.is_some_and(|path| path.contains(mirror::SOURCE)) {
+                    let is_from = |name| source.as_ref().is_some_and(|path| path.contains(name));
+                    if is_from(mirror::SOURCE) {
                         report.say(MediaEvent::SourceEnded);
+                    } else if is_from(ENCODER)
+                        && let Some(work) = &work
+                    {
+                        work.failed(&error.error().to_string());
                     } else {
                         report.fail(Failure::new(Reason::Unexpected).because(error.error()));
                     }
