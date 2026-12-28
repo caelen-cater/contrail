@@ -11,7 +11,7 @@ import { measure, readFrames } from './frames.ts'
 import { PipeWire, TV } from './pipewire.ts'
 import { Screen } from './screen.ts'
 import { expect, GUESTS, LATENCY_LIMIT, near, run, type Tests } from './tests.ts'
-import { until } from './world.ts'
+import { until, WINDOWS } from './world.ts'
 
 const tests: Tests = {
   async 'mirror by typed code, with someone at the display saying yes'({ world, relay }) {
@@ -519,6 +519,8 @@ const tests: Tests = {
 
   async 'a display that is switched off is said to be, and one that loses its power is not waited for without end'({ world, relay, media }) {
     for (const [name, off, reason] of [['Porch', 'switched off', 'switched_off'], ['Shed', 'unplugged', 'offline']] as const) {
+      // Whoever ends a program on Windows does not ask it, so it cannot say goodbye either.
+      if (WINDOWS && off === 'switched off') continue
       const tv = await world.receiver(name, relay, GUESTS)
       const sam = await Desk.start(world, `sam at ${name}`, relay)
       sam.say(`open ${(await tv.status()).pairing.url}`)

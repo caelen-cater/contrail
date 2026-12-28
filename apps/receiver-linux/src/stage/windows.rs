@@ -4,10 +4,12 @@
 //! blends whole windows with each other, and not the parts of one, so this way the UI can
 //! fade over live video. Pages are drawn by the browser that is part of Windows.
 
-use std::sync::Arc;
+use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::Context;
+use anyhow::{Context, anyhow};
+use gst::glib;
 use gst::prelude::*;
 use gst_video::prelude::*;
 use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -25,9 +27,9 @@ use windows::Win32::System::Power::{
     ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, HWND_BOTTOM, HWND_TOP, SET_WINDOW_POS_FLAGS, SW_HIDE, SW_SHOWNA,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow,
-    WINDOW_EX_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+    CreateWindowExW, DestroyWindow, HWND_BOTTOM, HWND_TOP, SET_WINDOW_POS_FLAGS, SW_HIDE,
+    SW_SHOWNA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
 };
 use windows::core::{BOOL, w};
 use wry::http::Request;
@@ -64,6 +66,11 @@ enum Asked {
     Close,
     /// Whether the page with this number has loaded.
     Page(u32, bool),
+    /// A window for the pictures of this element.
+    Pane(
+        glib::WeakRef<gst::Element>,
+        SyncSender<anyhow::Result<usize>>,
+    ),
 }
 
 pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
@@ -79,8 +86,9 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
     let StageOptions {
         ready, events: out, ..
     } = options;
+    let output = Arc::new(WindowOutput(Mutex::new(asks.clone())));
     let control = {
-        let asks = std::sync::Mutex::new(asks);
+        let asks = Mutex::new(asks);
         Arc::new(move |order| {
             if let Ok(asks) = asks.lock() {
                 let _ = asks.send_event(Asked::Order(order));
@@ -89,7 +97,7 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
     };
     ready(Started {
         control,
-        output: Arc::new(WindowOutput(stage.video.0 as usize)),
+        output,
         layering: Layering::VideoBelowUi,
         size: stage.display_size(),
         // The browser keeps every page in a sandbox of its own.
@@ -116,6 +124,9 @@ pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
                 if let Some(loaded) = stage.heard_of(page, loaded) {
                     let _ = out.send(StageEvent::HomePage { loaded });
                 }
+            }
+            Event::UserEvent(Asked::Pane(sink, reply)) => {
+                let _ = reply.send(stage.video.pane(sink));
             }
             Event::UserEvent(Asked::Close)
             | Event::WindowEvent {
@@ -164,12 +175,84 @@ struct Page {
     is_there: bool,
 }
 
-/// The window that GStreamer puts the picture in.
-struct Video(isize);
+/// The window for the video, and in it one for each cast: GStreamer ends the whole program
+/// when two players are given the same one.
+struct Video {
+    window: isize,
+    size: PhysicalSize<u32>,
+    /// The newest is the last.
+    panes: Vec<Pane>,
+}
+
+struct Pane {
+    window: isize,
+    sink: glib::WeakRef<gst::Element>,
+}
+
+impl Pane {
+    /// Whether nothing plays in it any more.
+    fn is_over(&self) -> bool {
+        self.sink
+            .upgrade()
+            .is_none_or(|sink| sink.current_state() == gst::State::Null)
+    }
+}
+
+fn show(window: isize, on: bool) {
+    // SAFETY: the window is one of ours, and is only taken down where this is called.
+    let _ = unsafe { ShowWindow(HWND(window as _), if on { SW_SHOWNA } else { SW_HIDE }) };
+}
 
 impl Video {
-    fn hwnd(&self) -> HWND {
-        HWND(self.0 as _)
+    /// The last picture of the last cast stays until `go_on`, if there is one.
+    fn pane(&mut self, sink: glib::WeakRef<gst::Element>) -> anyhow::Result<usize> {
+        let window = make_video(HWND(self.window as _), self.size)?.0 as isize;
+        let is_alone = self.panes.iter().all(Pane::is_over);
+        self.panes.push(Pane { window, sink });
+        if is_alone {
+            self.go_on();
+        }
+        Ok(window as usize)
+    }
+
+    /// Shows the newest cast, and lets go of the others.
+    fn go_on(&mut self) {
+        let Some(newest) = self.panes.pop() else {
+            return;
+        };
+        show(newest.window, true);
+        self.panes.retain(|pane| {
+            show(pane.window, false);
+            let is_used = pane.sink.upgrade().is_some();
+            if !is_used {
+                // SAFETY: the window is ours, and nobody else knows it any more.
+                let _ = unsafe { DestroyWindow(HWND(pane.window as _)) };
+            }
+            is_used
+        });
+        self.panes.push(newest);
+    }
+
+    fn resize(&mut self, size: PhysicalSize<u32>) -> bool {
+        self.size = size;
+        let mut done = true;
+        let panes = self.panes.iter().map(|pane| pane.window);
+        for window in panes.chain([self.window]) {
+            // SAFETY: the windows are ours and are still there.
+            let moved = unsafe {
+                SetWindowPos(
+                    HWND(window as _),
+                    None,
+                    0,
+                    0,
+                    size.width as i32,
+                    size.height as i32,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER,
+                )
+            };
+            done &= moved.is_ok();
+        }
+        done
     }
 }
 
@@ -224,7 +307,11 @@ impl Stage {
         Ok(Self {
             window,
             pages,
-            video: Video(video.0 as isize),
+            video: Video {
+                window: video.0 as isize,
+                size,
+                panes: Vec::new(),
+            },
             ui,
             home: None,
             show: None,
@@ -263,9 +350,8 @@ impl Stage {
                 }
             }
             Order::Video(on) => {
-                // SAFETY: the window is ours and lives as long as the stage.
-                let _ =
-                    unsafe { ShowWindow(self.video.hwnd(), if on { SW_SHOWNA } else { SW_HIDE }) };
+                self.video.go_on();
+                show(self.video.window, on);
                 // Nothing under the video needs to keep drawing.
                 if let Some(home) = &self.home {
                     home.view.set_visible(!on)?;
@@ -303,7 +389,7 @@ impl Stage {
     }
 
     /// Puts everything where the window is now, in its size.
-    fn arrange(&self) {
+    fn arrange(&mut self) {
         let size = self.window.inner_size();
         // It is on the taskbar, and has none.
         if size.width == 0 || size.height == 0 {
@@ -313,19 +399,7 @@ impl Stage {
             self.pages.set_outer_position(corner);
         }
         self.pages.set_inner_size(size);
-        // SAFETY: the window is ours and lives as long as the stage.
-        let moved = unsafe {
-            SetWindowPos(
-                self.video.hwnd(),
-                None,
-                0,
-                0,
-                size.width as i32,
-                size.height as i32,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER,
-            )
-        };
-        let mut done = moved.is_ok();
+        let mut done = self.video.resize(size);
         let pages = [&self.home, &self.show].into_iter().flatten();
         for view in pages.map(|page| &page.view).chain([&self.ui]) {
             done &= view.set_bounds(whole(size)).is_ok();
@@ -406,14 +480,16 @@ fn web_view(context: &mut WebContext, size: PhysicalSize<u32>) -> WebViewBuilder
         .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
 }
 
+/// Black until something is drawn in it.
 fn make_video(parent: HWND, size: PhysicalSize<u32>) -> anyhow::Result<HWND> {
+    const SS_BLACKRECT: WINDOW_STYLE = WINDOW_STYLE(4);
     // SAFETY: `Static` is a class of the system's, and the parent outlives the child.
     let made = unsafe {
         CreateWindowExW(
             WINDOW_EX_STYLE::default(),
             w!("Static"),
             None,
-            WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+            WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | SS_BLACKRECT,
             0,
             0,
             size.width as i32,
@@ -465,7 +541,7 @@ fn say_how_it_went(view: &WebView, number: u32, asks: EventLoopProxy<Asked>) {
     let _ = unsafe { view.webview().add_NavigationCompleted(&handler, &mut token) };
 }
 
-struct WindowOutput(usize);
+struct WindowOutput(Mutex<EventLoopProxy<Asked>>);
 
 impl VideoOutput for WindowOutput {
     fn sink(&self) -> anyhow::Result<gst::Element> {
@@ -474,11 +550,21 @@ impl VideoOutput for WindowOutput {
             // The page is on top and takes the keys and the mouse.
             .property("enable-navigation-events", false)
             .build()?;
+        // Windows belong to the thread that makes them.
+        let (reply, answer) = sync_channel(1);
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .send_event(Asked::Pane(sink.downgrade(), reply))
+            .map_err(|_| anyhow!("the window is gone"))?;
+        let window = answer
+            .recv_timeout(Duration::from_secs(5))
+            .context("the window does not answer")??;
         let overlay = sink
             .dynamic_cast_ref::<gst_video::VideoOverlay>()
             .context("the video cannot be put into a window")?;
-        // SAFETY: the window lives until the program ends.
-        unsafe { overlay.set_window_handle(self.0) };
+        // SAFETY: the window stays for as long as this element does.
+        unsafe { overlay.set_window_handle(window) };
         Ok(sink)
     }
 }
