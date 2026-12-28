@@ -1,7 +1,7 @@
 //! The part about live screens, for systems that this program can make one for.
 
 use std::{
-    io::{self, IsTerminal, Write},
+    io::{self, Write},
     time::{Duration, Instant},
 };
 
@@ -67,7 +67,7 @@ pub async fn show(check: &mut Check<'_>, system: &str, replace: bool) -> Result<
         }
         check.began = start;
         check.report("it lasts", if lasted { Ok(words) } else { Err(words) });
-        if io::stdin().is_terminal() {
+        if check.has_person {
             check.began = Instant::now();
             let question = "        Did a number count up, with a beep each second? [y/n]";
             let answer = ask(&mut check.lines, question).await?;

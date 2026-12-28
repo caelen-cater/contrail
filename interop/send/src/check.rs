@@ -1,7 +1,10 @@
 //! Tries everything on one display, and says how it went in words that can be passed on:
 //! no names, no addresses, nothing about the network.
 
-use std::time::{Duration, Instant};
+use std::{
+    io::{self, IsTerminal},
+    time::{Duration, Instant},
+};
 
 use anyhow::{Result, bail};
 use contrail_core::{
@@ -30,6 +33,12 @@ struct Check<'a> {
     last: Option<Playback>,
     began: Instant,
     failures: u32,
+    /// Somebody is there to say what the display shows.
+    #[cfg_attr(
+        not(any(feature = "airplay", feature = "google-cast")),
+        allow(dead_code)
+    )]
+    has_person: bool,
 }
 
 impl Check<'_> {
@@ -104,6 +113,9 @@ impl Check<'_> {
 }
 
 pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
+    // Before anything reads from there: Windows answers this for a pipe only once nobody
+    // waits for a line from it, which is never.
+    let has_person = io::stdin().is_terminal();
     let mut lines = lines();
     let mut choice = choose(displays, &mut lines, &wish).await?;
     choice.code = choice.code.or(wish.code);
@@ -127,6 +139,7 @@ pub async fn check(displays: &mut Displays, wish: Wish) -> Result<()> {
         last: None,
         began,
         failures: 0,
+        has_person,
     };
     let how = check.wait(|_| true).await;
     let answers = check.report("it answers", how);
