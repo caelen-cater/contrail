@@ -3,9 +3,10 @@
 //
 //   node test/conformance.mjs [--slow] [--only <pattern>]
 //
-// What is a stand-in here: the arithmetic of the curves and of ChaCha20 (@noble), because the interpreter needs
-// seconds for what a Roku does in a tenth of one. The BrightScript arithmetic is what `vectors` checks, and what
-// channel.test.mjs runs with. The sockets, the fetching and the player are stand-ins too: see receiver.mjs.
+// What is a stand-in here: the arithmetic of the curves and of ChaCha20 (@noble), because a key exchange takes
+// the interpreter a third of a second, and the suite makes hundreds of them against the clock. The BrightScript
+// arithmetic is what `vectors` checks, and what channel.test.mjs runs with. The sockets, the fetching and the
+// player are stand-ins too: see receiver.mjs.
 import { spawn, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { root } from './host.mjs'

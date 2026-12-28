@@ -213,7 +213,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A field element is ten limbs of 26 and 25 bits in LongIntegers.** Two products of such limbs add up in 64 bits with room to spare, and the bounds are written down and tested with the largest limbs there can be.
 - **No LongInteger is ever shifted.** Roku documents shifts for 32 bits only. The tests stop when one happens.
 - **The channel checks its own arithmetic at every start, and connects to nobody when it is wrong.** A Roku whose integers saturate or go through a Double would otherwise make weak keys without a word.
-- **The keys for the next two handshakes are made while nothing happens, and half of the work for a typed code after its answer is sent.** One key exchange is an estimated 50 to 250 ms on current devices and up to 0.8 s on slow ones, and nobody should wait for one that could have been done before.
+- **The keys for the next three handshakes are made while nothing happens, and half of the work for a typed code after its answer is sent.** One key exchange is an estimated 50 to 250 ms on current devices and up to 0.8 s on slow ones, and nobody should wait for one that could have been done before.
 - **The protocol got no second cipher suite for Roku.** Someone new costs three key exchanges and a signature check, which is an estimated 0.2 to 3.5 seconds, and each step has ten.
 - **The engine does no input or output.** It is told what happened and says what to do, so the conformance suite can drive it in Node, where there is no Roku.
 - **A Roku before OS 16 is found on its own network only.** It has no `roWebSocket`, and `roStreamSocket` speaks no TLS. The link in its QR code has an address and no site.
@@ -223,10 +223,10 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Forty devices are remembered, and the one not seen for longest makes room.** The registry of a channel holds 32 KB.
 - **The sky is nineteen pictures of the real one, and an aircraft that is drawn.** SceneGraph has no shaders, and the picture of the hour goes over into the next while nobody looks. Pictures and fonts take 1.9 MB of the 4 that Roku allows.
 - **The QR code has square corners with their tips cut, and a grey line between its rows.** The rounder drawing of the Linux home screen is missed by some readers: OpenCV finds none of them, and ZXing misses one in eight when a module has two pixels.
-- **A PNG writer of its own draws the QR code.** SceneGraph shows pictures from files and has no canvas, and four grey levels without compression need forty lines.
+- **A PNG writer of its own draws the QR code.** SceneGraph shows pictures from files and has no canvas, and four grey levels without compression need a hundred lines.
 - **The home screen moves by a few pixels every minute.** Some televisions remember what stands still, and Roku lets no channel touch the screensaver.
 - **It is no screensaver itself.** A screensaver on a Roku gets no keys, so it could not ask whether to let someone in.
-- **The arithmetic is replaced in the conformance run and in no other.** The interpreter is a hundred times slower than a Roku, and the suite measures time.
+- **The arithmetic is replaced in the conformance run and in no other.** A key exchange takes the interpreter a third of a second, the suite makes hundreds of them, and it measures time. The vectors and the casts in the simulator use the real one.
 
 ## Project
 
