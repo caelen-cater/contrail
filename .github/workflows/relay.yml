@@ -54,6 +54,18 @@ jobs:
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - run: bun spec/conformance/src/main.ts relay $RELAY --limits --slow
+      - name: Nobody else is told what goes wrong
+        run: |
+          for path in / /send /privacy /nothing-here /v1/pair/code/K7 /.well-known/contrail; do
+            curl -sS -o /dev/null -D headers "$RELAY$path"
+            if grep -i '^nel:\|^report-to:' headers | grep -i cloudflare; then echo "::error::$path asks browsers to report errors"; exit 1; fi
+          done
+      - name: Plain http leads to https
+        run: |
+          case "$(curl -sS -o /dev/null -w '%{redirect_url}' "${RELAY/https:/http:}/")" in
+            https:*) ;;
+            *) echo "::warning::The site is also served without encryption. relay/cloudflare/README.md, The address, says which switch that is" ;;
+          esac
 
   receiver:
     name: Build the display

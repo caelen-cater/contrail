@@ -73,6 +73,8 @@ Two settings of the zone make it better, and both are free. They are in the dash
 - **SSL/TLS, Edge Certificates, Always Use HTTPS: on.** The Worker sends people from `http` to `https`, but it does not run for files.
 - **Rules, Redirect Rules: from `www.contrail.sh/*` to `https://contrail.sh/$1`, 301.** Until then the Worker redirects what reaches it, and files on `www` carry a `Refresh` header, which browsers follow just as well.
 
+Cloudflare asks browsers to report failed requests to `a.nel.cloudflare.com`, through two headers that it adds to every answer of a zone. An answer that has them already is left alone, so ours carry both with nothing in them (`src/quiet.ts`). The workflow "Deployed relay" checks that. The switch for the whole zone is under Network, Network Error Logging.
+
 ### So that installed apps open links
 
 `APPLE_APP_SITE_ASSOCIATION` and `ANDROID_ASSET_LINKS` in `wrangler.toml` hold the JSON for `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`. While they are empty, both are 404.

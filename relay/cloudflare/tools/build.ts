@@ -10,6 +10,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { webHeaders } from "@contrail/relay-core";
+import { QUIET } from "../src/quiet";
 
 const HERE = resolve(import.meta.dir, "..");
 const ROOT = resolve(HERE, "../..");
@@ -74,7 +75,7 @@ writeFileSync(
   join(out, "_headers"),
   [
     // Every file gets the headers of a page. Which names are pages is up to the site, and no page may go without them.
-    rule("/*", page),
+    rule("/*", { ...page, ...QUIET }),
     ...kept.map((path) => rule(`/${path}`, { "Cache-Control": hashed["Cache-Control"]! }, unlikePages)),
     // Files are sent without encryption to whoever asks that way. A browser does it once at most.
     rule(`https://${main}/*`, { "Strict-Transport-Security": "max-age=31536000" }),

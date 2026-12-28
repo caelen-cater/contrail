@@ -3,6 +3,7 @@ import { clock, isSwitchedOff, relayConfig, relayTokens, type Env } from "./env.
 import { limiters, numberOf } from "./limiter.ts";
 import { workerLog } from "./log.ts";
 import { registry } from "./registry.ts";
+import { QUIET } from "./quiet.ts";
 import { enterRoom } from "./room.ts";
 import { CloudflareTurn } from "./turn.ts";
 
@@ -15,37 +16,45 @@ const MINUTE = 60 * SECOND;
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    const { pathname } = url;
-    const [main] = relayConfig(env).names;
-    if (main !== undefined && (url.host === `www.${main}` || url.protocol === "http:")) {
-      return Response.redirect(`https://${url.host.replace(/^www\./, "")}${pathname}${url.search}`, 301);
-    }
-    // Files are served without this Worker, so what else comes here is not there.
-    if (!/^\/(v1|c|\.well-known)\//.test(pathname)) return env.ASSETS.fetch(request);
-    // The page still comes, so that whoever follows a link reads there what is the matter.
-    if (isSwitchedOff(env) && !pathname.startsWith("/c/")) return problem(503, "internal", "This relay is switched off.", { "Retry-After": "3600" });
-
-    const connection: Connection = {
-      address: request.headers.get("CF-Connecting-IP") ?? "",
-      // Only "wrangler dev" gets this far without encryption.
-      scheme: url.protocol === "http:" ? "http" : "https",
-    };
-    try {
-      if (!pathname.startsWith("/c/")) {
-        const { success } = await env.CONTRAIL_GUARD.limit({ key: clientKey(connection.address) });
-        if (!success) return problem(429, "rate_limited", "Too many requests.", { "Retry-After": "60" });
-      }
-      // The room keeps this for as long as the socket is open, so it gets no address.
-      return await relayFor(env).fetch(request, connection, (admission) =>
-        enterRoom(env, { ...admission, client: numberOf(env, admission.client) }),
-      );
-    } catch (error) {
-      workerLog(env.LOG_LEVEL)("error", "request_failed", { error: String(error) });
-      return problem(503, "internal", "Something went wrong.");
-    }
+    const answer = await answerTo(request, env);
+    if (answer.status === 101) return answer;
+    const quiet = new Response(answer.body, answer);
+    for (const [name, value] of Object.entries(QUIET)) quiet.headers.set(name, value);
+    return quiet;
   },
 } satisfies ExportedHandler<Env>;
+
+async function answerTo(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const { pathname } = url;
+  const [main] = relayConfig(env).names;
+  if (main !== undefined && (url.host === `www.${main}` || url.protocol === "http:")) {
+    return Response.redirect(`https://${url.host.replace(/^www\./, "")}${pathname}${url.search}`, 301);
+  }
+  // Files are served without this Worker, so what else comes here is not there.
+  if (!/^\/(v1|c|\.well-known)\//.test(pathname)) return env.ASSETS.fetch(request);
+  // The page still comes, so that whoever follows a link reads there what is the matter.
+  if (isSwitchedOff(env) && !pathname.startsWith("/c/")) return problem(503, "internal", "This relay is switched off.", { "Retry-After": "3600" });
+
+  const connection: Connection = {
+    address: request.headers.get("CF-Connecting-IP") ?? "",
+    // Only "wrangler dev" gets this far without encryption.
+    scheme: url.protocol === "http:" ? "http" : "https",
+  };
+  try {
+    if (!pathname.startsWith("/c/")) {
+      const { success } = await env.CONTRAIL_GUARD.limit({ key: clientKey(connection.address) });
+      if (!success) return problem(429, "rate_limited", "Too many requests.", { "Retry-After": "60" });
+    }
+    // The room keeps this for as long as the socket is open, so it gets no address.
+    return await relayFor(env).fetch(request, connection, (admission) =>
+      enterRoom(env, { ...admission, client: numberOf(env, admission.client) }),
+    );
+  } catch (error) {
+    workerLog(env.LOG_LEVEL)("error", "request_failed", { error: String(error) });
+    return problem(503, "internal", "Something went wrong.");
+  }
+}
 
 let relay: Relay | undefined;
 

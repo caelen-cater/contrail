@@ -26,6 +26,13 @@ describe("the Worker", () => {
     expect((await ask("/.well-known/contrail", { SWITCHED_OFF: "false" })).status).toBe(200);
   });
 
+  it("leaves Cloudflare no room for its own error reports", async () => {
+    for (const path of ["/v1/pair/code/K7", "/.well-known/contrail", "/nothing-here"]) {
+      const { headers } = await ask(path, {});
+      expect([headers.get("NEL"), headers.get("Report-To")]).toEqual([expect.stringContaining('"max_age":0'), expect.stringContaining('"endpoints":[]')]);
+    }
+  });
+
   it("says that codes got longer within a second", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
     const length = async () => (await (await call("/.well-known/contrail")).json<{ codeLength: number }>()).codeLength;
