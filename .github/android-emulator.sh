@@ -42,8 +42,7 @@ done
 # Right after it has started, apps of the system answer late, and a window that says so would lie over ours for ever.
 adb shell settings put global hide_error_dialogs 1
 sleep 10
-# A tablet of the same shape with fewer pixels. The processor draws all of them here, and the part of Android that asks
-# before a screen is filmed hung for so long on the usual ones that the system ended it.
+# A tablet of the same shape with fewer pixels, all of which the processor draws here.
 [ -z "${EMULATOR_SIZE:-}" ] || adb shell "wm size $EMULATOR_SIZE; wm density $EMULATOR_DENSITY"
 # It goes on starting things for a while. A test in the middle of that would find a system that does not answer.
 for i in $(seq 25); do

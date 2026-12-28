@@ -3,7 +3,6 @@
  *
  *   bun apps/android/e2e/phone-run.ts <debug apk> [folder for pictures] [release apk]
  *   ONLY=mirror bun apps/android/e2e/phone-run.ts ...     only the steps with "mirror" in their name
- *   BEFOREHAND=1 bun apps/android/e2e/phone-run.ts ...    says yes to filming the screen before Android asks
  *
  * adb has to see one device, and it has to reach this computer by its address on the network.
  */
@@ -112,12 +111,6 @@ async function share(): Promise<void> {
   // A display that does not know the phone yet has not said its name.
   if (phone.view?.scene === 'ready') await phone.front()
   else await atTheDisplay()
-  if (process.env['BEFOREHAND']) {
-    await phone.shell('appops', 'set', APP, 'PROJECT_MEDIA', 'allow')
-    await phone.tap('Share this screen')
-    await phone.scene('mirror')
-    return
-  }
   // On a slow emulator the part of the system that asks may hang and be ended, and our app with it.
   for (let i = 1; ; i++) {
     await phone.tap('Share this screen')
