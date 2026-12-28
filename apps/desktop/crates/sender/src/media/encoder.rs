@@ -255,7 +255,7 @@ mod tests {
         let encoder = Encoder::choose().unwrap();
         let element = encoder.make(4_000_000).unwrap();
         encoder.set_bitrate(&element, 2_000_000);
-        if !encoder.hardware {
+        if encoder.kind.element == SOFTWARE.element {
             assert_eq!(element.property::<u32>("bitrate"), 2_000_000);
         }
     }

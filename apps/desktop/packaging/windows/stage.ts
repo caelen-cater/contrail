@@ -24,6 +24,7 @@ const libraries = new Map(readdirSync(join(gstreamer, 'bin')).filter(name => /\.
 /** What goes where, and which licences come with it. */
 const files = new Map<string, string>()
 const used = new Set<string>()
+const wrong = new Set<string>()
 
 /** `avcodec` for `avcodec-61.dll`, and `glib-2.0` for `glib-2.0-0.dll`. */
 const plain = (name: string) => name.toLowerCase().replace(/\.dll$/, '').replace(/-x64$/, '').replace(/^(?!lib(?:crypto|ssl)|orc-0\.4$|pcre2-8$)(.+)-\d+$/, '$1')
@@ -36,9 +37,15 @@ function follow(path: string): void {
       continue
     }
     const name = libraries.get(wanted)
-    if (!name) throw new Error(`${basename(path)} needs ${wanted}, and there is none`)
+    if (!name) {
+      wrong.add(`${basename(path)} needs ${wanted}, and there is none`)
+      continue
+    }
     const project = Object.entries(projects).find(([, { libraries }]) => libraries.test(plain(name)))?.[0]
-    if (!project) throw new Error(`${name}, which ${basename(path)} needs, is not in libraries.ts. Look at its licence first`)
+    if (!project) {
+      wrong.add(`${name}, which ${basename(path)} needs, is not in libraries.ts. Look at its licence first`)
+      continue
+    }
     used.add(project)
     files.set(wanted, join(gstreamer!, 'bin', name))
     follow(join(gstreamer!, 'bin', name))
@@ -70,6 +77,8 @@ files.set(TLS, join(gstreamer, TLS))
 follow(join(gstreamer, TLS))
 // Their code is in the plugins, which are files of their own.
 for (const project of ['gst-plugins-good-1.0', 'gst-libav-1.0', 'glib-networking', 'libvpx']) used.add(project)
+
+if (wrong.size) throw new Error([...wrong].join('\n'))
 
 rmSync(out, { recursive: true, force: true })
 let size = 0

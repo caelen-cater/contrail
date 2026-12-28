@@ -111,4 +111,4 @@ export const projects: Record<string, Project> = {
 export const runtime = ['msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll']
 
 /** What every Windows 10 and 11 has. */
-export const windows = /^(api-ms-win-.*|advapi32|avrt|bcrypt|bcryptprimitives|combase|comctl32|comdlg32|crypt32|d2d1|d3d11|d3d12|dnsapi|dwmapi|dxgi|gdi32|imm32|iphlpapi|kernel32|mf|mfplat|mfreadwrite|mmdevapi|ncrypt|ntdll|ole32|oleaut32|opengl32|powrprof|propsys|psapi|rpcrt4|secur32|setupapi|shcore|shell32|shlwapi|ucrtbase|user32|userenv|uxtheme|version|winmm|ws2_32)\.dll$/
+export const windows = /^(api-ms-win-.*|advapi32|avrt|bcrypt|bcryptprimitives|cfgmgr32|combase|comctl32|comdlg32|crypt32|cryptbase|d2d1|d3d11|d3d12|dnsapi|dwmapi|dxgi|gdi32|hid|imm32|iphlpapi|kernel32|mf|mfplat|mfreadwrite|mmdevapi|msimg32|ncrypt|ntdll|ole32|oleaut32|opengl32|powrprof|propsys|psapi|rpcrt4|secur32|setupapi|shcore|shell32|shlwapi|ucrtbase|user32|userenv|usp10|uxtheme|version|winhttp|wininet|winmm|ws2_32|wtsapi32)\.dll$/

@@ -135,8 +135,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
         working-directory: apps/desktop
-      - run: cargo test --locked --no-fail-fast -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop
-      - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --examples
       - name: What this computer is
         run: |
           Get-ComputerInfo -Property WindowsProductName, OsVersion, CsNumberOfLogicalProcessors
@@ -152,7 +150,10 @@ jobs:
           Set-DisplayResolution -Width 1280 -Height 720 -Force
       - run: bunx playwright install chromium && New-Item -ItemType Directory -Force ../apps/web/dist
         working-directory: e2e
+      - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --examples
+      - run: cargo test --locked --no-fail-fast -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop
       - name: Sending, against a relay and a display
+        if: '!cancelled()'
         run: bun src/desktop.ts
         working-directory: e2e
         env: { LATENCY_LIMIT: 250 }
