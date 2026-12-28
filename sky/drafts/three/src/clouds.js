@@ -177,19 +177,23 @@ vec4 sharp(sampler2D map, vec2 at, vec2 size) {
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
   vec2 w = w1 + w2, o = w2 / w, a = (m - 1.0) / size, b = (m + o) / size, c = (m + 2.0) / size;
   vec4 sum = textureLod(map, vec2(b.x, a.y), 0.0) * w.x * w0.y + textureLod(map, vec2(a.x, b.y), 0.0) * w0.x * w.y + textureLod(map, b, 0.0) * w.x * w.y + textureLod(map, vec2(c.x, b.y), 0.0) * w3.x * w.y + textureLod(map, vec2(b.x, c.y), 0.0) * w.x * w3.y;
-  return max(sum / (w.x * w0.y + w0.x * w.y + w.x * w.y + w3.x * w.y + w.x * w3.y), 0.0);
+  // The curve swings over beside an edge, and frame after frame that would grow into a second edge.
+  ivec2 i = ivec2(m - 0.5), top = ivec2(size) - 1;
+  #define NEAR(x, y) texelFetch(map, clamp(i + ivec2(x, y), ivec2(0), top), 0)
+  vec4 p0 = NEAR(0, 0), p1 = NEAR(1, 0), p2 = NEAR(0, 1), p3 = NEAR(1, 1);
+  return clamp(sum / (w.x * w0.y + w0.x * w.y + w.x * w.y + w3.x * w.y + w.x * w3.y), min(min(p0, p1), min(p2, p3)), max(max(p0, p1), max(p2, p3)));
 }
 void main() {
   ivec2 here = ivec2(gl_FragCoord.xy / often), most = ivec2(few) - 1;
-  vec4 sum = vec4(0.0), rough = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), spot = vec4(1e4, 0.0, 0.0, 0.0);
+  vec4 sum = vec4(0.0), rough = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), least = vec4(1e4), top = vec4(0.0), spot = vec4(1e4, 0.0, 0.0, 0.0);
   float all = 0.0, allRough = 0.0, best = 0.0, shade = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most);
     vec4 s = flat4(texelFetch(light, c, 0)), w = texelFetch(where, c, 0);
     vec2 off = (vec2(here + ivec2(x, y)) * often + nudge) - gl_FragCoord.xy; float d2 = dot(off, off);
-    float k = exp(-d2 * 1.4), r = exp(-d2 * 0.7 / (often * often));
+    float k = exp(-d2 * (often > 2.5 ? 0.6 : 1.4)), r = exp(-d2 * 0.7 / (often * often));
     sum += s * k; all += k; best = max(best, k); rough += s * r; allRough += r; shade += w.g * r;
-    mean += s; square += s * s;
+    mean += s; square += s * s; least = min(least, s); top = max(top, s);
     if (w.r < spot.r) spot = w;
   }
   mean /= 9.0; vec4 spread = sqrt(max(square / 9.0 - mean * mean, 0.0));
@@ -210,7 +214,9 @@ void main() {
     float before2 = length(ray * spot.r * 1000.0 + moved) * 0.001, apart = abs(oldPlace.r - before2) / max(min(oldPlace.r, before2), 0.03);
     float other = smoothstep(0.35, 0.8, apart) * smoothstep(0.003, 0.02, length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01));
     vec4 middle = mean, room = spread * 1.6 + 0.02 * mean + 0.0004;
-    vec4 kept = clamp(old, middle - room, middle + room);
+    vec4 kept = clamp(old, min(least, middle - room), max(top, middle + room));
+    // Where hardly anything moves, what has gathered is right even if this frame's few rays have missed a small cloud.
+    kept = mix(old, kept, smoothstep(0.3, 2.0, length((then - uvHere) * full)));
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
     old = mix(tame(kept), rough, other); count *= clamp(1.0 - off * 6.0, 0.15, 1.0) * (1.0 - other);
     shade = mix(shade, oldPlace.g, 0.9 * (1.0 - other));
