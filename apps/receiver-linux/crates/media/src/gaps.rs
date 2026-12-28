@@ -2,6 +2,7 @@
 //! network drops many of them, and GStreamer's own rules are made for one that is quick.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -109,11 +110,13 @@ impl Gaps {
 }
 
 /// Has the sender told what has come, and asked for what is missing. `pictures` are the payload
-/// types of video in the connection.
-pub(super) fn mend_gaps(webrtc: &gst::Element, pictures: Vec<u8>) {
+/// types of video in the connection. Gives how long an answer takes, in milliseconds, which
+/// changes as it goes on.
+pub(super) fn mend_gaps(webrtc: &gst::Element, pictures: Vec<u8>) -> Arc<AtomicU64> {
+    let way = Arc::new(AtomicU64::new(FIRST_REPEAT.as_millis() as u64));
     let bin = |element: &gst::Element| element.clone().downcast::<gst::Bin>().ok();
     let Some(rtpbin) = bin(webrtc).and_then(|webrtc| bin(&webrtc.by_name("rtpbin")?)) else {
-        return;
+        return way;
     };
     rtpbin.connect_element_added(|_, element| {
         if element
@@ -121,12 +124,17 @@ pub(super) fn mend_gaps(webrtc: &gst::Element, pictures: Vec<u8>) {
             .is_some_and(|factory| factory.name() == "rtpsession")
         {
             element.set_property("rtcp-fraction", FEEDBACK);
+            // It would throw away one of the first packets that comes behind a gap, having told
+            // the sender that it is there. Nobody can send that one again. Only the sender can
+            // write what gets this far, so there is nothing to be careful about.
+            element.set_property("probation", 0u32);
             let session = element.property::<gst::glib::Object>("internal-session");
             if session.has_property("twcc-feedback-interval") {
                 session.set_property("twcc-feedback-interval", REPORTS.as_nanos() as u64);
             }
         }
     });
+    let found = way.clone();
     rtpbin.connect("new-jitterbuffer", false, move |values| {
         let buffer = values.get(1)?.get::<gst::Element>().ok()?;
         // webrtcbin does this too, but the one of GStreamer 1.24 mostly forgets it.
@@ -137,14 +145,15 @@ pub(super) fn mend_gaps(webrtc: &gst::Element, pictures: Vec<u8>) {
         // it came. That picture was broken, and those after it, so the display stayed as it
         // was or black.
         buffer.set_property("rtx-next-seqnum", false);
-        watch(&buffer, pictures.clone());
+        watch(&buffer, pictures.clone(), found.clone());
         None
     });
+    way
 }
 
 /// Sets how patient a buffer is. It learns from its first packet whether it is one of pictures,
 /// and one of sound stays as it is.
-fn watch(buffer: &gst::Element, pictures: Vec<u8>) {
+fn watch(buffer: &gst::Element, pictures: Vec<u8>, way: Arc<AtomicU64>) {
     let Some(packets) = buffer.static_pad("sink") else {
         return;
     };
@@ -170,6 +179,9 @@ fn watch(buffer: &gst::Element, pictures: Vec<u8>) {
         }
         let can_come = gaps.packet(started.elapsed(), number);
         let repeat = gaps.repeat().as_millis() as i32;
+        if let Some(answer) = gaps.answer {
+            way.store(answer.as_millis() as u64, Ordering::Relaxed);
+        }
         let came = packet.dts_or_pts();
         if let Some(came) = came.filter(|_| !packet.flags().contains(SENT_AGAIN)) {
             let arrival = gaps.arrival(came.into(), stamp);
@@ -319,6 +331,79 @@ mod tests {
         packet
     }
 
+    fn caps() -> gst::Caps {
+        gst::Caps::builder("application/x-rtp")
+            .field("media", "video")
+            .field("payload", 96)
+            .field("clock-rate", 90_000)
+            .field("encoding-name", "H264")
+            .build()
+    }
+
+    /// Where the packets come from.
+    fn network(to: &gst::Pad) -> gst::Pad {
+        let network = gst::Pad::builder(gst::PadDirection::Src)
+            .name("network")
+            .build();
+        network.set_active(true).unwrap();
+        network.link(to).unwrap();
+        network.push_event(gst::event::StreamStart::new("video"));
+        network.push_event(gst::event::Caps::new(&caps()));
+        let segment = gst::FormattedSegment::<gst::ClockTime>::new();
+        network.push_event(gst::event::Segment::new(&segment));
+        network
+    }
+
+    #[test]
+    fn a_loss_right_at_the_beginning_costs_one_packet_and_not_two() {
+        gst::init().unwrap();
+        let pipeline = gst::Pipeline::new();
+        // Stands for webrtcbin, which has the same in it.
+        let webrtc = gst::Bin::new();
+        let rtpbin = gst::ElementFactory::make("rtpbin")
+            .name("rtpbin")
+            .build()
+            .unwrap();
+        webrtc.add(&rtpbin).unwrap();
+        pipeline.add(&webrtc).unwrap();
+        mend_gaps(webrtc.upcast_ref(), vec![96]);
+        rtpbin.connect("request-pt-map", false, |_| Some(caps().to_value()));
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let seen = out.clone();
+        rtpbin.connect_pad_added(move |rtpbin, pad| {
+            if !pad.name().starts_with("recv_rtp_src") {
+                return;
+            }
+            let sink = gst::ElementFactory::make("fakesink").build().unwrap();
+            let webrtc = rtpbin.parent().unwrap().downcast::<gst::Bin>().unwrap();
+            webrtc.add(&sink).unwrap();
+            sink.sync_state_with_parent().unwrap();
+            let seen = seen.clone();
+            pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                if let Some(gst::PadProbeData::Buffer(packet)) = &info.data {
+                    seen.lock().unwrap().push(read_packet(packet).unwrap().1);
+                }
+                gst::PadProbeReturn::Ok
+            });
+            pad.link(&sink.static_pad("sink").unwrap()).unwrap();
+        });
+        let into = rtpbin.request_pad_simple("recv_rtp_sink_0").unwrap();
+        let ghost = gst::GhostPad::with_target(&into).unwrap();
+        webrtc.add_pad(&ghost).unwrap();
+        pipeline.set_state(gst::State::Playing).unwrap();
+
+        let network = network(ghost.upcast_ref());
+        // The second is lost, and comes late.
+        for (at_ms, number) in [(0, 0), (10, 2), (20, 3), (30, 4), (40, 5), (300, 1)] {
+            let packet = packet(number, 0, at_ms, gst::BufferFlags::empty());
+            assert!(network.push(packet).is_ok());
+            std::thread::sleep(at(10));
+        }
+        std::thread::sleep(at(200));
+        pipeline.set_state(gst::State::Null).unwrap();
+        assert_eq!(*out.lock().unwrap(), [0, 1, 2, 3, 4, 5]);
+    }
+
     #[test]
     fn a_large_picture_on_a_slow_network_comes_out_whole() {
         gst::init().unwrap();
@@ -331,7 +416,7 @@ mod tests {
         buffer.set_property("rtx-next-seqnum", false);
         sink.set_property("sync", false);
         sink.set_property("async", false);
-        watch(&buffer, vec![96]);
+        watch(&buffer, vec![96], Arc::default());
         pipeline.add_many([&buffer, &sink]).unwrap();
         buffer.link(&sink).unwrap();
         // What comes out, and where the buffer has given a packet up.
@@ -353,21 +438,7 @@ mod tests {
         );
         pipeline.set_state(gst::State::Playing).unwrap();
 
-        let network = gst::Pad::builder(gst::PadDirection::Src)
-            .name("network")
-            .build();
-        network.set_active(true).unwrap();
-        network.link(&buffer.static_pad("sink").unwrap()).unwrap();
-        network.push_event(gst::event::StreamStart::new("video"));
-        let caps = gst::Caps::builder("application/x-rtp")
-            .field("media", "video")
-            .field("payload", 96)
-            .field("clock-rate", 90_000)
-            .field("encoding-name", "H264")
-            .build();
-        network.push_event(gst::event::Caps::new(&caps));
-        let segment = gst::FormattedSegment::<gst::ClockTime>::new();
-        network.push_event(gst::event::Segment::new(&segment));
+        let network = network(&buffer.static_pad("sink").unwrap());
         let started = Instant::now();
         let send = |number: u16, picture: u32, at_ms: u64, flags| {
             std::thread::sleep(at(at_ms).saturating_sub(started.elapsed()));
