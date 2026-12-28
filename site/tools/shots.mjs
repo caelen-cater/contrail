@@ -63,9 +63,11 @@ for (const size of asked.length ? asked : ['phone', 'desk', 'wide']) {
     await page.locator('#code-input').pressSequentially('0', { delay: 30 }); await page.waitForTimeout(300); await snap('code-wrong')
     await page.locator('#code-input').pressSequentially('m9x', { delay: 30 })
     // The code waits 260 ms and the flight takes a second: three moments of it, before the next page comes.
-    await page.waitForTimeout(420); await snap('flight-1')
-    await page.waitForTimeout(240); await snap('flight-2')
-    await page.waitForTimeout(200); await snap('flight-3')
+    // A picture of many pixels takes long enough to miss the flight, so those are taken closer together.
+    const [first, then] = SIZES[size].deviceScaleFactor > 1 ? [330, 70] : [420, 280]
+    await page.waitForTimeout(first); await snap('flight-1')
+    await page.waitForTimeout(then); await snap('flight-2')
+    await page.waitForTimeout(then); await snap('flight-3')
   }
   if (want('live')) {
     await open('sky=gold&hour=18.3&t=90')
