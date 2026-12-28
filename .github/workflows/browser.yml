@@ -122,10 +122,8 @@ jobs:
         working-directory: e2e
       - run: bun src/sdk.ts
         working-directory: e2e
-      - name: The extension in Chromium
-        run: bun src/extension.ts
-        working-directory: e2e
       - name: The extension in Google Chrome
+        # Not in the Chromium of Playwright: that one is older, and shows its developer tools with every popup that a test opens.
         run: google-chrome --version && BROWSER_CHANNEL=chrome bun src/extension.ts
         if: '!cancelled()'
         working-directory: e2e
@@ -138,7 +136,7 @@ jobs:
         if: '!cancelled()'
         working-directory: e2e
       - name: The conformance suite against the extension
-        run: bun src/extension-conformance.ts
+        run: BROWSER_CHANNEL=chrome bun src/extension-conformance.ts
         if: '!cancelled()'
         working-directory: e2e
       - uses: actions/upload-artifact@v7

@@ -217,8 +217,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await choose(popup, 'Video')
     await user.type(popup, receiver)
     await reads(popup, 'Playing on Loft')
-    await page.bringToFront()
-    await page.mouse.click(700, 500)
+    await popup.close()
     await until('the popup to go', async () => !(await user.hasPopup()))
     await Bun.sleep(23_000)
     expect(await isRunning(), 'it has let go of a film that is still on')
@@ -259,7 +258,7 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     const page = await user.open(`${media.origin}/links.html`)
     const inside = await page.evaluate(() => {
       const { left, top } = document.querySelector('a')!.getBoundingClientRect()
-      return { x: screenX + (outerWidth - innerWidth) / 2 + left + 20, y: screenY + outerHeight - innerHeight + top + 10 }
+      return { x: screenX + (outerWidth - innerWidth) / 2 + left + 40, y: screenY + outerHeight - innerHeight + top + 30 }
     })
     await $`xdotool mousemove --sync ${Math.round(inside.x)} ${Math.round(inside.y)} click 3`.env(screen.env).quiet()
     await Bun.sleep(800)
@@ -287,7 +286,7 @@ const media = await serveMedia(process.env['E2E_MEDIA'] ?? `${shared.folder}/med
 // The Chromium that Playwright brings plays no H.264.
 if (!existsSync(join(media.folder, 'film.webm'))) await $`ffmpeg -loglevel error -y -i ${media.folder}/film.mp4 -vf scale=640:-2 -c:v libvpx -deadline realtime -cpu-used 8 -b:v 1M -g 30 -c:a libopus ${media.folder}/film.webm`
 writeFileSync(join(media.folder, 'page.html'), '<!doctype html><title>A film on a page</title><video src="film.webm" width="640" height="360" muted controls></video>')
-writeFileSync(join(media.folder, 'links.html'), '<!doctype html><title>Links</title><p><a href="film.webm">Here is a film</a></p>')
+writeFileSync(join(media.folder, 'links.html'), '<!doctype html><title>Links</title><a href="film.webm" style="font-size: 60px">Here is a film</a>')
 
 const wanted = process.argv[2]?.toLowerCase()
 let failures = 0

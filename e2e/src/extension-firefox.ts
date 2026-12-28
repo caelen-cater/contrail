@@ -141,7 +141,15 @@ class User {
     const code = await until('a code', async () => (await receiver.status()).pairing.code)
     await until('the box for the code', () => this.inside('popup', `return content.document.activeElement?.id === 'code'`))
     await until('the popup to have the keyboard', () => this.firefox.run('browser', `return Services.focus.focusedElement?.matches('.webextension-popup-browser') ?? false`))
-    await this.#type(code.replace(/\W/g, '').toLowerCase())
+    const wanted = code.replace(/\W/g, '')
+    for (let tries = 1; tries <= 3; tries++) {
+      await this.#type(wanted.toLowerCase())
+      await Bun.sleep(400)
+      // On a slow machine the first letters can come before the popup listens to them. A whole code has already been sent.
+      const typed = await this.inside<string | null>('popup', `return content.document.getElementById('code')?.value ?? null`).catch(() => null)
+      if (typed === null || typed.replace(/\W/g, '') === wanted) return
+      await this.#screen.keys('ctrl+a')
+    }
   }
 }
 
@@ -284,7 +292,7 @@ const media = await serveMedia(process.env['E2E_MEDIA'] ?? `${shared.folder}/med
 // A Firefox from Mozilla brings no H.264 of its own.
 if (!existsSync(join(media.folder, 'film.webm'))) await $`ffmpeg -loglevel error -y -i ${media.folder}/film.mp4 -vf scale=640:-2 -c:v libvpx -deadline realtime -cpu-used 8 -b:v 1M -g 30 -c:a libopus ${media.folder}/film.webm`
 writeFileSync(join(media.folder, 'page.html'), '<!doctype html><title>A film on a page</title><video src="film.webm" width="640" height="360" muted controls></video>')
-writeFileSync(join(media.folder, 'links.html'), '<!doctype html><title>Links</title><p><a href="film.webm">Here is a film</a></p>')
+writeFileSync(join(media.folder, 'links.html'), '<!doctype html><title>Links</title><a href="film.webm" style="font-size: 60px">Here is a film</a>')
 
 const wanted = process.argv[2]?.toLowerCase()
 let failures = 0
