@@ -27,6 +27,9 @@ const PAUSE: Duration = Duration::from_millis(20);
 /// More than a second of both. What does not fit is better forgotten than late.
 const QUEUE: usize = 200;
 
+/// How long the device may take to say goodbye. It is told in any case.
+const GOODBYE: Duration = Duration::from_secs(5);
+
 /// What the app is going to send.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MirrorOffer {
@@ -259,6 +262,14 @@ fn show(options: Options, feed: &Feed, stop: &AtomicBool, tell: &UnboundedSender
             return why.unwrap_or(Why::Failed);
         }
     }
-    let _ = stream.stop();
+    // Whoever stops sharing sees it stop, even where a connection does not want to close.
+    let (done, is_done) = sync_channel(1);
+    let ended = std::thread::Builder::new().spawn(move || {
+        let _ = stream.stop();
+        let _ = done.send(());
+    });
+    if ended.is_ok() {
+        let _ = is_done.recv_timeout(GOODBYE);
+    }
     Why::Asked
 }

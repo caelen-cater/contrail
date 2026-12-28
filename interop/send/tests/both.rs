@@ -27,7 +27,8 @@ use tokio::{
     time::{sleep, timeout},
 };
 
-const PATIENCE: Duration = Duration::from_secs(30);
+/// More than the program itself has, so that it can say what is wrong.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// The program, running.
 struct Sender {
