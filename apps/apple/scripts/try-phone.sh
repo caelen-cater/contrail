@@ -96,6 +96,11 @@ xcrun simctl io "$pad" screenshot "$pictures/pad-cast-\$1.png"
 PICTURE
 bun scripts/cast.ts 9101 9104 http://127.0.0.1:$films -- build/picture.sh || failed=1
 
+if [ -d "$root/apps/web/dist" ]; then
+  step 'what the page that sends can cast to the iPad'
+  bun scripts/web.ts 9104 http://127.0.0.1:$films "$PWD/build/media" -- build/picture.sh || failed=1
+fi
+
 tail -20 build/display.log
 scripts/post-mortem.sh $pids
 exit $failed
