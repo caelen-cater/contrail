@@ -18,6 +18,9 @@ on:
       stacks:
         description: Anything, to keep where every thread is while the app starts
         default: ''
+      from:
+        description: The number of an earlier run whose apps are tested, in place of building them again
+        default: ''
 
 concurrency:
   # A run that somebody started by hand is not stopped by the next push.
@@ -26,6 +29,8 @@ concurrency:
 
 permissions:
   contents: read
+  # To take what an earlier run has built.
+  actions: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -37,6 +42,7 @@ env:
 jobs:
   core:
     name: The core, for Android
+    if: ${{ !inputs.from }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -56,6 +62,7 @@ jobs:
 
   checks:
     name: Tests and lint
+    if: ${{ !inputs.from }}
     needs: core
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -97,6 +104,7 @@ jobs:
 
   app:
     name: The apps
+    if: ${{ !inputs.from }}
     needs: core
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -167,6 +175,7 @@ jobs:
 
   receiver:
     name: The receiver for Linux to cast to
+    if: ${{ !inputs.from }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -185,6 +194,7 @@ jobs:
 
   web:
     name: The web sender to cast from
+    if: ${{ !inputs.from }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -204,6 +214,8 @@ jobs:
 
   television:
     name: Television with API ${{ matrix.api }} (${{ matrix.image }})
+    # Also when nothing was built, because an earlier run has.
+    if: ${{ !cancelled() && !failure() }}
     needs: [app, web]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -225,9 +237,9 @@ jobs:
       - run: bun install --frozen-lockfile
         working-directory: apps/android/e2e
       - uses: actions/download-artifact@v8
-        with: { name: web, path: apps/web/dist }
+        with: { name: web, path: apps/web/dist, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v8
-        with: { name: tv-apk, path: apk }
+        with: { name: tv-apk, path: apk, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - run: sudo apt-get update -q && sudo apt-get install -qy ffmpeg
       - run: bunx playwright install --with-deps chromium
         working-directory: e2e
@@ -263,6 +275,8 @@ jobs:
 
   phone:
     name: ${{ matrix.name }} with API ${{ matrix.api }} (${{ matrix.image }})
+    # Also when nothing was built, because an earlier run has.
+    if: ${{ !cancelled() && !failure() }}
     needs: [app, web, receiver]
     runs-on: ubuntu-24.04
     timeout-minutes: 70
@@ -288,11 +302,11 @@ jobs:
       - run: bun install --frozen-lockfile
         working-directory: apps/android/e2e
       - uses: actions/download-artifact@v8
-        with: { name: web, path: apps/web/dist }
+        with: { name: web, path: apps/web/dist, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v8
-        with: { name: phone-apk, path: apk }
+        with: { name: phone-apk, path: apk, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v8
-        with: { name: receiver, path: target/debug }
+        with: { name: receiver, path: target/debug, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - name: Start the phone
         timeout-minutes: 12
         run: chmod +x target/debug/contrail-receiver && .github/android-emulator.sh phone ${{ matrix.device }} "system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}" ${{ inputs.gpu || 'swangle_indirect' }} 5554 -camera-back emulated -camera-front emulated
@@ -325,7 +339,7 @@ jobs:
     name: From a phone to a television
     needs: [app, web]
     # Not for a few steps on the others.
-    if: ${{ !inputs.only }}
+    if: ${{ !inputs.only && !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -342,11 +356,11 @@ jobs:
       - run: bun install --frozen-lockfile
         working-directory: apps/android/e2e
       - uses: actions/download-artifact@v8
-        with: { name: web, path: apps/web/dist }
+        with: { name: web, path: apps/web/dist, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v8
-        with: { name: tv-apk, path: tv }
+        with: { name: tv-apk, path: tv, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v8
-        with: { name: phone-apk, path: phone }
+        with: { name: phone-apk, path: phone, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - name: Start both, one after the other
         timeout-minutes: 20
         env: { EMULATOR_MEMORY: 2560, EMULATOR_CORES: 2 }
