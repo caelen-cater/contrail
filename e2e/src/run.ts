@@ -154,7 +154,9 @@ const tests: Record<string, Test> = {
     for (let press = 0; press < 3; press++) await ana.page.keyboard.press('ArrowRight')
     await receiver.waitFor('a jump into the file', ({ cast }) => (cast.media?.position ?? 0) > 20_000 && cast.state === 'playing', 8000)
     await ana.leave()
-    await receiver.waitFor('the end, because its sender left', ({ showing }) => showing === 'home', 30_000)
+    // It waits 15 seconds for a connection to come back, and says for 10 that it has not. When the browser's goodbye is
+    // lost, it takes another 12 to notice.
+    await receiver.waitFor('the end, because its sender left', ({ showing }) => showing === 'home', 45_000)
   },
 
   async 'a file follows another file, and takes the place of a screen'({ world, relay, browser, media }) {

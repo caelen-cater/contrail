@@ -1,6 +1,6 @@
 # The installer for Windows
 
-One file of about 8 MB for Windows 10 and 11 on 64-bit Intel and AMD. Windows 11 on ARM runs it too. It installs for one person, asks nothing and needs no administrator. It holds the app and the display that the app starts. While it installs it fetches the libraries that they need, 28 MB, so it takes the internet.
+One file of about 10 MB for Windows 10 and 11 on 64-bit Intel and AMD. Windows 11 on ARM runs it too. It installs for one person, asks nothing and needs no administrator. It holds the app and the display that the app starts. While it installs it fetches the libraries that they need, 28 MB, so it takes the internet.
 
 ```powershell
 apps\desktop\packaging\windows\get-gstreamer.ps1 C:\gstreamer    # once, and set what it prints
