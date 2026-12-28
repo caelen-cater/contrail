@@ -1,7 +1,7 @@
 // Makes dist/contrail-roku.zip, which can be side-loaded or uploaded to Roku's developer dashboard, and leaves
 // what is in it in dist/channel. Roku does not take a package of more than 4 MB.
-import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -17,7 +17,8 @@ for (const [key, value] of Object.entries(manifest)) {
 const version = ['major_version', 'minor_version', 'build_version'].map((key) => manifest[key]).join('.')
 
 rmSync(join(root, 'dist'), { recursive: true, force: true })
-execFileSync(process.execPath, [join(root, 'node_modules/brighterscript/dist/cli.js'), '--project', 'bsconfig.package.json', '--log-level', 'error'], { cwd: root, stdio: 'inherit' })
+const { rokuDeploy } = createRequire(import.meta.url)('roku-deploy')
+await rokuDeploy.createPackage({ rootDir: join(root, 'channel'), files: ['**/*'], stagingDir: staging, retainStagingDir: true, outDir: join(root, 'dist'), outFile: 'contrail-roku.zip' })
 
 const size = statSync(zip).size
 if (size > LIMIT) throw new Error(`The package has ${size} bytes, and Roku takes ${LIMIT}`)

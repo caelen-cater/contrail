@@ -5,7 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
-import { root } from './host.mjs'
+import { channelFolder, root } from './host.mjs'
 
 export const repository = join(root, '../..')
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -37,7 +37,7 @@ export async function startRelay({ web } = {}) {
 /** A copy of the channel to change a little for a test. change(file, from, to) insists that `from` is there. */
 export function copyOfTheChannel() {
   const folder = mkdtempSync(join(tmpdir(), 'contrail-channel-'))
-  cpSync(join(root, 'channel'), folder, { recursive: true })
+  cpSync(channelFolder, folder, { recursive: true })
   return {
     folder,
     change(file, from, to) {

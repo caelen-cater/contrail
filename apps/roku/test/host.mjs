@@ -1,13 +1,15 @@
 // Runs the channel's BrightScript in Node, in brs-engine's interpreter (MIT), and calls its functions.
 import { createRequire } from 'node:module'
 import { readFileSync, readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 export const brs = require('brs-node')
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const source = join(root, 'channel/source')
+/** CHANNEL names another copy, such as the package after it was unpacked. */
+export const channelFolder = resolve(process.env.CHANNEL ?? join(root, 'channel'))
+const source = join(channelFolder, 'source')
 
 const { Int32, Int64, Double, BrsString, BrsBoolean, BrsInvalid, RoArray, RoAssociativeArray, RoByteArray } = brs
 

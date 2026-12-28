@@ -1,8 +1,0 @@
-{
-  "extends": "bsconfig.json",
-  "createPackage": true,
-  "copyToStaging": true,
-  "stagingDir": "dist/channel",
-  "retainStagingDir": true,
-  "outFile": "dist/contrail-roku.zip"
-}

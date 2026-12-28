@@ -1,0 +1,92 @@
+name: Roku
+
+on:
+  push:
+    branches: [main]
+    # Not core/: BrightScript cannot load it, so the channel has its own protocol code and follows spec/.
+    paths: ['apps/roku/**', 'spec/**', 'design/tokens.json', '.github/workflows/roku.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: roku-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Lint, arithmetic and package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run: { working-directory: apps/roku }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - name: The colours are the ones in design/tokens.json
+        run: node tools/pictures.mjs --check
+      - run: node --test test/arithmetic.test.mjs test/selfcheck.test.mjs test/picture.test.mjs
+      - name: What a handshake costs, as an estimate
+        run: node test/cost.mjs
+      - run: bun run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: contrail-roku
+          path: apps/roku/dist/contrail-roku.zip
+          if-no-files-found: error
+
+  protocol:
+    name: Vectors and conformance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: apps/roku
+      - run: bun run vectors
+        working-directory: apps/roku
+      - run: node test/conformance.mjs --slow
+        working-directory: apps/roku
+
+  channel:
+    name: The whole channel in a simulator
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run: { working-directory: apps/roku }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-roku }
+      - run: unzip -q contrail-roku.zip -d dist-channel
+        working-directory: .
+      - name: Cast to it, through a relay and without one
+        run: node --require ./test/buffers.cjs --test --test-concurrency=1 test/channel.test.mjs test/settings.test.mjs
+        env: { CHANNEL: '${{ github.workspace }}/dist-channel' }
+      - name: Pictures of every screen
+        if: ${{ !cancelled() }}
+        run: node --require ./test/buffers.cjs test/gallery.mjs gallery
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: roku-screens
+          path: apps/roku/gallery

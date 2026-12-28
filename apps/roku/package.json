@@ -6,7 +6,7 @@
   "scripts": {
     "lint": "bsc --project bsconfig.json",
     "package": "node tools/package.mjs",
-    "test": "node --require ./test/buffers.cjs --test test/*.test.mjs",
+    "test": "node --require ./test/buffers.cjs --test --test-concurrency=1 test/*.test.mjs",
     "vectors": "bun ../../spec/conformance/src/main.ts vectors -- node test/driver.mjs"
   },
   "devDependencies": {
@@ -16,7 +16,8 @@
     "@rokucommunity/bslint": "0.8.50",
     "brighterscript": "0.73.10",
     "brs-node": "2.7.3",
-    "jsqr": "^1.4.0",
+    "jsqr": "1.4.0",
+    "roku-deploy": "3.18.5",
     "ws": "8.18.3"
   }
 }

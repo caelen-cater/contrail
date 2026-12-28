@@ -5,8 +5,7 @@
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { brs, defaults, root } from './host.mjs'
+import { brs, channelFolder, defaults } from './host.mjs'
 
 const require = createRequire(import.meta.url)
 const { createCanvas } = createRequire(require.resolve('brs-node'))('canvas')
@@ -24,7 +23,7 @@ export class Simulator {
   film = { seconds: 0, at: 0, state: 'none' }
 
   /** registry: { settings: { name }, receiver: {...} }. device: what roDeviceInfo should say. */
-  async start({ registry = {}, device = {}, deepLink = {}, folder = process.env.CHANNEL ?? join(root, 'channel') } = {}) {
+  async start({ registry = {}, device = {}, deepLink = {}, folder = channelFolder } = {}) {
     const length = brs.DataBufferIndex + brs.DataBufferSize
     this.shared = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * length)
     this.array = new Int32Array(this.shared).fill(-1)
