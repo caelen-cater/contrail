@@ -1,0 +1,84 @@
+import Foundation
+#if canImport(Security)
+import Security
+#endif
+
+/// Where keys and pairings are kept.
+@MainActor
+public protocol Vault: AnyObject {
+    func read(_ name: String) -> Data?
+    func write(_ data: Data?, _ name: String)
+}
+
+/// For tests and for a device whose keychain does not work.
+@MainActor
+public final class MemoryVault: Vault {
+    private var kept: [String: Data] = [:]
+    public init() {}
+    public func read(_ name: String) -> Data? { kept[name] }
+    public func write(_ data: Data?, _ name: String) { kept[name] = data }
+}
+
+#if canImport(Security)
+/// The keychain, for this device only: nothing in it goes into a backup or to another device.
+@MainActor
+public final class KeychainVault: Vault {
+    private let service: String
+    /// The keychain group that the app shares with its extensions.
+    private let group: String?
+
+    public init(service: String = "sh.contrail", group: String? = nil) {
+        self.service = service
+        self.group = group
+    }
+
+    private func query(_ name: String) -> [CFString: Any] {
+        var query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: name,
+        ]
+        if let group { query[kSecAttrAccessGroup] = group }
+        return query
+    }
+
+    public func read(_ name: String) -> Data? {
+        var query = query(name)
+        query[kSecReturnData] = true
+        query[kSecMatchLimit] = kSecMatchLimitOne
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess else { return nil }
+        return found as? Data
+    }
+
+    public func write(_ data: Data?, _ name: String) {
+        guard let data else {
+            SecItemDelete(query(name) as CFDictionary)
+            return
+        }
+        let change: [CFString: Any] = [
+            kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let status = SecItemUpdate(query(name) as CFDictionary, change as CFDictionary)
+        if status == errSecItemNotFound {
+            SecItemAdd(query(name).merging(change) { $1 } as CFDictionary, nil)
+        }
+    }
+
+    /// Whether what is written can be read again. An app that is not signed may have no keychain.
+    public var works: Bool {
+        let probe = Data("contrail".utf8)
+        write(probe, "probe")
+        defer { write(nil, "probe") }
+        return read("probe") == probe
+    }
+}
+#endif
+
+extension Vault {
+    /// The keys of this device, made the first time that somebody asks.
+    public func identity(_ make: () -> Data) -> Data {
+        if let known = read("identity") { return known }
+        let fresh = make()
+        write(fresh, "identity")
+        return fresh
+    }
+}
