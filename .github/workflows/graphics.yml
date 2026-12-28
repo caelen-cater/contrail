@@ -1,0 +1,33 @@
+name: Graphics
+
+# What a hosted machine can draw: which graphics card a browser finds there, and how quickly it fills a picture with
+# a shader that works. The sky is measured on these machines, because a computer without a graphics card cannot say
+# how it moves.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  card:
+    name: ${{ matrix.os }}, ${{ matrix.browser }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, browser: chromium }
+          - { os: macos-15, browser: webkit }
+          - { os: macos-26, browser: chromium }
+          - { os: windows-2025, browser: chromium }
+          - { os: ubuntu-24.04, browser: chromium }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install ${{ matrix.browser }}
+        working-directory: e2e/graphics
+      - run: node card.mjs ${{ matrix.browser }}
+        working-directory: e2e/graphics
