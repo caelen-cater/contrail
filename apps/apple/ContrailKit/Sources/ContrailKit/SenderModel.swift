@@ -24,6 +24,8 @@ public final class SenderModel {
     public var failure: ShareFailure?
     /// Where typed codes are looked up.
     public var site: String { didSet { drawer.set(site, "site") } }
+    /// The site as a display shows it.
+    public var siteName: String { site.replacing(/^https?:\/\//, with: "") }
 
     private let profile: DeviceProfile
     private let vault: any Vault

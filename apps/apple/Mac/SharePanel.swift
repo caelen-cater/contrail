@@ -130,10 +130,9 @@ private struct Choosing: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Heading(title: "Type the code on the display", words: "It is next to \(desk.sender.site), in two groups.")
+            Heading(title: "Type the code on the display", words: "It is next to \(desk.sender.siteName), in two groups.")
             HStack(spacing: 8) {
-                TextField("", text: $code, prompt: Text("K7 4M9X").foregroundStyle(Ground.soft.opacity(0.45)))
-                    .textFieldStyle(.plain).mona(Mona(26, weight: 600, width: 108, cut: 72, spacing: 0.04)).autocorrectionDisabled()
+                TextField("", text: $code).textFieldStyle(.plain).hint("K7 4M9X", for: code).mona(Mona(26, weight: 600, width: 108, cut: 72, spacing: 0.04)).autocorrectionDisabled()
                     .focused($isTyping).onSubmit(go).padding(.horizontal, 14).frame(height: 52)
                     .background(Ground.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isTyping ? Tokens.Colour.signal : Ground.line, lineWidth: isTyping ? 2 : 1) }
@@ -261,8 +260,8 @@ private struct Sources: View {
                 .buttonStyle(WideStyle(.main))
             }
             if asksAddress {
-                TextField("", text: $address, prompt: Text("https://example.org/film.mp4").foregroundStyle(Ground.soft.opacity(0.5)))
-                    .textFieldStyle(.plain).mona(Mona(13, weight: 500, isMono: true)).focused($isTyping).onSubmit { desk.play(address: address) }
+                TextField("", text: $address).textFieldStyle(.plain).hint("https://example.org/film.mp4", for: address)
+                    .mona(Mona(13, weight: 500, isMono: true)).focused($isTyping).onSubmit { desk.play(address: address) }
                     .padding(.horizontal, 12).frame(height: 40).background(Ground.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Tokens.Colour.signal, lineWidth: 2) }
                 Text("One that leads straight to a video, a picture or music. Pages with a video in them do not work.").mona(Mona(12)).foregroundStyle(Ground.soft)
@@ -297,8 +296,7 @@ private struct NumberEntry: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Heading(title: "Type the number on \(display)", words: isWrong ? "That is not the number. Look at \(display) again." : "It shows two digits for \(desk.sender.name).")
-            TextField("", text: $number, prompt: Text("00").foregroundStyle(Ground.soft.opacity(0.35)))
-                .textFieldStyle(.plain).multilineTextAlignment(.center).mona(Mona(44, weight: 640, width: 112, cut: 100, spacing: 0.08))
+            TextField("", text: $number).textFieldStyle(.plain).multilineTextAlignment(.center).hint("00", for: number, alignment: .center).mona(Mona(44, weight: 640, width: 112, cut: 100, spacing: 0.08))
                 .focused($isTyping).frame(height: 72).background(Ground.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isWrong ? Tokens.Colour.bad : Tokens.Colour.signal, lineWidth: 2) }
                 .onChange(of: number) { _, now in
@@ -434,6 +432,13 @@ private struct Trouble: View {
 }
 
 // MARK: Controls
+
+private extension View {
+    /// What to type, in a field that is empty. The system's own is as dark as what is typed.
+    func hint(_ words: String, for typed: String, alignment: Alignment = .leading) -> some View {
+        overlay(alignment: alignment) { if typed.isEmpty { Text(words).foregroundStyle(Ground.soft.opacity(0.32)).allowsHitTesting(false).accessibilityHidden(true) } }
+    }
+}
 
 /// A thin line that fills, with a round grip.
 private struct Track: View {

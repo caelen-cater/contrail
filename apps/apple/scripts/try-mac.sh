@@ -25,7 +25,7 @@ kill $one 2>/dev/null || true
 
 CONTRAIL_PUPPET=$sender CONTRAIL_WINDOW=1 "$app" > build/panel.log 2>&1 &
 pids="$pids $!"
-CONTRAIL_PUPPET=$display CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 "CONTRAIL_NAME=Meeting room" CONTRAIL_PLACE=52.37,4.9 "$app" > build/display.log 2>&1 &
+CONTRAIL_PUPPET=$display CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME="Meeting room" CONTRAIL_PLACE=52.37,4.9 "$app" > build/display.log 2>&1 &
 pids="$pids $!"
 bun scripts/tell.ts $display link > /dev/null || failed=1
 sleep 5
