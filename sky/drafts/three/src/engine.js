@@ -7,7 +7,8 @@ import { makeShell, SCENES } from './weather.js'
 export const QUALITY = {
   best: { often: 2, steps: 110, lights: 5, shafts: 12 },
   good: { often: 2, steps: 72, lights: 3, shafts: 8 },
-  low: { often: 4, steps: 56, lights: 3, shafts: 6 },
+  low: { often: 4, steps: 64, lights: 3, shafts: 6 },
+  least: { often: 4, steps: 48, lights: 2, shafts: 4 },
 }
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
