@@ -157,7 +157,7 @@ void main() {
   where.g = shade / max(weight, 1e-4);
   if (sum > 0.0) {
     // Far away the air has hidden the clouds before the tables lose their exactness.
-    float cover = clamp((1.0 - through) / 0.988, 0.0, 1.0), haze = 1.0 - smoothstep(130000.0, 235000.0, far); glow *= haze; cover *= haze; 
+    float cover = clamp((1.0 - through) / 0.988, 0.0, 1.0), haze = 1.0 - smoothstep(110000.0, 215000.0, far); glow *= haze; cover *= haze; 
     vec3 thinned, air = GetSkyRadianceToPoint((eye + centre) * METER_TO_LENGTH_UNIT, (eye + ray * far + centre) * METER_TO_LENGTH_UNIT, 0.0, sunTowards, thinned);
     light = vec4(glow * thinned + air * cover * (1.0 - 0.55 * where.g), cover); where.r = far * 0.001;
   }

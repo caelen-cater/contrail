@@ -64,11 +64,41 @@ metres, how deep inside a cloud a place is.
 
 ## What is weak
 
-@WEAK@
+- **Weather**: one layer of cumulus, up to a deck with towers, and flat ice clouds. No layer clouds, rain, snow or storm with
+  an anvil yet. A sheet of cloud can be made of wide low towers; rain needs its own volume of streaks below the base.
+- **The sky repeats** after 32 or 48 km. With `living` clouds nobody will see it; from very high up a trained eye could.
+- **Far away** (more than 110 km) the clouds fade into the air, because the tables of the air are not exact there.
+- **Very fast flight**: where a near cloud uncovers what lies behind it by more than some ten pixels in a frame, the rim is a
+  little ragged for one or two frames, because only a quarter of those pixels have been looked at. It cannot be seen while it
+  moves, but in a still of the dive.
+- **Inside a cloud** at a kilometre in a second there is white and some passing vapour; the threads only show when one flies
+  slowly.
+- **The first second**: the tables of the air are two thirds of the start. On a card ten times weaker they take about five
+  seconds, or two with `orders: 2`; they do not depend on place or time, so an app should keep them after its first start
+  (8 MB of half floats, 256 x 128 x 32). Drawn in software they take minutes: such computers need stills from elsewhere.
+- **Memory** on the card at 1920 x 1080, counted, not measured: 150 MB in the top step, 105 of them pictures; 70 MB in step `least`;
+  45 MB more for clouds that live.
+- `ground.js` is a stand-in, the moon is a white disc, the stars are not the real ones.
 
 ## The library as it comes
 
-@STOCK@
+`stock.html` draws the same shots with @takram/three-clouds 0.7.6 and three 0.188 as they come, under the same air and on the
+same film; only the blue noise is made at the start instead of fetched. What was learnt:
+
+- It is a good library for a globe with buildings. For clouds that are looked at, its model is too simple: a flat map says how
+  much cloud there is, a noise eats into it, and all clouds share one flat base and one profile. Rims are grain, insides are
+  grey, and close by there is nothing: its finest noise has five metres in a voxel and no light of its own size.
+- Its upscaling looks at a sixteenth of the pixels with a random start for every ray. In motion that is a swarm of dots at
+  every rim, and smears behind clouds (its README says so too).
+- Places are measured from the middle of the earth in single floats, which can only tell half a metre apart: too coarse for a
+  camera beside a cloud.
+- Its start needs a megabyte of files from a server or a second to make them, and it asks for a composer, a depth picture and
+  a camera of three.js. 244 KB with gzip, against 31 for this folder.
+- It cannot go to Google TV or Apple TV without a browser. The shaders here are plain GLSL ES 3.00, one triangle a pass (one
+  pass draws rectangles), no compute, no storage buffers, half floats to draw into; they can be used from GLES 3 as they are and
+  go through SPIRV-Cross to Metal.
+- Worth taking from it, and taken: Bruneton's air with its corrections for half floats, light as a sum of ever weaker
+  scatterings, and the shadow map as a volume (here one that repeats and that nobody has to jitter).
 
 ## Licences
 
