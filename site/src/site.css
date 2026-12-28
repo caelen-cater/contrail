@@ -69,7 +69,8 @@ h1, h2, h3, p, ul, figure { margin: 0; }
 :is(.plate-fog .sky.lit, html:not([data-sky]) .plate-fog .sky) { background-image: url("../assets/sky-fog-wide.webp"), var(--air); }
 :is(.plate-day .sky.lit, html:not([data-sky]) .plate-day .sky) { background-image: url("../assets/sky-noon-wide.webp"), var(--air); }
 [data-sky="day"] .plate-now .sky { background-image: url("../assets/sky-day-wide.webp"), var(--air); }
-:is(.plate-gold .sky.lit, html:not([data-sky]) :is(.plate-gold, .plate-now) .sky, [data-sky="gold"] .plate-now .sky) { background-image: url("../assets/sky-gold-wide.webp"), var(--air); }
+:is(html:not([data-sky]), [data-sky="gold"]) .plate-now .sky { background-image: url("../assets/sky-gold-wide.webp"), var(--air); }
+:is(.plate-gold .sky.lit, html:not([data-sky]) .plate-gold .sky) { background-image: url("../assets/sky-gold-turned-wide.webp"), var(--air); }
 :is(.plate-dusk .sky.lit, html:not([data-sky]) .plate-dusk .sky, [data-sky="dusk"] .plate-now .sky) { background-image: url("../assets/sky-dusk-wide.webp"), var(--air); }
 :is(.plate-night .sky.lit, html:not([data-sky]) .plate-night .sky, [data-sky="night"] .plate-now .sky) { background-image: url("../assets/sky-night-wide.webp"), var(--air); }
 [data-sky="dawn"] .plate-now .sky { background-image: url("../assets/sky-dawn-wide.webp"), var(--air); }

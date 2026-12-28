@@ -18,7 +18,9 @@ OUT = HERE.parent / "assets"
 SIZES = {"wide": (1920, 1080), "tall": (780, 1688)}
 QUALITY = 84
 # Turned left to right, so that the sun or an aircraft is not where the words of that plate stand.
-MIRRORED = {"fog-wide", "gold-wide"}
+MIRRORED = {"fog-wide"}
+# Kept both ways: as it is behind the code, where the live sky takes over from it, and turned for the plate whose words stand low on the left.
+TURNED_TOO = {"gold-wide"}
 
 for source in sorted(RAW.glob("*.png")):
     name, shape = source.stem.rsplit("-", 1)
@@ -27,6 +29,8 @@ for source in sorted(RAW.glob("*.png")):
         picture = picture.transpose(Image.FLIP_LEFT_RIGHT)
     target = OUT / f"sky-{name}-{shape}.webp"
     picture.save(target, "WEBP", quality=QUALITY, method=6)
+    if source.stem in TURNED_TOO:
+        picture.transpose(Image.FLIP_LEFT_RIGHT).save(OUT / f"sky-{name}-turned-{shape}.webp", "WEBP", quality=QUALITY, method=6)
     if shape == "wide":
         strip = picture.resize((1, 6), Image.BOX)
         stops = ", ".join("#%02x%02x%02x" % strip.getpixel((0, row)) for row in range(6))
