@@ -12,7 +12,7 @@ import sampleQr from '../apps/receiver-linux/ui/lib/sample-qr.json'
 import data from './src/platforms.json'
 import { highlight, isLanguage } from './src/highlight.ts'
 import { PAGES } from './src/pages.ts'
-import { escaped, problems, render, renderApps, type Platforms } from './src/platforms.ts'
+import { escaped, problems, render, renderApps, renderKey, type Platforms } from './src/platforms.ts'
 import { hashOf, shared } from './shared.ts'
 
 /** Where the site lives. Only what other sites read needs the whole address: the picture for links, and the sitemap. */
@@ -129,6 +129,7 @@ const fill: Record<string, string> = {
   css: made('site'), first: common.first, main: made('main'),
   paper: made('paper'), reading: made('reading'), lost: made('lost'),
   font: asset('contrail-sans.woff2'),
+  key: renderKey(platforms),
   sends: renderApps(platforms, 'sends', lines => sample(lines.join('\n'), 'bash')),
   shows: renderApps(platforms, 'shows', lines => sample(lines.join('\n'), 'bash')),
   scene: `/${sceneFolder}/scene.js`,

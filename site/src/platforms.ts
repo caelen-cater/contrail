@@ -44,6 +44,11 @@ export interface Platforms {
 export interface Group { title: string; items: Platform[] }
 
 const ORDER: readonly State[] = ['today', 'testing', 'building']
+const MEANS: Record<State, string> = {
+  today: 'It has been run for real, on the thing itself.',
+  testing: 'It has run in tests, emulators or simulators only.',
+  building: 'It is not ready to try.',
+}
 /** Words that are ours, or that the people who read this page have no use for. */
 const NOT_SAID = /chromecast|\brelay|\bpeer|pairing|\bsession|\u2014/i
 
@@ -109,6 +114,12 @@ export function render(data: Platforms): string {
     '          </div>',
   ].join('\n')).join('\n')
 }
+
+/** What the lights on /apps mean, for those that are lit there. */
+export const renderKey = (data: Platforms): string => ORDER
+  .filter(state => data.platforms.some(item => !item.builds && item.state === state))
+  .map(state => `    <li><span class="light" data-state="${state}"></span><b>${escaped(data.states[state])}</b><span>${MEANS[state]}</span></li>`)
+  .join('\n')
 
 /** One list of /apps: each entry with its state, what it does, and how to get it today. */
 export function renderApps(data: Platforms, key: 'sends' | 'shows', code: (lines: string[]) => string): string {

@@ -43,33 +43,52 @@
       "does": "Shares a screen, a window, an app, a link or a file.",
       "folder": "apps/apple", "get": null,
       "how": {
-        "needs": "A Mac with Xcode 27, Rust, and XcodeGen (brew install xcodegen), in a copy of the repository.",
+        "needs": "A Mac with Xcode 26.6 or later, Rust, and XcodeGen (brew install xcodegen), in a copy of the repository.",
         "from": ["apps/apple/README.md"],
         "run": ["core/build-bindings.sh apple", "apps/apple/scripts/generate.sh && open apps/apple/Contrail.xcodeproj"],
         "then": "Choose the scheme ContrailMac and press Run."
       }
     },
     {
-      "id": "windows", "name": "Windows", "sends": true, "state": "building",
-      "note": "The same app as on Linux. It builds on Windows, and its sending half passes its tests there. The rest is being finished.",
-      "does": "Will send a screen, a window, a file or a link, as the app on Linux does.",
-      "folder": "apps/desktop", "get": null
+      "id": "windows", "name": "Windows", "sends": true, "state": "testing",
+      "note": "The same app as on Linux. Its tests run it on Windows Server and install it on Windows 11, on hosted computers without a graphics card. Nobody has used it day to day.",
+      "does": "Sends a screen, a window, a part of the screen, a file or a link, and can make the computer a display itself.",
+      "folder": "apps/desktop", "get": null,
+      "how": {
+        "needs": "Windows 10 or 11 with Visual Studio’s C++ tools, Rust, Bun 1.4, Git and NSIS, in a copy of the repository.",
+        "from": ["apps/desktop/packaging/windows/README.md"],
+        "run": ["apps\\desktop\\packaging\\windows\\get-gstreamer.ps1 C:\\gstreamer    # once, and set what it prints", "bun install; bun run --cwd apps/desktop build", "cargo build --release -p contrail-desktop -p contrail-receiver -p contrail-fetch", "apps\\desktop\\packaging\\windows\\build-installer.ps1 dist"],
+        "then": "The installer is in dist. It is not signed, so Windows warns about it: press More info, then Run anyway."
+      }
     },
     {
-      "id": "iphone", "name": "iPhone and iPad", "sends": true, "state": "building",
-      "note": "An app, for the whole screen as well, which a browser there cannot share. Until it is there, a browser on the phone may do for files, links and photos. Nobody has tried that on an iPhone yet.",
-      "folder": "apps/apple", "get": null
+      "id": "iphone", "name": "iPhone and iPad", "sends": true, "state": "testing",
+      "note": "An app. Run in a simulator, where the screen and the camera cannot be tried. Nobody has tried it on an iPhone yet.",
+      "does": "Shares the screen, the camera, photos, files and links.",
+      "folder": "apps/apple", "get": null,
+      "how": {
+        "needs": "A Mac with Xcode 26.6 or later, Rust, and XcodeGen (brew install xcodegen), in a copy of the repository.",
+        "from": ["apps/apple/README.md"],
+        "run": ["core/build-bindings.sh apple", "apps/apple/scripts/generate.sh && open apps/apple/Contrail.xcodeproj"],
+        "then": "Choose the scheme ContrailPhone and press Run. A simulator needs nothing else, and the folder’s own page says how to put it on an iPhone."
+      }
     },
     {
       "id": "android", "name": "Android", "sends": true, "state": "testing",
       "note": "An app for phones and tablets. Run on emulators, not yet on a real phone.",
       "does": "Shares the screen, the camera, photos, files and links.",
-      "folder": "apps/android", "get": null
+      "folder": "apps/android", "get": null,
+      "how": {
+        "needs": "Java 21, the Android SDK and Rust, in a copy of the repository.",
+        "from": ["apps/android/README.md"],
+        "run": ["sdkmanager \"platforms;android-37.2\" \"build-tools;37.0.0\" \"ndk;29.0.14206865\"", "rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android", "cargo install --locked cargo-ndk --version 4.1.2", "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865 core/build-bindings.sh android", "cd apps/android && ./gradlew :phone:assembleDebug", "adb install -r phone/build/outputs/apk/debug/phone-universal-debug.apk"],
+        "then": null
+      }
     },
 
     {
-      "id": "linux-display", "name": "Linux PC", "shows": true, "state": "today",
-      "note": "Any computer with a screen. The first display, and the one every other is measured against.",
+      "id": "linux-display", "name": "Linux PC", "shows": true, "state": "testing",
+      "note": "Any computer with a screen. Run on Linux computers in the cloud, in a window and without one, not yet on a PC with a screen and a graphics card.",
       "does": "Shows screens, links, files, photos and cameras, with the living sky as its home screen.",
       "folder": "apps/receiver-linux", "get": null, "guide": "on-a-linux-pc"
     },
@@ -119,17 +138,31 @@
       "id": "airplay", "name": "AirPlay devices", "shows": true, "state": "testing",
       "note": "Sent to from the same command. Works with a stand-in of our own, not yet tried on a real device. Devices that insist on FairPlay will not show a live screen.",
       "does": "Plays links and files, and shows a live screen on devices that allow it.",
-      "folder": "interop/airplay", "get": null
+      "folder": "interop/airplay", "get": null,
+      "how": {
+        "needs": "Rust, in a copy of the repository.",
+        "from": ["interop/README.md"],
+        "run": ["cargo install --path interop/send", "contrail-send                                        # the displays on this network", "contrail-send play https://example.org/film.mp4 --on kitchen"],
+        "then": null
+      }
     },
     {
-      "id": "apple-tv", "name": "Apple TV", "shows": true, "state": "building",
-      "note": "With the sky as its home screen. It builds, and has not yet been seen running.",
-      "folder": "apps/apple", "get": null
+      "id": "apple-tv", "name": "Apple TV", "shows": true, "state": "testing",
+      "note": "With the sky as its home screen. Run in a simulator, not yet on an Apple TV.",
+      "does": "Shows screens, links, files and photos, and is worked with its own remote.",
+      "folder": "apps/apple", "get": null,
+      "how": {
+        "needs": "A Mac with Xcode 26.6 or later, Rust, and XcodeGen (brew install xcodegen), in a copy of the repository.",
+        "from": ["apps/apple/README.md"],
+        "run": ["core/build-bindings.sh apple", "apps/apple/scripts/generate.sh && open apps/apple/Contrail.xcodeproj"],
+        "then": "Choose the scheme ContrailTV and press Run. A simulator needs nothing else, and the folder’s own page says how to put it on an Apple TV."
+      }
     },
     {
-      "id": "windows-display", "name": "Windows and Mac", "shows": true, "state": "building",
-      "note": "The apps that send can be a display as well. On Linux that works already.",
-      "folder": "apps/desktop", "get": null
+      "id": "windows-display", "name": "Windows and Mac", "shows": true, "state": "testing",
+      "note": "Part of the apps that send from there. Run by their tests on hosted computers, not yet on one that somebody uses.",
+      "does": "Fills the screen with the sky and a code, and shows what others share, until you stop it.",
+      "folder": "apps/desktop", "get": null, "guide": "on-windows-or-a-mac"
     },
 
     { "id": "sdk", "name": "JavaScript library", "builds": true, "state": "testing", "note": "What the web sender itself is built on. Not yet on npm.", "folder": "sdk/js", "get": null },

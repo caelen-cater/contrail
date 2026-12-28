@@ -22,7 +22,6 @@ This is the overview. The wire protocol is in [`spec/PROTOCOL.md`](../spec/PROTO
 | `design/` | Colours, type, fonts and icons for all apps |
 | `interop/` | Backends for other casting systems, and a command line sender for all of them |
 | `e2e/` | A relay, a receiver and real browsers, tested together, and the conformance suite against both apps |
-| `prompts/` | What each platform team was asked to build |
 
 How far each app is stands in one place, `site/src/platforms.json`. The site and the tables in the [README](../README.md) say the same, and a test holds them to it.
 

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import data from '../../src/platforms.json'
-import { address, groups, problems, render, type Platform, type Platforms } from '../../src/platforms.ts'
+import { address, groups, problems, render, renderKey, type Platform, type Platforms } from '../../src/platforms.ts'
 
 const platforms = data as Platforms
 const inRepository = (folder: string): boolean => existsSync(join(import.meta.dir, '../../..', folder))
@@ -17,7 +17,20 @@ test('the file as it is can be shown', () => {
 
 test('only what has been run on its own system works today', () => {
   const today = platforms.platforms.filter(item => item.state === 'today').map(item => item.id)
-  expect(today).toEqual(['browser', 'linux-display'])
+  expect(today).toEqual(['browser'])
+})
+
+test('everything that can be tried says how to get it', () => {
+  // The landing page says that /apps has how to build each part.
+  const without = platforms.platforms.filter(item => !item.builds && item.state !== 'building' && !item.how && !item.guide && !item.get)
+  expect(without.map(item => item.id)).toEqual([])
+})
+
+test('the site and the folder ask for the same Xcode', () => {
+  const folder = readFileSync(join(import.meta.dir, '../../../apps/apple/README.md'), 'utf8')
+  const needs = platforms.platforms.flatMap(item => (item.how && item.folder === 'apps/apple' ? [item.how.needs] : []))
+  expect(needs.length).toBeGreaterThan(0)
+  for (const sentence of needs) expect(folder).toContain(`You need a Mac with ${sentence.match(/Xcode [\d.]+( or later)?/)![0]},`)
 })
 
 test('nothing can be downloaded yet', () => {
@@ -52,6 +65,12 @@ test('each list starts with what works', () => {
 test('an entry leads to what one can get, and until then to its source', () => {
   expect(address(platforms, one({}).platforms[0]!)).toBe('https://github.com/caelen-cater/contrail/tree/main/site')
   expect(address(platforms, one({ get: 'https://example.org/app' }).platforms[0]!)).toBe('https://example.org/app')
+})
+
+test('only the lights that are lit are explained', () => {
+  const lights = (data: Platforms): string[] => [...renderKey(data).matchAll(/data-state="(\w+)"/g)].map(match => match[1]!)
+  expect(lights(one({}))).toEqual(['building'])
+  expect(new Set(lights(platforms))).toEqual(new Set(platforms.platforms.filter(item => !item.builds).map(item => item.state)))
 })
 
 test('names are written into the page as text', () => {

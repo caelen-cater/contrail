@@ -31,7 +31,7 @@ cargo install --locked cargo-ndk --version 4.1.2
 ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865 core/build-bindings.sh android
 ```
 
-Then the app:
+Then the app, for a television:
 
 ```bash
 cd apps/android && ./gradlew :tv:assembleDebug
@@ -41,7 +41,15 @@ cd apps/android && ./gradlew :tv:assembleDebug
 adb install -r tv/build/outputs/apk/debug/tv-universal-debug.apk
 ```
 
-For a phone or a tablet it is `:phone:assembleDebug` and `phone/build/outputs/apk/debug/phone-universal-debug.apk`.
+For a phone or a tablet:
+
+```bash
+cd apps/android && ./gradlew :phone:assembleDebug
+```
+
+```bash
+adb install -r phone/build/outputs/apk/debug/phone-universal-debug.apk
+```
 
 It uses `contrail.sh`. For a server of your own, press OK on the home screen of the television, or open the settings of the phone, and choose **Server**. An address on your own network, such as `192.168.1.5:8443`, may have a certificate that it made itself.
 

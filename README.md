@@ -12,19 +12,20 @@ The display shows a code. Whoever wants to share scans it, or opens the page and
 | --- | --- |
 | [A browser](apps/web), with nothing to install | Works today, in Chromium and Firefox on Linux. Not yet tried in Safari or on a phone |
 | [Chrome, Edge and Firefox](apps/extension), with an extension: a tab with its sound, or the video on a page | In testing |
-| [Linux](apps/desktop), with an app in the tray | In testing |
+| [Linux](apps/desktop) and [Windows](apps/desktop), with an app in the tray | In testing |
 | [Mac](apps/apple), with an app in the menu bar | In testing |
 | [Android](apps/android) phones and tablets | In testing |
-| [Windows](apps/desktop), [iPhone and iPad](apps/apple) | Being built |
+| [iPhone and iPad](apps/apple) | In testing, and not yet on a real one |
 
 | Show on | How far it is |
 | --- | --- |
-| [Linux PC](apps/receiver-linux) | Works today |
+| [Linux PC](apps/receiver-linux) | In testing, on Linux computers in the cloud. Not yet on a PC with a screen and a graphics card |
 | [Raspberry Pi](apps/receiver-linux/packaging) | In testing, and not yet on a real board |
 | [Google TV and Fire TV](apps/android), and Android tablets | In testing |
 | [Roku](apps/roku), for links | In testing |
 | [Google Cast devices](interop) and [AirPlay devices](interop/airplay), from the command line | In testing |
-| [Apple TV](apps/apple), [Windows and Mac](apps/desktop) | Being built |
+| [Apple TV](apps/apple) | In testing, and not yet on a real one |
+| [Windows and Mac](apps/desktop), as a part of the apps that send | In testing |
 
 | For developers | How far it is |
 | --- | --- |
@@ -150,7 +151,6 @@ Protected video (Netflix, Disney+ and others) can't be cast or mirrored: their o
 | [`design/`](design) | Colours, type and icons for every app, from one file |
 | [`e2e/`](e2e) | A relay, a receiver and real browsers, tested together |
 | [`docs/`](docs) | [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/DECISIONS.md) |
-| [`prompts/`](prompts) | What each app set out to be |
 
 You need Rust with its WebAssembly target (`rustup target add wasm32-unknown-unknown`), [Bun](https://bun.sh) 1.4 and the packages from step 1. Then:
 

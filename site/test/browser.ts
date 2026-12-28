@@ -463,7 +463,7 @@ test('a sample of code can be copied, whole and as it is', async ({ page, base }
 test('/apps has every part with its state, and how to build it is folded away', async ({ page, base }) => {
   await page.goto(`${base}/apps`)
   assert.ok(await page.locator('.apps > li').count() >= 15)
-  assert.equal(await page.locator('.apps > li[data-state="today"]').count(), 2)
+  assert.equal(await page.locator('.apps > li[data-state="today"]').count(), 1)
   assert.equal(await page.locator('#browser a[href="/send"]').count(), 1)
   const how = page.locator('#extension details')
   assert.equal(await how.locator('pre').isVisible(), false)
