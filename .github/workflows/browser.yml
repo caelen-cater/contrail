@@ -25,7 +25,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: browser-${{ github.ref }}
+  # A run that somebody has asked for goes on when others push.
+  group: browser-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 permissions:
