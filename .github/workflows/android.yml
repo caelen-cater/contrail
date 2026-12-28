@@ -284,10 +284,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # As it is sold now, without anything of Google's, and a tablet that stands somewhere as a display.
+          # As it is sold now, without anything of Google's, and a tablet that stands somewhere as a display. The part of
+          # Android that asks before a screen is filmed hangs on this tablet as soon as its list is opened, so there it
+          # does not ask. The two phones answer it.
           - { name: Phone, api: 36, image: google_apis, abi: x86_64, device: pixel_7 }
           - { name: Phone, api: 30, image: default, abi: x86_64, device: pixel_4 }
-          - { name: Tablet, api: 35, image: google_apis, abi: x86_64, device: pixel_tablet, size: 1600x1000, density: 200, only: 'the first start,typed code,as a display,in the dark' }
+          - { name: Tablet, api: 35, image: google_apis, abi: x86_64, device: pixel_tablet, size: 1600x1000, density: 200, beforehand: 1, only: 'the first start,typed code,on time and turned,as a display,in the dark' }
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -318,6 +320,7 @@ jobs:
         env:
           ONLY: ${{ inputs.only || matrix.only }}
           TIMES: ${{ inputs.times }}
+          BEFOREHAND: ${{ matrix.beforehand }}
         run: bun apps/android/e2e/phone-run.ts apk/debug/phone-universal-debug.apk pictures apk/release/phone-universal-release.apk
       - name: What it said
         if: always()
