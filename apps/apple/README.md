@@ -10,7 +10,7 @@ One Xcode project, made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) fro
 
 ## Build
 
-You need a Mac with Xcode 27, [Rust](https://rustup.rs), and `brew install xcodegen`. The first line takes a few minutes, and only has to run again when `core/` changes.
+You need a Mac with Xcode 26.6 or later, [Rust](https://rustup.rs), and `brew install xcodegen`. The first line takes a few minutes, and only has to run again when `core/` changes.
 
 ```bash
 core/build-bindings.sh apple
