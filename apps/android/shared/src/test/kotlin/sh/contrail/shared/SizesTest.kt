@@ -17,4 +17,11 @@ class SizesTest {
         }
         assertEquals("one that fits is left as it is", 1280 to 720, Sizes.fit(1280, 720, 1920, 1080))
     }
+
+    @Test
+    fun `a screen is found on a square however it is held`() {
+        assertEquals(Sizes.Part(0, 506, 1920, 907), Sizes.inSquare(2280, 1080, 1920))
+        assertEquals(Sizes.Part(506, 0, 907, 1920), Sizes.inSquare(1080, 2280, 1920))
+        assertEquals(Sizes.Part(0, 0, 1200, 1200), Sizes.inSquare(1200, 1200, 1200))
+    }
 }

@@ -34,5 +34,18 @@ internal object Sizes {
         }.minBy { (wide, high) -> abs(wide / high.toDouble() / shape - 1) * 12 + (1 - high / (height * scale)) }
     }
 
+    /** A part of a picture. */
+    data class Part(val x: Int, val y: Int, val width: Int, val height: Int)
+
+    /**
+     * Where a screen of this size is on a square one that shows all of it, as Android puts it there: in the middle, and
+     * as large as it fits. One line is left out on either side that has black next to it, which would shine through.
+     */
+    fun inSquare(width: Int, height: Int, side: Int): Part = when {
+        width > height -> (side * height / width).let { Part(0, (side - it) / 2 + 1, side, it - 2) }
+        height > width -> (side * width / height).let { Part((side - it) / 2 + 1, 0, it - 2, side) }
+        else -> Part(0, 0, side, side)
+    }
+
     private const val STEP = 16
 }

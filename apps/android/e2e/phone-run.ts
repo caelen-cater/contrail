@@ -230,7 +230,8 @@ const steps: Record<string, () => Promise<string | void>> = {
     await atTheDisplayAsAStranger()
     await phone.tap('Share this screen')
     await phone.agreeToFilm()
-    await phone.scene('approve')
+    // This display has no buttons to press, so it may show a number.
+    await phone.scene('approve', 'number')
     await tv.waitFor('the question', ({ approval }) => approval !== null, 60_000)
     await phone.shell('cmd', 'statusbar', 'expand-notifications')
     await phone.find('Putting your screen on Kitchen TV')

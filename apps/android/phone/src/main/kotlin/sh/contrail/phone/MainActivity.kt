@@ -55,7 +55,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         phone = Phone.get(this)
         prepareForTests(this, intent)
-        if (savedInstanceState == null) take(intent) else page = Page.entries[savedInstanceState.getInt(PAGE)]
+        if (savedInstanceState == null) {
+            // What the system asked for an earlier one has no answer any more, if that one was ended in the meantime.
+            phone.desk.choseNothing()
+            take(intent)
+        } else {
+            page = Page.entries[savedInstanceState.getInt(PAGE)]
+        }
         setContent { Sharing(phone, painter, page, mayScan, soundBlocked, hands, onPage = ::go, onAway = { moveTaskToBack(true) }) }
     }
 
