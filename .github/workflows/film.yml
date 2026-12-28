@@ -1,0 +1,59 @@
+name: Film
+
+# Films a sky on the graphics card of a hosted Mac and measures its frames. Started by hand:
+#   gh workflow run film.yml -f folder=sky/drafts/one -f shots=ground-noon,cruise
+# The films, the sheets of frames and the numbers are in the artifact "film-<name>".
+run-name: Film ${{ inputs.folder }} ${{ inputs.shots }}
+on:
+  workflow_dispatch:
+    inputs:
+      folder: { description: 'The folder that is served, with its shots.json', required: true, type: string }
+      shots: { description: 'Names of shots, with commas. Empty means all', type: string, default: '' }
+      browser: { description: 'The browser', type: choice, options: [chromium, webkit], default: chromium }
+      build: { description: 'A script in the repository to run first', type: string, default: '' }
+
+permissions:
+  contents: read
+
+jobs:
+  shoot:
+    name: On a Mac
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install ${{ inputs.browser }}
+        working-directory: e2e/graphics
+      - if: inputs.build != ''
+        run: bash "$BUILD"
+        env: { BUILD: '${{ inputs.build }}' }
+      - run: node e2e/graphics/film.mjs "$FOLDER" frames "$BROWSER" "$SHOTS"
+        env: { FOLDER: '${{ inputs.folder }}', BROWSER: '${{ inputs.browser }}', SHOTS: '${{ inputs.shots }}' }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: frames, path: frames, retention-days: 1, compression-level: 0 }
+  cut:
+    name: Films and sheets
+    needs: shoot
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: frames, path: frames }
+      - run: |
+          pip install --quiet pillow 2>/dev/null || pip install --quiet --break-system-packages pillow
+          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          mkdir film; cp frames/report.json film/; cp frames/*.png film/ 2>/dev/null || true
+          for d in frames/*/; do
+            name=$(basename "$d")
+            ffmpeg -loglevel error -framerate 30 -i "$d/%04d.jpg" -c:v libx264 -crf 19 -pix_fmt yuv420p -movflags +faststart "film/$name.mp4"
+            echo "$name: $(python3 e2e/graphics/sheet.py "$d" "film/$name.jpg" --every 8 | tr '\n' ' ')" | tee -a film/motion.txt
+            python3 e2e/graphics/sheet.py "$d" "film/$name-close.jpg" --every 3 --piece 0.35,0.35,0.25,0.25 > /dev/null
+          done
+          cat frames/report.json
+      - uses: actions/upload-artifact@v7
+        with: { name: film, path: film, retention-days: 7 }

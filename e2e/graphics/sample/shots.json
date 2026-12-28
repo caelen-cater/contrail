@@ -1,0 +1,3 @@
+[
+  { "name": "sample", "page": "index.html", "width": 1280, "height": 720, "seconds": 1, "fps": 30, "stills": [0.5], "measure": true }
+]

@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>What film.mjs asks of a page</title>
+<style>html, body { margin: 0; height: 100% } canvas { display: block; width: 100%; height: 100% }</style>
+<canvas></canvas>
+<script type="module">
+const canvas = document.querySelector('canvas')
+canvas.width = innerWidth; canvas.height = innerHeight
+const gl = canvas.getContext('webgl2', { antialias: false })
+const program = gl.createProgram()
+for (const [type, text] of [
+  [gl.VERTEX_SHADER, `#version 300 es
+void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`],
+  [gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float;
+uniform vec2 uSize; uniform float uTime; out vec4 ink;
+void main() {
+  vec2 at = (gl_FragCoord.xy * 2.0 - uSize) / uSize.y;
+  float near = length(at - vec2(sin(uTime * 3.0) * 0.8, 0.0));
+  ink = vec4(mix(vec3(0.08, 0.72, 0.65), vec3(0.05, 0.1, 0.16), smoothstep(0.3, 0.31, near)), 1.0);
+}`]]) {
+  const shader = gl.createShader(type)
+  gl.shaderSource(shader, text); gl.compileShader(shader); gl.attachShader(program, shader)
+}
+gl.linkProgram(program); gl.useProgram(program)
+gl.uniform2f(gl.getUniformLocation(program, 'uSize'), canvas.width, canvas.height)
+const time = gl.getUniformLocation(program, 'uTime')
+window.film = {
+  canvas,
+  ready: Promise.resolve(),
+  draw(t) { gl.uniform1f(time, t); gl.drawArrays(gl.TRIANGLES, 0, 3) },
+}
+</script>
