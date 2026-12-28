@@ -245,6 +245,12 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A device that has lost its pairing gets nothing less than a code again.** It could be another device that says it is this one, and that a television takes everybody is its own claim.
 - **Each AirPlay device gets a key of its own from us.** Two of them cannot find out that they know the same computer.
 - **A live screen on AirPlay is `tvpipe` without FairPlay.** FairPlay exists only under the GPL and LGPL. HomeKit pairing gives a secret that current devices take in its place, and `tvpipe` is Apache-2.0, needs nothing beyond `ring`, and has been seen on real devices, which our own code would not have been.
+- **AirPlay on a Contrail display is the owner's own UxPlay, as a separate program.** Nothing that receives AirPlay's video has a licence that we could use. It is off by default, a build can leave it out, and only the settings file can name the program.
+- **UxPlay's pictures come through GStreamer's socket for them, and not from its window.** The display can then fade them in, lay a question or a page over them and show them on a kiosk that has no windows, and nobody has to look for a window.
+- **UxPlay runs once for each cast, and not at all while somebody else casts.** It has no way of being told to stop, and a display that cannot be used should not be in the list.
+- **A cast from another system belongs to the display itself in the core.** No sender has the display's ID, so none can act for it, and `status`, `stop` and `takeover` work without a change to the protocol.
+- **Whether a phone is still there is read from UxPlay's connections.** Its messages are for people and change from version to version. A connection that is gone is gone in all of them.
+- **AirPlay asks for a code unless the owner says otherwise.** Contrail asks before it lets somebody in, so switching something else on should not open the door to a whole network.
 - **`contrail-send check` prints the last requests to an AirPlay device when something fails.** Nobody here has one, so a report has to be enough to go by.
 
 ## Roku

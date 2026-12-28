@@ -1,6 +1,7 @@
 //! Everything that decodes and plays. It knows nothing about the protocol: it
 //! takes orders and reports events, and the app translates.
 
+mod beside;
 mod caps;
 mod channel_file;
 mod mirror;
@@ -13,10 +14,12 @@ pub use caps::{Decoder, Decoders, VideoCodec, probe};
 pub use peer::IceServer;
 pub use setup::init;
 
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc::UnboundedSender;
 
+use beside::Beside;
 use mirror::{Mirror, MirrorOptions};
 use playback::Playback;
 
@@ -148,11 +151,12 @@ struct Inner {
     volume: Volume,
     playback: Option<Running<Playback>>,
     mirror: Option<Running<Mirror>>,
+    beside: Option<Running<Beside>>,
     /// A file that was asked for before there was a connection to read it from.
     waiting: Option<LoadRequest>,
     /// The last cast, whose last picture may still be on the display. Nothing that it
     /// says counts any more.
-    old: (Option<Playback>, Option<Mirror>),
+    old: (Option<Playback>, Option<Mirror>, Option<Beside>),
 }
 
 struct Running<T> {
@@ -191,8 +195,9 @@ impl Player {
                 volume,
                 playback: None,
                 mirror: None,
+                beside: None,
                 waiting: None,
-                old: (None, None),
+                old: (None, None, None),
             }),
         }
     }
@@ -208,6 +213,19 @@ impl Player {
                 .mirror
                 .as_ref()
                 .is_some_and(|mirror| mirror.run == run)
+            || Self::is_beside(&inner, run)
+    }
+
+    /// Whether an event is about the pictures of the program that `watch` was told of.
+    pub fn is_watched(&self, run: u64) -> bool {
+        Self::is_beside(&self.lock(), run)
+    }
+
+    fn is_beside(inner: &Inner, run: u64) -> bool {
+        inner
+            .beside
+            .as_ref()
+            .is_some_and(|beside| beside.run == run)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -329,6 +347,22 @@ impl Player {
         }
     }
 
+    /// Shows what another program on this computer puts into this socket, from its first
+    /// picture on. [`MediaEvent::FirstFrame`] says when, and [`MediaEvent::Ended`] that
+    /// there will be no more. The sound is that program's own.
+    pub fn watch(&self, socket: &Path) -> anyhow::Result<()> {
+        let mut inner = self.lock();
+        inner.beside = None;
+        let reporter = self.reporter(&mut inner);
+        let run = reporter.run;
+        let started = Beside::start(socket, self.output.as_ref(), reporter)?;
+        inner.beside = Some(Running {
+            run,
+            what: Some(started),
+        });
+        Ok(())
+    }
+
     pub fn remote_candidate(&self, generation: u64, candidate: &str, mline: u32) {
         if let Some(mirror) = self
             .lock()
@@ -354,12 +388,13 @@ impl Player {
                 muted: true,
             });
         }
-        inner.old = (playback, mirror);
+        let beside = inner.beside.take().and_then(|beside| beside.what);
+        inner.old = (playback, mirror, beside);
         inner.waiting = None;
     }
 
     pub fn forget_last(&self) {
-        self.lock().old = (None, None);
+        self.lock().old = (None, None, None);
     }
 
     /// Stops whatever is playing and lets go of the display.
@@ -367,7 +402,8 @@ impl Player {
         let mut inner = self.lock();
         inner.playback = None;
         inner.mirror = None;
+        inner.beside = None;
         inner.waiting = None;
-        inner.old = (None, None);
+        inner.old = (None, None, None);
     }
 }

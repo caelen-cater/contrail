@@ -111,6 +111,18 @@ sudo ir-keytable -t -s rc0                # shows what arrives, end with Ctrl+C
 
 `--no-cec` leaves the remote alone. Don't run Kodi, `cec-client` or anything else that uses the adapter next to this.
 
+## AirPlay
+
+An iPhone, iPad or Mac can show its screen here with UxPlay, which you install yourself:
+
+```
+sudo apt install uxplay
+sudo -Hu contrail contrail-receiver set airplay.enabled on
+sudo -Hu contrail contrail-receiver status            # with the code that it asks for
+```
+
+[`interop/README.md`](../../../interop/README.md#from-apples-devices-to-a-contrail-display) explains it. Nobody has tried it on a Raspberry Pi yet. Every picture passes through two programs, so expect it to need a Pi 4 or 5. UxPlay's own notes say how to use the decoder of a Pi: `arguments = ["-v4l2"]` under `[airplay]` in the settings file.
+
 ## The display
 
 What is in `/etc/contrail/labwc` is yours to change, and stays when you update. After a change: `sudo systemctl restart contrail-kiosk`.
@@ -197,7 +209,7 @@ This makes `dist/contrail-receiver-arm64.tar.gz`. `linux/amd64` makes the one fo
 
 ```
 sudo apt install libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev libwayland-dev libxkbcommon-dev
-cargo build --release -p contrail-receiver --no-default-features --features kiosk
+cargo build --release -p contrail-receiver --no-default-features --features airplay,kiosk
 sudo apps/receiver-linux/packaging/install.sh --binary target/release/contrail-receiver
 ```
 

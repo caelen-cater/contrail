@@ -16,6 +16,7 @@ members = [
   "interop/send",
   "interop/serve",
   "interop/standin",
+  "interop/uxplay-standin",
 ]
 # `cargo build` and `cargo test` at the root need nothing but Rust. The receiver
 # needs GTK, WebKit and GStreamer, so it is built with `-p contrail-receiver`.

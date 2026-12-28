@@ -44,7 +44,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     set -eu; . /target.env; \
     export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR="/usr/lib/$TRIPLE/pkgconfig:/usr/share/pkgconfig"; \
     export "CC_$(echo "$RUST_TARGET" | tr - _)=$TRIPLE-gcc"; \
-    cargo build --release --locked -p contrail-receiver --no-default-features --features kiosk --target "$RUST_TARGET"; \
+    cargo build --release --locked -p contrail-receiver --no-default-features --features airplay,kiosk --target "$RUST_TARGET"; \
     out="/out/contrail-receiver-$TARGETARCH"; \
     mkdir -p "$out"; \
     cp "target/$RUST_TARGET/release/contrail-receiver" "$out/"; \
@@ -52,7 +52,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cp -R install.sh README.md cec cursor labwc pam systemd "$out/"; \
     cp /src/LICENSE "$out/"; \
     cp ../assets/fonts/LICENSE-*.txt "$out/"; \
-    /src/core/notices.sh contrail-receiver "$RUST_TARGET" --no-default-features --features kiosk > "$out/THIRD-PARTY.txt"; \
+    /src/core/notices.sh contrail-receiver "$RUST_TARGET" --no-default-features --features airplay,kiosk > "$out/THIRD-PARTY.txt"; \
     tar -C /out -czf "/out/contrail-receiver-$TARGETARCH.tar.gz" "contrail-receiver-$TARGETARCH"; \
     rm -r "$out"
 

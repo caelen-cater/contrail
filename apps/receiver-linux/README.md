@@ -22,7 +22,7 @@ It has three ways to use a display, chosen by itself or with `--display`:
 | `src/stage/` | Puts pages and video on the display of a Linux computer: `desktop.rs` and `kiosk/` |
 | `ui/` | [Home screens](ui/README.md), prompt and settings, as plain web pages |
 | `crates/display/` | Being a display, without the display itself. The desktop app is built on it as well |
-| `crates/media/` | GStreamer. `playback.rs` for links and files, `mirror.rs` for WebRTC. Knows nothing about the protocol |
+| `crates/media/` | GStreamer. `playback.rs` for links and files, `mirror.rs` for WebRTC, `beside.rs` for the pictures of another program. Knows nothing about the protocol |
 
 In `crates/display/src`:
 
@@ -34,6 +34,7 @@ In `crates/display/src`:
 | `stage/` | What a stage is told and what it says, and `headless.rs`, which has nothing to show |
 | `web.rs` | The local API, the settings page, and the pages in `ui/` |
 | `weather.rs` | The weather for the home screen, and the towns to choose a place from |
+| `airplay.rs` | Runs the owner's own UxPlay beside the display, once that is switched on |
 | `trust.rs` | Which certificates to accept from a relay |
 
 Settings are in `~/.config/contrail/receiver.toml` ([all of them, explained](receiver.example.toml)), keys and paired devices in `~/.local/state/contrail`.
@@ -82,6 +83,17 @@ What the home screen shows besides the code is up to you. These are on the setti
 `contrail-receiver set home.show_name off` takes `on`, `off`, `yes`, `no`, `true` and `false`. In the settings file the three switches are `true` or `false`. The clock, the date, the weather and the shape of the card are for `sky`. `board` and `chart` have the name and nothing else of these. `contrail-receiver status` says what is chosen.
 
 On a computer with 1 GB of memory or less, the home screen is told to draw less (`lite` in its state). The receiver decides that by itself.
+
+## AirPlay
+
+iPhones, iPads and Macs can show their screen on this display with UxPlay, a program by other people that you install yourself. It is off until you switch it on, on the settings page or like this:
+
+```
+sudo apt install uxplay
+contrail-receiver set airplay.enabled on
+```
+
+[`interop/README.md`](../../interop/README.md#from-apples-devices-to-a-contrail-display) says how the two work together, what does not work, and why none of UxPlay is in Contrail. A build without the feature `airplay` cannot do it at all.
 
 ## Your own pages on Ubuntu
 

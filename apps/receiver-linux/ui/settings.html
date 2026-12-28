@@ -107,6 +107,19 @@
     <div class="code-line"><span>Code right now</span> <output id="code"></output> <button id="new-code" type="button">New code</button></div>
   </section>
 
+  <section aria-labelledby="airplay-title" id="airplay" hidden>
+    <h2 id="airplay-title">AirPlay</h2>
+    <p>iPhones, iPads and Macs can show their screen here without an app, with a program called UxPlay. Other people make it, and it is no part of Contrail: you install it on this display yourself, and Contrail starts it whenever nothing else is being cast.</p>
+    <label class="row"><input type="checkbox" id="airplay-on">Show this display in the AirPlay list of devices nearby</label>
+    <p id="airplay-state" role="status"></p>
+    <div id="airplay-who" role="radiogroup" aria-label="Who can cast with AirPlay">
+      <label class="choice"><input type="radio" name="airplay-who" value="code"><span><b>Devices that know the code</b> They type it the first time. It keeps guests out, but not somebody who is set on getting in.</span></label>
+      <label class="choice"><input type="radio" name="airplay-who" value="all"><span><b>Every device on the same network</b> Nobody is asked anything.</span></label>
+    </div>
+    <div class="code-line" id="airplay-code-line"><span>Code for AirPlay</span> <output id="airplay-code"></output> <button id="airplay-new-code" type="button">New code</button></div>
+    <p class="credit"><a href="https://github.com/FDH2/UxPlay" target="_blank" rel="noopener noreferrer">UxPlay</a> is free software under the GNU General Public License, version 3. Protected video, such as Netflix, does not show this way either.</p>
+  </section>
+
   <section aria-labelledby="corner-title">
     <h2 id="corner-title">Code over your own page</h2>
     <label class="row"><input type="checkbox" id="qr">Show it</label>

@@ -7,6 +7,7 @@ use anyhow::Context;
 use contrail_core::identity::Identity;
 use contrail_core::receiver::Receiver;
 use contrail_core::rng::Rng;
+use contrail_receiver::airplay::AirPlay;
 use contrail_receiver::app::{App, Inbox, Parts};
 use contrail_receiver::cli::{self, Command, Display, Options, Paths};
 use contrail_receiver::config::Store;
@@ -184,6 +185,10 @@ async fn drive(
         media_events,
     );
 
+    let (airplay_events, airplay_inbox) = mpsc::unbounded_channel();
+    let airplay = cfg!(all(feature = "airplay", target_os = "linux"))
+        .then(|| AirPlay::new(state.folder("airplay"), started.size, airplay_events));
+
     let clock = Instant::now();
     let unix = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -220,6 +225,7 @@ async fn drive(
         wire,
         forecasts,
         nearby: Nearby::start(address.port()),
+        airplay,
         address,
         started: clock,
     };
@@ -229,6 +235,7 @@ async fn drive(
         stage: told.stage,
         wire: wire_inbox,
         weather: weather_inbox,
+        airplay: airplay_inbox,
     };
     let stop = async move {
         tokio::select! {

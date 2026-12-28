@@ -3,6 +3,13 @@ const KEY = 'contrail-display-key'
 const SCREENS = { sky: 'Sky', board: 'Board', chart: 'Chart' }
 // WMO weather codes, each up to the number in front of it.
 const SKIES = [[0, 'clear'], [1, 'mostly clear'], [2, 'partly cloudy'], [3, 'overcast'], [48, 'fog'], [57, 'drizzle'], [67, 'rain'], [77, 'snow'], [82, 'showers'], [86, 'snow showers'], [99, 'thunder']]
+/** Why this display is not in the AirPlay list. What stands between ` is something to type or to look up. */
+const NO_AIRPLAY = {
+  missing: () => 'UxPlay is not installed on this display. On Debian, Ubuntu and Raspberry Pi OS, `sudo apt install uxplay` installs it. Contrail finds it within half a minute.',
+  old: version => `This display has UxPlay ${version}, which is too old. Install version 1.68 or later.`,
+  unable: () => 'This display cannot take pictures from UxPlay. That needs GStreamer 1.24 or later, with the plugins that Debian and Ubuntu call `gstreamer1.0-plugins-bad`.',
+  ended: words => `UxPlay started and ended again, and Contrail keeps trying.${words ? ` The last it said was \`${words.replaceAll('`', '')}\`` : ''}`,
+}
 const NO_WEATHER = {
   silent: 'The weather service does not answer right now. The display keeps trying.',
   busy: 'The weather service has been asked too often from this network. The display tries again in half an hour.',
@@ -92,6 +99,8 @@ function render(status) {
   $('no-place').hidden = Boolean(status.place)
   for (const input of $('card').querySelectorAll('input')) input.checked = input.value === home.card
 
+  renderAirPlay(status)
+
   $('qr').checked = overlay.qr
   $('during').checked = overlay.duringCast
   choose($('corner'), overlay.corner)
@@ -107,6 +116,37 @@ function showCode(code) {
   dash.append(document.createElement('i'), document.createElement('b'))
   output.replaceChildren(code.slice(0, -4), dash, code.slice(-4))
   output.setAttribute('aria-label', code.split('').join(' '))
+}
+
+function renderAirPlay({ name, airplay }) {
+  $('airplay').hidden = !airplay
+  if (!airplay) return
+  const { enabled, code, state, problem } = airplay
+  $('airplay-on').checked = enabled
+  $('airplay-who').hidden = !enabled
+  $('airplay-code-line').hidden = !enabled || !code
+  for (const input of $('airplay-who').querySelectorAll('input')) input.checked = input.value === (code ? 'code' : 'all')
+  $('airplay-code').textContent = code
+  $('airplay-state').hidden = !enabled
+  $('airplay-state').classList.toggle('error', Boolean(problem))
+  const words = problem ? NO_AIRPLAY[problem.kind](problem.detail) : {
+    starting: 'It is starting.',
+    ready: `It is in the list as “${name}”.`,
+    casting: 'Somebody is using it right now.',
+    waiting: 'It is not in the list while something else is being cast.',
+  }[state] ?? ''
+  if ($('airplay-state').dataset.words === words) return
+  $('airplay-state').dataset.words = words
+  $('airplay-state').replaceChildren(...words.split('`').map((part, i) => i % 2 ? Object.assign(document.createElement('code'), { textContent: part }) : part))
+}
+
+/** Four digits, which is what Apple's devices ask people for. */
+const newAirPlayCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10_000).padStart(4, '0')
+
+async function changeAirPlay(what) {
+  await change('PUT', 'airplay', what)
+  // Starting takes it a moment.
+  setTimeout(refresh, 1000)
 }
 
 /** Puts words into `node`, with the numbers somebody can type set as what they are. */
@@ -271,6 +311,9 @@ $('approval').onchange = event => change('PUT', 'policy', { approval: event.targ
 $('rotate').onchange = event => change('PUT', 'policy', { rotateCode: event.target.checked })
 $('remember').onchange = event => change('PUT', 'policy', { remember: event.target.checked })
 $('new-code').onclick = () => change('POST', 'code/rotate')
+$('airplay-on').onchange = event => changeAirPlay({ enabled: event.target.checked })
+$('airplay-who').onchange = event => changeAirPlay({ code: event.target.value === 'code' ? newAirPlayCode() : '' })
+$('airplay-new-code').onclick = () => changeAirPlay({ code: newAirPlayCode() })
 $('qr').onchange = event => change('PUT', 'overlay', { qr: event.target.checked })
 $('during').onchange = event => change('PUT', 'overlay', { duringCast: event.target.checked })
 $('corner').onchange = event => change('PUT', 'overlay', { corner: event.target.value })

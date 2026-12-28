@@ -60,6 +60,7 @@ pub enum Call {
     /// Where the display is. `None` when nobody is to know any more.
     Place(Option<PlaceChange>),
     Weather(WeatherChange),
+    AirPlay(AirPlayChange),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -115,6 +116,17 @@ pub struct OverlayChange {
     pub corner: Option<Corner>,
     pub size: Option<Size>,
     pub during_cast: Option<bool>,
+}
+
+/// Which program it is and what else it is told is for the settings file alone: whoever
+/// can write that file can run programs here already.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AirPlayChange {
+    #[serde(default, deserialize_with = "switch")]
+    pub enabled: Option<bool>,
+    /// Four digits, or empty for none.
+    pub code: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -288,6 +300,14 @@ pub fn router(web: Web) -> Router {
             put(
                 |State(web): State<Web>, Body(change): Body<WeatherChange>| {
                     ask(web, Call::Weather(change))
+                },
+            ),
+        )
+        .route(
+            "/v1/airplay",
+            put(
+                |State(web): State<Web>, Body(change): Body<AirPlayChange>| {
+                    ask(web, Call::AirPlay(change))
                 },
             ),
         )

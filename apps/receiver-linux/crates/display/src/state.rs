@@ -60,6 +60,11 @@ impl StateFolder {
         self.write(ENGINE, bytes)
     }
 
+    /// Where something else keeps what it has to remember. It makes that folder itself.
+    pub fn folder(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
     fn read(&self, name: &str) -> anyhow::Result<Option<Vec<u8>>> {
         let path = self.0.join(name);
         match std::fs::read(&path) {

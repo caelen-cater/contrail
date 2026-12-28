@@ -9,6 +9,9 @@ Google Cast and AirPlay devices, in the same list and behind the same buttons as
 | [`serve/`](serve) | `contrail-interop-serve`: serves a file from this computer to a display that plays links |
 | [`send/`](send) | `contrail-send`: a small program that lists every display and plays links and files on them |
 | [`standin/`](standin), [`airplay-standin/`](airplay-standin) | A pretend Cast device and a pretend AirPlay device, for tests |
+| [`uxplay-standin/`](uxplay-standin) | A pretend UxPlay, for the tests of the Linux display |
+
+The other way round, casting from Apple's devices to a Contrail display, is in the [Linux receiver](../apps/receiver-linux), and [explained below](#from-apples-devices-to-a-contrail-display). A Contrail display cannot appear as a Chromecast: Google lets only devices that it has certified do that.
 
 | | State |
 | --- | --- |
@@ -16,6 +19,7 @@ Google Cast and AirPlay devices, in the same list and behind the same buttons as
 | A live screen on Google Cast devices | Works with the reference receiver of [Open Screen](https://chromium.googlesource.com/openscreen), in H.264 and VP8 with sound. No real device has been tried yet |
 | Links and files on AirPlay devices | Work against a stand-in of our own, which is all that they were tried with. No real device has been tried yet |
 | A live screen on AirPlay devices | Works against the same stand-in, with the crate [`tvpipe`](https://github.com/mitsuhiko/tvpipe), whose author has shown one on an Apple TV and an LG television. Not on devices that insist on FairPlay, see below |
+| The screen of an iPhone, iPad or Mac on a Contrail display for Linux | Works with UxPlay 1.68 as Ubuntu 24.04 has it, installed by the owner, and with `tvpipe` in place of a phone. No real iPhone has been tried yet. Off until the owner switches it on |
 
 If you have a Google Cast or AirPlay device, [`DEVICES.md`](DEVICES.md) says how to try it in two minutes.
 
@@ -242,6 +246,29 @@ Apple has published nothing about AirPlay. These were read for how it works, and
 
 Projects under the GPL and AGPL that do some of this were not opened.
 
+### From Apple's devices to a Contrail display
+
+Nobody has written the receiving end of AirPlay's video under a licence that we could use. [UxPlay](https://github.com/FDH2/UxPlay) does it well and is under the GPL, version 3, and it says itself that the standing of the FairPlay library in it is unclear. So nothing of it is in Contrail: it is not linked, not bundled, not downloaded, and nobody here has opened its source. What the display for Linux can do is start it as a program of its own, if the owner has installed it and switched it on.
+
+```bash
+sudo apt install uxplay                        # Debian, Ubuntu and Raspberry Pi OS. 1.68 or later
+contrail-receiver set airplay.enabled on       # or on the settings page
+contrail-receiver status                       # says whether it is in the list, and the code
+```
+
+- The display is then in the AirPlay list of devices on the same network, under its own name, whenever nothing else is being cast.
+- Mirroring is a cast like any other. It fades in and out, apps see it in the status under the name "AirPlay", can end it, and are asked before they replace it. When it is over, the home screen comes back. While somebody else casts, UxPlay does not run, so a phone cannot break in.
+- UxPlay's own sound goes to the speakers directly, so the volume is that of the phone. Music without a picture plays while the home screen stays.
+- New devices are asked for a code of four digits, which is on the settings page. That is UxPlay's `-pin`. It keeps guests out and nothing more: `tvpipe`, which does not ask people for a code, was let in without one. With `airplay.code` set to `""`, nobody is asked.
+- Films from Netflix and other protected video do not come through.
+- `airplay.arguments` in the settings file takes more of UxPlay's options, such as `["-p", "7000"]` for fixed ports behind a firewall. Only the file can name another program: neither the settings page nor the local API can.
+
+It needs GStreamer 1.24 or later on the display, because the pictures go from one program to the other through GStreamer's `unixfdsink` and `unixfdsrc`. That leaves out Debian 12. It also needs Avahi, without which UxPlay does not start.
+
+A build for an app store leaves all of this out: `cargo build -p contrail-receiver --no-default-features --features desktop`.
+
+Some of the test casts from `tvpipe`, on some runs every second one, never showed a picture, and the home screen simply stayed. UxPlay had lost the beginning of the stream. That happens as often to UxPlay alone, without Contrail, and hardly ever when `tvpipe` is told to send with more delay, so it lies between those two. Whether a phone ever meets it is not known.
+
 ## Tests
 
 ```bash
@@ -259,6 +286,12 @@ With a real display for Linux beside it, `contrail-send` lists both and plays th
 ```bash
 cargo build -p contrail-receiver
 CONTRAIL_RECEIVER=$PWD/target/debug/contrail-receiver cargo test -p contrail-send --test both
+```
+
+The same display with a pretend UxPlay: what reaches the screen, what the settings page is told, and another device that wants the display:
+
+```bash
+CONTRAIL_RECEIVER=$PWD/target/debug/contrail-receiver cargo test -p contrail-uxplay-standin
 ```
 
 Open Screen has a small Cast device for trying senders with. It takes live screens and has no player for links. The test looks at the pictures that it shows. Building it fetches 3 GB and takes up to an hour:

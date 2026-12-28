@@ -96,3 +96,19 @@ corner = "bottom-right"
 size = "medium"
 # Keep it there while something is being cast.
 during_cast = false
+
+# iPhones, iPads and Macs can show their screen here with AirPlay, if you want that.
+# It takes UxPlay, a program by other people and no part of Contrail, under the GNU
+# General Public License, version 3: https://github.com/FDH2/UxPlay. You install it
+# yourself, in version 1.68 or later (Debian and Ubuntu have it: apt install uxplay).
+# Contrail then starts it whenever nothing else is being cast.
+# Protected video, such as Netflix, does not show this way either.
+[airplay]
+enabled = false
+# Four digits that a device has to type the first time. The display makes some up when
+# this is switched on. With "", everybody on the same network can cast without asking.
+# code = "0417"
+# Where the program is, if not in the usual place, and more options for it, such as
+# ["-p", "7000"] for fixed ports behind a firewall. `man uxplay` has them all.
+program = "uxplay"
+arguments = []

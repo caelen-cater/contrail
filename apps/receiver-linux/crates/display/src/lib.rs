@@ -1,6 +1,7 @@
 //! Being a Contrail display: the engine, the player, the pages and the local API, for
 //! any system. What puts the picture on a real display is the app's, see [`stage`].
 
+pub mod airplay;
 pub mod app;
 pub mod config;
 pub mod director;

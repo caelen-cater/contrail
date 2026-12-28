@@ -17,3 +17,6 @@ gst-webrtc = { package = "gstreamer-webrtc", version = "0.25", features = ["v1_1
 mdns-sd = "0.23"
 tokio = { version = "1", features = ["sync"] }
 tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"

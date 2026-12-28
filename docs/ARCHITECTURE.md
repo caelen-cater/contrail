@@ -124,11 +124,11 @@ The receiver is three parts: the core engine, a GStreamer player that knows noth
 
 ## Working with other casting systems
 
-AirPlay, Google Cast and Miracast devices should appear in the same device list as Contrail ones. In the core each one is a backend behind a single interface for discovery, capabilities and sessions (`contrail_core::backend`), so adding one does not change the protocol. Sending to Google Cast and AirPlay devices is built, in [`interop/`](../interop). Miracast is not.
+AirPlay, Google Cast and Miracast devices should appear in the same device list as Contrail ones. In the core each one is a backend behind a single interface for discovery, capabilities and sessions (`contrail_core::backend`), so adding one does not change the protocol. Sending to Google Cast and AirPlay devices is built, in [`interop/`](../interop). Miracast is not. A cast that comes in from another system, as AirPlay does on Linux, is a session like any other (`Receiver::other_cast`), so apps can see it, end it and ask before they replace it.
 
 | System | Casting to a Contrail receiver | Casting from Contrail |
 | --- | --- | --- |
-| AirPlay | Yes, for mirroring and media without DRM | Apple apps use the system APIs. Elsewhere, links, files and mirroring in `interop/airplay`, without FairPlay |
+| AirPlay | Mirroring without DRM, on Linux, through the owner's own UxPlay as a separate program. Off until switched on | Apple apps use the system APIs. Elsewhere, links, files and mirroring in `interop/airplay`, without FairPlay |
 | Google Cast | No. Google only lets certified devices show up as targets | Yes, URL casts and mirroring |
 | Miracast | Where the Wi-Fi hardware and OS allow it | Later |
 

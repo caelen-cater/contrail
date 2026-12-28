@@ -49,12 +49,12 @@ jobs:
           ! grep -E 'GPL|tvpipe-fairplay' crates.txt
 
   both:
-    name: A film on a real display and on a pretend device
+    name: A real display, with pretend devices and a pretend UxPlay
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy && rustup default $RUST_VERSION
       - uses: actions/cache@v6
         with:
           path: ~/debs
@@ -65,3 +65,10 @@ jobs:
       - run: cargo test --locked -p contrail-send --test both
         env:
           CONTRAIL_RECEIVER: ${{ github.workspace }}/target/debug/contrail-receiver
+      - run: cargo clippy --locked --all-targets -p contrail-uxplay-standin -- -D warnings
+      # A program of its own, as an owner would install it. Nothing here is built from it.
+      - run: sudo apt-get install -y --no-install-recommends uxplay avahi-daemon
+      - run: cargo test --locked -p contrail-uxplay-standin
+        env:
+          CONTRAIL_RECEIVER: ${{ github.workspace }}/target/debug/contrail-receiver
+          UXPLAY: /usr/bin/uxplay

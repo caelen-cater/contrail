@@ -20,6 +20,7 @@ use contrail_core::receiver::{
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
+use crate::airplay::{self, AirPlay, What};
 use crate::config::{self, HOME_SCREENS, Place, Store};
 use crate::director::{Director, Phase};
 use crate::engine;
@@ -56,6 +57,8 @@ pub struct Parts {
     pub wire: Wire,
     pub forecasts: weather::Service,
     pub nearby: Option<Nearby>,
+    /// Absent in a build that does without.
+    pub airplay: Option<AirPlay>,
     pub address: SocketAddr,
     pub started: Instant,
 }
@@ -66,6 +69,7 @@ pub struct Inbox {
     pub stage: mpsc::UnboundedReceiver<StageEvent>,
     pub wire: mpsc::UnboundedReceiver<WireEvent>,
     pub weather: mpsc::UnboundedReceiver<weather::Answer>,
+    pub airplay: mpsc::UnboundedReceiver<airplay::Event>,
 }
 
 pub struct App {
@@ -98,6 +102,8 @@ pub struct App {
 }
 
 struct Cast {
+    /// It comes from the program beside this one, with pictures of its own.
+    is_airplay: bool,
     by: String,
     title: Option<String>,
     load: Option<u64>,
@@ -165,6 +171,7 @@ impl App {
     /// Runs until the stage closes or `stop` completes.
     pub async fn run(mut self, mut inbox: Inbox, stop: impl Future<Output = ()>) {
         tokio::pin!(stop);
+        self.choose_airplay_code();
         self.plan_reload();
         self.follow_up();
         while !self.quit {
@@ -180,6 +187,7 @@ impl App {
                 Some(answer) = inbox.weather.recv() => {
                     self.weather.answer(self.now(), answer.round, answer.result);
                 }
+                Some(event) = inbox.airplay.recv() => self.airplay(event),
                 () = sleep_until(wake) => self.tick(),
             }
             self.follow_up();
@@ -188,6 +196,9 @@ impl App {
         self.parts.engine.shut_down(now);
         self.drain_engine();
         self.parts.player.stop();
+        if let Some(airplay) = &mut self.parts.airplay {
+            airplay.finish().await;
+        }
         self.parts.wire.finish().await;
         (self.parts.control)(Order::Quit);
     }
@@ -205,6 +216,7 @@ impl App {
             code,
             self.reload_at,
             volume,
+            self.parts.airplay.as_ref().and_then(AirPlay::deadline),
         ]
         .into_iter()
         .flatten()
@@ -280,6 +292,7 @@ impl App {
                 }
             }
         }
+        self.settle_airplay();
         self.publish();
     }
 
@@ -354,17 +367,23 @@ impl App {
         match order {
             PlayerOrder::Open {
                 mode,
+                owner,
                 owner_name,
                 title,
                 ..
             } => {
                 tracing::info!(by = %owner_name, mode = mode.as_str(), "a cast begins");
                 self.offered = None;
-                player.next();
-                if !self.director.video_on() {
-                    player.forget_last();
+                // Nobody but this display has its own ID, and AirPlay shows something already.
+                let is_airplay = owner == *self.parts.engine.id();
+                if !is_airplay {
+                    player.next();
+                    if !self.director.video_on() {
+                        player.forget_last();
+                    }
                 }
                 self.cast = Some(Cast {
+                    is_airplay,
                     by: owner_name,
                     title,
                     load: None,
@@ -467,6 +486,18 @@ impl App {
             return;
         }
         let now = self.now();
+        if self.parts.player.is_watched(run) {
+            match event {
+                MediaEvent::FirstFrame => self.airplay_casts(),
+                // The program has ended before anybody came.
+                MediaEvent::Ended if self.cast.is_none() && !self.director.video_on() => {
+                    self.parts.player.stop();
+                }
+                MediaEvent::Ended => self.parts.engine.other_cast_over(now),
+                _ => {}
+            }
+            return;
+        }
         let engine = &mut self.parts.engine;
         match event {
             MediaEvent::Answer { generation, sdp } => engine.rtc_answer(now, generation, sdp),
@@ -543,6 +574,64 @@ impl App {
         };
         let now = self.now();
         self.parts.engine.player(now, update);
+    }
+
+    // ---------------------------------------------------------------- AirPlay
+
+    fn airplay(&mut self, event: airplay::Event) {
+        let now = self.now();
+        let Some(airplay) = &mut self.parts.airplay else {
+            return;
+        };
+        match airplay.event(now, event) {
+            Some(What::Ready(socket)) => {
+                if let Err(error) = self.parts.player.watch(&socket) {
+                    airplay.fail(now, format!("{error:#}"));
+                }
+            }
+            Some(What::Left | What::Gone(_)) => self.parts.engine.other_cast_over(now),
+            None => {}
+        }
+    }
+
+    /// Its first picture is there.
+    fn airplay_casts(&mut self) {
+        let now = self.now();
+        let Some(airplay) = &mut self.parts.airplay else {
+            return;
+        };
+        if airplay.is_ready() && self.parts.engine.other_cast(now, airplay::NAME) {
+            airplay.casts();
+            self.drain_engine();
+            self.director.picture_ready(now);
+        }
+    }
+
+    /// The display is AirPlay's while nobody else casts and nothing of a cast is left.
+    fn settle_airplay(&mut self) {
+        let now = self.now();
+        let is_free = match &self.cast {
+            Some(cast) => cast.is_airplay,
+            None => self.director.phase() == Phase::Home && !self.director.video_on(),
+        };
+        if let Some(airplay) = &mut self.parts.airplay {
+            airplay.settle(now, self.parts.settings.settings(), is_free);
+        }
+    }
+
+    /// Before anybody has said whether AirPlay asks for a code, it does.
+    fn choose_airplay_code(&mut self) {
+        let settings = &self.parts.settings.settings().airplay;
+        if !settings.enabled || settings.code.is_some() {
+            return;
+        }
+        let mut rng = contrail_core::rng::Rng::system();
+        let code: String = (0..4)
+            .map(|_| char::from(rng.pick(b"0123456789")))
+            .collect();
+        if let Err(error) = self.parts.settings.set(&[("airplay.code", code.into())]) {
+            tracing::warn!(%error, "the code for AirPlay could not be saved");
+        }
     }
 
     // ---------------------------------------------------------------- the display
@@ -792,6 +881,22 @@ impl App {
                 self.change(&changes)?;
                 self.place_changed();
             }
+            Call::AirPlay(change) => {
+                let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
+                changes.extend(change.enabled.map(|on| ("airplay.enabled", on.into())));
+                changes.extend(change.code.map(|code| ("airplay.code", code.into())));
+                let Some(airplay) = &mut self.parts.airplay else {
+                    return Err(ApiError::not_supported("this display has no AirPlay"));
+                };
+                self.parts
+                    .settings
+                    .set(&changes)
+                    .map_err(|error| ApiError::bad_request(error.to_string()))?;
+                // Also ends what is on now. Whoever has just cast has to know the new code.
+                airplay.stop();
+                self.parts.engine.other_cast_over(now);
+                self.choose_airplay_code();
+            }
             Call::Forget(id) => {
                 let known =
                     DeviceId::parse(&id).is_ok_and(|id| self.parts.engine.forget_device(now, &id));
@@ -874,6 +979,12 @@ impl App {
                 "size": settings.overlay.size,
                 "duringCast": settings.overlay.during_cast,
             },
+            "airplay": self.parts.airplay.as_ref().map(|airplay| json!({
+                "enabled": settings.airplay.enabled,
+                "code": settings.airplay.code,
+                "state": airplay.state(&settings.airplay),
+                "problem": airplay.problem(),
+            })),
             "address": self.parts.address.to_string(),
         })
     }
@@ -1207,6 +1318,7 @@ mod tests {
                 wire: Wire::new(wire_events, Some("localhost"), None).unwrap(),
                 forecasts: weather::Service::new(answers, None),
                 nearby: None,
+                airplay: None,
                 address: "127.0.0.1:27272".parse().unwrap(),
                 started: Instant::now(),
             };
@@ -1216,6 +1328,7 @@ mod tests {
                 stage: stage_events,
                 wire: wire_inbox,
                 weather: weather_inbox,
+                airplay: mpsc::unbounded_channel().1,
             };
             let (stop, stopped) = oneshot::channel::<()>();
             let running = tokio::spawn(App::new(parts).run(inbox, async {

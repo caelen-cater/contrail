@@ -4,6 +4,6 @@ pub mod cli;
 pub mod stage;
 
 pub use contrail_display::{
-    app, config, director, engine, folders, media, nearby, serve, state, trust, view, weather, web,
-    wire,
+    airplay, app, config, director, engine, folders, media, nearby, serve, state, trust, view,
+    weather, web, wire,
 };

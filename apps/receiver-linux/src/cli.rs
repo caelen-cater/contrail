@@ -48,6 +48,10 @@ What the home screen shows: contrail-receiver set <name> <value>
   home.weather off|simple|detailed      how much of the weather, once it has a place (simple)
   home.card tall|wide                   the code under the QR code, or beside it (tall)
 
+iPhones, iPads and Macs, with UxPlay, which you install yourself
+  airplay.enabled on|off                show this display in their AirPlay list (off)
+  airplay.code <four digits>            what they ask for the first time. \"\" for nothing
+
 Settings are explained in the settings file. While the receiver runs there is a
 page for them at http://localhost:27272.
 ";
@@ -204,7 +208,8 @@ pub fn carry_out(command: &Command, paths: &Paths) -> anyhow::Result<()> {
 type Call<'a> = &'a dyn Fn(&str, &str, Option<Value>) -> anyhow::Result<Value>;
 
 /// The settings that are on or off.
-const SWITCHES: [&str; 7] = [
+const SWITCHES: [&str; 8] = [
+    "airplay.enabled",
     "home.show_name",
     "home.show_clock",
     "home.show_date",
@@ -238,6 +243,8 @@ fn set(paths: &Paths, name: &str, value: &str, call: Call) -> anyhow::Result<()>
             | "place.country"
             | "weather.service"
             | "weather.lookup"
+            | "airplay.code"
+            | "airplay.program"
     );
     let is_degrees = matches!(name, "place.latitude" | "place.longitude");
     let parsed: toml_edit::Value = match value {
@@ -354,6 +361,7 @@ fn live_change(name: &str, value: &str) -> Option<(&'static str, Value)> {
         "policy" => "policy",
         "overlay" => "overlay",
         "weather" => "weather",
+        "airplay" => "airplay",
         _ => return None,
     };
     let camel: String = key
@@ -369,6 +377,8 @@ fn live_change(name: &str, value: &str) -> Option<(&'static str, Value)> {
         .collect();
     let value = match value {
         "" if name == "home.url" => Value::Null,
+        // It may start with a nought.
+        code if name == "airplay.code" => code.into(),
         word if SWITCHES.contains(&name) => switch(word)?.into(),
         "true" => true.into(),
         "false" => false.into(),
@@ -423,11 +433,43 @@ fn describe(status: &Value) -> String {
         String::new()
     };
     format!(
-        "{} is {doing}, {relay}.{code}{}{}",
+        "{} is {doing}, {relay}.{code}{}{}{}",
         text(&status["name"]),
         whereabouts(status),
-        home_screen(status)
+        home_screen(status),
+        airplay(status)
     )
+}
+
+/// A line about AirPlay, for a display whose owner has switched it on.
+fn airplay(status: &Value) -> String {
+    let airplay = &status["airplay"];
+    let problem = &airplay["problem"];
+    let state = match text(&airplay["state"]) {
+        "" | "off" => return String::new(),
+        "ready" => "this display is in the list".to_owned(),
+        "casting" => "somebody is casting".to_owned(),
+        "waiting" => "not in the list while something else is being cast".to_owned(),
+        "starting" => "starting".to_owned(),
+        _ => match (text(&problem["kind"]), text(&problem["detail"])) {
+            ("missing", _) => {
+                "UxPlay is not installed. On Debian and Ubuntu: sudo apt install uxplay".to_owned()
+            }
+            ("old", version) => {
+                format!("this is UxPlay {version}, and it takes 1.68 or later")
+            }
+            ("unable", _) => {
+                "this takes GStreamer 1.24 or later with its \"bad\" plugins".to_owned()
+            }
+            (_, "") => "UxPlay ended".to_owned(),
+            (_, words) => format!("UxPlay ended with: {words}"),
+        },
+    };
+    let code = match text(&airplay["code"]) {
+        "" => "It asks for no code.".to_owned(),
+        code => format!("Its code is {code}."),
+    };
+    format!("\nAirPlay: {}. {code}", state.trim_end_matches('.'))
 }
 
 /// A line about what the home screen shows, in the words that `set` takes.
@@ -589,6 +631,10 @@ mod tests {
             live_change("home.clock", "24"),
             Some(("home", json!({ "clock": 24 })))
         );
+        assert_eq!(
+            live_change("airplay.code", "0417"),
+            Some(("airplay", json!({ "code": "0417" })))
+        );
     }
 
     #[test]
@@ -625,6 +671,7 @@ mod tests {
             ("home.weather", "off", json!({ "weather": "off" })),
             ("home.weather", "detailed", json!({ "weather": "detailed" })),
             ("home.card", "wide", json!({ "card": "wide" })),
+            ("airplay.enabled", "on", json!({ "enabled": true })),
         ] {
             let (path, _) = name.split_once('.').unwrap();
             assert_eq!(live_change(name, word), Some((path, body)), "{name}");
@@ -795,5 +842,26 @@ mod tests {
         );
         nowhere["home"]["weather"] = json!("off");
         assert!(describe(&nowhere).ends_with(", weather off, card tall."));
+
+        let mut tv = idle.clone();
+        for (airplay, line) in [
+            (json!({ "state": "off" }), "\nCode: K7 4M9X"),
+            (
+                json!({ "state": "ready", "code": "0417" }),
+                "\nAirPlay: this display is in the list. Its code is 0417.",
+            ),
+            (
+                json!({ "state": "failed", "code": "", "problem": { "kind": "missing" } }),
+                "\nAirPlay: UxPlay is not installed. On Debian and Ubuntu: sudo apt install uxplay. It asks for no code.",
+            ),
+            (
+                json!({ "state": "failed", "code": "", "problem": { "kind": "old", "detail": "1.46" } }),
+                "\nAirPlay: this is UxPlay 1.46, and it takes 1.68 or later. It asks for no code.",
+            ),
+        ] {
+            tv["airplay"] = airplay;
+            let words = describe(&tv);
+            assert!(words.ends_with(line), "{words}");
+        }
     }
 }

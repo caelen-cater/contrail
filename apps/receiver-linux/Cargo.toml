@@ -8,12 +8,15 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["desktop"]
+default = ["airplay", "desktop"]
 # A window on a normal desktop: GTK 4, WebKitGTK and video composited together. Windows
 # always has its own.
 desktop = ["dep:gtk", "dep:webkit", "dep:gst-plugin-gtk4"]
 # Full screen on a small computer without a desktop, under labwc. See packaging/.
 kiosk = ["dep:gst-video", "dep:resvg", "dep:rustix", "dep:smithay-client-toolkit"]
+# Starts the owner's own UxPlay, once the owner has switched that on. Linux only. A build
+# for an app store leaves this out.
+airplay = []
 
 [dependencies]
 anyhow = "1"

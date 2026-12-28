@@ -496,11 +496,6 @@ fn show_video(
     output: &dyn VideoOutput,
     report: &Reporter,
 ) -> anyhow::Result<()> {
-    let set = |element: &gst::Element, name: &str, value: bool| {
-        if element.has_property(name) {
-            element.set_property(name, value);
-        }
-    };
     let depay = make(decoder.codec.depayloader())?;
     set(&depay, "request-keyframe", true);
     set(&depay, "wait-for-keyframe", true);
@@ -516,15 +511,7 @@ fn show_video(
         .property_from_str("leaky", "downstream")
         .build()?;
     let sink = output.sink()?;
-    set(&sink, "sync", false);
-    set(&sink, "async", false);
-    // Some outputs are a bin around the element that shows the picture.
-    if let Some(bin) = sink.downcast_ref::<gst::Bin>() {
-        for inside in bin.iterate_recurse().into_iter().flatten() {
-            set(&inside, "sync", false);
-            set(&inside, "async", false);
-        }
-    }
+    show_at_once(&sink);
 
     if let Some(pad) = sink.static_pad("sink") {
         let report = report.clone();
@@ -545,6 +532,25 @@ fn show_video(
     }
     chain.extend([decode, queue, sink]);
     attach(pipeline, pad, &chain)
+}
+
+/// Has a sink show each picture when it comes, whatever the time on it.
+pub(super) fn show_at_once(sink: &gst::Element) {
+    let mut elements = vec![sink.clone()];
+    // Some outputs are a bin around the element that shows the picture.
+    if let Some(bin) = sink.downcast_ref::<gst::Bin>() {
+        elements.extend(bin.iterate_recurse().into_iter().flatten());
+    }
+    for element in &elements {
+        set(element, "sync", false);
+        set(element, "async", false);
+    }
+}
+
+fn set(element: &gst::Element, name: &str, value: bool) {
+    if element.has_property(name) {
+        element.set_property(name, value);
+    }
 }
 
 fn play_audio(

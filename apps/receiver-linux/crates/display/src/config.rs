@@ -52,6 +52,7 @@ pub struct Settings {
     pub weather: Weather,
     pub policy: Policy,
     pub overlay: Overlay,
+    pub airplay: AirPlay,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -385,6 +386,32 @@ pub struct Overlay {
     pub during_cast: bool,
 }
 
+/// Casts from Apple's devices, through a program that the owner installs. See `airplay`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AirPlay {
+    #[serde(deserialize_with = "switch")]
+    pub enabled: bool,
+    /// Four digits that a device has to know the first time, or `""` for none. Absent
+    /// until this is switched on, when the display makes one.
+    pub code: Option<String>,
+    /// UxPlay, by its name or its path.
+    pub program: String,
+    /// More options for it.
+    pub arguments: Vec<String>,
+}
+
+impl Default for AirPlay {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            code: None,
+            program: "uxplay".into(),
+            arguments: Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Corner {
@@ -415,6 +442,7 @@ impl Default for Settings {
             weather: Weather::default(),
             policy: Policy::default(),
             overlay: Overlay::default(),
+            airplay: AirPlay::default(),
         }
     }
 }
@@ -650,6 +678,14 @@ fn parse(document: &DocumentMut) -> anyhow::Result<Settings> {
         country.is_empty() || is_country(country),
         "place.country is two letters, such as US"
     );
+    let AirPlay { code, program, .. } = &settings.airplay;
+    anyhow::ensure!(
+        code.as_deref().is_none_or(|code| {
+            code.is_empty() || code.len() == 4 && code.bytes().all(|b| b.is_ascii_digit())
+        }),
+        "airplay.code is four digits, or empty for none"
+    );
+    anyhow::ensure!(!program.is_empty(), "airplay.program is empty");
     for (key, address) in [
         ("weather.service", &settings.weather.service),
         ("weather.lookup", &settings.weather.lookup),
@@ -731,6 +767,21 @@ mod tests {
         assert!(store.set(&[("home.screen", "nope".into())]).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
         assert_eq!(store.settings().home.url, "");
+    }
+
+    #[test]
+    fn airplay_is_off_and_its_code_has_four_digits() {
+        let (_folder, path) = file();
+        let mut store = Store::open(&path).unwrap();
+        assert!(!store.settings().airplay.enabled);
+        for good in ["0417", ""] {
+            store.set(&[("airplay.code", good.into())]).unwrap();
+            assert_eq!(store.settings().airplay.code.as_deref(), Some(good));
+        }
+        for bad in ["417", "04170", "04-7", "four"] {
+            assert!(store.set(&[("airplay.code", bad.into())]).is_err(), "{bad}");
+        }
+        assert!(store.set(&[("airplay.enabled", "on".into())]).is_err());
     }
 
     #[test]
