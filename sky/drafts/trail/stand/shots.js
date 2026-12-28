@@ -57,4 +57,22 @@ export const SHOTS = {
     const at = craft(t), a = (118 - t * 5) * rad
     return { eye: add(at, [Math.sin(a) * 84, 14, Math.cos(a) * 84 - 4]), look: add(at, [0, -1, 26]), fov: 50, sun: [0, -1, 0.2], moon: sunAt(38, 60), night: 1, exposure: 120, flights: [flight(t)] }
   },
+  snow(t) {
+    return { eye: [0.4 * t, 14, 0], look: [30, 17, -100], fov: 44, sun: [0, 1, 0], exposure: 1.5, dull: [0.95, 1.2, 1.65, 4200, 3], falls: [{ kind: 'snow', wind: [1.5 + 0.35 * Math.sin(t * 0.5), 0, 0.5] }] }
+  },
+  rain(t) {
+    return { eye: [0.4 * t, 14, 0], look: [30, 17, -100], fov: 44, sun: [0, 1, 0], exposure: 1.5, dull: [1.2, 1.38, 1.6, 6000, 2], falls: [{ kind: 'rain', wind: [1.9, 0, 0.6] }] }
+  },
+  drizzle(t) {
+    return { eye: [0.4 * t, 14, 0], look: [30, 17, -100], fov: 44, sun: [0, 1, 0], exposure: 1.3, dull: [1.6, 1.75, 1.9, 2000, 0], falls: [{ kind: 'drizzle', wind: [1.2, 0, 0.8] }] }
+  },
+  // in thin ice cloud beside a trail, looking towards the sun
+  crystals(t) {
+    return { eye: [60 + 2 * t, HIGH - 30, 2000 - 6 * t], look: [-60, HIGH + 25, 1800], fov: 50, sun: sunAt(17, 326), exposure: 0.8, flights: [flight(0, { position: [0, HIGH, -SPEED * 12] })], falls: [{ kind: 'crystals', wind: [0.4, 0, 0] }] }
+  },
+  // into a cloud and out of it again, with the aircraft just ahead
+  through(t) {
+    const at = craft(t)
+    return { eye: add(at, [16, 7, 74]), look: add(at, [0, 1, 0]), fov: 46, sun: sunAt(36, 60), flights: [flight(t)], cloud: { amount: 0.2 + 0.55 * smooth(0, 1.6, t) * (1 - smooth(2.8, 4, t)), thick: 0.055 }, falls: [{ kind: 'mist', amount: smooth(0.3, 2, t) * (1 - smooth(2.6, 4, t)) }] }
+  },
 }

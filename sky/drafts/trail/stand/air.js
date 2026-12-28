@@ -113,11 +113,16 @@ void main() {
 /** The GLSL that every part gets, and what it needs. */
 export const AIR = `
 ${PHYSICS}${SKY}
-vec3 sunAt(vec3 at) { return leftOf(at) * standLight; }
+uniform vec4 standDull; uniform float standDim;         // an overcast sky: its light, how far one sees; and how much of all this there is
+vec3 sunAt(vec3 at) { return leftOf(at) * standLight * (1. - standDim); }
 float shadeAt(vec3 at) { return 1.; }
-vec3 skyAt(vec3 at, vec3 normal) { return textureLod(standSoft, vec2(atan(normal.z, normal.x) / 6.2831853, normal.y * .5 + .5), 0.).rgb; }
+vec3 skyAt(vec3 at, vec3 normal) {
+  if (standDim > .5) return standDull.rgb * mix(.16, .85, normal.y * .5 + .5);
+  return textureLod(standSoft, vec2(atan(normal.z, normal.x) / 6.2831853, normal.y * .5 + .5), 0.).rgb;
+}
 vec4 airTo(vec3 at) {
   vec3 to = at - standEye; float far = length(to); vec3 way = to / max(far, 1e-3);
+  if (standDim > .5) { float left = exp(-far / standDull.w); return vec4(standDull.rgb * .62 * (1. - left), left); }
   float a = standEye.y, b = high(at), between = abs(b - a) < 50. ? exp(-(a + b) * .5 / 8000.) : 8000. * (exp(-a / 8000.) - exp(-b / 8000.)) / (b - a);
   float hazy = abs(b - a) < 50. ? exp(-(a + b) * .5 / 1200.) : 1200. * (exp(-a / 1200.) - exp(-b / 1200.)) / (b - a);
   vec3 left = exp(-far * (RAYLEIGH * between + HAZE_LOST * hazy));
@@ -134,7 +139,7 @@ vec3 skyTo(vec3 at, vec3 way) {
 `
 const BEHIND = `${HEAD}
 in vec2 at; out vec4 seen;
-uniform vec3 standWay[4]; uniform float standNight, standPixel; uniform vec4 standDisc;
+uniform vec3 standWay[4]; uniform float standNight, standPixel, standDim; uniform vec4 standDisc, standDull;
 ${PHYSICS}${SKY}${LIGHTS}${SEA}
 uvec3 pcg(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
 vec3 stars(vec3 way) {
@@ -149,8 +154,26 @@ vec3 stars(vec3 way) {
   }
   return sum;
 }
+float wavy(float x, float s) { float y = 0., a = 1.; for (int i = 0; i < 6; i++) { y += a * sin(x + s * 1.7 + 2. * sin(x * .37 + s)); x = x * 2.13 + 1.3; a *= .47; } return y; }
+// a grey day over low hills, one behind the other
+vec3 dull(vec3 way) {
+  float a = atan(way.x, -way.z), y = way.y / length(way.xz);
+  vec3 c = standDull.rgb * mix(.62, 1., smoothstep(0., .7, way.y)) * (1. + .05 * wavy(a * 2.6 + way.y * 3., 3.) * smoothstep(0., .3, way.y));
+  for (int i = 0; i < 6; i++) {
+    float far = 6500. * pow(.5, float(i)), rise = i == 0 ? 400. : i == 1 ? 235. : i == 2 ? 104. : i == 3 ? 40. : i == 4 ? 9. : -5., top = (rise + (30. * pow(.62, float(i))) * wavy(a * (1.3 + far / 1500.), float(i) * 4.1) + .8 * wavy(a * far * .09, float(i)) + .5 * wavy(a * far * .7, float(i) + 9.)) / far;
+    vec3 land = standDull.rgb * vec3(.022, .030, .030); float left = exp(-far / standDull.w), cover = smoothstep(-standPixel, standPixel, top - y);
+    c = mix(c, land * left + standDull.rgb * .62 * (1. - left), cover);
+    if (i > 1 && i < 5) {                                 // a few windows, so that there is something for the weather to pass in front of
+      vec2 g = vec2(a, y - top * .5) * far / vec2(26., 7.), cell = floor(g), r = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5);
+      if (r.x > .955 && abs(cell.y) < 2.) { float d = length((fract(g) - .3 - .4 * r.yx) * vec2(26., 7.)) / far / max(standPixel, .0006); c += cover * left * vec3(1.6, .78, .3) * standDisc.w * (exp(-d * d * .5) + .02 / (1. + d * d * .15)); }
+    }
+  }
+  float near = 2. / max(-y, 1e-4), left = exp(-near / standDull.w);
+  return mix(c, standDull.rgb * vec3(.02, .026, .024) * left + standDull.rgb * .62 * (1. - left), smoothstep(-.004, -.05, y));
+}
 void main() {
   vec3 way = normalize(mix(mix(standWay[0], standWay[1], at.x), mix(standWay[2], standWay[3], at.x), at.y));
+  if (standDim > .5) { seen = vec4(dull(way), 1.); return; }
   vec4 air = textureLod(standAround, toAround(way), 0.); vec2 end = ends(standEye, way);
   vec3 c = air.rgb;
   if (end.x > 0.) c += air.w * seaAt(standEye + way * end.x, way);
@@ -172,7 +195,7 @@ export function makeAir(gl) {
     /** What the four functions need to know of this frame. */
     values(frame) {
       const lit = frame.sun.light[0] + frame.sun.light[1] > frame.moon.light[0] + frame.moon.light[1] ? frame.sun : frame.moon
-      return { standLeft: left.textures[0], standAround: around.textures[0], standSoft: soft.textures[0], standSun: lit.towards, standLight: lit.light, standEye: frame.camera.position }
+      return { standLeft: left.textures[0], standAround: around.textures[0], standSoft: soft.textures[0], standSun: lit.towards, standLight: lit.light, standEye: frame.camera.position, standDull: frame.dull?.slice(0, 4) ?? [0, 0, 0, 1], standDim: frame.dull ? 1 : 0 }
     },
     /** The sky all round for this frame. */
     prepare(frame) {
@@ -189,7 +212,7 @@ export function makeAir(gl) {
       const long = Math.hypot(...r), side = r.map(v => v / long), top = [side[1] * forward[2] - side[2] * forward[1], side[2] * forward[0] - side[0] * forward[2], side[0] * forward[1] - side[1] * forward[0]]
       const corner = (x, y) => forward.map((v, i) => v + side[i] * wide * x + top[i] * tall * y)
       const moon = this.values(frame).standLight === frame.moon.light
-      behind.use().set({ ...this.values(frame), standWay: [...corner(-1, -1), ...corner(1, -1), ...corner(-1, 1), ...corner(1, 1)], standNight: frame.night, standPixel: 2 * tall / frame.size[1], standDisc: moon ? [1.6, .05, .12, 0] : [600, 0, 1, 0] }).whole()
+      behind.use().set({ ...this.values(frame), standWay: [...corner(-1, -1), ...corner(1, -1), ...corner(-1, 1), ...corner(1, 1)], standNight: frame.night, standPixel: 2 * tall / frame.size[1], standDisc: moon ? [1.6, .05, .12, 0] : [600, 0, 1, frame.dull?.[4] ?? 0] }).whole()
     },
   }
 }
