@@ -42,9 +42,10 @@ modules:
   - name: openh264
     buildsystem: meson
     config-opts:
+      - --libdir=lib
       - -Dtests=disabled
     post-install:
-      - install -Dm644 -t /app/share/licenses/sh.contrail.Desktop/openh264 LICENSE
+      - install -Dm644 -t /app/share/licenses/sh.contrail.Desktop/openh264 ../LICENSE
     sources:
       - type: archive
         url: https://github.com/cisco/openh264/archive/refs/tags/v2.6.0.tar.gz
