@@ -12,14 +12,19 @@ export interface CaptureSupport {
   /** `false` on plain HTTP, where browsers hide both of the others. */
   readonly secure: boolean
   readonly screen: boolean
+  /** Whether its picker for screens offers single tabs too, with their sound. */
+  readonly tab: boolean
   readonly camera: boolean
 }
 
 export function captureSupport(scope: Pick<typeof globalThis, 'isSecureContext' | 'navigator'> = globalThis): CaptureSupport {
   const devices: Partial<MediaDevices> | undefined = scope.navigator.mediaDevices
+  const screen = typeof devices?.getDisplayMedia === 'function'
   return {
     secure: scope.isSecureContext,
-    screen: typeof devices?.getDisplayMedia === 'function',
+    screen,
+    // The kind of track that a captured tab has. Browsers that cannot capture one do not have it.
+    tab: screen && 'BrowserCaptureMediaStreamTrack' in scope,
     camera: typeof devices?.getUserMedia === 'function',
   }
 }

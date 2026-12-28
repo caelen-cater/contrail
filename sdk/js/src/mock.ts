@@ -25,7 +25,7 @@ export interface Scenario {
   /** What is on the display already, and whose it is. */
   on?: 'their film' | 'their screen' | 'my film' | 'my stream' | 'my picture'
   /** What happens a few seconds after something of ours is up. */
-  then?: 'covered' | 'dark' | 'drop' | 'replaced' | 'stopped' | 'receiver' | 'idle too long'
+  then?: 'covered' | 'dark' | 'drop' | 'gone' | 'replaced' | 'stopped' | 'receiver' | 'idle too long'
   /** What this browser can capture. */
   can?: Partial<CaptureSupport>
   /** What the person picks in the browser's window. */
@@ -41,6 +41,7 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   number: { ask: 'number' },
   queue: { ask: 'queue' },
   known: { known: true },
+  'known-off': { known: true, fail: 'offline' },
   start: { devices: ['Kitchen TV', 'Meeting room 2', 'Door display'] },
   empty: {},
   'long-names': { devices: ['The projector in the big hall on the second floor by the stairs', 'Donaudampfschifffahrtsgesellschaftskapitänskajüte', 'شاشة المطبخ'], on: 'their film' },
@@ -56,11 +57,13 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   covered: { ask: 'nobody', then: 'covered' },
   dark: { ask: 'nobody', then: 'dark' },
   drop: { ask: 'nobody', then: 'drop' },
+  gone: { ask: 'nobody', then: 'gone' },
   replaced: { ask: 'nobody', then: 'replaced' },
   stopped: { ask: 'nobody', then: 'stopped' },
   receiver: { ask: 'nobody', then: 'receiver' },
   unchanged: { ask: 'nobody', then: 'idle too long' },
   phone: { ask: 'nobody', can: { screen: false } },
+  'no-tabs': { ask: 'nobody', can: { tab: false } },
   http: { ask: 'nobody', can: { secure: false, screen: false, camera: false } },
   'links-only': { known: true, caps: { modes: ['url'] } },
   cancel: { ask: 'nobody', picks: 'nothing' },
@@ -101,6 +104,8 @@ const CODE = 'K74M9X'
 export const NUMBER = '47'
 
 const FILM = { title: 'Big Buck Bunny', mime: 'video/mp4', duration: 596_000, position: 83_000, live: false, seekable: true }
+/** What a display says about a picture that comes live from somebody's computer. */
+const SCREEN = { position: 0, live: true, seekable: false }
 const CAPS: Caps = {
   modes: ['url', 'mirror', 'file'], volume: true, audio: ['opus'], screen: { width: 1920, height: 1080 },
   video: [{ codec: 'h264', width: 1920, height: 1080, fps: 30 }],
@@ -204,8 +209,10 @@ export class MockContrail extends Emitter<ContrailEvents> implements Contrail {
 
   async connect(device: Device, { signal }: { signal?: AbortSignal } = {}): Promise<Session> {
     await this.#clock.wait(350)
+    // The real client gives a display that it knows some time to come back.
+    if (device.known && failing(this.#scenario, 'find')) await this.#clock.wait(8000)
     if (signal?.aborted) throw new ContrailError('cancelled')
-    if (this.#typed) this.#failAt('find')
+    if (this.#typed || device.known) this.#failAt('find')
     this.#failAt('join')
     const session = new MockSession({ ...device, name: device.name ?? 'Kitchen TV' }, this, this.#scenario, this.#clock, this.#display)
     void session.askIn()
@@ -216,7 +223,7 @@ export class MockContrail extends Emitter<ContrailEvents> implements Contrail {
 
   /** Someone else shares something, whatever is on. */
   sam(what: 'screen' | 'film'): void {
-    this.#display.set({ state: 'playing', session: { sid: `sams-${what}`, mode: what === 'screen' ? 'mirror' : 'url', owner: SAM }, media: what === 'film' ? FILM : undefined })
+    this.#display.set({ state: 'playing', session: { sid: `sams-${what}`, mode: what === 'screen' ? 'mirror' : 'url', owner: SAM }, media: what === 'film' ? FILM : SCREEN })
   }
 
   async forget(device: Device): Promise<void> {
@@ -244,7 +251,7 @@ export class MockContrail extends Emitter<ContrailEvents> implements Contrail {
     const media = {
       'their film': FILM,
       'my film': FILM,
-      'their screen': undefined,
+      'their screen': SCREEN,
       'my stream': { title: 'Harbour camera', mime: 'application/vnd.apple.mpegurl', position: 0, live: true, seekable: false },
       'my picture': { title: 'Floor plan', mime: 'image/png', position: 0, live: false, seekable: false },
     }[what]
@@ -334,16 +341,16 @@ class MockSession extends Emitter<SessionEvents> implements Session {
 
   async play(): Promise<void> {
     if (this.mine?.mode === 'mirror') return this.#own({ ...this.mine, held: false })
-    await this.#remote(() => this.#display.go('playing'))
+    await this.#remote(() => this.#display.go('playing'), true)
   }
 
   async pause(): Promise<void> {
     if (this.mine?.mode === 'mirror') return this.#own({ ...this.mine, held: true })
-    await this.#remote(() => this.#display.go('paused'))
+    await this.#remote(() => this.#display.go('paused'), true)
   }
 
   seek(position: number): Promise<void> {
-    return this.#remote(() => this.#display.go(this.#display.status.state, position))
+    return this.#remote(() => this.#display.go(this.#display.status.state, position), true)
   }
 
   volume(change: { level?: number; muted?: boolean }): Promise<void> {
@@ -430,6 +437,8 @@ class MockSession extends Emitter<SessionEvents> implements Session {
         this.#connect('down')
         await this.#clock.wait(5000)
         return this.#connect('up')
+      case 'gone':
+        return this.#connect('down')
       case 'replaced':
         this.#display.set({ state: 'playing', session: { sid: 'sams-turn-1', mode: 'url', owner: SAM }, media: FILM })
         return this.#finish({ mode, reason: 'replaced', by: SAM.name })
@@ -449,9 +458,10 @@ class MockSession extends Emitter<SessionEvents> implements Session {
     return media ? { media: { ...media, position: this.#display.position } } : {}
   }
 
-  async #remote(act: () => void): Promise<void> {
+  async #remote(act: () => void, player = false): Promise<void> {
     await this.#clock.wait(110)
     if (!this.#display.status.session) throw new ContrailError('nothing_on')
+    if (player && this.#display.status.session.mode === 'mirror') throw new ContrailError('not_supported')
     act()
   }
 
@@ -552,7 +562,8 @@ export function mockCapture(name: string, pace = 1): { can: CaptureSupport; capt
   const clock = new Clock(pace)
   const failsHere = fail !== undefined && STAGES[fail] === 'capture'
   const secure = fail !== 'insecure_page'
-  const support = { secure, screen: secure && fail !== 'no_screen_capture' && !fail?.startsWith('camera'), camera: secure, ...can }
+  const screen = secure && fail !== 'no_screen_capture' && !fail?.startsWith('camera')
+  const support = { secure, screen, tab: screen, camera: secure, ...can }
   const pick = async (surface: Capture['surface']): Promise<Capture> => {
     await clock.wait(fail === 'screen_blocked' ? 50 : 1400)
     if (failsHere) throw failure(fail)

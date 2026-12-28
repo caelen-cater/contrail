@@ -55,7 +55,7 @@ test('one tap leads from the link to the display', async ({ page, open }) => {
   await scene(page, 'mirror')
   assert.equal(await heading(page), 'Your window is on Kitchen TV')
   assert.equal(await page.title(), 'Sharing to Kitchen TV')
-  assert.match(await page.getByRole('status').innerText(), /Keep this page open/)
+  await page.getByRole('status').getByText('Keep this page open').waitFor()
   assert.equal(new URL(page.url()).hash, '', 'the secret is still in the address bar')
   await page.waitForFunction(() => document.querySelector('.tv video')?.videoWidth > 0)
   await button(page, 'Stop sharing').click()
@@ -316,6 +316,63 @@ test('calls a screen a screen, whoever shares it', async ({ page, open }) => {
   await open(known('busy-screen', 0.3))
   await scene(page, 'remote')
   assert.equal(await page.locator('.tv-caption').innerText(), 'Sam’s screen')
+  // It can be stopped from here, but only Sam can hold it.
+  await button(page, 'Stop what Sam is showing').waitFor()
+  assert.equal(await page.getByRole('button', { name: /^(Play|Pause)$/ }).count(), 0)
+})
+
+test('offers no app that nobody can install, unless there is no other way', async ({ page, open }) => {
+  await open(link('first'))
+  await page.waitForSelector('.card')
+  await button(page, 'Change').waitFor()
+  assert.equal(await page.getByText('Open in the app').count(), 0)
+  await open(link('needs_app'))
+  await scene(page, 'trouble')
+  await button(page, 'Open in the app').waitFor()
+})
+
+test('lets go of a display that is gone for good', async ({ page, open }) => {
+  await open(known('known-off', 0.05))
+  await scene(page, 'trouble')
+  assert.equal(await heading(page), 'Kitchen TV is not online')
+  await button(page, 'Try again').waitFor()
+  await button(page, 'Use another display').waitFor()
+  assert.equal(await page.getByText('Displays call this browser', { exact: false }).first().isVisible(), false)
+  await button(page, 'Forget Kitchen TV').click()
+  await scene(page, 'code')
+  assert.equal(await page.locator('.known li').count(), 0)
+})
+
+test('says each thing once and whole to a screen reader, and nothing that is not so', async ({ page, open }) => {
+  const heard = () => page.evaluate(() => window.heard.splice(0))
+  await page.addInitScript(() => {
+    window.heard = []
+    addEventListener('focusin', ({ target }) => target.matches('h1') && window.heard.push(`# ${target.textContent.replaceAll('\u00a0', ' ')}`))
+    new MutationObserver(changes => {
+      for (const { target } of changes) if (target instanceof Element && target.matches('[role=status]')) window.heard.push(target.textContent.replaceAll('\u00a0', ' '))
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await open(link('number', 0.1))
+  await button(page, 'Link: play a link').click()
+  await page.keyboard.type('example.org/Harbour.mp4')
+  await page.waitForTimeout(400)
+  await heard()
+  await page.keyboard.press('Enter')
+  await scene(page, 'number')
+  await page.waitForTimeout(400)
+  // The focus goes to the box for the number, which has a name of its own.
+  assert.deepEqual(await heard(), ['# Asking the display', 'Type the number Kitchen TV shows. Two digits, for Chrome on Mac. Your link comes up right after.'])
+
+  await open(link('receiver', 0.3))
+  await button(page, 'Link: play a link').click()
+  await page.keyboard.type('example.org/Harbour.mp4')
+  await page.keyboard.press('Enter')
+  await scene(page, 'remote')
+  await page.waitForTimeout(700)
+  await heard()
+  await scene(page, 'ready')
+  await page.waitForTimeout(400)
+  assert.deepEqual(await heard(), ['Someone stopped it on Kitchen TV. Share to Kitchen TV. Nothing is shown until you choose something.'])
 })
 
 test('needs no more than the cut of the typeface for a remote', async ({ page, open }) => {
@@ -414,7 +471,7 @@ test('offers what a phone can do, and says why the screen is missing', async ({ 
 
 test('plays a link', async ({ page, open }) => {
   await open(known('known'))
-  await button(page, 'Play a link').click()
+  await button(page, 'Link: play a link').click()
   await page.keyboard.type('not an address')
   await page.keyboard.press('Enter')
   await page.getByText('That is not a web address').waitFor()
@@ -444,7 +501,7 @@ test('keeps links out of search engines, and the start page in', async ({ page, 
 const LOOKS = [
   ['/?mock=empty', []], ['/?mock=start', []], [link('first'), []], [link('phone'), []], [link('http'), []], [known('links-only'), []],
   [known('busy'), ['remote']], [known('playing'), ['remote']], [link('offline'), ['trouble']], [link('number'), ['tap', 'number']], [link('first', 1), ['tap', 'approve']],
-  [link('busy-late'), ['tap', 'replace']], [link('open'), ['tap', 'mirror']], [link('no_path'), ['tap', 'trouble']], [known('known'), ['link', 'address']],
+  [link('busy-late'), ['tap', 'replace']], [link('open'), ['tap', 'mirror']], [link('gone'), ['tap', 'mirror', 'dropped']], [link('gone'), ['play', 'away']], [known('known-off', 0.05), ['trouble']], [known('busy-screen'), ['remote']], [link('no_path'), ['tap', 'trouble']], [known('known'), ['link', 'address']],
   ['/?mock=long-names', []], [known('long-names'), ['remote']],
 ]
 for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, 'a small phone': { width: 320, height: 568 }, 'a laptop at 200%': { width: 640, height: 400 }, desk: { width: 1440, height: 900 } })) {
@@ -456,6 +513,12 @@ for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844
         for (const step of steps) {
           if (step === 'tap') await page.locator('[data-source=screen]').click()
           else if (step === 'link') await page.locator('[data-source=link]').click()
+          else if (step === 'dropped') await page.getByText('The connection to Kitchen TV dropped').first().waitFor()
+          else if (step === 'play') {
+            await page.locator('[data-source=link]').click()
+            await page.locator('#address').fill('example.org/film.mp4')
+            await page.keyboard.press('Enter')
+          }
           else await scene(page, step)
         }
         await settled(page)

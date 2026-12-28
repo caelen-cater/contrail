@@ -1,6 +1,6 @@
 import type { App } from '../app.ts'
-import { isPicture, sceneOf, sourcesOf, theirs, type Scene, type Source } from '../state.ts'
-import { explain, mirrorHints, SOURCES, whyNoScreen, type Around, type Remedy } from '../words.ts'
+import { isPicture, sceneOf, sourcesOf, theirs, troubleOf, type Scene, type Source } from '../state.ts'
+import { ANOTHER, explain, inFull, mirrorHints, SOURCES, whyNoScreen, type Around, type Remedy } from '../words.ts'
 import { appLink } from '../link.ts'
 import { h, setText, show, type Part } from './dom.ts'
 import { icon } from './icons.ts'
@@ -19,6 +19,7 @@ export const PANELS: Readonly<Record<Scene, (app: App, around: () => Around) => 
   number: waiting,
   replace: replaceQuestion,
   sending: waiting,
+  away,
   mirror: mirrorControls,
   remote: remoteControl,
   trouble: remedies,
@@ -71,7 +72,7 @@ function choice(app: App): Panel {
 
 function sourceRow(app: App, sources: Source[], openFiles: () => void): HTMLElement {
   return h('div', { class: 'sources' }, ...sources.map(source =>
-    h('button', { type: 'button', 'data-source': source, 'aria-label': SOURCES[source].big, onclick: () => start(app, source, openFiles) },
+    h('button', { type: 'button', 'data-source': source, 'aria-label': inFull(source), onclick: () => start(app, source, openFiles) },
       icon(source), h('span', {}, SOURCES[source].small))))
 }
 
@@ -102,6 +103,11 @@ function waiting(app: App): Panel {
     // The display shows its own trail while it asks. The one here is for the way to it.
     update: () => show(way, ['sending', 'queue'].includes(sceneOf(app.store.value))),
   }
+}
+
+function away(app: App): Panel {
+  const leave = h('button', { type: 'button', class: 'quiet', onclick: () => app.goHome() }, ANOTHER.label)
+  return { el: h('div', { class: 'panel' }, h('div', { class: 'way', 'aria-hidden': 'true' }), leave), update() {} }
 }
 
 function replaceQuestion(app: App): Panel {
@@ -188,7 +194,8 @@ function remoteControl(app: App): Panel {
     const state = app.store.value
     const { status } = state
     const media = status?.media
-    const moves = Boolean(media && (media.duration || media.live))
+    // A screen is held where it comes from. From here it can only be stopped or replaced.
+    const moves = Boolean(media && (media.duration || media.live)) && status?.session?.mode !== 'mirror'
     const running = isRunning()
     seek.update()
     volume.update()
@@ -234,7 +241,7 @@ function remedies(app: App, around: () => Around): Panel {
   return {
     el: h('div', { class: 'panel' }, buttons, files.el),
     update() {
-      const { trouble } = app.store.value
+      const trouble = troubleOf(app.store.value)
       if (!trouble) return
       const { remedies } = explain(trouble, around())
       const next = JSON.stringify(remedies)

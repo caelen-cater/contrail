@@ -38,12 +38,18 @@ export interface State {
   readonly code: string | null
   /** The link that led here, for the installed app. */
   readonly link: string | null
-  /** The display has answered. */
+  /** The display has answered. One that knows this browser has also said what is on it. */
   readonly found: boolean
+  /** It has been looked for, or asked, for longer than it usually takes. */
+  readonly slow: boolean
   readonly approval: Approval | null
+  /** It is asking about someone else, and not just about to ask. */
+  readonly queued: boolean
   readonly caps: Caps | null
   readonly status: Status | null
   readonly connection: 'up' | 'down'
+  /** Why the display is no longer waited for, though it is still being tried: it is not online, or was switched off. */
+  readonly gone: ContrailError | null
   readonly mine: Mine | null
 
   readonly wish: Wish | null
@@ -71,6 +77,7 @@ export type Scene =
   | 'number'    // the display shows a number to type here
   | 'replace'   // someone else is showing something
   | 'sending'
+  | 'away'      // the connection dropped, and is being made again
   | 'mirror'    // our screen or camera is up
   | 'remote'    // something with a play button is up, ours or not
   | 'trouble'
@@ -78,19 +85,27 @@ export type Scene =
 /** What to show for a state. The order is what matters: the first that fits wins. */
 export function sceneOf(state: State): Scene {
   if (state.place === 'start') return 'code'
-  if (state.trouble) return 'trouble'
+  if (troubleOf(state)) return 'trouble'
   if (state.replace) return 'replace'
 
   const { approval, wish } = state
   if (approval?.state === 'asking') return approval.method === 'number' ? 'number' : 'approve'
   if (wish && !wish.content) return 'choosing'
-  if (wish && approval?.state === 'waiting') return 'queue'
+  if (state.queued) return 'queue'
   if (wish) return 'sending'
   if (state.addressing) return 'address'
   if (state.mine?.mode === 'mirror') return 'mirror'
+  if (state.connection === 'down') return 'away'
   if (state.mine || (state.status?.session && !['idle', 'error'].includes(state.status.state))) return 'remote'
   return 'ready'
 }
+
+/**
+ * What is in the way. A display that has gone is no trouble to a picture of ours that is still up or on its way:
+ * that has a connection of its own, and says so itself when it breaks.
+ */
+export const troubleOf = ({ trouble, gone, wish, mine }: State): ContrailError | null =>
+  trouble ?? (wish || mine?.mode === 'mirror' ? null : gone)
 
 /** Whether what is on the display was put there by this browser, from this page or another one. */
 export const isOurs = (state: State): boolean =>

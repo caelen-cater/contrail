@@ -39,6 +39,7 @@ const SHARE_AGAIN = { do: 'share_again', label: 'Try again' } as const
 const SHARE_OTHER = { do: 'share_other', label: 'Show something else' } as const
 const PLAY_LINK = { do: 'type_address', label: 'Play a link instead' } as const
 const RELOAD = { do: 'reload', label: 'Reload the page' } as const
+export const ANOTHER = { do: 'home', label: 'Use another display' } as const
 
 /** What went wrong and what to do next. Every reason has its own words. */
 export function explain(error: ContrailError, around: Around): Message {
@@ -65,7 +66,7 @@ export function explain(error: ContrailError, around: Around): Message {
     }),
     code_unknown: () => ({
       title: `${site} does not know this code`,
-      body: `Look at the code again, and check that the display says ${site} next to it.`,
+      body: `It changes after each use, and every hour. Look again, and check that the display says ${site} next to it.`,
       remedies: [TYPE_CODE],
     }),
     too_many_codes: () => ({
@@ -81,7 +82,7 @@ export function explain(error: ContrailError, around: Around): Message {
     offline: () => ({
       title: `${Tv} is not online`,
       body: 'Check that it is switched on and has a network connection.',
-      remedies: [RETRY],
+      remedies: [RETRY, ANOTHER],
     }),
     no_connection: () => around.online
       ? {
@@ -112,11 +113,13 @@ export function explain(error: ContrailError, around: Around): Message {
     timeout: () => ({
       title: `${Tv} did not answer`,
       body: 'It may be starting up or have a slow connection. Give it a moment.',
-      remedies: [RETRY],
+      remedies: [RETRY, ANOTHER],
     }),
     forgotten: () => ({
       title: `${Tv} does not know this browser`,
-      body: 'It was removed there, or the display was reset. Scan the QR code or type the code to get back in.',
+      body: around.display
+        ? 'It was removed there, or the display was reset. Scan the QR code or type the code to get back in.'
+        : 'Scan its QR code, or type the code next to it.',
       remedies: [TYPE_CODE],
     }),
     wrong_device: () => ({
@@ -148,7 +151,7 @@ export function explain(error: ContrailError, around: Around): Message {
     not_allowed: () => ({
       title: `${Tv} does not take new visitors`,
       body: 'Ask whoever looks after it to let this browser in.',
-      remedies: [{ do: 'home', label: 'Use another display' }],
+      remedies: [ANOTHER],
     }),
     wrong_number: () => ({
       title: 'That is not the number',
@@ -162,7 +165,7 @@ export function explain(error: ContrailError, around: Around): Message {
     }),
     code_replaced: () => ({
       title: `The code on ${tv} has changed`,
-      body: 'Someone else was turned down, and then the code changes for everybody who was waiting. Scan or type the new one.',
+      body: 'It changes after each use, and every hour. Scan or type the new one.',
       remedies: [TYPE_NEW_CODE],
     }),
     visit_over: () => ({
@@ -173,7 +176,7 @@ export function explain(error: ContrailError, around: Around): Message {
     switched_off: () => ({
       title: `${Tv} was switched off`,
       body: 'Switch it on, then try again.',
-      remedies: [RETRY],
+      remedies: [RETRY, ANOTHER],
     }),
 
     busy: () => ({
@@ -310,16 +313,16 @@ export function heading(scene: Scene, state: State): { title: string; body: stri
     case 'code':
       // The landing page's own words, so that its line and this one are one line.
       return state.checkingCode
-        ? { title: 'Finding the display', body: 'This takes a moment.' }
+        ? { title: 'Finding the display', body: aMoment(state) }
         : { title: 'Enter the code on your display', body: `It looks like K7\u00a04M9X. The display shows it next to ${state.relay}.` }
     case 'ready':
       return state.found
         ? { title: `Share to ${state.device?.name ?? 'this display'}`, body: 'Nothing is shown until you choose something.' }
-        : { title: `Finding ${tv}`, body: 'This takes a moment.' }
+        : { title: `Finding ${tv}`, body: aMoment(state) }
     case 'choosing':
       return state.wish?.source === 'camera'
         ? { title: 'Allow the camera', body: 'Your browser is asking.' }
-        : { title: 'Choose what to share', body: 'A screen, a window or a tab. Your browser is asking.' }
+        : { title: 'Choose what to share', body: `${state.can.tab ? 'A screen, a window or a tab' : 'A screen or a window'}. Your browser is asking.` }
     case 'address':
       return { title: `Play a link on ${tv}`, body: 'One that leads straight to a video, a picture or music, such as an address ending in .mp4. Pages with a video in them do not work.' }
     case 'queue':
@@ -331,7 +334,9 @@ export function heading(scene: Scene, state: State): { title: string; body: stri
     case 'replace':
       return { title: `${state.replace!.owner} is showing something on ${tv}. Replace it?`, body: '' }
     case 'sending':
-      return { title: state.approval ? `Putting it on ${tv}` : `Finding ${tv}`, body: 'This takes a moment.' }
+      return { title: state.approval?.state === 'accepted' ? `Putting it on ${tv}` : `Asking ${tv}`, body: 'This takes a moment.' }
+    case 'away':
+      return dropped(tv)
     case 'mirror':
       return mirrorHeading(state, tv, Tv)
     case 'remote':
@@ -341,6 +346,10 @@ export function heading(scene: Scene, state: State): { title: string; body: stri
   }
 }
 
+const aMoment = ({ slow }: State): string => slow ? 'It does not answer yet. Check that it is switched on.' : 'This takes a moment.'
+
+const dropped = (tv: string) => ({ title: `The connection to ${tv} dropped`, body: 'Getting it back. This takes a moment.' })
+
 function meanwhile({ wish }: State): string {
   if (!wish?.content) return ''
   const what = { screen: 'Your screen', camera: 'Your camera', file: 'Your file', link: 'Your link' }[wish.source]
@@ -348,6 +357,7 @@ function meanwhile({ wish }: State): string {
 }
 
 function mirrorHeading(state: State, tv: string, Tv: string): { title: string; body: string } {
+  if (state.connection === 'down') return dropped(tv)
   if (state.mine?.held) return { title: `Paused on ${tv}`, body: 'It keeps the last picture. Nobody sees what you do now.' }
   const showing = state.showing
   if (showing?.source === 'camera') return { title: `${Tv} shows your camera`, body: 'Keep this page open.' }
@@ -391,15 +401,19 @@ export function whyNoScreen(state: State): string | null {
 export function mirrorHints(state: State): string[] {
   if (state.showing?.source !== 'screen') return []
   const hints = ['Netflix, Disney+ and other protected video stays black.']
-  if (!state.showing.capture.stream.getAudioTracks().length) hints.push('Sound stays on this computer. To send it too, share a tab and switch on its sound.')
+  if (!state.showing.capture.stream.getAudioTracks().length) {
+    hints.push(state.can.tab
+      ? 'Sound stays on this computer. To send it too, share a tab and switch on its sound.'
+      : 'Sound stays on this computer. A file or a link brings its own, and so does a tab from Chrome or Edge.')
+  }
   return hints
 }
 
 /** What covers the cast, when something does. */
 export function coveredBy(state: State): string | null {
   const tv = state.device?.name ?? 'The display'
-  if (state.connection === 'down') return `The connection to ${tv} dropped. Getting it back.`
-  if (!state.status?.hidden) return null
+  // While the connection is down nobody knows, and the heading says that it is.
+  if (!state.status?.hidden || state.connection === 'down') return null
   if (state.status.hidden === 'display_off') return `${tv} seems to be switched off.`
   return `${tv} is showing something else for a moment. This comes back by itself.`
 }
@@ -410,6 +424,9 @@ export const SOURCES: Readonly<Record<Source, { big: string; small: string }>> =
   camera: { big: 'Show the camera', small: 'Camera' },
   link: { big: 'Play a link', small: 'Link' },
 }
+
+/** A small button in full, to a screen reader. It begins with the word that is seen, which is what people say to press it. */
+export const inFull = (source: Source): string => `${SOURCES[source].small}: ${SOURCES[source].big.replace(/^./, first => first.toLowerCase())}`
 
 /** Names come from other people's devices: plain text, without characters that change the text around them. */
 export const plainName = (name: string): string => name.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').trim()

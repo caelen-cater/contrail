@@ -1,6 +1,5 @@
 import type { App } from '../app.ts'
-import { appLink } from '../link.ts'
-import { holdsThePicture, isOurs, sceneOf, type Scene, type State } from '../state.ts'
+import { holdsThePicture, isOurs, sceneOf, troubleOf, type Scene, type State } from '../state.ts'
 import { coveredBy, explain, heading, type Around } from '../words.ts'
 import { codeField } from './code-field.ts'
 import { fadeIn, h, setText, show, type Part } from './dom.ts'
@@ -10,6 +9,9 @@ import { startSky } from './sky.ts'
 import { tv } from './tv.ts'
 
 export const STOPS_SHARING = 'This stops what you are sharing.'
+
+/** A scene that is over sooner than this was never seen, and should not be heard either. */
+const TO_BE_HEARD = 250
 
 /**
  * Puts the whole page together inside `root` and keeps it up to date.
@@ -81,7 +83,7 @@ export function mountPage(root: HTMLElement, app: App): void {
     const state = app.store.value
     const next = sceneOf(state)
     const finding = next === 'code' ? state.checkingCode : next === 'ready' && !state.found
-    const text = next === 'trouble' ? explain(state.trouble!, around()) : heading(next, state)
+    const text = next === 'trouble' ? explain(troubleOf(state)!, around()) : heading(next, state)
     // From the sky to the card is a new page to whoever cannot see it, though the scene has the same name. And the
     // heading moves with it, which drops the focus it had.
     const moved = arrange(next === 'code' || finding)
@@ -117,17 +119,30 @@ export function mountPage(root: HTMLElement, app: App): void {
     foot.update(finding)
     document.title = titleOf(next, state, text.title)
     const focused = changed && moveFocus(next, scene === null)
-    announce(focused ? [text.body, line] : [text.title, text.body, line])
+    announce([line, text.title, text.body], focused ? text.title : null)
     scene = next
     device = state.device?.id
   }
 
-  /** Says what is new, and not what the focus on the heading says already. */
+  /**
+   * Says what is new in one piece, once the page has come to rest: what is said twice in a row takes the first away
+   * from whoever listens. `heading` is what the focus has just moved to, which is read out by itself.
+   */
   let known: string[] = []
-  function announce(parts: string[]): void {
-    const fresh = parts.filter(part => part && !known.includes(part))
-    known = parts
-    if (fresh.length) setText(said, fresh.map(part => /[.?!]$/.test(part) ? part : `${part}.`).join(' '))
+  let next: string[] = []
+  let read: string | null = null
+  let rest: ReturnType<typeof setTimeout> | undefined
+  function announce(parts: string[], heading: string | null): void {
+    read = heading ?? read
+    if (parts.join() === next.join()) return
+    next = parts
+    clearTimeout(rest)
+    rest = setTimeout(() => {
+      const fresh = next.filter(part => part && part !== read && !known.includes(part))
+      known = next
+      read = null
+      if (fresh.length) setText(said, fresh.map(part => /[.?!]$/.test(part) ? part : `${part}.`).join(' '))
+    }, TO_BE_HEARD)
   }
 
   /** The keyboard goes where the person has to act next. Otherwise to the heading, which starts the new page. Returns whether it did that. */
@@ -140,8 +155,10 @@ export function mountPage(root: HTMLElement, app: App): void {
     if (next === 'number') display.focus()
     else if (next === 'address') panel?.focus?.()
     else if (!first) {
+      const there = document.activeElement === title
       title.focus({ preventScroll: next === 'mirror' || next === 'remote' })
-      return true
+      // Where the focus was on the heading already, nobody reads its new words out.
+      return !there
     }
     return false
   }
@@ -170,7 +187,7 @@ function captionFor(state: State): string {
   return isOurs(state) ? 'Your screen, from another tab' : `${session.owner.name}’s screen`
 }
 
-/** Quiet things: the name of this browser, the app, and forgetting a display. */
+/** Quiet things: the name of this browser, and forgetting a display. */
 function footer(app: App): { el: HTMLElement; update(finding: boolean): void } {
   const me = h('strong', {})
   const input = h('input', { id: 'me', class: 'line-input', type: 'text', maxlength: 40, autocomplete: 'off', enterkeyhint: 'done' })
@@ -180,12 +197,13 @@ function footer(app: App): { el: HTMLElement; update(finding: boolean): void } {
     event.preventDefault()
     void app.rename(input.value).then(() => edit(false))
   } }, h('label', { for: 'me' }, 'What displays call this browser'), input, h('button', { type: 'submit', class: 'text-button' }, 'Save'))
-  const openApp = h('a', { class: 'text-button' }, 'Open in the app')
   const forget = h('button', { type: 'button', class: 'text-button', onclick: () => void app.forgetDevice() })
-  const links = h('div', { class: 'links' }, change, openApp, forget)
+  const links = h('div', { class: 'links' }, change, forget)
   const el = h('footer', {}, line, links, form)
 
+  let editing = false
   function edit(on: boolean): void {
+    editing = on
     show(line, !on)
     show(links, !on)
     show(form, on)
@@ -202,12 +220,16 @@ function footer(app: App): { el: HTMLElement; update(finding: boolean): void } {
     update(finding) {
       const state = app.store.value
       const scene = sceneOf(state)
-      show(el, state.myId !== null && !finding && (scene === 'code' || scene === 'ready'))
+      const atRest = state.myId !== null && !finding && (scene === 'code' || scene === 'ready')
+      // One that is gone for good would stay in the list of displays for ever.
+      const lost = scene === 'trouble' && ['offline', 'timeout', 'switched_off'].includes(troubleOf(state)!.reason)
+      const mayForget = state.known.some(({ id }) => id === state.device?.id) && (scene === 'ready' || lost)
+      show(el, atRest || mayForget)
+      show(line, atRest && !editing)
+      show(form, atRest && editing)
+      show(change, atRest)
       setText(me, state.me)
-      const address = state.link && appLink(state.link, state.relay)
-      show(openApp, Boolean(address))
-      if (address) openApp.setAttribute('href', address)
-      show(forget, Boolean(state.device?.known) && scene === 'ready')
+      show(forget, mayForget)
       setText(forget, `Forget ${state.device?.name}`)
     },
   }

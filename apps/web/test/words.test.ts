@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ContrailError, type FailureDetails, type FailureReason } from '../src/contrail/api.ts'
-import { explain, plainName, type Around } from '../src/words.ts'
+import { explain, heading, inFull, mirrorHints, plainName, SOURCES, type Around } from '../src/words.ts'
+import type { State } from '../src/state.ts'
 import { clock, comeBack, spokenTime } from '../src/format.ts'
 import { appLink, findLink, mediaAddress, titleFromAddress } from '../src/link.ts'
 
@@ -65,6 +66,16 @@ describe('what is said when something fails', () => {
     expect(say('code_unknown', { relay: 'cast.example.org' }).body).toContain('cast.example.org')
   })
 
+  it('says first that a code changes, which is why most of them are not known', () => {
+    expect(say('code_unknown').body).toBe('It changes after each use, and every hour. Look again, and check that the display says contrail.sh next to it.')
+    expect(say('code_replaced').body).toBe('It changes after each use, and every hour. Scan or type the new one.')
+  })
+
+  it('does not say that a display has forgotten a browser that may never have been there', () => {
+    expect(say('forgotten').body).toMatch(/^It was removed there/)
+    expect(say('forgotten', {}, { display: null })).toMatchObject({ title: 'The display does not know this browser', body: 'Scan its QR code, or type the code next to it.' })
+  })
+
   it('tells no network at all from a site that cannot be reached', () => {
     expect(say('no_connection', {}, { online: false }).title).toBe('You are offline')
     expect(say('no_connection').title).toContain('contrail.sh')
@@ -72,6 +83,27 @@ describe('what is said when something fails', () => {
 
   it('points to the right place in the settings of a Mac', () => {
     expect(say('screen_blocked_by_system', {}, { mac: true }).body).toContain('Screen & System Audio Recording')
+  })
+})
+
+describe('what a browser that cannot share a tab is told', () => {
+  const stream = { getAudioTracks: () => [] } as unknown as MediaStream
+  const sharing = (tab: boolean) => ({
+    device: null, wish: { source: 'screen', content: null }, showing: { source: 'screen', capture: { stream, surface: 'window' } }, can: { secure: true, screen: true, tab, camera: true },
+  }) as unknown as State
+
+  it('has no tab in it to choose or to take the sound from', () => {
+    expect(heading('choosing', sharing(true)).body).toBe('A screen, a window or a tab. Your browser is asking.')
+    expect(heading('choosing', sharing(false)).body).toBe('A screen or a window. Your browser is asking.')
+    expect(mirrorHints(sharing(true)).at(-1)).toMatch(/share a tab and switch on its sound/)
+    expect(mirrorHints(sharing(false)).at(-1)).toBe('Sound stays on this computer. A file or a link brings its own, and so does a tab from Chrome or Edge.')
+  })
+})
+
+describe('the small buttons', () => {
+  it('begin with the word that is seen when they are read out', () => {
+    for (const source of Object.keys(SOURCES) as (keyof typeof SOURCES)[]) expect(inFull(source).startsWith(`${SOURCES[source].small}: `)).toBe(true)
+    expect(inFull('file')).toBe('File: show a photo or video')
   })
 })
 
