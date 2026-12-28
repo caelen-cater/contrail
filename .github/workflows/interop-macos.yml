@@ -1,0 +1,23 @@
+# On its own, because GitHub sometimes has no Mac to give for hours, and then calls the
+# whole run a failure.
+name: Interop on macOS
+
+on:
+  push:
+    branches: [main]
+    paths: ['interop/**', 'core/**', '.github/workflows/interop-macos.yml', '.github/workflows/interop-tests.yml']
+  workflow_dispatch:
+
+# A run that waits for a machine keeps its place in the queue.
+concurrency:
+  group: interop-macos
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/interop-tests.yml
+    with:
+      os: macos-15

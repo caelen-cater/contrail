@@ -3,7 +3,7 @@ name: Interop
 on:
   push:
     branches: [main]
-    paths: ['interop/**', 'core/**', 'apps/receiver-linux/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/interop.yml']
+    paths: ['interop/**', 'core/**', 'apps/receiver-linux/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/interop.yml', '.github/workflows/interop-tests.yml']
   workflow_dispatch:
 
 concurrency:
@@ -17,36 +17,16 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_VERSION: 1.100.1
-  CRATES: -p contrail-interop-airplay -p contrail-airplay-standin -p contrail-interop-cast -p contrail-cast-standin -p contrail-interop-serve -p contrail-send
 
 jobs:
   test:
-    name: Tests on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy,rustfmt && rustup default $RUST_VERSION
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --check $CRATES
-      - run: cargo clippy --locked --all-targets $CRATES -- -D warnings
-      - run: cargo clippy --locked --all-targets -p contrail-interop-cast -- -D warnings
-      - run: cargo clippy --locked --all-targets -p contrail-interop-airplay -- -D warnings
-      - run: cargo test --locked $CRATES
-      # What the backends run on, on every system that an app is for.
-      - run: cargo test --locked --features net -p contrail-core --test net --test backends
-      - run: cargo clippy --locked --no-default-features -p contrail-send -- -D warnings
-      - name: Nothing under GPL or LGPL
-        run: |
-          cargo tree --locked -e normal,build --prefix none --format '{p}: {l}' $CRATES > crates.txt
-          ! grep -E 'GPL|tvpipe-fairplay' crates.txt
+        os: [ubuntu-24.04, windows-2025]
+    uses: ./.github/workflows/interop-tests.yml
+    with:
+      os: ${{ matrix.os }}
 
   both:
     name: A real display, with pretend devices and a pretend UxPlay
