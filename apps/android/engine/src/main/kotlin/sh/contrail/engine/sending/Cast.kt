@@ -318,8 +318,10 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
      * the ones for Linux and Windows). They get pictures then and cannot say that they miss one, and stand still for ever.
      */
     private fun leaveIfGone(line: Line) {
-        if (line.leaving || !line.wasUp || line.ways.all(desk.media::isOurs)) return
-        Log.info("the network that the media went over is gone")
+        if (line.leaving || !line.wasUp) return
+        val gone = line.ways.count { !desk.media.isOurs(it) }
+        Log.info("$gone of the ${line.ways.size} ways that the media went are gone")
+        if (gone == 0) return
         line.mendAt = now
     }
 

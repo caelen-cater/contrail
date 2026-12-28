@@ -102,7 +102,7 @@ interface MediaMaker {
 
     /** Whether this device still has this address. */
     fun isOurs(address: String): Boolean = try {
-        NetworkInterface.getByInetAddress(InetAddress.getByName(address)) != null
+        NetworkInterface.getByInetAddress(InetAddress.getByName(address))?.isUp == true
     } catch (_: IOException) {
         false
     }

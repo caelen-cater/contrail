@@ -96,12 +96,30 @@ internal class LivePeer(
 
     private val watch = Runnable(::measure)
 
+    /** What the display said about the picture last, how much had been sent by then, and how often it has said nothing since. */
+    private var heardAt = .0
+    private var sentThen = .0
+    private var quiet = 0
+
+    /**
+     * A display that gets the picture says so every few seconds. When it says nothing any more, there may still be a way
+     * to it, but none back, and it could not ask for a picture that it has missed.
+     */
+    private fun listen(all: Collection<RTCStats>, sent: Double) {
+        val said = all.firstOrNull { it.type == "remote-inbound-rtp" && it.members["kind"] == "video" }?.timestampUs ?: return
+        quiet = if (held || said != heardAt || sent == sentThen) 0 else quiet + 1
+        heardAt = said
+        sentThen = sent
+        if (quiet == QUIET) report(MediaNews.NoPath("the display says nothing about the picture any more"))
+    }
+
     /** Says now and then how the mirror is doing, for whoever wonders why it lags. */
     private fun measure() {
         if (over) return
         connection.getStats { report ->
             val all = report.statsMap.values
             val video = all.firstOrNull { it.type == "outbound-rtp" && it.members["kind"] == "video" } ?: return@getStats
+            listen(all, video.number("packetsSent"))
             val pair = all.firstOrNull { it.type == "candidate-pair" && it.members["nominated"] == true }
             Log.info(
                 "sending: %.0fx%.0f at %.0f, %s, %.0f ms to encode, %.0f kbit/s, %.0f ms there and back, %.0f pictures so far, %.0f of them whole, %.0f whole ones asked for, %.0f of %.0f packets sent again".format(
@@ -132,5 +150,8 @@ internal class LivePeer(
         const val START_KBPS = 6_000
         const val TOP_KBPS = 20_000
         const val MEASURE_EVERY = 5_000L
+
+        /** So many times in a row. Some displays say something only every seven seconds. */
+        const val QUIET = 3
     }
 }

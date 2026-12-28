@@ -115,7 +115,7 @@ internal abstract class OutgoingPeer(protected val rtc: SendingMedia.Rtc, server
         override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) {
             val words = event.local.sdp.split(' ')
             val from = if ("host" in words) words.getOrNull(4) else words.getOrNull(words.indexOf("raddr") + 1).takeIf { "raddr" in words }
-            Log.info("the media goes out from an address of ${event.local.adapterType}: ${event.reason}")
+            Log.info("the media goes out from an address of ${event.local.adapterType}, ${words.getOrNull(7)}, ${if (from == null) "without saying which" else "which it says"}: ${event.reason}")
             if (from != null && from.any(Char::isDigit) && !from.endsWith(".local")) report(MediaNews.Way(from))
         }
 
