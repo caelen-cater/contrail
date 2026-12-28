@@ -26,6 +26,11 @@ class SendingMedia(private val context: Context) : MediaMaker {
     override fun files(servers: List<IceServer>, files: FileAnswers, report: (MediaNews) -> Unit): MediaConnection = FilePeer(rtc, files, servers, report)
 
     internal class Rtc(context: Context) {
+        init {
+            // Before anything else of WebRTC is touched: it loads the library that the rest calls.
+            PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions())
+        }
+
         val egl: EglBase = EglBase.create()
         val sound = PlaybackSound()
         val encoders = MirrorEncoders(egl.eglBaseContext)
@@ -33,7 +38,6 @@ class SendingMedia(private val context: Context) : MediaMaker {
         private val cleaner = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue())
 
         init {
-            PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions())
             // The sound comes from [PlaybackSound] and not from the microphone, which stays off.
             val device = JavaAudioDeviceModule.builder(context)
                 .setInputSampleRate(PlaybackSound.RATE)

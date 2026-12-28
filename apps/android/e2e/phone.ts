@@ -142,6 +142,22 @@ export class Phone {
     await this.shell('input', 'text', text.replaceAll(' ', '%s'))
   }
 
+  /**
+   * Types into the field with this label, and looks whether it arrived. An emulator that draws one picture a second
+   * loses keys while its keyboard comes up.
+   */
+  async typeInto(label: string, text: string): Promise<void> {
+    for (let i = 0; i < 6; i++) {
+      const field = (await this.nodes()).find(node => node.label === label)
+      // It is gone once what was typed has been taken.
+      if (!field || field.text === text) return
+      if (text.startsWith(field.text)) await this.type(text.slice(field.text.length))
+      else await this.press(...Array<string>(field.text.length).fill('DEL'))
+      await Bun.sleep(1200)
+    }
+    throw new Error(`"${text}" could not be typed into ${label}`)
+  }
+
   async press(...keys: string[]): Promise<void> {
     for (const key of keys) {
       await this.shell('input', 'keyevent', `KEYCODE_${key}`)

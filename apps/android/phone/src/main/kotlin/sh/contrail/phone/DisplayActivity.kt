@@ -60,6 +60,8 @@ class DisplayActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         device.start()
+        // A finger opened it, so one can answer a question here, and nobody needs a number for that.
+        device.receiver.input()
     }
 
     /** Nobody sees the display any more, so nothing is played to it. */
@@ -75,7 +77,7 @@ class DisplayActivity : ComponentActivity() {
         device.sky.close()
     }
 
-    /** Whoever touches it can answer a question here, so it needs no number. */
+    /** The code stands over a cast for a moment after somebody has touched it. */
     override fun onUserInteraction() {
         super.onUserInteraction()
         device.receiver.input()

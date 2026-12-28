@@ -95,6 +95,9 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.zxing.core)
 
+    // An empty page for tests to put a screen on.
+    debugImplementation(libs.compose.ui.test.manifest)
+    testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi.compose)

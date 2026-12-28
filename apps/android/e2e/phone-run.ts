@@ -92,7 +92,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     await Bun.sleep(1200)
     await phone.picture('code')
     const { code } = (await tv.status()).pairing
-    await phone.type(code!.replaceAll(' ', ''))
+    await phone.typeInto('Code on the display', code!.replaceAll(' ', ''))
     await phone.scene('ready')
     expect((await tv.status()).approval === null, 'the display asked before anyone pressed Share')
     await Bun.sleep(1200)
@@ -313,7 +313,7 @@ const steps: Record<string, () => Promise<string | void>> = {
         await phone.scene('number')
         await Bun.sleep(1500)
         await phone.picture('number')
-        await phone.type(number!)
+        await phone.typeInto('Number on the display', number!)
       }],
       [/Press pause/, () => phone.say('pause')],
       [/Seek to/, () => phone.say('seek 12000')],
@@ -373,12 +373,12 @@ if (release) {
     await phone.tap(/^Server$/)
     await Bun.sleep(1000)
     await phone.press(...Array<string>('contrail.sh'.length).fill('DEL'))
-    await phone.type(relay.host)
+    await phone.typeInto('Address of the server', relay.host)
     await phone.tap('Save')
     await phone.press('BACK')
     await phone.tap('Type a code')
     await Bun.sleep(1000)
-    await phone.type((await tv.status()).pairing.code!.replaceAll(' ', ''))
+    await phone.typeInto('Code on the display', (await tv.status()).pairing.code!.replaceAll(' ', ''))
     await phone.tap('Share this screen', 40_000)
     const approval = tv.approve()
     phone.view = undefined
