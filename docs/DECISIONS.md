@@ -129,6 +129,16 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 
 - **The web sender uses the SDK that others get.** What we do not use ourselves would be broken without anyone noticing.
 - **The web sender keeps one line for each part of the SDK it uses, in `src/contrail/`.** Its tests did not change by a letter for the move, which is how we know that the move broke nothing.
+- **The package that is published is made in `sdk/js/dist`, and the folder itself is private.** The rest of the repository uses the TypeScript as it is, with no build step in between, and nobody can publish the source by accident.
+- **`new Contrail()` is there at once and loads the engine when something needs it.** A page should not pay 145 KB for a visitor who never presses the button.
+- **A client asks its storage every time when it can, and keeps a copy only when the answers come later.** Other tabs write to the same list of displays.
+- **The button is light unless the page says it can be dark.** `light-dark()` follows the page's own `color-scheme`, where the visitor's setting would put a dark card on a white site.
+- **The button is set in the system's type.** 308 KB of typeface for one button on somebody else's page would be rude.
+- **Its sizes follow the visitor's text size and not the page's `rem`.** Some pages make a `rem` 10 pixels.
+- **The words for failures are a file of their own.** They are a third of all words, and the button had to stay under 15 KB before a click.
+- **The page's own player plays along, muted, while its film is on a display.** Every player that is built on a `<video>` then goes on working, at the price of loading the film twice.
+- **The button does not come back to a display by itself after a reload.** It would have to load the engine for everybody who opens the page. It remembers its cast for the tab, and picks it up when the visitor picks the display.
+- **The button's events do not bubble.** Its `close` would otherwise close the dialog of a page that it stands in.
 - **The SDK says which program it runs in, and a page can name itself.** The logs of a display would otherwise call every site the web sender.
 
 ## Android

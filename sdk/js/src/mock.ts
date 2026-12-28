@@ -159,6 +159,8 @@ export class MockContrail extends Emitter<ContrailEvents> implements Contrail {
   readonly #scenario: Scenario
   readonly #clock: Clock
   readonly #display = new FakeDisplay()
+  /** What goes wrong on the way to a display goes wrong at once with a link, and later with a code. */
+  #typed = false
 
   constructor(scenario: Scenario = SCENARIOS['first']!, pace = 1) {
     super()
@@ -189,6 +191,7 @@ export class MockContrail extends Emitter<ContrailEvents> implements Contrail {
     this.#failAt('code')
     if (!code.startsWith(CODE.slice(0, -4))) throw new ContrailError('code_unknown', { relay: this.relay })
     if (code !== CODE) throw new ContrailError('bad_code')
+    this.#typed = true
     return this.#device(DISPLAY)
   }
 
@@ -200,6 +203,7 @@ export class MockContrail extends Emitter<ContrailEvents> implements Contrail {
   async connect(device: Device, { signal }: { signal?: AbortSignal } = {}): Promise<Session> {
     await this.#clock.wait(350)
     if (signal?.aborted) throw new ContrailError('cancelled')
+    if (this.#typed) this.#failAt('find')
     this.#failAt('join')
     const session = new MockSession({ ...device, name: device.name ?? 'Kitchen TV' }, this, this.#scenario, this.#clock, this.#display)
     void session.askIn()

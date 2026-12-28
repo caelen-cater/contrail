@@ -12,6 +12,7 @@ The display shows a code. Whoever wants to share scans it, or opens the page and
 | [Web sender](apps/web) | Shares a screen, a link, a file or a camera from a browser | Works in Chromium. Not yet tried in Safari or Firefox |
 | [Relay](relay/bun) | Helps the two find each other. You can run your own | Works |
 | [Core](core) | The protocol in Rust, for JavaScript, Swift and Kotlin too | Works |
+| [For web pages](sdk/js) | A button that sends a page's video to a display, and the library behind it | Works in Chromium |
 | Phones, TVs, browser extension | | [To be built](prompts) |
 
 ## Try it

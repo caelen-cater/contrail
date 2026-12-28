@@ -140,7 +140,7 @@ describe('the end of a cast', () => {
 
 describe('failures', () => {
   // Those of a link, of a screen and of a file cannot happen here.
-  const reasons: FailureReason[] = ['forgotten', 'crowded', 'unexpected', 'declined', 'no_answer', 'not_allowed', 'too_many_numbers', 'code_replaced', 'not_supported', 'load_failed', 'format', 'protected', 'visit_over', 'switched_off']
+  const reasons: FailureReason[] = ['offline', 'timeout', 'out_of_date', 'forgotten', 'crowded', 'unexpected', 'declined', 'no_answer', 'not_allowed', 'too_many_numbers', 'code_replaced', 'not_supported', 'load_failed', 'format', 'protected', 'visit_over', 'switched_off']
   it.each(reasons)('end in words, and not in silence: %s', async reason => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { caster, heard, view } = start(reason)

@@ -1,0 +1,94 @@
+name: Browser
+
+on:
+  push:
+    branches: [main]
+    paths: ['sdk/js/**', 'apps/extension/**', 'core/**', 'design/tokens.json', 'design/icons/**', 'e2e/src/**', '.github/workflows/browser.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_VERSION: 1.100.1
+
+jobs:
+  package:
+    name: Library and button
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --target wasm32-unknown-unknown && rustup default $RUST_VERSION
+      - uses: Swatinem/rust-cache@v2
+      - run: core/build-wasm.sh
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - run: bun run check && bun run test && bun run build
+        working-directory: sdk/js
+      - uses: actions/upload-artifact@v7
+        with: { name: sdk, path: sdk/js/dist, retention-days: 3 }
+      - run: npx playwright install --with-deps chromium
+        working-directory: sdk/js
+      - name: The package, in an empty project
+        run: bun run test:package
+        working-directory: sdk/js
+
+  button:
+    name: Button in ${{ matrix.browser }}
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with: { name: sdk, path: sdk/js/dist }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        working-directory: sdk/js
+      - run: node test/browser.mjs --pictures pictures
+        working-directory: sdk/js
+        env:
+          BROWSER: ${{ matrix.browser }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'pictures-${{ matrix.browser }}', path: sdk/js/pictures, retention-days: 7 }
+
+  display:
+    name: On a real receiver
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+      - uses: actions/cache@v6
+        with:
+          path: ~/debs
+          key: debs-receiver-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg bubblewrap
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p contrail-receiver
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - uses: actions/download-artifact@v8
+        with: { name: sdk, path: sdk/js/dist }
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: bun src/sdk.ts
+        working-directory: e2e

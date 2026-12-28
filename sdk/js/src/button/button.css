@@ -11,7 +11,7 @@
   --corner: var(--contrail-corner, token(radius-small));
   --wide: 112%;
   /* What the person has set as the size of text, whatever the page has made of its own. */
-  font: token(weight-regular) var(--contrail-size, medium)/1.4 var(--contrail-font, token(font-text));
+  font: token(weight-regular) medium/1.4 token(font-text);
   display: inline-block; max-width: 100%; vertical-align: middle; color: var(--text);
   letter-spacing: normal; text-align: start; text-transform: none; white-space: normal; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
 }

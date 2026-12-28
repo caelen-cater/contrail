@@ -299,7 +299,7 @@ test('takes on another look', async ({ page, open }) => {
   assert.deepEqual(seen, ['rgb(31, 26, 23)', '999px', 'uppercase'])
 })
 const RESTYLED = `body { background: #f6efe4; color-scheme: light; }
-contrail-button { --contrail-font: Georgia, "DejaVu Serif", serif; --contrail-accent: #b4381f; --contrail-on-accent: #fff; --contrail-paper: #fffaf1; --contrail-text: #1f1a17; --contrail-soft: #6d6158; --contrail-line: #e2d5c2; --contrail-radius: 4px; --contrail-corner: 999px;
+contrail-button { font-family: Georgia, "DejaVu Serif", serif; --contrail-accent: #b4381f; --contrail-on-accent: #fff; --contrail-paper: #fffaf1; --contrail-text: #1f1a17; --contrail-soft: #6d6158; --contrail-line: #e2d5c2; --contrail-radius: 4px; --contrail-corner: 999px;
   --contrail-button-background: #1f1a17; --contrail-button-text: #fffaf1; --contrail-button-line: transparent; --contrail-button-accent: #f0a48f; }
 contrail-button::part(button) { text-transform: uppercase; letter-spacing: .08em; font-size: .8125em; border-radius: 999px; }`
 
