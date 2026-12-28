@@ -5,6 +5,8 @@ Google Cast devices, and later AirPlay ones, in the same list and behind the sam
 | Folder | What it is |
 | --- | --- |
 | [`cast/`](cast) | `contrail-interop-cast`: sends to Google Cast devices |
+| [`serve/`](serve) | `contrail-interop-serve`: serves a file from this computer to a display that plays links |
+| [`send/`](send) | `contrail-send`: a small program that lists every display and plays links and files on them |
 | [`standin/`](standin) | A pretend Cast device, for tests |
 
 | | State |
@@ -12,6 +14,20 @@ Google Cast devices, and later AirPlay ones, in the same list and behind the sam
 | Finding Cast devices, playing links on them, and their status | Works against the stand-in. No real device has been tried yet |
 | Mirroring to Cast devices | Being built |
 | Sending to AirPlay devices, receiving AirPlay | Not started: [`prompts/interop.md`](../prompts/interop.md) |
+
+## From the command line
+
+```bash
+cargo install --path interop/send
+```
+
+```bash
+contrail-send                                        # the displays on this network
+contrail-send play holiday.mp4 --on "Living room"
+contrail-send play https://example.org/film.mp4 --on kitchen
+```
+
+It asks for the code on a Contrail display once. While something is on, type `pause`, `play`, `seek 1:30`, `volume 40`, `stop` or `leave` and press Enter. `contrail-send --help` has the rest.
 
 ## In an app
 
@@ -60,7 +76,15 @@ while let Some(update) = updates.recv().await {
 - `needs_code` is false: a Cast device takes everybody on its network. Some televisions ask the person in front of them, and that is `ConnectionState::WaitingForApproval { number: false }`.
 - `Playback::position` was right when the event came. While the state is `Playing`, add the time since.
 - An app with a loop of its own can leave `run_hub` and drive the hub itself. It then needs `Hub::wake_with`, because Cast devices have news without being asked.
-- **Files** go over HTTP, as in section 13 of the protocol: serve the file on the address that this computer has towards `hub.direct_address(&connection)`, and cast its URL.
+- **Files** go over HTTP, as in section 13 of the protocol, to Contrail displays and Cast devices alike:
+
+  ```rust
+  let offer = FileServer::start().await?.offer("holiday.mp4")?;          // served until this is dropped
+  let display = hub.with(move |hub, _| hub.direct_address(&connection)).await;
+  let cast = Cast::Url { url: offer.url(display)?, mime: Some(offer.mime().into()), .. };
+  ```
+
+  Without a `direct_address` the display is on another network, and a file has to take the data channel.
 
 ## Google Cast
 
@@ -95,10 +119,19 @@ They were read for how the protocol works. No code was copied. The crates in use
 ## Tests
 
 ```bash
-cargo test -p contrail-interop-cast -p contrail-cast-standin
+cargo test -p contrail-interop-cast -p contrail-interop-serve -p contrail-send
 ```
 
-The stand-in speaks the protocol with code of its own, fetches what it is told to play and reads its length. It does not decode anything. To try an app by hand:
+The stand-in speaks the protocol with code of its own, fetches what it is told to play and reads its length. It does not decode anything.
+
+With a real display for Linux beside it, `contrail-send` lists both and plays the same film on both, with the same words typed:
+
+```bash
+cargo build -p contrail-receiver
+CONTRAIL_RECEIVER=$PWD/target/debug/contrail-receiver cargo test -p contrail-send --test both
+```
+
+To try an app by hand:
 
 ```bash
 cargo run -p contrail-cast-standin -- "Pretend TV"

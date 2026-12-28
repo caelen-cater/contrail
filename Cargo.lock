@@ -675,6 +675,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "contrail-interop-serve"
+version = "0.1.0"
+dependencies = [
+ "data-encoding",
+ "futures-util",
+ "getrandom 0.4.4",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "socket2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "contrail-media"
 version = "0.1.0"
 dependencies = [
@@ -712,6 +727,20 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "webkit6",
+]
+
+[[package]]
+name = "contrail-send"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "contrail-cast-standin",
+ "contrail-core",
+ "contrail-interop-cast",
+ "contrail-interop-serve",
+ "lexopt",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

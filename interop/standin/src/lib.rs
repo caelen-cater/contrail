@@ -14,6 +14,7 @@ use std::{
     time::Duration,
 };
 
+use mdns_sd::{ServiceDaemon, ServiceInfo};
 use rcgen::{CertificateParams, KeyPair};
 use serde_json::{Value, json};
 use tokio::{
@@ -68,6 +69,7 @@ impl Default for Options {
 pub struct StandIn {
     /// Where it listens, on every interface.
     pub address: SocketAddr,
+    announced: Option<(ServiceDaemon, String)>,
     device: Shared,
     listener: JoinHandle<()>,
 }
@@ -160,9 +162,32 @@ impl StandIn {
         });
         Ok(Self {
             address,
+            announced: None,
             device,
             listener,
         })
+    }
+
+    /// Lets it be found on the network, under this name.
+    pub fn announce(&mut self, name: &str) -> Result<(), mdns_sd::Error> {
+        let port = self.address.port();
+        let id = format!("pretend{port:05}");
+        // Video and sound, as `ca` of a real device says it.
+        let txt = [
+            ("id", id.as_str()),
+            ("fn", name),
+            ("md", "Stand-in"),
+            ("ca", "5"),
+            ("ve", "05"),
+        ];
+        let service = "_googlecast._tcp.local.";
+        let service = ServiceInfo::new(service, &id, &format!("{id}.local."), "", port, &txt[..])?;
+        let service = service.enable_addr_auto();
+        let full_name = service.get_fullname().to_owned();
+        let daemon = ServiceDaemon::new()?;
+        daemon.register(service)?;
+        self.announced = Some((daemon, full_name));
+        Ok(())
     }
 
     /// Everything that senders have said so far: the last part of the namespace, and the
@@ -225,6 +250,13 @@ impl StandIn {
 
 impl Drop for StandIn {
     fn drop(&mut self) {
+        // Says goodbye, so that it leaves the lists at once.
+        if let Some((daemon, name)) = &self.announced
+            && let Ok(done) = daemon.unregister(name)
+        {
+            let _ = done.recv_timeout(Duration::from_millis(500));
+            let _ = daemon.shutdown();
+        }
         self.listener.abort();
         lock(&self.device).lines.clear();
     }

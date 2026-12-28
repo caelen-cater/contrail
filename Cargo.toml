@@ -9,6 +9,8 @@ members = [
   "apps/receiver-linux/crates/display",
   "apps/receiver-linux/crates/media",
   "interop/cast",
+  "interop/send",
+  "interop/serve",
   "interop/standin",
 ]
 # `cargo build` and `cargo test` at the root need nothing but Rust. The receiver

@@ -3,7 +3,7 @@ name: Interop
 on:
   push:
     branches: [main]
-    paths: ['interop/**', 'core/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/interop.yml']
+    paths: ['interop/**', 'core/**', 'apps/receiver-linux/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/interop.yml']
   workflow_dispatch:
 
 concurrency:
@@ -17,6 +17,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_VERSION: 1.100.1
+  CRATES: -p contrail-interop-cast -p contrail-cast-standin -p contrail-interop-serve -p contrail-send
 
 jobs:
   test:
@@ -34,6 +35,25 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy,rustfmt && rustup default $RUST_VERSION
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --check -p contrail-interop-cast -p contrail-cast-standin
-      - run: cargo clippy --locked --all-targets -p contrail-interop-cast -p contrail-cast-standin -- -D warnings
-      - run: cargo test --locked -p contrail-interop-cast -p contrail-cast-standin
+      - run: cargo fmt --check $CRATES
+      - run: cargo clippy --locked --all-targets $CRATES -- -D warnings
+      - run: cargo test --locked $CRATES
+      - run: cargo clippy --locked --no-default-features -p contrail-send -- -D warnings
+
+  both:
+    name: A film on a real display and on a pretend device
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+      - uses: actions/cache@v6
+        with:
+          path: ~/debs
+          key: debs-receiver-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p contrail-receiver
+      - run: cargo test --locked -p contrail-send --test both
+        env:
+          CONTRAIL_RECEIVER: ${{ github.workspace }}/target/debug/contrail-receiver

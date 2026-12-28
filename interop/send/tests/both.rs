@@ -1,0 +1,310 @@
+//! The program itself, with a Contrail display and a pretend Cast device.
+//!
+//! The first test has the core's receiver in place of a display, and a player that only
+//! says what it was told. The second one needs the real display for Linux, ffmpeg, and a
+//! network with multicast:
+//!
+//!     CONTRAIL_RECEIVER=target/debug/contrail-receiver cargo test -p contrail-send
+#![allow(clippy::unwrap_used)]
+
+use std::{path::Path, process::Stdio, sync::Arc, sync::Mutex, time::Duration};
+
+use contrail_cast_standin::{Options, StandIn};
+use contrail_core::{
+    api::HttpRequest,
+    identity::Identity,
+    message::{Caps, DeviceKind, MediaSource, Mode, Profile},
+    net::{Net, TlsOptions, bind, serve_direct},
+    receiver::{
+        Approval, PlayerOrder, PlayerState, PlayerUpdate, Policy, Receiver, ReceiverEvent, Settings,
+    },
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
+    process::{Child, ChildStdin, ChildStdout, Command},
+    time::{sleep, timeout},
+};
+
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// The program, running.
+struct Sender {
+    process: Child,
+    keys: ChildStdin,
+    lines: Lines<BufReader<ChildStdout>>,
+    said: String,
+}
+
+impl Sender {
+    fn start(state: &Path, words: &[&str]) -> Self {
+        let mut process = Command::new(env!("CARGO_BIN_EXE_contrail-send"))
+            .arg("--state")
+            .arg(state)
+            .args(words)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        Self {
+            keys: process.stdin.take().unwrap(),
+            lines: BufReader::new(process.stdout.take().unwrap()).lines(),
+            process,
+            said: String::new(),
+        }
+    }
+
+    /// Waits for a line with one of these in it.
+    async fn says_one(&mut self, words: &[&str]) -> String {
+        let wait = async {
+            while let Some(line) = self.lines.next_line().await.unwrap() {
+                self.said += &format!("{line}\n");
+                if words.iter().any(|words| line.contains(words)) {
+                    return line;
+                }
+            }
+            panic!("it never said {words:?}, only:\n{}", self.said);
+        };
+        let line = timeout(PATIENCE, wait).await;
+        line.unwrap_or_else(|_| panic!("it has not said {words:?}, only:\n{}", self.said))
+    }
+
+    async fn says(&mut self, words: &str) -> String {
+        self.says_one(&[words]).await
+    }
+
+    async fn hears(&mut self, words: &str) {
+        let line = format!("{words}\n");
+        self.keys.write_all(line.as_bytes()).await.unwrap();
+    }
+
+    async fn ends(mut self) -> bool {
+        drop(self.keys);
+        while self.lines.next_line().await.unwrap().is_some() {}
+        let ended = timeout(PATIENCE, self.process.wait()).await;
+        ended.unwrap().unwrap().success()
+    }
+}
+
+/// A film for the pretend player: a header that says 60 seconds, and no pictures.
+fn film(folder: &Path) -> String {
+    let mut film = b"\0\0\0\x6cmvhd\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x01\0\0\0\x3c".to_vec();
+    film.extend([0; 64]);
+    let path = folder.join("Holiday.mp4");
+    std::fs::write(&path, film).unwrap();
+    path.display().to_string()
+}
+
+/// Everything that a person does with a film, whatever the display speaks.
+async fn watch(state: &Path, film: &str, display: &str) {
+    let mut sender = Sender::start(state, &["play", film, "--on", display]);
+    sender.says("Playing  Holiday  0:00 of 1:00").await;
+    sender.hears("pause").await;
+    sender.says("Paused").await;
+    sender.hears("seek 0:30").await;
+    // A real player goes to the nearest picture that stands by itself.
+    sender.says_one(&["0:29 of 1:00", "0:30 of 1:00"]).await;
+    sender.hears("play").await;
+    sender.says("Playing").await;
+    sender.hears("volume 35").await;
+    sender.says("volume 35").await;
+    sender.hears("dance").await;
+    sender.says("pause, play, stop").await;
+    sender.hears("stop").await;
+    sender.says("Nothing is on").await;
+    assert!(sender.ends().await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_same_words_play_a_film_on_both() {
+    let folder = tempfile::tempdir().unwrap();
+    let film = film(folder.path());
+
+    let tv = StandIn::start(Options::default()).await.unwrap();
+    let address = format!("127.0.0.1:{}", tv.address.port());
+    watch(folder.path(), &film, &address).await;
+
+    let net = Net::new(&TlsOptions::default()).unwrap();
+    let listener = bind(0).await.unwrap();
+    let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let profile = Profile {
+        name: "Kitchen".into(),
+        kind: DeviceKind::Tv,
+        app: "test/1".into(),
+        caps: Caps {
+            modes: vec![Mode::Url],
+            volume: true,
+            ..Caps::default()
+        },
+    };
+    let settings = Settings {
+        addresses: vec![address],
+        policy: Policy {
+            approval: Approval::Open,
+            ..Policy::default()
+        },
+        ..Settings::default()
+    };
+    let make = |now| Receiver::new(Identity::generate(), profile, settings, None, now, 0).unwrap();
+    let (receiver, mut events) = net.run_receiver(make, |_| {});
+    let link = receiver.with(|receiver, _| receiver.offer().url).await;
+    let link = link.unwrap().unwrap();
+    tokio::spawn(serve_direct(listener, receiver.clone()));
+    let urls = Arc::new(Mutex::new(Vec::new()));
+    let loaded = urls.clone();
+    tokio::spawn(async move {
+        let mut position = 0;
+        while let Some(event) = events.recv().await {
+            let ReceiverEvent::Player(order) = event else {
+                continue;
+            };
+            let state = match order {
+                PlayerOrder::Load(load) => {
+                    if let MediaSource::Url(url) = load.source {
+                        loaded.lock().unwrap().push(url);
+                    }
+                    PlayerState::Playing
+                }
+                PlayerOrder::Play => PlayerState::Playing,
+                PlayerOrder::Pause => PlayerState::Paused,
+                PlayerOrder::Seek { position: to } => {
+                    position = to;
+                    PlayerState::Paused
+                }
+                _ => continue,
+            };
+            let update = PlayerUpdate {
+                position: Some(position),
+                duration: Some(60_000),
+                ..PlayerUpdate::new(state)
+            };
+            receiver
+                .with(move |receiver, now| receiver.player(now, update))
+                .await;
+        }
+    });
+    watch(folder.path(), &film, &link).await;
+    let urls = urls.lock().unwrap().clone();
+    assert!(
+        urls.len() == 1 && urls[0].starts_with("http://127.0.0.1:"),
+        "{urls:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_cannot_be_played_is_said_and_not_shown() {
+    let folder = tempfile::tempdir().unwrap();
+    let tv = StandIn::start(Options::default()).await.unwrap();
+    let address = format!("127.0.0.1:{}", tv.address.port());
+    let run = async |words: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_contrail-send"))
+            .arg("--state")
+            .arg(folder.path())
+            .args(words)
+            .stdin(Stdio::null())
+            .output();
+        let output = timeout(PATIENCE, output).await.unwrap().unwrap();
+        let words = String::from_utf8(output.stderr).unwrap();
+        (output.status.success(), words)
+    };
+    let missing = "http://127.0.0.1:9/film.mp4";
+    let (worked, words) = run(&["play", missing, "--on", &address]).await;
+    assert!(!worked && words.contains("could not open that"), "{words}");
+    let (worked, words) = run(&["play", "/nowhere.mp4", "--on", &address]).await;
+    assert!(!worked && words.contains("not a file"), "{words}");
+    let (worked, words) = run(&["play", missing, "--on", "127.0.0.1:9"]).await;
+    assert!(!worked && words.contains("did not answer"), "{words}");
+    sleep(Duration::from_millis(100)).await;
+    assert_eq!(tv.showing(), "home screen");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_display_and_a_pretend_one_in_one_list() {
+    let Some(program) = std::env::var_os("CONTRAIL_RECEIVER") else {
+        eprintln!("NOT RUN: CONTRAIL_RECEIVER does not name a receiver");
+        return;
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("Holiday.mp4");
+    let made = Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360"])
+        .args(["-f", "lavfi", "-i", "sine", "-t", "60", "-c:v", "libx264"])
+        .args([
+            "-preset",
+            "ultrafast",
+            "-g",
+            "25",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+        ])
+        .arg(&path)
+        .status()
+        .await;
+    assert!(made.unwrap().success(), "ffmpeg makes a film");
+    let film = path.display().to_string();
+
+    let mut tv = StandIn::start(Options::default()).await.unwrap();
+    tv.announce("Living room").unwrap();
+    let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    // Its relay is not there, and nobody needs it on one network.
+    let config = folder.path().join("receiver.toml");
+    let settings = "name = \"Kitchen\"\nrelay = \"localhost:9\"\n";
+    std::fs::write(&config, format!("port = {port}\n{settings}")).unwrap();
+    let arguments = |command: &mut Command| {
+        command.arg("--config").arg(&config);
+        command.arg("--state").arg(folder.path().join("receiver"));
+    };
+    let mut receiver = Command::new(&program);
+    arguments(&mut receiver);
+    let receiver = receiver
+        .args(["--display", "headless"])
+        .kill_on_drop(true)
+        .spawn();
+    let _receiver = receiver.unwrap();
+    sleep(Duration::from_secs(3)).await;
+    let mut key = Command::new(&program);
+    arguments(&mut key);
+    let key = key.arg("key").output().await.unwrap().stdout;
+    let net = Net::new(&TlsOptions::default()).unwrap();
+    let ask = HttpRequest {
+        id: 0,
+        method: "GET".into(),
+        url: format!("http://127.0.0.1:{port}/v1/status"),
+        bearer: Some(String::from_utf8(key).unwrap().trim().to_owned()),
+        body: None,
+    };
+    // What a person would read on the display.
+    let read = async |name: &str| {
+        let status = net.http(&ask).await.unwrap().body;
+        let status = String::from_utf8_lossy(&status).into_owned();
+        let rest = status.split(&format!("\"{name}\":\"")).nth(1);
+        let rest = rest.unwrap_or_else(|| panic!("no {name} in {status}"));
+        rest.split('"').next().unwrap().to_owned()
+    };
+
+    let state = folder.path().join("sender");
+    let mut list = Sender::start(&state, &["list"]);
+    let first = list.says("Kitchen").await;
+    assert!(
+        first.contains("Contrail") && first.contains("needs its code"),
+        "{first}"
+    );
+    let second = list.says("Living room").await;
+    assert!(second.contains("Google Cast"), "{second}");
+
+    watch(&state, &film, "living").await;
+    // The code and the number once, and never again.
+    let words = ["play", &film, "--on", "kitchen", "--code"];
+    let code = read("code").await;
+    let mut sender = Sender::start(&state, &[&words[..], &[&code]].concat());
+    sender.says("Type the number on Kitchen").await;
+    sender.hears(&read("number").await).await;
+    sender.says("Playing  Holiday").await;
+    sender.hears("leave").await;
+    assert!(sender.ends().await);
+    watch(&state, &film, "kitchen").await;
+}
