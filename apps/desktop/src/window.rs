@@ -1,0 +1,144 @@
+//! The windows: the small one, the one to draw a rectangle on, and a display's own
+//! settings page.
+
+use contrail_sender::Ask;
+use contrail_sender::view::{Scene, View};
+use tauri::webview::WebviewWindowBuilder;
+use tauri::{AppHandle, Manager, WebviewUrl, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::app::{self, App};
+use crate::receiving::Page;
+use crate::tray;
+
+pub const MAIN: &str = "main";
+const REGION: &str = "region";
+const DISPLAY: &str = "display";
+
+pub fn make_main(handle: &AppHandle, visible: bool) -> tauri::Result<()> {
+    let window = WebviewWindowBuilder::new(handle, MAIN, WebviewUrl::App("index.html".into()))
+        .title("Contrail")
+        .inner_size(420.0, 720.0)
+        .min_inner_size(340.0, 480.0)
+        .visible(visible)
+        .build()?;
+    let handle = handle.clone();
+    window.on_window_event(move |event| match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            close(&handle);
+        }
+        WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+            if let Some(path) = paths.first() {
+                handle.state::<App>().sender.ask(Ask::File(path.clone()));
+            }
+        }
+        _ => {}
+    });
+    Ok(())
+}
+
+pub fn show(handle: &AppHandle) {
+    if let Some(window) = handle.get_webview_window(MAIN) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+/// With an icon in the tray the program stays there. Without one, people would not find it
+/// again, so it only stays while something needs it.
+fn close(handle: &AppHandle) {
+    let app = handle.state::<App>();
+    let busy = app::is_showing(&app.sender.view().borrow()) || app.receiver.is_on();
+    if tray::is_there() || busy {
+        if let Some(window) = handle.get_webview_window(MAIN) {
+            let _ = window.hide();
+        }
+    } else {
+        app::quit(handle);
+    }
+}
+
+/// Brings the window up when a person is needed, and takes the rectangle away when it has
+/// done its work.
+pub fn follow(handle: &AppHandle, now: &View, before: Option<&View>) {
+    let was_region = before.is_some_and(|before| before.scene == Scene::Region);
+    if now.scene == Scene::Region && !was_region {
+        // It would lie over what the person wants to show.
+        if let Some(window) = handle.get_webview_window(MAIN) {
+            let _ = window.hide();
+        }
+    } else if now.scene != Scene::Region && was_region {
+        if let Some(window) = handle.get_webview_window(REGION) {
+            let _ = window.destroy();
+        }
+        show(handle);
+    }
+    let needs_someone = |scene| {
+        matches!(
+            scene,
+            Scene::Trouble | Scene::Number | Scene::Replace | Scene::Several | Scene::Picking
+        )
+    };
+    if needs_someone(now.scene) && before.is_none_or(|before| before.scene != now.scene) {
+        show(handle);
+    }
+}
+
+/// The screen as it was a moment ago, to draw on. That way it does not matter where the
+/// desktop puts our window, or that it may not know where it is.
+pub fn open_region(handle: &AppHandle) {
+    if handle.get_webview_window(REGION).is_some() {
+        return;
+    }
+    let made = WebviewWindowBuilder::new(handle, REGION, WebviewUrl::App("region.html".into()))
+        .title("Draw a rectangle")
+        .decorations(false)
+        .fullscreen(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .build();
+    if let Err(error) = made {
+        tracing::error!(%error, "no window to draw a rectangle on");
+        handle.state::<App>().sender.ask(Ask::Region(None));
+    }
+}
+
+pub fn choose_file(handle: &AppHandle) {
+    let endings: Vec<&str> = contrail_sender::kinds::endings().collect();
+    let app = handle.clone();
+    let mut dialog = handle
+        .dialog()
+        .file()
+        .set_title("Show a file")
+        .add_filter("Videos, pictures and music", &endings);
+    if let Some(window) = handle.get_webview_window(MAIN) {
+        dialog = dialog.set_parent(&window);
+    }
+    dialog.pick_file(move |chosen| {
+        if let Some(path) = chosen.and_then(|chosen| chosen.into_path().ok()) {
+            app.state::<App>().sender.ask(Ask::File(path));
+        }
+    });
+}
+
+pub fn open_display_settings(handle: &AppHandle, page: &Page) -> anyhow::Result<()> {
+    if let Some(window) = handle.get_webview_window(DISPLAY) {
+        window.set_focus()?;
+        return Ok(());
+    }
+    let address = format!("http://localhost:{}/", page.port).parse()?;
+    // The page keeps the key under this name once somebody has typed it.
+    let key = serde_json::to_string(&page.key)?;
+    let script = format!(
+        "if (location.origin === 'http://localhost:{}') localStorage.setItem('contrail-display-key', {key})",
+        page.port
+    );
+    WebviewWindowBuilder::new(handle, DISPLAY, WebviewUrl::External(address))
+        .title("Settings of this display")
+        .inner_size(720.0, 760.0)
+        .initialization_script(script)
+        .build()?;
+    Ok(())
+}

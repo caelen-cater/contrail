@@ -1,0 +1,294 @@
+/**
+ * The desktop app's way of sending, against a relay and a display without a screen.
+ *
+ *   cargo build -p contrail-receiver && cargo build -p contrail-sender --example send
+ *   bun src/desktop.ts            everything
+ *   bun src/desktop.ts mirror     only the tests with "mirror" in their name
+ */
+import { join } from 'node:path'
+import { serveMedia, type MediaServer } from './media.ts'
+import { measure, readFrames } from './frames.ts'
+import { Desk } from './desk.ts'
+import { NotRun, type Relay, until, World } from './world.ts'
+
+const LATENCY_LIMIT = Number(process.env['LATENCY_LIMIT'] ?? 100)
+
+interface Stage {
+  world: World
+  relay: Relay
+  media: MediaServer
+}
+
+function expect(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message)
+}
+
+const near = (value: number | null | undefined, wanted: number, by: number) => value != null && Math.abs(value - wanted) <= by
+const GUESTS = '[policy]\napproval = "open"\n'
+
+const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
+  async 'mirror by typed code, with someone at the display saying yes'({ world, relay }) {
+    const tv = await world.receiver('Kitchen TV', relay)
+    const sam = await Desk.start(world, 'sam', relay)
+    sam.say(`code ${(await tv.status()).pairing.code}`)
+    await sam.scene('ready')
+    expect((await tv.status()).approval === null, 'the display asked before anyone pressed Share')
+    const pressed = performance.now()
+    sam.say('share screen')
+    await sam.scene('approve', 'number')
+    await tv.approve()
+    await tv.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+    const took = Math.round(performance.now() - pressed)
+    const view = await sam.scene('mirror')
+    expect(view.showing?.source === 'screen' && view.display?.name === 'Kitchen TV' && view.display.known, `the window says ${JSON.stringify(view)}`)
+    await Bun.sleep(6000)
+    const seen = measure(readFrames(tv.frames))
+    expect(seen.frames > 100, `only ${seen.frames} pictures came out of the decoder`)
+    expect(seen.unreadable <= seen.frames * 0.01, `${seen.unreadable} of ${seen.frames} pictures were damaged`)
+    expect(seen.width === 1280 && seen.height === 720, `the picture is ${seen.width} by ${seen.height}`)
+    expect(seen.median < LATENCY_LIMIT, `the picture is ${seen.median} ms late`)
+    sam.say('stop')
+    await tv.waitFor('the home screen', ({ showing, cast }) => showing === 'home' && cast.state === 'idle')
+    await sam.scene('ready')
+    return `picture up ${took} ms after the press, ${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn to decoded (95%: ${seen.p95} ms)`
+  },
+
+  async 'a link connects without a question, and the next time without a code'({ world, relay }) {
+    const tv = await world.receiver('Lobby', relay)
+    const ana = await Desk.start(world, 'ana', relay)
+    ana.say(`open ${(await tv.status()).pairing.url}`)
+    await ana.scene('ready')
+    ana.say('share screen')
+    await tv.approve()
+    await ana.scene('mirror')
+    ana.say('home')
+    await tv.waitFor('the home screen', ({ showing }) => showing === 'home')
+    // There may be displays of others on this network, which it does not know.
+    const known = (await ana.scene('home')).displays.filter(display => display.known)
+    expect(known.length === 1 && known[0]!.name === 'Lobby', `it knows ${JSON.stringify(known)}`)
+    ana.say(`display ${known[0]!.id}`)
+    await ana.scene('ready')
+    ana.say('share screen')
+    await ana.scene('mirror')
+    await tv.waitFor('the picture', ({ cast, approval }) => cast.state === 'playing' && approval === null)
+    // The program ends, and what it showed goes with it.
+    ana.say('quit')
+    await tv.waitFor('the home screen again', ({ showing }) => showing === 'home', 5000)
+  },
+
+  async 'a code of a display on this network goes straight to it'({ world, relay }) {
+    const tv = await world.receiver('Porch', relay, GUESTS)
+    const sam = await Desk.start(world, 'sam', relay)
+    const { half, id } = (await sam.waitFor('the display to be found', view => view.displays.some(({ name }) => name === 'Porch'), 10_000)).displays.find(({ name }) => name === 'Porch')!
+    const code = (await tv.status()).pairing.code!
+    expect(code.startsWith(half!), `${half} is not the beginning of ${code}`)
+    await relay.stop()
+    sam.say(`code ${code}`)
+    const { display } = await sam.scene('ready')
+    expect(display?.id === id, 'that is another display')
+    await Bun.sleep(1000)
+    sam.say('share screen')
+    await sam.scene('mirror')
+    await until('pictures', () => readFrames(tv.frames).length > 20)
+  },
+
+  async 'a wrong code says so, and does not ask on the display'({ world, relay }) {
+    const tv = await world.receiver('Office', relay)
+    const sam = await Desk.start(world, 'sam', relay)
+    const code = (await tv.status()).pairing.code!
+    sam.say(`code ${code.slice(0, -1)}${code.endsWith('A') ? 'C' : 'A'}`)
+    const { failure } = await sam.scene('trouble')
+    expect(failure?.reason === 'bad_code', `it says ${JSON.stringify(failure)}`)
+    const status = await tv.status()
+    expect(status.approval === null && status.showing === 'home', 'the display reacted to a wrong code')
+    sam.say('home')
+    sam.say('code 22 2222')
+    const { codeFailure } = await sam.waitFor('a word about the code', view => view.codeFailure !== null)
+    expect(codeFailure?.reason === 'code_unknown', `it says ${JSON.stringify(codeFailure)}`)
+  },
+
+  async 'the display asks for a number when nobody can press a button on it'({ world, relay, media }) {
+    const tv = await world.receiver('Corridor', relay, '[policy]\napproval_method = "number"\n')
+    const ana = await Desk.start(world, 'ana', relay)
+    ana.say(`open ${(await tv.status()).pairing.url}`)
+    ana.say(`play ${media.origin}/film.mp4`)
+    await ana.scene('number')
+    const { approval } = await tv.waitFor('the question', status => status.approval?.method === 'number')
+    ana.say(`number ${approval!.number === '11' ? '12' : '11'}`)
+    await ana.waitFor('a word about the number', view => view.numberWrong)
+    ana.say(`number ${approval!.number}`)
+    await tv.waitFor('the film', ({ cast }) => cast.state === 'playing')
+    await ana.scene('remote')
+  },
+
+  async 'a link plays, pauses, jumps and gets louder, and goes on when its sender leaves'({ world, relay, media }) {
+    const tv = await world.receiver('Den', relay, GUESTS)
+    const sam = await Desk.start(world, 'sam', relay)
+    sam.say(`open ${(await tv.status()).pairing.url}`)
+    sam.say(`play ${media.origin}/hls/index.m3u8`)
+    await tv.waitFor('the stream', ({ cast }) => cast.state === 'playing' && near(cast.media?.duration, 60_000, 1500))
+    const view = await sam.waitFor('the remote control', view => view.scene === 'remote' && view.playing?.state === 'playing')
+    expect(view.playing!.ours && view.playing!.title === 'index', `it says ${JSON.stringify(view.playing)}`)
+    sam.say('pause')
+    await tv.waitFor('a pause', ({ cast }) => cast.state === 'paused', 3000)
+    sam.say('seek 30000')
+    // To where a picture stands on its own.
+    await tv.waitFor('a jump', ({ cast }) => near(cast.media?.position, 30_000, 4100), 5000)
+    sam.say('volume 33')
+    await tv.waitFor('another volume', ({ cast }) => cast.volume.level === 33, 3000)
+    sam.say('resume')
+    await tv.waitFor('the stream again', ({ cast }) => cast.state === 'playing', 5000)
+    sam.say('quit')
+    await Bun.sleep(1500)
+    expect((await tv.status()).cast.state === 'playing', 'the stream ended with its sender')
+  },
+
+  async 'a file goes straight across the network'({ world, relay, media }) {
+    const tv = await world.receiver('Studio', relay, GUESTS)
+    const ana = await Desk.start(world, 'ana', relay)
+    ana.say(`open ${(await tv.status()).pairing.url}`)
+    ana.say(`file ${media.folder}/film.mp4`)
+    const { cast } = await tv.waitFor('the file', ({ cast }) => cast.state === 'playing' && near(cast.media?.duration, 60_000, 500))
+    expect(cast.session?.mode === 'url' && cast.media?.title === 'film', `it is ${JSON.stringify(cast)}`)
+    await ana.scene('remote')
+    ana.say('seek 40000')
+    await tv.waitFor('a jump into the file', ({ cast }) => (cast.media?.position ?? 0) > 39_000 && cast.state === 'playing', 8000)
+    ana.say('quit')
+    await tv.waitFor('the end, because its sender left', ({ showing }) => showing === 'home', 10_000)
+  },
+
+  async 'a file goes over the media connection when a relay is in between'({ world, relay, media }) {
+    const tv = await world.receiver('Annexe', relay, GUESTS)
+    const ana = await Desk.start(world, 'ana', relay)
+    // A code says nothing about where the display is.
+    ana.say(`code ${(await tv.status()).pairing.code}`)
+    await ana.scene('ready')
+    ana.say(`file ${media.folder}/film.mp4`)
+    await tv.waitFor('the file', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'file' && near(cast.media?.duration, 60_000, 500))
+    await ana.scene('remote')
+    ana.say('seek 40000')
+    await tv.waitFor('a jump into the file', ({ cast }) => (cast.media?.position ?? 0) > 39_000 && cast.state === 'playing', 8000)
+    ana.say(`file ${media.folder}/plan.png`)
+    await tv.waitFor('a picture after it', ({ cast }) => cast.state === 'playing' && cast.media?.mime === 'image/png')
+  },
+
+  async 'someone else is asked about before their cast is replaced'({ world, relay, media }) {
+    const tv = await world.receiver('Hall', relay, GUESTS)
+    const [sam, ana] = [await Desk.start(world, 'sam', relay), await Desk.start(world, 'ana', relay)]
+    const { url } = (await tv.status()).pairing
+    sam.say(`open ${url}`)
+    sam.say(`play ${media.origin}/film.mp4`)
+    const first = await tv.waitFor('the film', ({ cast }) => cast.state === 'playing')
+    // Ana does not know yet that something is on.
+    ana.say(`open ${url}`)
+    ana.say('share screen')
+    const { replace } = await ana.scene('replace')
+    expect(replace === 'A test', `it names ${replace}`)
+    expect((await tv.status()).cast.session?.sid === first.cast.session?.sid, 'the film was replaced without asking')
+    ana.say('replace')
+    await tv.waitFor('the new cast', ({ cast }) => cast.session?.mode === 'mirror' && cast.state === 'playing')
+    await sam.waitFor('the first one to be told', view => view.note === 'replaced')
+    // Whoever sees whose cast it is has agreed to replace it.
+    await sam.waitFor('the name of the other', view => view.scene === 'remote' && view.playing?.ours === false)
+    sam.say(`play ${media.origin}/film.mp4`)
+    await tv.waitFor('the film again', ({ cast }) => cast.session?.mode === 'url' && cast.state === 'playing')
+    expect(!sam.scenes.includes('replace'), 'it asked although it had said')
+  },
+
+  async 'a mirror pauses for longer than a lost connection may last'({ world, relay }) {
+    const tv = await world.receiver('Gallery', relay, GUESTS)
+    const ana = await Desk.start(world, 'ana', relay)
+    ana.say(`open ${(await tv.status()).pairing.url}`)
+    ana.say('share screen')
+    await ana.scene('mirror')
+    await until('pictures', () => readFrames(tv.frames).length > 20)
+    const { sid } = (await tv.status()).cast.session!
+    ana.say('pause')
+    await ana.waitFor('the pause', view => view.showing?.held === true)
+    await Bun.sleep(500)
+    const before = readFrames(tv.frames).length
+    await Bun.sleep(17_000)
+    const paused = await tv.status()
+    expect(paused.cast.state === 'playing' && paused.cast.session?.sid === sid, `a pause ended the cast: ${JSON.stringify(paused.cast)}`)
+    expect(readFrames(tv.frames).length <= before + 1, 'pictures arrive during a pause')
+    ana.say('resume')
+    await until('pictures again', () => readFrames(tv.frames).length > before + 20)
+  },
+
+  async 'a cast outlives a restart of the relay'({ world, relay }) {
+    const tv = await world.receiver('Foyer', relay, GUESTS)
+    const sam = await Desk.start(world, 'sam', relay)
+    sam.say(`code ${(await tv.status()).pairing.code}`)
+    await sam.scene('ready')
+    sam.say('share screen')
+    await sam.scene('mirror')
+    await relay.stop()
+    await sam.waitFor('a word about the connection', view => !view.connected)
+    const before = readFrames(tv.frames).length
+    await until('pictures without a relay', () => readFrames(tv.frames).length > before + 30)
+    await relay.start()
+    await sam.waitFor('the connection again', view => view.connected, 40_000)
+    sam.say('stop')
+    await tv.waitFor('the home screen', ({ showing }) => showing === 'home', 40_000)
+  },
+
+  async 'mirror through a TURN server'({ world }) {
+    const relay = await world.relay(await world.turn())
+    const tv = await world.receiver('Shed', relay, GUESTS)
+    const sam = await Desk.start(world, 'sam', relay, { CONTRAIL_ONLY_RELAYED: '1' })
+    sam.say(`code ${(await tv.status()).pairing.code}`)
+    await sam.scene('ready')
+    sam.say('share screen')
+    await sam.scene('mirror')
+    await Bun.sleep(4000)
+    const seen = measure(readFrames(tv.frames))
+    expect(seen.median < 250, `the picture is ${seen.median} ms late`)
+    return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn to decoded (95%: ${seen.p95} ms)`
+  },
+
+  async 'media that cannot be played says so, and a display that is off is said to be off'({ world, relay, media }) {
+    const tv = await world.receiver('Attic', relay, GUESTS)
+    const sam = await Desk.start(world, 'sam', relay)
+    sam.say(`open ${(await tv.status()).pairing.url}`)
+    sam.say(`play ${media.origin}/missing.mp4`)
+    const missing = await sam.scene('trouble')
+    expect(missing.failure?.reason === 'load_failed', `it says ${JSON.stringify(missing.failure)}`)
+    sam.say('home')
+    await world.unplug('Attic')
+    const { displays } = await sam.scene('home')
+    sam.say(`display ${displays.find(display => display.known)!.id}`)
+    const off = await sam.waitFor('the reason', view => view.failure !== null, 25_000)
+    expect(off.failure?.reason === 'offline', `it says ${JSON.stringify(off.failure)}`)
+  },
+}
+
+const wanted = process.argv[2]?.toLowerCase()
+const chosen = Object.entries(tests).filter(([name]) => !wanted || name.toLowerCase().includes(wanted))
+if (!chosen.length) throw new Error(`No test has "${wanted}" in its name`)
+const shared = new World()
+const media = await serveMedia(join(shared.folder, 'media'))
+let failures = 0
+let skipped = 0
+for (const [name, test] of chosen) {
+  const world = new World()
+  const started = performance.now()
+  let failed = false
+  try {
+    const note = await test({ world, relay: await world.relay(), media })
+    console.log(`ok    ${name} (${Math.round(performance.now() - started)} ms)${note ? `\n      ${note}` : ''}`)
+  } catch (error) {
+    if (error instanceof NotRun && !process.env['CI']) {
+      skipped++
+      console.log(`skip  ${name}: ${error.message}`)
+    } else {
+      failed = true
+      failures++
+      console.log(`FAIL  ${name}\n      ${error instanceof Error ? error.message : error}\n${world.logs(40)}`)
+    }
+  }
+  await world.close(failed || Boolean(process.env['KEEP']))
+}
+media.close()
+await shared.close(false)
+console.log(failures ? `${failures} of ${chosen.length} failed` : `${chosen.length - skipped} passed${skipped ? `, ${skipped} not run` : ''}`)
+process.exit(failures ? 1 : 0)

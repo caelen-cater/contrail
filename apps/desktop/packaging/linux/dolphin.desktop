@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=video/*;audio/*;image/*;
+Actions=send;
+X-KDE-MaxNumberOfUrls=1
+
+[Desktop Action send]
+Name=Send to Contrail
+Icon=sh.contrail.Desktop
+Exec=contrail %f

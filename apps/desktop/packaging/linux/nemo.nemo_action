@@ -1,0 +1,8 @@
+[Nemo Action]
+Name=Send to Contrail
+Comment=Show this file on a display
+Exec=contrail %F
+Icon-Name=sh.contrail.Desktop
+Selection=s
+Mimetypes=video/*;audio/*;image/*;
+Quote=double

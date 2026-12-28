@@ -19,6 +19,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY core core
 # Cargo reads the manifest of every member of the workspace.
 COPY apps/receiver-linux apps/receiver-linux
+COPY apps/desktop apps/desktop
 COPY interop interop
 RUN core/build-wasm.sh
 

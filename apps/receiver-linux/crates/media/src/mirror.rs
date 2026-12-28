@@ -1,10 +1,10 @@
 //! Mirroring, and the data channel of a file cast: webrtcbin as the side that answers.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, anyhow, bail};
+use anyhow::{Context, anyhow};
 use gst::glib;
 use gst::prelude::*;
 use gst_webrtc::{
@@ -13,23 +13,20 @@ use gst_webrtc::{
 };
 
 use super::channel_file::ChannelFiles;
+use super::peer::{CONGESTION_CONTROL, IceServer, add_candidate, check, watch_silence, webrtcbin};
 use super::playback::audio_sink;
-use super::resolve::resolve_candidate;
 use super::{
     Decoder, Decoders, FailureKind, MediaEvent, PlayState, Reporter, VideoCodec, VideoOutput,
     Volume,
 };
 
 const FILE_CHANNEL: &str = "contrail.file.1";
-const CONGESTION_CONTROL: &str =
-    "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01";
 
 /// How long to wait for a packet that is late. In-order packets go straight
 /// through, so this costs nothing on a good network.
 const JITTER_BUFFER: u32 = 40;
 
-/// webrtcbin does not notice that the other side is gone. A live peer sends
-/// something at least every second, so silence says it instead.
+/// A browser sends something at least every second.
 const SILENCE: Duration = Duration::from_secs(4);
 /// How long video may arrive without a picture coming out before a fresh one is asked
 /// for, and asked for again. Browsers ignore a request that comes less than 300 ms
@@ -39,13 +36,6 @@ const STARVED: Duration = Duration::from_millis(500);
 /// Constrained baseline, level 4.2: enough for 1080p60. webrtcbin leaves the
 /// level out, and browsers then assume 3.1, which stops at 720p30.
 const H264_PROFILE_LEVEL: &str = "42e02a";
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IceServer {
-    pub urls: Vec<String>,
-    pub username: Option<String>,
-    pub credential: Option<String>,
-}
 
 pub(super) struct MirrorOptions {
     pub generation: u64,
@@ -81,17 +71,7 @@ impl Mirror {
         let lines = choose_formats(&offer, &options.decoders)?;
 
         let pipeline = gst::Pipeline::new();
-        let webrtc = gst::ElementFactory::make("webrtcbin")
-            .property_from_str("bundle-policy", "max-bundle")
-            .property("latency", JITTER_BUFFER)
-            .build()?;
-        for uri in options.ice_servers.iter().flat_map(ice_uris) {
-            if uri.starts_with("stun") {
-                webrtc.set_property("stun-server", &uri);
-            } else if !webrtc.emit_by_name::<bool>("add-turn-server", &[&uri]) {
-                tracing::warn!("a TURN server address was refused");
-            }
-        }
+        let webrtc = webrtcbin(&options.ice_servers, JITTER_BUFFER)?;
         pipeline.add(&webrtc)?;
 
         let mirror = Self {
@@ -103,7 +83,13 @@ impl Mirror {
             stopped: Arc::new(AtomicBool::new(false)),
         };
         mirror.connect_signals(&report);
-        mirror.watch_silence(&report);
+        let out = report.clone();
+        watch_silence(
+            &mirror.pipeline,
+            mirror.stopped.clone(),
+            SILENCE,
+            move |quiet| out.send(MediaEvent::Connected(!quiet)),
+        );
         mirror.connect_media(options.decoders, output, &report);
         mirror.watch_bus(&report);
         mirror.pipeline.set_state(gst::State::Playing)?;
@@ -217,55 +203,6 @@ impl Mirror {
             });
     }
 
-    fn watch_silence(&self, report: &Reporter) {
-        let started = Instant::now();
-        let last = Arc::new(AtomicU64::new(0));
-        let heard = last.clone();
-        self.pipeline
-            .connect_deep_element_added(move |_, _, element| {
-                if element
-                    .factory()
-                    .is_none_or(|factory| factory.name() != "nicesrc")
-                {
-                    return;
-                }
-                let Some(pad) = element.static_pad("src") else {
-                    return;
-                };
-                let heard = heard.clone();
-                pad.add_probe(
-                    gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
-                    move |_, _| {
-                        heard.store(started.elapsed().as_millis() as u64, Ordering::Relaxed);
-                        gst::PadProbeReturn::Ok
-                    },
-                );
-            });
-
-        let (stopped, report) = (self.stopped.clone(), report.clone());
-        let watch = move || {
-            let mut silent = false;
-            while !stopped.load(Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_millis(500));
-                let heard = last.load(Ordering::Relaxed);
-                if heard == 0 {
-                    continue;
-                }
-                let quiet = started
-                    .elapsed()
-                    .saturating_sub(Duration::from_millis(heard))
-                    > SILENCE;
-                if quiet != silent {
-                    silent = quiet;
-                    report.send(MediaEvent::Connected(!quiet));
-                }
-            }
-        };
-        let _ = std::thread::Builder::new()
-            .name("mirror-watch".into())
-            .spawn(watch);
-    }
-
     fn connect_media(&self, decoders: Decoders, output: Arc<dyn VideoOutput>, report: &Reporter) {
         let pipeline = self.pipeline.downgrade();
         let volume = self.volume.clone();
@@ -311,31 +248,9 @@ impl Mirror {
     }
 
     pub(super) fn remote_candidate(&self, generation: u64, candidate: &str, mline: u32) {
-        if generation != self.generation || candidate.is_empty() {
-            return;
+        if generation == self.generation {
+            add_candidate(&self.webrtc, candidate, mline, &self.stopped);
         }
-        if !candidate.contains(".local ") {
-            self.webrtc
-                .emit_by_name::<()>("add-ice-candidate", &[&mline, &candidate]);
-            return;
-        }
-        // Looking a name up can take seconds, and the caller has other things to do.
-        let (webrtc, candidate, stopped) = (
-            self.webrtc.downgrade(),
-            candidate.to_owned(),
-            self.stopped.clone(),
-        );
-        let look_up = move || {
-            if let Some(candidate) = resolve_candidate(&candidate)
-                && !stopped.load(Ordering::Relaxed)
-                && let Some(webrtc) = webrtc.upgrade()
-            {
-                webrtc.emit_by_name::<()>("add-ice-candidate", &[&mline, &candidate]);
-            }
-        };
-        let _ = std::thread::Builder::new()
-            .name("candidate".into())
-            .spawn(look_up);
     }
 
     /// The address that the player reads a file of the sender from.
@@ -361,16 +276,6 @@ impl Drop for Mirror {
         self.files.closed();
         let _ = self.pipeline.set_state(gst::State::Null);
     }
-}
-
-fn check(
-    reply: Result<Option<&gst::StructureRef>, gst::PromiseError>,
-) -> anyhow::Result<Option<&gst::StructureRef>> {
-    let reply = reply.map_err(|error| anyhow!("{error:?}"))?;
-    if let Some(error) = reply.and_then(|reply| reply.get::<glib::Error>("error").ok()) {
-        bail!("{error}");
-    }
-    Ok(reply)
 }
 
 /// One payload type for each audio and video line of the offer. For video that is
@@ -483,45 +388,6 @@ fn raise_h264_level(sdp: &str, payload: i32) -> String {
         lines.insert(at + 1, format!("{prefix}packetization-mode=1;level-asymmetry-allowed=1;profile-level-id={H264_PROFILE_LEVEL}"));
     }
     lines.join("\r\n") + "\r\n"
-}
-
-/// Addresses in the form webrtcbin wants, with user and password percent-encoded:
-/// TURN user names contain colons.
-fn ice_uris(server: &IceServer) -> Vec<String> {
-    let encode = |text: &Option<String>| {
-        text.as_deref()
-            .unwrap_or_default()
-            .bytes()
-            .fold(String::new(), |mut out, byte| {
-                if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-                    out.push(byte as char);
-                } else {
-                    out += &format!("%{byte:02X}");
-                }
-                out
-            })
-    };
-    let uris = server.urls.iter().filter_map(|url| {
-        let (scheme, rest) = url.split_once(':')?;
-        match scheme {
-            "stun" => Some(format!("stun://{}", rest.split('?').next()?)),
-            "turn" | "turns" => {
-                let (host, query) = rest.split_once('?').unwrap_or((rest, ""));
-                let transport = query
-                    .split('&')
-                    .find(|part| part.starts_with("transport="))
-                    .map(|t| format!("?{t}"))
-                    .unwrap_or_default();
-                Some(format!(
-                    "{scheme}://{}:{}@{host}{transport}",
-                    encode(&server.username),
-                    encode(&server.credential)
-                ))
-            }
-            _ => None,
-        }
-    });
-    uris.collect()
 }
 
 fn connect_file_channel(channel: &WebRTCDataChannel, files: &Arc<ChannelFiles>) {
@@ -730,6 +596,7 @@ fn apply_volume(element: &gst::Element, volume: Volume) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicU64;
 
     const CHROME: &str = include_str!("../tests/fixtures/chrome-offer.sdp");
 
@@ -858,24 +725,5 @@ mod tests {
         assert!(without.contains(
             "a=fmtp:102 packetization-mode=1;level-asymmetry-allowed=1;profile-level-id=42e02a"
         ));
-    }
-
-    #[test]
-    fn writes_turn_addresses_the_way_webrtcbin_reads_them() {
-        let server = IceServer {
-            urls: vec![
-                "turn:turn.example.org:3478?transport=udp".into(),
-                "stun:stun.example.org:3478".into(),
-            ],
-            username: Some("1735000000:abc".into()),
-            credential: Some("a/b=".into()),
-        };
-        assert_eq!(
-            ice_uris(&server),
-            [
-                "turn://1735000000%3Aabc:a%2Fb%3D@turn.example.org:3478?transport=udp",
-                "stun://stun.example.org:3478"
-            ]
-        );
     }
 }

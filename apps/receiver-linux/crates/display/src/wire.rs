@@ -180,7 +180,7 @@ async fn connect(url: &str, tls: Option<Arc<ClientConfig>>) -> anyhow::Result<Bo
     ))
 }
 
-pub(crate) async fn fetch(
+pub async fn fetch(
     request: HttpRequest,
     tls: Option<Arc<ClientConfig>>,
 ) -> anyhow::Result<HttpResponse> {

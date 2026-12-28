@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "window",
+  "description": "What our own pages may ask for besides the commands of src/bridge.rs.",
+  "windows": ["main", "region"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

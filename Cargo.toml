@@ -8,6 +8,8 @@ members = [
   "apps/receiver-linux",
   "apps/receiver-linux/crates/display",
   "apps/receiver-linux/crates/media",
+  "apps/desktop",
+  "apps/desktop/crates/sender",
   "interop/cast",
   "interop/send",
   "interop/serve",
@@ -28,6 +30,7 @@ publish = false
 contrail-core = { path = "core/contrail-core" }
 contrail-display = { path = "apps/receiver-linux/crates/display" }
 contrail-media = { path = "apps/receiver-linux/crates/media" }
+contrail-sender = { path = "apps/desktop/crates/sender" }
 
 [profile.release]
 lto = "thin"

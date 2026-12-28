@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Contrail",
+  "mainBinaryName": "contrail",
+  "identifier": "sh.contrail.Desktop",
+  "build": { "frontendDist": "ui/dist" },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.ico"],
+    "category": "Utility",
+    "shortDescription": "Put a screen, a video or a file on any display",
+    "longDescription": "Put a screen, a video or a file on any display, on the same network or over the internet, and use this computer as a display. Open source, and nobody needs an account.",
+    "homepage": "https://contrail.sh",
+    "license": "Apache-2.0",
+    "licenseFile": "../../LICENSE"
+  }
+}

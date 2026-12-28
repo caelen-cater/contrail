@@ -4,11 +4,12 @@
 mod caps;
 mod channel_file;
 mod mirror;
+pub mod peer;
 mod playback;
 mod resolve;
 
 pub use caps::{Decoder, Decoders, VideoCodec, probe};
-pub use mirror::IceServer;
+pub use peer::IceServer;
 
 use std::sync::{Arc, Mutex};
 

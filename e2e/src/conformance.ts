@@ -4,23 +4,10 @@
  *   bun src/conformance.ts            both
  *   bun src/conformance.ts sender     the web sender only, or `receiver`
  */
-import { spawn } from 'bun'
 import { Person, startBrowser } from './browser.ts'
 import { serveMedia } from './media.ts'
-import { type Receiver, ROOT, World } from './world.ts'
-
-/** Runs the suite, and passes on every line it says. */
-async function suite(words: string[], heard: (line: string) => void): Promise<number> {
-  const run = spawn(['bun', 'spec/conformance/src/main.ts', ...words], { cwd: ROOT, stdout: 'pipe', stderr: 'inherit', stdin: 'pipe' })
-  let rest = ''
-  for await (const chunk of run.stdout.pipeThrough(new TextDecoderStream())) {
-    process.stdout.write(chunk)
-    const lines = (rest + chunk).split('\n')
-    rest = lines.pop()!
-    lines.forEach(heard)
-  }
-  return run.exited
-}
+import { suite } from './suite.ts'
+import { type Receiver, World } from './world.ts'
 
 async function receiver(world: World): Promise<number> {
   const media = await serveMedia(`${world.folder}/media`)

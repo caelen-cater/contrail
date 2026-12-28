@@ -1,0 +1,56 @@
+# Contrail for Linux and Windows
+
+A small window that sends a screen, a window, a part of the screen, a file or a link to a display, and can make this computer a display itself. It lives in the tray. The Linux side works. Windows is next.
+
+```bash
+sudo apt install -y $(cat apps/desktop/packaging/linux/*-packages.txt apps/receiver-linux/packaging/*-packages.txt)
+bun install && bun run --cwd apps/desktop build
+cargo build --release -p contrail-desktop -p contrail-receiver
+target/release/contrail
+```
+
+`contrail --help` says what it takes on the command line. A second start hands what it was given to the first.
+
+| Folder | What is in it |
+| --- | --- |
+| `src/` | The app: windows, tray, keys, settings, and the display that it starts. Tauri 2 |
+| `crates/sender/` | Everything about sending, without a window. `examples/send.rs` runs it from a terminal, and tests use that |
+| `ui/` | The pages in the window: TypeScript without a framework, on the web sender's stylesheet, icons and code field |
+| `packaging/linux/` | The `.deb`, the menus of the file managers, and what they need |
+
+## How it works
+
+**The window is only a window.** WebKitGTK is built without WebRTC, so nothing that has to do with the protocol, the screen or the picture is in the page. `crates/sender` is one task that owns all of it. It tells the page the whole state every time something changes (`view.rs`), and the page asks for things by name (`src/bridge.rs`, `ui/src/bridge.ts`).
+
+**The screen.** Where the desktop has the ScreenCast portal, as every Wayland desktop does, it asks what to share, and the picture comes through PipeWire. The desktop remembers the answer for a screen, so people are asked once. An X11 desktop without the portal gets `ximagesrc` and a list of our own. A part of the screen is drawn on a still picture of it, so it does not matter whether the desktop says where its windows are.
+
+**The sound** is the monitor of the default output, from the sound server. A computer without one sends the picture alone.
+
+**The picture** goes through the first encoder that works: NVENC, VA-API, Quick Sync, AMF or Media Foundation, and OpenH264 where there is none of them. Each has to encode three pictures before it is trusted. x264 is under the GPL, so it is not in the list. `webrtcbin` sends, and `rtpgccbwe` tells the encoder what the network carries.
+
+**A file** goes straight to a display on the same network, which reads it over HTTP at an address nobody can guess. When that does not work, or a relay is in between, it goes over the data channel.
+
+**Being a display** is another program, `contrail-receiver`. It draws with GTK 4 and WebKitGTK 6.0, and Tauri with GTK 3 and WebKitGTK 4.1, and the two versions of GTK cannot be in one process. The app starts it, reads its status from its local API, and ends it. It uses its usual settings, so it is the same display whichever way it is started.
+
+## Look at it
+
+```bash
+cd apps/desktop
+bunx vite build --mode mock --outDir /tmp/ui && node ui/test/shots.mjs /tmp/ui /tmp/shots
+```
+
+This makes a picture of every state of the window, light and dark. `bun run dev` and `http://127.0.0.1:5274/?show=mirror` show one of them in a browser, against a make-believe app (`ui/src/mock.ts`).
+
+## Test it
+
+```bash
+cargo test -p contrail-desktop -p contrail-sender
+bun run --cwd apps/desktop test
+cargo build -p contrail-desktop -p contrail-receiver && cargo build -p contrail-sender --example send
+cd e2e
+bun src/desktop.ts               # sending, against a relay and a display without a screen
+bun src/desktop-conformance.ts   # the conformance suite, as a sender
+bun src/desktop-app.ts           # the app itself in Xvfb, pressed through WebDriver
+```
+
+The last one needs `xvfb openbox dbus xdotool webkit2gtk-driver`. The pictures it sends have the time drawn into them, and it reads that back from what the display decoded.

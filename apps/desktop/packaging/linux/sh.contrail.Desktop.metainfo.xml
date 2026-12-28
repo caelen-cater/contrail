@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>sh.contrail.Desktop</id>
+  <name>Contrail</name>
+  <summary>Put a screen, a video or a file on any display</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="sh.contrail"><name>Caelen Cater</name></developer>
+  <url type="homepage">https://contrail.sh</url>
+  <url type="vcs-browser">https://github.com/caelen-cater/contrail</url>
+  <launchable type="desktop-id">sh.contrail.Desktop.desktop</launchable>
+  <description>
+    <p>The display shows a code. Type it, press one button, and your screen is there: on the same network or over the internet, without an account.</p>
+    <ul>
+      <li>Share a screen, a window or a part of the screen, with its sound</li>
+      <li>Show a video, a picture or music from a file or a link, and control it from here</li>
+      <li>Use this computer as a display that others can share to</li>
+    </ul>
+    <p>The picture goes straight from one device to the other when the network lets it, and everything is encrypted between the two.</p>
+  </description>
+  <branding>
+    <color type="primary" scheme_preference="light">#eaf1f5</color>
+    <color type="primary" scheme_preference="dark">#0c1826</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <provides><binary>contrail</binary></provides>
+  <releases><release version="0.1.0" date="2026-12-28"/></releases>
+</component>

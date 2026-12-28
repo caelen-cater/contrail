@@ -1,0 +1,198 @@
+//! What both ends of a media connection need to know about webrtcbin. The display
+//! answers with it (`mirror.rs`), and the desktop app makes the offer.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use anyhow::{anyhow, bail};
+use gst::glib;
+use gst::prelude::*;
+
+use crate::resolve::resolve_candidate;
+
+/// webrtcbin leaves this header extension out of what it writes unless it is told. Without
+/// it the sender hears nothing about the network, and browsers then stay at 300 kbit/s.
+pub const CONGESTION_CONTROL: &str =
+    "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IceServer {
+    pub urls: Vec<String>,
+    pub username: Option<String>,
+    pub credential: Option<String>,
+}
+
+/// `latency` is how long to wait for a packet that is late, in milliseconds.
+pub fn webrtcbin(ice_servers: &[IceServer], latency: u32) -> anyhow::Result<gst::Element> {
+    let webrtc = gst::ElementFactory::make("webrtcbin")
+        .property_from_str("bundle-policy", "max-bundle")
+        .property("latency", latency)
+        .build()?;
+    for uri in ice_servers.iter().flat_map(ice_uris) {
+        if uri.starts_with("stun") {
+            webrtc.set_property("stun-server", &uri);
+        } else if !webrtc.emit_by_name::<bool>("add-turn-server", &[&uri]) {
+            tracing::warn!("a TURN server address was refused");
+        }
+    }
+    Ok(webrtc)
+}
+
+/// What a promise came back with.
+pub fn check(
+    reply: Result<Option<&gst::StructureRef>, gst::PromiseError>,
+) -> anyhow::Result<Option<&gst::StructureRef>> {
+    let reply = reply.map_err(|error| anyhow!("{error:?}"))?;
+    if let Some(error) = reply.and_then(|reply| reply.get::<glib::Error>("error").ok()) {
+        bail!("{error}");
+    }
+    Ok(reply)
+}
+
+/// Gives webrtcbin a candidate of the other side. A name such as `3f0c.local` is looked up
+/// first, which can take seconds, and the caller has other things to do.
+pub fn add_candidate(
+    webrtc: &gst::Element,
+    candidate: &str,
+    mline: u32,
+    stopped: &Arc<AtomicBool>,
+) {
+    if candidate.is_empty() {
+        return;
+    }
+    if !candidate.contains(".local ") {
+        webrtc.emit_by_name::<()>("add-ice-candidate", &[&mline, &candidate]);
+        return;
+    }
+    let (webrtc, candidate, stopped) = (webrtc.downgrade(), candidate.to_owned(), stopped.clone());
+    let look_up = move || {
+        if let Some(candidate) = resolve_candidate(&candidate)
+            && !stopped.load(Ordering::Relaxed)
+            && let Some(webrtc) = webrtc.upgrade()
+        {
+            webrtc.emit_by_name::<()>("add-ice-candidate", &[&mline, &candidate]);
+        }
+    };
+    let _ = std::thread::Builder::new()
+        .name("candidate".into())
+        .spawn(look_up);
+}
+
+/// webrtcbin does not notice that the other side is gone. A live peer sends something now
+/// and then, so silence says it instead. `heard` is told `true` when nothing has come for
+/// longer than `limit`, and `false` when something comes again.
+pub fn watch_silence(
+    pipeline: &gst::Pipeline,
+    stopped: Arc<AtomicBool>,
+    limit: Duration,
+    heard: impl Fn(bool) + Send + 'static,
+) {
+    let started = Instant::now();
+    let last = Arc::new(AtomicU64::new(0));
+    let packet = last.clone();
+    pipeline.connect_deep_element_added(move |_, _, element| {
+        if element
+            .factory()
+            .is_none_or(|factory| factory.name() != "nicesrc")
+        {
+            return;
+        }
+        let Some(pad) = element.static_pad("src") else {
+            return;
+        };
+        let packet = packet.clone();
+        pad.add_probe(
+            gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
+            move |_, _| {
+                packet.store(started.elapsed().as_millis() as u64, Ordering::Relaxed);
+                gst::PadProbeReturn::Ok
+            },
+        );
+    });
+
+    let watch = move || {
+        let mut silent = false;
+        while !stopped.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(500));
+            let last = last.load(Ordering::Relaxed);
+            if last == 0 {
+                continue;
+            }
+            let quiet = started
+                .elapsed()
+                .saturating_sub(Duration::from_millis(last))
+                > limit;
+            if quiet != silent {
+                silent = quiet;
+                heard(quiet);
+            }
+        }
+    };
+    let _ = std::thread::Builder::new()
+        .name("mirror-watch".into())
+        .spawn(watch);
+}
+
+/// Addresses in the form webrtcbin wants, with user and password percent-encoded:
+/// TURN user names contain colons.
+fn ice_uris(server: &IceServer) -> Vec<String> {
+    let encode = |text: &Option<String>| {
+        text.as_deref()
+            .unwrap_or_default()
+            .bytes()
+            .fold(String::new(), |mut out, byte| {
+                if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                    out.push(byte as char);
+                } else {
+                    out += &format!("%{byte:02X}");
+                }
+                out
+            })
+    };
+    let uris = server.urls.iter().filter_map(|url| {
+        let (scheme, rest) = url.split_once(':')?;
+        match scheme {
+            "stun" => Some(format!("stun://{}", rest.split('?').next()?)),
+            "turn" | "turns" => {
+                let (host, query) = rest.split_once('?').unwrap_or((rest, ""));
+                let transport = query
+                    .split('&')
+                    .find(|part| part.starts_with("transport="))
+                    .map(|t| format!("?{t}"))
+                    .unwrap_or_default();
+                Some(format!(
+                    "{scheme}://{}:{}@{host}{transport}",
+                    encode(&server.username),
+                    encode(&server.credential)
+                ))
+            }
+            _ => None,
+        }
+    });
+    uris.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_turn_addresses_the_way_webrtcbin_reads_them() {
+        let server = IceServer {
+            urls: vec![
+                "turn:turn.example.org:3478?transport=udp".into(),
+                "stun:stun.example.org:3478".into(),
+            ],
+            username: Some("1735000000:abc".into()),
+            credential: Some("a/b=".into()),
+        };
+        assert_eq!(
+            ice_uris(&server),
+            [
+                "turn://1735000000%3Aabc:a%2Fb%3D@turn.example.org:3478?transport=udp",
+                "stun://stun.example.org:3478"
+            ]
+        );
+    }
+}

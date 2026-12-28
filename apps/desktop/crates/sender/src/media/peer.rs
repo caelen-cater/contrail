@@ -1,0 +1,244 @@
+//! webrtcbin as the side that makes the offer.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use anyhow::{Context, anyhow};
+use contrail_media::IceServer;
+use contrail_media::peer::{self, add_candidate, check, watch_silence};
+use gst::prelude::*;
+use gst_webrtc::{WebRTCDataChannel, WebRTCSDPType, WebRTCSessionDescription};
+
+use super::files::{self, Files};
+use super::mirror::{self, Held, MirrorOptions};
+use super::{Feed, MediaEvent, Reporter};
+use crate::failure::{Failure, Reason};
+
+/// The display answers what it gets several times a second, and at least every five
+/// seconds when it gets nothing.
+const SILENCE: Duration = Duration::from_secs(9);
+/// It takes us for gone after four seconds without a packet, and with nothing moving on
+/// the screen these reports are all there is.
+const REPORT_EVERY: Duration = Duration::from_millis(600);
+
+/// Set by a test of the TURN server, which nothing goes through otherwise.
+const ONLY_RELAYED: &str = "CONTRAIL_ONLY_RELAYED";
+
+pub struct Peer {
+    pipeline: gst::Pipeline,
+    webrtc: gst::Element,
+    held: Option<Held>,
+    stopped: Arc<AtomicBool>,
+    /// What the pipeline reads from has to last as long as it does.
+    _feed: Option<Feed>,
+    _channel: Option<WebRTCDataChannel>,
+}
+
+impl Peer {
+    /// Shares a screen. The offer comes as an event.
+    pub fn mirror(
+        ice_servers: &[IceServer],
+        feed: Feed,
+        options: &MirrorOptions,
+        report: Reporter,
+    ) -> anyhow::Result<Self> {
+        let (pipeline, webrtc) = parts(ice_servers)?;
+        let held = mirror::fill(&pipeline, &webrtc, &feed, options, &report)?;
+        let stopped = Arc::default();
+        let out = report.clone();
+        feed.watch(&stopped, move || out.say(MediaEvent::SourceEnded));
+        let peer = Self {
+            pipeline,
+            webrtc,
+            held: Some(held),
+            stopped,
+            _feed: Some(feed),
+            _channel: None,
+        };
+        peer.begin(report)?;
+        Ok(peer)
+    }
+
+    /// Lets the display read files.
+    pub fn files(
+        ice_servers: &[IceServer],
+        files: Arc<Files>,
+        report: Reporter,
+    ) -> anyhow::Result<Self> {
+        let (pipeline, webrtc) = parts(ice_servers)?;
+        // There are no channels before this.
+        pipeline.set_state(gst::State::Ready)?;
+        let channel = files::channel(&webrtc, files, &report)?;
+        let peer = Self {
+            pipeline,
+            webrtc,
+            held: None,
+            stopped: Arc::default(),
+            _feed: None,
+            _channel: Some(channel),
+        };
+        peer.begin(report)?;
+        Ok(peer)
+    }
+
+    fn begin(&self, report: Reporter) -> anyhow::Result<()> {
+        self.connect_signals(&report);
+        let out = report.clone();
+        watch_silence(
+            &self.pipeline,
+            self.stopped.clone(),
+            SILENCE,
+            move |quiet| {
+                out.say(MediaEvent::Connected(!quiet));
+            },
+        );
+        self.watch_bus(&report);
+        self.pipeline.set_state(gst::State::Playing)?;
+
+        let webrtc = self.webrtc.clone();
+        let made = gst::Promise::with_change_func(move |reply| {
+            let offer = check(reply).and_then(|reply| {
+                let reply = reply.ok_or_else(|| anyhow!("no offer was made"))?;
+                Ok(reply.value("offer")?.get::<WebRTCSessionDescription>()?)
+            });
+            match offer {
+                Ok(offer) => {
+                    // Before the candidates, which begin with the next line.
+                    report.say(MediaEvent::Offer(offer.sdp().to_string()));
+                    webrtc.emit_by_name::<()>(
+                        "set-local-description",
+                        &[&offer, &None::<gst::Promise>],
+                    );
+                }
+                Err(error) => report.fail(Failure::new(Reason::Unexpected).because(error)),
+            }
+        });
+        self.webrtc
+            .emit_by_name::<()>("create-offer", &[&None::<gst::Structure>, &made]);
+        Ok(())
+    }
+
+    fn connect_signals(&self, report: &Reporter) {
+        let out = report.clone();
+        self.webrtc
+            .connect("on-ice-candidate", false, move |values| {
+                let mline = values.get(1)?.get::<u32>().ok()?;
+                let candidate = values.get(2)?.get::<String>().ok()?;
+                out.say(MediaEvent::Candidate { candidate, mline });
+                None
+            });
+
+        let out = report.clone();
+        self.webrtc
+            .connect_notify(Some("ice-gathering-state"), move |webrtc, _| {
+                use gst_webrtc::WebRTCICEGatheringState as State;
+                if webrtc.property::<State>("ice-gathering-state") == State::Complete {
+                    out.say(MediaEvent::Candidate {
+                        candidate: String::new(),
+                        mline: 0,
+                    });
+                }
+            });
+
+        let out = report.clone();
+        self.webrtc
+            .connect_notify(Some("connection-state"), move |webrtc, _| {
+                use gst_webrtc::WebRTCPeerConnectionState as State;
+                match webrtc.property::<State>("connection-state") {
+                    State::Connected => {
+                        report_often(webrtc);
+                        out.say(MediaEvent::Connected(true));
+                    }
+                    State::Disconnected => out.say(MediaEvent::Connected(false)),
+                    State::Failed => out.fail(Reason::NoPath),
+                    _ => {}
+                }
+            });
+    }
+
+    fn watch_bus(&self, report: &Reporter) {
+        let Some(bus) = self.pipeline.bus() else {
+            return;
+        };
+        let report = report.clone();
+        bus.set_sync_handler(move |_, message| {
+            match message.view() {
+                gst::MessageView::Error(error) => {
+                    let source = message.src().map(|s| s.path_string());
+                    tracing::warn!(?source, error = %error.error(), debug = ?error.debug(), "sending failed");
+                    // Everything before the encoder is the screen, and the only thing
+                    // that goes wrong there is that it is not there any more.
+                    if source.is_some_and(|path| path.contains(mirror::SOURCE)) {
+                        report.say(MediaEvent::SourceEnded);
+                    } else {
+                        report.fail(Failure::new(Reason::Unexpected).because(error.error()));
+                    }
+                }
+                gst::MessageView::Eos(_) => report.say(MediaEvent::SourceEnded),
+                _ => {}
+            }
+            gst::BusSyncReply::Drop
+        });
+    }
+
+    /// Whether the sound of this computer goes with the picture. There may be none.
+    pub fn has_sound(&self) -> bool {
+        self.held.as_ref().is_some_and(Held::has_sound)
+    }
+
+    pub fn answer(&self, sdp: &str) -> anyhow::Result<()> {
+        let sdp =
+            gst_sdp::SDPMessage::parse_buffer(sdp.as_bytes()).context("the answer is not SDP")?;
+        let answer = WebRTCSessionDescription::new(WebRTCSDPType::Answer, sdp);
+        self.webrtc
+            .emit_by_name::<()>("set-remote-description", &[&answer, &None::<gst::Promise>]);
+        Ok(())
+    }
+
+    pub fn remote_candidate(&self, candidate: &str, mline: u32) {
+        add_candidate(&self.webrtc, candidate, mline, &self.stopped);
+    }
+
+    /// The display keeps the last picture, and nobody sees what happens here.
+    pub fn hold(&self, held: bool) {
+        if let Some(parts) = &self.held {
+            parts.set(held);
+        }
+    }
+}
+
+impl Drop for Peer {
+    fn drop(&mut self) {
+        self.stopped.store(true, Ordering::Relaxed);
+        if let Some(bus) = self.pipeline.bus() {
+            bus.unset_sync_handler();
+        }
+        let _ = self.pipeline.set_state(gst::State::Null);
+    }
+}
+
+fn parts(ice_servers: &[IceServer]) -> anyhow::Result<(gst::Pipeline, gst::Element)> {
+    let pipeline = gst::Pipeline::new();
+    let webrtc = peer::webrtcbin(ice_servers, 0)?;
+    if std::env::var_os(ONLY_RELAYED).is_some() {
+        webrtc.set_property_from_str("ice-transport-policy", "relay");
+    }
+    pipeline.add(&webrtc)?;
+    Ok((pipeline, webrtc))
+}
+
+/// webrtcbin has no property for this, and its usual five seconds are too long.
+fn report_often(webrtc: &gst::Element) {
+    let Some(rtpbin) = webrtc
+        .downcast_ref::<gst::Bin>()
+        .and_then(|bin| bin.by_name("rtpbin"))
+    else {
+        return;
+    };
+    let session =
+        rtpbin.emit_by_name::<Option<gst::glib::Object>>("get-internal-session", &[&0u32]);
+    if let Some(session) = session {
+        session.set_property("rtcp-min-interval", REPORT_EVERY.as_nanos() as u64);
+    }
+}

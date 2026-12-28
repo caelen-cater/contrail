@@ -1,12 +1,12 @@
 /** Starts what a cast needs, each part as its own process, the way people run it. */
 import { type Subprocess, spawn } from 'bun'
-import { appendFileSync, closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 export const ROOT = new URL('../../', import.meta.url).pathname
-const TARGET = process.env['CARGO_TARGET_DIR'] ?? join(ROOT, 'target')
+export const TARGET = process.env['CARGO_TARGET_DIR'] ?? join(ROOT, 'target')
 const RECEIVER = process.env['CONTRAIL_RECEIVER'] ?? join(TARGET, 'debug/contrail-receiver')
 
 export interface ReceiverStatus {
@@ -39,6 +39,11 @@ export class World {
     return process_
   }
 
+  /** Takes in a process that was started elsewhere, with a log of that name here. */
+  keep(name: string, process: Subprocess): void {
+    this.#processes.push({ name, process })
+  }
+
   /** A line of our own in one of the logs. */
   note(name: string, text: string): void {
     appendFileSync(join(this.folder, `${name}.log`), `[test] ${text}\n`)
@@ -53,7 +58,7 @@ export class World {
 
   /** The last lines of every log, for a test that failed. */
   logs(lines = 25): string {
-    return [...new Set(this.#processes.map(({ name }) => name))]
+    return [...new Set(this.#processes.map(({ name }) => name))].filter(name => existsSync(join(this.folder, `${name}.log`)))
       .map(name => `--- ${name}\n${readFileSync(join(this.folder, `${name}.log`), 'utf8').trimEnd().split('\n').slice(-lines).join('\n')}`)
       .join('\n')
   }

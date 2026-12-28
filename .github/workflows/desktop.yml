@@ -1,0 +1,102 @@
+name: Desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/desktop/**'
+      - 'apps/receiver-linux/crates/**'
+      - 'core/**'
+      - 'e2e/src/des*.ts'
+      - 'e2e/src/screen.ts'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  RUST_VERSION: 1.100.1
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy,rustfmt && rustup default $RUST_VERSION
+      - uses: actions/cache@v6
+        with:
+          path: ~/debs
+          key: debs-desktop-${{ hashFiles('apps/desktop/packaging/linux/*-packages.txt', 'apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
+      # The app, the display that it is tested against, and a desktop that nobody sees.
+      - run: |
+          .github/install.sh $(cat apps/desktop/packaging/linux/*-packages.txt apps/receiver-linux/packaging/*-packages.txt | sort -u) \
+            ffmpeg coturn xvfb openbox dbus xdotool webkit2gtk-driver imagemagick
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - name: The pages in the window
+        run: bun run check && bun run test && bun run build
+        working-directory: apps/desktop
+      - run: cargo fmt --check -p contrail-desktop -p contrail-sender
+      - run: cargo clippy --locked -p contrail-desktop -p contrail-sender --all-targets -- -D warnings
+      - run: cargo test --locked -p contrail-desktop -p contrail-sender
+      - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --example send
+      - run: bunx playwright install --with-deps chromium && mkdir -p ../apps/web/dist
+        working-directory: e2e
+      - name: Sending, against a relay and a display
+        run: bun src/desktop.ts
+        working-directory: e2e
+        env: { LATENCY_LIMIT: 250 }
+      - name: The conformance suite, as a sender
+        run: bun src/desktop-conformance.ts
+        working-directory: e2e
+      - name: The conformance suite, as the display that the app starts
+        run: bun src/conformance.ts receiver
+        working-directory: e2e
+      - name: The app itself, on a desktop that nobody sees
+        run: bun src/desktop-app.ts
+        working-directory: e2e
+        env: { LATENCY_LIMIT: 250, SHOTS: '${{ runner.temp }}/shots' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows-on-linux, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
+
+  package:
+    name: Package for Debian and Ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+      - uses: actions/cache@v6
+        with:
+          path: ~/debs
+          key: debs-desktop-build-${{ hashFiles('apps/desktop/packaging/linux/build-packages.txt', 'apps/receiver-linux/packaging/build-packages.txt', '.github/install.sh') }}
+      - run: .github/install.sh $(cat apps/desktop/packaging/linux/build-packages.txt apps/receiver-linux/packaging/build-packages.txt | sort -u) desktop-file-utils appstream
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
+      - run: desktop-file-validate apps/desktop/packaging/linux/sh.contrail.Desktop.desktop && appstreamcli validate --no-net apps/desktop/packaging/linux/sh.contrail.Desktop.metainfo.xml
+      - run: cargo build --release --locked -p contrail-desktop -p contrail-receiver
+      - run: apps/desktop/packaging/linux/build-deb.sh dist
+      - name: On an Ubuntu that has never seen it
+        run: |
+          mkdir -p seen
+          docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/apps/desktop/packaging/linux/try-deb.sh:/try-deb.sh:ro" -v "$PWD/seen:/seen" ubuntu:24.04 bash /try-deb.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: contrail-deb, path: dist/*.deb, retention-days: 14 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: installed-on-ubuntu, path: seen, if-no-files-found: ignore, retention-days: 7 }

@@ -1,0 +1,39 @@
+[package]
+name = "contrail-sender"
+description = "Sends a screen, a file or a link to a Contrail display, without a window of its own"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1"
+contrail-core = { workspace = true, features = ["mdns", "net"] }
+contrail-display = { workspace = true }
+contrail-media = { workspace = true }
+data-encoding = "2"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+gst = { package = "gstreamer", version = "0.25" }
+gst-app = { package = "gstreamer-app", version = "0.25" }
+gst-plugin-rtp = "0.15"
+gst-sdp = { package = "gstreamer-sdp", version = "0.25" }
+gst-video = { package = "gstreamer-video", version = "0.25" }
+gst-webrtc = { package = "gstreamer-webrtc", version = "0.25", features = ["v1_22"] }
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
+tracing = "0.1"
+url = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "screencast"] }
+x11rb = { version = "0.14", features = ["randr"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["io-std", "rt-multi-thread"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

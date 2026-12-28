@@ -5,6 +5,19 @@
     "": {
       "name": "contrail",
     },
+    "apps/desktop": {
+      "name": "@contrail/desktop",
+      "version": "0.1.0",
+      "dependencies": {
+        "@tauri-apps/api": "2.13.0",
+      },
+      "devDependencies": {
+        "playwright": "1.63.0",
+        "typescript": "7.1.2",
+        "vite": "8.4.5",
+        "vitest": "5.1.2",
+      },
+    },
     "apps/web": {
       "name": "@contrail/web",
       "version": "0.1.0",
@@ -121,6 +134,8 @@
     "@cloudflare/workers-utils": ["@cloudflare/workers-utils@0.67.1", "", { "dependencies": { "@cspotcode/source-map-support": "0.8.1", "chalk": "5.3.0", "dotenv": "16.3.1", "undici": "8.13.1" }, "peerDependencies": { "vitest": "^4.1.0 || ^5.0.0" }, "optionalPeers": ["vitest"] }, "sha512-VOobtXfJ3bn1+SxNNywwKzP/I0hxteHygZI8hPjoxqXSBgsIARDrhCuLE3pkhiMCjSep/I9BBhaKjHKqW85otA=="],
 
     "@contrail/conformance": ["@contrail/conformance@workspace:spec/conformance"],
+
+    "@contrail/desktop": ["@contrail/desktop@workspace:apps/desktop"],
 
     "@contrail/e2e": ["@contrail/e2e@workspace:e2e"],
 
@@ -303,6 +318,8 @@
     "@sindresorhus/is": ["@sindresorhus/is@7.2.0", "", {}, "sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw=="],
 
     "@speed-highlight/core": ["@speed-highlight/core@1.2.24", "", {}, "sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw=="],
+
+    "@tauri-apps/api": ["@tauri-apps/api@2.13.0", "", {}, "sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA=="],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
