@@ -26,7 +26,7 @@ use tokio::{
 };
 use tokio_rustls::{TlsAcceptor, rustls};
 
-mod film;
+pub mod film;
 mod wire;
 
 use film::Film;

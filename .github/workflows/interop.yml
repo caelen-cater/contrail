@@ -17,7 +17,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_VERSION: 1.100.1
-  CRATES: -p contrail-interop-cast -p contrail-cast-standin -p contrail-interop-serve -p contrail-send
+  CRATES: -p contrail-interop-airplay -p contrail-airplay-standin -p contrail-interop-cast -p contrail-cast-standin -p contrail-interop-serve -p contrail-send
 
 jobs:
   test:

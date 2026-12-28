@@ -5,9 +5,10 @@ Google Cast devices, and later AirPlay ones, in the same list and behind the sam
 | Folder | What it is |
 | --- | --- |
 | [`cast/`](cast) | `contrail-interop-cast`: sends to Google Cast devices |
+| [`airplay/`](airplay) | `contrail-interop-airplay`: sends to AirPlay devices |
 | [`serve/`](serve) | `contrail-interop-serve`: serves a file from this computer to a display that plays links |
 | [`send/`](send) | `contrail-send`: a small program that lists every display and plays links and files on them |
-| [`standin/`](standin) | A pretend Cast device, for tests |
+| [`standin/`](standin), [`airplay-standin/`](airplay-standin) | A pretend Cast device and a pretend AirPlay device, for tests |
 
 | | State |
 | --- | --- |

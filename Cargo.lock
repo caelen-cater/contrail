@@ -881,6 +881,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
+name = "contrail-airplay-standin"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "contrail-cast-standin",
+ "curve25519-dalek",
+ "ed25519-dalek",
+ "getrandom 0.4.4",
+ "hkdf",
+ "mdns-sd",
+ "num-bigint",
+ "plist",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
 name = "contrail-cast-standin"
 version = "0.1.0"
 dependencies = [
@@ -986,6 +1003,24 @@ dependencies = [
  "contrail-core",
  "thiserror 2.0.24",
  "uniffi",
+]
+
+[[package]]
+name = "contrail-interop-airplay"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "contrail-airplay-standin",
+ "contrail-core",
+ "contrail-testkit",
+ "curve25519-dalek",
+ "ed25519-dalek",
+ "hkdf",
+ "mdns-sd",
+ "num-bigint",
+ "sha2",
+ "thiserror 2.0.24",
+ "tokio",
 ]
 
 [[package]]
@@ -1246,7 +1281,9 @@ version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
+ "getrandom 0.4.4",
  "hybrid-array",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
