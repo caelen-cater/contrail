@@ -759,6 +759,30 @@ impl App {
         let now = self.now();
         match call {
             Call::Status | Call::RotateCode | Call::Places(_) => {}
+            Call::Display(change) => {
+                let name = change.name.map(|name| name.trim().to_owned());
+                let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
+                changes.extend(name.as_deref().map(|name| ("name", name.into())));
+                changes.extend(
+                    change
+                        .volume
+                        .map(|level| ("volume", i64::from(level).into())),
+                );
+                self.change(&changes)?;
+                if let Some(name) = name {
+                    self.renamed(now, &name);
+                }
+                if let Some(level) = change.volume {
+                    self.save_volume = None;
+                    let muted = self.status.volume.muted;
+                    self.parts.player.set_volume(Volume { level, muted });
+                    self.parts
+                        .engine
+                        .volume_changed(now, contrail_core::message::Volume { level, muted });
+                    // The engine tells everyone a moment later, and the answer is now.
+                    self.status = self.parts.engine.status(now);
+                }
+            }
             Call::Home(change) => {
                 let mut changes: Vec<(&str, toml_edit::Value)> = Vec::new();
                 if let Some(url) = change.url {
@@ -925,6 +949,20 @@ impl App {
         Ok(None)
     }
 
+    /// Everyone who shows the name hears of the new one.
+    fn renamed(&mut self, now: Millis, name: &str) {
+        self.parts.engine.set_name(now, name);
+        if let Some(nearby) = &mut self.parts.nearby {
+            nearby.advertise(&self.parts.engine.advertisement());
+        }
+        // It is in the AirPlay list under its name as well, and starts again with the new one.
+        if self.cast.is_none()
+            && let Some(airplay) = &mut self.parts.airplay
+        {
+            airplay.stop();
+        }
+    }
+
     fn change(&mut self, changes: &[(&str, toml_edit::Value)]) -> Result<(), ApiError> {
         self.parts
             .settings
@@ -1071,6 +1109,7 @@ impl App {
                 waiting: prompt.waiting,
             }),
             notice: self.notice(),
+            name: settings.name.clone(),
             // What a setting decides is read from the settings here. Written into
             // `self.view` by whoever changed it, it would look like no change below,
             // and the page would not hear of it.
@@ -1269,7 +1308,7 @@ mod tests {
     use super::*;
     use crate::config::{Card, Clock, Degrees, HomeWeather, UnitChoice};
     use crate::weather::tests::{CHICAGO, Fake, Mood, TOWNS};
-    use crate::web::{HomeChange, PlaceChange, WeatherChange};
+    use crate::web::{DisplayChange, HomeChange, PlaceChange, WeatherChange};
     use std::path::PathBuf;
 
     /// A receiver without a display, and what its page would be told.
@@ -1537,6 +1576,39 @@ mod tests {
             Store::open(&display.config).unwrap().settings().place(),
             None
         );
+        display.end().await;
+    }
+
+    #[tokio::test]
+    async fn a_new_name_and_volume_take_effect_at_once() {
+        let mut display = Display::start("name = \"Den\"\n").await;
+        let named = |name: &'static str| move |state: &Value| state["name"] == name;
+        display.told("its name", named("Den")).await;
+        let change = |name: Option<&str>, volume| {
+            Call::Display(DisplayChange {
+                name: name.map(Into::into),
+                volume,
+            })
+        };
+        let status = display
+            .api(change(Some(" Kitchen "), Some(35)))
+            .await
+            .unwrap();
+        assert_eq!(status["name"], "Kitchen");
+        assert_eq!(status["cast"]["volume"]["level"], 35);
+        display.told("its new name", named("Kitchen")).await;
+        let kept = std::fs::read_to_string(&display.config).unwrap();
+        assert!(kept.contains("name = \"Kitchen\"") && kept.contains("volume = 35"));
+
+        // One of the two, and what makes no sense changes nothing.
+        let status = display.api(change(None, Some(0))).await.unwrap();
+        assert_eq!(status["name"], "Kitchen");
+        assert_eq!(status["cast"]["volume"]["level"], 0);
+        for wrong in [change(Some("  "), None), change(Some("Hall"), Some(101))] {
+            assert!(display.api(wrong).await.is_err());
+        }
+        let status = display.api(Call::Status).await.unwrap();
+        assert_eq!(status["name"], "Kitchen");
         display.end().await;
     }
 

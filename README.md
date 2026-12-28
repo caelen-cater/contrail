@@ -83,7 +83,7 @@ Put the program where your shell finds it:
 sudo install target/release/contrail-receiver /usr/local/bin/
 ```
 
-The display has a page for its settings at <http://localhost:27272>. `contrail-receiver key` prints the key it asks for. The same settings are on the command line, and in `~/.config/contrail/receiver.toml`, where each one is explained:
+The display has a page for its settings at <http://localhost:27272>. `contrail-receiver key` prints the key it asks for, and `contrail-receiver status` says where the page is when another program has that port. The same settings are on the command line, and in `~/.config/contrail/receiver.toml`, where each one is explained:
 
 ```bash
 contrail-receiver set name "Meeting room"

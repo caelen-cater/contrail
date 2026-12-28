@@ -28,6 +28,14 @@
     <button id="end" type="button" hidden>End the cast</button>
   </header>
 
+  <section aria-labelledby="name-title">
+    <h2 id="name-title">Name</h2>
+    <form id="name-form">
+      <label for="new-name">What people see when they pick a display</label>
+      <div class="line"><input id="new-name" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="64" required><button>Rename</button></div>
+    </form>
+  </section>
+
   <section aria-labelledby="home-title">
     <h2 id="home-title">Home screen</h2>
     <p>What this display shows when nothing is being cast.</p>

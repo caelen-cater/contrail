@@ -39,6 +39,7 @@ pub enum Ask {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
     Status,
+    Display(DisplayChange),
     Home(HomeChange),
     Show {
         url: String,
@@ -61,6 +62,13 @@ pub enum Call {
     Place(Option<PlaceChange>),
     Weather(WeatherChange),
     AirPlay(AirPlayChange),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct DisplayChange {
+    pub name: Option<String>,
+    /// 0 to 100.
+    pub volume: Option<u8>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -250,6 +258,14 @@ pub fn router(web: Web) -> Router {
             get(|State(web): State<Web>| ask(web, Call::Status)),
         )
         .route(
+            "/v1/display",
+            put(
+                |State(web): State<Web>, Body(change): Body<DisplayChange>| {
+                    ask(web, Call::Display(change))
+                },
+            ),
+        )
+        .route(
             "/v1/home",
             put(|State(web): State<Web>, Body(change): Body<HomeChange>| {
                 ask(web, Call::Home(change))
@@ -429,7 +445,7 @@ async fn check_token(
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
-    if !given.is_some_and(|given| same(given, &web.api_token)) {
+    if !given.is_some_and(|given| fits(given, &web.api_token)) {
         return ApiError::unauthorized().into_response();
     }
     next.run(request).await
@@ -452,6 +468,21 @@ async fn check_ui_key(
     } else {
         ApiError::unauthorized().into_response()
     }
+}
+
+/// A key as somebody has copied it from a screen: in small letters, without the dashes or
+/// with spaces in their place.
+fn fits(given: &str, expected: &str) -> bool {
+    let plain = |key: &str| {
+        let kept = key.chars().filter(char::is_ascii_alphanumeric);
+        kept.collect::<String>().to_ascii_uppercase()
+    };
+    let wanted = plain(expected);
+    // A key of somebody's own making may be all dots and dashes.
+    if wanted.len() < 16 {
+        return same(given, expected);
+    }
+    same(&plain(given), &wanted)
 }
 
 fn same(given: &str, expected: &str) -> bool {
@@ -543,6 +574,26 @@ mod tests {
             ui_key: "key".into(),
         };
         (web, inbox)
+    }
+
+    #[test]
+    fn a_key_fits_however_it_was_copied() {
+        let key = "4T9MAC-X7KDQ2-HH5YPV-93RWEN";
+        for typed in [
+            key,
+            "4t9mac-x7kdq2-hh5ypv-93rwen",
+            "4T9MACX7KDQ2HH5YPV93RWEN",
+            "4t9mac x7kdq2 hh5ypv 93rwen",
+        ] {
+            assert!(fits(typed, key), "{typed}");
+        }
+        for wrong in ["", "4T9MAC", "4T9MAC-X7KDQ2-HH5YPV-93RWEM", "-"] {
+            assert!(!fits(wrong, key), "{wrong}");
+        }
+        // Somebody's own.
+        assert!(fits("--..--..--..--..", "--..--..--..--.."));
+        assert!(!fits("", "--..--..--..--.."));
+        assert!(!fits("..--..--..--..--", "--..--..--..--.."));
     }
 
     async fn server() -> (SocketAddr, mpsc::UnboundedReceiver<Ask>) {

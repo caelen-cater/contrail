@@ -71,6 +71,7 @@ function render(status) {
   document.title = `${status.name} settings`
   $('name').textContent = status.name
   $('now').textContent = now(status)
+  if (document.activeElement !== $('new-name')) $('new-name').value = status.name
   $('end').hidden = !status.cast.session
 
   onDisplay = whatIsOn(status)
@@ -299,10 +300,16 @@ function open() {
 
 $('unlock').onsubmit = async event => {
   event.preventDefault()
-  key = $('key').value.trim()
+  // However it was copied: the display does not mind small letters, and a browser refuses to send some kinds of dash.
+  key = $('key').value.replace(/[^a-z0-9]/gi, '')
   $('unlock-error').textContent = ''
   await open()
   if (!$('settings').hidden) localStorage.setItem(KEY, key)
+}
+$('name-form').onsubmit = event => {
+  event.preventDefault()
+  $('new-name').blur()
+  change('PUT', 'display', { name: $('new-name').value })
 }
 $('page-form').onsubmit = event => {
   event.preventDefault()

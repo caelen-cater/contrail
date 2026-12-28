@@ -6,6 +6,7 @@ info:
   description: >
     How other software on the same machine or network controls a receiver.
     Every request needs the token made at set-up, as "Authorization: Bearer".
+    Capitals, dashes and spaces in it make no difference.
     Browsers on other origins are refused. It is on the same port as the direct
     WebSocket (PROTOCOL.md, section 6). The caller has to be able to reach the
     receiver over the network: where clients are kept apart, run it on the
@@ -25,6 +26,23 @@ paths:
         "200":
           description: Status
           content: { application/json: { schema: { $ref: "#/components/schemas/ReceiverStatus" } } }
+        "401": { $ref: "#/components/responses/Error" }
+  /v1/display:
+    put:
+      operationId: setDisplay
+      summary: The name of the display, and how loud it is
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, description: What people see when they pick a display }
+                volume: { type: integer, minimum: 0, maximum: 100 }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
   /v1/home:
     put:

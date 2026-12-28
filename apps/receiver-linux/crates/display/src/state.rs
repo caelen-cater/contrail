@@ -10,6 +10,9 @@ use contrail_core::rng::Rng;
 pub const API_KEY: &str = "api-key";
 const IDENTITY: &str = "identity";
 const ENGINE: &str = "engine";
+/// Which port this display has taken, for as long as it runs. The one of the settings may
+/// be another program's, or a new one that waits for the next start.
+const PORT: &str = "port";
 
 #[derive(Debug, Clone)]
 pub struct StateFolder(PathBuf);
@@ -58,6 +61,24 @@ impl StateFolder {
 
     pub fn save_engine(&self, bytes: &[u8]) -> anyhow::Result<()> {
         self.write(ENGINE, bytes)
+    }
+
+    pub fn save_port(&self, port: u16) -> anyhow::Result<()> {
+        self.write(PORT, format!("{port}\n").as_bytes())
+    }
+
+    /// Once the display no longer listens there. Another one may have come since that keeps
+    /// its things here too.
+    pub fn forget_port(&self, port: u16) {
+        if Self::port_of(&self.0) == Some(port) {
+            let _ = std::fs::remove_file(self.0.join(PORT));
+        }
+    }
+
+    /// The port of the display that keeps its things in this folder, while it runs.
+    pub fn port_of(path: &Path) -> Option<u16> {
+        let port = std::fs::read_to_string(path.join(PORT)).ok()?;
+        port.trim().parse().ok()
     }
 
     /// Where something else keeps what it has to remember. It makes that folder itself.

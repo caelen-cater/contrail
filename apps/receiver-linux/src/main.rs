@@ -84,6 +84,8 @@ fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
         "settings: http://localhost:{} (key: contrail-receiver key)",
         address.port()
     );
+    state.save_port(address.port())?;
+    let folder = state.clone();
 
     // The UI page loads before the engine is up, so there is something to show from the start.
     let (asks, asks_inbox) = mpsc::unbounded_channel();
@@ -134,6 +136,7 @@ fn run(options: Options, paths: &Paths) -> anyhow::Result<()> {
         },
     );
     let driven = runtime.block_on(app)?;
+    folder.forget_port(address.port());
     shown.and(driven)
 }
 

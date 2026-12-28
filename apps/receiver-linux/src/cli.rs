@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::config::{Place, Store};
 use crate::folders;
+use crate::state::StateFolder;
 use crate::weather::{self, Found};
 
 pub const HELP: &str = "\
@@ -174,7 +175,12 @@ pub fn carry_out(command: &Command, paths: &Paths) -> anyhow::Result<()> {
     };
     let settings = || Ok::<_, anyhow::Error>(Store::open(&paths.config)?.settings().clone());
     let call = |method: &str, path: &str, body: Option<Value>| {
-        request(settings()?.port, &key()?, method, path, body)
+        // It may have found the port of the settings taken, or run since before a change.
+        let port = match StateFolder::port_of(&paths.state) {
+            Some(port) => port,
+            None => settings()?.port,
+        };
+        request(port, &key()?, method, path, body)
     };
     match command {
         Command::Run(_) => Ok(()),
@@ -360,6 +366,12 @@ fn look_up(settings: &crate::config::Settings, name: &str) -> anyhow::Result<Vec
 
 /// The local API call for a setting that a running receiver can change.
 fn live_change(name: &str, value: &str) -> Option<(&'static str, Value)> {
+    match name {
+        // One may be called 42.
+        "name" => return Some(("display", json!({ "name": value }))),
+        "volume" => return Some(("display", json!({ "volume": value.parse::<u8>().ok()? }))),
+        _ => {}
+    }
     let (table, key) = name.split_once('.')?;
     let path = match table {
         "home" => "home",
@@ -437,8 +449,12 @@ fn describe(status: &Value) -> String {
     } else {
         String::new()
     };
+    let settings = match text(&status["address"]).rsplit_once(':') {
+        Some((_, port)) => format!("\nSettings: http://localhost:{port}"),
+        None => String::new(),
+    };
     format!(
-        "{} is {doing}, {relay}.{code}{}{}{}",
+        "{} is {doing}, {relay}.{code}{}{}{}{settings}",
         text(&status["name"]),
         whereabouts(status),
         home_screen(status),
@@ -491,7 +507,7 @@ fn home_screen(status: &Value) -> String {
         );
     }
     if let Some(url) = home["url"].as_str() {
-        return format!("\nHome screen: {url}.");
+        return format!("\nHome screen: {url}");
     }
     let on = |on| if on { "on" } else { "off" };
     let weather = text(&home["weather"]);
@@ -566,6 +582,9 @@ fn request(
     let json: Value = serde_json::from_str(body).unwrap_or_default();
     match head.split(' ').nth(1) {
         Some(status) if status.starts_with('2') => Ok(json),
+        Some("401") => bail!(
+            "what answers on port {port} does not know the key of this display. It may be another display on this computer"
+        ),
         _ => bail!(
             "{}",
             json["error"]["message"]
@@ -641,7 +660,18 @@ mod tests {
             live_change("policy.rotate_code", "false"),
             Some(("policy", json!({ "rotateCode": false })))
         );
-        assert_eq!(live_change("name", "TV"), None);
+        assert_eq!(
+            live_change("name", "42"),
+            Some(("display", json!({ "name": "42" })))
+        );
+        assert_eq!(
+            live_change("volume", "50"),
+            Some(("display", json!({ "volume": 50 })))
+        );
+        assert_eq!(live_change("volume", "loud"), None);
+        // These wait for a restart.
+        assert_eq!(live_change("port", "27273"), None);
+        assert_eq!(live_change("relay", "contrail.sh"), None);
         assert_eq!(
             live_change("weather.unit", "f"),
             Some(("weather", json!({ "unit": "f" })))
@@ -762,6 +792,58 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&paths.config).unwrap(), before);
     }
 
+    /// A display that gives every request the same answer, and what it was asked first.
+    fn stand_in(answer: &'static str) -> (u16, std::sync::mpsc::Receiver<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (sender, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut head = String::new();
+                while !head.ends_with("\r\n\r\n") {
+                    let mut more = [0; 1024];
+                    let length = stream.read(&mut more).unwrap();
+                    head.push_str(&String::from_utf8_lossy(&more[..length]));
+                }
+                let _ = sender.send(head);
+                let _ = stream.write_all(answer.as_bytes());
+            }
+        });
+        (port, asked)
+    }
+
+    #[test]
+    fn talks_to_the_port_that_the_display_has_and_not_to_the_one_in_the_settings() {
+        let folder = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            config: folder.path().join("receiver.toml"),
+            state: folder.path().join("state"),
+        };
+        let state = StateFolder::open(&paths.state).unwrap();
+        let key = state.api_key().unwrap();
+        let (other, asked_other) = stand_in("HTTP/1.1 401 Unauthorized\r\n\r\n{}");
+        let (own, asked) = stand_in("HTTP/1.1 200 OK\r\n\r\n{}");
+        std::fs::write(&paths.config, format!("port = {other}\n")).unwrap();
+
+        state.save_port(own).unwrap();
+        carry_out(&Command::Status, &paths).unwrap();
+        let request = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(request.contains(&key), "{request}");
+        assert!(
+            asked_other.try_recv().is_err(),
+            "the key went to a stranger"
+        );
+
+        // It has ended, and another program answers where the settings say.
+        state.forget_port(own);
+        let refused = carry_out(&Command::Status, &paths).unwrap_err().to_string();
+        assert!(
+            refused.contains("does not know the key of this display"),
+            "{refused}"
+        );
+    }
+
     #[test]
     fn a_place_is_a_command_with_an_empty_value_too() {
         assert_eq!(
@@ -820,6 +902,10 @@ mod tests {
             "TV is showing Film from Sam (playing), no relay."
         );
 
+        let mut elsewhere = idle.clone();
+        elsewhere["address"] = json!("[::]:33595");
+        assert!(describe(&elsewhere).ends_with("\nSettings: http://localhost:33595"));
+
         let mut placed = idle.clone();
         placed["place"] =
             json!({ "name": "Chicago", "lat": 41.85, "lon": -87.65, "country": "US" });
@@ -873,7 +959,7 @@ mod tests {
         assert!(describe(&nowhere).ends_with(", weather off, card tall."));
 
         nowhere["home"]["url"] = json!("https://board.example");
-        assert!(describe(&nowhere).ends_with("\nHome screen: https://board.example."));
+        assert!(describe(&nowhere).ends_with("\nHome screen: https://board.example"));
         nowhere["home"]["problem"] = json!("not_loaded");
         assert!(
             describe(&nowhere)
