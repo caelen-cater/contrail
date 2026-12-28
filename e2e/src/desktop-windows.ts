@@ -10,6 +10,7 @@
 import { spawnSync } from 'bun'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { alike, type Colour, middle, paint, parts, type Rgb } from './colours.ts'
 import { Desk } from './desk.ts'
 import { measure, readFrames } from './frames.ts'
 import { pitch } from './sound.ts'
@@ -224,6 +225,34 @@ const tests: Tests = {
     await app.click('Stop being a display')
     await app.reads(/Use this computer as a display/)
     expect((await desktop.windows()).filter(({ name, height }) => name === 'Contrail' && height >= 720).length === 0, 'the display is still there')
+    await app.close()
+  },
+
+  async 'one cast after the other can be seen on this computer'({ world, relay, media }) {
+    await paint(media)
+    const desktop = Desktop.start(world)
+    const { app, own } = await open(world, relay)
+    await app.click('Use this computer as a display')
+    await app.click('Open the home screen')
+    await app.reads(/This computer is a display/, 40_000)
+    await display(own, 'PUT', 'policy', { approval: 'open' })
+    const code = await until('its code', async () => (await app.page.locator('.own-code').textContent())?.replaceAll(/\s/g, ''))
+    const ana = await Desk.start(world, 'ana', relay)
+    ana.say(`code ${code}`)
+    await ana.scene('ready')
+    const casts: [Colour, string][] = [['red', 'mp4'], ['green', 'png'], ['blue', 'mp4'], ['violet', 'png']]
+    for (const [colour, kind] of casts) {
+      ana.say(`play ${media.origin}/${colour}.${kind}`)
+      const picture = join(SHOTS ?? world.folder, `colour-${colour}.png`)
+      let seen: Rgb = [0, 0, 0]
+      try {
+        await until(colour, async () => (await desktop.shot(picture), alike((seen = await middle(picture)), colour)), 15_000)
+      } catch (error) {
+        throw new Error(`the display is ${seen} and not ${colour} (${parts(colour)})`, { cause: error })
+      }
+    }
+    ana.say('stop')
+    await app.click('Stop being a display')
     await app.close()
   },
 

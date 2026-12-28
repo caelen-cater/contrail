@@ -11,29 +11,13 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser, Page } from 'playwright'
 import { Person, startBrowser } from './browser.ts'
+import { alike, type Colour, hex, paint, parts, type Rgb } from './colours.ts'
 import type { MediaServer } from './media.ts'
 import { Screen } from './screen.ts'
 import { expect, GUESTS, run, type Stage, type Tests } from './tests.ts'
 import { type Receiver, until } from './world.ts'
 
 const SHOTS = process.env['SHOTS']
-const COLOURS = { black: 0, red: 0xc83232, green: 0x28963c, blue: 0x3250c8, yellow: 0xd2be32, violet: 0x9632b4 }
-type Colour = keyof typeof COLOURS
-type Rgb = [number, number, number]
-
-const parts = (colour: number): Rgb => [colour >> 16, (colour >> 8) & 255, colour & 255]
-const hex = (colour: Colour) => COLOURS[colour].toString(16)
-
-/** A film and a photo of each colour, so that one look tells which cast is on. */
-async function paint({ folder }: MediaServer): Promise<void> {
-  for (const colour of (Object.keys(COLOURS) as Colour[]).filter(colour => COLOURS[colour])) {
-    const film = join(folder, `${colour}.mp4`)
-    if (await Bun.file(film).exists()) continue
-    await $`ffmpeg -loglevel error -y -f lavfi -i color=c=0x${hex(colour)}:size=1280x720:rate=10 -f lavfi -i sine=440:sample_rate=48000 -t 40 -c:v libx264 -preset ultrafast -g 10 -pix_fmt yuv420p -c:a aac -movflags +faststart ${film}`
-    await $`ffmpeg -loglevel error -y -f lavfi -i color=c=0x${hex(colour)}:size=1600x900 -frames:v 1 ${join(folder, `${colour}.png`)}`
-  }
-}
-
 /** A photo as a phone stores it that was held upright: lying on its left side, with a word on how to turn it. */
 async function phonePhoto({ folder }: MediaServer): Promise<string> {
   const plain = join(folder, 'lying.jpg')
@@ -74,9 +58,8 @@ class Tv {
   /** Waits for a colour in the middle of the display, or in another place, and sees that it stays there. */
   async shows(colour: Colour, seconds = 2, place?: string): Promise<void> {
     let last: Rgb = [0, 0, 0]
-    const wanted = parts(COLOURS[colour])
-    const is = async () => (last = await this.colour(place)).every((part, at) => Math.abs(part - wanted[at]!) < 25)
-    const what = () => `the display to be ${colour} (${wanted}), and it is ${last}`
+    const is = async () => alike((last = await this.colour(place)), colour)
+    const what = () => `the display to be ${colour} (${parts(colour)}), and it is ${last}`
     try {
       await until(colour, is, 12_000)
       for (const end = performance.now() + seconds * 1000; performance.now() < end; await Bun.sleep(250)) if (!(await is())) throw new Error('it did not stay')
@@ -207,7 +190,7 @@ const tests: Tests = {
       await tv.shows('red', 0)
       await tv.shows('red', 3, '320x320+930+380')
       await tv.screen.keys('Left')
-      await until('the code', async () => !(await tv.colour('320x320+930+380')).every((part, at) => Math.abs(part - parts(COLOURS.red)[at]!) < 25))
+      await until('the code', async () => !alike(await tv.colour('320x320+930+380'), 'red'))
       await tv.shot('code')
     })
   },

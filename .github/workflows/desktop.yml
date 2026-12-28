@@ -12,6 +12,7 @@ on:
       - 'core/**'
       - 'e2e/src/des*.ts'
       - 'e2e/src/screen.ts'
+      - 'e2e/src/colours.ts'
       - 'e2e/src/sound.ts'
       - 'e2e/src/tests.ts'
       - 'e2e/src/windows*'
