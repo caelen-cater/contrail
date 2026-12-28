@@ -54,7 +54,9 @@ async function throughPoor({ world, relay, browser }: Pick<Stage, 'world' | 'rel
       return [sent.framesSent, sent.keyFramesEncoded] as [number, number]
     })
     const shown = readFrames(receiver.frames)
-    const pauses = shown.slice(1).map(({ at }, before) => (at - shown[before]!.at) / 1000)
+    // Until now, so that one that has stopped is seen as well.
+    const times = [...shown.map(({ at }) => at / 1000), Date.now()]
+    const pauses = times.slice(1).map((at, before) => at - times[before]!)
     return { given, whole, frames: shown.length, longest: Math.round(Math.max(...pauses)) }
   } finally {
     end()
@@ -341,10 +343,18 @@ const tests: Record<string, Test> = {
   },
 
   async 'a slow network makes a mirror slower and does not stop it'({ world, relay, browser }) {
-    const { given, frames, whole } = await throughPoor({ world, relay, browser }, { rate: 600 })
+    const { given, frames, whole, longest } = await throughPoor({ world, relay, browser }, { rate: 600 })
     expect(frames > given * 0.6, `${frames} of ${given} pictures were shown`)
-    expect(whole <= 6, `the browser had to send ${whole} whole pictures`)
-    return `${frames} of ${given} pictures, ${whole} of them whole`
+    expect(longest < 4000, `the picture stood still for ${longest} ms`)
+    expect(whole <= 3, `the browser had to send ${whole} whole pictures`)
+    return `${frames} of ${given} pictures, ${whole} of them whole, never more than ${longest} ms between two`
+  },
+
+  async 'a mirror gets through a network that is very slow and loses packets'({ world, relay, browser }) {
+    const { given, frames, whole, longest } = await throughPoor({ world, relay, browser }, { rate: 300, loss: 0.05 })
+    expect(frames > given * 0.5, `${frames} of ${given} pictures were shown`)
+    expect(longest < 6000, `the picture stood still for ${longest} ms`)
+    return `${frames} of ${given} pictures, ${whole} of them whole, never more than ${longest} ms between two`
   },
 
   async 'a cast outlives a restart of the relay'({ world, relay, browser }) {

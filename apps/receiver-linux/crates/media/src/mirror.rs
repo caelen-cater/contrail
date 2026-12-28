@@ -1,6 +1,5 @@
 //! Mirroring, and the data channel of a file cast: webrtcbin as the side that answers.
 
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -15,6 +14,7 @@ use gst_webrtc::{
 };
 
 use super::channel_file::ChannelFiles;
+use super::gaps::mend_gaps;
 use super::peer::{
     CONGESTION_CONTROL, IceServer, add_candidate, check, raise_h264_level, watch_silence, webrtcbin,
 };
@@ -29,15 +29,6 @@ const FILE_CHANNEL: &str = "contrail.file.1";
 /// How long to wait for a packet of the sound that is late. In-order packets go straight
 /// through, so this costs nothing on a good network.
 const JITTER_BUFFER: u32 = 40;
-/// The same for the picture. One packet that does not come makes the whole picture useless,
-/// and every one after it, and sending it again is much quicker than a new picture. The sink
-/// shows each picture when it is there, so the sound does not wait for this.
-const PICTURE_BUFFER: u32 = 500;
-/// How much may be said back to the sender, in bits a second. GStreamer takes 5 per cent of
-/// 64 kbit/s, which is one word every quarter of a second, and most requests for a lost packet
-/// then went out when it was too late, or never. This makes it one every 20 to 40 ms, as in a
-/// browser.
-const FEEDBACK: f64 = 50_000.0;
 
 /// A browser that shares its screen sends something at least every second.
 const SILENCE: Duration = Duration::from_secs(4);
@@ -47,9 +38,6 @@ const SILENCE: Duration = Duration::from_secs(4);
 const STARVED: Duration = Duration::from_millis(500);
 /// A picture that takes this long to arrive may be the one that was asked for.
 const SLOW: Duration = Duration::from_millis(100);
-
-/// The buffers in which packets wait for those before them, by the number of their stream.
-type Buffers = Arc<Mutex<HashMap<u32, glib::WeakRef<gst::Element>>>>;
 
 pub(super) struct MirrorOptions {
     pub generation: u64,
@@ -86,7 +74,8 @@ impl Mirror {
 
         let pipeline = gst::Pipeline::new();
         let webrtc = webrtcbin(&options.ice_servers, JITTER_BUFFER)?;
-        let buffers = mend_gaps(&webrtc);
+        let video = lines.iter().filter(|line| line.codec.is_some());
+        mend_gaps(&webrtc, video.map(|line| line.payload as u8).collect());
         pipeline.add(&webrtc)?;
 
         let mirror = Self {
@@ -112,7 +101,7 @@ impl Mirror {
                 move |quiet| out.send(MediaEvent::Connected(!quiet)),
             );
         }
-        mirror.connect_media(options.decoders, output, buffers, &report);
+        mirror.connect_media(options.decoders, output, &report);
         mirror.watch_bus(&report);
         mirror.pipeline.set_state(gst::State::Playing)?;
 
@@ -230,13 +219,7 @@ impl Mirror {
             });
     }
 
-    fn connect_media(
-        &self,
-        decoders: Decoders,
-        output: Arc<dyn VideoOutput>,
-        buffers: Buffers,
-        report: &Reporter,
-    ) {
+    fn connect_media(&self, decoders: Decoders, output: Arc<dyn VideoOutput>, report: &Reporter) {
         let pipeline = self.pipeline.downgrade();
         let volume = self.volume.clone();
         let report = report.clone();
@@ -253,11 +236,6 @@ impl Mirror {
             let result = if rtp.get::<&str>("media") == Ok("audio") {
                 play_audio(&pipeline, pad, &volume)
             } else {
-                let stream = rtp.get::<u32>("ssrc").ok();
-                let buffer = stream.and_then(|ssrc| buffers.lock().ok()?.get(&ssrc)?.upgrade());
-                if let Some(buffer) = buffer {
-                    buffer.set_property("latency", PICTURE_BUFFER);
-                }
                 let decoder = decoders.0.iter().find(|d| d.codec.rtp_name() == name);
                 match decoder {
                     Some(decoder) => show_video(&pipeline, pad, decoder, output.as_ref(), &report),
@@ -314,39 +292,6 @@ impl Drop for Mirror {
         self.files.closed();
         let _ = self.pipeline.set_state(gst::State::Null);
     }
-}
-
-/// Has a packet sent again when it is missing, soon, and not before it can be there.
-fn mend_gaps(webrtc: &gst::Element) -> Buffers {
-    let buffers = Buffers::default();
-    let bin = |element: &gst::Element| element.clone().downcast::<gst::Bin>().ok();
-    let Some(rtpbin) = bin(webrtc).and_then(|webrtc| bin(&webrtc.by_name("rtpbin")?)) else {
-        return buffers;
-    };
-    rtpbin.connect_element_added(|_, element| {
-        if element
-            .factory()
-            .is_some_and(|factory| factory.name() == "rtpsession")
-        {
-            element.set_property("rtcp-fraction", FEEDBACK);
-        }
-    });
-    let found = buffers.clone();
-    rtpbin.connect("new-jitterbuffer", false, move |values| {
-        let buffer = values.get(1)?.get::<gst::Element>().ok()?;
-        // webrtcbin does this too, but the one of GStreamer 1.24 mostly forgets it.
-        set(&buffer, "do-retransmission", true);
-        // It would guess when the packet after the last one comes, from how often there were
-        // pictures, and a desktop on which nothing moves any more has fewer of them. The first
-        // packet of the next one was then written off before it was sent, and thrown away when
-        // it came. That picture was broken, and those after it, so the display stayed as it
-        // was or black.
-        set(&buffer, "rtx-next-seqnum", false);
-        let stream = values.get(3)?.get::<u32>().ok()?;
-        found.lock().ok()?.insert(stream, buffer.downgrade());
-        None
-    });
-    buffers
 }
 
 /// One payload type for each audio and video line of the offer. For video that is
@@ -534,8 +479,11 @@ impl Hunger {
     fn ask(&mut self, now: Duration) -> bool {
         if let Some(asked) = self.asked {
             let is_arriving = self.began > asked && !self.ended;
+            // It is there, and the decoder has hardly had time for it.
+            let is_new = |since| now.saturating_sub(since) < STARVED;
+            let is_decoding = self.answered && self.since.is_some_and(is_new);
             let patience = STARVED * (1 << (self.times - 1).min(3));
-            if is_arriving || now.saturating_sub(asked) < patience {
+            if is_arriving || is_decoding || now.saturating_sub(asked) < patience {
                 return false;
             }
         }
@@ -816,6 +764,17 @@ mod tests {
         assert!(!large_picture(&mut hunger, 5100, 6600));
         let asked = small_pictures(&mut hunger, (6700..7300).step_by(100));
         assert_eq!(asked, [7100]);
+    }
+
+    #[test]
+    fn nobody_asks_while_the_answer_is_being_decoded() {
+        let mut hunger = Hunger::default();
+        assert!(hunger.ask(at(0)));
+        assert!(!large_picture(&mut hunger, 100, 1500));
+        assert!(!hunger.ask(at(1510)));
+        assert!(!hunger.ask(at(1900)));
+        // Nothing has come of it after all.
+        assert!(hunger.ask(at(2000)));
     }
 
     #[test]

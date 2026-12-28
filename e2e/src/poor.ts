@@ -15,6 +15,7 @@ const QUEUE = 600
 /** Has the media of every connection that the page makes from now on go this way. Call it before the page is opened. */
 export async function throughPoorNetwork(page: Page, { loss = 0, rate = 0 }: Poor): Promise<() => void> {
   const sockets: Socket[] = []
+  let isOver = false
   let seed = 1
   const isLost = () => {
     seed = (seed * 48271) % 0x7fffffff
@@ -47,7 +48,8 @@ export async function throughPoorNetwork(page: Page, { loss = 0, rate = 0 }: Poo
         back.on('message', answer => isLost() || front.send(answer, from.port, from.address))
       }
       const time = isLost() ? null : wait(packet.length)
-      if (time !== null) setTimeout(() => back.send(packet, port, address), time)
+      // What is still on its way when the test ends has nowhere to go.
+      if (time !== null) setTimeout(() => isOver || back.send(packet, port, address), time)
     })
     await new Promise<void>(done => front.bind(0, done))
     return front.address().port
@@ -78,6 +80,7 @@ export async function throughPoorNetwork(page: Page, { loss = 0, rate = 0 }: Poo
     })
   })
   return () => {
+    isOver = true
     for (const socket of sockets) socket.close()
   }
 }

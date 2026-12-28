@@ -4,6 +4,7 @@
 mod beside;
 mod caps;
 mod channel_file;
+mod gaps;
 mod mirror;
 pub mod peer;
 mod playback;
