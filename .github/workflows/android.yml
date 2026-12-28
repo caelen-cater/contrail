@@ -121,7 +121,6 @@ jobs:
           path: |
             apps/android/tv/build/outputs/apk/debug/tv-universal-debug.apk
             apps/android/tv/build/outputs/apk/release/*.apk
-            apps/android/dependencies.txt
           retention-days: 14
 
   web:

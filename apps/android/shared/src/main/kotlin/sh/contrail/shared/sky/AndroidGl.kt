@@ -11,6 +11,10 @@ internal class AndroidGl : Gl {
     private val one = IntArray(1)
 
     init {
+        val range = IntArray(2)
+        GLES20.glGetShaderPrecisionFormat(GLES20.GL_FRAGMENT_SHADER, GLES20.GL_HIGH_FLOAT, range, 0, one, 0)
+        // The drifts and the clocks of the sky need 23 bits to keep their fraction. With less the clouds would be blocks.
+        check(one[0] >= 23) { "$renderer counts with ${one[0]} bits only" }
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)

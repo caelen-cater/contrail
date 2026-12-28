@@ -81,8 +81,8 @@ fun Display(
             when {
                 next == Shown.HOME -> {
                     home = true
-                    // The black lifts on a sky that is there. A device that takes its time over the first one gets the face anyway.
-                    withTimeoutOrNull(2_500) { snapshotFlow { painter.look.value != null || painter.failed.value }.first { it } }
+                    // The black lifts on a sky that is there, or on the colours of the hour where that takes too long.
+                    withTimeoutOrNull(1_000) { snapshotFlow { painter.look.value != null || painter.failed.value }.first { it } }
                     coroutineScope {
                         launch { black.animateTo(0f, tween(Tokens.Motion.arrive, easing = LinearEasing)) }
                         launch { motion.enter() }
