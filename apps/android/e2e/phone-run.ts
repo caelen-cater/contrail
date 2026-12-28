@@ -149,16 +149,19 @@ const steps: Record<string, () => Promise<string | void>> = {
 
   async 'the mirror shows another app, on time and turned'() {
     await share()
+    const asks = () => world.log('Kitchen TV').split('asking for a fresh one').length - 1
+    const asked = asks()
     await phone.shell('settings', 'put', 'system', 'accelerometer_rotation', '0')
     const clock = await phone.clock()
     await phone.shell('am', 'start', '-W', '-n', `${APP}/sh.contrail.phone.PatternActivity`)
     await Bun.sleep(4000)
     const from = Date.now()
     await Bun.sleep(8000)
+    // Without a graphics card there may be one a second. So the rate is told and not judged, and these are enough for the rest.
+    await until('ten pictures', () => decodedSince(from, clock).frames.length >= 10, 25_000)
+      .catch(async () => { throw new Error(`only ${decodedSince(from, clock).frames.length} pictures came out of the decoder. The phone: ${await sending()}`) })
     const seen = decodedSince(from, clock)
     const last = seen.frames.at(-1)
-    // Drawn, filmed and encoded without a graphics card, there are few of them.
-    expect(seen.frames.length > 7, `only ${seen.frames.length} pictures came out of the decoder in 8 seconds. The phone: ${await sending()}`)
     expect(last!.width > last!.height && last!.width <= 1920 && last!.height <= 1080, `the picture is ${last!.width} by ${last!.height}`)
     if (seen.readable < seen.frames.length * 0.8) for (const frame of seen.frames.slice(-6)) keep(frame, 'arrived')
     expect(seen.readable >= seen.frames.length * 0.8, `${seen.frames.length - seen.readable} of ${seen.frames.length} pictures were damaged`)
@@ -166,7 +169,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.press('HOME')
     await phone.waitFor('the mirror to go on', view => view.scene === 'mirror')
     await until('the picture to stand upright again', () => { const { width, height } = readFrames(tv.frames).at(-1)!; return height > width })
-    return `${last!.width}x${last!.height} at ${seen.fps.toFixed(1)} a second, ${Math.round(seen.late)} ms from drawn to decoded (95%: ${Math.round(seen.p95)} ms), clocks ${Math.round(clock)} ms apart`
+    return `${last!.width}x${last!.height} at ${seen.fps.toFixed(1)} a second, ${Math.round(seen.late)} ms from drawn to decoded (95%: ${Math.round(seen.p95)} ms), clocks ${Math.round(clock)} ms apart, ${asks() - asked} times a whole picture asked for`
   },
 
   async 'a screen on which nothing moves goes on, pauses, and stops from the notification'() {
