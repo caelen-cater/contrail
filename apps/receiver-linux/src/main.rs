@@ -187,8 +187,10 @@ async fn drive(
     );
 
     let (airplay_events, airplay_inbox) = mpsc::unbounded_channel();
-    let airplay = cfg!(all(feature = "airplay", target_os = "linux"))
-        .then(|| AirPlay::new(state.folder("airplay"), started.size, airplay_events));
+    // In a Flatpak it could neither find nor start a program of the owner's.
+    let airplay = (cfg!(all(feature = "airplay", target_os = "linux"))
+        && !std::path::Path::new("/.flatpak-info").exists())
+    .then(|| AirPlay::new(state.folder("airplay"), started.size, airplay_events));
 
     let clock = Instant::now();
     let unix = SystemTime::now()

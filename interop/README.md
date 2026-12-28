@@ -265,7 +265,7 @@ contrail-receiver status                       # says whether it is in the list,
 
 It needs GStreamer 1.24 or later on the display, because the pictures go from one program to the other through GStreamer's `unixfdsink` and `unixfdsrc`. That leaves out Debian 12. It also needs Avahi, without which UxPlay does not start.
 
-A build for an app store leaves all of this out: `cargo build -p contrail-receiver --no-default-features --features desktop`.
+The Flatpak of the desktop app does not have it, because a program in there cannot start one outside. Any other build for an app store has to leave it out: `cargo build -p contrail-receiver --no-default-features --features desktop`.
 
 Some of the test casts from `tvpipe`, on some runs every second one, never showed a picture, and the home screen simply stayed. UxPlay had lost the beginning of the stream. That happens as often to UxPlay alone, without Contrail, and hardly ever when `tvpipe` is told to send with more delay, so it lies between those two. Whether a phone ever meets it is not known.
 
