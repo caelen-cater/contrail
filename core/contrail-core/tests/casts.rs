@@ -1020,7 +1020,10 @@ fn offered_again(seed: u64, second_answer: &str) -> World {
     let mut world = stage(seed, &["Alice"]);
     world.autoplay = false;
     world.ask(0, open("alice-01", Mode::Mirror, None)).unwrap();
-    for (generation, answer) in [(1, "a=fingerprint:sha-256 AA:01\r\n"), (2, second_answer)] {
+    for (generation, answer) in [
+        (1, "v=0\r\no=- 7001 2 IN IP4 0.0.0.0\r\n"),
+        (2, second_answer),
+    ] {
         world.senders[0]
             .engine
             .send(world.now, offer("alice-01", generation));
@@ -1039,7 +1042,7 @@ fn offered_again(seed: u64, second_answer: &str) -> World {
 
 #[test]
 fn a_mirror_whose_second_connection_never_comes_up_fails() {
-    let second = "a=fingerprint:sha-256 AA:02\r\n";
+    let second = "v=0\r\no=- 7002 2 IN IP4 0.0.0.0\r\n";
     let mut world = offered_again(26, second);
     world.cut_sender(0, None);
     world.run(28 * SECOND);
@@ -1071,7 +1074,7 @@ fn a_mirror_whose_second_connection_never_comes_up_fails() {
 
 #[test]
 fn a_connection_that_is_only_renewed_does_not_have_to_come_up_again() {
-    let mut world = offered_again(28, "a=fingerprint:sha-256 aa:01\r\n");
+    let mut world = offered_again(28, "v=0\r\no=- 7001 3 IN IP4 0.0.0.0\r\n");
     world.run(10 * MINUTE);
     assert_eq!(state(&world), PlaybackState::Playing);
     world.receiver.engine.rtc_connected(world.now, false);

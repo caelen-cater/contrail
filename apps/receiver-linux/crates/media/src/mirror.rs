@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, anyhow};
+use contrail_core::rng::Rng;
 use gst::glib;
 use gst::prelude::*;
 use gst_webrtc::{
@@ -140,7 +141,12 @@ impl Mirror {
                             "set-local-description",
                             &[&answer, &None::<gst::Promise>],
                         );
-                        let sdp = answer.sdp().to_string();
+                        let mut sdp = answer.sdp().to_owned();
+                        // webrtcbin takes the number of the session from the offer. The engine
+                        // knows by it that this is another connection than the last.
+                        let session = u64::from_be_bytes(Rng::system().bytes()) >> 2;
+                        sdp.set_origin("-", &session.to_string(), "1", "IN", "IP4", "0.0.0.0");
+                        let sdp = sdp.to_string();
                         let sdp =
                             h264.map_or(sdp.clone(), |payload| raise_h264_level(&sdp, payload));
                         report.send(MediaEvent::Answer { generation, sdp });
@@ -706,6 +712,46 @@ mod tests {
                 "{}",
                 line.caps
             );
+        }
+    }
+
+    struct Nowhere;
+
+    impl VideoOutput for Nowhere {
+        fn sink(&self) -> anyhow::Result<gst::Element> {
+            make("fakesink")
+        }
+    }
+
+    /// The engine knows by the number of the session that the player has thrown the last
+    /// connection away.
+    #[test]
+    fn every_connection_has_a_session_of_its_own() {
+        gst::init().unwrap();
+        let (events, mut inbox) = tokio::sync::mpsc::unbounded_channel();
+        let volume = Volume {
+            level: 50,
+            muted: false,
+        };
+        let decoders = Decoders(vec![decoder(VideoCodec::H264)]);
+        let player = crate::Player::new(Arc::new(Nowhere), decoders, volume, events);
+        let session = |sdp: &str| {
+            let origin = sdp.lines().find_map(|line| line.strip_prefix("o="));
+            origin.unwrap().split(' ').nth(1).unwrap().to_owned()
+        };
+        let mut seen = vec![session(CHROME)];
+        for generation in [1, 2] {
+            player.offer(generation, CHROME, Vec::new());
+            let sdp = loop {
+                match inbox.blocking_recv().unwrap().event {
+                    MediaEvent::Answer { sdp, .. } => break sdp,
+                    MediaEvent::Failed(failure) => panic!("{failure:?}"),
+                    _ => {}
+                }
+            };
+            let own = session(&sdp);
+            assert!(!seen.contains(&own), "{own} is there already");
+            seen.push(own);
         }
     }
 

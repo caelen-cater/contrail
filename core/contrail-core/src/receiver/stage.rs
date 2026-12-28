@@ -200,8 +200,8 @@ struct Media {
 #[derive(Default)]
 struct Rtc {
     generation: u64,
-    /// The fingerprint in this receiver's last answer, which names the connection behind it.
-    key: Option<String>,
+    /// The session in this receiver's last answer, which names the connection behind it.
+    connection: Option<String>,
     /// Candidates that came before the offer they belong to.
     early: Vec<RtcIce>,
     up: bool,
@@ -629,15 +629,15 @@ impl Stage {
             return;
         };
         let rtc = &mut session.rtc;
-        let key = fingerprint(sdp);
-        if key.is_none() || key != rtc.key {
+        let connection = session_of(sdp);
+        if connection.is_none() || connection != rtc.connection {
             rtc.up = false;
         } else if rtc.up {
             // The player goes on with the connection it had, which never went down, so
             // there is nothing that it will report.
             rtc.fail_at = None;
         }
-        rtc.key = key;
+        rtc.connection = connection;
     }
 
     pub fn ice(&mut self, from: &DeviceId, ice: RtcIce) -> Answer {
@@ -971,12 +971,11 @@ impl Rtc {
     }
 }
 
-/// The key of a peer connection, which is another one for each connection.
-fn fingerprint(sdp: &str) -> Option<String> {
-    let line = sdp
-        .lines()
-        .find_map(|line| line.strip_prefix("a=fingerprint:"))?;
-    Some(line.trim().to_ascii_lowercase())
+/// The number of the session in the `o=` line. A peer connection keeps it for as long as it
+/// lives (RFC 8829, section 5.2.1).
+fn session_of(sdp: &str) -> Option<String> {
+    let origin = sdp.lines().find_map(|line| line.strip_prefix("o="))?;
+    Some(origin.split(' ').nth(1)?.to_owned())
 }
 
 /// Whether a URL is one the receiver may be asked to fetch.
