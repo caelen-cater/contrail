@@ -1,7 +1,7 @@
 //! Every display there is, whatever it speaks.
 
 use std::{
-    collections::BTreeSet,
+    collections::BTreeMap,
     net::IpAddr,
     path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
@@ -33,8 +33,9 @@ use crate::{store::Store, words::THE_DISPLAY};
 /// Everybody is asked at once, and again after one, three and seven seconds.
 const PATIENCE: Duration = Duration::from_secs(8);
 
-/// The Contrail displays that this network has shown, by their keys.
-type Seen = Arc<Mutex<BTreeSet<String>>>;
+/// The Contrail displays that this network has shown, by their keys, and whether with an
+/// address.
+type Seen = Arc<Mutex<BTreeMap<String, bool>>>;
 
 pub struct Displays {
     pub hub: HubHandle,
@@ -235,7 +236,12 @@ impl Displays {
     /// without that, because there may be a way to them through the internet.
     pub fn is_here(&self, display: &DeviceKey) -> bool {
         let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        display.system != "contrail" || seen.contains(&display.id)
+        display.system != "contrail" || seen.contains_key(&display.id)
+    }
+
+    fn has_address(&self, display: &DeviceKey) -> bool {
+        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.get(&display.id) == Some(&true)
     }
 
     /// What is at an address has to be tried out.
@@ -352,7 +358,7 @@ impl Displays {
     ) -> Option<Result<Connection, BackendError>> {
         let until = self.began + PATIENCE;
         let here = async {
-            while !self.is_here(&choice.key) {
+            while !self.has_address(&choice.key) {
                 self.next().await?;
             }
             Some(())
@@ -386,7 +392,7 @@ fn look(io: ContrailIo, seen: Seen) -> Result<(), String> {
             let seen = || seen.lock().unwrap_or_else(PoisonError::into_inner);
             match news {
                 Nearby::Found(display) => {
-                    seen().insert(display.id.to_string());
+                    seen().insert(display.id.to_string(), !display.direct.is_empty());
                     io.found(display);
                 }
                 Nearby::Lost(display) => {
