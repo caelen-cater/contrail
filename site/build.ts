@@ -124,7 +124,10 @@ const wrong = problems(platforms, folder => existsSync(join(root, folder)), file
 if (wrong.length) throw new Error(`src/platforms.json:\n  ${wrong.join('\n  ')}`)
 
 // The QR code on the display's card, drawn as the display draws it, and the weather beside its clock.
-const qr = `<svg class="unseen" aria-hidden="true"><symbol id="qr" viewBox="0 0 ${sampleQr.size} ${sampleQr.size}"><path fill="currentColor" d="${qrTrailsPath(sampleQr)}"/></symbol></svg>`
+// A file of its own, because pages are sent without compression (see `sent` below) and its path is long.
+const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sampleQr.size} ${sampleQr.size}"><path fill="#0c1826" d="${qrTrailsPath(sampleQr)}"/></svg>`
+const qr = `/assets/qr.${hashOf(drawing)}.svg`
+await Bun.write(join(dist, qr), drawing)
 const weather = '<svg class="face-weather" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.32 13.25H7.59A3.42 3.42 0 0 1 7.17 6.44A4.41 4.41 0 0 1 15.73 5.55A3.87 3.87 0 1 1 16.32 13.25ZM5.2 18.4h13.6M8 22h8" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 
 /** A sample of code as the pages show it. `from` names the files of the repository that every line of it has to stand in, but for the first `free` lines. */
@@ -185,7 +188,8 @@ await Bun.write(join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"
 const sent = async (path: string): Promise<[number, number]> => {
   const bytes = new Uint8Array(await Bun.file(join(dist, path)).arrayBuffer())
   // Type and pictures are compressed already.
-  if (/\.(woff2|webp)$/.test(path)) return [bytes.length, bytes.length]
+  // Pages have to arrive as they are (no-transform in relay/core/src/web.ts), and Cloudflare then leaves them uncompressed.
+  if (/\.(woff2|webp|html)$/.test(path)) return [bytes.length, bytes.length]
   return [gzipSync(bytes).length, brotliCompressSync(bytes).length]
 }
 const total = async (paths: string[]): Promise<[number, number]> => {

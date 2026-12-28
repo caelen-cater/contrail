@@ -26,7 +26,6 @@
 <script type="module" src="{{main}}"></script>
 </head>
 <body>
-{{qr}}
 <header class="top">
   <a class="logo" href="/" aria-label="Contrail, home">{{logo}}</a>
   <nav aria-label="Contrail">
@@ -76,7 +75,7 @@
             <p class="face-name">Kitchen TV</p>
             <p class="face-now"><span class="face-time">7:18</span><span class="face-half">am</span>{{weather}}<span class="face-temp">9°</span></p>
             <div class="face-card">
-              <svg class="face-qr" aria-hidden="true"><use href="#qr"/></svg>
+              <img class="face-qr" src="{{qr}}" alt="" width="64" height="64">
               <p class="face-how">Go to <b>contrail.sh</b><br>and enter</p>
               <p class="face-code"><span>K7</span><span class="code-dash"> </span><span>4M9X</span></p>
             </div>
