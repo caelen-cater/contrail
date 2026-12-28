@@ -41,6 +41,9 @@ const done = !ask.has('passes') ? undefined : name => {
 }
 film.draw = t => {
   t *= shot.haste ?? 1
+  // As a visitor scrolls: backwards with ?back=6, or up to a place and no further with ?stop=2.9.
+  if (ask.has('back')) t = Number(ask.get('back')) - t
+  if (ask.has('stop')) t = Math.min(t, Number(ask.get('stop')))
   // After a jump, enough frames before it that the picture is complete.
   if (Math.abs(t - last) > 0.2 * (shot.haste ?? 1)) { sky.forget(); for (let i = Number(ask.get('warm') ?? 24); i > 0; i--) sky.draw(frameAt(t - i / 30)) }
   if (done) { wait(); since = performance.now(); done('nothing') }
