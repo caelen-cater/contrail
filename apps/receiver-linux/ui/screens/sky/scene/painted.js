@@ -2,8 +2,7 @@
 // small round cloudlets, heap clouds low down or a closed sky, the weather, and the land along the foot of the picture.
 // No trails and no aircraft: those are drawn over it on every frame (shaders.js). It is slow, and is meant to be:
 // the scene runs it once every second or so into a picture that is not on the page, a strip at a time, and the
-// display fades from each finished sky to the next, which is all the movement slow clouds need. Plain WebGL 1. The
-// air and the thin cloud grew out of the sky in Tefren.
+// display fades from each finished sky to the next, which is all the movement slow clouds need. Plain WebGL 1.
 //
 // The clouds are decks of soft noise at true heights over a round earth, seen in true perspective. Heights and
 // distances are counted in heights of the heaps' bases: the heaps stand from 1 up, the middle deck lies at 3.2.

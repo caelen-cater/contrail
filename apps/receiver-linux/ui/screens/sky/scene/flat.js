@@ -1,6 +1,6 @@
 // The sky on a plain canvas, for a display with no WebGL: the same day, the same sun and moon, the same aircraft and
 // trails, with clouds made of soft puffs instead of noise. It is a still picture that the scene paints again now and
-// then. Adapted from the stand-in sky of Tefren.
+// then.
 import { clamp, dice, mix, smooth } from './almanac.js'
 import { layerSpot, spot } from './camera.js'
 
