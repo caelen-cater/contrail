@@ -1,0 +1,64 @@
+# The desktop app and the display that it starts, for any Linux.
+#
+#   bun install && bun run --cwd apps/desktop build
+#   apps/desktop/packaging/flatpak/build.sh dist
+#
+# GStreamer, both versions of GTK and both of WebKit are in GNOME's runtime, so nothing but
+# our two programs is in the package. Flathub builds without a network: before it goes there,
+# the crates have to be listed as sources (flatpak-cargo-generator), and the pages have to be
+# built in here.
+id: sh.contrail.Desktop
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: contrail
+finish-args:
+  # Finds displays on the network, and is one.
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  # What the computer plays, and the speakers.
+  - --socket=pulseaudio
+  # Encoding and decoding on the graphics chip.
+  - --device=dri
+  # The icon in the tray.
+  - --talk-name=org.kde.StatusNotifierWatcher
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  build-args:
+    - --share=network
+  env:
+    CARGO_HOME: /run/build/contrail/cargo
+    CARGO_NET_RETRY: '5'
+cleanup:
+  - /share/doc
+modules:
+  - name: contrail
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked -p contrail-desktop -p contrail-receiver
+      - install -Dm755 -t /app/bin target/release/contrail target/release/contrail-receiver
+      # A file that somebody opens with us comes through the portal for documents.
+      - sed 's/^Exec=contrail %U$/Exec=contrail @@u %U @@/' apps/desktop/packaging/linux/sh.contrail.Desktop.desktop > /tmp/entry
+      - install -Dm644 /tmp/entry /app/share/applications/sh.contrail.Desktop.desktop
+      - install -Dm644 -t /app/share/metainfo apps/desktop/packaging/linux/sh.contrail.Desktop.metainfo.xml
+      - install -Dm644 apps/desktop/icons/128x128.png /app/share/icons/hicolor/128x128/apps/sh.contrail.Desktop.png
+      - install -Dm644 'apps/desktop/icons/128x128@2x.png' /app/share/icons/hicolor/256x256/apps/sh.contrail.Desktop.png
+      - install -Dm644 apps/desktop/icons/icon.png /app/share/icons/hicolor/512x512/apps/sh.contrail.Desktop.png
+      - install -Dm644 design/icons/contrail-icon.svg /app/share/icons/hicolor/scalable/apps/sh.contrail.Desktop.svg
+      - install -Dm644 design/icons/contrail-mark.svg /app/share/icons/hicolor/symbolic/apps/sh.contrail.Desktop-symbolic.svg
+      - install -Dm644 -t /app/share/licenses/sh.contrail.Desktop LICENSE design/fonts/LICENSE-Mona-Sans.txt
+      - sh core/notices.sh contrail-desktop $(rustc -vV | sed -n 's/^host://p') > /app/share/licenses/sh.contrail.Desktop/contrail.txt
+      - sh core/notices.sh contrail-receiver $(rustc -vV | sed -n 's/^host://p') > /app/share/licenses/sh.contrail.Desktop/contrail-receiver.txt
+    sources:
+      - type: dir
+        path: ../../../..
+        skip:
+          - target
+          - node_modules
+          - .git
+          - dist
+          - .flatpak-builder

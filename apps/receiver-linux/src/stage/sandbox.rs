@@ -10,7 +10,8 @@ const OFF: &str = "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS";
 /// Starts the program again without the sandbox when the system does not allow it.
 /// WebKit only reads that from the environment. Call it before anything else.
 pub fn prepare() -> anyhow::Result<()> {
-    if !is_on() || starts() {
+    // Flatpak has a sandbox of its own for each page, and WebKit uses that.
+    if !is_on() || crate::folders::in_flatpak() || starts() {
         return Ok(());
     }
     tracing::warn!(

@@ -1,5 +1,5 @@
-//! Starting with the desktop: a file that every Linux desktop reads, or a line in the
-//! registry of Windows.
+//! Starting with the desktop: a file that every Linux desktop reads, the portal for a
+//! program in a sandbox, or a line in the registry of Windows.
 
 #[cfg(target_os = "linux")]
 use std::path::PathBuf;
@@ -12,6 +12,9 @@ const FILE: &str = "sh.contrail.Desktop.desktop";
 
 #[cfg(target_os = "linux")]
 pub fn set(on: bool) -> anyhow::Result<()> {
+    if contrail_display::folders::in_flatpak() {
+        return ask_the_desktop(on);
+    }
     let path = folder().context("there is no home folder")?.join(FILE);
     if !on {
         return match std::fs::remove_file(&path) {
@@ -22,6 +25,28 @@ pub fn set(on: bool) -> anyhow::Result<()> {
     std::fs::create_dir_all(path.parent().context("no folder")?)?;
     let program = std::env::current_exe()?;
     std::fs::write(&path, entry(&program.to_string_lossy()))?;
+    Ok(())
+}
+
+/// From inside a sandbox. The desktop may ask the person.
+#[cfg(target_os = "linux")]
+fn ask_the_desktop(on: bool) -> anyhow::Result<()> {
+    let ask = async move {
+        let request = ashpd::desktop::background::Background::request()
+            .reason("Contrail can then show something without being opened first")
+            .auto_start(on)
+            .command(["contrail", "--hidden"]);
+        anyhow::Ok(request.send().await?.response()?.auto_start())
+    };
+    // The caller may be on a thread of the runtime that this would need.
+    let asked = std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(ask)
+    });
+    let answer = asked.join().map_err(|_| anyhow::anyhow!("no answer"))??;
+    anyhow::ensure!(answer == on, "the desktop said no");
     Ok(())
 }
 

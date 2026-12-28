@@ -120,10 +120,7 @@ Microsoft Visual C++ Runtime (${runtime.join(', ')})
   const seen = new Map<string, string>()
   for (const name of [...used].sort()) {
     const folder = join(gstreamer!, 'share/licenses', projects[name]!.texts ?? name)
-    if (!existsSync(folder)) {
-      console.log(`no text for ${name}`)
-      continue
-    }
+    if (!existsSync(folder)) throw new Error(`there is no text of the licence of ${name}`)
     for (const file of readdirSync(folder, { recursive: true, encoding: 'utf8' })) {
       const path = join(folder, file)
       if (!statSync(path).isFile()) continue

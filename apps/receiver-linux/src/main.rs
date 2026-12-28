@@ -21,6 +21,7 @@ use contrail_receiver::view::View;
 use contrail_receiver::weather;
 use contrail_receiver::web::{self, Web};
 use contrail_receiver::wire::Wire;
+use socket2::{Domain, Socket, Type};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot, watch};
 use tracing_subscriber::EnvFilter;
@@ -319,7 +320,7 @@ fn choose(display: Display) -> anyhow::Result<Kind> {
 async fn listen(port: u16) -> anyhow::Result<(TcpListener, SocketAddr)> {
     for port in [port, 0] {
         for ip in [Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()] {
-            match TcpListener::bind(SocketAddr::new(ip, port)).await {
+            match bind(SocketAddr::new(ip, port)) {
                 Ok(listener) => {
                     let address = listener.local_addr()?;
                     return Ok((listener, address));
@@ -336,4 +337,20 @@ async fn listen(port: u16) -> anyhow::Result<(TcpListener, SocketAddr)> {
         }
     }
     anyhow::bail!("could not listen on port {port}")
+}
+
+/// Takes IPv4 on an IPv6 socket as well. Linux does that by itself, and Windows only when
+/// it is asked.
+fn bind(address: SocketAddr) -> std::io::Result<TcpListener> {
+    let socket = Socket::new(Domain::for_address(address), Type::STREAM, None)?;
+    if address.is_ipv6() {
+        socket.set_only_v6(false)?;
+    }
+    // On Windows this would let two programs have the same port.
+    #[cfg(unix)]
+    socket.set_reuse_address(true)?;
+    socket.bind(&address.into())?;
+    socket.listen(1024)?;
+    socket.set_nonblocking(true)?;
+    TcpListener::from_std(socket.into())
 }

@@ -108,6 +108,38 @@ jobs:
         if: always()
         with: { name: installed-on-ubuntu, path: seen, if-no-files-found: ignore, retention-days: 7 }
 
+  flatpak:
+    name: Flatpak
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils
+      - run: apps/desktop/packaging/flatpak/build.sh dist
+      - uses: actions/upload-artifact@v7
+        with: { name: contrail-flatpak, path: dist/*.flatpak, retention-days: 14 }
+
+  flatpak-installed:
+    name: Flatpak on a computer that has never seen it
+    needs: flatpak
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-flatpak, path: dist }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak xdg-desktop-portal xvfb dbus dbus-user-session xdotool imagemagick jq
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - run: apps/desktop/packaging/flatpak/try-flatpak.sh dist/*.flatpak seen
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: installed-from-flatpak, path: seen, if-no-files-found: ignore, retention-days: 7 }
+
   windows:
     name: Windows
     runs-on: windows-latest

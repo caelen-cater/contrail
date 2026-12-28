@@ -28,6 +28,7 @@ OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\Contrail"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 BrandingText " "
+SetFont "Segoe UI" 10
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 AutoCloseWindow true

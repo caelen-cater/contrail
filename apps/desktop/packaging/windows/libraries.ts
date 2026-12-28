@@ -67,7 +67,7 @@ interface Project {
   source: string
   /** Its libraries, without the endings that count versions. */
   libraries: RegExp
-  /** The folder with its licence among those of GStreamer's installer, where it has another name. */
+  /** Where the text of its licence is among those of GStreamer's installer, which has none for a few. */
   texts?: string
 }
 
@@ -76,11 +76,11 @@ export const projects: Record<string, Project> = {
   'gstreamer-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gstreamer/', libraries: /^gst(reamer|base|net)-1\.0$/ },
   'gst-plugins-base-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-base/', libraries: /^gst(app|audio|gl|pbutils|riff|rtp|sdp|tag|video)-1\.0$/ },
   'gst-plugins-bad-1.0': { licence: 'LGPL-2.1-or-later, with parts under BSD-3-Clause (usrsctp) and MIT (the headers of NVIDIA, AMD and Intel)', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-bad/', libraries: /^gst(adaptivedemux|codecparsers|codecs|cuda|d3d11|d3d12|d3dshader|dxva|mpegts|sctp|uridownloader|webrtc|webrtcnice|winrt)-1\.0$/ },
-  'gst-plugins-good-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-good/', libraries: /^$/ },
-  'gst-libav-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gst-libav/', libraries: /^$/ },
+  'gst-plugins-good-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gst-plugins-good/', libraries: /^$/, texts: 'gst-plugins-base-1.0' },
+  'gst-libav-1.0': { licence: 'LGPL-2.1-or-later', source: 'https://gstreamer.freedesktop.org/src/gst-libav/', libraries: /^$/, texts: 'gst-plugins-base-1.0' },
   ffmpeg: { licence: 'LGPL-2.1-or-later', source: 'https://ffmpeg.org/releases/', libraries: /^(avcodec|avfilter|avformat|avutil|swresample|swscale)$/ },
   glib: { licence: 'LGPL-2.1-or-later', source: 'https://download.gnome.org/sources/glib/', libraries: /^(gio|glib|gmodule|gobject)-2\.0$/ },
-  'glib-networking': { licence: 'LGPL-2.1-or-later, with an exception for OpenSSL', source: 'https://download.gnome.org/sources/glib-networking/', libraries: /^gioopenssl$/ },
+  'glib-networking': { licence: 'LGPL-2.1-or-later, with an exception for OpenSSL', source: 'https://download.gnome.org/sources/glib-networking/', libraries: /^gioopenssl$/, texts: 'glib' },
   'proxy-libintl': { licence: 'LGPL-2.0-or-later', source: 'https://github.com/frida/proxy-libintl', libraries: /^intl$/ },
   libsoup: { licence: 'LGPL-2.0-or-later', source: 'https://download.gnome.org/sources/libsoup/', libraries: /^soup-3\.0$/ },
   libnice: { licence: 'LGPL-2.1-or-later or MPL-1.1', source: 'https://libnice.freedesktop.org/releases/', libraries: /^nice$/ },

@@ -41,10 +41,12 @@ Check 'the licences are there' ((Get-Item "$home_\Licences.txt").Length -gt 1000
 '{0} files, {1:n0} MB' -f (Get-ChildItem $home_ -Recurse -File).Count, ((Get-ChildItem $home_ -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
 
 # A person can have switched on "Start with the computer".
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' Contrail "`"$home_\contrail.exe`" --hidden"
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null }
+Set-ItemProperty $run Contrail "`"$home_\contrail.exe`" --hidden"
 $again = Start-Process $Installer '/S' -PassThru -Wait
 Check 'it installs over itself while it runs' ($again.ExitCode -eq 0)
-Check 'it still starts with the computer' ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').Contrail)
+Check 'it still starts with the computer' ((Get-ItemProperty $run).Contrail)
 Check 'the programs are there' ((Test-Path "$home_\contrail.exe") -and (Test-Path "$home_\contrail-receiver.exe"))
 Check 'the display answers' ((& "$home_\contrail-receiver.exe" --version) -like 'contrail-receiver *')
 if ($Leave) { return }
@@ -54,4 +56,4 @@ Check 'the uninstaller was content' ($gone.ExitCode -eq 0)
 Wait-For 'the folder is gone' { -not (Test-Path $home_) } 20
 Check 'the list of programs has forgotten it' (-not (Test-Path $key))
 Check 'nothing opens contrail:// any more' (-not (Test-Path 'HKCU:\Software\Classes\contrail'))
-Check 'it does not start with the computer any more' (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').Contrail)
+Check 'it does not start with the computer any more' (-not (Get-ItemProperty $run).Contrail)

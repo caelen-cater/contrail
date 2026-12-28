@@ -153,7 +153,10 @@ mod linux {
                 picture: picture(),
             };
             // A panel may start after us, so its absence now is not for good.
-            match item.assume_sni_available(true).spawn().await {
+            let item = item
+                .assume_sni_available(true)
+                .disable_dbus_name(contrail_display::folders::in_flatpak());
+            match item.spawn().await {
                 Ok(tray) => Self(Some(tray)),
                 Err(error) => {
                     tracing::info!(%error, "this desktop has no place for a tray icon");

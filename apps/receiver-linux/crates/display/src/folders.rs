@@ -1,4 +1,5 @@
-//! Where a person's settings and keys go, for the display and for the app that starts it.
+//! Where a person's settings and keys go, and whether we are in a sandbox: for the display
+//! and for the app that starts it.
 
 use std::path::PathBuf;
 
@@ -16,6 +17,12 @@ pub fn state() -> Option<PathBuf> {
     return named("LOCALAPPDATA");
     #[cfg(not(windows))]
     named("XDG_STATE_HOME", ".local/state")
+}
+
+/// Whether this program runs in Flatpak's sandbox, where it reaches the desktop through
+/// portals only.
+pub fn in_flatpak() -> bool {
+    std::path::Path::new("/.flatpak-info").exists()
 }
 
 #[cfg(windows)]
