@@ -281,8 +281,10 @@ describe("the web sender", () => {
     const { call } = setUp();
     const home = await call("GET", "/");
     const link = await call("GET", `/c/${new Device().id}?r=other.example`);
-    expect([home.status, link.status]).toEqual([200, 200]);
-    expect(link.text).toBe(home.text);
+    const send = await call("GET", "/send");
+    expect([home.status, link.status, send.status]).toEqual([200, 200, 200]);
+    expect([link.text, send.text]).toEqual([home.text, home.text]);
+    expect(send.headers.get("Content-Security-Policy")).toBe(home.headers.get("Content-Security-Policy"));
     expect(home.text).toContain("<title>page</title>");
     for (const id of ["x", "ABCDEFGHIJKLMNOPQRST", `${new Device().id}a`]) {
       expect(errorOf(await call("GET", `/c/${id}`))).toEqual([400, "bad_request", "string"]);

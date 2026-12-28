@@ -171,6 +171,8 @@ export class Relay {
       const file = async (c: Context<Env>, path: string) =>
         (await serveFile(assets, path, c.req.raw, c.env.scheme)) ?? notFound();
       app.get("/", (c) => file(c, "/index.html"));
+      // The same page where `/` belongs to a site, which can hand it a typed code in the fragment.
+      app.get("/send", (c) => file(c, "/index.html"));
       app.get("/c/:deviceId", (c) =>
         isDeviceId(c.req.param("deviceId"))
           ? file(c, "/index.html")
