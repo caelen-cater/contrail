@@ -15,6 +15,11 @@ void main() {
   gl_Position = vec4(at * 2. - 1., 0., 1.);
 }`
 
+/** The engine's functions, and stand-ins for the two that it may leave out. */
+export const complete = glsl => glsl
+  + (/\bskyTo\s*\(/.test(glsl) ? '' : 'vec3 skyTo(vec3 at, vec3 way) { return skyAt(at, way); }\n')
+  + (/\bcloudsLeave\s*\(/.test(glsl) ? '' : 'float cloudsLeave(vec3 at) { return 1.; }\n')
+
 function shader(gl, type, source) {
   const it = gl.createShader(type)
   gl.shaderSource(it, source)

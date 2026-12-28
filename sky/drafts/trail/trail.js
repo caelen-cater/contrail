@@ -9,7 +9,7 @@
 //   to 40 s        drawn into the two vortices of the wing, round each other and downwards, with a thin curtain above
 //   to 3 min       the vortices swing (Crow's instability), touch every few hundred metres and break into loops and puffs
 //   to its end     a band that the wind shears into fibres, thinner and thinner, until it is gone
-import { HEAD, WHOLE, program, target, texture, less, dot, clamp, mix, smooth, wrap, wander, multiply, turned } from './gl.js'
+import { HEAD, WHOLE, complete, program, target, texture, less, dot, clamp, mix, smooth, wrap, wander, multiply, turned } from './gl.js'
 import { INTO, LAP, DRAWN } from './noise.js'
 
 const EARTH = 6371000
@@ -357,7 +357,8 @@ void main() {
   if (weight < 1e-4) return;
   float mean = sum / weight; vec4 haze = airTo(eye + way * mean);
   left = max(0., left - .025) / .975;
-  light = vec4(got * haze.w + haze.rgb * weight, left);
+  float clear_ = cloudsLeave(eye + way * mean);
+  light = vec4((got * haze.w + haze.rgb * weight) * clear_, 1. - (1. - left) * clear_);
   where = vec4(mean, first, far, 1.);
 }`
 
@@ -392,7 +393,7 @@ export const QUALITY = { best: { steps: 220, relief: 2, fine: 0.26, share: 1 }, 
  */
 export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
   gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float')
-  const hull = program(gl, HULL, NEARFAR), march = program(gl, WHOLE, MARCH(air.glsl, quality)), lay = program(gl, WHOLE, LAY)
+  const hull = program(gl, HULL, NEARFAR), march = program(gl, WHOLE, MARCH(complete(air.glsl), quality)), lay = program(gl, WHOLE, LAY)
   const box = target(gl, [gl.RGBA16F], { filter: gl.NEAREST }), light = target(gl, [gl.RGBA16F, gl.RGBA16F], { filter: gl.NEAREST })
   const kinds = new Map(), rings = new Map()
   const none = [0, 0, 0, 0, 0, 0, 0, 0, 0]

@@ -49,11 +49,12 @@ hang seven sheets of the same weather that fall in the same direction.
 
 ## How to fit it in
 
-Give it the four functions of the common ground as `air = { glsl, values(frame) }`: the GLSL text and what it needs. One
-more is used if the engine has it, or can be mapped to `skyAt`: `vec3 skyTo(vec3 at, vec3 way)`, how bright the
-surroundings are in a direction, which the paint and the engines mirror. The units: `sunAt` is the light on a surface that
-faces the sun, `skyAt` how bright a white, matt surface is in the light of everything else, so white in the sun is
-`sunAt / pi + skyAt`.
+Give it the four functions of the common ground as `air = { glsl, values(frame) }`: the GLSL text and what it needs. Two
+more are used if the text has them: `vec3 skyTo(vec3 at, vec3 way)`, how bright the surroundings are in a direction, which
+the paint and the engines mirror, and `float cloudsLeave(vec3 at)`, how much the clouds before a place let through, for an
+engine that draws its clouds first. The units: `sunAt` is the light on a surface that faces the sun, `skyAt` how bright a
+white, matt surface is in the light of everything else, so white in the sun is `sunAt / pi + skyAt`. An engine whose
+`skyAt` gives irradiance adds `#define skyAt(a, n) (skyAt(a, n) / 3.14159)` after its text.
 
 A frame needs besides the common ground `camera.moves`, the camera's speed in metres a second, and uses `step`.
 A flight is `{ position, forward, speed, seed }` and, if one likes, `turning` (1/m), `from` and `until` (how many seconds
@@ -63,7 +64,7 @@ along), `strength`, `bold` (wider tubes, for a view from the ground), `wind` and
 The order: sky and clouds, `aircraft.draw` and `shine` into colour with depth, then `trails.draw` with
 `scene = { frame, depth, near, far }`, where `depth` can be looked up and is not part of `frame`, then the weather. The
 trail reads the depth and stops at what stands in it. It lays itself over what is there, so clouds in front of a trail
-have to be drawn after it, or cut it off: `where` in `trail.js` holds how far away the vapour of each ray is.
+are either drawn after it or answer `cloudsLeave`.
 
 The same shaders need only ES 3.0: 2D and 3D textures of 8 bits, half floats to draw into with the largest value kept
 (`MAX` blending), no loops that depend on anything a phone would refuse.

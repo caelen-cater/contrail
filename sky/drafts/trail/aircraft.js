@@ -2,7 +2,7 @@
 // glass, and three streaks on the fin. Lines, windows and doors are worked out for every pixel, so they stay thin close
 // by and melt away far off instead of flickering. The sun's shadow of the aircraft on itself comes from a depth picture
 // of it; how much of the sky each corner sees is found once, at the start.
-import { HEAD, program, target, texture, add, less, times, dot, cross, unit, long, multiply, turned, lot, clamp, smooth, mix } from './gl.js'
+import { HEAD, complete, program, target, texture, add, less, times, dot, cross, unit, long, multiply, turned, lot, clamp, smooth, mix } from './gl.js'
 import { build, FLOATS, SKIN, NOSE, LIGHTS, ENGINE } from './shape.js'
 
 const SHADOW = 2048, REACH = 37                         // the depth picture's side in pixels, and how much it holds, in metres each way
@@ -160,7 +160,7 @@ void main() {
   vec3 tip = vec3(28.7, 2.9, 9.7) - vec3(abs(rest.x), rest.yz); c += base * beam.y * max(dot(normalize(tip), vec3(abs(own.x), own.yz)), 0.) / (dot(tip, tip) + .05);
   c += glow;
   vec4 haze = airTo(here);
-  seen = vec4(min(c * haze.w + haze.rgb, vec3(brightest)), 1.);
+  seen = vec4(min(c * haze.w + haze.rgb, vec3(brightest)), 1.) * cloudsLeave(here);
 }`
 
 // Lights, and the aircraft itself when it is too far away for a shape: soft points of a pixel or more
@@ -185,7 +185,7 @@ void main() {
 }`
 
 export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
-  const depth = program(gl, DEPTH, NOTHING), look = program(gl, LOOK, KEEP), mirror = /\bskyTo\s*\(/.test(air.glsl) ? '' : 'vec3 skyTo(vec3 at, vec3 way) { return skyAt(at, way); }\n', body = program(gl, BODY, PAINT(air.glsl + mirror)), shine = program(gl, POINT, SHINE)
+  const depth = program(gl, DEPTH, NOTHING), look = program(gl, LOOK, KEEP), body = program(gl, BODY, PAINT(complete(air.glsl))), shine = program(gl, POINT, SHINE)
   const map = (size, compare) => {
     const it = { size, frame: gl.createFramebuffer(), depth: texture(gl, size, size, gl.DEPTH_COMPONENT24, { filter: compare ? gl.LINEAR : gl.NEAREST }) }
     if (compare) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL) }
@@ -261,7 +261,8 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
         const { turn, flex } = lie(flight, frame.time), shape = shapes[tall > 260 ? 0 : tall > 60 ? Math.min(1, shapes.length - 1) : shapes.length - 1]
         const own = [0, 1, 2].map(i => turn[i * 3] * lit.towards[0] + turn[i * 3 + 1] * lit.towards[1] + turn[i * 3 + 2] * lit.towards[2]), sunLens = flat(own)
         drawDepth(shadow, sunLens, flex, shape)
-        into(); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND)
+        into(); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE)
+        gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         const { strobe, beacon } = flashes(frame.time, flight.seed ?? 1), dark = frame.night, over = turn.slice(3, 6)
         body.use().set({
           ...values, lens, sunLens, turn, stand, flex, open_: shape.open, shade: shadow.depth, eye, towards: lit.towards, over,
@@ -269,7 +270,7 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
         })
         gl.bindVertexArray(shape.list); gl.drawElements(gl.TRIANGLES, shape.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null)
       }
-      into()
+      gl.disable(gl.BLEND); into()
     },
     /** Lights, and aircraft that are only points. Light is added to what is bound; the depth of that hides what is behind the wings. */
     shine(frame, flights) {
