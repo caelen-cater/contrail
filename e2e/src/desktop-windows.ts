@@ -111,7 +111,8 @@ const tests: Tests = {
     if (!Bun.which('gst-launch-1.0')) throw new NotRun('there is no gst-launch-1.0 to play a tone with')
     const heard = join(world.folder, 'heard.raw')
     const tv = await world.receiver('Music room', relay, GUESTS, { CONTRAIL_SOUND_TO: heard })
-    world.run('tone', ['gst-launch-1.0', '-q', 'audiotestsrc', 'is-live=true', 'freq=440', '!', 'audioconvert', '!', 'audioresample', '!', 'wasapi2sink'])
+    const tone = (name: string) => void world.run(name, ['gst-launch-1.0', '-q', 'audiotestsrc', 'is-live=true', 'freq=440', '!', 'audioconvert', '!', 'audioresample', '!', 'wasapi2sink'])
+    tone('tone')
     const sam = await Desk.start(world, 'sam', relay)
     sam.say(`open ${(await tv.status()).pairing.url}`)
     sam.say('share screen')
@@ -123,6 +124,16 @@ const tests: Tests = {
     await until('silence', async () => (await listen()) === 0, 10_000)
     sam.say('resume')
     await until('the tone again', async () => near(await listen(), 440, 3), 10_000)
+    // The speakers go away under everybody who uses them, as when headphones are pulled out, and come back.
+    const { sid } = (await tv.status()).cast.session!
+    const restarted = spawnSync(['powershell', '-NoProfile', '-Command', 'Restart-Service Audiosrv -Force'])
+    expect(restarted.success, `the sound of Windows could not be started again: ${restarted.stderr}`)
+    await Bun.sleep(2000)
+    tone('another tone')
+    const from = Bun.file(heard).size
+    await until('the tone once more', async () => Bun.file(heard).size > from + 200_000 && near(await listen(), 440, 3), 20_000)
+    expect((await tv.status()).cast.session?.sid === sid && !sam.scenes.includes('trouble'), 'the picture was lost with the sound')
+    return `after a restart of Windows' own sound: ${/the sound has stopped.*/.exec(Bun.stripANSI(world.log('sam')))?.[0] ?? 'nothing was noticed'}`
   },
 
   async 'the app by hand: a code, a yes, a screen, a pause, the keys to stop'({ world, relay }) {
