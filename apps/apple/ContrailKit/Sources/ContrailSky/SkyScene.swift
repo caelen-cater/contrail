@@ -26,7 +26,8 @@ public final class SkyScene: NSObject {
     @ObservationIgnored private let traffic = Traffic()
     @ObservationIgnored private var drift = Drift()
     @ObservationIgnored private var shown: [Moment?] = [nil, nil, nil]
-    @ObservationIgnored private var old = 0, fresh = 0
+    @ObservationIgnored private var old = 0
+    @ObservationIgnored private var fresh = 0
     @ObservationIgnored private var fade: (from: Double, span: Double)?
     @ObservationIgnored private var job: Job?
     @ObservationIgnored private var nextAt = 0.0

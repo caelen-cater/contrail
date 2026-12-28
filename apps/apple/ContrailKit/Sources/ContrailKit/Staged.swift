@@ -1,0 +1,59 @@
+#if DEBUG && canImport(Network)
+import Foundation
+import Network
+
+/// How a test starts an app, from the environment. Only debug builds look.
+///
+/// `CONTRAIL_PUPPET` a port of this machine to take commands on (`Puppet`), `CONTRAIL_FORGET` keep nothing,
+/// `CONTRAIL_SITE`, `CONTRAIL_NAME`, `CONTRAIL_PLACE` (`41.88,-87.63`), and for pictures `CONTRAIL_HOUR` and
+/// `CONTRAIL_CLOCK`, which hold the time and the sky there.
+@MainActor
+public final class Staged {
+    private let given = ProcessInfo.processInfo.environment
+    private var listener: NWListener?
+    private static var kept: Staged?
+
+    public init() {}
+
+    public var forgets: Bool { given["CONTRAIL_FORGET"] != nil }
+    public var hour: Double? { given["CONTRAIL_HOUR"].flatMap(Double.init) }
+    public var clock: Double? { given["CONTRAIL_CLOCK"].flatMap(Double.init) }
+    public func value(_ name: String) -> String? { given["CONTRAIL_\(name)"] }
+
+    public func prepare(_ model: DisplayModel) {
+        model.change {
+            if let name = given["CONTRAIL_NAME"] { $0.name = name }
+            if let site = given["CONTRAIL_SITE"] { $0.site = site }
+            if let place = given["CONTRAIL_PLACE"].flatMap(Place.init(numbers:)) { $0.place = place }
+        }
+    }
+
+    public func obey(_ puppet: Puppet) {
+        guard let port = given["CONTRAIL_PUPPET"].flatMap(UInt16.init).flatMap(NWEndpoint.Port.init) else { return }
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
+        guard let listener = try? NWListener(using: parameters) else { return }
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .main)
+            MainActor.assumeIsolated { Self.read(connection, puppet, Data()) }
+        }
+        listener.start(queue: .main)
+        self.listener = listener
+        Self.kept = self
+    }
+
+    private static func read(_ connection: NWConnection, _ puppet: Puppet, _ before: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { data, _, isOver, error in
+            MainActor.assumeIsolated {
+                var text = before + (data ?? Data())
+                while let end = text.firstIndex(of: 10) {
+                    let line = String(decoding: text[text.startIndex..<end], as: UTF8.self)
+                    text = Data(text[(end + 1)...])
+                    Task { connection.send(content: Data((await puppet.obey(line) + "\n").utf8), completion: .contentProcessed { _ in }) }
+                }
+                if isOver || error != nil { connection.cancel() } else { read(connection, puppet, text) }
+            }
+        }
+    }
+}
+#endif

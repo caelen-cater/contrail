@@ -46,7 +46,8 @@ public final class DisplayModel {
         public var name: String
         /// The number to type there, when nothing has pressed a button here yet.
         public var number: String?
-        public var until: Date
+        /// How long there is to answer.
+        public var asked = Date(), until: Date
         public var waiting: Int
         public init(id: Int64, name: String, number: String?, until: Date, waiting: Int) {
             self.id = id
@@ -210,6 +211,12 @@ public final class DisplayModel {
 
     public func endCast() { engine?.run { receiver, now in receiver.endSession(now: now) } }
 
+    /// Somebody at the display presses play or pause. Everybody who shares here sees it.
+    public func togglePause() {
+        guard let cast, cast.mode != .mirror else { return }
+        if cast.state == .paused { player.play() } else { player.pause() }
+    }
+
     public func newCode() { engine?.run { receiver, now in receiver.rotate(now: now) } }
 
     public func forget(_ device: KnownDevice) {
@@ -249,10 +256,12 @@ public final class DisplayModel {
             if let engine { advertise?(engine.read { $0.advertisement() }) }
         case .promptChanged(let prompt):
             guard let engine else { return }
+            let asked = question?.id == prompt.id ? question?.asked : nil
             question = Question(
                 id: prompt.id, name: prompt.name, number: prompt.method == .number ? prompt.number : nil,
                 until: engine.clock.date(of: prompt.expiresAt), waiting: Int(prompt.waiting)
             )
+            if let asked { question?.asked = asked }
         case .promptClosed(let id):
             if question?.id == id { question = nil }
         case .player(let order): play(order)

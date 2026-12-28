@@ -20,7 +20,8 @@ final class FaceInk {
     private(set) var paper = SIMD3<Double>(1, 1, 1)
     private(set) var isSunUp = true
 
-    @ObservationIgnored private var isStorm = false, hasSeen = false
+    @ObservationIgnored private var isStorm = false
+    @ObservationIgnored private var hasSeen = false
     /// Since when the sky behind the name has asked for the other ink.
     @ObservationIgnored private var turns: Date?
 

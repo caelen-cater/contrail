@@ -1,0 +1,41 @@
+#!/bin/sh
+# Runs the Apple TV app in a simulator: pictures of its home screen at several hours, the conformance suite, and everything
+# that the Mac app can cast to it. Needs both apps (build.sh ContrailTV, build.sh ContrailMac) and films (media.ts) in
+# build/media.
+set -eu
+cd "$(dirname "$0")/.."
+root=$PWD/../..
+device=${TV:-Apple TV 4K (3rd generation) (at 1080p)}
+built=build/derived/Build/Products
+pictures=$PWD/build/pictures
+display=9100 sender=9101 relay=8391 films=8392
+mkdir -p "$pictures" build/relay
+pids=
+trap 'kill $pids 2>/dev/null || true' EXIT
+HTTP_PORT=$relay HTTPS_PORT=off PUBLIC_HOST=http://localhost:$relay DATA_DIR=$PWD/build/relay bun "$root/relay/bun/src/main.ts" > build/relay.log 2>&1 &
+pids="$pids $!"
+bun scripts/media.ts serve "$PWD/build/media" $films > build/films.log 2>&1 &
+pids="$pids $!"
+CONTRAIL_FORGET=1 CONTRAIL_PUPPET=$sender CONTRAIL_SITE=http://localhost:$relay "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/mac.log 2>&1 &
+pids="$pids $!"
+
+start() { scripts/in-simulator.sh $built/Debug-appletvsimulator/Contrail.app "$device" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=$display CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Living room" "$@"; }
+cat > build/picture.sh <<PICTURE
+#!/bin/sh
+xcrun simctl io "$device" screenshot "$pictures/tv-\$1.png"
+PICTURE
+chmod +x build/picture.sh
+
+failed=0
+for hour in 8 13 18.5 20.2 23; do
+  start CONTRAIL_PLACE=41.88,-87.63 CONTRAIL_HOUR=$hour CONTRAIL_CLOCK=90
+  bun scripts/tell.ts $display link > /dev/null || failed=1
+  sleep 6
+  build/picture.sh "home-$hour" 2>/dev/null
+done
+
+start
+bun scripts/conformance.ts receiver --port $display --site http://localhost:$relay --media http://127.0.0.1:$films/film.mp4 || failed=1
+FILE=$PWD/build/media/film.mp4 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
+tail -20 build/mac.log
+exit $failed

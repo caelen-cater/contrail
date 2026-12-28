@@ -89,7 +89,7 @@ public final class MirrorPeer: Peer {
                 && $0.parameters["profile-level-id"]?.lowercased().hasPrefix("42e0") == true
         }
         let helpers = all.filter { ["RTX", "RED", "ULPFEC", "FLEXFEC-03"].contains($0.name.uppercased()) }
-        if !h264.isEmpty { transceiver.codecPreferences = h264 + helpers }
+        if !h264.isEmpty { try? transceiver.setCodecPreferences(h264 + helpers, error: ()) }
         ears.changed = { [weak self] in self?.changed?($0) }
         ears.found = { [weak self] in self?.found?($0, $1, $2) }
         fit(feed.current.width, feed.current.height)

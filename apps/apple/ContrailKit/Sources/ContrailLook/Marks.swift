@@ -91,3 +91,29 @@ public struct CodeText: View {
         .accessibilityLabel(groups.joined().map(String.init).joined(separator: " "))
     }
 }
+
+/// "Send to Contrail": the streaks on their way into a display (design/icons/send-to-contrail.svg).
+public struct SendMark: View {
+    private let colour: Color
+    public init(_ colour: Color) { self.colour = colour }
+
+    public var body: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 24, y: size.height / 24)
+            var frame = Path()
+            frame.move(to: CGPoint(x: 3, y: 8.5))
+            frame.addLine(to: CGPoint(x: 3, y: 6.5))
+            frame.addArc(center: CGPoint(x: 5.5, y: 6.5), radius: 2.5, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+            frame.addArc(center: CGPoint(x: 18.5, y: 6.5), radius: 2.5, startAngle: .degrees(270), endAngle: .degrees(0), clockwise: false)
+            frame.addArc(center: CGPoint(x: 18.5, y: 15.5), radius: 2.5, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+            frame.addLine(to: CGPoint(x: 15.5, y: 18))
+            context.stroke(frame, with: .color(colour), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            context.translateBy(x: 7.9, y: 15.9)
+            context.rotate(by: .degrees(-45))
+            for (x, y, width) in [(-2.3, -3.95, 6.3), (-5.6, -0.95, 11.2), (-2.3, 2.05, 6.3)] {
+                context.fill(Path(roundedRect: CGRect(x: x, y: y, width: width, height: 1.9), cornerRadius: 0.95), with: .color(colour))
+            }
+        }
+        .aspectRatio(1, contentMode: .fit).accessibilityHidden(true)
+    }
+}
