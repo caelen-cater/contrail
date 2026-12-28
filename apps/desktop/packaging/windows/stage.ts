@@ -70,8 +70,13 @@ for (const program of PROGRAMS) {
 for (const plugin of Object.keys(plugins)) {
   const path = join(gstreamer, 'lib/gstreamer-1.0', `gst${plugin}.dll`)
   if (!existsSync(path)) throw new Error(`GStreamer has no plugin ${plugin}`)
+  // Every plugin says its licence in a word of its own. FFmpeg says it in a sentence, and leaves the GPL out only if it is built so.
+  if (readFileSync(path).includes('\0GPL\0')) wrong.add(`the plugin ${plugin} is under the GPL`)
   files.set(`lib/gstreamer-1.0/gst${plugin}.dll`, path)
   follow(path)
+}
+for (const [name, path] of files) {
+  if (/^(av|sw)[a-z]+-\d+\.dll$/.test(name) && !readFileSync(path).includes('license: LGPL version')) wrong.add(`${name} is not under the LGPL alone`)
 }
 files.set(TLS, join(gstreamer, TLS))
 follow(join(gstreamer, TLS))
@@ -123,7 +128,8 @@ Microsoft Visual C++ Runtime (${runtime.join(', ')})
     if (!existsSync(folder)) throw new Error(`there is no text of the licence of ${name}`)
     for (const file of readdirSync(folder, { recursive: true, encoding: 'utf8' })) {
       const path = join(folder, file)
-      if (!statSync(path).isFile()) continue
+      // In `bins` is what goes with programs that are not in here.
+      if (!statSync(path).isFile() || /^bins\b|README-LICENSE-INFO/.test(file)) continue
       const content = readFileSync(path, 'utf8').trim()
       const same = seen.get(content)
       seen.set(content, same ?? name)
