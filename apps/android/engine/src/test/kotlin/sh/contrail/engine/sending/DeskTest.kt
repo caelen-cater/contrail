@@ -22,6 +22,7 @@ import sh.contrail.core.PlaybackState
 import sh.contrail.core.readDiscovered
 import sh.contrail.core.readLink
 import sh.contrail.engine.Bench
+import sh.contrail.engine.FailureKind
 import sh.contrail.engine.Phase
 import sh.contrail.engine.Shown
 
@@ -161,6 +162,22 @@ class DeskTest {
         // The player of this display fetches nothing, as if there were no way from it to the phone.
         while (bench.player.last?.source !is MediaSource.File && System.nanoTime() < deadline) Thread.sleep(50)
         assertTrue("it is still told to fetch ${bench.player.last?.source}", bench.player.last?.source is MediaSource.File)
+    }
+
+    @Test
+    fun `a file whose way to the display is lost goes on another way, from where it was`() {
+        val file = folder.newFile("Harbour.mp4").apply { writeBytes(ByteArray(5000)) }
+        val desk = phone()
+        letIn(desk)
+        desk.show(Content.File(outgoing(file.path)))
+        desk.until("the file") { it.scene == Scene.REMOTE && it.playing?.title == "Harbour" && it.playing?.state == PlaybackState.PLAYING }
+        desk.seek(30_000)
+        desk.until("the jump") { (it.playing?.position ?: 0) >= 30_000 }
+        bench.player.fail(FailureKind.LOAD)
+        val deadline = System.nanoTime() + 10_000_000_000
+        while (bench.player.last?.source !is MediaSource.File && System.nanoTime() < deadline) Thread.sleep(20)
+        assertTrue("it is still told to fetch ${bench.player.last?.source}", bench.player.last?.source is MediaSource.File)
+        assertTrue("it starts at ${bench.player.last?.startAt}", bench.player.last!!.startAt in 30_000..40_000)
     }
 
     @Test

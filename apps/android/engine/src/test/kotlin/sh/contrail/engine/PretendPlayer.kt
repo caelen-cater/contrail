@@ -53,6 +53,12 @@ class PretendPlayer : Player {
         tell()
     }
 
+    /** Cannot go on with what it plays. */
+    fun fail(kind: FailureKind) = run {
+        playing = false
+        report?.invoke(MediaEvent.Failed(kind, "it only pretends"))
+    }
+
     override fun seek(position: Long) = run {
         this.position = position
         since = now()

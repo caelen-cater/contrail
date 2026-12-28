@@ -244,7 +244,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The apps target Android 16.** From 17 on, an app has to ask for permission before it may talk to its own network.
 - **A small HTTP server of our own** takes the sockets of devices nearby and serves files. Android has none, and the two requests it has to know are fewer lines than a library's setup.
 - **Any certificate is accepted from a server on a private address**, and nowhere else, as on Linux. Nobody could give it a real one, and what passes through it is sealed.
-- **A television takes casts only while the app is on it, without a background service.** Android lets no app come to the front by itself, so a cast to an app in the background would play where nobody sees it.
+- **A television takes casts only while the app is on it, without a background service.** Android lets no app come to the front by itself, so a cast to an app in the background would play where nobody sees it. The display is gone for everyone as soon as something else is on the screen, and whoever was connected finds it again by themselves when it is back.
 - **A number turns into buttons at the first press of the remote.** The number is there to show that somebody is in the room, and a remote in the hand shows that too.
 - **Mirrors are shown as soon as they are decoded.** WebRTC would hold pictures back to space them evenly, and a mirror that lags is worse than one that is a little uneven.
 - **The phone looks like a display.** The same sky, the name in the same place and one card low on it: whoever has seen the one knows the other, and one kind of screen is less to get right than a dozen.
@@ -257,6 +257,10 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A phone that is also a display has two sets of keys.** To everybody else it is two devices, as a Mac is.
 - **Only our own server's links open the app by themselves.** Android checks each server that an app names, and the app cannot know the others.
 - **A file that a display on the network has not come for after five seconds goes over the media connection.** Many networks keep the devices on them apart. A display only gives up after a quarter of a minute, and some then say that they cannot play it.
+- **A file that was shared stays open for as long as it may be needed.** The permission to open it ends with the screen it was picked on, and a film is longer than that. It is read while the person picks a display, because a photo in the cloud can take a while.
+- **What cannot be read any more counts as missing.** Televisions are switched off at the wall. A display that has to be asked again is a nuisance, and one that never starts again is broken.
+- **The service that films the screen ends itself, and nothing else ends it.** Android ends an app whose service is stopped before it could show its notification.
+- **On Android 10 to 13 a cast holds the older lock on the Wi-Fi.** The one for low latency works only while the app is in front, and a mirror is mostly of another app. From Android 14 on there is none for that.
 
 ## Apple
 

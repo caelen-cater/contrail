@@ -180,17 +180,18 @@ export class Phone {
     }
   }
 
-  /** Says yes to the system, which asks before anyone films the screen. The words differ from one Android to the next. */
-  async agreeToFilm(): Promise<void> {
+  /** Says yes to the system, which asks before anyone films the screen. The words differ from one Android to the next. With [app] it may film only that one. */
+  async agreeToFilm(app?: string): Promise<void> {
     for (let i = 0; i < 12; i++) {
       const nodes = await this.nodes()
       const find = (words: RegExp) => nodes.find(node => words.test(node.text))
+      const wanted = app ? find(new RegExp(`^${app}$`)) : undefined
       // Newer ones begin with a single app, and want to be told that it is the whole screen.
-      const one = find(/^(A single app|Share one app|Single app)$/i)
-      const whole = find(/^(Entire screen|Share entire screen)$/i)
-      const go = find(/^(Start now|Start|Next|Share screen|Start recording|Allow)$/i)
+      const one = app ? undefined : find(/^(A single app|Share one app|Single app)$/i)
+      const whole = app ? undefined : find(/^(Entire screen|Share entire screen)$/i)
+      const go = find(/^(Start now|Start|Next|Share screen|Share app|Start recording|Allow)$/i)
       // First the list with both is opened, then the whole screen is picked from it, then the button is pressed.
-      const next = one ? (whole ?? one) : (go ?? whole)
+      const next = wanted ?? (one ? (whole ?? one) : (go ?? whole))
       if (!next) {
         if (this.view && this.view.scene !== 'choosing') return
         await Bun.sleep(700)
@@ -198,7 +199,7 @@ export class Phone {
       }
       await this.shell('input', 'tap', String(Math.round(next.x)), String(Math.round(next.y)))
       await Bun.sleep(1300)
-      if (next === go) return
+      if (next === (app ? wanted : go)) return
     }
     throw new Error(`the system did not ask about the screen. There is: ${(await this.nodes()).map(node => node.text || node.label).join(' | ')}`)
   }

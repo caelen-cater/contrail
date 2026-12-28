@@ -38,6 +38,9 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
 
     /** When the display should have come for it. */
     private var expectedBy: Long? = null
+
+    /** The last the display said about a film that was going well. */
+    private var good: Playing? = null
     private val answers = FileAnswers { why -> desk.loop.post { if (isOurs) broke(Failure(Reason.FILE_GONE, why)); desk.followUp() } }
     private var line: Line? = null
     private var generation = 0L
@@ -156,7 +159,8 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
                     load(MediaSource.Url(address), title, file.mime)
                 } else {
                     answers.offer(1, file)
-                    load(MediaSource.File(1, file.name, file.size), title, file.mime)
+                    // A film that lost its way on another network goes on where it was.
+                    load(MediaSource.File(1, file.name, file.size), title, file.mime, good?.positionAt(now)?.takeIf { it > 0 })
                     visit.fetchIceServers()
                 }
             }
@@ -175,9 +179,9 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
         openSession(CastMode.File, null)
     }
 
-    private fun load(source: MediaSource, title: String?, mime: String?) {
+    private fun load(source: MediaSource, title: String?, mime: String?, startAt: Long? = null) {
         val loading = sid
-        visit.ask(Command.Load(MediaRequest(sid = loading, source = source, mime = mime, title = title))) { outcome ->
+        visit.ask(Command.Load(MediaRequest(sid = loading, source = source, mime = mime, title = title, startAt = startAt))) { outcome ->
             if (!isOurs || sid != loading) return@ask
             if (outcome.worked) {
                 loaded = true
@@ -303,7 +307,10 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
             // It ended while we were away.
             return desk.over(this, Note.REPLACED.takeIf { session != null && session.owner != desk.me })
         }
-        if (status.state != PlaybackState.ERROR) return seeIfUp(status)
+        if (status.state != PlaybackState.ERROR) {
+            if (status.media != null) good = Playing.of(status, now, desk.me)
+            return seeIfUp(status)
+        }
         val problem = status.problem
         // A file that the display could not fetch goes another way before anyone hears of it.
         // Some displays say that they cannot play what they could not even reach.

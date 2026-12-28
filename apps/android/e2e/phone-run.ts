@@ -495,6 +495,46 @@ const steps: Record<string, () => Promise<string | void>> = {
     return `${way}, and an AVIF as JPEG`
   },
 
+  async 'a photo and a file that are picked on the phone'() {
+    await atTheDisplay()
+    await inTheGallery('plan.png', 'images')
+    /** Whatever the system calls it: a photo with its date in the picker for photos, and its name among the files. */
+    const pick = async (name: string) => {
+      await Bun.sleep(1500)
+      await phone.picture(name)
+      await phone.tap(/^plan\.png|^(photo|image|picture|media)\b.*\d/i, 40_000)
+      const more = (await phone.nodes()).find(({ text }) => /^(Done|Add|Select|Open)\b/i.test(text))
+      if (more) await phone.tap(more.text)
+      await tv.waitFor('the photo', ({ cast }) => cast.state === 'playing' && cast.media?.mime === 'image/png', 60_000)
+      await phone.waitFor('the photo on the card', view => view.scene === 'remote' && view.playing?.mime === 'image/png')
+      await phone.tap('Stop')
+      await idle()
+      await phone.scene('ready')
+    }
+    await phone.tap('Show a photo or a video')
+    await pick('picker')
+    await phone.tap('Play a file')
+    await pick('picker-files')
+  },
+
+  async 'one app and not the whole screen'() {
+    if (sdk < 34) return 'not run: this Android has only the whole screen'
+    await atTheDisplay()
+    await phone.tap('Share this screen')
+    await phone.agreeToFilm('Settings')
+    await tv.waitFor('the app', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'mirror', 40_000)
+    await until('the app on the display', () => readFrames(tv.frames).length > 3 && varied() > 5, 30_000)
+    const { width, height } = readFrames(tv.frames).at(-1)!
+    await phone.picture('one-app')
+    keep(readFrames(tv.frames).at(-1)!, 'one-app-arrived')
+    await phone.front()
+    await phone.waitFor('the mirror to go on', view => view.scene === 'mirror')
+    await phone.tap('Stop sharing')
+    await idle()
+    await atRest()
+    return `${width}x${height}`
+  },
+
   async 'a video straight across the network, also after the app was swiped away'() {
     await phone.say('home')
     const apart = await oneNetwork()

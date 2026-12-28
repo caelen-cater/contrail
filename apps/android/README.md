@@ -101,7 +101,7 @@ A new sky is painted every one to eight seconds, a few rows between two frames, 
 ./gradlew :engine:test :sky:test :tv:testDebugUnitTest :phone:testDebugUnitTest
 ```
 
-The last two also make a picture of every screen, in `tv/build/pictures` and `phone/build/pictures`, without a device: phones, tablets, light and dark. `./gradlew :sky:paint` and `./gradlew :sky:paint -Psize=720x1560` (with Mesa installed) paint the skies behind them first.
+They need the core for this computer, which `core/build-bindings.sh android` has built along the way. The last two also make a picture of every screen, in `tv/build/pictures` and `phone/build/pictures`, without a device: phones, tablets, light and dark. `./gradlew :sky:paint` and `./gradlew :sky:paint -Psize=720x1560` (with Mesa installed) paint the skies behind them first.
 
 The conformance suite against the receiver without its screens:
 
@@ -129,7 +129,7 @@ The phone app the same way. It needs the receiver for Linux as well (`cargo buil
 bun apps/android/e2e/phone-run.ts apps/android/phone/build/outputs/apk/debug/phone-universal-debug.apk pictures
 ```
 
-With `pipewire`, `wireplumber`, `pipewire-pulse` and `pulseaudio-utils` installed it also listens to what the display plays. For the scanner, the camera of the emulator has to look at `e2e/poster.png`, as [`.github/android-emulator.sh`](../../.github/android-emulator.sh) arranges.
+It also makes one network of the emulator and the computer, with `iptables` and through `adb`, for the way that a file takes at home: the display fetches it from the phone. For that it needs `sudo`. With `pipewire`, `wireplumber`, `pipewire-pulse` and `pulseaudio-utils` installed it also listens to what the display plays. For the scanner, the camera of the emulator has to look at `e2e/poster.png`, as [`.github/android-emulator.sh`](../../.github/android-emulator.sh) arranges.
 
 From the phone app on one emulator to the television app on another, through a TURN server (`coturn`):
 
@@ -166,7 +166,9 @@ With `-f from=<number of a run>` it takes the apps that an earlier run has built
 Nobody has run the app on a real one yet. To check, with a display on the same Wi-Fi:
 
 - **The scanner.** Scan the code from where you sit. It should take less than a second, also in a dark room and at an angle.
-- **A mirror.** Share the screen, scroll through something and look at both. `adb logcat -s Contrail | grep sending` says every five seconds which encoder is used, how long it takes and how long the way is. The encoder should not be a `c2.android` one. For the delay, film both screens with another phone at 240 pictures a second, or run `adb shell am start -n sh.contrail.app/sh.contrail.phone.PatternActivity` with a debug build against a receiver that writes its pictures down.
+- **A mirror.** Share the screen, scroll through something and look at both. `adb logcat -s Contrail | grep sending` says every five seconds which encoder is used, how long it takes and how long the way is. The encoder should not be a `c2.android` one. For the delay, film both screens with another phone at 240 pictures a second, or run `adb shell am start -n sh.contrail.app/sh.contrail.phone.PatternActivity` with a debug build against a receiver that writes its pictures down. Do it with another app in front, as everybody uses it: from Android 14 on nothing keeps the Wi-Fi from saving power then, which can add to the delay.
+- **A file at home.** Send a long video from the gallery to a display on the same Wi-Fi. It starts within two seconds, and `adb logcat -s Contrail` does not say that the display cannot fetch the file. Then swipe the app out of the recent ones and jump about in the film from another device, or from the display. The film goes on. On the emulators `adb` stands in for the Wi-Fi.
+- **Another network.** Share the screen with another app in front, wait a minute, and switch the Wi-Fi off so that the phone goes on over mobile data. The picture stands still for less than fifteen seconds. The same when the Wi-Fi comes back, and from one access point to another. It needs a server that both networks reach.
 - **One app and not the whole screen**, on Android 14 and later: choose it in the question of the system, and turn the phone.
 - **Sound.** Switch on **Send the sound too** and play a video in a browser. Lips and voice agree, the phone itself can be silent, and the green light of the microphone stays off. Netflix and calls stay silent.
 - **The lock.** Lock the phone during a mirror. From Android 15 on the system ends it, and both sides say so.
@@ -184,6 +186,7 @@ Nobody has run this on a television yet. To check, with the app installed and a 
 - **The first start.** Right after installing, press OK as soon as the home screen is there. The settings open at once. If the display stands still for seconds first, its driver holds up everything while it builds the shader of the sky, as one of the emulator's renderers does for ten seconds. `adb logcat -s Contrail | grep "the sky"` shows it as a long time for "first drawn with": tell us that line and the name of the television.
 - **The sky.** It moves without a stutter, and the stick stays cool after an hour on the home screen.
 - **Sleep.** Let the television sleep, wake it, and cast again within five seconds.
+- **The plug.** Pull it during a cast, ten times. The app starts each time, with the same name and the devices it knew.
 - **Fire TV.** The same on Fire OS 7, 8, 14 and 16. Text fields open its own keyboard.
 - **Nearby.** `avahi-browse -r _contrail._tcp` on a computer in the same network shows the display.
 - **Protected and HDR films, 4K and frame rates** other than 60.
