@@ -76,8 +76,11 @@ ${EARTH}
 void main() { wet = step(anchor.y, .01); vec3 at = anchor + p; rel = fromEye(at.xz, at.y, eye); m = n; q = uv; tone = look.rgb; stuff = look.a; high = p.y; own = p; gl_Position = turn * vec4(rel, 1.); }`
 
 const SOLID_F = air => `
-in vec3 rel, m; in vec2 q; in vec3 tone; flat in float stuff; in float high; in vec3 own; flat in float wet; layout(location = 0) out vec4 o; ${SURFACE(air)}
+in vec3 rel, m; in vec2 q; in vec3 tone; flat in float stuff; in float high; in vec3 own; flat in float wet; uniform float inside; layout(location = 0) out vec4 o; ${SURFACE(air)}
 void main() {
+  if (inside > .5 && dot(eye - homeAt.xyz, homeLook) > 0.) { // the room is seen through its window and through nothing else
+    vec3 h = eye + rel * dot(homeAt.xyz - eye, homeLook) / dot(rel, homeLook) - homeAt.xyz; if (abs(h.x * homeLook.z - h.z * homeLook.x) > homeAt.w || abs(h.y) > 1.36) discard;
+  }
   vec3 at = eye + rel, v = normalize(rel), n = normalize(m), c = tone, more = vec3(0.); if (dot(n, v) > 0.) n = -n; int s = int(stuff); float glow_ = fract(stuff), wax = 0.;
   vec2 w = max(abs(dFdx(q)) + abs(dFdy(q)), 1e-3); float ww = max(w.x, w.y); vec4 g = texture(grain, q / 3.1), g2 = texture(grain, q / 17.); float open = 1.;
   if (s == 1) { // stones in rows
@@ -101,15 +104,15 @@ void main() {
 
 export class Solid {
   constructor(gl, air) { this.gl = gl; this.air = air; this.program = program(gl, SOLID_V, SOLID_F(air), 'solid'); this.parts = [] }
-  add(shape, anchor, reach, clear = false) {
-    const { gl } = this, array = gl.createVertexArray(); gl.bindVertexArray(array); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(shape.data), gl.STATIC_DRAW)
+  add(shape, anchor, reach, { clear = false, inside = false } = {}) {
+    const { gl } = this, array = gl.createVertexArray(); gl.bindVertexArray(array); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); const data = shape instanceof Float32Array ? shape : new Float32Array(shape.data); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
     for (const [i, size, at] of [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 4, 32]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 48, at) }
-    gl.bindVertexArray(null); this.parts.push({ array, count: shape.count, anchor, reach, clear })
+    gl.bindVertexArray(null); this.parts.push({ array, count: data.length / 12, anchor, reach, clear, inside })
   }
   draw(values, clear = false) {
     const { gl } = this
     this.program.use().set(values)
-    for (const { array, count, anchor, reach, clear: c } of this.parts) { if (c !== clear) continue; if (Math.hypot(anchor[0] - values.eye[0], anchor[1] - values.eye[1], anchor[2] - values.eye[2]) > reach) continue; gl.uniform3fv(this.program.at('anchor'), anchor); gl.bindVertexArray(array); gl.drawArrays(gl.TRIANGLES, 0, count) }
+    for (const { array, count, anchor, reach, clear: c, inside } of this.parts) { if (c !== clear) continue; if (Math.hypot(anchor[0] - values.eye[0], anchor[1] - values.eye[1], anchor[2] - values.eye[2]) > reach) continue; gl.uniform3fv(this.program.at('anchor'), anchor); gl.uniform1f(this.program.at('inside'), inside ? 1 : 0); gl.bindVertexArray(array); gl.drawArrays(gl.TRIANGLES, 0, count) }
     gl.bindVertexArray(null)
   }
 }

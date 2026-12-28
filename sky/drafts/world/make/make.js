@@ -111,7 +111,7 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
   yield 'town'
 
   // The country around it
-  const places = findPlaces(land, { x: middle[0], z: middle[1] }, seed, 26)
+  const places = findPlaces(land, { x: middle[0], z: middle[1] }, seed, 44)
   const roads = joinPlaces(land, [[middle[0], middle[1], size], ...places], seed)
   for (const road of roads) for (const way of [0, 1]) { // A road ends where the first street of the town begins
     const p = way ? road.points.slice().reverse() : road.points, stop = p.findIndex(q => streets.some(s => s !== lane && s.points.some(v => Math.hypot(v[0] - q[0], v[1] - q[1]) < 26)))

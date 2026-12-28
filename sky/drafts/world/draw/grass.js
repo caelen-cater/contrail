@@ -15,7 +15,7 @@ void main() {
   vec4 fact = factsAt(p); vec2 hp = p - homeSpot.xy; hp = vec2(hp.x * homeSpot.z - hp.y * homeSpot.w, hp.x * homeSpot.w + hp.y * homeSpot.z); float plot = plotAt(hp);
   Field f = fieldAt(bend(p)); Use u = useOf(f); float luck = u.luck, rows, tall = luck < .56 ? .16 : luck < .70 ? .34 : luck < .78 ? .55 : luck < .84 ? .2 : luck < .95 ? .6 : .05; vec3 colour = cropOf(f.id, luck, rows);
   vec4 g2 = textureLod(grain, p / 173. + .3, 0.), g1 = textureLod(grain, p / 1370., 0.); colour *= 1. + .5 * (g2.g - .5) + .55 * (g1.r - .5);
-  if (plot > 0.) { tall = .05 + .16 * smoothstep(2.5, .4, plot); colour = mix(vec3(.040, .080, .020), vec3(.058, .100, .028), g2.g); if (boxAt(hp - vec2(.4, 1.), vec2(5.8, 11.)) < .3 || boxAt(hp - vec2(8.3, -2.5), vec2(5.2, 4.6)) < .3) grow = 0.; }
+  if (plot > 0.) { tall = .20 * smoothstep(2.5, .4, plot); colour = mix(vec3(.040, .080, .020), vec3(.058, .100, .028), g2.g); if (boxAt(hp - vec2(.4, 1.), vec2(5.8, 11.)) < .3 || boxAt(hp - vec2(8.3, -2.5), vec2(5.2, 4.6)) < .3) grow = 0.; }
   else if (plot > -9.) { tall = mix(tall, .42, .8); colour = mix(colour, vec3(.085, .110, .038), .7); }
   if (fact.x < 3. || fact.y < .5 || fact.z > .3 && plot < 0.) grow = 0.;
   float size = tall * (.55 + .9 * unit(again(hb + 1u))) * grow * smoothstep(.0, .3, fact.y - .5); if (size < .01) { gl_Position = vec4(2., 2., 2., 1.); rel = n = tone = vec3(0.); up = 0.; root = p; return; }

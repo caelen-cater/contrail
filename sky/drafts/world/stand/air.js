@@ -71,9 +71,9 @@ vec2 placeSky(vec3 v) { float e = asin(clamp(v.y, -1., 1.)) / (.5 * PI); return 
 vec3 fromSky(vec2 p) { float s = p.y * 2. - 1., e = sign(s) * s * s * .5 * PI, a = (p.x - .5) * 2. * PI; return vec3(cos(e) * sin(a), sin(e), -cos(e) * cos(a)); }
 `
 const SKY = `in vec2 spot; out vec4 o; ${COMMON} ${LIGHT} ${WALK} ${TURN} uniform vec3 eye;
-void main() { vec3 v = fromSky(spot), at = vec3(0., max(eye.y, 5.), 0.); float r = R + at.y; o = vec4(walk(at, v, hits(r, v.y) ? toLand(r, v.y) : toTop(r, v.y), 40, true).rgb, 1.); }`
+void main() { vec3 v = fromSky(spot), at = vec3(0., max(length(eye + vec3(0., R, 0.)) - R, 5.), 0.); float r = R + at.y; o = vec4(walk(at, v, hits(r, v.y) ? toLand(r, v.y) : toTop(r, v.y), 40, true).rgb, 1.); }`
 const WAY = `in vec2 spot; out vec4 o; ${COMMON} ${LIGHT} ${WALK} uniform vec3 eye; uniform vec4 lens; uniform vec3 ahead, aside, above; uniform float slice;
-void main() { vec2 p = spot * 2. - 1.; vec3 v = normalize(ahead + aside * p.x * lens.x + above * p.y * lens.y); o = walk(vec3(0., max(eye.y, 1.), 0.), v, max(slice * slice * lens.z, 1.), 14, false); }`
+void main() { vec2 p = spot * 2. - 1.; vec3 v = normalize(ahead + aside * p.x * lens.x + above * p.y * lens.y); o = walk(vec3(0., max(length(eye + vec3(0., R, 0.)) - R, 1.), 0.), v, max(slice * slice * lens.z, 1.), 14, false); }`
 // The sky's light on a surface, as nine numbers that say how it depends on where the surface faces (spherical harmonics)
 const ROUND = `out vec4 o; uniform sampler2D airSky; ${COMMON} ${TURN}
 void main() {
@@ -98,7 +98,10 @@ vec3 skyAt(vec3 at, vec3 n) {
   l += .315392 * (3. * n.z * n.z - 1.) * texelFetch(airRound, ivec2(6, 0), 0).rgb + .546274 * (n.x * n.x - n.y * n.y) * texelFetch(airRound, ivec2(8, 0), 0).rgb;
   return (max(l, 0.) + glow() * PI) * exposure;
 }
-vec3 skyIn(vec3 v) { return (texture(airSky, placeSky(normalize(v))).rgb + glow()) * exposure; }
+/** A direction as somebody at the eye would name it: there, up is not quite the origin's up. */
+vec3 level(vec3 v) { vec3 u = normalize(eye + vec3(0., R, 0.)); return normalize(vec3(v.xz - u.xz * v.y, dot(v, u)).xzy); }
+float eyeHigh() { return max(length(eye + vec3(0., R, 0.)) - R, 1.); }
+vec3 skyIn(vec3 v) { return (texture(airSky, placeSky(level(v))).rgb + glow()) * exposure; }
 vec4 airTo(vec3 at) {
   vec3 v = at - eye; float z = max(dot(v, ahead), 1e-3), d = length(v), s = sqrt(clamp(d / lens.z, 0., 1.)) * 32.;
   vec4 a = texture(airWay, vec3(vec2(dot(v, aside) / lens.x, dot(v, above) / lens.y) / z * .5 + .5, (max(s, 1.) - .5) / 32.));
@@ -117,6 +120,7 @@ uniform sampler2D picture; uniform float stars;
 void main() {
   vec3 c = texelFetch(picture, ivec2(gl_FragCoord.xy), 0).rgb;
   c *= 1.5; float l = dot(c, vec3(.25, .65, .1)); // a long shoulder: the sun on the sea is a hundred times as bright as the land
+  c = mix(c, l * vec3(.80, .95, 1.22), night * .55 * (1. - smoothstep(.02, .5, l))); // eyes see little colour in the dark
   c = c * (1. + c / 400.) / (1. + c); c = min(c, 1.); c = mix(vec3(dot(c, vec3(.25, .65, .1))), c, 1.2);
   c = max(mix(c, c * c * (3. - 2. * c), .75), 0.);
   c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c));
@@ -127,12 +131,12 @@ const BEHIND = `in vec2 spot; out vec4 o; ${AIR}
 float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 void main() {
   vec2 p = spot * 2. - 1.; vec3 v = normalize(ahead + aside * p.x * lens.x + above * p.y * lens.y); vec3 c = skyIn(v);
-  float r = R + max(eye.y, 1.); bool land = hits(r, v.y);
+  vec3 e = level(v); float high = eyeHigh(), r = R + high; bool land = hits(r, e.y);
   if (!land) {
-    vec3 t = texture(airT, placeT(max(eye.y, 1.), v.y)).rgb; float s = length(v - sunTo), m = length(v - moonTo);
+    vec3 t = texture(airT, placeT(high, e.y)).rgb; float s = length(v - sunTo), m = length(v - moonTo);
     c += sunLight * t * exposure * 14e3 * (1. - smoothstep(.0044, .0049, s)); c += moonLight * t * exposure * 3e3 * (1. - smoothstep(.0043, .0048, m));
     vec3 q = v * 260., f = floor(q), w = fract(q) - .5; float h = hash(f), y = night * exposure * 5e-4 * pow(max(h - .982, 0.) / .018, 4.) * smoothstep(.22, .0, length(w - .3 * (vec3(hash(f + 1.7), hash(f + 9.1), hash(f + 4.3)) - .5)));
-    c += y * t * mix(vec3(1., .8, .6), vec3(.7, .85, 1.), hash(f + 3.)) * smoothstep(0., .25, v.y);
+    c += y * t * mix(vec3(1., .8, .6), vec3(.7, .85, 1.), hash(f + 3.)) * smoothstep(0., .25, e.y);
   }
   o = vec4(min(c, 6e4), 1.);
 }`

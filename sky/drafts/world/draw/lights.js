@@ -59,7 +59,7 @@ export class Lights {
     for (let i = 0; i < harbour.pier.length; i += 4) { const [x, z] = harbour.pier[i]; near.push(x, 6.5, z, 0.7, 1, 0.66, 0.34, 0); wet.push(x, 6.5, z, 0.7, 1, 0.66, 0.34, 0) }
     // The windows of a house, seen from so far that they are one point
     for (let i = 0; i < houses.length; i += 8) { const luck = houses[i + 7]; if (luck > 0.72) continue; put(houses[i] + Math.sin(houses[i + 2]) * houses[i + 4] * 0.55, houses[i + 1] + Math.cos(houses[i + 2]) * houses[i + 4] * 0.55, 2, 0.16 + 0.42 * (luck * 7 % 1), luck * 13 % 1 < 0.8 ? [1, 0.60, 0.28] : [1, 0.82, 0.60]) }
-    for (let i = 0; i < lights.length; i += 4) { const t = lights[i + 3], cold = t > 0.78; far.push(lights[i], 7, lights[i + 1], lights[i + 2] * 2.4, ...(cold ? [1, 0.88, 0.72] : t > 0.75 ? [1, 0.3, 0.16] : [1, 0.62, 0.30]), 1) }
+    for (let i = 0; i < lights.length; i += 4) { const t = lights[i + 3], cold = t > 0.78; far.push(lights[i], 7, lights[i + 1], lights[i + 2] * 3.6, ...(cold ? [1, 0.88, 0.72] : t > 0.75 ? [1, 0.3, 0.16] : [1, 0.62, 0.30]), 1) }
     const domes = [town.x, 150, town.z, 0.012, 1, 0.62, 0.32, 1500]
     for (const [x, z, reach] of land.places) if (reach > 250) domes.push(x, 100, z, 0.010, 1, 0.62, 0.32, reach * 2.4)
     for (const [x, z, big] of land.cities) domes.push(x, 260, z, 0.012 + 0.022 * big, 1, 0.64, 0.36, 2200 + 3400 * big)

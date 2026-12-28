@@ -51,7 +51,11 @@ vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
   vec3 body = mix(vec3(.050, .086, .070), vec3(.0045, .0165, .024), deep) * light_ * .9;
   vec4 g = texture(grain, p / 31.), g2 = texture(grain, p / 7.3); float reach = out_ + 9. * (texture(grain, p / 140.).g - .5) + 2. * (g.r - .5);
   float train = reach / 13. + seaTime * .21, crest = fract(train), breaker = smoothstep(.0, .12, crest) * smoothstep(.55, .12, crest) * smoothstep(34., 9., reach) * smoothstep(-1., 2., out_), swash = smoothstep(3.2 + 1.6 * sin(seaTime * .9 + p.x * .05), .4, reach);
-  float lace = smoothstep(.62, .42, g2.g + .4 * (g.g - .5)), foam = mix(max(breaker * lace, swash * (.55 + .45 * lace)), smoothstep(34., 0., out_) * .22, smoothstep(2.5, 8., size)) * (1. - smoothstep(.05, .3, lived));
+  if (out_ < 60.) { // only the open sea breaks on the shore, not the still water of a bay
+    float w; int l = mapFor(p, 2, w); vec2 off = vec2(textureLod(facts, onMap(l, p + vec2(150., 0.)), 0.).x - textureLod(facts, onMap(l, p - vec2(150., 0.)), 0.).x, textureLod(facts, onMap(l, p + vec2(0., 150.)), 0.).x - textureLod(facts, onMap(l, p - vec2(0., 150.)), 0.).x);
+    float bold = smoothstep(500., 1500., -textureLod(facts, onMap(3, p - normalize(off + 1e-4) * 1500.), 0.).x); breaker *= .12 + .88 * bold; swash *= .35 + .65 * bold;
+  }
+  float lace = smoothstep(.62, .42, g2.g + .4 * (g.g - .5)), foam = mix(max(breaker * lace, swash * (.55 + .45 * lace)), (breaker * .5 + swash) * .5, smoothstep(2.5, 8., size)) * (1. - smoothstep(.05, .3, lived));
   foam = clamp(foam + caps * open * open * smoothstep(.3, .6, g2.r), 0., 1.);
   return mix(body * (1. - mirror) + sky * mirror + glint, vec3(.6) * light_, foam);
 }

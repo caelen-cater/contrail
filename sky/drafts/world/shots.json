@@ -31,5 +31,6 @@
   {"name": "l-night", "page": "index.html?film=1&shot=night", "width": 1920, "height": 1080, "stills": [1, 1.0333]},
   {"name": "l-strip-noon", "page": "index.html?film=1&shot=strip-noon", "width": 1920, "height": 1080, "stills": [1, 1.0333]},
   {"name": "l-strip-evening", "page": "index.html?film=1&shot=strip-evening", "width": 1920, "height": 1080, "stills": [1, 1.0333]},
-  {"name": "l-strip-night", "page": "index.html?film=1&shot=strip-night", "width": 1920, "height": 1080, "stills": [1, 1.0333]}
+  {"name": "l-strip-night", "page": "index.html?film=1&shot=strip-night", "width": 1920, "height": 1080, "stills": [1, 1.0333]},
+  {"name": "tiny", "page": "index.html?film=1&shot=bay&step=0", "width": 320, "height": 180, "from": 0, "seconds": 0.1, "fps": 30}
 ]

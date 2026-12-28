@@ -48,8 +48,9 @@ class Room extends Shape {
   }
 }
 
-export function buildHome(solid, home) {
-  const anchor = [home.x, home.y, home.z], yaw = home.yaw, c = Math.cos(yaw), q = Math.sin(yaw), s = new Shape().at(0, 0, 0, yaw), roll = dice(77)
+/** The triangles of the house, of its room and of the pane. Slow (the room's light), so the worker does it. */
+export function homeShapes(home) {
+  const yaw = home.yaw, c = Math.cos(yaw), q = Math.sin(yaw), s = new Shape().at(0, 0, 0, yaw), roll = dice(77)
   const shift = (x, z) => [x * c + z * q, 0, -x * q + z * c]
   // The main house stands with its gable to the bay
   const F = 5, B = -7, W = 4, E = 3.75, T = 7.15, O = 2.95, y0 = 0.42, y1 = 3.12
@@ -82,7 +83,6 @@ export function buildHome(solid, home) {
     s.round(x, 0.12, z, r * 0.8, r, r * 1.5, 10, [0.22, 0.11, 0.07])
     for (let i = 0; i < 26; i++) { const a = roll() * 6.283, b = roll(), p = [x + Math.cos(a) * r * 0.9 * b, 0.12 + r * 1.5, z + Math.sin(a) * r * 0.9 * b], h = r * (1 + 1.5 * roll()), o = 0.06; s.face([[p[0] - o, p[1], p[2]], [p[0] + o, p[1], p[2]], [p[0] + Math.cos(a) * r * 0.9, p[1] + h, p[2] + Math.sin(a) * r * 0.9]], [0.05, 0.09, 0.03], 8) }
   }
-  solid.add(s, anchor, 5000)
 
   // The room
   const r = new Room().at(0, 0, 0, yaw), X = 3.72, Z0 = -1.85, Z1 = F - 0.3, H0 = 0.46, H1 = 3.2, PLASTER = [0.62, 0.58, 0.51]
@@ -103,9 +103,15 @@ export function buildHome(solid, home) {
   // The display
   const dy = H0 + 0.98, dw = 0.98, dh = 1.10
   r.box(0, dy - 0.02, Z0 + 0.04, 2 * dw + 0.05, dh + 0.045, 0.06, DARK, 0, IN).quad([-dw, dy, Z0 + 0.075], [dw, dy, Z0 + 0.075], [dw, dy + dh, Z0 + 0.075], [-dw, dy + dh, Z0 + 0.075], [1, 1, 1], STUFF.picture)
-  solid.add(r, anchor, 1500)
-  const pane = new Shape().at(0, 0, 0, yaw); pane.quad([-O, y0, g + 0.02], [O, y0, g + 0.02], [O, y1, g + 0.02], [-O, y1, g + 0.02], [0, 0, 0], STUFF.glass, 0.9); solid.add(pane, anchor, 1500, true)
-  const m = shift(0, F); return { window: [home.x + m[0], home.y + (y0 + y1) / 2, home.z + m[2], O], look: [q, 0, c] }
+  const pane = new Shape().at(0, 0, 0, yaw); pane.quad([-O, y0, g + 0.02], [O, y0, g + 0.02], [O, y1, g + 0.02], [-O, y1, g + 0.02], [0, 0, 0], STUFF.glass, 0.9)
+  const m = shift(0, F), done = shape => new Float32Array(shape.data)
+  return { house: done(s), room: done(r), pane: done(pane), window: [home.x + m[0], home.y + (y0 + y1) / 2, home.z + m[2], O], look: [q, 0, c] }
+}
+
+export function addHome(solid, home, shapes) {
+  const anchor = [home.x, home.y, home.z]
+  solid.add(shapes.house, anchor, 5000); solid.add(shapes.room, anchor, 1500, { inside: true }); solid.add(shapes.pane, anchor, 1500, { clear: true })
+  return { window: shapes.window, look: shapes.look }
 }
 
 /** What the display shows when nobody gives it a picture: a clear evening sky and three trails. */

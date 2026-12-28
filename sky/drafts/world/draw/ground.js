@@ -26,7 +26,7 @@ void main() {
 // What the land is made of at one point. at: metres, b: the same in the bent plane of the fields, w: how wide a pixel is
 // there along x and y, size: how wide it is on the ground.
 export const LAND = `
-uniform sampler2D crowns; uniform vec2 houseRing;
+uniform sampler2D crowns; uniform vec2 houseRing, treeRing;
 /** How much of a stretch w wide around g lies between a and b: the edge of a line without steps, however far away it is. */
 float between(float g, float a, float b, float w) { return clamp((min(g + w * .5, b) - max(g - w * .5, a)) / w, 0., 1.); }
 struct Stuff { vec3 colour; float wood, shadow, open; vec2 lean; };
@@ -70,10 +70,10 @@ Stuff landAt(vec2 at, vec2 b, vec2 w, vec4 fact, float size, float away, float h
     for (int e = 0; e < 4; e++) {
       float k = f.kind[e], g = f.gap[e], ew = e < 2 ? w.x : w.y, toSun = e < 2 ? sunQ.x : sunQ.y; if (e == 1 || e == 3) toSun = -toSun;
       if (g > 60. + ew) continue;
-      float half_ = k < 0. ? 5.4 : k < .60 ? 1.5 : k < .74 ? 0. : 3.6, tall = k < 0. ? 2.4 : k < .60 ? 2.2 : k < .74 ? 0. : 8.;
+      float half_ = k < 0. ? 5.4 : k < .60 ? 1.5 : k < .74 ? 0. : 3.6, tall = k < 0. ? 2.4 : k < .60 ? 2.2 : k < .74 ? 0. : mix(1.4, 7., smoothstep(treeRing.x * .6, treeRing.x, away));
       if (half_ <= 0.) { c *= 1. - .18 * between(g, -.5, .5, ew); continue; }
       cover = max(cover, between(g, k < 0. ? 2.9 : -half_, half_, ew)); if (k < 0.) road = max(road, between(g, -2., 2., ew));
-      if (toSun < 0.) shadow = max(shadow, between(g, half_, half_ + tall * sunFlat * -toSun, ew));
+      if (toSun < 0.) shadow = max(shadow, between(g, half_, half_ + tall * sunFlat * -toSun * (.45 + 1.1 * g2.r), ew));
       else if (k < 0.) shadow = max(shadow, between(g, 0., 2.9, ew) * min(1., tall * sunFlat * toSun / 3.));
     }
     vec4 k = texture(crowns, at / 97. + .4); vec3 leaf = mix(vec3(.030, .055, .018), vec3(.060, .080, .026), k.w) * (.35 + .65 * k.z);

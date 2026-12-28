@@ -31,10 +31,18 @@ const GROW_F = `
 in vec3 n; in vec2 q; in vec4 k; in float depth; layout(location = 0) out vec4 colour; layout(location = 1) out vec4 way; ${LEAF}
 void main() { if (k.y > .5 && leafAt(q, k.z) < 0.) discard; vec3 m = normalize(n); colour = vec4(k.x, k.z, k.y, 1.); way = vec4(m * .5 + .5, depth * .5 + .5); }`
 
-const SHEET_V = body => `
-uniform mat4 turn; uniform vec3 eye; uniform float time; uniform vec2 nearTree; vec2 near_ = vec2(-2., -1.); flat out float shown;
+const SHEET_V = (body, shadow = false) => `${shadow ? '#define SHADOW' : ''}
+uniform mat4 turn; uniform vec3 sunTo; uniform vec3 eye; uniform float time; uniform vec2 nearTree; vec2 near_ = vec2(-2., -1.); flat out float shown;
 flat out vec4 kind; out vec2 u0, u1, u2; flat out vec3 part, f0, f1, f2; out vec3 rel; flat out vec2 yaw; flat out float base;
 ${EARTH} ${MAP} ${DICE} ${FIELDS} ${OCTA}
+#ifdef SHADOW
+/** The shadow: the side that the sun sees, laid on the ground away from it. */
+void show(vec2 p, float ground, float tall, float wide, float turned, float look, float luck) {
+  float flat_ = length(sunTo.xz), far = min(tall * flat_ / max(sunTo.y, .02), 90.), c = cos(turned), s = sin(turned); vec2 away = -sunTo.xz / flat_, side = vec2(-away.y, away.x), corner = vec2(float(gl_VertexID & 1) * 2. - 1., float(gl_VertexID >> 1) * 1.12 - .06);
+  vec2 at = p + side * corner.x * wide * .62 + away * corner.y * far; rel = fromEye(at, heightAt(at) + .06, eye); mat3 m = mat3(c, 0., -s, 0., 1., 0., s, 0., c); vec2 e = clamp(floor(placeOf(normalize(sunTo * m)) * ${SIDES}.), vec2(0.), vec2(${SIDES - 1}.));
+  u0 = vec2(corner.x * .5 + .5, (corner.y - .5) * flat_ / 1.24 + .5); u1 = u2 = u0; f0 = f1 = f2 = vec3(e, look); part = vec3(1., 0., 0.); kind = vec4(look, luck, tall, length(rel)); yaw = p; base = 0.; shown = 1.; gl_Position = turn * vec4(rel, 1.);
+}
+#else
 void show(vec2 p, float ground, float tall, float wide, float turned, float look, float luck) {
   vec3 at = fromEye(p, ground + tall * .5, eye); float d = length(at); vec3 to = -at / d; float c = cos(turned), s = sin(turned); mat3 m = mat3(c, 0., -s, 0., 1., 0., s, 0., c);
   vec3 local = to * m, scale = vec3(wide, tall, wide); // the sides are chosen as seen from the tree
@@ -47,6 +55,7 @@ void show(vec2 p, float ground, float tall, float wide, float turned, float look
   for (int k = 0; k < 3; k++) { vec3 n = sideOf((cells[k] + .5) / ${SIDES}.), x, y; axes(n, x, y); vec3 q = from + ray * dot(-from, n) / dot(ray, n); uv[k] = vec2(dot(q, x), dot(q, y)) / .62 * .5 + .5; }
   u0 = uv[0]; u1 = uv[1]; u2 = uv[2]; kind = vec4(look, luck, tall, d); shown = smoothstep(near_.x, near_.y, d); yaw = vec2(c, s); base = eye.y + fromEye(p, ground, eye).y; gl_Position = turn * vec4(rel, 1.);
 }
+#endif
 void none() { gl_Position = vec4(2., 2., 2., 1.); u0 = u1 = u2 = vec2(0.); part = f0 = f1 = f2 = rel = vec3(0.); kind = vec4(0.); yaw = vec2(0.); base = shown = 0.; }
 ${body}`
 const NEAR_V = `
@@ -66,6 +75,9 @@ void main() {
   float away = distance(vec3(p.x, 0., p.y), vec3(eye.x, 0., eye.z)); if (away > ring.z) { none(); return; }
   vec2 q = bend(p); Field f = fieldAt(q); Use u = useOf(f); float luck = unit(again(h + 1u)), grow = 1. - smoothstep(ring.z * .72, ring.z, away); grow *= smoothstep(ring.w * .72, ring.w, away + 1e-3);
   float size = mix(.75, 1.25, luck), look = 0., wide = 1.; vec2 g2 = min(f.gap.xz, f.gap.yw); float g = min(g2.x, g2.y);
+  #ifdef SHADOW
+  if (u.trees) { none(); return; }
+  #endif
   if (u.trees && ring.y < 2.) { float r = unit(again(f.id + 21u)); look = r < .5 ? (luck < .3 ? 1. : 0.) : r < .8 ? (luck < .5 ? 0. : 1.) : 2.; if (g < 1.) { none(); return; } }
   else {
     // Along the edges: hedges of small bushes, rows of trees, and here and there a tree in a hedge
@@ -85,7 +97,7 @@ ${EARTH} ${MAP} ${DICE} ${air} ${HOME} uniform float lampLight;
 vec3 leafLight(vec3 at, vec3 rel, vec3 n, float open, float hue, float leafy, vec4 kind, float look, float high, float dark) {
   vec3 to = sunTo.y < -.02 ? moonTo : sunTo, sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02), v = normalize(rel);
   float facing = max(dot(n, to) * .72 + .28 * to.y + .12, 0.) * smoothstep(.05, .7, open), through_ = pow(max(dot(v, to), 0.), 4.) * open * .8;
-  vec3 leaf = look > 1.5 && look < 2.5 ? vec3(.020, .040, .016) : mix(vec3(.034, .062, .018), vec3(.066, .092, .024), hue * .6 + .4 * fract(kind.x * 17.)); leaf *= 1.15; leaf = mix(vec3(.075, .060, .045), leaf, leafy);
+  vec3 leaf = look > 1.5 && look < 2.5 ? vec3(.020, .040, .016) : mix(vec3(.030, .058, .018), vec3(.054, .080, .024), hue * .6 + .4 * fract(kind.x * 17.)); leaf = mix(vec3(.075, .060, .045), leaf, leafy);
   vec3 light = (sun * dark * (facing + through_ * vec3(1.2, 1.3, .5)) + skyAt(at, normalize(n + vec3(0., .5, 0.))) * (.18 + .82 * open)) / PI;
   light += lampLight * factsAt(at.xz).w * vec3(1., .72, .42) * exp(-high / 4.) * .5 + homeGlow(at, n) * (.3 + .7 * open); return leaf * light;
 }
@@ -111,6 +123,14 @@ void main() {
   vec3 n = normalize(w.xyz * 2. - 1.); n = vec3(yaw.x * n.x + yaw.y * n.z, n.y, -yaw.y * n.x + yaw.x * n.z);
   vec3 at = eye + rel; float high = max(at.y - base, 0.); alpha *= shown;
   vec4 h = airTo(at); o = vec4(leafLight(at, rel, n, c.r, c.g, smoothstep(.2, .8, c.b), vec4(kind.y, kind.z, 0., 0.), kind.x, high, treeDark(at, high, kind.z)) * h.w + h.rgb, alpha);
+}`
+
+const SHADOW_F = air => `
+flat in vec4 kind; flat in float shown; in vec2 u0, u1, u2; flat in vec3 part, f0, f1, f2; in vec3 rel; flat in vec2 yaw; flat in float base; layout(location = 0) out vec4 o;
+${EARTH} ${MAP} ${DICE} ${air} uniform sampler2DArray book; uniform vec2 treeRing;
+void main() {
+  float a = textureGrad(book, vec3((f0.xy + clamp(u0, vec2(.004), vec2(.996))) / ${SIDES}., f0.z), dFdx(u0) / ${SIDES}., dFdy(u0) / ${SIDES}.).a, w; int m = mapFor(yaw, 0, w);
+  a *= smoothstep(1., -1., textureLod(shades, onMap(m, rel.xz + eye.xz), 0.).r) * smoothstep(.02, .07, sunTo.y) * (1. - smoothstep(treeRing.x * .6, treeRing.x, kind.w)) * shadeAt(eye + rel); o = vec4(mix(vec3(1.), vec3(.30, .37, .48), a * .92), 1.);
 }`
 
 /** Grows a tree of height 1: branches as thin wedges and leaves as small cards. */
@@ -144,7 +164,7 @@ function grow(kind) {
     // The shade inside: how far out of the whole crown, and out of its own cluster, a leaf sits
     const out = Math.hypot(p[0] / crown.w, (p[1] - crown.y) / crown.h, p[2] / crown.w), shade = Math.min(1, Math.max(0.05, (out - 0.25) * 0.95 + 0.22 * n[1] + 0.12 * (p[1] - crown.y) / crown.h)) * (0.55 + 0.45 * Math.min(1, deep))
     const whole = [p[0] / crown.w, (p[1] - crown.y) / crown.h + 0.25, p[2] / crown.w], l = Math.hypot(...whole) || 1, m = n.map((e, k) => e * 0.6 + whole[k] / l * 0.55 + (roll() - 0.5) * 0.35), ml = Math.hypot(...m), f = m.map(e => e / ml)
-    const s = [roll() - 0.5, roll() - 0.5, roll() - 0.5], sx = [f[1] * s[2] - f[2] * s[1], f[2] * s[0] - f[0] * s[2], f[0] * s[1] - f[1] * s[0]], sl = Math.hypot(...sx) || 1, ax = sx.map(e => e / sl), ay = [f[1] * ax[2] - f[2] * ax[1], f[2] * ax[0] - f[0] * ax[2], f[0] * ax[1] - f[1] * ax[0]], size = leaf * (0.75 + 0.5 * roll()), luck = roll()
+    const loose = [roll() - 0.5, roll() - 0.5, roll() - 0.5], g0 = f.map((e, k) => e * 0.42 + loose[k] * 1.7), gl0 = Math.hypot(...g0) || 1, g = g0.map(e => e / gl0), s = [roll() - 0.5, roll() - 0.5, roll() - 0.5], sx = [g[1] * s[2] - g[2] * s[1], g[2] * s[0] - g[0] * s[2], g[0] * s[1] - g[1] * s[0]], sl = Math.hypot(...sx) || 1, ax = sx.map(e => e / sl), ay = [g[1] * ax[2] - g[2] * ax[1], g[2] * ax[0] - g[0] * ax[2], g[0] * ax[1] - g[1] * ax[0]], size = leaf * (0.75 + 0.5 * roll()), luck = roll()
     for (const [i2, j2] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) put(p.map((e, k) => e + ax[k] * i2 * size + ay[k] * j2 * size), shade, f, 1, [i2, j2], luck)
   }
   return { a: new Float32Array(a), b: new Float32Array(b), c: new Float32Array(c), count: a.length / 4 }
@@ -154,7 +174,7 @@ export class Trees {
   constructor(gl, air, { page = 1024 } = {}) {
     this.gl = gl
     this.growProgram = program(gl, GROW_V, GROW_F, 'grow')
-    this.near = program(gl, NEAR_V, NEAR_F(air), 'near trees'); this.listed = program(gl, SHEET_V(LISTED), SHEET_F(air), 'trees'); this.found = program(gl, SHEET_V(FOUND), SHEET_F(air), 'trees found')
+    this.near = program(gl, NEAR_V, NEAR_F(air), 'near trees'); this.listed = program(gl, SHEET_V(LISTED), SHEET_F(air), 'trees'); this.listedShadow = program(gl, SHEET_V(LISTED, true), SHADOW_F(air), 'tree shadows'); this.foundShadow = program(gl, SHEET_V(FOUND, true), SHADOW_F(air), 'found shadows'); this.found = program(gl, SHEET_V(FOUND), SHEET_F(air), 'trees found')
     this.book = texture(gl, { width: page, deep: KINDS, format: 'rgba8', levels: Math.log2(page / SIDES) - 1, sharp: 2 }); this.ways = texture(gl, { width: page, deep: KINDS, format: 'rgba8', levels: Math.log2(page / SIDES) - 1, sharp: 2 })
     this.array = gl.createVertexArray(); this.buffer = gl.createBuffer(); this.left = [0, 1, 2, 3]; this.grown = []
     gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null)
@@ -181,6 +201,37 @@ export class Trees {
       if (!this.left.length) { this.book.mips(); this.ways.mips() }
     }
   }
+  /** Patches of a grid around the eye that are in the picture. */
+  patches(values, planes, cell, far, near, up = 0) {
+    const [ex, ey, ez] = values.eye, size = cell * 16, out = []
+    if (values.lift > far) return out
+    for (let j = Math.floor((ez - far) / size); j <= Math.floor((ez + far) / size); j++) for (let i = Math.floor((ex - far) / size); i <= Math.floor((ex + far) / size); i++) {
+      const x = (i + 0.5) * size - ex, z = (j + 0.5) * size - ez, d = Math.hypot(x, z)
+      if (d > far + size * 0.75 || d < near * 0.72 - size || planes.some(n => x * n[0] + z * n[2] + (n[1] > 0 ? 400 + values.fall - ey : -20 + values.fall - ey) * n[1] < -(size * 0.8 + up) * Math.hypot(...n))) continue
+      out.push(i * 16, j * 16)
+    }
+    return out
+  }
+  /** One draw for each patch of 256: a browser cannot start counting instances elsewhere, so each is told where it is. */
+  scatter(program, patches, ring) {
+    const { gl } = this
+    gl.uniform4fv(program.at('ring'), ring); gl.disableVertexAttribArray(0)
+    for (let i = 0; i < patches.length; i += 2) { gl.vertexAttrib4f(0, patches[i], patches[i + 1], 0, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 256) }
+    gl.enableVertexAttribArray(0)
+    return patches.length * 128
+  }
+  /** What single trees throw on the ground. Drawn right after it: it only makes darker what is there. */
+  shadows(values, planes, ring) {
+    const { gl, list, some } = this, [ex, ey, ez] = values.eye; let a = 0
+    if (values.sunTo[1] < 0.02) return
+    for (let i = 0; i < list.length; i += 4) { const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey; if (Math.hypot(x, y, z) > ring[0] || planes.some(n => x * n[0] + y * n[1] + z * n[2] < -90 * Math.hypot(...n))) continue; for (let k = 0; k < 4; k++) some[a++] = list[i + k] }
+    const all = { ...values, book: this.book, nearTree: [-2, -1] }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -10)
+    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.vertexAttribDivisor(0, 1)
+    if (a) { this.listedShadow.use().set(all); gl.bufferData(gl.ARRAY_BUFFER, some.subarray(0, a), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, a / 4) }
+    this.foundShadow.use().set(all); this.scatter(this.foundShadow, this.patches(values, planes, 7.5, ring[0], 0, 60), [7.5, 0, ring[0], 0])
+    gl.vertexAttribDivisor(0, 0); gl.bindVertexArray(null); gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND)
+  }
   draw(values, planes, ring) {
     const { gl, list, some } = this, [ex, ey, ez] = values.eye; let a = 0, count = 0
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
@@ -203,20 +254,7 @@ export class Trees {
     gl.bindVertexArray(this.array)
     this.found.use().set(all)
     // Rings: single trees, larger ones further out, and hedges close by
-    for (const [cell, what, far, near] of [[7.5, 0, ring[0], 0], [26, 1, ring[1], ring[0] * 0.9], [3.4, 2, ring[0] * 0.42, 0]]) {
-      if (values.lift > far) continue
-      const size = cell * 16, patches = [], c0 = Math.floor((ex - far) / size), c1 = Math.floor((ex + far) / size), r0 = Math.floor((ez - far) / size), r1 = Math.floor((ez + far) / size)
-      for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) {
-        const x = (i + 0.5) * size - ex, z = (j + 0.5) * size - ez, d = Math.hypot(x, z)
-        if (d > far + size * 0.75 || d < near * 0.72 - size || planes.some(n => x * n[0] + z * n[2] + (n[1] > 0 ? 400 + values.fall - ey : -20 + values.fall - ey) * n[1] < -size * 0.8 * Math.hypot(...n))) continue
-        patches.push([i * 16, j * 16])
-      }
-      if (!patches.length) continue
-      gl.uniform4f(this.found.at('ring'), cell, what, far, near)
-      // One draw for each patch of 256: the browser cannot start counting instances elsewhere, so each is told where it is
-      for (const [i, j] of patches) { gl.disableVertexAttribArray(0); gl.vertexAttrib4f(0, i, j, 0, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 256) }
-      gl.enableVertexAttribArray(0); count += patches.length * 256
-    }
+    for (const [cell, what, far, near] of [[7.5, 0, ring[0], 0], [26, 1, ring[1], ring[0] * 0.9], [3.4, 2, ring[0] * 0.42, 0]]) count += this.scatter(this.found, this.patches(values, planes, cell, far, near), [cell, what, far, near])
     gl.vertexAttribDivisor(0, 0); gl.bindVertexArray(null); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     return count
   }

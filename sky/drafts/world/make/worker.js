@@ -1,9 +1,17 @@
 import { makeWorld } from './make.js'
+import { grain, pack } from './pack.js'
+import { homeShapes } from '../draw/home.js'
 
-onmessage = ({ data }) => {
-  const making = makeWorld(data.seed, data)
+/** Everything that the page needs, ready to be handed to the card. */
+export function prepared(seed) {
+  const making = makeWorld(seed)
   let made
   do made = making.next(); while (!made.done)
-  const world = made.value, hand = world.maps.flatMap(m => [m.height.buffer, m.water.buffer, m.paved.buffer, m.lived.buffer, m.lit.buffer, m.tall.buffer])
-  postMessage(world, hand)
+  const world = made.value
+  return { ...world, maps: world.maps.map(pack), grain: grain(), shapes: homeShapes(world.home) }
+}
+
+if (typeof document === 'undefined' && typeof postMessage === 'function') onmessage = ({ data }) => {
+  const world = prepared(data.seed), { shapes } = world
+  postMessage(world, [world.grain.buffer, shapes.house.buffer, shapes.room.buffer, shapes.pane.buffer, ...world.maps.flatMap(m => [m.height.buffer, m.facts.buffer, m.tall.buffer])])
 }

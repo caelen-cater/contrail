@@ -19,7 +19,7 @@ export function findPlaces(land, town, seed, count) {
   for (const [, x, z] of tries) {
     if (places.length >= count) break
     if (Math.hypot(x - town.x, z - town.z) < 3000 || places.some(p => Math.hypot(p[0] - x, p[1] - z) < 2900)) continue
-    places.push([x, z, places.length < 5 ? 520 - 50 * places.length : 150 + 130 * roll() * roll()])
+    places.push([x, z, places.length < 9 ? 520 - 34 * places.length : 140 + 150 * roll() * roll()])
   }
   return places
 }

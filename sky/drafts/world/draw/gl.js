@@ -90,7 +90,7 @@ export function texture(gl, { width, height = width, deep = 0, volume = false, f
   gl.held = (gl.held ?? 0) + size
   return {
     texture: t, target, width, height, deep, levels: all, size,
-    layer(i, d) { gl.bindTexture(target, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage3D(target, 0, 0, 0, i, width, height, 1, outer, type, d) },
+    layer(i, d, as = type) { gl.bindTexture(target, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage3D(target, 0, 0, 0, i, width, height, 1, outer, as, d) },
     mips() { gl.bindTexture(target, t); gl.generateMipmap(target) },
     drop() { gl.deleteTexture(t); gl.held -= size },
   }
