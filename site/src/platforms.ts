@@ -15,8 +15,24 @@ export interface Platform {
   note: string
   /** Its place in the repository. */
   folder: string
+  /** What it can do. */
+  does?: string
   /** A download, a store address or a page of ours, once there is one. */
   get: string | null
+  /** What the link to `get` says. */
+  getName?: string
+  /** How to get it today, from source. */
+  how?: How
+  /** The place on /apps that says the same at length. */
+  guide?: string
+}
+
+export interface How {
+  needs: string
+  /** The files of the repository that the commands are taken from. */
+  from: string[]
+  run: string[]
+  then: string | null
 }
 
 export interface Platforms {
@@ -32,7 +48,7 @@ const ORDER: readonly State[] = ['today', 'testing', 'building']
 const NOT_SAID = /chromecast|\brelay|\bpeer|pairing|\bsession|\u2014/i
 
 /** Everything that is wrong with the file. Empty when it can be shown. `exists` says whether a folder is in the repository. */
-export function problems(data: Platforms, exists: (folder: string) => boolean): string[] {
+export function problems(data: Platforms, exists: (folder: string) => boolean, read?: (file: string) => string | null): string[] {
   const found: string[] = []
   const seen = new Set<string>()
   for (const item of data.platforms) {
@@ -44,7 +60,17 @@ export function problems(data: Platforms, exists: (folder: string) => boolean): 
     if (!(item.state in data.states)) say(`has no such state as "${item.state}"`)
     if ([item.sends, item.shows, item.builds].filter(Boolean).length !== 1) say('stands in exactly one list: sends, shows or builds')
     if (!item.note?.trim().endsWith('.')) say('needs a note that is a sentence')
-    if (NOT_SAID.test(`${item.name} ${item.note}`)) say('uses a word this page does not use')
+    if (NOT_SAID.test(`${item.name} ${item.note} ${item.does ?? ''} ${item.how?.needs ?? ''} ${item.how?.then ?? ''}`)) say('uses a word this page does not use')
+    if (item.does !== undefined && !item.does.trim().endsWith('.')) say('needs a "does" that is a sentence')
+    if (item.how) {
+      if (!item.how.needs?.trim().endsWith('.')) say('needs a sentence about what building it needs')
+      if (!item.how.run?.length) say('has a "how" without commands')
+      // A command on the site that its own folder does not give would be an invented one.
+      const known = read ? (item.how.from ?? []).map(read) : []
+      if (known.some(text => text === null)) say(`takes its commands from a file that is not there: ${item.how.from.join(', ')}`)
+      const lines = new Set(known.flatMap(text => (text ?? '').split('\n').map(line => line.trim())))
+      if (read) for (const command of item.how.run ?? []) if (!lines.has(command.trim())) say(`has a command that ${item.how.from.join(' and ')} does not have: ${command}`)
+    }
     if (!item.folder || item.folder.startsWith('/') || item.folder.includes('..') || !exists(item.folder)) say(`names a folder that is not there: ${item.folder}`)
     if (item.get !== null && !/^(https:\/\/|\/)/.test(item.get)) say('has a "get" that is no address')
   }
@@ -65,13 +91,15 @@ export const escaped = (text: string): string => text.replace(/&/g, '&amp;').rep
 /** Where an entry leads: to what one can get, and until there is such a thing, to its source. */
 export const address = (data: Platforms, item: Platform): string => item.get ?? `${data.repository}/tree/main/${item.folder}`
 
+/** Where an entry is told about on this site. */
+export const place = (item: Platform): string => (item.builds ? '/developers' : `/apps#${item.id}`)
+
 export function render(data: Platforms): string {
   const row = (item: Platform): string => {
     const name = item.code ? `<code>${escaped(item.name)}</code>` : escaped(item.name)
-    const outside = item.get?.startsWith('/') ? '' : ' rel="noopener"'
     return [
       `            <li data-state="${item.state}">`,
-      `              <a class="name" href="${escaped(address(data, item))}"${outside}>${name}</a>`,
+      `              <a class="name" href="${place(item)}">${name}</a>`,
       `              <span class="note">${escaped(item.note)}</span>`,
       `              <span class="state">${escaped(data.states[item.state])}</span>`,
       '            </li>',
@@ -85,4 +113,41 @@ export function render(data: Platforms): string {
     '          </ul>',
     '        </div>',
   ].join('\n')).join('\n')
+}
+
+/** One list of /apps: each entry with its state, what it does, and how to get it today. */
+export function renderApps(data: Platforms, key: 'sends' | 'shows', code: (lines: string[]) => string): string {
+  const group = groups(data).find(found => found.items.some(item => item[key]))
+  const entry = (item: Platform): string => {
+    const source = `${data.repository}/tree/main/${item.folder}`
+    const links: string[] = []
+    if (item.get) links.push(`<a href="${escaped(item.get)}"${item.get.startsWith('/') ? '' : ' rel="noopener"'}>${escaped(item.getName ?? 'Get it')}</a>`)
+    if (item.guide) links.push(`<a href="#${item.guide}">How to set one up</a>`)
+    links.push(`<a href="${escaped(source)}" rel="noopener">Source</a>`)
+    const how = item.how
+      ? [
+          '      <details>',
+          '        <summary>Build it from source</summary>',
+          `        <p>You need: ${escaped(item.how.needs)}</p>`,
+          code(item.how.run),
+          ...(item.how.then ? [`        <p>${escaped(item.how.then)}</p>`] : []),
+          '      </details>',
+        ]
+      : []
+    return [
+      `    <li id="${item.id}" data-state="${item.state}">`,
+      `      <h3>${escaped(item.name)}</h3>`,
+      `      <p class="state">${escaped(data.states[item.state])}</p>`,
+      '      <div class="about">',
+      ...(item.does ? [`      <p>${escaped(item.does)}</p>`] : []),
+      `      <p class="far">${escaped(item.note)}</p>`,
+      '      <div class="get">',
+      ...how,
+      `      <p class="links">${links.join('')}</p>`,
+      '      </div>',
+      '      </div>',
+      '    </li>',
+    ].join('\n')
+  }
+  return ['  <ul class="apps">', ...(group?.items ?? []).map(entry), '  </ul>'].join('\n')
 }

@@ -111,7 +111,7 @@
     <div class="words">
       <h2 id="private">Only the two ends can&nbsp;see&nbsp;it.</h2>
       <p>What you send is encrypted between your device and the display. The service in the middle passes it along and cannot look inside. No accounts, no trackers. The source is open, under Apache-2.0.</p>
-      <p class="links"><a href="{{privacy}}" rel="noopener">How it stays private</a><a href="{{source}}" rel="noopener">Read the source</a></p>
+      <p class="links"><a href="{{privacy}}">What is known, and by whom</a><a href="{{source}}" rel="noopener">Read the source</a></p>
       <p class="clock" aria-hidden="true"><time>18:24</time></p>
     </div>
   </section>
@@ -130,19 +130,19 @@
     <div class="words">
       <div class="part" id="where">
         <h2>Where it works</h2>
-        <p class="lede">Nothing is in a store yet, and there is nothing to download: everything is built from source. This list says how far each part is.</p>
+        <p class="lede">Nothing is in a store yet, and there is nothing to download: everything is built from source. This list says how far each part is, and <a href="{{apps}}">Apps</a> says how to build it.</p>
 {{platforms}}
       </div>
       <div class="part pair">
         <div id="own">
           <h2>Run your own.</h2>
           <p>The service in the middle is small. It introduces two devices to each other and, where they cannot reach one another directly, passes the encrypted stream along. Run it yourself with Docker, or on Cloudflare.</p>
-          <p class="links"><a href="{{docker}}" rel="noopener">With Docker</a><a href="{{cloudflare}}" rel="noopener">On Cloudflare</a></p>
+          <p class="links"><a href="{{own}}#docker">With Docker</a><a href="{{own}}#cloudflare">On Cloudflare</a></p>
         </div>
         <div id="build">
           <h2>Build it in.</h2>
           <p>A JavaScript library and a button for your own pages, so that what is on them can be sent to a display. The protocol is written down, with tests for anyone who makes another app.</p>
-          <p class="links"><a href="{{sdk}}" rel="noopener">The library</a><a href="{{spec}}" rel="noopener">The protocol</a></p>
+          <p class="links"><a href="{{developers}}">The button and the library</a><a href="{{developers}}#protocol">The protocol</a></p>
         </div>
       </div>
       <footer>
@@ -150,6 +150,11 @@
         <p>Open source under Apache-2.0. No accounts, no trackers, no cookies.</p>
         <nav aria-label="More">
           <a class="again" href="#code">Enter a code</a>
+          <a href="{{apps}}">Apps</a>
+          <a href="{{own}}">Run your own</a>
+          <a href="{{developers}}">Developers</a>
+          <a href="{{privacy}}">Privacy</a>
+          <a href="{{status}}">Status</a>
           <a href="{{source}}" rel="noopener">Source</a>
           <a href="{{licence}}" rel="noopener">Licence</a>
         </nav>

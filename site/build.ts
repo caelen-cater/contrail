@@ -1,33 +1,51 @@
-// Makes dist/: one page, its stylesheet and scripts, the pictures and the type, all with hashed names under /assets/,
-// and the scene of the display's home screen as it is in apps/receiver-linux, made smaller.
+// Makes dist/: the landing page and the pages for reading, their stylesheets and scripts, the pictures and the type,
+// all with hashed names under /assets/, and the scene of the display's home screen as it is in apps/receiver-linux,
+// made smaller.
 //
 //   bun run build
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
 import { qrTrailsPath } from '../apps/receiver-linux/ui/lib/qr.js'
 import sampleQr from '../apps/receiver-linux/ui/lib/sample-qr.json'
 import data from './src/platforms.json'
-import { problems, render, type Platforms } from './src/platforms.ts'
+import { highlight, isLanguage } from './src/highlight.ts'
+import { PAGES } from './src/pages.ts'
+import { escaped, problems, render, renderApps, type Platforms } from './src/platforms.ts'
 
 /** Where the site lives. Only what other sites read needs the whole address: the picture for links, and the sitemap. */
 const ORIGIN = 'https://contrail.sh'
 const platforms = data as Platforms
 const SOURCE = platforms.repository
-/** Where each link leads. The pages of the site that are not written yet are places on this page or in the repository. */
+const root = join(import.meta.dir, '..')
+
+/** The address on GitHub of a file or folder of this repository, and of a heading in it. The build stops at one that is not there. */
+function github(path: string): string {
+  const [file = '', anchor] = path.split('#')
+  const local = join(root, file)
+  if (file.includes('..') || !existsSync(local)) throw new Error(`a link leads to ${file}, which is not in the repository`)
+  const folder = statSync(local).isDirectory()
+  if (anchor !== undefined) {
+    // As GitHub names the headings of a document.
+    const names = readFileSync(folder ? join(local, 'README.md') : local, 'utf8').split('\n').filter(line => /^#{1,6} /.test(line))
+      .map(line => line.replace(/^#+ /, '').trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-'))
+    if (!names.includes(anchor)) throw new Error(`a link leads to #${anchor} in ${file}, and no heading there has that name`)
+  }
+  return `${SOURCE}/${folder ? 'tree' : 'blob'}/main/${file}${anchor === undefined ? '' : `#${anchor}`}`
+}
+
+/** Where each link leads. */
 const LINKS: Record<string, string> = {
-  apps: '#where',
-  own: '#own',
-  developers: '#build',
+  apps: '/apps',
+  own: '/self-host',
+  developers: '/developers',
+  privacy: '/privacy',
+  status: '/status',
   source: SOURCE,
-  privacy: `${SOURCE}/blob/main/spec/PROTOCOL.md#17-security-notes`,
-  docker: `${SOURCE}/tree/main/relay/bun`,
-  cloudflare: `${SOURCE}/tree/main/relay/cloudflare`,
-  sdk: `${SOURCE}/tree/main/sdk/js`,
-  spec: `${SOURCE}/blob/main/spec/PROTOCOL.md`,
-  licence: `${SOURCE}/blob/main/LICENSE`,
+  issues: `${SOURCE}/issues`,
+  licence: github('LICENSE'),
 }
 
 const here = import.meta.dir
@@ -50,6 +68,12 @@ for (const name of (await readdir(join(here, 'assets'))).sort()) {
   named.set(name, `/assets/${name.slice(0, dot)}.${hashOf(bytes)}${name.slice(dot)}`)
   await Bun.write(join(dist, named.get(name)!), bytes)
 }
+// The type for code is GitHub's own file, as it is, so it keeps its name.
+{
+  const bytes = new Uint8Array(await Bun.file(join(here, '../design/fonts/mona-sans-mono.woff2')).arrayBuffer())
+  named.set('mona-sans-mono.woff2', `/assets/mona-sans-mono.${hashOf(bytes)}.woff2`)
+  await Bun.write(join(dist, named.get('mona-sans-mono.woff2')!), bytes)
+}
 const asset = (name: string): string => {
   const path = named.get(name)
   if (!path) throw new Error(`assets/ has no ${name}`)
@@ -57,13 +81,17 @@ const asset = (name: string): string => {
 }
 
 // The stylesheet, with the tokens it stands on and the pictures under their new names, and the two scripts.
-const sheet = join(dist, 'site.css')
-const styles = (await Bun.file(join(here, 'src/site.css')).text())
-  .replace('@import "../../design/tokens.css";', await Bun.file(join(here, '../design/tokens.css')).text())
-  .replace(/url\("\.\.\/assets\/([^"]+)"\)/g, (_, name: string) => `url("${asset(name)}")`)
-await Bun.write(sheet, styles)
+const tokens = await Bun.file(join(here, '../design/tokens.css')).text()
+const sheets: string[] = []
+for (const name of ['site.css', 'paper.css']) {
+  const styles = (await Bun.file(join(here, 'src', name)).text())
+    .replace('@import "../../design/tokens.css";', tokens)
+    .replace(/url\("\.\.\/assets\/([^"]+)"\)/g, (_, picture: string) => `url("${asset(picture)}")`)
+  sheets.push(join(dist, name))
+  await Bun.write(join(dist, name), styles)
+}
 const built = await Bun.build({
-  entrypoints: [sheet, join(here, 'src/first.ts'), join(here, 'src/main.ts')],
+  entrypoints: [...sheets, join(here, 'src/first.ts'), join(here, 'src/main.ts'), join(here, 'src/reading.ts'), join(here, 'src/lost.ts')],
   outdir: dist,
   naming: { entry: 'assets/[name].[hash].[ext]', chunk: 'assets/[name].[hash].[ext]' },
   external: ['/assets/*'],
@@ -71,7 +99,7 @@ const built = await Bun.build({
   target: 'browser',
 })
 if (!built.success) throw new AggregateError(built.logs, 'the page did not build')
-await rm(sheet)
+for (const sheet of sheets) await rm(sheet)
 const made = (name: string): string => {
   const output = built.outputs.find(file => file.path.split('/').pop()!.startsWith(`${name}.`))
   if (!output) throw new Error(`nothing was made for ${name}`)
@@ -92,33 +120,66 @@ const logo = (await Bun.file(join(here, '../design/icons/contrail-logo.svg')).te
   .replace(/>\s+</g, '><')
   .trim()
 
-const wrong = problems(platforms, folder => existsSync(join(here, '..', folder)))
+const wrong = problems(platforms, folder => existsSync(join(root, folder)), file => (existsSync(join(root, file)) ? readFileSync(join(root, file), 'utf8') : null))
 if (wrong.length) throw new Error(`src/platforms.json:\n  ${wrong.join('\n  ')}`)
 
 // The QR code on the display's card, drawn as the display draws it, and the weather beside its clock.
 const qr = `<svg class="unseen" aria-hidden="true"><symbol id="qr" viewBox="0 0 ${sampleQr.size} ${sampleQr.size}"><path fill="currentColor" d="${qrTrailsPath(sampleQr)}"/></symbol></svg>`
 const weather = '<svg class="face-weather" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.32 13.25H7.59A3.42 3.42 0 0 1 7.17 6.44A4.41 4.41 0 0 1 15.73 5.55A3.87 3.87 0 1 1 16.32 13.25ZM5.2 18.4h13.6M8 22h8" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 
+/** A sample of code as the pages show it. `from` names the files of the repository that every line of it has to stand in, but for the first `free` lines. */
+function sample(code: string, language: string, from?: string, free = 0): string {
+  if (!isLanguage(language)) throw new Error(`no such language for a sample as ${language}`)
+  const text = code.replace(/^\n+|\s+$/g, '')
+  if (from !== undefined) {
+    const lines = new Set(from.split(' ').flatMap(file => readFileSync(join(root, file), 'utf8').split('\n').map(line => line.trim())))
+    for (const line of text.split('\n').slice(free)) if (line.trim() && !lines.has(line.trim())) throw new Error(`a sample has a line that ${from} does not have: ${line}`)
+  }
+  return `<figure class="code"><pre tabindex="0"><code>${highlight(text, language)}</code></pre></figure>`
+}
+
 const fill: Record<string, string> = {
   css: made('site'), first: made('first'), main: made('main'),
+  paper: made('paper'), reading: made('reading'), lost: made('lost'),
   font: asset('contrail-sans.woff2'),
+  sends: renderApps(platforms, 'sends', lines => sample(lines.join('\n'), 'bash')),
+  shows: renderApps(platforms, 'shows', lines => sample(lines.join('\n'), 'bash')),
   scene: `/${sceneFolder}/scene.js`,
   logo, qr, weather, platforms: render(platforms),
   origin: ORIGIN, og: '/contrail-sky.jpg',
   ...LINKS,
 }
-for (const name of ['index.html', '404.html']) {
-  const page = (await Bun.file(join(here, 'src', name)).text()).replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
-    if (!(key in fill)) throw new Error(`${name} asks for {{${key}}}`)
-    return fill[key]!
+const filled = (name: string, text: string, more: Record<string, string> = {}): string => text
+  .replace(/<pre data-lang="([a-z]+)"(?: data-from="([^"]+)")?(?: data-free="(\d)")?>([\s\S]*?)<\/pre>/g, (_, language: string, from: string | undefined, free: string | undefined, code: string) => sample(code, language, from, Number(free ?? 0)))
+  .replace(/\{\{gh:([^}]+)\}\}/g, (_, path: string) => github(path))
+  .replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+    const value = more[key] ?? fill[key]
+    if (value === undefined) throw new Error(`${name} asks for {{${key}}}`)
+    return value
   })
-  await Bun.write(join(dist, name), page)
+for (const name of ['index.html', '404.html']) await Bun.write(join(dist, name), filled(name, await Bun.file(join(here, 'src', name)).text()))
+
+// The pages for reading: one frame, and what each has to say.
+const frame = await Bun.file(join(here, 'src/pages/frame.html')).text()
+for (const page of PAGES) {
+  const body = filled(page.slug, await Bun.file(join(here, 'src/pages', `${page.slug}.html`)).text())
+  const now = (slug: string): string => (slug === page.slug ? ' aria-current="page"' : '')
+  const html = filled(page.slug, frame, {
+    slug: page.slug, title: escaped(page.title), description: escaped(page.description), body,
+    atApps: now('apps'), atOwn: now('self-host'), atDevelopers: now('developers'), atPrivacy: now('privacy'), atStatus: now('status'),
+  })
+  // The words that are not for people, on the pages that have not explained them.
+  const said = html.replace(/<(script|style|pre)[\s\S]*?<\/\1>|<[^>]+>/g, ' ')
+  const not = page.technical ? /chromecast|\u2014/i : /chromecast|\brelay|\bpeer|pairing|\bsession|\u2014/i
+  const found = said.match(not)
+  if (found) throw new Error(`${page.slug} says "${found[0]}"`)
+  await Bun.write(join(dist, `${page.slug}.html`), html)
 }
 if (existsSync(join(here, 'public'))) await cp(join(here, 'public'), dist, { recursive: true })
 // The web sender is served beside this page, and a file that both have has to be the same file.
 for (const name of ['icon.svg', 'icon-180.png']) await cp(join(here, '../apps/web/public', name), join(dist, name))
 await Bun.write(join(dist, 'robots.txt'), `User-agent: *\nDisallow: /c/\nDisallow: /v1/\n\nSitemap: ${ORIGIN}/sitemap.xml\n`)
-await Bun.write(join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${ORIGIN}/</loc></url>\n</urlset>\n`)
+await Bun.write(join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${ORIGIN}/</loc></url>\n${PAGES.map(page => `  <url><loc>${ORIGIN}/${page.slug}</loc></url>\n`).join('')}</urlset>\n`)
 
 // What a first visit costs, as a server that compresses would send it.
 const sent = async (path: string): Promise<[number, number]> => {

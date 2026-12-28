@@ -1,0 +1,167 @@
+<header class="head">
+  <h1>Build it in.</h1>
+  <p class="lede">A button for your own pages, the library behind it, a protocol that is written down, and tests for anyone who makes another app. All of it is open, under Apache-2.0.</p>
+</header>
+
+<section id="button">
+  <h2>One tag on your page</h2>
+  <div>
+    <p><code>&lt;contrail-button&gt;</code> puts “Send to Contrail” next to a film, a picture or a piece of music. Pressing it asks for the code on the display, and then the button is the remote control. It has no dependencies, makes no account and tracks nothing.</p>
+    <pre data-lang="html" data-from="sdk/js/README.md">
+<script type="module" src="/contrail/button.js"></script>
+
+<contrail-button src="https://example.org/film.mp4" title="Film"></contrail-button>
+</pre>
+    <p>With a player that is already on the page, name it. The film starts on the display where the player is, and from then on the player’s own controls act on the display.</p>
+    <pre data-lang="html" data-from="sdk/js/examples/player.html">
+<video id="film" controls playsinline src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"></video>
+<contrail-button for="film"></contrail-button>
+</pre>
+    <p>The display opens the film by itself, so the address has to work from there. One with <code>localhost</code> in it does not. Protected video, such as Netflix or Disney+, cannot be sent anywhere, and the button says so.</p>
+    <h3>Its look is yours</h3>
+    <p>It is light, and dark where the page says it can be. Colours and corners are custom properties, and every piece of it is a part.</p>
+    <pre data-lang="css" data-from="sdk/js/README.md">
+contrail-button {
+  font-family: inherit;
+  --contrail-accent: #b4381f;
+  --contrail-on-accent: white;
+  --contrail-button-corner: 999px;
+}
+contrail-button::part(button) { text-transform: uppercase }
+contrail-button[state="casting"] { outline: 2px solid }
+</pre>
+    <p class="links"><a href="{{gh:sdk/js/README.md#the-button}}" rel="noopener">Every attribute, event and part</a><a href="{{gh:sdk/js/examples}}" rel="noopener">The examples</a></p>
+  </div>
+</section>
+
+<section id="today">
+  <h2>How to use it today</h2>
+  <div>
+    <p><strong>It is not on npm yet.</strong> Until it is, build the package from a copy of the repository, with Bun 1.4, Node 22 and Rust, or newer ones:</p>
+    <pre data-lang="bash" data-from="sdk/js/README.md">
+rustup target add wasm32-unknown-unknown
+bun install && core/build-wasm.sh && node sdk/js/scripts/build.mjs
+</pre>
+    <p>That makes <code>sdk/js/dist</code>, which is the package. In a project with a bundler, install that folder. Without one, copy it to where your page is served, as <code>/contrail/</code> in the samples here.</p>
+    <p>A page with a Content Security Policy needs <code>'wasm-unsafe-eval'</code> in <code>script-src</code>, and the service that codes are looked up on in <code>connect-src</code>:</p>
+    <pre data-lang="text" data-from="sdk/js/README.md">
+script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://contrail.sh wss://contrail.sh
+</pre>
+    <p>It is written for Chrome and Edge 111, Firefox 115 and Safari 16.4, and newer. Its tests run the button in Chromium, Firefox and WebKit.</p>
+  </div>
+</section>
+
+<section id="library">
+  <h2>The library</h2>
+  <div>
+    <p>For a page with ideas of its own. This is the whole way from a typed code to a film on a display:</p>
+    <pre data-lang="js" data-from="sdk/js/README.md">
+import { Contrail } from '@contrail/sdk'
+
+const contrail = new Contrail()                      // or { relay: 'contrail.example.org' }
+const device = await contrail.pairCode('K7 4M9X')    // or contrail.pair(link), from the QR code
+const session = await contrail.connect(device)
+await session.cast({ url: 'https://example.org/film.mp4', title: 'Film' })
+
+session.on('status', ({ state, media }) => console.log(state, media?.position))
+await session.pause()
+</pre>
+    <p><code>session.castFile(file)</code> plays a file from this computer, and <code>session.mirror(stream)</code> shows any <code>MediaStream</code>: a screen, a camera or a canvas. A display that has let this browser in before needs no code the next time.</p>
+    <p>Everything that fails rejects with a <code>ContrailError</code>, whose <code>reason</code> is one of a closed set, so a page can have words of its own for each:</p>
+    <pre data-lang="js" data-from="sdk/js/README.md">
+try {
+  await contrail.pairCode(code)
+} catch (error) {
+  if (error.reason === 'bad_code') ask('Look at the display again. The code may have changed.')
+}
+</pre>
+    <p>A wrong code costs the display one of the few guesses it allows. Call <code>pairCode</code> once for each time a person types one, and never try again by yourself.</p>
+    <h3>Without a display</h3>
+    <p>The package has a make-believe display for development and tests. Its code is <code>K7 4M9X</code> and its number is <code>47</code>.</p>
+    <pre data-lang="js" data-from="sdk/js/README.md">
+import { createMock } from '@contrail/sdk/mock'
+button.contrail = await createMock('first')   // or 'number', 'busy', 'offline' and any other reason to fail
+</pre>
+    <p class="links"><a href="{{gh:sdk/js}}" rel="noopener">The library’s own page</a><a href="{{gh:sdk/js/src/api.ts}}" rel="noopener">Every method and type</a><a href="{{gh:sdk/js/src/error.ts}}" rel="noopener">Every reason to fail</a></p>
+  </div>
+</section>
+
+<section id="protocol">
+  <h2>The protocol</h2>
+  <div>
+    <p>Everything two devices say to each other, and to the service between them, is written down in one document: identity, codes and QR codes, the encrypted channel, the messages of a cast, the limits and the errors. The service in the middle is called the relay there.</p>
+    <dl class="facts">
+      <dt><a href="{{gh:spec/PROTOCOL.md}}" rel="noopener">PROTOCOL.md</a></dt>
+      <dd>The document itself. Section 17 says what it does not protect from.</dd>
+      <dt><a href="{{gh:spec/contrail.cddl}}" rel="noopener">contrail.cddl</a></dt>
+      <dd>Every message, as a schema.</dd>
+      <dt><a href="{{gh:spec/openapi}}" rel="noopener">openapi</a></dt>
+      <dd>The HTTP API of a relay, and the local API of a display, which other programs can use to show a page on it.</dd>
+      <dt><a href="{{gh:spec/vectors}}" rel="noopener">vectors</a></dt>
+      <dd>Inputs and results for every function: identity, signatures, encodings, codes, links and both handshakes.</dd>
+    </dl>
+  </div>
+</section>
+
+<section id="conformance">
+  <h2>The conformance suite</h2>
+  <div>
+    <p>A program that checks an implementation from the outside: a relay, the protocol code inside your app, or a whole app that is running. It has its own implementation, written from the document and not from our code. When it and your code disagree, one of them reads the document wrongly, and every failure names the section to look at.</p>
+    <pre data-lang="bash" data-from="spec/conformance/README.md">
+bun install
+cd spec/conformance
+bun src/main.ts --help
+</pre>
+    <pre data-lang="bash" data-from="spec/conformance/README.md">
+bun src/main.ts relay http://localhost:8080
+bun src/main.ts client --role receiver -- ./my-driver
+bun src/main.ts receiver --code "K7 4M9X" --relay contrail.sh
+bun src/main.ts sender --port 8790
+</pre>
+    <p>A test that did not run is a skip, with the reason. It never counts as passed.</p>
+    <p class="links"><a href="{{gh:spec/conformance}}" rel="noopener">How to run it</a><a href="{{gh:spec/conformance/DRIVER.md}}" rel="noopener">Writing a driver</a></p>
+  </div>
+</section>
+
+<section id="core">
+  <h2>The shared core</h2>
+  <div>
+    <p>The protocol is written once, in Rust, and every app of ours uses that one piece: identity, encryption, codes, the connection to a relay, channels and discovery. Apps add screens, video and sockets.</p>
+    <dl class="facts">
+      <dt><code>contrail-core</code></dt>
+      <dd>The protocol. Two state machines without I/O, clocks or threads: the caller says what happened and what time it is, and asks what to do next.</dd>
+      <dt><code>contrail-wasm</code></dt>
+      <dd>The same for JavaScript. The library above stands on it.</dd>
+      <dt><code>contrail-ffi</code></dt>
+      <dd>The same for Swift and Kotlin, with a worked example for each.</dd>
+      <dt><code>contrail-testkit</code></dt>
+      <dd>The program the conformance suite drives, and a network in memory for tests.</dd>
+    </dl>
+    <pre data-lang="bash" data-from="core/README.md">
+core/build-wasm.sh          # writes core/contrail-wasm/pkg
+core/build-bindings.sh      # writes Swift and Kotlin sources to core/contrail-ffi/generated
+core/build-bindings.sh android    # and the libraries for Android
+core/build-bindings.sh apple      # and a Swift package with an XCFramework, on a Mac
+</pre>
+    <p class="links"><a href="{{gh:core}}" rel="noopener">The core</a><a href="{{gh:core/contrail-ffi}}" rel="noopener">Swift and Kotlin</a><a href="{{gh:docs/ARCHITECTURE.md}}" rel="noopener">How it fits together</a></p>
+  </div>
+</section>
+
+<section id="receiver">
+  <h2>Writing a display</h2>
+  <div>
+    <p>A display is the core’s <code>Receiver</code>, and around it the things only your platform can do. The core decides everything about the protocol. Your part is to carry out what it asks for and to report what happened.</p>
+    <ol>
+      <li><strong>Give it sockets and a clock.</strong> After any call, take what it wants done until there is nothing left, then sleep until its deadline or the next input.</li>
+      <li><strong>Show what it offers.</strong> The code and the QR code come as an event, and so does the question about somebody new. Answer it when a person has.</li>
+      <li><strong>Play what it orders.</strong> Open, load, play, pause, seek, volume, and the offer and candidates of a live picture. Tell it what the player is doing.</li>
+      <li><strong>Store what it hands you</strong> before going on, and give it back at the next start. That is how a display remembers whom it has let in.</li>
+      <li><strong>Run the suite against the running app</strong> until it passes.</li>
+    </ol>
+    <pre data-lang="bash" data-from="spec/conformance/README.md">
+bun src/main.ts receiver --code "K7 4M9X" --relay contrail.sh
+</pre>
+    <p>The display for Linux is the one to read beside your own, and the folder of prompts holds what each of the other apps was asked to be.</p>
+    <p class="links"><a href="{{gh:core/README.md#receiver-one-receiver-and-all-its-senders}}" rel="noopener">The Receiver, call by call</a><a href="{{gh:apps/receiver-linux}}" rel="noopener">The display for Linux</a><a href="{{gh:prompts}}" rel="noopener">The prompts</a></p>
+  </div>
+</section>

@@ -1,0 +1,107 @@
+<header class="head">
+  <h1>Run your own.</h1>
+  <p class="lede">Between a display and whoever sends to it stands a small service. It introduces the two to each other, and that is nearly all it does. You can use ours, or run one yourself in a few minutes.</p>
+</header>
+
+<section id="what">
+  <h2>What the service in the middle does</h2>
+  <div>
+    <p>In the code and in the documents it is called the <strong>relay</strong>, and from here on this page calls it that too. A relay does three things:</p>
+    <ul>
+      <li>It keeps the code a display shows, so that a typed code leads to that display.</li>
+      <li>It passes sealed messages between the two devices: how to connect, and what to play.</li>
+      <li>It serves the page that sends, so that a browser needs nothing installed.</li>
+    </ul>
+    <p>Video does not go through it. That goes straight from one device to the other.</p>
+    <dl class="facts">
+      <dt>What a relay learns</dt>
+      <dd>The IDs that devices make for themselves, their network addresses, when they are online, which of them talk to each other, and how large and how frequent their messages are.</dd>
+      <dt>What it never learns</dt>
+      <dd>Names, the secret half of a code, addresses of what is played, or anything else about what is sent. The messages are encrypted between the two devices, and the relay has no key.</dd>
+      <dt>What a bad relay could do</dt>
+      <dd>Refuse to work, lose or delay messages, and lead somebody who types a code to a display of its choosing. It could also change the page that sends, because it serves that page. It cannot read or change a connection between two apps.</dd>
+    </dl>
+    <p>That last point is the reason to run your own: then the only operator you have to trust is you. <a href="/privacy">Privacy</a> says what the hosted one keeps, and <a href="{{gh:spec/PROTOCOL.md#17-security-notes}}" rel="noopener">section 17 of the protocol</a> has the whole list.</p>
+  </div>
+</section>
+
+<section id="docker">
+  <h2>With Docker</h2>
+  <div>
+    <p>One program, on a computer that stays on. In a copy of the repository, from the folder <code>relay/bun</code>:</p>
+    <pre data-lang="bash" data-from="relay/bun/README.md">
+docker compose up -d
+docker compose logs relay
+</pre>
+    <p>The log says which address to open. On the computer that runs the relay, that is <code>http://localhost:8080</code>. From any other, it is <code>https://&lt;address&gt;:8443</code>, because browsers only share a screen from an <code>https</code> page. The relay made the certificate for that address itself, so the browser warns the first time. The log shows the certificate’s fingerprint, to compare with what the browser shows.</p>
+    <p>No setting is needed to start. Copy <code>.env.example</code> to <code>.env</code> to change one. Each is explained there.</p>
+    <h3>On the internet</h3>
+    <p>Point a domain at the machine, open ports 80 and 443, and set two lines in <code>.env</code>. <code>PUBLIC_HOST</code> is the name people reach the relay by: a device signs the name it dialled, and the relay turns down any other, so that nobody can stand in between.</p>
+    <pre data-lang="toml">
+PUBLIC_HOST=relay.example.org
+BIND=127.0.0.1
+</pre>
+    <pre data-lang="bash" data-from="relay/bun/README.md">
+docker compose --profile caddy up -d
+</pre>
+    <p>The Caddy in that folder gets a certificate and renews it. Behind a proxy of your own, or with a certificate from files, the folder’s own page has the settings.</p>
+    <h3>Looking after it</h3>
+    <p><code>GET /healthz</code> answers 200 while the relay works. Everything it keeps is in one data folder, and losing that does little harm: displays get a new code, and devices sign in again by themselves. To upgrade:</p>
+    <pre data-lang="bash" data-from="relay/bun/README.md">
+git pull
+docker compose up -d --build
+</pre>
+    <p class="links"><a href="{{gh:relay/bun}}" rel="noopener">The whole guide</a><a href="{{gh:relay/bun/.env.example}}" rel="noopener">Every setting</a></p>
+  </div>
+</section>
+
+<section id="cloudflare">
+  <h2>On Cloudflare</h2>
+  <div>
+    <p>The hosted relay is one Worker that answers for everything, and you can deploy the same one to an account of your own. Build the page that sends once, then deploy from <code>relay/cloudflare</code>. <code>wrangler</code> needs a login, and the account and the names it answers to are in <code>wrangler.toml</code>.</p>
+    <pre data-lang="bash" data-from="relay/cloudflare/README.md README.md">
+bun install && core/build-wasm.sh && bun run --cwd apps/web build
+bun run deploy
+</pre>
+    <p>The first time, the relay also needs a secret to sign its tokens with:</p>
+    <pre data-lang="bash" data-from="relay/cloudflare/README.md">
+openssl rand -base64 48 | bunx wrangler secret put TOKEN_SECRET
+</pre>
+    <p>On Cloudflare’s free plan it works for about 100 displays, by the sums in the folder’s own page. That page also says, with numbers, what it costs beyond that, how anyone can use up a free plan on purpose, and what to set up before an address is widely known. Read it before you tell people where yours is.</p>
+    <p class="links"><a href="{{gh:relay/cloudflare}}" rel="noopener">The whole guide</a><a href="{{gh:relay/cloudflare/README.md#what-it-costs}}" rel="noopener">What it costs</a></p>
+  </div>
+</section>
+
+<section id="turn">
+  <h2>TURN, in two sentences</h2>
+  <div>
+    <p>Video goes straight from one device to the other, and behind most home routers the two find a way by themselves. Where a firewall prevents that, as in some offices and on some mobile networks, the video goes through a TURN server, which passes it on still encrypted and has to be paid for by whoever runs it.</p>
+    <p>At home you do not need one. The Docker setup has one ready, <code>coturn</code>, which waits without opening a port until <code>TURN_URLS</code> is set. On Cloudflare it is a key from their Realtime TURN service, and limits so that the bill cannot run away.</p>
+    <p class="links"><a href="{{gh:relay/bun/README.md#turn}}" rel="noopener">TURN with Docker</a><a href="{{gh:relay/cloudflare/README.md#turn}}" rel="noopener">TURN on Cloudflare</a></p>
+  </div>
+</section>
+
+<section id="point">
+  <h2>Pointing things at it</h2>
+  <div>
+    <p>A display belongs to one relay, and shows that relay’s address next to its code. Whoever sends follows the display: the QR code carries the address, and the page that sends is served by the relay itself.</p>
+    <dl class="facts">
+      <dt>A display on Linux</dt>
+      <dd>Start it with <code>--relay 192.168.1.5:8443</code>, or say <code>contrail-receiver set relay 192.168.1.5:8443</code> and start it again.</dd>
+      <dt>A Raspberry Pi</dt>
+      <dd>Give the installer the address, with <code>--relay 192.168.1.5:8443</code>.</dd>
+      <dt>Google TV and Fire TV</dt>
+      <dd>Press OK on the home screen and choose Server.</dd>
+      <dt>A browser</dt>
+      <dd>Open the relay’s own address and type the code, or scan the QR code on the display.</dd>
+      <dt>The browser extension</dt>
+      <dd>Open its popup, press the button on the upper right, and write the host under “Site next to the code”.</dd>
+      <dt>Your own pages</dt>
+      <dd><code>&lt;contrail-button relay="relay.example.org"&gt;</code>, or <code>new Contrail({ relay: 'relay.example.org' })</code>.</dd>
+    </dl>
+    <p>To check a relay from outside, the conformance suite talks to it as devices would:</p>
+    <pre data-lang="bash" data-from="relay/bun/README.md">
+bun spec/conformance/src/main.ts relay http://localhost:8080
+</pre>
+  </div>
+</section>

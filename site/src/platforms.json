@@ -1,5 +1,5 @@
 {
-  "$comment": "The one place that says what exists and how far it is. Every page is made from it by build.ts. `state` is today (run for real on that system), testing (ran in an emulator, a simulator, a container or CI only) or building. `sends` and `shows` say which list it stands in, `builds` is for what developers use. `folder` is its place in the repository. `get` is a download or a store address once there is one, and null until then.",
+  "$comment": "The one place that says what exists and how far it is. Every page is made from it by build.ts. `state` is today (run for real on that system), testing (ran in an emulator, a simulator, a container, by tests or in CI only) or building. `sends` and `shows` say which list it stands in, `builds` is for what developers use. `note` is one honest sentence about how far it is, `does` says what it can do. `folder` is its place in the repository. `how` says how to get it today: `needs`, the commands in `run` (each has to stand in one of the files named in `from`, or the build stops) and what to do `then`. `guide` is a place on /apps that says the same at length. `get` is a download or a store address once there is one, and null until then.",
   "repository": "https://github.com/caelen-cater/contrail",
   "states": {
     "today": "Works today",
@@ -7,22 +7,129 @@
     "building": "Being built"
   },
   "platforms": [
-    { "id": "browser", "name": "A browser", "sends": true, "state": "today", "note": "Tested in Chromium, tried in Firefox on Linux, not yet in Safari. A browser on a phone sends files, links, photos and the camera.", "folder": "apps/web", "get": "/send" },
-    { "id": "linux", "name": "Linux", "sends": true, "state": "building", "note": "An app that sends and is a display. Its sending half passes its tests, its window is being written.", "folder": "apps/desktop", "get": null },
-    { "id": "windows", "name": "Windows", "sends": true, "state": "building", "note": "The same app as on Linux. Capture, sound and the window have been started.", "folder": "apps/desktop", "get": null },
-    { "id": "mac", "name": "Mac", "sends": true, "state": "building", "note": "Lives in the menu bar, and can be a display too. Written, not yet run on a Mac.", "folder": "apps/apple", "get": null },
-    { "id": "iphone", "name": "iPhone and iPad", "sends": true, "state": "building", "note": "An app, for the whole screen as well, which a browser there cannot share.", "folder": "apps/apple", "get": null },
-    { "id": "android", "name": "Android", "sends": true, "state": "building", "note": "An app for phones and tablets. It follows the app for televisions.", "folder": "apps/android", "get": null },
-    { "id": "extension", "name": "Chrome, Edge and Firefox", "sends": true, "state": "building", "note": "An extension that sends the tab you are on, or the video in it.", "folder": "apps/extension", "get": null },
+    {
+      "id": "browser", "name": "A browser", "sends": true, "state": "today",
+      "note": "Tested in Chromium, tried in Firefox on Linux, not yet in Safari. A browser on a phone sends files, links, photos and the camera.",
+      "does": "Shares a screen, a window or a tab from a computer. Plays a link, sends a file or a photo and shows the camera, from a computer or a phone. Nothing to install.",
+      "folder": "apps/web", "get": "/send", "getName": "Open the page that sends"
+    },
+    {
+      "id": "extension", "name": "Chrome, Edge and Firefox", "sends": true, "state": "testing",
+      "note": "An extension. Its tests press the real button in Chrome, Edge and Firefox on Linux. It is in no shop yet, and nobody has used it day to day.",
+      "does": "Sends the tab you are on with its sound (Chrome and Edge only), a window, a whole screen, a link, or the video on a page.",
+      "folder": "apps/extension", "get": null,
+      "how": {
+        "needs": "Bun 1.4 and Rust with its WebAssembly target, in a copy of the repository.",
+        "from": ["apps/extension/README.md", "sdk/js/README.md"],
+        "run": ["rustup target add wasm32-unknown-unknown", "bun install && core/build-wasm.sh", "node apps/extension/scripts/build.mjs"],
+        "then": "In Chrome or Edge, open chrome://extensions, switch on Developer mode, press Load unpacked and choose apps/extension/dist/chrome. In Firefox, open about:debugging#/runtime/this-firefox, press Load Temporary Add-on and choose apps/extension/dist/firefox/manifest.json. There it is gone when Firefox closes."
+      }
+    },
+    {
+      "id": "linux", "name": "Linux", "sends": true, "state": "testing",
+      "note": "An app in the tray. Its tests run the whole app on Linux, on a desktop that nobody looks at. Nobody has used it day to day.",
+      "does": "Sends a screen, a window, a part of the screen, a file or a link, and can make the computer a display itself.",
+      "folder": "apps/desktop", "get": null,
+      "how": {
+        "needs": "Ubuntu 24.04, Debian 13 or newer, with Bun 1.4 and Rust, in a copy of the repository.",
+        "from": ["apps/desktop/README.md"],
+        "run": ["sudo apt install -y $(cat apps/desktop/packaging/linux/*-packages.txt apps/receiver-linux/packaging/*-packages.txt)", "bun install && bun run --cwd apps/desktop build", "cargo build --release -p contrail-desktop -p contrail-receiver", "target/release/contrail"],
+        "then": null
+      }
+    },
+    {
+      "id": "mac", "name": "Mac", "sends": true, "state": "testing",
+      "note": "Lives in the menu bar. Built and run by its tests on a Mac of GitHub's. Nobody has used it by hand yet.",
+      "does": "Shares a screen, a window, an app, a link or a file.",
+      "folder": "apps/apple", "get": null,
+      "how": {
+        "needs": "A Mac with Xcode 27, Rust, and XcodeGen (brew install xcodegen), in a copy of the repository.",
+        "from": ["apps/apple/README.md"],
+        "run": ["core/build-bindings.sh apple", "apps/apple/scripts/generate.sh && open apps/apple/Contrail.xcodeproj"],
+        "then": "Choose the scheme ContrailMac and press Run."
+      }
+    },
+    {
+      "id": "windows", "name": "Windows", "sends": true, "state": "building",
+      "note": "The same app as on Linux. It builds on Windows, and its sending half passes its tests there. The rest is being finished.",
+      "does": "Will send a screen, a window, a file or a link, as the app on Linux does.",
+      "folder": "apps/desktop", "get": null
+    },
+    {
+      "id": "iphone", "name": "iPhone and iPad", "sends": true, "state": "building",
+      "note": "An app, for the whole screen as well, which a browser there cannot share. Until it is there, a browser on the phone sends files, links, photos and the camera.",
+      "folder": "apps/apple", "get": null
+    },
+    {
+      "id": "android", "name": "Android", "sends": true, "state": "building",
+      "note": "An app for phones and tablets. It follows the app for televisions. Until it is there, a browser on the phone sends files, links, photos and the camera.",
+      "folder": "apps/android", "get": null
+    },
 
-    { "id": "linux-display", "name": "Linux PC", "shows": true, "state": "today", "note": "Any computer with a screen. The first display, and the one every other is measured against.", "folder": "apps/receiver-linux", "get": null },
-    { "id": "raspberry-pi", "name": "Raspberry Pi", "shows": true, "state": "testing", "note": "The same display, started with the board and nothing else on it. Run in a container, not yet on a board.", "folder": "apps/receiver-linux/packaging", "get": null },
-    { "id": "google-tv", "name": "Google TV and Fire TV", "shows": true, "state": "testing", "note": "One app for both. Run in an emulator, not yet on a television.", "folder": "apps/android", "get": null },
-    { "id": "roku", "name": "Roku", "shows": true, "state": "testing", "note": "Plays links to videos, music and pictures. A Roku cannot show a live screen. Run in a simulator, not yet on a Roku.", "folder": "apps/roku", "get": null },
-    { "id": "apple-tv", "name": "Apple TV", "shows": true, "state": "building", "note": "With the sky as its home screen. Written, not yet run on an Apple TV.", "folder": "apps/apple", "get": null },
-    { "id": "windows-display", "name": "Windows and Mac", "shows": true, "state": "building", "note": "The apps that send can be a display as well.", "folder": "apps/desktop", "get": null },
-    { "id": "google-cast", "name": "Google Cast devices", "shows": true, "state": "testing", "note": "Sent to from the command line, with no Contrail app on them. Reaches the reference receiver, not yet tried on a real device.", "folder": "interop", "get": null },
-    { "id": "airplay", "name": "AirPlay devices", "shows": true, "state": "building", "note": "The same for televisions and speakers that take AirPlay.", "folder": "interop/airplay", "get": null },
+    {
+      "id": "linux-display", "name": "Linux PC", "shows": true, "state": "today",
+      "note": "Any computer with a screen. The first display, and the one every other is measured against.",
+      "does": "Shows screens, links, files, photos and cameras, with the living sky as its home screen.",
+      "folder": "apps/receiver-linux", "get": null, "guide": "on-a-linux-pc"
+    },
+    {
+      "id": "raspberry-pi", "name": "Raspberry Pi", "shows": true, "state": "testing",
+      "note": "The same display, started with the board and nothing else on it. Run in a container and on an emulated processor, not yet on a board.",
+      "does": "The same as on a Linux PC, without a desktop, a keyboard or a mouse.",
+      "folder": "apps/receiver-linux/packaging", "get": null, "guide": "on-a-raspberry-pi"
+    },
+    {
+      "id": "google-tv", "name": "Google TV and Fire TV", "shows": true, "state": "testing",
+      "note": "One app for Google TV, Android TV and Fire TV. Run on emulators, not yet on a television. The newest Fire TV Sticks run Vega OS, which cannot run it.",
+      "does": "Shows screens, links, files and photos, and is worked with the television's remote.",
+      "folder": "apps/android", "get": null,
+      "how": {
+        "needs": "Java 21, the Android SDK and Rust, in a copy of the repository.",
+        "from": ["apps/android/README.md"],
+        "run": ["sdkmanager \"platforms;android-37.2\" \"build-tools;37.0.0\" \"ndk;29.0.14206865\"", "rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android", "cargo install --locked cargo-ndk --version 4.1.2", "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865 core/build-bindings.sh android", "cd apps/android && ./gradlew :tv:assembleDebug", "adb install -r tv/build/outputs/apk/debug/tv-universal-debug.apk"],
+        "then": null
+      }
+    },
+    {
+      "id": "roku", "name": "Roku", "shows": true, "state": "testing",
+      "note": "A channel. Run in a simulator on a computer, not yet on a Roku.",
+      "does": "Plays links to videos, music and pictures. A Roku cannot show a live screen or a camera, and its volume stays with its own remote.",
+      "folder": "apps/roku", "get": null,
+      "how": {
+        "needs": "Bun and Node 22, in a copy of the repository. Then a Roku with developer mode switched on.",
+        "from": ["apps/roku/README.md"],
+        "run": ["cd apps/roku", "bun install", "bun run package        # writes dist/contrail-roku.zip"],
+        "then": "The folder's own page says how to switch on developer mode and put the file on the Roku. It takes about fifteen minutes."
+      }
+    },
+    {
+      "id": "google-cast", "name": "Google Cast devices", "shows": true, "state": "testing",
+      "note": "Sent to from the command line, with no Contrail app on them. Works with stand-ins and with the reference receiver of Open Screen, not yet tried on a real device.",
+      "does": "Plays links and files, and shows a live screen.",
+      "folder": "interop", "get": null,
+      "how": {
+        "needs": "Rust, in a copy of the repository.",
+        "from": ["interop/README.md"],
+        "run": ["cargo install --path interop/send", "contrail-send                                        # the displays on this network", "contrail-send play https://example.org/film.mp4 --on kitchen"],
+        "then": null
+      }
+    },
+    {
+      "id": "airplay", "name": "AirPlay devices", "shows": true, "state": "testing",
+      "note": "Sent to from the same command. Works with a stand-in of our own, not yet tried on a real device. Devices that insist on FairPlay will not show a live screen.",
+      "does": "Plays links and files, and shows a live screen on devices that allow it.",
+      "folder": "interop/airplay", "get": null
+    },
+    {
+      "id": "apple-tv", "name": "Apple TV", "shows": true, "state": "building",
+      "note": "With the sky as its home screen. It builds, and has not yet been seen running.",
+      "folder": "apps/apple", "get": null
+    },
+    {
+      "id": "windows-display", "name": "Windows and Mac", "shows": true, "state": "building",
+      "note": "The apps that send can be a display as well. On Linux that works already.",
+      "folder": "apps/desktop", "get": null
+    },
 
     { "id": "sdk", "name": "JavaScript library", "builds": true, "state": "testing", "note": "What the web sender itself is built on. Not yet on npm.", "folder": "sdk/js", "get": null },
     { "id": "button", "name": "<contrail-button>", "code": true, "builds": true, "state": "testing", "note": "One element that puts sending on your own page.", "folder": "sdk/js/src/button", "get": null }

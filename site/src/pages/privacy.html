@@ -1,0 +1,91 @@
+<header class="head">
+  <h1>What is known, and by whom.</h1>
+  <p class="lede">Contrail has no accounts, so there is nobody to keep a record about. What you send goes from your device to the display, encrypted between the two. This page says what the service in the middle learns on the way, what it keeps, and who else is asked anything.</p>
+</header>
+
+<section id="sent">
+  <h2>What you send</h2>
+  <div>
+    <p>A screen, a file, a photo or a camera goes straight from your device to the display, and only those two have the keys. The service in the middle does not carry it and cannot look inside.</p>
+    <p>Where a firewall prevents a direct way, the video passes through a server that hands it on, still encrypted. That server sees the two network addresses and how much goes through, and nothing of the picture.</p>
+    <p>A link is different in one way: the display fetches it by itself. So the site that holds the film sees the display’s network address, as it would see any visitor’s. The display sends that site no cookies and no sign of who asked.</p>
+  </div>
+</section>
+
+<section id="middle">
+  <h2>The service in the middle</h2>
+  <div>
+    <p>To bring two devices together it has to know a little. This is all of it:</p>
+    <dl class="facts">
+      <dt>It learns</dt>
+      <dd>The ID each device makes for itself, the network addresses, when a device is online, which devices talk to each other, and the size and timing of their sealed messages.</dd>
+      <dt>It does not learn</dt>
+      <dd>Names of people or displays, the secret half of a code, the address of anything that is played, or anything else about what is sent.</dd>
+      <dt>It keeps</dt>
+      <dd>Nothing that says who sent what. A code is kept with the ID of its display until ten minutes after the code ends.</dd>
+      <dt>It counts</dt>
+      <dd>How often one network address asks, so that nobody can flood it. The counter does not hold the address itself but a number that only the service can work out from it, and the count is deleted when the limits have filled up again.</dd>
+      <dt>Its logs</dt>
+      <dd>Hold warnings and errors, with no code, no token, no network address and no whole device ID.</dd>
+    </dl>
+    <p>When the service gives out access to the server that hands video on, it also counts who got it that day, by device ID and by the same number in place of the address, and forgets that the next day.</p>
+    <p class="links"><a href="{{gh:relay/cloudflare/README.md#what-the-relay-keeps}}" rel="noopener">The same in the service’s own words</a><a href="{{gh:spec/PROTOCOL.md#17-security-notes}}" rel="noopener">Section 17 of the protocol</a></p>
+  </div>
+</section>
+
+<section id="host">
+  <h2>Who runs the machines</h2>
+  <div>
+    <p>The hosted service runs on Cloudflare. Every request to it passes through their network, as with any site that is hosted somewhere, and what they do with it is for their own privacy policy to say.</p>
+    <p>What we know they keep about this service: for 90 days, numbers on when each of its parts was awake and how much it did. The part that belongs to a display is known there by a number, not by the display’s ID.</p>
+    <p>Two devices find a direct way to each other by asking a server what their address looks like from outside. The hosted service names Cloudflare’s server for that, and the server that hands video on is Cloudflare’s as well. Both see network addresses. Neither sees a picture.</p>
+    <p>If that is one company too many, <a href="/self-host">run your own</a>. Then the only one in the middle is you.</p>
+  </div>
+</section>
+
+<section id="display">
+  <h2>What a display asks of others</h2>
+  <div>
+    <p>A display tells nobody where it is. Until its owner names a place, it shows no weather and asks nobody anything.</p>
+    <p>Once a place is set, the display asks Open-Meteo for the weather about every 15 minutes. It sends the latitude and the longitude with two decimals, which is about a kilometre, and the unit. It sends neither its name nor its ID. Open-Meteo sees the network address the question comes from, as every website does.</p>
+    <p>Naming a place by a town’s name looks that town up, at Open-Meteo too, with the name that was typed. An owner who wants neither can give the place as two numbers, or point both questions at a copy of the weather service that they run themselves.</p>
+    <p>A display on Linux can also take the screen of an iPhone, iPad or Mac through a program called UxPlay. That is off until the owner installs it and switches it on, and it is not part of Contrail.</p>
+    <p class="links"><a href="{{gh:apps/receiver-linux/README.md#the-weather-and-the-clock}}" rel="noopener">The weather, in the display’s own page</a></p>
+  </div>
+</section>
+
+<section id="devices">
+  <h2>What stays on your devices</h2>
+  <div>
+    <p>A device proves who it is with a key that it made itself, and the private half never leaves it. A display remembers the devices its owner has let in, on the display. Its owner can remove them there. There is no list of them anywhere else.</p>
+    <p>A browser keeps its own key and the displays it knows in the browser’s storage for the page that sends. A display it only visited once is forgotten when the tab closes. Clearing the site’s data in the browser removes all of it.</p>
+  </div>
+</section>
+
+<section id="site">
+  <h2>This site</h2>
+  <div>
+    <p>It sets no cookies and has no trackers, no counters and no advertising. Every file comes from this site itself: the type, the pictures and the scripts. Nothing is asked of another host.</p>
+    <p>The sky on the first page is drawn in your browser from your own clock. It does not know where you are.</p>
+  </div>
+</section>
+
+<section id="limits">
+  <h2>What this does not protect from</h2>
+  <div>
+    <ul>
+      <li><strong>The page that sends is served by the service.</strong> Whoever runs the service could change that page, and a changed page could read what is typed into it and what is sent from it. Apps do not have this weakness. People who have to rule the operator out should use an app, or run their own service.</li>
+      <li><strong>A typed code does not prove which display you reached.</strong> Somebody who can read the code, and who is on the same network or runs the service, could pose as the display. The QR code is not open to this.</li>
+      <li><strong>A code is a password while it lasts.</strong> Displays replace it after every cast and every hour, and ask their owner before letting in a device they do not know.</li>
+      <li><strong>Protected video</strong>, such as Netflix or Disney+, cannot be sent at all. That is a rule of its owners and not a matter of privacy, but it belongs on a page that says what is true.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="ask">
+  <h2>How to ask</h2>
+  <div>
+    <p>Everything here can be checked, because the source is open. If something on this page is wrong or unclear, or the code does something this page does not say, open an issue in the repository. Issues are public, so leave out anything private.</p>
+    <p class="links"><a href="{{issues}}" rel="noopener">Open an issue</a><a href="{{source}}" rel="noopener">Read the source</a></p>
+  </div>
+</section>

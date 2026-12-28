@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en-GB" data-page="{{slug}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<meta name="theme-color" content="#eaf1f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1826" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<link rel="canonical" href="{{origin}}/{{slug}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Contrail">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{origin}}/{{slug}}">
+<meta property="og:image" content="{{origin}}{{og}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The word Contrail on a sky at dusk, with an aircraft trail across it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="preload" href="{{font}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{paper}}">
+<script type="module" src="{{reading}}"></script>
+</head>
+<body>
+<a class="skip" href="#main">To what this page says</a>
+<div class="strip" aria-hidden="true"></div>
+<header class="top">
+  <a class="logo" href="/" aria-label="Contrail, home">{{logo}}</a>
+  <nav aria-label="Contrail">
+    <a href="{{apps}}"{{atApps}}>Apps</a>
+    <a href="{{own}}"{{atOwn}}>Run your own</a>
+    <a href="{{developers}}"{{atDevelopers}}>Developers</a>
+  </nav>
+</header>
+<main id="main">
+{{body}}
+</main>
+<footer>
+  <a class="logo" href="/" aria-label="Contrail, home">{{logo}}</a>
+  <p>Open source under Apache-2.0. No accounts, no trackers, no cookies.</p>
+  <nav aria-label="More">
+    <a href="/">Enter a code</a>
+    <a href="{{apps}}"{{atApps}}>Apps</a>
+    <a href="{{own}}"{{atOwn}}>Run your own</a>
+    <a href="{{developers}}"{{atDevelopers}}>Developers</a>
+    <a href="{{privacy}}"{{atPrivacy}}>Privacy</a>
+    <a href="{{status}}"{{atStatus}}>Status</a>
+    <a href="{{source}}" rel="noopener">Source</a>
+    <a href="{{licence}}" rel="noopener">Licence</a>
+  </nav>
+</footer>
+</body>
+</html>

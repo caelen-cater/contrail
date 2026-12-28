@@ -133,7 +133,7 @@ jobs:
       - run: bun run test
         working-directory: relay/cloudflare
       - name: The bundle that would be deployed, with the site at / and the web sender at /send
-        run: bun run build && grep -q 'code-input' dist/index.html && test -f dist/send.html && bun run wrangler deploy --dry-run
+        run: bun run build && grep -q 'code-input' dist/index.html && test -f dist/send.html && test -f dist/apps.html && test -f dist/status.html && bun run wrangler deploy --dry-run
         working-directory: relay/cloudflare
       # In workerd on this machine. It needs no account.
       - name: Conformance

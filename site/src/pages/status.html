@@ -1,0 +1,42 @@
+<header class="head">
+  <h1>Is the service there?</h1>
+  <p class="lede">This page asks the service in the middle one question, from your own browser, and tells you what came back. It keeps no history, so it can only speak for this moment and for where you are.</p>
+  <div class="asked" hidden>
+    <p class="answer" role="status"><span class="light" data-state="asking"></span><span class="said">Asking the service.</span></p>
+    <p class="more"></p>
+    <dl class="facts" hidden></dl>
+    <button class="again" type="button">Ask again</button>
+  </div>
+  <noscript>
+    <p class="lede">Asking needs JavaScript, which is switched off here. You can ask by hand: open <a href="/.well-known/contrail">the address this page would ask</a>. A few lines that start with a curly bracket mean that the service answers.</p>
+  </noscript>
+</header>
+
+<section id="what">
+  <h2>What is asked</h2>
+  <div>
+    <p>One address, <a href="/.well-known/contrail"><code>/.well-known/contrail</code></a>, which every Contrail service has. It says which version of the protocol the service speaks, how long its codes are, and whether it has a server to hand video on. Displays and apps ask the same address before they do anything else.</p>
+    <p>The time shown is the whole way there and back from your browser, so it says as much about your connection as about the service.</p>
+  </div>
+</section>
+
+<section id="not">
+  <h2>When it does not answer</h2>
+  <div>
+    <ul>
+      <li><strong>What is playing goes on.</strong> Video goes straight from one device to the other and does not pass through the service.</li>
+      <li><strong>Nothing new can start for the moment.</strong> A typed code cannot be found, and a display cannot be reached from outside its own network.</li>
+      <li><strong>Nobody has to do anything afterwards.</strong> Displays keep their code on the screen, keep trying, and come back by themselves. So do the apps.</li>
+    </ul>
+    <p>Look at your own connection first, and try from another network if you can. Some offices and schools block services they do not know.</p>
+    <p>If it stays quiet, say so in the repository. And if you would rather not depend on it, the service is small enough to run yourself.</p>
+    <p class="links"><a href="{{issues}}" rel="noopener">Open an issue</a><a href="/self-host">Run your own</a></p>
+  </div>
+</section>
+
+<section id="own">
+  <h2>A service of your own</h2>
+  <div>
+    <p>This page speaks for the service it is served from. One that you run yourself answers the same question at its own address, and the one for Docker also has <code>/healthz</code>, which answers 200 while it works.</p>
+  </div>
+</section>
