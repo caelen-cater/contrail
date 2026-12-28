@@ -37,6 +37,10 @@ public final class ScreenPlayer: CastPlayer {
 
     public func begin() {
         stop()
+        #if !os(macOS)
+        // A film is meant to be heard, whatever the switch at the side of an iPad says.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        #endif
         files = FileDrawer()
         files?.heard = { [weak self] in Task { @MainActor in self?.heard?(.data) } }
     }

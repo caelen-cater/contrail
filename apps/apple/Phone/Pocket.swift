@@ -21,6 +21,8 @@ final class Pocket {
 
     var page = Page.main
     let code = CodeEntry()
+    /// How large the card is, for what stands beside it.
+    var card = CGSize.zero
     /// The photo that is on a display, to be seen here as well.
     private(set) var still: Stills.Still?
     /// Something was picked, and is being made ready.
@@ -308,6 +310,7 @@ final class Pocket {
             try await URLSession.shared.data(from: url).0.write(to: file)
             self?.show(file: file)
         }
+        puppet.more["look"] = { [weak self] _ in self?.finder.start() }
         puppet.more["scene"] = { [weak self] name in self?.stage(name) }
         puppet.more["turn"] = { way in
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {

@@ -113,7 +113,7 @@ struct Digits: View {
                         if let digit { Text(String(digit)).mona(Mona(44, weight: 640, width: 112, cut: 72)).frame(maxHeight: .infinity) }
                         Capsule().fill(isNext ? AnyShapeStyle(Tokens.Colour.signal) : digit == nil ? AnyShapeStyle(line) : AnyShapeStyle(.primary.opacity(0.6))).frame(height: 3)
                     }
-                    .frame(width: 44, height: 58)
+                    .frame(width: 44, height: 58, alignment: .bottom)
                 }
             }
         }

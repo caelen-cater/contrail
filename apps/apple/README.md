@@ -34,10 +34,10 @@ Make archives of the app for iPhone with Xcode 27 or later. An older one builds 
 
 | In `ContrailKit/Sources` | |
 | --- | --- |
-| `ContrailKit` | The core with its sockets, clock and keychain. `DisplayModel` is a display, `SenderModel` and `DisplayLink` are somebody who shares. `Finder` and `Doorway` find each other on the network. `Words` has every sentence |
-| `ContrailMedia` | `ScreenPlayer` plays what is cast, with AVFoundation and WebRTC. `MirrorPeer` and `FilePeer` send |
+| `ContrailKit` | The core with its sockets, clock and keychain. `DisplayModel` is a display, `SenderModel` and `DisplayLink` are somebody who shares, and `Sharing` is what they are showing, from the choice to the end. `SendView` is everything that a screen of theirs says, as one value. `Finder` and `Doorway` find each other on the network. `Words` has every sentence |
+| `ContrailMedia` | `ScreenPlayer` plays what is cast, with AVFoundation and WebRTC. `MirrorPeer` and `FilePeer` send, and `CameraShare` is the camera |
 | `ContrailSky` | The living sky of the home screen, drawn with Metal |
-| `ContrailLook` | Type, colours, the face of the home screen, the question, and `DisplayStage`, which takes the display from home through black to a cast and back |
+| `ContrailLook` | Type, colours, `Paper` with the card, its buttons and its lines, `Icon`, `CodeLine` to type a code on, the face of the home screen, the question, and `DisplayStage`, which takes the display from home through black to a cast and back |
 | `contrail-probe` | The package without a screen, for tests |
 
 What does not need Apple's frameworks builds on Linux too, and is tested there. A round there takes seconds, and on GitHub's Macs minutes. GitHub also runs short of machines with Apple's processors, which only the job for Apple TV needs: when that one was given up, *Re-run failed jobs* tries again.
@@ -58,6 +58,8 @@ These are in the repository.
 | `scripts/icons.cjs` | The app icons | `design/icons` |
 | `scripts/licences.sh` | `ContrailLook/Resources/Licences.txt` | The core's crates, WebRTC and Mona Sans |
 
+`project.yml` takes the names and the team from `Signing.xcconfig`. The apps' parts are in `Phone/`, `Broadcast/`, `Share/`, `TV/` and `Mac/`.
+
 The sky is the one of the receiver for Linux, so a change to it belongs there. Then run the two scripts. `scripts/sky-preview/preview.sh` paints it on a machine without Metal, by compiling the shader as C++.
 
 ## Test
@@ -74,12 +76,17 @@ apps/apple/scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator' && apps
 apps/apple/scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator' && apps/apple/scripts/try-phone.sh
 ```
 
-They run the conformance suite against the apps, cast an MP4, a stream, a picture, a file and a mirror with sound from one to the other, and leave pictures in `apps/apple/build/pictures`. The second also presses the buttons of the remote (`TVTests`). They want [Bun](https://bun.sh), and films in `build/media`, which `bun scripts/media.ts make build/media` makes with ffmpeg. The second wants the Mac app built as well, because that is what casts.
+They run the conformance suite against the apps, cast an MP4, a stream, a picture, a file and a mirror with sound from one to the other, and leave pictures in `apps/apple/build/pictures`. The second also presses the buttons of the remote (`TVTests`). The third does the same with an iPhone and an iPad, touches the app as a person would (`PhoneTests`), sends a film from Safari's share sheet, and photographs every scene (`Phone/Gallery.swift`) by day and by night, with very large type and on its side. They want [Bun](https://bun.sh), and films in `build/media`, which `bun scripts/media.ts make build/media` makes with ffmpeg. The second and the third want the Mac app built as well, because it is at the other end.
 
 Debug builds take commands on a port of their own machine when they are started with `CONTRAIL_PUPPET=9100`: `bun scripts/tell.ts 9100 state`. `Staged.swift` lists what else can be set, such as `CONTRAIL_HOUR=18.5` for a home screen in the evening. Release builds have none of it.
 
 ## Good to know
 
+- **The screen of an iPhone** cannot be sent from a simulator. The tests send a picture made for it, with a tone (`CONTRAIL_PATTERN=1`). From iOS 27 the app sends the real one with ScreenCaptureKit, and before that the extension in `Broadcast/` does, which the system starts from its own button and gives about 50 MB of memory.
+- **The extensions are the same device to a display** as the app: they read its keys from a keychain that the three share. The app leaves the display that is in use there before the system's button is pressed.
+- **A file ends when its app does.** It comes from the device, so the app says to keep it open and keeps the screen on. A link plays on by itself.
+- **iOS calls every iPhone "iPhone"** when an app asks for its name. People can give it another one in the settings, and displays show that.
+- **Links of a self-hosted site** open the web page, because Apple only opens those of domains that the app was signed with. The page offers "Open in the app", which is a `contrail://` link.
 - **Who may be let in.** The Apple TV asks with buttons from the start, because whoever opened the app had its remote in their hand.
 - **A Mac is two devices.** As a display it has keys of its own, so that a Mac can forget its displays and still be one.
 - **The sound of a Mac goes along with its screen.** WebRTC knows only microphones, so `MirrorSound` plays the sound into an engine that is connected to no device. Nobody is asked for a microphone. The Mac plays the sound as well, unless it is muted.

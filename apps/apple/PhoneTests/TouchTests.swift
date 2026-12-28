@@ -140,7 +140,7 @@ final class TouchTests: XCTestCase {
         wait(for: app.buttons["Scan the code"])
     }
 
-    /// A page in Safari, its share sheet, and "Send to Contrail" in it. The extension is a process of its own and finds the
+    /// A picture in Safari, its share sheet, and "Send to Contrail" in it. The extension is a process of its own and finds the
     /// display in the keychain that it shares with the app.
     func testSendToContrailFromSafari() throws {
         let app = start([:])
@@ -150,7 +150,7 @@ final class TouchTests: XCTestCase {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         safari.launch()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
-        safari.open(URL(string: "\(Self.films)/film.mp4")!)
+        safari.open(URL(string: "\(Self.films)/plan.png")!)
         sleep(6)
         picture("safari")
         let share = safari.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label == 'Share'")).firstMatch
@@ -166,12 +166,12 @@ final class TouchTests: XCTestCase {
         let choice = safari.buttons.matching(NSPredicate(format: "label CONTAINS 'Meeting room'")).firstMatch
         if !choice.waitForExistence(timeout: 15) { print(safari.debugDescription) }
         tap(choice)
-        _ = try display.until("the film") { $0["phase"] as? String == "live" && ($0["cast"] as? [String: Any])?["state"] as? String == "playing" ? true : nil }
+        _ = try display.until("the picture") { $0["phase"] as? String == "live" && ($0["cast"] as? [String: Any])?["state"] as? String == "playing" ? true : nil }
         sleep(2)
         picture("send-done")
         safari.buttons["Done"].firstMatch.tap()
         sleep(3)
-        XCTAssertEqual((try display.tell("state")["cast"] as? [String: Any])?["state"] as? String, "playing", "the film goes on without the sheet")
+        XCTAssertEqual((try display.tell("state")["cast"] as? [String: Any])?["state"] as? String, "playing", "the picture stays without the sheet")
         try display.tell("end")
     }
 }

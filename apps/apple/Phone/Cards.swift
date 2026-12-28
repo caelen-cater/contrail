@@ -120,7 +120,8 @@ private struct AskingCard: View {
             } else {
                 Heading(view)
                 AskPicture(view: view, sky: pocket.scene.backdrop.map { Color($0) }, until: until, digits: hasNumber ? digits : nil, answer: answer).padding(.horizontal, margin).padding(.top, 18)
-                Button("Cancel") { pocket.leave() }.buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 14)
+                // Over the keyboard of a phone there is no room for it, and the way back is at the top.
+                if !hasNumber || Pocket.isPad { Button("Cancel") { pocket.leave() }.buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 14) }
             }
         }
         .padding(.bottom, margin)

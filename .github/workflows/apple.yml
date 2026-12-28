@@ -211,11 +211,8 @@ jobs:
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
         working-directory: .
-      - name: On iOS 27, and on an iPhone that folds
-        run: |
-          app=build/derived/Build/Products/Debug-iphonesimulator/Contrail.app
-          scripts/gallery.sh $app "$(scripts/simulator.sh iOS 'iPhone 18 Pro')" next 13 light large upright start home code-typed ready number mirror remote
-          scripts/gallery.sh $app "$(scripts/simulator.sh iOS 'iPhone Duo')" duo 13 light large upright start home code-typed scan ready number mirror remote photo settings
+      - name: On iOS 27
+        run: scripts/gallery.sh build/derived/Build/Products/Debug-iphonesimulator/Contrail.app "$(scripts/simulator.sh iOS 'iPhone 18 Pro')" next 13 light large upright start home code-typed ready number mirror remote
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: pictures-next, path: apps/apple/build/pictures, retention-days: 7 }

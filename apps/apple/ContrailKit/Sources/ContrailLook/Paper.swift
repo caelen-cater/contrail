@@ -108,6 +108,7 @@ public struct BroadStyle: ButtonStyle {
     private struct Pill: View {
         let configuration: Configuration, look: Look, icon: Icon?, isStop: Bool
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.dynamicTypeSize) private var type
         @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
         var body: some View {
@@ -115,7 +116,7 @@ public struct BroadStyle: ButtonStyle {
                 if let icon {
                     IconView(icon).frame(width: size(icon), height: size(icon)).foregroundStyle(isStop ? Paper.problem : colour)
                 }
-                configuration.label.typed(.button).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+                configuration.label.typed(.button).multilineTextAlignment(.center).lineLimit(type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(colour).padding(.horizontal, 12).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 50)
             .background(look == .main ? Tokens.Colour.signal : configuration.isPressed ? Paper.press : Paper.tint, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
@@ -141,9 +142,10 @@ public struct TileStyle: ButtonStyle {
     private struct Tile: View {
         let configuration: Configuration, icon: Icon, isSmall: Bool
         @Environment(\.dynamicTypeSize) private var type
+        @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
         var body: some View {
-            let layout = type.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: isSmall ? 5 : 7)), side: CGFloat = isSmall ? 21 : 23
+            let layout = type.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: isSmall ? 5 : 7)), side = (isSmall ? 21 : 23) * min(scale, 1.5)
             layout {
                 IconView(icon).frame(width: side, height: side)
                 configuration.label.typed(.label).lineLimit(1).minimumScaleFactor(0.75)

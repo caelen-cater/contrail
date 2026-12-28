@@ -37,6 +37,18 @@ PICTURE
 chmod +x build/picture.sh
 bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh || failed=1
 
+step 'a link of the app, as the web page offers it'
+link=$(bun scripts/tell.ts $display link)
+xcrun simctl openurl "$phone" "$(echo "$link" | sed -E "s|^https?://[^/]*/c/([a-z2-7]+)[^#]*#|contrail://c/\1?r=http%3A%2F%2Flocalhost%3A$relay#|")"
+bun scripts/nearby.ts $sender $display opened http://127.0.0.1:$films || failed=1
+
+step 'a display without a site, which is found on the network'
+CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_SITE= CONTRAIL_PUPPET=9105 CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME="Kitchen" "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/kitchen.log 2>&1 &
+kitchen=$!
+pids="$pids $kitchen"
+bun scripts/nearby.ts $sender 9105 typed http://127.0.0.1:$films || failed=1
+kill $kitchen 2>/dev/null || true
+
 step 'what a finger does'
 rm -rf build/touch.xcresult build/touch
 xcodebuild test -project Contrail.xcodeproj -scheme ContrailPhone -destination "id=$phone" -derivedDataPath build/derived \
@@ -73,6 +85,16 @@ bun scripts/tell.ts 9104 turn across > /dev/null
 sleep 4
 xcrun simctl io "$pad" screenshot "$pictures/pad-display-across.png" > /dev/null 2>&1
 bun scripts/conformance.ts receiver --port 9104 --site http://localhost:$relay --media http://127.0.0.1:$films/film.mp4 || failed=1
+
+step 'everything that a Mac can cast to the iPad'
+scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk"
+CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9101 CONTRAIL_SITE=http://localhost:$relay "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/mac.log 2>&1 &
+pids="$pids $!"
+cat > build/picture.sh <<PICTURE
+#!/bin/sh
+xcrun simctl io "$pad" screenshot "$pictures/pad-cast-\$1.png"
+PICTURE
+bun scripts/cast.ts 9101 9104 http://127.0.0.1:$films -- build/picture.sh || failed=1
 
 tail -20 build/display.log
 scripts/post-mortem.sh $pids

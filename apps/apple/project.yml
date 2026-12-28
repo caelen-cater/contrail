@@ -48,7 +48,7 @@ targets:
   ContrailTV:
     templates: [App]
     platform: tvOS
-    sources: [TV]
+    sources: [TV, Shared]
     info:
       path: TV/Info.plist
       properties: &info
@@ -85,7 +85,7 @@ targets:
   ContrailMac:
     templates: [App]
     platform: macOS
-    sources: [Mac]
+    sources: [Mac, Shared]
     info:
       path: Mac/Info.plist
       properties:
@@ -110,7 +110,7 @@ targets:
   ContrailPhone:
     templates: [App]
     platform: iOS
-    sources: [Phone]
+    sources: [Phone, Shared]
     info:
       path: Phone/Info.plist
       properties:
@@ -143,7 +143,7 @@ targets:
   # Sends the screen before iOS 27.
   ContrailBroadcast:
     templates: [Extension]
-    sources: [Broadcast, Phone/Shared/Vaults.swift]
+    sources: [Broadcast, Shared, Phone/Shared/Vaults.swift]
     info:
       path: Broadcast/Info.plist
       properties:
@@ -164,7 +164,7 @@ targets:
   # "Send to Contrail" in the share sheet of other apps.
   ContrailShare:
     templates: [Extension]
-    sources: [Share, Phone/Shared]
+    sources: [Share, Shared, Phone/Shared]
     info:
       path: Share/Info.plist
       properties:

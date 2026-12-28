@@ -75,9 +75,9 @@ enum Gallery {
 
     /// Something that looks like a photo or a room, drawn here so that nobody's picture has to be in the repository.
     @ViewBuilder
-    static func backdrop(_ name: String) -> some View {
+    static func backdrop(_ name: String, _ free: EdgeInsets) -> some View {
         if name == "photo" {
-            Color.black.overlay { hills.aspectRatio(4 / 3, contentMode: .fit).frame(maxHeight: .infinity, alignment: .center) }
+            Color.black.overlay { hills.aspectRatio(4 / 3, contentMode: .fit).frame(maxWidth: .infinity, maxHeight: .infinity).padding(free) }
         } else { hills }
     }
 

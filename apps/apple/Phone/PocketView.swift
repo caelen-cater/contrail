@@ -18,7 +18,7 @@ struct PocketView: View {
             DisplayScreen(pocket: pocket, host: host).transition(.opacity)
         } else {
             GeometryReader { box in content(Room(box)) }
-                .background { Backdrop(pocket: pocket).ignoresSafeArea() }
+                .background { GeometryReader { box in Backdrop(pocket: pocket, room: Room(box)) }.ignoresSafeArea() }
                 .onChange(of: BarLook(isLight: isLight, isHidden: false), initial: true) { _, look in pocket.bar = look }
                 .onChange(of: pocket.scene.look, initial: true) { _, look in if let look { ink.see(look) } }
                 .task {
@@ -42,6 +42,7 @@ struct PocketView: View {
             } else {
                 // The card grows out of the edge that it lies at.
                 Card(most: room.most) { CardContent(pocket: pocket, room: room) }
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { pocket.card = $0 }
                     .frame(width: room.width).padding(.horizontal, room.edge).padding(.bottom, room.foot).padding(.top, 8)
                     .transition(.offset(y: 40).combined(with: .opacity))
             }
@@ -81,30 +82,34 @@ struct Room: Equatable {
     var most: CGFloat { size.height - (isLow ? 16 : isWide ? 110 : 64) }
     /// How large a code is on the sky, and how far down.
     var code: CGFloat { isLow ? 44 : min(88, max(46, size.width * 0.125)) }
-    var high: CGFloat { isLow ? 52 : isWide ? whole.height * 0.2 : max(76, whole.height * 0.13) }
+    var high: CGFloat { isLow ? 56 : isWide ? whole.height * 0.2 : max(76, whole.height * 0.13) }
 }
 
 /// What is behind everything: the sky of this hour, or what is being shown.
 private struct Backdrop: View {
-    let pocket: Pocket
+    let pocket: Pocket, room: Room
 
-    private var hasPicture: Bool { pocket.camera.isOn || pocket.page == .scan || pocket.stagedBackdrop != nil && pocket.isStill }
+    private var hasPicture: Bool { pocket.camera.isOn || pocket.stagedBackdrop != nil && pocket.isStill && pocket.page != .scan }
+    /// Where the card is not.
+    private var free: EdgeInsets {
+        room.isWide ? EdgeInsets() : room.isLow ? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: pocket.card.width + 30) : EdgeInsets(top: 110, leading: 0, bottom: pocket.card.height + 50, trailing: 0)
+    }
 
     var body: some View {
         ZStack {
             SkyView(pocket.scene)
             if let still = pocket.still, pocket.view.source?.isLive != true, pocket.view.display != nil {
                 Color.black
-                Image(decorative: still.image, scale: 1).resizable().scaledToFit().frame(maxHeight: .infinity, alignment: .center).transition(.opacity)
+                Image(decorative: still.image, scale: 1).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).padding(free).transition(.opacity)
             }
             if pocket.camera.isOn { Color.black.overlay { CameraPreview(pocket.camera) }.transition(.opacity) }
             #if DEBUG
-            if let staged = pocket.stagedBackdrop, pocket.isStill { Gallery.backdrop(staged) }
+            if let staged = pocket.stagedBackdrop, pocket.isStill { Gallery.backdrop(staged, free) }
             #endif
             if pocket.page == .scan { ScannerView(pocket: pocket).transition(.opacity) }
             if hasPicture {
                 // Nobody knows how bright it is behind the clock and the bar.
-                LinearGradient(colors: [.black.opacity(0.5), .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 190).frame(maxHeight: .infinity, alignment: .top)
+                LinearGradient(colors: [.black.opacity(0.5), .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: min(190, room.whole.height * 0.3)).frame(maxHeight: .infinity, alignment: .top)
             }
         }
         .animation(.easeInOut(duration: Tokens.Motion.base), value: pocket.still)
@@ -194,8 +199,15 @@ private struct SkyCode: View {
         .foregroundStyle(colour).shadow(color: .black.opacity(ink.isNameLight ? 0.24 : 0), radius: 9)
         .frame(maxWidth: room.isWide ? max(460, room.code * 6.6) : room.isLow ? room.size.width * 0.72 : .infinity, alignment: .leading)
         .padding(.horizontal, room.isWide ? 34 : 24).padding(.top, room.high)
+        .background {
+            // A breath of the sky's own dark, or of its light, for the cloud that drifts under the words.
+            LinearGradient(colors: [shade.opacity(0.26), shade.opacity(0.2), shade.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .padding(.bottom, -90).padding(.trailing, -room.whole.width).ignoresSafeArea().allowsHitTesting(false)
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
+
+    private var shade: Color { ink.isNameLight ? Color(.sRGB, red: 6 / 255, green: 20 / 255, blue: 60 / 255) : .white }
 
     private var colour: Color { Color(ink.isNameLight ? FaceInk.light : FaceInk.dark) }
 
@@ -216,8 +228,8 @@ struct Card<Content: View>: View {
         ScrollView {
             content.frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
-        .frame(height: min(most, height)).foregroundStyle(Paper.ink).paper()
+        .scrollBounceBehavior(.basedOnSize).scrollIndicators(height > most ? .automatic : .hidden).scrollIndicatorsFlash(trigger: height > most)
+        .frame(height: min(most, height)).foregroundStyle(Paper.ink).tint(Paper.ink).paper()
         .opacity(height > 0 ? 1 : 0).animation(.smooth(duration: 0.36), value: height)
     }
 }
