@@ -32,6 +32,8 @@ export interface Device {
 }
 
 export interface ContrailEvents {
+  /** {@link Contrail.discover} has found a display. Comes once for each. */
+  device: Device
   /** The list of known displays changed. */
   devices: readonly Device[]
   /**
@@ -45,14 +47,29 @@ export interface ContrailEvents {
 export type Unsubscribe = () => void
 
 export interface Contrail {
-  /** This sender's own device ID. It is `owner.id` in the status of its own casts. */
-  readonly id: string
+  /** This sender's own device ID. It is `owner.id` in the status of its own casts. `null` until the engine has loaded. */
+  readonly id: string | null
   /** The host that typed codes are looked up on when none is named. */
   readonly relay: string
   /** What displays call this sender, such as "Chrome on Mac". At most 64 bytes. Setting it is remembered. */
   name: string
   /** Displays this sender can come back to without a code, the last one used first. */
   readonly devices: readonly Device[]
+
+  /**
+   * Loads the engine, a WebAssembly file of about 145 KB, now rather than when it is first needed.
+   * Rejects with `page_broken` when it does not come, and the next call tries again.
+   */
+  load(): Promise<void>
+
+  /**
+   * Says which displays there are: a `device` event for each, now and later.
+   *
+   * A browser cannot look around on the local network, so there these are only the displays
+   * that this browser has been let in to before, whether or not they are switched on. New ones
+   * come with {@link pair} and {@link pairCode}.
+   */
+  discover(): Promise<readonly Device[]>
 
   /**
    * Reaches the display behind a scanned link and proves that the link is right.
@@ -270,14 +287,28 @@ export interface Session {
   on<E extends keyof SessionEvents>(event: E, handler: (value: SessionEvents[E]) => void): Unsubscribe
 }
 
+/**
+ * Somewhere to keep text, such as `localStorage` or the storage of a browser extension.
+ * Whoever can read it can cast to the displays in it, and `contrail.identity` is a private key.
+ */
+export interface ContrailStorage {
+  get(key: string): string | null | undefined | Promise<string | null | undefined>
+  set(key: string, value: string): void | Promise<void>
+  /** Calls `changed` with the key when something else has written to this storage. */
+  watch?(changed: (key: string) => void): void
+}
+
 export interface ContrailOptions {
-  /** The relay to use. In a page, the one that served it. */
+  /** The host that typed codes are looked up on, or its whole address. `contrail.sh` when none is named. */
   relay?: string
+  /** For this sender's keys, its name and the displays that know it. `localStorage` when there is none. */
+  storage?: ContrailStorage
+  /** For displays that let this sender in only once. `sessionStorage`, or memory when `storage` is given. */
+  visitStorage?: ContrailStorage
+  /** Where the WebAssembly file is, for bundlers that do not follow `new URL(…, import.meta.url)`. The first one counts. */
+  wasm?: string | URL | Response | BufferSource | WebAssembly.Module
   /** The name and version of the program, such as `slides/2.1`, for whoever looks at the logs of a display. */
   app?: string
   /** `relay` sends video through the TURN server only. For tests, and for people who must not show their address. */
   iceTransportPolicy?: RTCIceTransportPolicy
 }
-
-/** What a module that implements this interface exports as `createContrail`. */
-export type CreateContrail = (options?: ContrailOptions) => Promise<Contrail>

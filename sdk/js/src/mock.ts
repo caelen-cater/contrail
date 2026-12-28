@@ -169,6 +169,13 @@ export class MockContrail extends Emitter<ContrailEvents> implements Contrail {
     if (scenario.on) this.#alreadyOn(scenario.on)
   }
 
+  async load(): Promise<void> {}
+
+  async discover(): Promise<readonly Device[]> {
+    for (const device of this.devices) this.emit('device', device)
+    return this.devices
+  }
+
   async pair(link: string): Promise<Device> {
     await this.#clock.wait(550)
     this.#failAt('find')

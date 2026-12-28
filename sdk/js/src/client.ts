@@ -9,10 +9,12 @@ import { Emitter } from './emitter.ts'
 import { ContrailError, type FailureDetails, type FailureReason } from './error.ts'
 import { positionAt } from './position.ts'
 import { FileLink, MirrorLink } from './rtc.ts'
-import { identity, KnownDisplays, ownName, setOwnName, toBytes, toText } from './storage.ts'
+import { Kept, toBytes, toText } from './storage.ts'
 import { deferred } from './wait.ts'
 import { version } from '../package.json' with { type: 'json' }
 
+/** The relay of a program that names none. */
+export const HOME = 'contrail.sh'
 /** The shortest public half and the secret half of a typed code. */
 const SECRET_HALF = 4
 /** How long to wait for the status that says who replaced a cast. */
@@ -43,10 +45,11 @@ function endingOf({ reason, why = '', retryAfter }: Ended, scanned: boolean): Co
   return new ContrailError(ENDINGS[reason], details)
 }
 
-/** The relay that served this page. Browsers only use a plain one by name on this machine. */
+/** A bare host means https, except on this machine. The relay that served this page over plain http is on that. */
 function relayAddress(host: string): string {
+  const page = globalThis.location
   const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)
-  return location.protocol === 'http:' && host === location.host && !local ? location.origin : host
+  return page?.protocol === 'http:' && host === page.host && !local ? page.origin : host
 }
 
 /** A link that is on its way, or waiting to ask the display to let this browser in. */
@@ -67,32 +70,41 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
   readonly #identity: Uint8Array
   readonly #app: string
   readonly #policy: RTCIceTransportPolicy
-  readonly #known = new KnownDisplays()
+  readonly #known: Kept
   readonly #openings = new Map<string, Opening>()
   readonly #ways = new Map<string, Way>()
-  #name = ownName()
+  /** The displays that `discover` has told about, once it has been asked. */
+  #told: Set<string> | null = null
 
-  constructor({ relay = location.host, app = `contrail-js/${version}`, iceTransportPolicy = 'all' }: ContrailOptions) {
+  constructor({ relay = HOME, app = `contrail-js/${version}`, iceTransportPolicy = 'all' }: ContrailOptions, kept: Kept, identity: Uint8Array) {
     super()
     this.relay = relay
     this.#app = app
     this.#policy = iceTransportPolicy
-    this.#identity = identity()
+    this.#known = kept
+    this.#identity = identity
     this.id = core.deviceId(this.#identity)
     this.#known.watch(() => this.#changed())
   }
 
   get name(): string {
-    return this.#name
+    return this.#known.name
   }
 
   set name(name: string) {
-    this.#name = name.trim() || ownName()
-    setOwnName(name.trim())
+    this.#known.name = name
   }
 
   get devices(): readonly Device[] {
     return this.#known.all().map(({ id, name }) => ({ id, name, known: true }))
+  }
+
+  async load(): Promise<void> {}
+
+  async discover(): Promise<readonly Device[]> {
+    this.#told ??= new Set()
+    this.#tell()
+    return this.devices
   }
 
   async pair(link: string): Promise<Device> {
@@ -179,7 +191,7 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
   #drive(target: Target, keep = true): LinkDriver {
     let driver: LinkDriver
     try {
-      driver = new LinkDriver(this.#identity, this.#name, this.#app, target)
+      driver = new LinkDriver(this.#identity, this.name, this.#app, target)
     } catch (cause) {
       throw new ContrailError('unexpected', { cause })
     }
@@ -295,6 +307,15 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
 
   #changed(): void {
     this.emit('devices', this.devices)
+    this.#tell()
+  }
+
+  #tell(): void {
+    for (const device of this.devices) {
+      if (!this.#told || this.#told.has(device.id)) continue
+      this.#told.add(device.id)
+      this.emit('device', device)
+    }
   }
 }
 
@@ -680,8 +701,9 @@ function newSid(): string {
   return toText(crypto.getRandomValues(new Uint8Array(12))).replaceAll('+', '-').replaceAll('/', '_')
 }
 
-export async function createContrail(options: ContrailOptions = {}): Promise<Contrail> {
+/** Loads the engine and everything that is kept, and resolves when the client can be used. */
+export async function createContrail(options: ContrailOptions = {}, kept = new Kept(options)): Promise<Contrail> {
   if (typeof WebAssembly !== 'object' || typeof RTCPeerConnection !== 'function') throw new ContrailError('browser_too_old')
-  await loadCore()
-  return new ContrailClient(options)
+  await Promise.all([loadCore(options.wasm), kept.load()])
+  return new ContrailClient(options, kept, await kept.identity(core))
 }

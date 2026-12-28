@@ -4,13 +4,15 @@
  */
 import init, * as core from '../../../core/contrail-wasm/pkg/contrail_wasm.js'
 
+import type { ContrailOptions } from './api.ts'
+
 export { core }
 
 let loading: Promise<unknown> | undefined
 
 /** The package knows its own WebAssembly file by `new URL(…, import.meta.url)`, which browsers and bundlers both follow. */
-export function loadCore(): Promise<unknown> {
-  loading ??= init()
+export function loadCore(file?: ContrailOptions['wasm']): Promise<unknown> {
+  loading ??= init(file === undefined ? undefined : { module_or_path: file })
   // A network that was down for a moment is no reason to fail for good.
   loading.catch(() => (loading = undefined))
   return loading

@@ -7,13 +7,21 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./button": "./src/button/index.ts",
     "./mock": "./src/mock.ts",
     "./src/*": "./src/*"
   },
   "scripts": {
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit && node scripts/make.mjs --check",
+    "make": "node scripts/make.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "vitest run",
+    "test:browser": "node test/browser.mjs"
   },
   "devDependencies": {
-    "typescript": "7.1.2"
+    "playwright": "1.63.0",
+    "rolldown": "1.5.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
   }
 }

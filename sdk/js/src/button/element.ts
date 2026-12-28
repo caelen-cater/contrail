@@ -1,0 +1,360 @@
+import type { CastEnd, Contrail as Client, Device, Media, Session, Status } from '../api.ts'
+import { ContrailError } from '../error.ts'
+import { Contrail } from '../contrail.ts'
+import { Caster, type OwnCast, type Scene, type View } from './caster.ts'
+import { h, icon, setText, show } from './dom.ts'
+import { ICONS } from './icons.ts'
+import { CSS } from './made.ts'
+import { PARTS, type Around, type Part } from './panel.ts'
+import { Player } from './player.ts'
+import { covered, heading, loadTroubles, onButton } from './words.ts'
+
+/** `waiting` is for a person: to say yes on the display, to type a number, or to replace what someone else shows. */
+export type ContrailButtonState = 'idle' | 'connecting' | 'waiting' | 'casting' | 'failed'
+
+export interface ContrailButtonEventMap {
+  /** The panel opened or closed. */
+  open: Event
+  close: Event
+  statechange: CustomEvent<{ readonly state: ContrailButtonState }>
+  /** Something of this page is on a display now. */
+  cast: CustomEvent<{ readonly device: Device; readonly media: Media }>
+  /** What is on the display, at every change and whoever made it. */
+  status: CustomEvent<Status>
+  /** It is not there any more, and `reason` says why. */
+  end: CustomEvent<CastEnd>
+  /** Something did not work. The panel has said so. */
+  failure: CustomEvent<ContrailError>
+}
+
+const STATES: Readonly<Record<Scene, ContrailButtonState>> = {
+  pick: 'idle', connecting: 'connecting', queue: 'connecting', approve: 'waiting', number: 'waiting', replace: 'waiting', remote: 'casting', trouble: 'failed',
+}
+const GAP = 8
+const OWN = 'contrail.cast'
+
+/** Buttons with the same relay share one sender. */
+const clients = new Map<string, Client>()
+function clientFor(relay: string | null): Client {
+  const key = relay ?? ''
+  const client = clients.get(key) ?? new Contrail(relay ? { relay } : {})
+  clients.set(key, client)
+  return client
+}
+
+/** A server that renders pages can import this file. It has no elements. */
+const Base: typeof HTMLElement = globalThis.HTMLElement ?? class {}
+let sheet: CSSStyleSheet | undefined
+
+/**
+ * A button that sends something to a Contrail display, and becomes its remote control.
+ *
+ * ```html
+ * <contrail-button src="https://example.org/film.mp4" title="Film"></contrail-button>
+ * <contrail-button for="player"></contrail-button>
+ * ```
+ */
+export class ContrailButton extends Base {
+  readonly #button: HTMLButtonElement
+  readonly #panel: HTMLElement
+  readonly #saying = h('span', { hidden: true })
+  readonly #heading = h('span')
+  readonly #title = h('h2', { id: 'title', part: 'heading', tabindex: -1 }, this.#heading)
+  readonly #body = h('p', { part: 'body', class: 'body' })
+  readonly #scene = h('div')
+  readonly #note = h('p', { part: 'note', class: 'note' })
+  readonly #spoken = h('p', { class: 'unseen', role: 'status' })
+  readonly #caster: Caster
+  #client: Client | null = null
+  #codeLength: Promise<number | null> | null = null
+  #player: Player | null = null
+  #part: Part | null = null
+  #partOf: unknown = null
+  #state: ContrailButtonState = 'idle'
+  #open = false
+  #stopWatching = () => {}
+
+  constructor() {
+    super()
+    this.#button = h('button', { type: 'button', part: 'button', class: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => this.toggle() },
+      h('span', { part: 'icon' }, icon(ICONS.send)),
+      h('span', { part: 'label', class: 'label' }, h('slot', {}, 'Send to Contrail'), this.#saying))
+    this.#panel = h('div', { part: 'panel', class: 'panel', role: 'dialog', 'aria-labelledby': 'title', tabindex: -1, popover: 'manual' },
+      h('div', { class: 'head' }, this.#title, h('button', { type: 'button', part: 'close', class: 'close', 'aria-label': 'Close', onclick: () => this.close() }, icon(ICONS.close))),
+      this.#body, this.#scene, this.#note)
+    const root = this.attachShadow({ mode: 'open', delegatesFocus: true })
+    if (!sheet) (sheet = new CSSStyleSheet()).replaceSync(CSS)
+    root.adoptedStyleSheets = [sheet]
+    root.append(this.#button, this.#panel, this.#spoken)
+
+    this.#caster = new Caster(() => this.contrail, () => this.#media(), ownCast(() => this.#address()))
+    this.#caster.on('view', view => this.#draw(view))
+    this.#caster.on('cast', detail => this.#tell('cast', detail))
+    this.#caster.on('status', detail => {
+      this.#player?.follow(detail)
+      this.#tell('status', detail)
+    })
+    this.#caster.on('end', detail => this.#tell('end', detail))
+    this.#caster.on('failure', detail => this.#tell('failure', detail))
+  }
+
+  connectedCallback(): void {
+    // A page that has set these before this file was there has set them on a plain element.
+    for (const name of ['contrail', 'src', 'poster', 'type', 'relay'] as const) {
+      if (!Object.hasOwn(this, name)) continue
+      const value = this[name]
+      delete (this as Partial<Record<typeof name, unknown>>)[name]
+      Object.assign(this, { [name]: value })
+    }
+    this.#reflect()
+  }
+
+  disconnectedCallback(): void {
+    // Moving it to another place in the page takes it out for a moment.
+    queueMicrotask(() => {
+      if (this.isConnected) return
+      this.close()
+      this.#caster.cancel()
+    })
+  }
+
+  // ---------------------------------------------------------------- what a page can set
+
+  /** `src`, `title`, `poster` and `type`, and what they leave out from the player that `for` names. */
+  #media(): Media {
+    const video = this.#video()
+    const title = this.getAttribute('title') || video?.title || document.title
+    const poster = this.poster || video?.poster
+    const url = this.#address()
+    const type = this.type || (video && [...video.querySelectorAll('source')].find(source => source.src === url)?.type.split(';')[0])
+    const at = video && !video.ended && Number.isFinite(video.duration) ? Math.round(video.currentTime * 1000) : 0
+    if (video?.mediaKeys) throw new ContrailError('protected')
+    if (!url) throw new ContrailError('bad_address', { message: 'the button has no src, and the player it names has no address that a display could open' })
+    return { url, ...(title && { title }), ...(poster && { poster: new URL(poster, document.baseURI).href }), ...(type && { mime: type }), ...(at && { startAt: at }) }
+  }
+
+  /** The address that a display can open. Players that load a stream piece by piece only know one that works here. */
+  #address(): string | null {
+    const own = this.src
+    if (own) return URL.canParse?.(own, document.baseURI) === false ? null : new URL(own, document.baseURI).href
+    const playing = this.#video()?.currentSrc ?? ''
+    return /^https?:/.test(playing) ? playing : null
+  }
+
+  #video(): HTMLVideoElement | null {
+    const id = this.getAttribute('for')
+    const found = id && (this.getRootNode() as Document | ShadowRoot).getElementById?.(id)
+    return found instanceof HTMLMediaElement ? (found as HTMLVideoElement) : null
+  }
+
+  get src(): string { return this.getAttribute('src') ?? '' }
+  set src(value: string) { this.setAttribute('src', value) }
+  get poster(): string { return this.getAttribute('poster') ?? '' }
+  set poster(value: string) { this.setAttribute('poster', value) }
+  /** The type of what `src` leads to, such as `video/mp4`. The display finds out by itself without it. */
+  get type(): string { return this.getAttribute('type') ?? '' }
+  set type(value: string) { this.setAttribute('type', value) }
+  /** The host that codes are looked up on. `contrail.sh` without it. */
+  get relay(): string { return this.getAttribute('relay') ?? '' }
+  set relay(value: string) { this.setAttribute('relay', value) }
+
+  /** The sender behind the button. Set one of your own to share it with the rest of the page. */
+  get contrail(): Client {
+    return (this.#client ??= clientFor(this.getAttribute('relay')))
+  }
+
+  set contrail(client: Client) {
+    this.#client = client
+  }
+
+  get state(): ContrailButtonState { return this.#state }
+  /** The connection to the display, while there is one. */
+  get session(): Session | null { return this.#caster.session }
+  /** Whether the panel is open. */
+  get isOpen(): boolean { return this.#open }
+
+  /** Takes what this button has sent off the display. */
+  stop(): void {
+    if (this.#state === 'casting') this.#caster.stop()
+  }
+
+  // ---------------------------------------------------------------- the panel
+
+  toggle(): void {
+    if (this.#open) this.close()
+    else this.open()
+  }
+
+  open(): void {
+    if (this.#open || !this.isConnected) return
+    this.#open = true
+    const { contrail } = this
+    // The rest of the code comes while the person reads. If it does not, whatever they do next says so.
+    void loadTroubles().then(() => {
+      if (!this.#open) return
+      this.#caster.check()
+      this.#draw(this.#caster.view)
+    })
+    this.#codeLength = contrail.codeLength().catch(() => null)
+    this.#partOf = null // The list of displays may have changed.
+    this.#panel.toggleAttribute('data-open', true)
+    this.#panel.showPopover?.()
+    this.#button.setAttribute('aria-expanded', 'true')
+    this.#draw(this.#caster.view)
+    this.#focus()
+    const place = () => this.#place()
+    const outside = (event: Event) => {
+      if (!event.composedPath().includes(this)) this.close()
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      this.close()
+      this.#button.focus()
+    }
+    addEventListener('resize', place)
+    addEventListener('scroll', place, { capture: true, passive: true })
+    addEventListener('pointerdown', outside, true)
+    addEventListener('keydown', escape)
+    this.#stopWatching = () => {
+      removeEventListener('resize', place)
+      removeEventListener('scroll', place, { capture: true })
+      removeEventListener('pointerdown', outside, true)
+      removeEventListener('keydown', escape)
+    }
+    this.dispatchEvent(new Event('open'))
+  }
+
+  /** Closes the panel. What is under way goes on. */
+  close(): void {
+    if (!this.#open) return
+    this.#open = false
+    this.#stopWatching()
+    this.#panel.hidePopover?.()
+    this.#panel.toggleAttribute('data-open', false)
+    this.#button.setAttribute('aria-expanded', 'false')
+    this.#part?.remove?.()
+    this.#part = null
+    this.#partOf = null
+    // A message has been read, and whoever comes back wants to try again.
+    if (this.#caster.view.scene === 'trouble' || this.#caster.view.note) this.#caster.cancel()
+    this.dispatchEvent(new Event('close'))
+  }
+
+  /** Under the button, or over it when there is more room, and never off the side. */
+  #place(): void {
+    const { style } = this.#panel
+    const at = this.#button.getBoundingClientRect()
+    const { offsetWidth: width, offsetHeight: height } = this.#panel
+    const room = { width: document.documentElement.clientWidth, height: innerHeight }
+    const under = at.bottom + GAP
+    const over = at.top - GAP - height
+    const top = under + height + GAP <= room.height || over < GAP ? Math.min(under, Math.max(GAP, room.height - height - GAP)) : over
+    style.left = `${Math.max(GAP, Math.min(at.left, room.width - width - GAP))}px`
+    style.top = `${top}px`
+  }
+
+  #draw(view: View): void {
+    const known = this.contrail.devices.length > 0
+    const { title, body } = heading(view, { me: this.contrail.name, site: this.contrail.relay, known, title: this.getAttribute('title') || document.title })
+    this.#reflect(view)
+    const saying = onButton(view, title)
+    setText(this.#saying, saying)
+    show(this.#saying, saying !== '')
+    show(this.#button.querySelector('slot')!, saying === '')
+
+    if (this.#open) {
+      setText(this.#heading, keepTogether(title, view.device?.name))
+      setText(this.#body, body)
+      show(this.#body, body !== '')
+      const note = covered(view)
+      setText(this.#note, note)
+      show(this.#note, note !== '')
+      const make = PARTS[view.scene]
+      const changed = make !== this.#partOf
+      if (changed) {
+        this.#part?.remove?.()
+        const around: Around = { caster: this.#caster, client: this.contrail, codeLength: this.#codeLength! }
+        this.#partOf = make
+        this.#part = make(around)
+        const held = this.#panel.contains(this.shadowRoot!.activeElement)
+        this.#scene.replaceChildren(this.#part.el)
+        this.#part.update(view)
+        if (held) this.#focus()
+      } else {
+        this.#part?.update(view)
+      }
+      this.#place()
+    }
+    const reading = this.#open && this.shadowRoot!.activeElement === this.#title
+    this.#say(reading ? body : `${title}. ${body}`)
+  }
+
+  /** The keyboard goes where the person has to act next, and otherwise to the heading. */
+  #focus(): void {
+    (this.#part?.focus ?? this.#title).focus({ preventScroll: true })
+  }
+
+  /** Read out when it is new, also while the panel is closed. */
+  #say(text: string): void {
+    if (this.#open || this.#state !== 'idle') setText(this.#spoken, text)
+  }
+
+  #reflect(view: View = this.#caster.view): void {
+    const state = STATES[view.scene]
+    const session = this.#caster.session
+    if (state === 'casting' && !this.#player && session) {
+      const video = this.#video()
+      if (video) this.#player = new Player(video, session, doing => void doing.catch(() => {}))
+    } else if (state !== 'casting' && this.#player) {
+      this.#player.leave()
+      this.#player = null
+    }
+    this.#button.classList.toggle('is-on', state === 'casting')
+    if (!this.isConnected) return
+    this.setAttribute('state', state)
+    if (state === this.#state) return
+    this.#state = state
+    this.#tell('statechange', { state })
+  }
+
+  #tell(type: string, detail: unknown): void {
+    this.dispatchEvent(new CustomEvent(type, { detail }))
+  }
+
+  override addEventListener<E extends keyof ContrailButtonEventMap>(type: E, listener: (event: ContrailButtonEventMap[E]) => void, options?: boolean | AddEventListenerOptions): void
+  override addEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions): void
+  override addEventListener(type: string, listener: unknown, options?: boolean | AddEventListenerOptions): void {
+    super.addEventListener(type, listener as EventListener, options)
+  }
+}
+
+/** Stops a short name from being split over two lines. */
+const keepTogether = (text: string, name: string | null | undefined): string =>
+  name && name.length <= 18 ? text.replaceAll(name, name.replaceAll(' ', '\u00a0')) : text
+
+/** The last cast of this tab, so that a page that was loaded again finds its film where it is and does not start it over. */
+function ownCast(address: () => string | null): OwnCast {
+  return {
+    get sid() {
+      try {
+        const [sid, url] = JSON.parse(sessionStorage.getItem(OWN) ?? '[]') as string[]
+        return sid && url === address() ? sid : null
+      } catch {
+        return null
+      }
+    },
+    set sid(sid) {
+      try {
+        if (sid) sessionStorage.setItem(OWN, JSON.stringify([sid, address()]))
+        else sessionStorage.removeItem(OWN)
+      } catch {
+        // It then starts from the beginning after a reload.
+      }
+    },
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap { 'contrail-button': ContrailButton }
+}
