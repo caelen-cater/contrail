@@ -10,8 +10,9 @@ This is the overview. The wire protocol is in [`spec/PROTOCOL.md`](../spec/PROTO
 | `core/` | The protocol in Rust, with JavaScript, Swift and Kotlin bindings |
 | `relay/core/`, `relay/bun/` | The relay, and its adapter for Bun |
 | `apps/receiver-linux/` | The receiver for laptops, small computers and Raspberry Pi |
-| `sdk/js/` | The client for browsers. The web sender runs on it |
+| `sdk/js/` | The client for browsers. The web sender and the browser extension run on it |
 | `apps/web/` | The web sender, served by the relay |
+| `apps/extension/` | The extension for Chrome, Edge and Firefox |
 | `apps/desktop/` | The app for Linux and Windows: sends, and starts a display |
 | `design/` | Colours, type, fonts and icons for all apps |
 | `interop/` | Backends for other casting systems, and a command line sender for all of them |
@@ -142,7 +143,7 @@ DRM video (Netflix, Disney+) can't be mirrored or cast by anyone outside those d
 | Android phone, tablet | Both | Kotlin, Compose | MediaProjection, Media3. Apps that target API 37 need a permission for anything on the LAN |
 | Google TV, Fire TV | Receive | Same Android project | The Fire TV build can't use Google Play Services. New Fire TV Sticks run Vega OS, which can't run Android apps |
 | Windows, Linux desktop | Both | Tauri | On Linux the web view has no WebRTC, so capture and sending are native (GStreamer) |
-| Chrome, Edge, Firefox | Send | TypeScript and WASM | Chrome needs an offscreen document for WebRTC |
+| Chrome, Edge, Firefox | Send | An extension on `sdk/js` | Chrome and Edge hand over a tab with its sound. Firefox has no interface for that, so it sends windows, screens and videos |
 | Web | Send | TypeScript and WASM | Most phone browsers can't share a screen, so it offers URL, file and camera there |
 | Roku | Receive | BrightScript | No WebRTC, so URL casts only at first. No X25519 or ChaCha20 built in |
 

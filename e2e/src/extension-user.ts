@@ -72,15 +72,20 @@ export class User {
       writeFileSync(join(profile, 'Default/Preferences'), JSON.stringify({ extensions: { ui: { developer_mode: true } } }))
     }
     const port = 20_000 + Math.floor(Math.random() * 20_000)
+    // `chrome` and `msedge` are the browsers that people have. They take an extension only from the inspector.
+    const channel = process.env['BROWSER_CHANNEL'] ?? 'chromium'
     const context = await chromium.launchPersistentContext(profile, {
-      channel: 'chromium', headless: false, viewport: null, env: screen.env,
+      channel, headless: false, viewport: null, env: screen.env,
       args: [
-        `--disable-extensions-except=${folder}`, `--load-extension=${folder}`, '--enable-unsafe-extension-debugging', `--remote-debugging-port=${port}`, '--no-proxy-server', '--no-sandbox', '--disable-gpu',
+        '--enable-unsafe-extension-debugging', '--no-first-run', `--remote-debugging-port=${port}`, '--no-proxy-server', '--no-sandbox', '--disable-gpu',
         '--window-position=0,0', '--window-size=1280,720', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
       ],
-      ignoreDefaultArgs: ['--enable-automation', '--mute-audio'],
+      ignoreDefaultArgs: ['--enable-automation', '--mute-audio', '--disable-extensions'],
     })
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+    const inspector = await context.browser()!.newBrowserCDPSession()
+    const load = (inspector.send as (method: string, params: object) => Promise<unknown>).bind(inspector)
+    await load('Extensions.loadUnpacked', { path: folder })
+    const worker = context.serviceWorkers().find(({ url }) => url().endsWith('/background.js')) ?? (await context.waitForEvent('serviceworker', worker => worker.url().endsWith('/background.js')))
     await worker.evaluate(host => chrome.storage.local.set({ 'contrail.site': host }), relay.host)
     return new User(context, new URL(worker.url()).host, await Inspector.open(port), port)
   }

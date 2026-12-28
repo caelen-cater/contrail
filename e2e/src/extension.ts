@@ -206,6 +206,51 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await reads(popup, 'Send this video to')
   },
 
+  async 'keeps nothing running that nobody needs'({ world, relay, media, screen }) {
+    const receiver = await world.receiver('Loft', relay, GUESTS)
+    const user = await User.arrive(world, screen, relay)
+    const page = await user.open(`${media.origin}/page.html`)
+    const isRunning = async () => (await user.inspector.targets()).some(({ url }) => url.endsWith('/offscreen.html'))
+    let popup = await user.press(page)
+    await choose(popup, 'Video')
+    await user.type(popup, receiver)
+    await reads(popup, 'Playing on Loft')
+    await page.bringToFront()
+    await page.mouse.click(700, 500)
+    await until('the popup to go', async () => !(await user.hasPopup()))
+    await Bun.sleep(23_000)
+    expect(await isRunning(), 'it has let go of a film that is still on')
+    popup = await user.press(page)
+    await click(popup, 'Stop')
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+    await popup.close()
+    await until('the hidden document to go', async () => !(await isRunning()), 30_000)
+    // The next one finds the display that has let this browser in for a visit only.
+    popup = await user.press(page)
+    await popup.getByRole('button', { name: 'Loft' }).waitFor()
+  },
+
+  async 'says what is wrong with a video that no display can open'({ world, relay, media, screen }) {
+    const user = await User.arrive(world, screen, relay)
+    const page = await user.open(`${media.origin}/page.html`)
+    await page.locator('video').evaluate(async (video: HTMLVideoElement) => { video.src = URL.createObjectURL(await (await fetch(video.src)).blob()) })
+    let popup = await user.press(page)
+    await choose(popup, 'Video')
+    await reads(popup, 'This video only plays here')
+    await click(popup, 'Send this tab')
+    await reads(popup, 'Type the code on the display')
+    await popup.keyboard.press('Escape')
+
+    // As Netflix and Disney+ do it, with the one kind of lock that every browser has.
+    await page.locator('video').evaluate(async (video: HTMLVideoElement) => {
+      const lock = await navigator.requestMediaKeySystemAccess('org.w3.clearkey', [{ initDataTypes: ['webm'], videoCapabilities: [{ contentType: 'video/webm; codecs="vp8"' }] }])
+      await video.setMediaKeys(await lock.createMediaKeys())
+    })
+    popup = await user.press(page)
+    await choose(popup, 'Video')
+    await reads(popup, 'This video is protected')
+  },
+
   async 'a link, with the right mouse button'({ world, relay, media, screen }) {
     const receiver = await world.receiver('Porch', relay, GUESTS)
     const user = await User.arrive(world, screen, relay)

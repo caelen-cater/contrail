@@ -96,6 +96,8 @@ for (const [name, { here, needsClick, ...query }, ...steps] of LOOKS) {
       await page.goto(`${origin}/?${new URLSearchParams({ ...query, at: JSON.stringify({ here, needsClick }) })}`)
       await page.getByRole('heading', { level: 1 }).waitFor()
       for (const step of steps) await step(page)
+      // Out of the way, or whatever is under it looks chosen.
+      await page.mouse.move(180, 599)
       await page.waitForTimeout(450)
       const text = await page.evaluate(() => document.body.innerText)
       assert.doesNotMatch(text, JARGON, 'words that nobody should have to know')

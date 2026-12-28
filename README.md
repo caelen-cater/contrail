@@ -13,8 +13,9 @@ The display shows a code. Whoever wants to share scans it, or opens the page and
 | [Desktop app](apps/desktop) | Shares from the tray of a computer, and makes it a display | Works on Linux. Windows is next |
 | [Relay](relay/bun) | Helps the two find each other. You can run your own | Works |
 | [Core](core) | The protocol in Rust, for JavaScript, Swift and Kotlin too | Works |
+| [Browser extension](apps/extension) | Sends a tab with its sound, a window, a screen, a link or the video on a page | Works in Chromium and Firefox on Linux. Not in the shops yet |
 | [For web pages](sdk/js) | A button that sends a page's video to a display, and the library behind it | Works in Chromium |
-| Phones, TVs, browser extension | | [To be built](prompts) |
+| Phones, TVs | | [To be built](prompts) |
 
 ## Try it
 

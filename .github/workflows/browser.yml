@@ -124,6 +124,14 @@ jobs:
       - name: The extension in Chromium
         run: bun src/extension.ts
         working-directory: e2e
+      - name: The extension in Google Chrome
+        run: google-chrome --version && BROWSER_CHANNEL=chrome bun src/extension.ts
+        if: '!cancelled()'
+        working-directory: e2e
+      - name: The extension in Microsoft Edge
+        run: microsoft-edge --version && BROWSER_CHANNEL=msedge bun src/extension.ts
+        if: '!cancelled()'
+        working-directory: e2e
       - name: The extension in Firefox
         run: firefox --version && bun src/extension-firefox.ts
         if: '!cancelled()'

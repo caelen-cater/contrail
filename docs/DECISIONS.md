@@ -163,6 +163,14 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The button does not come back to a display by itself after a reload.** It would have to load the engine for everybody who opens the page. It remembers its cast for the tab, and picks it up when the visitor picks the display.
 - **The button's events do not bubble.** Its `close` would otherwise close the dialog of a page that it stands in.
 - **The SDK says which program it runs in, and a page can name itself.** The logs of a display would otherwise call every site the web sender.
+- **A sender that gets no pictures out of its encoder moves on to the next codec after three seconds.** Firefox on Linux offers H.264 through a library of the system and then sends nothing, and the display stayed black.
+- **The extension installs without a warning.** What Chrome needs to hand over a tab reads "Read and change all your data on all websites", so it is asked for when somebody sends a tab for the first time, with an explanation before it.
+- **The extension starts itself again after that permission.** Chrome hands over a tab only when the permission was there before the icon was clicked on it, and it remembers the click until the tab goes to another site.
+- **In Chrome the cast lives in an offscreen document, and the popup only shows it.** A popup is gone with the next click elsewhere. The offscreen document may even open the browser's picker without a click, so no other page is needed.
+- **A tab, a window or a screen is captured last, after the display has said yes.** Chrome closes the popup when it captures the tab, and the popup is where the number has to be typed.
+- **The sound of a tab goes on playing on the computer, with a switch to turn it off.** Capturing a tab silences it, and somebody in another room from the display would wonder why.
+- **Firefox has no "This tab".** It has no interface for it. Its window can be sent instead, from a small window that has to stay open, because the picker needs a click in a page that stays.
+- **The code of the extension is not minified.** People who review extensions read it, and it is loaded from the disk.
 
 ## Android
 
