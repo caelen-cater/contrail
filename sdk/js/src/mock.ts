@@ -394,7 +394,7 @@ class MockSession extends Emitter<SessionEvents> implements Session {
       media: {
         ...(media.title && { title: media.title }), ...(media.mime && { mime: media.mime }),
         ...(!picture && !live && { duration: FILM.duration }),
-        position: 0, live, seekable: !picture && !live,
+        position: picture || live ? 0 : media.startAt ?? 0, live, seekable: !picture && !live,
       },
     })
     void this.#clock.wait(1200).then(() => {

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A film on a display, with three lines of code</title>
+
+<form id="form">
+  <label>Code on the display <input name="code" autocomplete="off" required></label>
+  <button>Play the film there</button>
+</form>
+<p id="message" role="status"></p>
+
+<script type="module">
+  import { Contrail } from '../dist/index.js'
+
+  const contrail = new Contrail()
+  form.onsubmit = async event => {
+    event.preventDefault()
+    message.textContent = 'The display asks whether to let this page in. Say yes there.'
+    try {
+      // These three are all it takes.
+      const device = await contrail.pairCode(form.code.value)
+      const session = await contrail.connect(device)
+      await session.cast({ url: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4', title: 'Flower' })
+      message.textContent = `It is on ${session.device.name}.`
+    } catch (error) {
+      message.textContent = `That did not work: ${error.reason}.`
+    }
+  }
+</script>
+</html>

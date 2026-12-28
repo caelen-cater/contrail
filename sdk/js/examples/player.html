@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flower</title>
+<script type="module" src="../dist/button.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { max-width: 45rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.5 system-ui; }
+  video { display: block; width: 100%; margin-bottom: 1rem; }
+  /* The button in the colours of a page. Everything that can be changed is in the README. */
+  contrail-button { --contrail-accent: #e0552b; --contrail-on-accent: #fff; --contrail-button-corner: 999px; }
+</style>
+
+<video id="film" controls playsinline src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"></video>
+<!-- Starts on the display where the player is. After that the player follows the display, and controls it. -->
+<contrail-button for="film"></contrail-button>
+</html>

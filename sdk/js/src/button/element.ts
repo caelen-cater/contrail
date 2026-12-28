@@ -81,7 +81,7 @@ export class ContrailButton extends Base {
       h('span', { part: 'label', class: 'label' }, h('slot', {}, 'Send to Contrail'), this.#saying))
     this.#panel = h('div', { part: 'panel', class: 'panel', role: 'dialog', 'aria-labelledby': 'title', tabindex: -1, popover: 'manual' },
       h('div', { class: 'head' }, this.#title, h('button', { type: 'button', part: 'close', class: 'close', 'aria-label': 'Close', onclick: () => this.close() }, icon(ICONS.close))),
-      this.#body, this.#scene, this.#note)
+      this.#body, this.#note, this.#scene)
     const root = this.attachShadow({ mode: 'open', delegatesFocus: true })
     if (!sheet) (sheet = new CSSStyleSheet()).replaceSync(CSS)
     root.adoptedStyleSheets = [sheet]
