@@ -11,8 +11,13 @@ on:
       - 'core/build-wasm.sh'
       - 'design/tokens.json'
       - 'design/icons/**'
+      - 'design/fonts/**'
       - 'e2e/src/sdk.ts'
+      - 'e2e/src/extension*.ts'
+      - 'e2e/src/inspector.ts'
+      - 'e2e/src/marionette.ts'
       - 'e2e/src/browser.ts'
+      - 'e2e/src/screen.ts'
       - 'e2e/src/world.ts'
       - 'e2e/src/media.ts'
       - '.github/workflows/browser.yml'
@@ -52,6 +57,16 @@ jobs:
       - name: The package, in an empty project
         run: bun run test:package
         working-directory: sdk/js
+      - name: The extension
+        run: bun run check && bun run test && bun run zip && bun run test:looks --pictures pictures
+        working-directory: apps/extension
+      - name: What Mozilla's own checks say
+        run: npx --yes web-ext@10.10.0 lint --warnings-as-errors --source-dir apps/extension/dist/firefox
+      - uses: actions/upload-artifact@v7
+        with: { name: extension, path: apps/extension/dist, retention-days: 30 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: pictures-extension, path: apps/extension/pictures, retention-days: 7 }
 
   button:
     name: Button in ${{ matrix.browser }}
@@ -84,23 +99,39 @@ jobs:
     name: On a real receiver
     needs: package
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
       - uses: actions/cache@v6
         with:
           path: ~/debs
-          key: debs-receiver-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
-      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg bubblewrap
+          key: debs-browser-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg bubblewrap xvfb openbox dbus xdotool imagemagick
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked -p contrail-receiver
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - uses: actions/download-artifact@v8
         with: { name: sdk, path: sdk/js/dist }
+      - uses: actions/download-artifact@v8
+        with: { name: extension, path: apps/extension/dist }
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
         working-directory: e2e
       - run: bun src/sdk.ts
         working-directory: e2e
+      - name: The extension in Chromium
+        run: bun src/extension.ts
+        working-directory: e2e
+      - name: The extension in Firefox
+        run: firefox --version && bun src/extension-firefox.ts
+        if: '!cancelled()'
+        working-directory: e2e
+      - name: The conformance suite against the extension
+        run: bun src/extension-conformance.ts
+        if: '!cancelled()'
+        working-directory: e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: what-went-wrong, path: '/tmp/contrail-e2e-*/*.png', retention-days: 7 }

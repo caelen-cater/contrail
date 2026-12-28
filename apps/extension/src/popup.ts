@@ -9,7 +9,7 @@ import { Stage } from './stage.ts'
 import { mount, type Here } from './ui/view.ts'
 
 /** Firefox has no offscreen documents, and no way to capture a tab either. */
-const isFirefox = !chrome.offscreen
+const isFirefox = __BROWSER__ === 'firefox'
 const app = `contrail-extension/${version}`
 const settingsOnly = document.body.dataset['open'] === 'settings'
 

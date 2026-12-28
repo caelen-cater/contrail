@@ -467,6 +467,9 @@ class MockSession extends Emitter<SessionEvents> implements Session {
     this.emit('caps', this.caps)
     const follow = (status: Status) => {
       this.status = status
+      const { session } = status
+      // Something from an address goes on without us, so it may be ours from before.
+      if (!this.mine && session?.sid === 'already-on-1' && session.owner.id === ME.id) this.#own({ sid: session.sid, mode: 'url', held: false })
       this.emit('status', status)
     }
     follow(this.#display.status)

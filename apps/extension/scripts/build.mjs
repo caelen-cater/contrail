@@ -31,7 +31,9 @@ export async function build(browser, out = join(here, 'dist', browser)) {
   const bundle = await rolldown({
     input: Object.fromEntries(SCRIPTS[browser].map(name => [name, join(here, `src/${name}.ts`)])),
     platform: 'browser',
-    transform: { target: browser === 'chrome' ? 'chrome127' : 'firefox140' },
+    transform: { target: browser === 'chrome' ? 'chrome127' : 'firefox142', define: { __BROWSER__: JSON.stringify(browser) } },
+    // The words of the button come at once here.
+    checks: { ineffectiveDynamicImport: false },
   })
   // Not minified: people who review extensions read this, and it is loaded from the disk.
   await bundle.write({ dir: out, format: 'esm', entryFileNames: '[name].js', chunkFileNames: '[name].js', minify: false })

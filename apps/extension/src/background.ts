@@ -22,7 +22,7 @@ async function answer(ask: Ask): Promise<unknown> {
   switch (ask.do) {
     case 'get': return (ask.area === 'local' ? storage : visits).get(ask.key)
     case 'set': return (ask.area === 'local' ? storage : visits).set(ask.key, ask.value)
-    case 'tab': return chrome.tabCapture.getMediaStreamId({ targetTabId: ask.tabId })
+    case 'tab': return __BROWSER__ === 'chrome' ? chrome.tabCapture.getMediaStreamId({ targetTabId: ask.tabId }) : null
     case 'mark': return mark(ask.name)
     case 'place': return inPage(ask.what, placeOf, [ask.what.url])
     case 'player': return inPage(ask.what, put, [ask.what.url, ask.position])
@@ -81,6 +81,6 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 // Chrome hands over a tab only when it had this permission before the icon was clicked there, and it remembers the click
 // until the tab goes to another site. Starting afresh makes it forget, so that the next click counts.
-chrome.permissions.onAdded.addListener(({ permissions }) => {
+if (__BROWSER__ === 'chrome') chrome.permissions.onAdded.addListener(({ permissions }) => {
   if (permissions?.includes('tabCapture')) chrome.runtime.reload()
 })
