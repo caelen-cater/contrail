@@ -85,6 +85,7 @@ void main() {
   float pixel = 2.0 * fromClip[1][1] / full.y, cosine = dot(ray, sunTowards);
   float b = ray.y * (EARTH + eye.y), c = eye.y * (2.0 * EARTH + eye.y), d = b * b - c;
   vec4 clouds = texture(cloudsLight, uv);
+  if (clouds.a > 0.997 && within == 0.0) { light = vec4(clouds.rgb, 1.0); return; } // nothing to be seen behind it
   float shaft = 1.0 - 0.55 * ${clouds ? 'texture(cloudsWhere, uv).g' : '0.0'};
   vec3 through, back;
   float hit = d > 0.0 && b < 0.0 ? -b - sqrt(d) : -1.0;

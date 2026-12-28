@@ -11,17 +11,22 @@ sky.size(canvas.width, canvas.height)
 sky.draw({ time, view, projection, camera: { position, exposure }, night })   // once in every frame
 ```
 
-`index.html?shot=cruise&play` plays a shot. The shots are in `src/shots.js`; `sun` and `dusk` are two more than were asked for.
+`index.html?shot=cruise&play` plays a shot. The shots are in `src/shots.js`; `sun`, `dusk`, `living` (clouds that come and go,
+two minutes in a second) and `waiting` (the same as it is on a display) are more than were asked for. `sky.draw` needs nothing
+from the frame before except what has gathered: it may be called for any time, forwards, backwards or standing still.
+`sky.forget()` after a jump. A page that has WebGL objects of its own has to set its own state again afterwards.
 
 ## How it works
 
 1. **Weather is a list of towers** (`weather.js`). Every cloud is a low plate with groups of towers on it, all on one base.
    The card adds them up into a volume, the *shell*, that says for every place how many metres deep inside a cloud it is.
-   It repeats itself after 32 or 48 km, and the sky is made of it up to the horizon. Then it is bent (`billows.js`), so that
-   no cloud keeps the shape it was built from, and some of its sides are torn.
+   It repeats itself after 32 or 48 km, and the sky is made of it up to the horizon. Then it is bent (`volumes.js`), so that
+   no cloud keeps the shape it was built from, and some of its sides are torn. With `living: true` every cloud grows, stands
+   and dissolves in its own time, 15 to 45 minutes: the list changes, and the volumes are made anew beside the pictures, two
+   floors in a frame, without a jump that can be seen or measured.
 2. **A second volume knows the light** (*lamp*): how much cloud lies towards the sun, how much of the sky and of the ground
-   a place sees, and how much sun is left. It is made once, and anew, some floors in a frame, when the sun moves. So
-   shadows on the ground, shafts in the air and the inside of thick clouds cost one look each and can never flicker.
+   a place sees, and how much sun is left. It too is made anew, some floors in a frame, when the sun moves. So shadows on
+   the ground, shafts in the air and the inside of thick clouds cost one look each and can never flicker.
 3. **The march** (`clouds.js`). Because the shell is a depth in metres, a ray crosses empty air in long steps and slows down
    at a cloud. There round cells in up to twelve sizes, from 400 m to half a metre, push the surface in and out: that is
    the cauliflower. When a ray has gone in, it goes back to the very surface before it looks at the light. That, and a

@@ -216,9 +216,11 @@ void main() {
     float before2 = length(ray * spot.r * 1000.0 + moved) * 0.001, apart = abs(oldPlace.r - before2) / max(min(oldPlace.r, before2), 0.03);
     float other = smoothstep(0.35, 0.8, apart) * smoothstep(0.003, 0.02, length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01));
     vec4 middle = mean, room = spread * 1.6 + 0.02 * mean + 0.0004;
-    vec4 kept = clamp(old, min(least, middle - room), max(top, middle + room));
-    // Where hardly anything moves, what has gathered is right even if this frame's few rays have missed a small cloud.
-    kept = mix(old, kept, smoothstep(0.3, 2.0, length((then - uvHere) * full)));
+    // With few rays the edge of a cloud may lie between them.
+    vec4 kept = often > 2.5 ? clamp(old, min(least, middle - room), max(top, middle + room)) : clamp(old, middle - room, middle + room);
+    // Where hardly anything moves, near or far, what has gathered is right even if this frame's rays have missed a small cloud.
+    float parallax = length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01) * full.y / (2.0 * fromClip[1][1]);
+    kept = mix(old, kept, smoothstep(0.1, 0.5, max(parallax, 0.3 * length((then - uvHere) * full))));
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
     old = mix(tame(kept), rough, other); count *= clamp(1.0 - off * 6.0, 0.15, 1.0) * (1.0 - other);
     shade = mix(shade, oldPlace.g, 0.9 * (1.0 - other));
