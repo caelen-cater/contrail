@@ -9,8 +9,8 @@ export function open(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
   if (!gl) throw new Error('This browser has no WebGL 2.')
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('This graphics card cannot draw into half floats.')
-  gl.getExtension('KHR_parallel_shader_compile')
-  gl.bindVertexArray(gl.createVertexArray())
+  const parallel = gl.getExtension('KHR_parallel_shader_compile'), plain = gl.createVertexArray(), waiting = []
+  gl.bindVertexArray(plain)
   gl.disable(gl.DITHER)
   const frame = gl.createFramebuffer()
 
@@ -26,6 +26,7 @@ export function open(canvas) {
     const made = gl.createProgram(), parts = [shader(gl.VERTEX_SHADER, vertex), shader(gl.FRAGMENT_SHADER, fragment)]
     for (const part of parts) gl.attachShader(made, part)
     gl.linkProgram(made)
+    waiting.push(made)
     let set
     const look = () => {
       if (!gl.getProgramParameter(made, gl.LINK_STATUS)) {
@@ -115,5 +116,7 @@ export function open(canvas) {
   let attached = 0
   const cover = () => gl.drawArrays(gl.TRIANGLES, 0, 3)
   const drop = (...pictures) => pictures.forEach(picture => picture && gl.deleteTexture(picture.texture))
-  return { gl, canvas, program, texture, mips, into, cover, drop }
+  /** Whether every program is linked, as far as the browser tells. */
+  const linked = () => !parallel || waiting.every(made => gl.getProgramParameter(made, parallel.COMPLETION_STATUS_KHR))
+  return { gl, canvas, plain, program, texture, mips, into, cover, drop, linked }
 }

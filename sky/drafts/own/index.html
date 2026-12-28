@@ -10,7 +10,8 @@ import { sky } from './engine/sky.js'
 import { shots, from } from './shots.js'
 const ask = new URLSearchParams(location.search), shot = shots[ask.get('shot') ?? 'ground-noon']
 const canvas = document.querySelector('canvas')
-canvas.width = ask.get('width') ?? innerWidth; canvas.height = ask.get('height') ?? innerHeight
+const fit = () => { canvas.width = innerWidth; canvas.height = innerHeight }
+fit(); addEventListener('resize', fit)
 const more = Object.fromEntries(['share', 'steps', 'across', 'tall', 'noise', 'warm', 'shafts'].filter(name => ask.has(name)).map(name => [name, Number(ask.get(name))]))
 if (ask.has('lit')) more.lit = ask.get('lit').split(',').map(Number)
 const engine = sky(canvas, { seed: Number(ask.get('seed') ?? shot.seed), weather: shot.weather, quality: ask.get('quality') ?? 'full', ...more })
@@ -24,7 +25,9 @@ const sceneAt = t => {
   if (ask.has('exposure')) scene.camera.exposure = Number(ask.get('exposure'))
   return scene
 }
-window.film = { canvas, engine, shot, ready: Promise.resolve(), draw: t => engine.draw(sceneAt(t)), show: scene => engine.draw({ ...sceneAt(0), ...scene }) }
-if (ask.has('play')) { const start = performance.now(), next = now => { film.draw((now - start) / 1000); requestAnimationFrame(next) }; requestAnimationFrame(next) }
+// Ready is when a first picture stands: the film tool notes how long that takes. With quick, the first picture takes it all.
+const first = () => { engine.draw(sceneAt(0)); engine.gl.readPixels(0, 0, 1, 1, engine.gl.RGBA, engine.gl.UNSIGNED_BYTE, new Uint8Array(4)) }
+window.film = { canvas, engine, shot, ready: ask.has('quick') ? Promise.resolve() : engine.ready().then(first), draw: t => engine.draw(sceneAt(t)), show: scene => engine.draw({ ...sceneAt(0), ...scene }) }
+if (ask.has('play')) film.ready.then(() => { const start = performance.now(), next = now => { film.draw((now - start) / 1000); requestAnimationFrame(next) }; requestAnimationFrame(next) })
 </script>
 </html>

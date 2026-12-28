@@ -13,7 +13,7 @@ vec3 toss(ivec3 at) { return vec3(stir(uvec3(at)) & 0xffffu) / 65535.0; }
 `
 // red: heaps of round heads with deep creases between them; green: torn threads; blue: a slow stir for the finer size.
 const DETAIL = HASH + `
-uniform float uLayer, uCells;
+uniform float uLayer;
 in vec2 vAt; out vec4 ink;
 float heads(vec3 at, int cells, int seed) {
   at *= float(cells);
@@ -84,6 +84,7 @@ uniform vec4 uField;                     // one over its width, its foot, one ov
 uniform vec3 uDrift;                     // how far the wind has carried them, and how far their rims have risen
 uniform vec4 uSwell;                     // slow waves in which they grow and shrink
 uniform vec3 uBody;                      // how dense they are, how much is carved, metres that all of them gain
+uniform vec3 uGrain;                     // how fine the volumes are: metres of the shape, noise in 128ths, layers of light
 const float KAPPA = 0.125;
 float swellAt(vec2 at) { return uBody.z + 45.0 * (sin(at.x * 1.153e-4 + uSwell.x) + sin(at.y * 0.913e-4 + at.x * 0.31e-4 + uSwell.y) + sin((at.x - at.y) * 0.427e-4 + uSwell.z)); }
 vec3 inField(vec3 at, float h) { return vec3((at.xz - uDrift.xy) * uField.x, (h - uField.y) * uField.z); }
@@ -95,10 +96,10 @@ vec2 shapeAt(vec3 at, float h, float lod) {
 // z how torn the rim is there, w how dense the cloud is inside. A cloud grows and dissolves at the same time, in different places.
 vec4 carve(vec3 at, float h, vec2 s, float px) {
   vec3 q = vec3(at.xz - uDrift.xy, h - uDrift.z) * uField.x;
-  vec4 a = textureLod(uDetail, q * ${FINE[0]}.0, max(0.0, log2(px * ${(FINE[0] * 128 / 32768).toFixed(6)})));
+  vec4 a = textureLod(uDetail, q * ${FINE[0]}.0, max(0.0, log2(px * uGrain.y * ${(FINE[0] * 128 / 32768).toFixed(6)})));
   float kind = clamp(s.y + smoothstep(0.52, 0.8, a.b) * 0.55, 0.0, 1.0), eat = mix(1.0 - a.r, 1.0 - a.g, kind * 0.8) * uBody.y * mix(1.0, 1.2, kind), relief = a.r, full = 0.55 + 0.45 * smoothstep(0.2, 0.7, a.g);
   if (px < 5.0) {
-    vec4 b = textureLod(uDetail, q * ${FINE[1]}.0 + (a.bgr - 0.5) * vec3(0.35, 0.12, 0.2), max(0.0, log2(px * ${(FINE[1] * 128 / 32768).toFixed(6)})));
+    vec4 b = textureLod(uDetail, q * ${FINE[1]}.0 + (a.bgr - 0.5) * vec3(0.35, 0.12, 0.2), max(0.0, log2(px * uGrain.y * ${(FINE[1] * 128 / 32768).toFixed(6)})));
     float fine = 1.0 - smoothstep(2.0, 5.0, px);
     eat += mix(1.0 - b.r, 1.0 - b.g, kind * 0.7) * uBody.y * mix(0.24, 0.4, kind) * fine;
     relief = mix(relief, b.r, 0.35 * fine);
@@ -116,7 +117,7 @@ float bodyAt(float d, float kind, float h, float px) {
 float litSun(vec4 lit) { return -6.0 * log(max(1.0 - lit.r, 0.004)); }
 // Optical depth of the clouds towards the sun, for any point below, in or above them.
 float overAt(vec3 at) {
-  float h = heightOf(at), up = dot(upAt(at), uKey), foot = uField.y + 0.5 / uField.z / 48.0;
+  float h = heightOf(at), up = dot(upAt(at), uKey), foot = uField.y + 0.5 / uField.z / uGrain.z;
   if (h < foot) { if (up < 0.002) return 0.0; at += uKey * (foot - h) / up; h = foot; }
   if ((h - uField.y) * uField.z > 1.0) return 0.0;
   return litSun(textureLod(uLit, inField(at, h), 0.0));
@@ -126,12 +127,12 @@ float shadeAt(vec3 at) { float over = overAt(at); return exp(-over) + 0.25 * (1.
 
 // The coarse cloud that light sees from afar.
 const COARSE = `
-uniform sampler3D uShape; uniform vec4 uField; uniform vec3 uBody; uniform vec3 uKeyFlat; uniform float uLayer;
+uniform sampler3D uShape; uniform vec4 uField; uniform vec3 uBody, uGrain, uKeyFlat; uniform float uLayer;
 in vec2 vAt; out vec4 ink;
 float haze(vec3 at, float wide) {
   float y = (at.z - uField.y) * uField.z;
   if (y < 0.0 || y > 1.0) return 0.0;
-  vec2 s = textureLod(uShape, vec3(at.xy * uField.x, y), max(0.0, log2(wide / 64.0))).rg;
+  vec2 s = textureLod(uShape, vec3(at.xy * uField.x, y), max(0.0, log2(wide / uGrain.x))).rg;
   float d = s.x * ${WIDE}.0 - ${LOW}.0 - uBody.z + uBody.y * 0.45, soft = 45.0 + wide * 0.3;
   return uBody.x * smoothstep(-1.0, 1.0, -d / soft) * mix(1.0, 0.45, s.y) * mix(0.35, 1.0, smoothstep(0.0, 500.0, at.z - uField.w)) * step(uField.w, at.z);
 }
@@ -191,7 +192,7 @@ void main() {
     vec3 at = uEye + ray * t;
     float h = heightOf(at), px = t * uPixel, fine = max(4.0, t * uStride);
     if (h > roof + 1.0 && t > 1.0 && dot(ray, upAt(at)) > 0.0) break;
-    vec2 s = shapeAt(at, h, max(0.0, log2(px / 64.0)));
+    vec2 s = shapeAt(at, h, max(0.0, log2(px / uGrain.x)));
     if (s.x > 0.0) { wasAt = t; wasOut = s.x; t += max(s.x * 0.9, fine * 0.7); open = true; continue; }
     vec4 c = carve(at, h, s, px);
     float body = c.x < 0.0 ? bodyAt(c.x, c.z, h, px) * c.w : 0.0;
@@ -261,25 +262,26 @@ void main() {
 #endif
 }`
 
+/** `tasks` are the pieces of the making, in order, each of them a few milliseconds long: they may be done in one go or between frames. */
 export function clouds(kit, { seed, weather, fineness }) {
   const { gl, texture, program, into, cover, mips, drop } = kit
   const { size, foot, roof, base } = weather, { across, tall, lit: [litAcross, litTall], noise } = fineness
-  const field = grow({ ...weather, seed })
+  const field = grow({ ...weather, seed }), tasks = []
 
   const uDetail = texture({ kind: 'rgb10', width: noise, height: noise, deep: noise, wrap: 'repeat', mips: true })
   const detail = program('detail', DETAIL)
-  for (let i = 0; i < noise; i++) { into([uDetail, i]); detail.use({ uLayer: (i + 0.5) / noise, uCells: 4 }); cover() }
-  mips(uDetail)
+  for (let i = 0; i < noise; i++) tasks.push(() => { into([uDetail, i]); detail.use({ uLayer: (i + 0.5) / noise }); cover() })
+  tasks.push(() => mips(uDetail))
 
   const uShape = texture({ kind: 'rg8', width: across, height: across, deep: tall, wrap: 'repeat', tall: true, mips: true })
   const heap = texture({ kind: 'rg16f', width: across, height: across, wrap: 'repeat' }), ball = program('ball', BALL, BALL_CORNER), melted = program('melted', MELTED)
-  const heaps = gl.createVertexArray(), plain = gl.createVertexArray(), room = gl.createBuffer()
+  const heaps = gl.createVertexArray(), room = gl.createBuffer(), step = (roof - foot) / tall
   gl.bindVertexArray(heaps)
   gl.bindBuffer(gl.ARRAY_BUFFER, room)
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 20, 0); gl.vertexAttribDivisor(0, 1)
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 16); gl.vertexAttribDivisor(1, 1)
-  const step = (roof - foot) / tall
-  for (let i = 0; i < tall; i++) {
+  gl.bindVertexArray(kit.plain)
+  for (let i = 0; i < tall; i++) tasks.push(() => {
     const y = foot + (i + 0.5) * step, list = []
     for (const [x, by, z, r, kind] of field.balls) {
       const wide = r + Math.min(500, r * 1.3 + 130), up = y - by
@@ -294,31 +296,28 @@ export function clouds(kit, { seed, weather, fineness }) {
     into(heap)
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0])
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE)
+    gl.bindBuffer(gl.ARRAY_BUFFER, room)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STREAM_DRAW)
     ball.use({ uSize: size })
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length / 5)
     gl.disable(gl.BLEND)
-    gl.bindVertexArray(plain)
+    gl.bindVertexArray(kit.plain)
     into([uShape, i]); melted.use({ uHeap: heap, uDetail, uSize: size, uHigh: y }); cover()
-  }
-  mips(uShape)
-  drop(heap); gl.deleteBuffer(room); gl.deleteVertexArray(heaps)
+  })
+  tasks.push(() => { mips(uShape); drop(heap); gl.deleteBuffer(room); gl.deleteVertexArray(heaps) })
 
   const uLit = texture({ kind: 'rgba8', width: litAcross, height: litAcross, deep: litTall, wrap: 'repeat', tall: true })
   const litSun = program('litSun', LIT_SUN), litAround = program('litAround', LIT_AROUND)
-  const uField = [1 / size, foot, 1 / (roof - foot), base]
-  /** Works out the light of some layers of the volume: all at the start, and later a few with every frame, as the sun moves. */
-  const shine = (values, from, count) => {
-    const [x, y, z] = values.uKey, all = { uShape, uField, uBody: values.uBody, uKeyFlat: [x, z, y] }
-    for (let i = from; i < from + count; i++) {
-      into([uLit, i % litTall])
-      const uLayer = (i % litTall + 0.5) / litTall
-      gl.colorMask(true, false, false, false); litSun.use(all, { uLayer }); cover()
-      gl.colorMask(false, true, true, false); litAround.use(all, { uLayer }); cover()
-      gl.colorMask(true, true, true, true)
-    }
+  const values = { uField: [1 / size, foot, 1 / (roof - foot), base], uGrain: [size / across, noise / 128, litTall] }
+  /** Works out the light of one layer of the volume for a direction of the sun, and once also what it sees of sky and ground. */
+  const shine = (layer, [x, y, z], uBody, first) => {
+    const all = { uShape, ...values, uBody, uKeyFlat: [x, z, y], uLayer: (layer + 0.5) / litTall }
+    into([uLit, layer])
+    gl.colorMask(true, false, false, false); litSun.use(all); cover()
+    if (first) { gl.colorMask(false, true, true, false); litAround.use(all); cover() }
+    gl.colorMask(true, true, true, true)
   }
-  return { field, litTall, shine, pictures: { uDetail, uShape, uLit }, values: { uField } }
+  return { field, tasks, litTall, shine, pictures: { uDetail, uShape, uLit }, values, drop: () => drop(uDetail, uShape, uLit) }
 }
 
 export const march = ({ steps, shafts }) => MARCH.replaceAll('STEPS', steps).replaceAll('SHAFTS', shafts)

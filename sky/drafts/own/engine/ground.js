@@ -99,7 +99,7 @@ vec3 groundAt(vec3 at, vec3 ray, float far) {
 `
 export function ground({ texture, program, into, cover, mips, drop }) {
   const how = { kind: 'rgba8', width: 1024, height: 1024, wrap: 'repeat', mips: true }, uLand = texture(how), uForms = texture(how), uSeeds = texture({ ...how, mips: false })
-  for (const [picture, text, name] of [[uSeeds, SEEDS, 'seeds'], [uLand, LAND, 'land'], [uForms, FORMS, 'forms']]) { const make = program(name, text); into(picture); make.use({ uSeeds }); cover() }
-  mips(uLand); mips(uForms); drop(uSeeds)
-  return { uLand, uForms }
+  const tasks = [[uSeeds, SEEDS, 'seeds'], [uLand, LAND, 'land'], [uForms, FORMS, 'forms']].map(([picture, text, name]) => { const make = program(name, text); return () => { into(picture); make.use({ uSeeds }); cover() } })
+  tasks.push(() => { mips(uLand); mips(uForms); drop(uSeeds) })
+  return { tasks, pictures: { uLand, uForms } }
 }
