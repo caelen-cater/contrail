@@ -315,11 +315,11 @@ const tests: Record<string, Test> = {
     await sam.reads(/Share to/)
 
     await world.unplug('Lounge')
-    await sam.page.goto(relay.origin)
+    await sam.page.goto(`${relay.origin}/send`)
     await sam.click('Lounge')
     await sam.reads(/Lounge is (off|not)|not connected|offline|switched off/i, 14_000)
     const second = await sam.anotherTab()
-    await second.page.goto(relay.origin)
+    await second.page.goto(`${relay.origin}/send`)
     await second.page.getByRole('button', { name: 'Lounge' }).waitFor()
     await relay.stop()
     await second.click('Lounge')
@@ -372,7 +372,7 @@ const tests: Record<string, Test> = {
 
     // The same person stops it from another tab.
     const other = await sam.anotherTab()
-    await other.page.goto(relay.origin)
+    await other.page.goto(`${relay.origin}/send`)
     await other.click('Library')
     await other.click(/^Stop/)
     await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
