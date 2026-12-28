@@ -16,7 +16,7 @@ const FRAMES_TO: &str = "CONTRAIL_FRAMES_TO";
 const WIDTH: i32 = 640;
 const HEIGHT: i32 = 360;
 
-pub(super) fn run(options: StageOptions) -> anyhow::Result<()> {
+pub fn run(options: StageOptions) -> anyhow::Result<()> {
     let (orders, inbox) = channel::<Order>();
     let frames = std::env::var_os(FRAMES_TO)
         .map(std::fs::File::create)

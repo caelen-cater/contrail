@@ -617,6 +617,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "contrail-display"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "contrail-core",
+ "contrail-media",
+ "futures-util",
+ "gstreamer",
+ "gstreamer-app",
+ "gstreamer-video",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "if-addrs 0.13.4",
+ "include_dir",
+ "mdns-sd",
+ "qrcode",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-stream",
+ "tokio-tungstenite 0.30.0",
+ "toml_edit",
+ "tower-service",
+ "tracing",
+]
+
+[[package]]
 name = "contrail-ffi"
 version = "0.1.0"
 dependencies = [
@@ -642,43 +675,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "contrail-media"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "contrail-core",
+ "gstreamer",
+ "gstreamer-sdp",
+ "gstreamer-video",
+ "gstreamer-webrtc",
+ "mdns-sd",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "contrail-receiver"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "axum",
  "contrail-core",
- "futures-util",
+ "contrail-display",
  "gst-plugin-gtk4",
  "gst-plugin-rtp",
  "gstreamer",
- "gstreamer-app",
- "gstreamer-sdp",
  "gstreamer-video",
- "gstreamer-webrtc",
  "gtk4",
- "http-body-util",
- "hyper",
- "hyper-util",
- "if-addrs 0.13.4",
- "include_dir",
  "lexopt",
- "mdns-sd",
- "qrcode",
  "resvg",
  "rustix",
- "rustls-native-certs",
- "serde",
  "serde_json",
  "smithay-client-toolkit",
- "subtle",
  "tempfile",
  "tokio",
- "tokio-rustls",
- "tokio-stream",
- "tokio-tungstenite 0.30.0",
  "toml_edit",
- "tower-service",
  "tracing",
  "tracing-subscriber",
  "webkit6",

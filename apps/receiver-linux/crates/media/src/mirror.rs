@@ -731,7 +731,7 @@ fn apply_volume(element: &gst::Element, volume: Volume) {
 mod tests {
     use super::*;
 
-    const CHROME: &str = include_str!("../../tests/fixtures/chrome-offer.sdp");
+    const CHROME: &str = include_str!("../tests/fixtures/chrome-offer.sdp");
 
     fn decoder(codec: VideoCodec) -> Decoder {
         Decoder {

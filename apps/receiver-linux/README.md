@@ -16,17 +16,25 @@ It has three ways to use a display, chosen by itself or with `--display`:
 
 ## Where things are
 
+| Folder or file | What it does |
+| --- | --- |
+| `src/main.rs`, `src/cli.rs` | Starts everything, and the command line |
+| `src/stage/` | Puts pages and video on the display of a Linux computer: `desktop.rs` and `kiosk/` |
+| `ui/` | [Home screens](ui/README.md), prompt and settings, as plain web pages |
+| `crates/display/` | Being a display, without the display itself. The desktop app is built on it as well |
+| `crates/media/` | GStreamer. `playback.rs` for links and files, `mirror.rs` for WebRTC. Knows nothing about the protocol |
+
+In `crates/display/src`:
+
 | File | What it does |
 | --- | --- |
-| `src/app.rs` | The loop that everything goes through: engine, player, display, local API |
-| `src/engine.rs`, `src/wire.rs` | The protocol engine of `contrail-core`, and the sockets and requests it asks for |
-| `src/media/` | GStreamer. `playback.rs` for links and files, `mirror.rs` for WebRTC. Knows nothing about the protocol |
-| `src/director.rs` | What is on the display: home, black, cast, or a page from the local API |
-| `src/stage/` | Puts it there: `desktop.rs`, `kiosk/`, `headless.rs` |
-| `src/web.rs` | The local API, the settings page, and the pages below |
-| `src/weather.rs` | The weather for the home screen, and the towns to choose a place from |
-| `ui/` | [Home screens](ui/README.md), prompt and settings, as plain web pages |
-| `src/trust.rs` | Which certificates to accept from a relay |
+| `app.rs` | The loop that everything goes through: engine, player, display, local API |
+| `engine.rs`, `wire.rs` | The protocol engine of `contrail-core`, and the sockets and requests it asks for |
+| `director.rs` | What is on the display: home, black, cast, or a page from the local API |
+| `stage/` | What a stage is told and what it says, and `headless.rs`, which has nothing to show |
+| `web.rs` | The local API, the settings page, and the pages in `ui/` |
+| `weather.rs` | The weather for the home screen, and the towns to choose a place from |
+| `trust.rs` | Which certificates to accept from a relay |
 
 Settings are in `~/.config/contrail/receiver.toml` ([all of them, explained](receiver.example.toml)), keys and paired devices in `~/.local/state/contrail`.
 

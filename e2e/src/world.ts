@@ -133,7 +133,7 @@ export class World {
     const config = join(this.folder, `${name}.toml`)
     writeFileSync(config, `name = ${JSON.stringify(name)}\nrelay = ${JSON.stringify(relay.host)}\nport = ${port}\n${settings}`)
     const frames = join(this.folder, `${name}.frames`)
-    this.run(name, [RECEIVER, '--display', 'headless', '--config', config, '--state', folder], { CONTRAIL_FRAMES_TO: frames, RUST_LOG: 'info,contrail_receiver=debug' })
+    this.run(name, [RECEIVER, '--display', 'headless', '--config', config, '--state', folder], { CONTRAIL_FRAMES_TO: frames, RUST_LOG: 'info,contrail_receiver=debug,contrail_display=debug,contrail_media=debug' })
     const key = await until('the receiver to write its key', () => readFileSync(join(folder, 'api-key'), 'utf8').trim() || null)
     const receiver = new Receiver(`http://127.0.0.1:${port}`, key, frames)
     await until('the receiver to have a code', async () => (await receiver.status()).pairing.code)

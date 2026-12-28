@@ -111,7 +111,7 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
 }
 ```
 
-What is missing has no key. The receiver gets all of it from Open-Meteo (`src/weather.rs`), and the page asks nobody.
+What is missing has no key. The receiver gets all of it from Open-Meteo (`crates/display/src/weather.rs`), and the page asks nobody.
 
 A screen that shows the sky uses `place` for where the sun and the moon are. Without one it goes by the time zone, which is rough.
 

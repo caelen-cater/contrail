@@ -35,7 +35,7 @@ fn default_screen() -> &'static str {
     if little_memory() { "board" } else { "sky" }
 }
 
-const TEMPLATE: &str = include_str!("../receiver.example.toml");
+const TEMPLATE: &str = include_str!("../../../receiver.example.toml");
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]

@@ -26,7 +26,7 @@ use crate::config::{
     self, Approval, ApprovalMethod, Card, Clock, Corner, Degrees, HomeWeather, Size, UnitChoice,
 };
 
-static UI: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/ui");
+static UI: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../ui");
 const MAX_BODY: usize = 64 * 1024;
 
 /// What the web server asks of the app.

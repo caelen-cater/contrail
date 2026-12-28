@@ -6,6 +6,8 @@ members = [
   "core/contrail-ffi",
   "core/contrail-testkit",
   "apps/receiver-linux",
+  "apps/receiver-linux/crates/display",
+  "apps/receiver-linux/crates/media",
   "interop/cast",
   "interop/standin",
 ]
@@ -22,6 +24,8 @@ publish = false
 
 [workspace.dependencies]
 contrail-core = { path = "core/contrail-core" }
+contrail-display = { path = "apps/receiver-linux/crates/display" }
+contrail-media = { path = "apps/receiver-linux/crates/media" }
 
 [profile.release]
 lto = "thin"

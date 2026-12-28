@@ -14,7 +14,7 @@ Read these first, in this order:
 4. `docs/DECISIONS.md`: why things are the way they are.
 5. `core/README.md`: the engine and its bindings.
 
-6. `apps/receiver-linux/src/app.rs`: a complete receiver around the core. Yours has the same shape: the engine decides, a player plays, a small state machine says what is on the display.
+6. `apps/receiver-linux/crates/display/src/app.rs`: a complete receiver around the core. Yours has the same shape: the engine decides, a player plays, a small state machine says what is on the display.
 
 ## What to build
 

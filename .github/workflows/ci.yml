@@ -149,8 +149,8 @@ jobs:
           key: debs-receiver-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
       - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg coturn bubblewrap
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --locked -p contrail-receiver --all-targets -- -D warnings
-      - run: cargo test --locked -p contrail-receiver
+      - run: cargo clippy --locked -p contrail-receiver -p contrail-display -p contrail-media --all-targets -- -D warnings
+      - run: cargo test --locked -p contrail-receiver -p contrail-display -p contrail-media
       - run: cargo build --locked -p contrail-receiver
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }

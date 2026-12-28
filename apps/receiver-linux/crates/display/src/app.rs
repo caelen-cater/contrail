@@ -1159,17 +1159,14 @@ mod tests {
             let (events, stage_events) = mpsc::unbounded_channel();
             let (ready, started) = oneshot::channel();
             std::thread::spawn(move || {
-                stage::run(
-                    stage::Kind::Headless,
-                    stage::StageOptions {
-                        ui_url: String::new(),
-                        fullscreen: false,
-                        events,
-                        ready: Box::new(move |started| {
-                            let _ = ready.send(started);
-                        }),
-                    },
-                )
+                stage::headless::run(stage::StageOptions {
+                    ui_url: String::new(),
+                    fullscreen: false,
+                    events,
+                    ready: Box::new(move |started| {
+                        let _ = ready.send(started);
+                    }),
+                })
             });
             let started = started.await.unwrap();
             let decoders = media::Decoders::default();

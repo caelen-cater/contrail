@@ -128,7 +128,7 @@ bun install && core/build-wasm.sh && bun run --cwd apps/web build
 ```
 
 ```bash
-cargo test && cargo test -p contrail-receiver
+cargo test && cargo test -p contrail-receiver -p contrail-display -p contrail-media
 ```
 
 ```bash

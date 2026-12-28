@@ -142,6 +142,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 ## Desktop
 
 - **The desktop app shares its media code with the Linux receiver.** Two copies of a WebRTC receiver would drift apart.
+- **The Linux receiver is three crates: the player, being a display, and the display itself.** Windows needs the first two as they are, and only what puts pixels on a screen differs from one system to the next.
 
 ## Google Cast and AirPlay
 
