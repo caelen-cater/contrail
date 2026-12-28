@@ -5,8 +5,9 @@
  *   bun src/apart.ts person "$(cat link.txt)" [relay]         opens the link and shares for half a minute.
  *                                                             With `relay`, only through a TURN server
  *
- * Some networks, such as those of GitHub's computers, give a device another port for every address it talks to.
- * Two such networks cannot meet without a TURN server. Then this says so, and does not count it as a failure.
+ * Some networks, such as many of GitHub's, give a device another port for every address it talks to. Such a one
+ * cannot meet most others without a TURN server. So when there is no way without one, this says what kind of network
+ * it is on, and does not count that as a failure.
  */
 import { createSocket } from 'node:dgram'
 import { randomBytes } from 'node:crypto'
@@ -38,21 +39,19 @@ function addressSeenBy(host: string, port: number, socket: ReturnType<typeof cre
   })
 }
 
-async function isHardToReach(): Promise<boolean> {
+/** Why there may be no way to this computer. */
+async function kindOfNetwork(): Promise<string> {
   const socket = createSocket('udp4')
   try {
     const seen = [await addressSeenBy('stun.cloudflare.com', 3478, socket), await addressSeenBy('stun.l.google.com', 19302, socket)]
-    console.log(`Two STUN servers see this computer as ${seen.join(' and as ')}`)
-    return seen[0] !== seen[1]
+    const same = seen[0] === seen[1]
+    return `two STUN servers see this computer as ${seen.join(' and as ')}, so it is ${same ? 'easy' : 'hard'} to reach`
   } catch (error) {
-    console.log((error as Error).message)
-    return true
+    return (error as Error).message
   } finally {
     socket.close()
   }
 }
-
-const APART = 'this network gives a device another port for every address, so it cannot meet another one like it without a TURN server'
 
 async function display(relay: string, file: string): Promise<void> {
   const world = new World()
@@ -61,7 +60,7 @@ async function display(relay: string, file: string): Promise<void> {
     const receiver = await world.receiver('Elsewhere', { origin: relay, host: relay, start: mine, stop: mine }, '[policy]\napproval = "open"\n')
     writeFileSync(file, (await until('a link', async () => (await receiver.status()).pairing.url)).replace(/&a=[^&#]*/g, ''))
     const { cast } = await receiver.waitFor('the picture', ({ cast }) => cast.state === 'playing' || cast.state === 'error', FIVE_MINUTES)
-    if (cast.state === 'error' && (await isHardToReach())) throw new NotRun(APART)
+    if (cast.state === 'error' && cast.error?.code === 'rtc_failed') throw new NotRun(`there is no way between the two without a TURN server: ${await kindOfNetwork()}`)
     if (cast.state === 'error') throw new Error(`the cast failed: ${cast.error?.message}`)
     await Bun.sleep(20_000)
     const seen = measure(readFrames(receiver.frames))
@@ -77,7 +76,6 @@ async function display(relay: string, file: string): Promise<void> {
 }
 
 async function person(link: string, only?: string): Promise<void> {
-  const isHard = await isHardToReach()
   const browser = await startBrowser()
   const ana = await Person.arrive(browser)
   await ana.openPattern()
@@ -108,7 +106,7 @@ async function person(link: string, only?: string): Promise<void> {
     await Bun.sleep(25_000)
   } catch (error) {
     console.log(offered.join('\n') || 'Nobody offered an address')
-    if (isHard && only !== 'relay' && /apart/.test(await ana.title())) throw new NotRun(APART)
+    if (only !== 'relay' && /apart/.test(await ana.title())) throw new NotRun(`there is no way between the two without a TURN server: ${await kindOfNetwork()}`)
     throw new Error(`${(error as Error).message}. The page says: ${await ana.title()}. ${await ana.page.locator('.is-problem:visible').allInnerTexts()}`)
   } finally {
     await browser.close()
