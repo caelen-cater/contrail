@@ -183,7 +183,7 @@ For each binary frame after `relay.ready`, the relay applies the first rule that
 8. The addressee has no socket in the room: `peer_offline`.
 9. Otherwise forward the frame unchanged, whatever its `v` and `type`, to every socket the addressee has in the room.
 
-Errors and answers go only to the socket that sent the frame. The relay MUST NOT queue or store envelopes.
+Errors and answers go only to the socket that sent the frame. The relay MUST NOT store envelopes. If it has to ask another server before it can apply a rule, such as 7, only the socket that sent the frame waits, and what it sent before it closed still arrives.
 
 A sender MAY have several sockets in a room, for example one for each browser tab. Each gets every envelope addressed to that sender, and ignores the channels it does not know. A receiver has one socket: when a second one signs in for the same receiver, the relay closes the first with 4001.
 
@@ -232,7 +232,7 @@ GET  /v1/ws                     device socket
 POST /v1/pair/code              a receiver registers the public half of a code
 GET  /v1/pair/code/:code        resolve it to a device ID
 POST /v1/turn                   short-lived TURN credentials
-GET  /c/:deviceId, GET /        web sender
+GET  /c/:deviceId, GET /send    web sender
 GET  /.well-known/contrail      relay version and capabilities
 ```
 
@@ -264,7 +264,7 @@ A receiver sends `renew` as soon as it gets `relay.ready`, and again each time h
 
 **`POST /v1/turn`** needs any token. It answers `{ "iceServers": [...], "ttl": 3600 }`. `iceServers` has the shape of WebRTC's `RTCIceServer` list. It is empty when the relay has no TURN server, or has reached the amount its operator is willing to pay for. Credentials last at most one hour.
 
-**`GET /c/:deviceId`** serves the web sender for any well-formed device ID, whether or not the device exists. `GET /` serves the same page, ready for a typed code.
+**`GET /c/:deviceId`** serves the web sender for any well-formed device ID, whether or not the device exists. `GET /send` serves the same page, ready for a typed code. `GET /` does too, unless the relay has a site there, which then has to offer a field for the code.
 
 **`GET /.well-known/contrail`** answers
 
@@ -809,7 +809,9 @@ A relay MUST NOT limit a client below these rates, and MUST limit each of them a
 | Socket of a sender | 50 envelopes a second, with bursts of 200 |
 | Socket of a receiver | 250 envelopes a second, with bursts of 1,000 |
 
-A room takes at least 64 sockets, and at least 8 from one sender. Sockets that have not signed in do not count. A relay MAY close the oldest of those with 4008, and a full room still admits its receiver. Over an HTTP limit, `/v1/ws` before the upgrade included, the answer is 429. Over a socket or envelope limit the relay closes with 4008.
+A room takes at least 64 sockets, and at least 8 from one sender. Sockets that have not signed in do not count. A relay MAY close the oldest of those with 4008, and a full room still admits its receiver. Over an HTTP limit, `/v1/ws` before the upgrade included, the answer is 429. Over a socket or envelope limit the relay closes with 4008. A full room MAY also take a sender from an address that has fewer sockets in it than another one, and close the oldest socket of the address that has most.
+
+A relay MAY limit what one client address costs it altogether, but not below 500 open sockets, 150 new codes in 10 minutes and 500,000 envelopes an hour. The first two are answered with 429, and the third closes the socket with 4008.
 
 ## 17. Security notes
 

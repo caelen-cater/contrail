@@ -49,8 +49,8 @@ async function errorFor(socket: RelaySocket, sent: P.Envelope, code: string, why
   equal(body["re"], { to: sent.to, seq: sent.seq, ...(sent.ch ? { ch: sent.ch } : {}) }, "re in relay.error");
 }
 
-const forwarded = (socket: RelaySocket, ch: P.Bytes, what: string): Promise<Got> =>
-  socket.frames.next(onChannel(ch), what, 3000);
+const forwarded = (socket: RelaySocket, ch: P.Bytes, what: string, timeout = 3000): Promise<Got> =>
+  socket.frames.next(onChannel(ch), what, timeout);
 
 const errorCode = (a: Answer): unknown => a.body?.error?.code;
 
@@ -552,7 +552,7 @@ test("http.web", "5.3", "The web sender is served for any well-formed device ID"
     return;
   }
   status(await target.request("GET", `/c/${id}`), 200, null, "/c/ with an unknown device");
-  status(await target.request("GET", "/"), 200, null, "/");
+  for (const path of ["/send", "/"]) status(await target.request("GET", path), 200, null, path);
   status(await target.request("GET", `/c/${id.toUpperCase()}`), 400, "bad_request", "/c/ with a device ID in upper case");
   status(await target.request("GET", "/c/short"), 400, "bad_request", "/c/ with a malformed device ID");
 });
@@ -787,6 +787,18 @@ test("limits.pake", "16", "An address may send 60 pake.a an hour, and not 600", 
   fail("600 pake.a went through", "rate_limited by then", "none");
 }, limited);
 
+test("limits.pake-flood", "5.2", "Somebody who sends pake.a without a pause does not hold up the others", async ({ target }) => {
+  const [tv, alice, mallory] = [P.newIdentity(), P.newIdentity(), P.newIdentity()];
+  const receiver = await target.receiver(tv);
+  const sender = await target.sender(alice, tv);
+  const flood = await target.sender(mallory, tv);
+  for (let i = 0; i < 200; i++) flood.sendEnvelope(mallory.deviceId, tv.deviceId, "pake.a", uid());
+  await sleep(100);
+  const { ch } = uid();
+  sender.sendEnvelope(alice.deviceId, tv.deviceId, "msg", { ch });
+  await forwarded(receiver, ch, "another sender's envelope, within a second", 1000);
+}, limited);
+
 test("limits.lookups", "16", "An address may look up 60 codes a minute, and not 600", async ({ target }) => {
   needs(target, "pair-code");
   await sleep(0);
@@ -804,8 +816,14 @@ test("limits.sockets", "16", "An address may open 60 sockets a minute, and not 6
     opened += sockets.filter((socket) => socket !== null).length;
     if (!sockets.includes(null)) continue;
     check(opened >= 60, "the relay refused a socket too early", "60 sockets a minute", `refused after ${opened}`);
-    const probe = await target.request("GET", `/v1/ws?room=${room}`);
-    status(probe, 429, "rate_limited", "/v1/ws over the limit");
+    // Several, because the relay may allow another one every few milliseconds.
+    const probes = await Promise.all(Array.from({ length: 10 }, () => target.request("GET", `/v1/ws?room=${room}`)));
+    const refused = probes.filter((probe) => probe.status !== 426);
+    check(refused.length > 0, "no answer over the limit is 429", "429 for one of 10 at least", probes.map((probe) => probe.status));
+    for (const probe of refused) {
+      status(probe, 429, "rate_limited", "/v1/ws over the limit");
+      check(Number(probe.headers.get("retry-after")) >= 1, "Retry-After is not a number of seconds", "1 or more", probe.headers.get("retry-after"));
+    }
     return;
   }
   if (performance.now() - from > 60_000) skip("opening 600 sockets took more than a minute from here");

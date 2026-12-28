@@ -41,6 +41,7 @@ const RELAY: Record<RelayFault, string> = {
   "says-peers-to-senders": "relay.signin.ready-sender",
   "no-limits": "relay.limits.turn",
   "limits-too-strict": "relay.limits.new-codes",
+  "one-queue-for-the-room": "relay.limits.pake-flood",
 };
 
 const RECEIVER: Record<ReceiverFault, string> = {
@@ -121,7 +122,7 @@ test.concurrent("the suite's own relay passes every relay test", async () => {
 test.concurrent("the suite's own relay passes the limit tests that take no minute", async () => {
   const results = await runRelay([], "limits", true);
   expect(failures(results)).toEqual([]);
-  expect(results.filter((r) => r.outcome === "passed").map((r) => r.id)).toEqual(["relay.limits.envelopes", "relay.limits.new-codes", "relay.limits.turn", "relay.limits.pake"]);
+  expect(results.filter((r) => r.outcome === "passed").map((r) => r.id)).toEqual(["relay.limits.envelopes", "relay.limits.new-codes", "relay.limits.turn", "relay.limits.pake", "relay.limits.pake-flood"]);
 }, 60_000);
 
 test.concurrent("the suite's own client passes every client test", async () => {

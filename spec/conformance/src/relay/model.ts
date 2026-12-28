@@ -39,7 +39,8 @@ export type RelayFault =
   | "token-ends-with-socket"
   | "says-peers-to-senders"
   | "no-limits"
-  | "limits-too-strict";
+  | "limits-too-strict"
+  | "one-queue-for-the-room";
 
 interface SocketData {
   room: string;
@@ -62,6 +63,8 @@ interface Room {
   online: boolean;
   /** Only a broken relay keeps envelopes. */
   stored: P.Bytes[];
+  /** When a relay that asks elsewhere about every `pake.a`, one after the other, would be done. */
+  busyUntil: number;
 }
 
 interface Grant {
@@ -305,7 +308,7 @@ export class ModelRelay {
   private room(id: string): Room {
     let room = this.rooms.get(id);
     if (!room) {
-      room = { receiver: null, senders: new Map(), absence: undefined, online: false, stored: [] };
+      room = { receiver: null, senders: new Map(), absence: undefined, online: false, stored: [], busyUntil: 0 };
       this.rooms.set(id, room);
     }
     return room;
@@ -467,6 +470,7 @@ export class ModelRelay {
     const room = this.room(roomId);
     if (role === "sender" ? e.to !== roomId && !this.has("lets-senders-talk") : e.to === roomId)
       return this.refuse(ws, e, "not_allowed", "Senders talk to the receiver, and it to them");
+    if (e.type === "pake.a") room.busyUntil = Math.max(now, room.busyUntil) + 20;
     if (e.type === "pake.a" && this.over("pake", ws.remoteAddress, 60, HOUR) !== null)
       return this.refuse(ws, e, "rate_limited", "Too many typed codes from this address");
     let targets: Socket[] = e.to === roomId ? (room.receiver ? [room.receiver] : []) : [...(room.senders.get(e.to) ?? [])];
@@ -479,6 +483,7 @@ export class ModelRelay {
     }
     if (this.has("drops-unknown-types") && !/^(pake\.[ab]|hs\.[123]|msg|bye)$/.test(e.type)) return;
     const out = this.has("re-encodes") ? P.encode(e as never) : raw;
-    for (const t of targets) t.sendBinary(out);
+    if (this.has("one-queue-for-the-room")) setTimeout(() => targets.forEach((t) => t.sendBinary(out)), room.busyUntil - now);
+    else for (const t of targets) t.sendBinary(out);
   }
 }

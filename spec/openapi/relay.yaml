@@ -111,10 +111,19 @@ paths:
           content: { text/html: { schema: { type: string } } }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-  /:
+  /send:
     get:
       operationId: webSenderHome
       summary: The web sender, ready for a typed code
+      responses:
+        "200":
+          description: The page
+          content: { text/html: { schema: { type: string } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /:
+    get:
+      operationId: home
+      summary: The relay's site, with a field for a typed code. Without one, the same page as /send
       responses:
         "200":
           description: The page
