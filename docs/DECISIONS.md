@@ -147,6 +147,18 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 ## Site
 
 - **The code field comes first on contrail.sh.** People arrive there from a display that told them to type a code.
+- **The sky is the page.** Of three designs it was the only one that could not belong to another product: the first screen is the display's own live sky at the visitor's hour, and the page goes through one day.
+- **A display stands on the second plate and goes through a cast as the page is moved.** Nobody should have to imagine what the thing looks like, and one display that changes says more than a row of devices.
+- **Its face is set with the receiver's own numbers, not shown as a picture.** It stays sharp at any size, weighs nothing, and cannot drift far from the real home screen without someone noticing.
+- **Contrast comes from the sky, not from shadows.** Stills are chosen and framed for calm sky behind words, with a little more depth overhead or haze near the ground, because a soft dark shadow behind white type looks smudged close up.
+- **Ink and placement change from plate to plate.** Each sky has one tone where words read without effort, and the same layout five times reads like a slideshow.
+- **An empty code box holds only a stroke that waits.** A faint example in the box looked like a value that was already there. The example stands in the line under it.
+- **What exists and how far it is stands in one file, `site/src/platforms.json`.** A state that has to be changed in three places is wrong in one of them within a month.
+- **"Works today" means run for real on that system.** An emulator, a simulator or CI is "in testing", so that the page never promises what nobody has seen.
+- **Links to pages that are not written lead into this page or the repository.** A landing page must not ship with dead links.
+- **A blocking script of a few lines chooses the first sky.** Without it the evening sky would flash before the visitor's own on every visit. It is on the same host and a fraction of a kilobyte.
+- **The code leaves as a trail and the sky gives way to the sender's ground colour.** The next page then appears on the colour that is already there, and the two feel like one.
+- **The site is built by Bun alone.** One page, one stylesheet and three small scripts do not need a bundler's configuration, and the build is the same forty lines on every machine.
 
 ## SDK and extension
 

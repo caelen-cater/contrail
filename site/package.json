@@ -1,0 +1,20 @@
+{
+  "name": "@contrail/site",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "dev": "bun build.ts && bun tools/serve.ts 4400",
+    "check": "tsc",
+    "test": "bun test test/unit",
+    "test:browser": "bun test/browser.ts"
+  },
+  "devDependencies": {
+    "@contrail/relay-core": "workspace:*",
+    "@types/bun": "1.4.5",
+    "playwright": "1.63.0",
+    "typescript": "7.1.2"
+  }
+}

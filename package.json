@@ -4,5 +4,5 @@
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "bun@1.4.5",
-  "workspaces": ["relay/core", "relay/bun", "relay/cloudflare", "spec/conformance", "apps/web", "apps/desktop", "apps/extension", "sdk/js", "e2e"]
+  "workspaces": ["relay/core", "relay/bun", "relay/cloudflare", "spec/conformance", "apps/web", "apps/desktop", "apps/extension", "sdk/js", "site", "e2e"]
 }

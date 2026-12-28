@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contrail. Type the code your display shows</title>
+<meta name="description" content="Contrail puts your screen, a file, a link or a photo on any display. Type the code it shows. Open source, no accounts, no trackers.">
+<meta name="theme-color" content="#0c1826">
+<meta name="format-detection" content="telephone=no">
+<link rel="canonical" href="{{origin}}/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Contrail">
+<meta property="og:title" content="Contrail">
+<meta property="og:description" content="Put your screen, a file, a link or a photo on any display. Open source, no accounts, no trackers.">
+<meta property="og:url" content="{{origin}}/">
+<meta property="og:image" content="{{origin}}{{og}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The word Contrail on a sky at dusk, with an aircraft trail across it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="preload" href="{{font}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{css}}">
+<script src="{{first}}"></script>
+<script type="module" src="{{main}}"></script>
+</head>
+<body>
+{{qr}}
+<header class="top">
+  <a class="logo" href="/" aria-label="Contrail, home">{{logo}}</a>
+  <nav aria-label="Contrail">
+    <a href="{{apps}}">Apps</a>
+    <a href="{{own}}">Run your own</a>
+    <a href="{{developers}}">Developers</a>
+  </nav>
+</header>
+
+<main>
+  <section class="plate plate-now" data-ink="light" aria-labelledby="code-label">
+    <div class="sky"><div class="sky-live" data-scene="{{scene}}"></div></div>
+    <div class="words">
+      <form class="code" id="code" novalidate>
+        <label id="code-label" for="code-input">Enter the code on your display</label>
+        <div class="code-row">
+          <div class="code-box">
+            <input id="code-input" class="code-type" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="40" placeholder=" " aria-describedby="code-says code-hint" autofocus>
+            <i class="code-caret" aria-hidden="true"></i>
+            <div class="code-shadow code-type" aria-hidden="true"><span class="code-run"><span></span><span class="code-dash" hidden> </span><span></span></span></div>
+          </div>
+          <button class="code-go" type="submit" disabled aria-label="Continue">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 12h13M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <span class="code-line"></span>
+        <p class="code-says" id="code-says" role="status"></p>
+        <p class="code-hint" id="code-hint">It looks like K7&nbsp;4M9X. Or point your camera at the QR code on the display.</p>
+        <noscript><p class="code-hint">Sending needs JavaScript. Switch it on and load this page again, or go on to <a href="/send">the page that sends</a>.</p></noscript>
+      </form>
+      <p class="about">Contrail puts your screen, a file, a link or a photo on any display.</p>
+      <p class="clock"><span class="unseen">The sky at </span><time></time></p>
+    </div>
+    <div class="flight" aria-hidden="true"><i class="flight-trail"></i><i class="flight-light"></i></div>
+  </section>
+
+  <section class="plate plate-fog" data-ink="dark" aria-labelledby="how">
+    <div class="sky"></div>
+    <div class="words">
+      <div class="tell">
+        <h2 id="how"><span>The display shows a code.</span> <span>You type it here.</span> <span>Its owner says yes.</span> <span>It plays.</span></h2>
+        <p>All you need is a browser. There is nothing to install on the thing you send from, and no account to make.</p>
+      </div>
+      <figure class="display">
+        <div class="screen">
+          <div class="home">
+            <p class="face-name">Kitchen TV</p>
+            <p class="face-now"><span class="face-time">7:18</span><span class="face-half">am</span>{{weather}}<span class="face-temp">9°</span></p>
+            <div class="face-card">
+              <svg class="face-qr" aria-hidden="true"><use href="#qr"/></svg>
+              <p class="face-how">Go to <b>contrail.sh</b><br>and enter</p>
+              <p class="face-code"><span>K7</span><span class="code-dash"> </span><span>4M9X</span></p>
+            </div>
+          </div>
+          <div class="ask">
+            <div class="ask-card">
+              <p class="ask-kicker">Someone new</p>
+              <p class="ask-title"><b>Sam’s phone</b> wants to share here</p>
+              <p class="ask-buttons"><span class="ask-yes">Allow</span><span>Just this once</span><span>Don’t allow</span></p>
+              <span class="ask-time"></span>
+            </div>
+          </div>
+          <div class="playing"></div>
+        </div>
+        <figcaption class="unseen">A Contrail display. Its home screen is the sky of a foggy morning, with its name, the time and the weather, and a small card with a QR code and the words: go to contrail.sh and enter K7 4M9X. When somebody types that code, the display asks: Sam’s phone wants to share here. Allow, just this once, or don’t allow. After Allow, the photo plays.</figcaption>
+      </figure>
+    </div>
+    <i class="arrive" aria-hidden="true"><i class="flight-trail"></i><i class="flight-light"></i></i>
+  </section>
+
+  <section class="plate plate-day" data-ink="light" aria-labelledby="what">
+    <div class="sky"></div>
+    <div class="words">
+      <h2 id="what">Your screen.<br>A file.<br>A link.<br>A photo.</h2>
+      <p>On the same network, or across the internet. A browser on a phone cannot share the phone’s whole screen, so from there it is files, links, photos and the camera. Protected video, such as Netflix or Disney+, cannot be cast.</p>
+      <p class="clock" aria-hidden="true"><time>12:30</time></p>
+    </div>
+  </section>
+
+  <section class="plate plate-gold" data-ink="dark" data-top="light" aria-labelledby="private">
+    <div class="sky"></div>
+    <div class="words">
+      <h2 id="private">Only the two ends can&nbsp;see&nbsp;it.</h2>
+      <p>What you send is encrypted between your device and the display. The service in the middle passes it along and cannot look inside. No accounts, no trackers. The source is open, under Apache-2.0.</p>
+      <p class="links"><a href="{{privacy}}" rel="noopener">How it stays private</a><a href="{{source}}" rel="noopener">Read the source</a></p>
+      <p class="clock" aria-hidden="true"><time>18:24</time></p>
+    </div>
+  </section>
+
+  <section class="plate plate-dusk" data-ink="light" aria-labelledby="sky">
+    <div class="sky"></div>
+    <div class="words">
+      <h2 id="sky">A display that waits shows&nbsp;the&nbsp;sky.</h2>
+      <p>The sun, the moon and the stars stand where they really are. The clouds follow the weather. Now and then an aircraft crosses and leaves a trail, which is where the name comes from.</p>
+      <p class="clock" aria-hidden="true"><time>19:12</time></p>
+    </div>
+  </section>
+
+  <section class="plate plate-night" data-ink="light">
+    <div class="sky"></div>
+    <div class="words">
+      <div class="part" id="where">
+        <h2>Where it works</h2>
+        <p class="lede">Nothing is in a store yet, and there is nothing to download: everything is built from source. This list says how far each part is.</p>
+{{platforms}}
+      </div>
+      <div class="part pair">
+        <div id="own">
+          <h2>Run your own.</h2>
+          <p>The service in the middle is small. It introduces two devices to each other and, where they cannot reach one another directly, passes the encrypted stream along. Run it yourself with Docker, or on Cloudflare.</p>
+          <p class="links"><a href="{{docker}}" rel="noopener">With Docker</a><a href="{{cloudflare}}" rel="noopener">On Cloudflare</a></p>
+        </div>
+        <div id="build">
+          <h2>Build it in.</h2>
+          <p>A JavaScript library and a button for your own pages, so that what is on them can be sent to a display. The protocol is written down, with tests for anyone who makes another app.</p>
+          <p class="links"><a href="{{sdk}}" rel="noopener">The library</a><a href="{{spec}}" rel="noopener">The protocol</a></p>
+        </div>
+      </div>
+      <footer>
+        <a class="logo" href="/" aria-label="Contrail, home">{{logo}}</a>
+        <p>Open source under Apache-2.0. No accounts, no trackers, no cookies.</p>
+        <nav aria-label="More">
+          <a class="again" href="#code">Enter a code</a>
+          <a href="{{source}}" rel="noopener">Source</a>
+          <a href="{{licence}}" rel="noopener">Licence</a>
+        </nav>
+      </footer>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{
+  "$comment": "The one place that says what exists and how far it is. Every page is made from it by build.ts. `state` is today (run for real on that system), testing (ran in an emulator, a simulator, a container or CI only) or building. `sends` and `shows` say which list it stands in, `builds` is for what developers use. `folder` is its place in the repository. `get` is a download or a store address once there is one, and null until then.",
+  "repository": "https://github.com/caelen-cater/contrail",
+  "states": {
+    "today": "Works today",
+    "testing": "In testing",
+    "building": "Being built"
+  },
+  "platforms": [
+    { "id": "browser", "name": "A browser", "sends": true, "state": "today", "note": "Tested in Chromium, tried in Firefox on Linux, not yet in Safari. A browser on a phone sends files, links, photos and the camera.", "folder": "apps/web", "get": "/send" },
+    { "id": "linux", "name": "Linux", "sends": true, "state": "building", "note": "An app that sends and is a display. Its sending half passes its tests, its window is being written.", "folder": "apps/desktop", "get": null },
+    { "id": "windows", "name": "Windows", "sends": true, "state": "building", "note": "The same app as on Linux. Capture, sound and the window have been started.", "folder": "apps/desktop", "get": null },
+    { "id": "mac", "name": "Mac", "sends": true, "state": "building", "note": "Lives in the menu bar, and can be a display too. Written, not yet run on a Mac.", "folder": "apps/apple", "get": null },
+    { "id": "iphone", "name": "iPhone and iPad", "sends": true, "state": "building", "note": "An app, for the whole screen as well, which a browser there cannot share.", "folder": "apps/apple", "get": null },
+    { "id": "android", "name": "Android", "sends": true, "state": "building", "note": "An app for phones and tablets. It follows the app for televisions.", "folder": "apps/android", "get": null },
+    { "id": "extension", "name": "Chrome, Edge and Firefox", "sends": true, "state": "building", "note": "An extension that sends the tab you are on, or the video in it.", "folder": "apps/extension", "get": null },
+
+    { "id": "linux-display", "name": "Linux PC", "shows": true, "state": "today", "note": "Any computer with a screen. The first display, and the one every other is measured against.", "folder": "apps/receiver-linux", "get": null },
+    { "id": "raspberry-pi", "name": "Raspberry Pi", "shows": true, "state": "testing", "note": "The same display, started with the board and nothing else on it. Run in a container, not yet on a board.", "folder": "apps/receiver-linux/packaging", "get": null },
+    { "id": "google-tv", "name": "Google TV and Fire TV", "shows": true, "state": "testing", "note": "One app for both. Run in an emulator, not yet on a television.", "folder": "apps/android", "get": null },
+    { "id": "roku", "name": "Roku", "shows": true, "state": "testing", "note": "Plays links to videos, music and pictures. A Roku cannot show a live screen. Run in a simulator, not yet on a Roku.", "folder": "apps/roku", "get": null },
+    { "id": "apple-tv", "name": "Apple TV", "shows": true, "state": "building", "note": "With the sky as its home screen. Written, not yet run on an Apple TV.", "folder": "apps/apple", "get": null },
+    { "id": "windows-display", "name": "Windows and Mac", "shows": true, "state": "building", "note": "The apps that send can be a display as well.", "folder": "apps/desktop", "get": null },
+    { "id": "google-cast", "name": "Google Cast devices", "shows": true, "state": "testing", "note": "Sent to from the command line, with no Contrail app on them. Reaches the reference receiver, not yet tried on a real device.", "folder": "interop", "get": null },
+    { "id": "airplay", "name": "AirPlay devices", "shows": true, "state": "building", "note": "The same for televisions and speakers that take AirPlay.", "folder": "interop/airplay", "get": null },
+
+    { "id": "sdk", "name": "JavaScript library", "builds": true, "state": "testing", "note": "What the web sender itself is built on. Not yet on npm.", "folder": "sdk/js", "get": null },
+    { "id": "button", "name": "<contrail-button>", "code": true, "builds": true, "state": "testing", "note": "One element that puts sending on your own page.", "folder": "sdk/js/src/button", "get": null }
+  ]
+}

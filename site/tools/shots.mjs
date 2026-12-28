@@ -1,0 +1,81 @@
+// Pictures of the page, to look at: `node tools/shots.mjs http://127.0.0.1:4400 /some/folder [phone desk wide] [--only=part]`.
+// It needs Playwright (PLAYWRIGHT=/path/that/has/node_modules) and a browser that can paint WebGL in software.
+import { createRequire } from 'node:module'
+import { mkdirSync } from 'node:fs'
+
+const { chromium } = createRequire(process.env.PLAYWRIGHT ?? '/opt/')('playwright')
+const args = process.argv.slice(2).filter(arg => !arg.startsWith('--'))
+const only = process.argv.find(arg => arg.startsWith('--only='))?.slice(7)
+const [base, out, ...asked] = args
+const SIZES = {
+  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+  desk: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+  wide: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
+  small: { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  tablet: { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2 },
+  laptop: { viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1 },
+  side: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+}
+mkdirSync(out, { recursive: true })
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const want = part => !only || only.split(',').some(name => part.startsWith(name))
+
+for (const size of asked.length ? asked : ['phone', 'desk', 'wide']) {
+  const context = await browser.newContext(SIZES[size])
+  const page = await context.newPage()
+  const snap = name => page.screenshot({ path: `${out}/${size}-${name}.png` })
+  const open = async query => { await page.goto(`${base}/?${query}`); await page.waitForFunction(() => document.documentElement.classList.contains('ready')); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(350) }
+  const to = async y => { await page.evaluate(top => scrollTo(0, top), y); await page.waitForTimeout(250) }
+  const topOf = name => page.evaluate(sel => document.querySelector(sel).offsetTop, `.plate-${name}`)
+  const h = SIZES[size].viewport.height
+
+  if (want('first')) for (const sky of ['dawn', 'day', 'gold', 'dusk', 'night']) {
+    await open(`live=0&sky=${sky}&hour=${{ dawn: 6.1, day: 12.5, gold: 18.4, dusk: 19.2, night: 23 }[sky]}`)
+    await snap(`first-${sky}`)
+  }
+  if (want('plate')) {
+    await open('live=0&sky=day&hour=12.5')
+    for (const name of ['fog', 'day', 'gold', 'dusk']) { await to(await topOf(name)); await page.waitForTimeout(500); await snap(`plate-${name}`) }
+    const night = await topOf('night')
+    await to(night - h * 0.5); await snap('into-night')
+    await to(night + h * 0.1); await snap('night-1')
+    await to(night + h * 0.95); await snap('night-2')
+    await to(night + h * 1.8); await snap('night-3')
+    await to(1e6); await snap('night-end')
+  }
+  if (want('story')) {
+    await open('live=0&sky=day&hour=12.5')
+    const fog = await topOf('fog')
+    await to(fog + 2); await page.waitForTimeout(1200); await snap('story-1')
+    await to(fog + h * 0.62); await page.waitForTimeout(450); await snap('story-2-arriving')
+    await page.waitForTimeout(1500); await snap('story-2')
+    await to(fog + h * 1.22); await page.waitForTimeout(900); await snap('story-3')
+    await to(fog + h * 1.82); await page.waitForTimeout(700); await snap('story-4-black')
+    await page.waitForTimeout(1800); await snap('story-4')
+  }
+  if (want('code')) {
+    await open('live=0&sky=day&hour=12.5')
+    await snap('code-empty')
+    await page.locator('#code-input').pressSequentially('k74', { delay: 30 }); await page.waitForTimeout(500); await snap('code-typing')
+    await page.locator('#code-input').pressSequentially('0', { delay: 30 }); await page.waitForTimeout(300); await snap('code-wrong')
+    await page.route('**/send', route => new Promise(() => { void route }))
+    await page.locator('#code-input').pressSequentially('m9x', { delay: 30 })
+    await page.waitForTimeout(700); await snap('flight-1')
+    await page.waitForTimeout(350); await snap('flight-2')
+    await page.waitForTimeout(450); await snap('flight-3')
+  }
+  if (want('live')) {
+    await open('sky=gold&hour=18.3&t=90')
+    await page.waitForFunction(() => document.querySelector('.sky-live')?.classList.contains('on'), null, { timeout: 120_000 }).catch(() => {})
+    await page.waitForTimeout(3000); await snap('live-evening')
+  }
+  if (want('full')) {
+    const plain = await browser.newContext({ ...SIZES[size], javaScriptEnabled: false })
+    const still = await plain.newPage()
+    await still.goto(`${base}/`); await still.waitForTimeout(800)
+    await still.screenshot({ path: `${out}/${size}-no-scripts.png`, fullPage: true })
+    await plain.close()
+  }
+  await context.close()
+}
+await browser.close()

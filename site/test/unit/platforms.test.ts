@@ -1,0 +1,69 @@
+import { expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import data from '../../src/platforms.json'
+import { address, groups, problems, render, type Platform, type Platforms } from '../../src/platforms.ts'
+
+const platforms = data as Platforms
+const inRepository = (folder: string): boolean => existsSync(join(import.meta.dir, '../../..', folder))
+const one = (over: Partial<Platform>): Platforms => ({
+  ...platforms,
+  platforms: [{ id: 'thing', name: 'Thing', sends: true, state: 'building', note: 'A thing.', folder: 'site', get: null, ...over }],
+})
+
+test('the file as it is can be shown', () => {
+  expect(problems(platforms, inRepository)).toEqual([])
+})
+
+test('only what has been run on its own system works today', () => {
+  const today = platforms.platforms.filter(item => item.state === 'today').map(item => item.id)
+  expect(today).toEqual(['browser', 'linux-display'])
+})
+
+test('nothing can be downloaded yet', () => {
+  expect(platforms.platforms.filter(item => item.get !== null).map(item => item.get)).toEqual(['/send'])
+})
+
+test('what is wrong with an entry is said', () => {
+  expect(problems(one({}), inRepository)).toEqual([])
+  expect(problems(one({ state: 'soon' as never }), inRepository).join()).toContain('no such state')
+  expect(problems(one({ folder: 'apps/nothing' }), inRepository).join()).toContain('folder')
+  expect(problems(one({ folder: '../elsewhere' }), inRepository).join()).toContain('folder')
+  expect(problems(one({ shows: true }), inRepository).join()).toContain('exactly one list')
+  expect(problems(one({ sends: false }), inRepository).join()).toContain('exactly one list')
+  expect(problems(one({ note: 'No full stop' }), inRepository).join()).toContain('sentence')
+  expect(problems(one({ name: 'Chromecast' }), inRepository).join()).toContain('word')
+  expect(problems(one({ note: 'Needs a relay.' }), inRepository).join()).toContain('word')
+  expect(problems(one({ get: 'javascript:alert(1)' }), inRepository).join()).toContain('address')
+  expect(problems({ ...platforms, platforms: [...one({}).platforms, ...one({}).platforms] }, inRepository).join()).toContain('twice')
+})
+
+test('each list starts with what works', () => {
+  const lists = groups(platforms)
+  expect(lists.map(list => list.title)).toEqual(['Send from', 'Show on', 'Build with'])
+  const rank = { today: 0, testing: 1, building: 2 }
+  for (const list of lists) {
+    const ranks = list.items.map(item => rank[item.state])
+    expect(ranks).toEqual([...ranks].sort())
+  }
+  expect(lists.flatMap(list => list.items)).toHaveLength(platforms.platforms.length)
+})
+
+test('an entry leads to what one can get, and until then to its source', () => {
+  expect(address(platforms, one({}).platforms[0]!)).toBe('https://github.com/caelen-cater/contrail/tree/main/site')
+  expect(address(platforms, one({ get: 'https://example.org/app' }).platforms[0]!)).toBe('https://example.org/app')
+})
+
+test('names are written into the page as text', () => {
+  const html = render(one({ name: '<contrail-button>', code: true, note: 'Fish & chips.' }))
+  expect(html).toContain('<code>&lt;contrail-button&gt;</code>')
+  expect(html).toContain('Fish &amp; chips.')
+  expect(html).toContain('data-state="building"')
+  expect(html).toContain('Being built')
+})
+
+test('a change of state is a change of one word in one file', () => {
+  const lifted: Platforms = { ...platforms, platforms: platforms.platforms.map(item => (item.id === 'roku' ? { ...item, state: 'today' } : item)) }
+  expect(problems(lifted, inRepository)).toEqual([])
+  expect(render(lifted)).toMatch(/<li data-state="today">\s*<a class="name"[^>]*>Roku<\/a>/)
+})

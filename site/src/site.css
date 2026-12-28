@@ -1,0 +1,360 @@
+@import "../../design/tokens.css";
+
+/* A cut of Mona Sans with the letters and the part of each axis this page uses: tools/font.py. */
+@font-face {
+  font-family: "Contrail Sans";
+  src: url("../assets/contrail-sans.woff2") format("woff2");
+  font-weight: 300 680;
+  font-stretch: 100% 112%;
+  font-display: swap;
+}
+
+:root {
+  --font: "Contrail Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --edge: clamp(1.5rem, 6vw, 7rem);
+  --foot: max(clamp(1.5rem, 4.5vh, 3rem), env(safe-area-inset-bottom));
+  --light: 255 255 255;
+  --dark: 12 24 38;
+  color-scheme: dark;
+}
+
+*, ::before, ::after { box-sizing: border-box; }
+html { background: var(--colour-ink); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; color: #fff;
+  font: var(--weight-regular) var(--type-body) / 1.5 var(--font);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+a { color: inherit; text-decoration-thickness: .06em; text-underline-offset: .22em; }
+a:hover { text-decoration-thickness: .12em; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 2px; }
+h1, h2, h3, p, ul, figure { margin: 0; }
+[hidden] { display: none !important; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+[data-ink="light"] { --ink: var(--light); }
+[data-ink="dark"] { --ink: var(--dark); }
+
+/* ---- The top ---- */
+.top {
+  position: absolute; z-index: 3; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center;
+  padding: clamp(1.25rem, 3.4vh, 2.5rem) var(--edge) 0; color: rgb(var(--ink, var(--light)));
+  opacity: var(--top, 1);
+}
+.logo { display: block; color: inherit; }
+.logo svg { display: block; height: 1.875rem; width: auto; margin-left: -.42rem; }
+.top nav { display: flex; gap: clamp(1.25rem, 2.4vw, 2.5rem); font-size: .9375rem; font-weight: 540; }
+.top nav a, footer nav a { text-decoration: none; }
+.top nav a:hover, footer nav a:hover { text-decoration: underline; }
+@media (max-width: 639px) { .top nav { display: none; } }
+
+/* ---- A plate: one sky and what is said under it ---- */
+.plate { position: relative; min-height: 100vh; min-height: 100svh; color: rgb(var(--ink)); }
+.sky { position: absolute; z-index: 0; inset: 0; overflow: hidden; background: var(--air) center / cover no-repeat; }
+/* The air between the sky and the words. A sky is deeper overhead and paler near the ground, and each plate has a
+   little more of whichever its ink needs, where its words stand. It is the contrast that a shadow would otherwise fake. */
+.sky::after { content: ""; position: absolute; inset: 0; background: var(--veil, none); }
+.words { position: relative; z-index: 1; padding: clamp(7rem, 21vh, 13rem) var(--edge) calc(var(--foot) + 5.5rem); }
+
+/* The colours of each sky from the top down, for the moment before its picture is there. */
+.plate-fog { --air: linear-gradient(#cbd3db, #cdd4dd 20%, #d0d7e0 40%, #d2d9e2 60%, #d2dae5 80%, #b9c5d5); }
+.plate-day { --air: linear-gradient(#2468c3, #2870ca 20%, #327cd3 40%, #418adb 60%, #589ce3 80%, #76afe9); }
+[data-sky="day"] .plate-now { --air: linear-gradient(#276dc7, #307ad1 20%, #458ddc 40%, #64a4e5 60%, #90bfed 80%, #b7d3ee); }
+.plate-gold, .plate-now { --air: linear-gradient(#4679b4, #5888bd 20%, #7ca1c6 40%, #a9bac6 60%, #dcceb4 80%, #e8c48f); }
+.plate-dusk, [data-sky="dusk"] .plate-now { --air: linear-gradient(#233d7b, #2b4988 20%, #445d94 40%, #697397 60%, #a78787 80%, #ce7346); }
+.plate-night, [data-sky="night"] .plate-now { --air: linear-gradient(#0b1022, #0c1328 20%, #0f172f 40%, #121c38 60%, #152141 80%, #172445); }
+[data-sky="dawn"] .plate-now { --air: linear-gradient(#223d7b, #2c4988 20%, #455b95 40%, #66709e 60%, #a7889f 80%, #cc7369); }
+
+/* A page without scripts shows every picture. With them, a picture is fetched as its plate comes near. */
+:is(.plate-fog .sky.lit, html:not([data-sky]) .plate-fog .sky) { background-image: url("../assets/sky-fog-wide.webp"), var(--air); }
+:is(.plate-day .sky.lit, html:not([data-sky]) .plate-day .sky) { background-image: url("../assets/sky-noon-wide.webp"), var(--air); }
+[data-sky="day"] .plate-now .sky { background-image: url("../assets/sky-day-wide.webp"), var(--air); }
+:is(.plate-gold .sky.lit, html:not([data-sky]) :is(.plate-gold, .plate-now) .sky, [data-sky="gold"] .plate-now .sky) { background-image: url("../assets/sky-gold-wide.webp"), var(--air); }
+:is(.plate-dusk .sky.lit, html:not([data-sky]) .plate-dusk .sky, [data-sky="dusk"] .plate-now .sky) { background-image: url("../assets/sky-dusk-wide.webp"), var(--air); }
+:is(.plate-night .sky.lit, html:not([data-sky]) .plate-night .sky, [data-sky="night"] .plate-now .sky) { background-image: url("../assets/sky-night-wide.webp"), var(--air); }
+[data-sky="dawn"] .plate-now .sky { background-image: url("../assets/sky-dawn-wide.webp"), var(--air); }
+@media (orientation: portrait) {
+  :is(.plate-fog .sky.lit, html:not([data-sky]) .plate-fog .sky) { background-image: url("../assets/sky-fog-tall.webp"), var(--air); }
+  :is(.plate-day .sky.lit, html:not([data-sky]) .plate-day .sky) { background-image: url("../assets/sky-noon-tall.webp"), var(--air); }
+  [data-sky="day"] .plate-now .sky { background-image: url("../assets/sky-day-tall.webp"), var(--air); }
+  :is(.plate-gold .sky.lit, html:not([data-sky]) :is(.plate-gold, .plate-now) .sky, [data-sky="gold"] .plate-now .sky) { background-image: url("../assets/sky-gold-tall.webp"), var(--air); }
+  :is(.plate-dusk .sky.lit, html:not([data-sky]) .plate-dusk .sky, [data-sky="dusk"] .plate-now .sky) { background-image: url("../assets/sky-dusk-tall.webp"), var(--air); }
+  :is(.plate-night .sky.lit, html:not([data-sky]) .plate-night .sky, [data-sky="night"] .plate-now .sky) { background-image: url("../assets/sky-night-tall.webp"), var(--air); }
+  [data-sky="dawn"] .plate-now .sky { background-image: url("../assets/sky-dawn-tall.webp"), var(--air); }
+}
+
+/* Deeper overhead, for light ink. */
+.plate-day, [data-sky="day"] .plate-now { --veil: linear-gradient(rgb(9 38 105 / .46), rgb(9 38 105 / .4) 56%, rgb(9 38 105 / 0) 90%); }
+.plate-dusk, :is([data-sky="dusk"], [data-sky="dawn"]) .plate-now { --veil: linear-gradient(rgb(10 18 60 / .4), rgb(10 18 60 / .3) 46%, rgb(10 18 60 / 0) 74%); }
+/* The evening: deeper overhead for the top, and the pale haze of a low sun from the ground up, for dark ink. */
+.plate-gold, .plate-now { --veil: linear-gradient(rgb(14 40 92 / .44), rgb(14 40 92 / 0) 24%), linear-gradient(rgb(255 242 220 / 0) 12%, rgb(255 242 220 / .44) 32%, rgb(255 242 220 / .3) 74%, rgb(255 242 220 / 0)); }
+[data-sky="night"] .plate-now { --veil: none; }
+
+/* The live sky comes in over its picture once it has painted itself. */
+.sky-live { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s linear; }
+.sky-live.on { opacity: 1; }
+
+/* ---- What is said ---- */
+h1, h2 {
+  font-size: clamp(2.125rem, 1.4rem + 2.9vw, 3.75rem); font-weight: 560; line-height: 1.07; letter-spacing: -.022em;
+  font-variation-settings: "opsz" 72; text-wrap: balance;
+}
+.words p { max-width: 30em; margin-top: 1.5em; font-size: clamp(1.0625rem, 1rem + .36vw, 1.3125rem); font-weight: 450; line-height: 1.5; text-wrap: pretty; }
+.words .links { display: flex; flex-wrap: wrap; gap: .4em 2em; margin-top: 1.4em; font-weight: 560; }
+/* The one shadow on the page: a breath of the sky's own dark behind small light letters, for the cloud that drifts under them. */
+:is(.top, .plate-now, .plate-day, .plate-dusk)[data-ink="light"] :is(nav, p, label), html[data-ink="light"] .top nav { text-shadow: 0 0 1em rgb(6 20 60 / .28); }
+
+/* The hour of each sky, low in a corner, as the display has its clock. */
+.words .clock {
+  position: absolute; right: var(--edge); bottom: var(--foot); margin: 0; max-width: none; text-shadow: none;
+  font-size: clamp(2rem, 1.5rem + 1.8vw, 3.125rem); font-weight: 320; line-height: .8; letter-spacing: -.01em; font-variation-settings: "opsz" 72;
+}
+.plate-day .clock, .plate-gold .clock, .plate-dusk .clock { color: rgb(var(--dark)); }
+
+/* ---- The code ---- */
+.plate-now .words { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; padding-top: 0; padding-bottom: var(--foot); }
+.code {
+  --size: clamp(2.875rem, 12vw, 5.5rem);
+  width: min(100%, calc(var(--size) * 7.4)); margin-top: clamp(6.25rem, 21vh, 12rem);
+}
+@media (min-width: 640px) and (min-height: 560px) { .code { margin-top: clamp(7rem, 29vh, 20rem); } }
+html[data-code="dark"] .code, html:not([data-sky]) .code { --ink: var(--dark); color: rgb(var(--ink)); }
+html[data-code="dark"] .code :is(p, label), html:not([data-sky]) .code :is(p, label) { text-shadow: none; }
+.code label { display: block; font-size: clamp(1.0625rem, 1rem + .5vw, 1.375rem); font-weight: 560; letter-spacing: -.005em; }
+.code-row { display: flex; align-items: center; gap: .75rem; margin-top: .1em; }
+.code-box { position: relative; flex: 1; min-width: 0; height: calc(var(--size) * 1.3); cursor: text; }
+/* A code, as the display sets it: capitals of the wide cut, figures of one width, and air between them. */
+.code-type {
+  font-family: var(--font); font-size: calc(var(--size) * var(--fit, 1)); font-weight: 640; font-stretch: 112%;
+  font-variant-numeric: tabular-nums; font-variation-settings: "opsz" 72; line-height: calc(var(--size) * 1.3);
+  letter-spacing: .03em; word-spacing: .667em; white-space: pre; text-transform: uppercase;
+}
+.code-box input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none;
+  color: inherit; caret-color: currentColor; outline: none; appearance: none;
+}
+.code-box input::selection { background: rgb(var(--ink) / .28); }
+/* An empty box says so: nothing stands in it but the stroke that waits for the first character. */
+.code-box input:placeholder-shown { caret-color: transparent; }
+.code-caret { display: none; position: absolute; left: 0; top: 19%; bottom: 17%; width: max(2px, calc(var(--size) * .045)); border-radius: 1px; background: currentColor; pointer-events: none; }
+.code-box input:placeholder-shown ~ .code-caret { display: block; animation: wait 1.2s steps(1) infinite; }
+@keyframes wait { 55% { opacity: 0; } }
+/* Over the box to type in, only the trail shows. The letters are the box's own. */
+.code-shadow { position: absolute; inset: 0; pointer-events: none; }
+.code-shadow > .code-run > :not(.code-dash) { visibility: hidden; }
+/* The gap between the groups, where a registration has its dash: a short trail with the aircraft's light at its head. */
+.code-dash { position: relative; display: inline-block; }
+.code-dash::before, .code-dash::after { content: ""; position: absolute; top: 51.4%; }
+.code-dash::before {
+  left: .1em; right: .3em; height: .105em; margin-top: -.0525em; background: currentColor;
+  clip-path: polygon(0 50%, 100% 0, 100% 100%); transform-origin: 0 50%;
+}
+.code-dash::after { right: .17em; width: .235em; height: .235em; margin-top: -.1175em; border-radius: 50%; background: var(--colour-signal); }
+.code-shadow .code-dash::before { animation: trail 420ms var(--motion-ease-out) backwards; }
+.code-shadow .code-dash::after { animation: light 420ms var(--motion-ease-out) backwards; }
+@keyframes trail { from { transform: scaleX(0); } }
+@keyframes light { from { transform: translateX(-.47em) scale(.4); opacity: 0; } 30% { opacity: 1; } }
+/* The line under the code is what says that this can be typed in, and that it is being typed in. */
+.code-line { display: block; height: 2px; border-radius: 1px; background: currentColor; opacity: .7; transition: opacity var(--motion-base) linear; }
+.code:focus-within .code-line { opacity: 1; }
+.code-go {
+  flex: none; display: grid; place-items: center; width: 3.25rem; height: 3.25rem; padding: 0; border: 0; border-radius: 50%;
+  background: var(--colour-signal); color: var(--colour-text-on-signal); cursor: pointer;
+  transition: transform var(--motion-base) var(--motion-ease-out), opacity var(--motion-quick) linear, visibility 0s;
+}
+.code-go:disabled { visibility: hidden; opacity: 0; transform: scale(.6); transition-delay: 0s, 0s, var(--motion-base); }
+.code-go:focus-visible { outline-color: currentColor; }
+.words .code-says, .words .code-hint { margin-top: .9em; font-size: .9375rem; line-height: 1.45; font-weight: 500; max-width: none; }
+.code-says:empty { display: none; }
+.code-says:not(:empty) ~ .code-hint { display: none; }
+.words .about { margin-top: auto; padding-top: 2rem; max-width: min(19em, 100% - 7.5rem); font-size: clamp(1.125rem, 1rem + .6vw, 1.5rem); font-weight: 540; line-height: 1.3; letter-spacing: -.008em; }
+/* What stands at the foot of a bright sky is dark. */
+:is(html[data-foot="dark"], html:not([data-sky])) .plate-now :is(.clock, .about) { color: rgb(var(--dark)); text-shadow: none; }
+
+/* The trail that takes a finished code away: from the light in the code to the far corner of the sky. Behind it the
+   sky gives way to the ground of the page that sends, so that the next page is already there when it comes. */
+.flight, .arrive { position: fixed; z-index: 4; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; }
+.flight-trail {
+  position: absolute; left: 0; top: -3px; width: var(--reach, 100vw); height: 6px; background: linear-gradient(90deg, rgb(var(--trail, 255 255 255) / 0), rgb(var(--trail, 255 255 255)) 55%);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%); transform-origin: 0 50%; transform: scaleX(0);
+}
+.flight-light { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--colour-signal); box-shadow: 0 0 14px 2px rgb(20 184 166 / .7); }
+.flying .flight { visibility: visible; }
+.flying .flight-trail { animation: reach 900ms var(--motion-ease-in) forwards; }
+.flying .flight-light { animation: fly 900ms var(--motion-ease-in) forwards; }
+.flying .plate-now .words, .flying .top { opacity: 0 !important; transition: opacity 520ms linear 120ms; }
+body::after { content: ""; position: fixed; z-index: 3; inset: 0; background: var(--colour-haze); opacity: 0; visibility: hidden; pointer-events: none; }
+@media (prefers-color-scheme: dark) { body::after { background: var(--colour-ink); } }
+.flying body::after { visibility: visible; opacity: 1; transition: opacity 400ms linear 640ms; }
+@keyframes reach { to { transform: scaleX(1); } }
+@keyframes fly { to { transform: translateX(var(--reach, 100vw)); } }
+
+/* ---- The second plate: the display, and what happens on it ---- */
+.plate-fog .words { display: grid; align-content: start; gap: clamp(1.75rem, 5vh, 3rem); padding-top: clamp(5.5rem, 14vh, 8rem); padding-bottom: var(--foot); }
+.plate-fog .tell { container-type: inline-size; }
+.plate-fog h2 { font-size: clamp(1.5rem, 8.1cqw, 3.5rem); text-wrap: nowrap; }
+.plate-fog h2 span { display: block; width: fit-content; transition: color var(--motion-base) linear; }
+.plate-fog .tell p { max-width: 24em; }
+.plate-fog[data-step] h2 span { color: rgb(var(--ink) / .5); }
+.plate-fog[data-step="1"] h2 span:nth-child(1), .plate-fog[data-step="2"] h2 span:nth-child(2),
+.plate-fog[data-step="3"] h2 span:nth-child(3), .plate-fog[data-step="4"] h2 span:nth-child(4) { color: rgb(var(--ink)); }
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .plate-fog .words { grid-template-columns: minmax(0, 40fr) minmax(0, 60fr); align-content: center; align-items: center; column-gap: clamp(2rem, 4vw, 5rem); padding-top: clamp(5rem, 12vh, 8rem); padding-bottom: clamp(3rem, 9vh, 6rem); min-height: 100vh; min-height: 100svh; }
+  .display { justify-self: end; width: 100%; max-width: calc((100vh - 15rem) * 16 / 9); }
+}
+@media not ((min-width: 900px) and (min-aspect-ratio: 5/4)) {
+  .display { width: 100%; max-width: min(40rem, 46vh * 16 / 9); }
+}
+
+/* A display: a thin dark frame around its screen, standing in the same morning. Everything on the screen is counted
+   in hundredths of its height, as the display itself counts, so the face is the real one at any size. */
+.display {
+  --u: .5625cqw;
+  padding: clamp(3px, .4vw, 7px); border-radius: clamp(6px, .75vw, 12px); background: #0a0e14;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .07), 0 2.2rem 4.5rem -1.6rem rgb(52 66 92 / .42), 0 .6rem 1.4rem -.6rem rgb(52 66 92 / .3);
+}
+.screen { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: clamp(2px, .28vw, 5px); background: #000; container-type: inline-size; color: rgb(var(--dark)); text-shadow: none; }
+.screen > * { position: absolute; inset: 0; font-size: calc(2.4 * var(--u)); line-height: 1; }
+.screen p { margin: 0; max-width: none; font-size: inherit; line-height: inherit; font-weight: inherit; }
+.home { background: #cfd6df center / cover no-repeat; transform-origin: 100% 100%; transition: transform 900ms var(--motion-ease-both); }
+:is(.plate-fog .sky.lit ~ .words, html:not([data-sky])) .home { background-image: url("../assets/sky-fog-wide.webp"); }
+.home > * { position: absolute; }
+.screen .face-name { left: calc(7 * var(--u)); top: calc(7 * var(--u)); font-weight: 560; font-stretch: 106%; letter-spacing: .012em; }
+.screen .face-now { left: calc(7 * var(--u)); bottom: calc(7 * var(--u)); display: flex; align-items: baseline; }
+.face-time { font-size: calc(7 * var(--u)); font-weight: 320; letter-spacing: .01em; font-variation-settings: "opsz" 72; margin-bottom: -.115em; }
+.face-half { margin-left: calc(2.9 * var(--u)); font-weight: 560; font-stretch: 106%; letter-spacing: .03em; }
+.face-weather { align-self: center; width: calc(4.8 * var(--u)); height: calc(4.8 * var(--u)); margin: 0 calc(.8 * var(--u)) calc(-1.2 * var(--u)) calc(2.4 * var(--u)); overflow: visible; }
+.face-temp { font-size: calc(3.8 * var(--u)); font-weight: 430; }
+.face-card {
+  right: calc(7 * var(--u)); bottom: calc(7 * var(--u)); width: calc(25 * var(--u)); padding: calc(2.22 * var(--u)); border-radius: calc(2.8 * var(--u));
+  background: #fff; box-shadow: 0 calc(.15 * var(--u)) calc(.5 * var(--u)) rgb(8 18 34 / .1), 0 calc(1.2 * var(--u)) calc(3.6 * var(--u)) rgb(8 18 34 / .16);
+}
+.face-qr { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.screen .face-how { margin-top: calc(2.2 * var(--u)); padding-top: calc(1.9 * var(--u)); border-top: max(1px, calc(.1 * var(--u))) solid rgb(var(--dark) / .17); line-height: 1.32; font-weight: 460; color: rgb(var(--dark) / .76); }
+.face-how b { font-weight: 640; font-stretch: 106%; color: rgb(var(--dark)); }
+.screen .face-code { margin-top: calc(1.2 * var(--u)); font-size: calc(4.2 * var(--u)); font-weight: 640; letter-spacing: .02em; word-spacing: .56em; white-space: pre; font-variation-settings: "opsz" 72; }
+
+/* The question the display asks its owner. */
+.ask { display: grid; place-items: end center; padding: calc(6 * var(--u)); background: linear-gradient(rgb(0 0 0 / .34), rgb(0 0 0 / .74)); opacity: 0; transition: opacity var(--motion-base) linear; }
+.ask-card {
+  min-width: calc(104 * var(--u)); padding: calc(4.4 * var(--u)) calc(5.6 * var(--u)) 0; border-radius: calc(4.4 * var(--u)); color: rgb(244 248 251);
+  background: linear-gradient(152deg, rgb(255 255 255 / .1), rgb(255 255 255 / .025) 26%, rgb(255 255 255 / 0) 52%), rgb(14 22 34);
+  box-shadow: inset 0 calc(.16 * var(--u)) 0 rgb(255 255 255 / .2), 0 calc(1.6 * var(--u)) calc(5 * var(--u)) rgb(2 6 12 / .42);
+  transform: translateY(40%); transition: transform var(--motion-base) var(--motion-ease-out);
+}
+.screen .ask-kicker { font-size: calc(2.3 * var(--u)); line-height: 1.2; font-weight: 640; font-stretch: 112%; letter-spacing: .1em; text-transform: uppercase; color: rgb(244 248 251 / .72); }
+.screen .ask-title { margin-top: calc(1.5 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.2; font-weight: 440; color: rgb(244 248 251 / .88); }
+.ask-title b { display: block; margin-bottom: calc(.5 * var(--u)); font-size: calc(6.8 * var(--u)); line-height: 1.1; font-weight: 640; font-stretch: 112%; color: rgb(244 248 251); }
+.screen .ask-buttons { display: flex; gap: calc(2 * var(--u)); margin-top: calc(3.6 * var(--u)); }
+.ask-buttons span { padding: calc(1.5 * var(--u)) calc(3.8 * var(--u)) calc(1.6 * var(--u)); border-radius: 99em; background: rgb(255 255 255 / .1); box-shadow: inset 0 0 0 calc(.14 * var(--u)) rgb(255 255 255 / .14); font-size: calc(4.3 * var(--u)); line-height: 1.2; font-weight: 560; white-space: nowrap; }
+.ask-buttons .ask-yes { background: var(--colour-signal); color: var(--colour-text-on-signal); box-shadow: 0 0 0 calc(.55 * var(--u)) rgb(14 22 34), 0 0 0 calc(1.05 * var(--u)) rgb(244 248 251); transition: transform var(--motion-quick) var(--motion-ease-out); }
+.ask-time { position: relative; display: block; height: calc(1.3 * var(--u)); margin: calc(3.6 * var(--u)) 0 calc(3.2 * var(--u)); }
+.ask-time::before { content: ""; position: absolute; inset: 50% 0 auto; height: max(1px, calc(.3 * var(--u))); margin-top: calc(-.15 * var(--u)); border-radius: 1em; background: linear-gradient(90deg, rgb(244 248 251 / 0), rgb(244 248 251 / .78) 88%, rgb(244 248 251 / .14) 88%); }
+.ask-time::after { content: ""; position: absolute; left: 88%; top: 0; width: calc(1.3 * var(--u)); height: calc(1.3 * var(--u)); margin-left: calc(-.65 * var(--u)); border-radius: 50%; background: var(--colour-signal); }
+/* What plays: out of black, as the display itself comes to a cast. */
+.playing { background: #000; opacity: 0; transition: opacity var(--motion-base) linear; }
+.playing::after { content: ""; position: absolute; inset: 0; background: center / cover no-repeat; opacity: 0; transition: opacity var(--motion-base) linear; }
+.plate-fog:is([data-step="3"], [data-step="4"]) .playing::after { background-image: url("../assets/sky-dawn-wide.webp"); }
+
+.plate-fog:is([data-step="3"], [data-step="4"]) .ask { opacity: 1; }
+.plate-fog:is([data-step="3"], [data-step="4"]) .ask-card { transform: none; }
+.plate-fog[data-step="4"] .ask-yes { transform: scale(.94); }
+.plate-fog[data-step="4"] .ask-card { transform: translateY(40%); transition: transform var(--motion-base) var(--motion-ease-in) 220ms; }
+.plate-fog[data-step="4"] .playing { opacity: 1; transition: opacity var(--motion-depart) var(--motion-ease-in) 300ms; }
+.plate-fog[data-step="4"] .playing::after { opacity: 1; transition: opacity var(--motion-arrive) var(--motion-ease-out) 1000ms; }
+/* On a small screen the first moment is close to the card, where the code is. */
+@media (max-width: 899px) { .plate-fog[data-step="1"] .home { transform: scale(1.75); } }
+/* The code somebody typed arrives as a trail, and its light is the light in the code on the card. */
+.arrive { --trail: 12 24 38; }
+.arrive .flight-trail { top: -2px; height: 4px; opacity: .6; }
+.arrive .flight-light { left: -5px; top: -5px; width: 10px; height: 10px; box-shadow: 0 0 10px 1px rgb(20 184 166 / .5); }
+.arrive.go { visibility: visible; animation: gone 1ms linear 1150ms forwards; }
+.arrive.go .flight-trail { animation: reach 820ms var(--motion-ease-both) forwards, fade 320ms linear 820ms forwards; }
+.arrive.go .flight-light { animation: fly 820ms var(--motion-ease-both) forwards, fade 200ms linear 940ms forwards; }
+.plate-fog[data-step="2"] .face-code .code-dash::after { animation: landed 700ms var(--motion-ease-out) 800ms; }
+@keyframes fade { to { opacity: 0; } }
+@keyframes gone { to { visibility: hidden; } }
+@keyframes landed { 0% { box-shadow: 0 0 0 0 rgb(20 184 166 / .55); } 100% { box-shadow: 0 0 0 1.4em rgb(20 184 166 / 0); } }
+
+/* ---- Noon: four things, said large ---- */
+.plate-day h2 { font-size: clamp(2.75rem, 1.2rem + 6.4vw, 6.5rem); line-height: 1; letter-spacing: -.03em; }
+.plate-day .words { padding-top: clamp(6rem, 17vh, 11rem); }
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .plate-day .words { display: grid; grid-template-columns: minmax(0, 52fr) minmax(0, 48fr); align-content: start; align-items: end; column-gap: clamp(2rem, 4vw, 5rem); }
+  .plate-day .words > p:not(.clock) { margin: 0 0 .9em; max-width: 25em; }
+}
+
+/* ---- The evening: low, on the light of the sun ---- */
+.plate-gold .words { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100vh; min-height: 100svh; padding-bottom: calc(var(--foot) + 1rem); }
+.plate-gold h2 { max-width: 11em; }
+.plate-gold .words > p:not(.clock, .links) { max-width: 27em; }
+.plate-gold .links { padding-right: 8rem; }
+@media (orientation: portrait) { .plate-gold .words { padding-bottom: 27vh; } }
+
+/* ---- Dusk: the sky has the plate ---- */
+.plate-dusk h2 { max-width: 12em; }
+.plate-dusk .words > p:not(.clock) { max-width: 27em; }
+@media (orientation: portrait) { .plate-dusk .words { padding-top: 27vh; } }
+
+/* ---- The night: where it works, and the rest ---- */
+.plate-night .words { padding-top: 0; padding-bottom: var(--foot); }
+.part { max-width: 74rem; padding-top: clamp(6rem, 20vh, 11rem); scroll-margin-top: -2rem; }
+.part .lede { max-width: 31em; color: rgb(var(--ink) / .8); }
+.where { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); column-gap: 2rem; margin-top: 2.6rem; padding-top: 1.5rem; border-top: 1px solid rgb(var(--ink) / .16); }
+.where:first-of-type { margin-top: clamp(3rem, 8vh, 4.5rem); }
+.where h3 { padding-top: .5rem; font-size: var(--type-body); font-weight: 450; line-height: 1.5; color: rgb(var(--ink) / .72); }
+.where ul { list-style: none; padding: 0; }
+.where li { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) 7.25rem; column-gap: 2rem; align-items: baseline; padding: .5rem 0; }
+.where .name { font-size: clamp(1.1875rem, 1.1rem + .35vw, 1.375rem); font-weight: 540; letter-spacing: -.008em; line-height: 1.3; text-decoration: none; }
+.where .name:hover { text-decoration: underline; }
+.where .note { font-size: 1rem; line-height: 1.45; color: rgb(var(--ink) / .74); }
+.where .state { font-size: .9375rem; font-weight: 500; white-space: nowrap; }
+.where li[data-state="building"] :is(.name, .state) { font-weight: 450; color: rgb(var(--ink) / .78); }
+/* The light is on where it works. */
+.where .state::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .6em; border-radius: 50%; vertical-align: .08em; }
+.where li[data-state="today"] .state::before { background: var(--colour-signal); box-shadow: 0 0 .6em rgb(20 184 166 / .8); }
+.where li[data-state="testing"] .state::before { box-shadow: inset 0 0 0 1.5px var(--colour-signal); }
+.where li[data-state="building"] .state::before { box-shadow: inset 0 0 0 1.5px rgb(var(--ink) / .34); }
+.where code { font: inherit; }
+@media (max-width: 899px) {
+  .where { grid-template-columns: minmax(0, 1fr); }
+  .where h3 { padding: 0 0 .4rem; }
+  .where li { grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding: .7rem 0; }
+  .where .note { grid-column: 1 / -1; grid-row: 2; margin-top: .2rem; }
+}
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: clamp(4rem, 12vh, 6rem) clamp(3rem, 8vw, 8rem); }
+.pair > div { scroll-margin-top: 6rem; max-width: 30rem; }
+.pair h2 { font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem); }
+
+footer { margin-top: clamp(7rem, 24vh, 13rem); font-size: .9375rem; }
+footer .logo svg { height: 1.75rem; }
+.words footer p { margin-top: 1.5rem; font-size: .9375rem; color: rgb(var(--ink) / .74); max-width: none; }
+footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5rem); margin-top: 1.25rem; font-weight: 540; }
+
+/* ---- With scripts: the skies stand still and follow one another as the page is moved ---- */
+.pinned .top { position: fixed; transition: color var(--motion-base) linear; }
+.pinned .plate { height: 135vh; min-height: 0; }
+.pinned .plate-now { height: 100vh; height: 100lvh; }
+.pinned .plate-night { height: auto; min-height: 100vh; }
+.pinned .sky { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; opacity: var(--lit, 0); will-change: opacity; }
+.pinned .sky.away { visibility: hidden; }
+.pinned .plate-now .sky { opacity: 1; }
+.pinned .plate:not(.plate-night) .words {
+  position: fixed; inset: 0 0 auto; height: 100vh; height: 100svh; min-height: 0; opacity: var(--said, 0);
+  transform: translate3d(0, var(--shift, 0), 0); pointer-events: none;
+}
+.pinned .plate:not(.plate-night) .words.here { pointer-events: auto; }
+.pinned .plate-night .words { padding-top: 28vh; }
+.pinned .plate-night .part:first-child { padding-top: 0; }
+
+/* ---- An address with nothing at it ---- */
+.lost .words { min-height: 100vh; min-height: 100svh; padding-top: clamp(8rem, 30vh, 18rem); }
+
+@media (prefers-reduced-motion: reduce) {
+  .code-dash::before, .code-dash::after, .code-box input:placeholder-shown ~ .code-caret { animation: none; }
+  .sky-live, .code-go, .code-line, .home, .plate-fog h2 span { transition: none; }
+}
+@media (forced-colors: active) {
+  .code-shadow { visibility: hidden; }
+  .code-line, .code-caret { background: CanvasText; opacity: 1; }
+}

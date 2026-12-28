@@ -122,10 +122,18 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: web, path: apps/web/dist }
       - run: bun install --frozen-lockfile
+      - name: The site
+        run: bun run build && bun run test
+        working-directory: site
+      - run: bunx playwright install --with-deps chromium
+        working-directory: site
+      - name: The site in a browser, under the relay's policy
+        run: bun run test:browser
+        working-directory: site
       - run: bun run test
         working-directory: relay/cloudflare
-      - name: The bundle that would be deployed
-        run: bun run build && bun run wrangler deploy --dry-run
+      - name: The bundle that would be deployed, with the site at / and the web sender at /send
+        run: bun run build && grep -q 'code-input' dist/index.html && test -f dist/send.html && bun run wrangler deploy --dry-run
         working-directory: relay/cloudflare
       # In workerd on this machine. It needs no account.
       - name: Conformance
