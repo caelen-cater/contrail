@@ -108,7 +108,7 @@ const approve = () => until('someone to ask', async () => (await tv.status()).ap
 /** Shares the screen, unless it is shared already. */
 async function share(): Promise<void> {
   if (phone.view?.scene === 'mirror') return
-  if (phone.view?.scene !== 'ready') await atTheDisplay()
+  await atTheDisplay()
   await phone.tap('Share this screen')
   await phone.agreeToFilm().catch(async () => {
     // On a slow emulator the part of the system that asks may end instead, right after the start.
@@ -350,6 +350,8 @@ const steps: Record<string, () => Promise<string | void>> = {
       const times = readFrames(tv.frames).map(frame => frame.at / 1000).filter(time => time > at - 3000)
       return Math.max(...times.slice(1).map((time, i) => time - times[i]!)) / 1000
     }
+    // 3 is the lock that works behind another app, up to Android 13. 0 is none.
+    const lock = (await phone.shell('dumpsys', 'wifi').nothrow().text()).split('\n').map(line => line.trim()).find(line => /^m?Current ?op(erating)? ?mode/i.test(line)) ?? 'the system does not say which lock there is on the Wi-Fi'
     const before = await network()
     const away = await wifi('disable', 20_000)
     const meanwhile = await network()
@@ -358,7 +360,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.press('HOME')
     await phone.say('stop')
     await idle()
-    return `from ${before} to ${meanwhile} in ${away.toFixed(1)} s without a picture, and back in ${back.toFixed(1)} s`
+    return `from ${before} to ${meanwhile} in ${away.toFixed(1)} s without a picture, and back in ${back.toFixed(1)} s. ${lock}`
   },
 
   async 'the sound of the phone plays on the display'() {
@@ -503,9 +505,13 @@ const steps: Record<string, () => Promise<string | void>> = {
     const pick = async (name: string) => {
       await Bun.sleep(1500)
       await phone.picture(name)
-      await phone.tap(/^plan\.png|^(photo|image|picture|media)\b.*\d/i, 40_000)
-      const more = (await phone.nodes()).find(({ text }) => /^(Done|Add|Select|Open)\b/i.test(text))
-      if (more) await phone.tap(more.text)
+      // A tap that comes while the list is still being filled is lost.
+      for (let i = 0; i < 4 && phone.view?.scene === 'ready'; i++) {
+        await phone.tap(/^plan\.png|^(photo|image|picture|media)\b.*\d/i, 40_000).catch(error => { if (phone.view?.scene === 'ready') throw error })
+        await Bun.sleep(1500)
+        const more = (await phone.nodes()).find(({ text }) => /^(Done|Add|Select|Open)\b/i.test(text))
+        if (more) await phone.tap(more.text)
+      }
       await tv.waitFor('the photo', ({ cast }) => cast.state === 'playing' && cast.media?.mime === 'image/png', 60_000)
       await phone.waitFor('the photo on the card', view => view.scene === 'remote' && view.playing?.mime === 'image/png')
       await phone.tap('Stop')
@@ -542,7 +548,9 @@ const steps: Record<string, () => Promise<string | void>> = {
     try {
       await $`cp ${join(made.folder, 'film.mp4')} ${join(made.folder, 'quay.mp4')}`.quiet()
       await shareFile(await inTheGallery('quay.mp4', 'video'), 'video/mp4')
-      await phone.tap('Kitchen TV')
+      await phone.find(/^Where should/)
+      // Its code says where the display is on the network, which it cannot tell the emulator by itself.
+      await phone.say(`open ${(await tv.status()).pairing.url}`)
       const { cast } = await tv.waitFor('the video', ({ cast }) => cast.state === 'playing' && cast.media?.title === 'quay', 60_000)
       expect(cast.session?.mode === 'url', `it came as ${cast.session?.mode}`)
       await phone.waitFor('the remote control', view => view.scene === 'remote')

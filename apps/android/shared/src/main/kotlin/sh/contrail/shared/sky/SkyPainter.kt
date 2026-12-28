@@ -73,6 +73,12 @@ class SkyPainter {
         it.scene?.face(glass, gap)
     }
 
+    /**
+     * Leaves the picture as it is while something else lies over the app, such as a question of the system. Where the
+     * graphics card is slow, whoever asks needs all of it.
+     */
+    fun still(on: Boolean) = ask { it.still = on }
+
     fun close() {
         thread?.let { asked.put { easel -> easel.over = true } }
         thread = null
@@ -86,7 +92,7 @@ class SkyPainter {
         try {
             while (!easel.over) {
                 val scene = easel.scene
-                if (scene == null || !easel.painting) {
+                if (scene == null || !easel.painting || (easel.still && seen.value != null)) {
                     asked.take()(easel)
                     continue
                 }
@@ -109,6 +115,7 @@ class SkyPainter {
     private inner class Easel {
         var over = false
         var painting = false
+        var still = false
         var scene: Scene? = null
         var world: World? = null
         var face: Pair<List<Scene.Glass>, Double>? = null

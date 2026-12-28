@@ -83,6 +83,16 @@ class MainActivity : ComponentActivity() {
         if (soundBlocked && allowed(Manifest.permission.RECORD_AUDIO)) sound(true)
     }
 
+    override fun onResume() {
+        super.onResume()
+        painter.still(false)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        painter.still(true)
+    }
+
     override fun onStop() {
         super.onStop()
         phone.back()

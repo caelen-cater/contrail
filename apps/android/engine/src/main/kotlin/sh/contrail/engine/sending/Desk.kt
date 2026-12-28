@@ -78,6 +78,9 @@ class Desk(
     internal val me by lazy { deviceId(vault.identity) }
     private var known = emptyList<StoredPairing>()
     private var nearby = emptyMap<String, DiscoveredReceiver>()
+
+    /** Where a display was on this network when its code was scanned. Many networks do not pass on what displays say about themselves. */
+    private val scanned = HashMap<String, List<String>>()
     private var ready = false
 
     private var codeLength: Pair<String, Int?>? = null
@@ -348,6 +351,7 @@ class Desk(
             leave()
             return fail(Failure(Reason.BAD_LINK, error.toString()))
         }
+        scanned[read.receiver] = read.addresses
         goTo(read.receiver, Way(LinkTarget.Link(link), scanned = true, onlyNearby = read.relay == null))
     }
 
@@ -480,7 +484,7 @@ class Desk(
 
     internal fun pairing(id: String) = known.firstOrNull { it.receiver == id }
 
-    internal fun addresses(id: String) = nearby[id]?.addresses.orEmpty()
+    internal fun addresses(id: String) = (nearby[id]?.addresses.orEmpty() + scanned[id].orEmpty()).distinct()
 
     internal fun keep(pairing: StoredPairing) {
         known = listOf(pairing) + known.filter { it.receiver != pairing.receiver }

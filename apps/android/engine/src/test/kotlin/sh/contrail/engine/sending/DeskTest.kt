@@ -120,6 +120,10 @@ class DeskTest {
         desk.scene(Scene.READY)
 
         desk.home()
+        // A network that keeps what displays announce to itself. The code still says where this one is.
+        desk.open(link())
+        desk.until("the display behind the code, without a question") { it.scene == Scene.READY && it.modes != null }
+        desk.home()
         // Without a server, a display is found by what it announces on the network.
         desk.nearby(listOf(nearby()))
         val known = desk.until("the display on the network") { it.scene == Scene.HOME && it.displays.any(Display::nearby) }.displays.single()
