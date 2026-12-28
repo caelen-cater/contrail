@@ -68,6 +68,11 @@ export class LinkDriver extends Emitter<LinkEvents> {
     })
   }
 
+  /** From now on. A display that has let us in hears it at once, and any other when it is asked. */
+  rename(name: string): void {
+    this.#do(now => this.#link.rename(now, name))
+  }
+
   proceed(): void {
     this.#do(now => this.#link.proceed(now))
   }

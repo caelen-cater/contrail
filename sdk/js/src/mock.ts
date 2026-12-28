@@ -27,7 +27,7 @@ export interface Scenario {
   /** What is on the display already, and whose it is. */
   on?: 'their film' | 'their screen' | 'my film' | 'my stream' | 'my picture'
   /** What happens a few seconds after something of ours is up. */
-  then?: 'covered' | 'dark' | 'drop' | 'gone' | 'replaced' | 'stopped' | 'receiver' | 'idle too long'
+  then?: 'covered' | 'dark' | 'drop' | 'gone' | 'off' | 'replaced' | 'stopped' | 'receiver' | 'idle too long'
   /** What this browser can capture. */
   can?: Partial<CaptureSupport>
   /** What the person picks in the browser's window. */
@@ -61,6 +61,7 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   dark: { ask: 'nobody', then: 'dark' },
   drop: { ask: 'nobody', then: 'drop' },
   gone: { ask: 'nobody', then: 'gone' },
+  off: { ask: 'nobody', then: 'off' },
   replaced: { ask: 'nobody', then: 'replaced' },
   stopped: { ask: 'nobody', then: 'stopped' },
   receiver: { ask: 'nobody', then: 'receiver' },
@@ -278,6 +279,7 @@ class MockSession extends Emitter<SessionEvents> implements Session {
   status: Status | null = null
   mine: Mine | null = null
   connection: 'up' | 'down' = 'up'
+  off = false
   readonly #owner: MockContrail
   readonly #scenario: Scenario
   readonly #clock: Clock
@@ -454,6 +456,9 @@ class MockSession extends Emitter<SessionEvents> implements Session {
         return this.#connect('up')
       case 'gone':
         return this.#connect('down')
+      case 'off':
+        this.off = true
+        return this.#connect('down')
       case 'replaced':
         this.#display.set({ state: 'playing', session: { sid: 'sams-turn-1', mode: 'url', owner: SAM }, media: FILM })
         return this.#finish({ mode, reason: 'replaced', by: SAM.name })
@@ -541,6 +546,7 @@ class MockSession extends Emitter<SessionEvents> implements Session {
   }
 
   #connect(connection: 'up' | 'down'): void {
+    if (connection === 'up') this.off = false
     this.connection = connection
     this.emit('connection', connection)
   }

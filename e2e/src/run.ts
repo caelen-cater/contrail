@@ -417,6 +417,52 @@ const tests: Record<string, Test> = {
     await sam.reads(/^Playing on Veranda/)
   },
 
+  async 'the display asks about the name that the page has just been given, by link and by code'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Workshop', relay)
+    for (const [name, come] of [
+      ['Mia', (person: Person) => person.scan(receiver)],
+      ['Sam’s laptop', (person: Person) => person.typeCode(relay, receiver)],
+    ] as const) {
+      const person = await Person.arrive(browser)
+      await come(person)
+      await person.reads(/^Share to/)
+      await person.click('Change')
+      await person.page.getByLabel('What displays call this browser').fill(name)
+      await person.click('Save')
+      await person.see(`Displays call this browser ${name}`)
+      await person.playLink(`${media.origin}/film.mp4`)
+      const { approval } = await receiver.waitFor('the question', ({ approval }) => approval !== null)
+      expect(approval!.name === name, `the display asks about ${approval!.name}`)
+      await person.see(new RegExp(`^${name}\\s+wants to share here`))
+      await receiver.approve()
+      await person.reads(/^Playing on Workshop/)
+
+      // One that knows this browser hears about another name as well, without a question.
+      await person.click(/^Stop/)
+      await person.reads(/^Share to Workshop/)
+      await person.click('Change')
+      await person.page.getByLabel('What displays call this browser').fill(`${name} again`)
+      await person.click('Save')
+      await until('the new name on the display', async () => (await receiver.names()).includes(`${name} again`))
+      await person.leave()
+    }
+  },
+
+  async 'a display that is switched off says so to the page, and is there again when it is back'({ world, relay, browser }) {
+    const receiver = await world.receiver('Gallery', relay)
+    const sam = await Person.arrive(browser)
+    await sam.openPattern()
+    await sam.scan(receiver)
+    await sam.click('Share this screen')
+    await receiver.approve()
+    await sam.reads(/^Your .* is on Gallery/)
+    await world.switchOff('Gallery')
+    await sam.reads(/^Gallery was switched off/, 5000)
+    await sam.page.getByRole('button', { name: 'Forget Gallery' }).waitFor()
+    await world.receiver('Gallery', relay)
+    await sam.reads(/^Share to Gallery/, 25_000)
+  },
+
   async 'a display that has lost its power is not said to be playing, and comes back by itself'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Attic', relay)
     const ana = await Person.arrive(browser)

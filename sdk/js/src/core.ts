@@ -46,6 +46,7 @@ export type EndReason =
 export type LinkEvent =
   | { event: 'phase'; phase: 'connecting' | 'reached' | 'waiting' | 'ready' | 'reconnecting' | 'ended' }
   | { event: 'presence'; online: boolean }
+  | { event: 'switched-off' }
   | { event: 'path'; path: 'direct' | 'relay' }
   | { event: 'hello' | 'approval' | 'caps' | 'status' | 'session-closed' | 'rtc-ice'; body: Body }
   | { event: 'answer'; id: number; type?: string; body?: Body; error?: 'refused' | 'no-answer' | 'too-long' | 'ended' }

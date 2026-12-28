@@ -62,7 +62,10 @@ export interface Contrail {
   readonly id: string | null
   /** The host that typed codes are looked up on when none is named. */
   readonly relay: string
-  /** What displays call this sender, such as "Chrome on Mac". At most 64 bytes. Setting it is remembered. */
+  /**
+   * What displays call this sender, such as "Chrome on Mac". At most 64 bytes. Setting it is remembered,
+   * and a display that is connected hears it at once.
+   */
   name: string
   /** Displays this sender can come back to without a code, the last one used first. */
   readonly devices: readonly Device[]
@@ -258,6 +261,11 @@ export interface Session {
   readonly status: Status | null
   readonly mine: Mine | null
   readonly connection: 'up' | 'down'
+  /**
+   * `true` while the connection is `down` because the display has said that it is being switched off.
+   * It may only be restarting, so it is still looked for.
+   */
+  readonly off: boolean
   /** The position of what is on the display at this moment, in milliseconds. */
   readonly position: number
 

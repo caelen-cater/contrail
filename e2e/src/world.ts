@@ -158,9 +158,18 @@ export class World {
   }
 
   /** Pulls the plug of a display. */
-  async unplug(name: string): Promise<void> {
+  unplug(name: string): Promise<void> {
+    return this.#end(name, 'SIGKILL')
+  }
+
+  /** Switches a display off the proper way, so that it can say goodbye. */
+  switchOff(name: string): Promise<void> {
+    return this.#end(name, 'SIGTERM')
+  }
+
+  async #end(name: string, how: 'SIGKILL' | 'SIGTERM'): Promise<void> {
     const [found] = this.#processes.filter(running => running.name === name).toReversed()
-    found?.process.kill('SIGKILL')
+    found?.process.kill(how)
     await found?.process.exited
   }
 
@@ -237,12 +246,20 @@ export class Receiver {
     return this.call('POST', 'show', { url, durationSec })
   }
 
-  /** Forgets everybody who was let in for good. */
+  /** Everybody who was let in for good. */
+  async #devices(): Promise<{ id: string; name: string }[]> {
+    const answer = await fetch(`${this.address}/v1/devices`, { headers: { authorization: `Bearer ${this.#key}` } })
+    return ((await answer.json()) as { devices: { id: string; name: string }[] }).devices
+  }
+
+  async names(): Promise<string[]> {
+    return (await this.#devices()).map(({ name }) => name)
+  }
+
   async forgetAll(): Promise<void> {
-    const headers = { authorization: `Bearer ${this.#key}` }
-    const { devices } = (await (await fetch(`${this.address}/v1/devices`, { headers })).json()) as { devices: { id: string }[] }
+    const devices = await this.#devices()
     if (!devices.length) throw new Error('the display knows nobody')
-    for (const { id } of devices) await fetch(`${this.address}/v1/devices/${id}`, { method: 'DELETE', headers })
+    for (const { id } of devices) await fetch(`${this.address}/v1/devices/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${this.#key}` } })
   }
 
   end(): Promise<ReceiverStatus> {

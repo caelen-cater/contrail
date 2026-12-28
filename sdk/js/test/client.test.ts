@@ -29,14 +29,20 @@ class Display extends Emitter<LinkEvents> {
     this.say('caps', { modes: ['url', 'mirror', 'file'] })
     this.shows('idle')
   }
+  name = ''
+  rename(name: string) { this.name = name }
   forget() {}
   close() { this.isClosed = true }
 
   say(event: 'hello' | 'approval' | 'caps' | 'status' | 'session-closed', body: Body): void {
     this.emit(event, { event, body } as never)
   }
-  isReached(): void {
-    this.emit('phase', { event: 'phase', phase: 'reached' })
+  is(phase: 'reached' | 'reconnecting' | 'ready'): void {
+    this.emit('phase', { event: 'phase', phase })
+  }
+  isSwitchedOff(): void {
+    this.emit('switched-off', { event: 'switched-off' })
+    this.is('reconnecting')
   }
   goes(why: string): void {
     this.emit('ended', { event: 'ended', reason: 'closed', why })
@@ -98,12 +104,37 @@ describe('a display that has forgotten this browser', () => {
 
     const pairing = contrail.pair(LINK)
     await Promise.resolve()
-    Display.now.isReached()
+    Display.now.is('reached')
     const again = await pairing
     expect([again.known, asked.mock.calls.length]).toEqual([false, 1])
     expect((await contrail.connect(again)).device.name).toBe('Kitchen TV')
     expect(asked).toHaveBeenCalledTimes(2)
     asked.mockRestore()
+  })
+})
+
+describe('a new name', () => {
+  it('reaches the display that has not asked yet, and the one that is connected', async () => {
+    const { contrail, display } = await start()
+    const pairing = contrail.pair('https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=contrail.sh#k=3q2-7wAAAAAAAAAAAAAAAA')
+    await Promise.resolve()
+    const other = Display.now
+    other.is('reached')
+    await pairing
+    contrail.name = 'Mia'
+    expect([display.name, other.name]).toEqual(['Mia', 'Mia'])
+  })
+})
+
+describe('a display that goes away', () => {
+  it('says whether it was switched off or only cannot be reached', async () => {
+    const { session, display } = await start()
+    const seen: unknown[] = []
+    session.on('connection', connection => seen.push([connection, session.off]))
+    display.isSwitchedOff()
+    display.is('ready')
+    display.is('reconnecting')
+    expect(seen).toEqual([['down', true], ['up', false], ['down', false]])
   })
 })
 

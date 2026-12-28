@@ -332,6 +332,13 @@ export class App {
       if (this.#state.connection === 'down') this.#note(null)
       return this.store.set({ connection, gone: null })
     }
+    if (this.#session?.off) {
+      this.#note(null)
+      this.store.set({ connection, gone: new ContrailError('switched_off') })
+      // What comes from this page went with it, and is not going on when it is back.
+      if (this.#state.mine && this.#state.mine.mode !== 'url') this.stop()
+      return
+    }
     this.#missing = [
       setTimeout(() => {
         this.#note(null)
@@ -354,6 +361,8 @@ export class App {
 
   #ended(end: CastEnd, ours: string | undefined): void {
     this.#letGo()
+    // It was switched off, which says it all.
+    if (this.#session?.off) return
     const tv = this.#state.device?.name ?? 'the display'
     if (end.reason === 'error') return this.#fail(end.error ?? new ContrailError('unexpected'))
     const notes: Record<Exclude<CastEnd['reason'], 'error'>, string | null> = {

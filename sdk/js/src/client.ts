@@ -93,6 +93,9 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
 
   set name(name: string) {
     this.#known.name = name
+    // One that was reached and has not asked yet is to ask about the new name. It is what the person compares.
+    for (const { driver } of this.#openings.values()) driver.rename(this.name)
+    for (const session of this.#sessions) session.rename(this.name)
   }
 
   get devices(): readonly Device[] {
@@ -356,6 +359,7 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   status: Status | null = null
   mine: Mine | null = null
   connection: 'up' | 'down' = 'up'
+  off = false
   readonly #driver: LinkDriver
   readonly #me: string
   readonly #policy: RTCIceTransportPolicy
@@ -381,10 +385,15 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     driver.on('caps', ({ body }) => this.#hasCaps(body as unknown as Caps))
     driver.on('status', ({ body }) => this.#hasStatus(body as unknown as Status))
     driver.on('session-closed', ({ body }) => this.#closedByDisplay(body as { sid: string; reason: string }))
+    driver.on('switched-off', () => (this.off = true))
     driver.on('phase', ({ phase }) => {
       if (phase === 'reconnecting') this.#connect('down')
       if (phase === 'ready') this.#connect('up')
     })
+  }
+
+  rename(name: string): void {
+    this.#driver.rename(name)
   }
 
   get position(): number {
@@ -730,6 +739,7 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
 
   #connect(connection: 'up' | 'down'): void {
     if (connection === this.connection) return
+    if (connection === 'up') this.off = false
     this.connection = connection
     this.emit('connection', connection)
   }

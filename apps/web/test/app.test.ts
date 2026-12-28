@@ -443,6 +443,22 @@ describe('when the connection to the display drops', () => {
   })
 })
 
+describe('when the display is switched off', () => {
+  it('says so at once, lets go of the screen, and is there again when the display is', async () => {
+    const { app, scene, state, streams } = start('off')
+    void app.shareScreen()
+    await pass(8 * SECONDS)
+    expect([scene(), troubleOf(state())?.reason]).toEqual(['trouble', 'switched_off'])
+    expect(streams[0]!.track.stopped).toBe(true)
+    expect(holdsThePicture(state())).toBe(false)
+    const session = app.session as unknown as { off: boolean; emit(event: 'connection', value: 'up' | 'down'): void }
+    session.off = false
+    session.emit('connection', 'up')
+    await pass(100)
+    expect([scene(), state().note]).toEqual(['ready', null])
+  })
+})
+
 describe('while something of ours is up', () => {
   it('stops the capture at once on stop', async () => {
     const { app, scene, streams } = start('open')
