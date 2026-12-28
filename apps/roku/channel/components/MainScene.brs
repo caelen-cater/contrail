@@ -26,6 +26,7 @@ sub init()
     m.shown = "start"
     m.moving = false
     m.orders = []
+    m.early = []
 
     m.receiver.observeField("news", "onNews")
     m.weather.observeField("weather", "onWeather")
@@ -69,13 +70,21 @@ sub wearColours()
     m.top.palette = palette
 end sub
 
+' The receiver hears nothing before it has said something: until then its thread may not be listening.
 sub command(order as object)
-    m.receiver.command = order
+    if m.early <> invalid then m.early.push(order) else m.receiver.command = order
 end sub
 
 ' ------------------------------------------------------------------ what the receiver says
 
 sub onNews(event as object)
+    if m.early <> invalid
+        early = m.early
+        m.early = invalid
+        for each order in early
+            command(order)
+        end for
+    end if
     for each item in event.getData()
         what = item.what
         if what = "offer"
@@ -289,6 +298,7 @@ end sub
 sub onCheck()
     if not m.top.check then return
     m.settings.open = true
+    m.settings.callFunc("go", "check")
     m.settings.wish = { do: "check", value: "" }
 end sub
 

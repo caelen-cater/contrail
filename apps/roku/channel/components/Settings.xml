@@ -2,6 +2,8 @@
 <!-- The settings of this display: a list that is walked through with the remote, and a sentence about each line. -->
 <component name="Settings" extends="Group">
     <interface>
+        <!-- Turns to a page, by its name in Settings.brs. -->
+        <function name="go" />
         <!-- As settingsRead has them. -->
         <field id="values" type="assocarray" onChange="draw" />
         <!-- [{ id, name }]: who gets in without being asked about. -->
