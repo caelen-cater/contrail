@@ -796,17 +796,19 @@ test("limits.lookups", "16", "An address may look up 60 codes a minute, and not 
 test("limits.sockets", "16", "An address may open 60 sockets a minute, and not 600, and is told with 429 before the upgrade", async ({ target }) => {
   const room = P.newIdentity().deviceId;
   await sleep(61_000);
-  for (let i = 1; i <= 601; i++) {
-    const socket = await target.tryOpen(room);
-    if (socket) {
-      void socket.close();
-      continue;
-    }
-    check(i > 60, "the relay refused a socket too early", "60 sockets a minute", `refused number ${i}`);
+  const from = performance.now();
+  // Ten at a time. One by one, a relay that is far away never sees 600 within a minute.
+  for (let opened = 0; opened <= 600; ) {
+    const sockets = await Promise.all(Array.from({ length: 10 }, () => target.tryOpen(room)));
+    for (const socket of sockets) void socket?.close();
+    opened += sockets.filter((socket) => socket !== null).length;
+    if (!sockets.includes(null)) continue;
+    check(opened >= 60, "the relay refused a socket too early", "60 sockets a minute", `refused after ${opened}`);
     const probe = await target.request("GET", `/v1/ws?room=${room}`);
     status(probe, 429, "rate_limited", "/v1/ws over the limit");
     return;
   }
+  if (performance.now() - from > 60_000) skip("opening 600 sockets took more than a minute from here");
   fail("600 sockets were opened within a minute", "a refusal by then", "none");
 }, { ...limited, slow: true });
 
