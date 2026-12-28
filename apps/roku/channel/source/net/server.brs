@@ -20,13 +20,23 @@ function serverStart(port as object) as dynamic
     return invalid
 end function
 
-' This device's addresses with that port, for the link.
+' This device's addresses. There is none while it has no network.
+function deviceAddresses() as object
+    list = []
+    addresses = CreateObject("roDeviceInfo").GetIPAddrs()
+    for each name in addresses
+        address = addresses[name]
+        if address <> "" and address <> "0.0.0.0" then list.push(address)
+    end for
+    return list
+end function
+
+' The same with the server's port, for the link.
 function serverAddresses(server as dynamic) as object
     list = []
     if server = invalid then return list
-    addresses = CreateObject("roDeviceInfo").GetIPAddrs()
-    for each name in addresses
-        list.push(addresses[name] + ":" + server.number.ToStr())
+    for each address in deviceAddresses()
+        list.push(address + ":" + server.number.ToStr())
     end for
     return list
 end function
@@ -103,18 +113,25 @@ sub serverRead(server as object, connection as object, news as object)
     while true
         frame = serverFrame(connection)
         if frame = invalid then return
-        if frame.bad
-            serverClose(server, connection, 4000)
-            news.push({ connection: connection, what: "closed" })
+        if frame.refusal <> 0
+            serverRefuse(server, connection, frame.refusal, news)
             return
         else if frame.kind = 8
-            serverClose(server, connection, 1000)
-            news.push({ connection: connection, what: "closed" })
+            serverRefuse(server, connection, 1000, news)
             return
         else if frame.kind = 9
             serverWrite(server, connection, 10, frame.body)
         else if frame.kind = 0 or frame.kind = 1 or frame.kind = 2
-            if frame.kind <> 0 then connection.parts = { kind: frame.kind, body: frame.body } else if connection.parts <> invalid then connection.parts.body.append(frame.body)
+            if frame.kind <> 0
+                connection.parts = { kind: frame.kind, body: frame.body }
+            else if connection.parts <> invalid
+                ' Each piece may be small and their number endless.
+                if connection.parts.body.Count() + frame.body.Count() > 65536
+                    serverRefuse(server, connection, 4009, news)
+                    return
+                end if
+                connection.parts.body.append(frame.body)
+            end if
             if frame.last and connection.parts <> invalid
                 if connection.parts.kind = 1
                     news.push({ connection: connection, what: "text", text: connection.parts.body.ToAsciiString() })
@@ -125,6 +142,11 @@ sub serverRead(server as object, connection as object, news as object)
             end if
         end if
     end while
+end sub
+
+sub serverRefuse(server as object, connection as object, code as integer, news as object)
+    serverClose(server, connection, code)
+    news.push({ connection: connection, what: "closed" })
 end sub
 
 ' The path and the fields of a request, and how long all of it is. invalid while there is more to come.
@@ -153,7 +175,8 @@ function serverAccept(key as string) as string
     return hashWith("sha1", bytesFromText(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")).ToBase64String()
 end function
 
-' Takes the next whole frame out of what has come in, or gives invalid.
+' Takes the next whole frame out of what has come in, or gives invalid. With a refusal, the connection has to be
+' closed with that code.
 function serverFrame(connection as object) as dynamic
     b = connection.in
     have = b.Count()
@@ -166,13 +189,15 @@ function serverFrame(connection as object) as dynamic
         at = 4
     else if size = 127
         if have < 10 then return invalid
-        ' An envelope is 65,536 bytes at most, so anything with more than 17 bits is one too long.
+        ' Anything with more than 17 bits is too long, whatever it is exactly.
         size = 1048576
-        if b[2] = 0 and b[3] = 0 and b[4] = 0 and b[5] = 0 and b[6] = 0 and b[7] < 16 then size = b[7] * 65536 + b[8] * 256 + b[9]
+        if b[2] = 0 and b[3] = 0 and b[4] = 0 and b[5] = 0 and b[6] = 0 and b[7] < 2 then size = b[7] * 65536 + b[8] * 256 + b[9]
         at = 10
     end if
     ' What a client sends has to be masked.
-    if size > 131072 or b[1] < 128 then return { bad: true }
+    if b[1] < 128 then return { refusal: 4000 }
+    ' No envelope is longer.
+    if size > 65536 then return { refusal: 4009 }
     if have < at + 4 + size then return invalid
     body = bytesSlice(b, at + 4, size)
     for i = 0 to size - 1
@@ -181,7 +206,7 @@ function serverFrame(connection as object) as dynamic
         body[i] = (x or y) - (x and y)
     end for
     connection.in = bytesSlice(b, at + 4 + size, have - at - 4 - size)
-    return { bad: false, last: b[0] >= 128, kind: b[0] and 15, body: body }
+    return { refusal: 0, last: b[0] >= 128, kind: b[0] and 15, body: body }
 end function
 
 ' kind: 1 is text, 2 is binary, 8 closes, 10 answers a ping.

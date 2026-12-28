@@ -7,7 +7,11 @@ const channel = new Channel()
 
 test('the known answers are right', () => {
   assert.equal(channel.call('cipherWorks'), true)
-  for (const { name, right } of channel.call('cipherTimes')) assert.equal(right, true, name)
+  channel.call('cipherParts').forEach((name, step) => {
+    const { ms, ...result } = channel.call('cipherStep', step)
+    assert.deepEqual(result, { name, right: true, gave: result.wanted, wanted: result.wanted })
+    assert.ok(result.wanted.length > 0)
+  })
 })
 
 for (const [what, type, name, wrong] of [
@@ -22,6 +26,10 @@ for (const [what, type, name, wrong] of [
     }
     try {
       assert.equal(channel.call('cipherWorks'), false)
+      // The check has to get to the end on such a machine, whatever happens on the way, and name what is wrong.
+      const steps = channel.call('cipherParts').map((_, step) => channel.call('cipherStep', step))
+      assert.ok(steps.some(({ right }) => !right))
+      for (const { right, gave, wanted } of steps) assert.equal(right, gave === wanted)
     } finally {
       type.prototype[name] = plain
     }

@@ -22,6 +22,18 @@ function announceStart(port as object) as dynamic
     return { socket: socket, id: socket.GetID(), group: group, about: invalid, label: "", taken: 0, left: 0, at: 0&, buffer: bytesNew(9000) }
 end function
 
+' What a sender can know before it connects.
+function announceTexts(rx as object, fingerprint as string) as object
+    texts = ["v=1", "id=" + rx.id, "n=" + rx.name, "fp=" + fingerprint, "c=url"]
+    if rx.relay <> invalid then texts.push("r=" + addressText(rx.relay))
+    if rx.code <> invalid and rx.budget.left > 0 then texts.push("pc=" + rx.code.public)
+    return texts
+end function
+
+sub announceStop(voice as object)
+    voice.socket.Close()
+end sub
+
 ' To be called now and then. What has changed is announced twice, a second apart, and the rest every minute.
 sub announceTick(voice as object, about as object, now as longinteger)
     if voice.about = invalid or FormatJson(about) <> voice.said

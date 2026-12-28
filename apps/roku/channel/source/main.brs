@@ -3,7 +3,7 @@ sub Main(args as object)
     port = CreateObject("roMessagePort")
     screen.SetMessagePort(port)
     ' Voice remotes and other devices on the network talk to a channel through this. There is nothing in this one
-    ' to link to, and an event that nobody takes would stay in the queue.
+    ' to link to, but the check can be asked for while the channel runs, and then it is not started again.
     input = CreateObject("roInput")
     input.SetMessagePort(port)
 
@@ -19,6 +19,7 @@ sub Main(args as object)
         else if type(event) = "roInputEvent"
             if event.isInput()
                 info = event.getInfo()
+                if info.check <> invalid then scene.check = true
                 if info.id <> invalid and info.type = "transport" then input.EventResponse({ id: info.id, status: "unhandled" })
             end if
         end if

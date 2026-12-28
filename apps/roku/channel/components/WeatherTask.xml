@@ -2,7 +2,7 @@
 <!-- Asks Open-Meteo for the weather, and for towns. It asks nothing until someone has named a place. -->
 <component name="WeatherTask" extends="Task">
     <interface>
-        <!-- { do: "weather", place: { lat, lon, country } } or { do: "towns", text }. -->
+        <!-- { do: "weather", place: { name, country, lat, lon } } or { do: "towns", text }. A place is made of texts. -->
         <field id="wish" type="assocarray" alwaysNotify="true" />
         <!-- { code, day, temp, sunrise, sunset }, the last two in minutes of the local day, or invalid. -->
         <field id="weather" type="assocarray" />

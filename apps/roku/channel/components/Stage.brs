@@ -6,9 +6,11 @@ sub init()
     m.load = invalid
     m.hold = false
     m.played = false
+    m.wanted = ""
+    m.told = ""
+    m.toldAt = CreateObject("roTimespan")
 
     m.video.setCertificatesFile("common:/certs/ca-bundle.crt")
-    m.video.initClientCertificates()
     ' The bar that Roku shows over a video, in the colour of the product.
     signal = tokenColours().signal
     m.video.trickPlayBar.filledBarBlendColor = signal
@@ -32,13 +34,13 @@ sub obey(order as object)
     if order.order = "load"
         load(order)
     else if order.order = "play"
-        m.hold = false
-        if m.video.state = "paused" then m.video.control = "resume" else m.video.control = "play"
+        want("playing")
     else if order.order = "pause"
-        m.video.control = "pause"
+        want("paused")
     else if order.order = "seek"
         ' A pause stays a pause. Whether a paused player says where it is now is not documented, so this does.
         paused = m.video.state = "paused"
+        if m.wanted <> "" then paused = m.wanted = "paused"
         m.video.autoplayAfterSeek = not paused
         m.video.seek = order.position / 1000
         if paused then m.top.report = { load: m.load, state: "paused", position: order.position }
@@ -47,9 +49,35 @@ sub obey(order as object)
     end if
 end sub
 
+' Pause and play for a video that has begun, never "play", which starts it from the beginning. Two people can press
+' both within a moment, and what a Roku does with the second one while it is busy with the first is not documented:
+' the second waits until the first has been done.
+sub want(state as string)
+    m.wanted = state
+    if m.told <> "" and m.toldAt.TotalMilliseconds() < 3000 then return
+    m.told = ""
+    if m.video.state = state
+        m.wanted = ""
+        return
+    end if
+    m.told = state
+    m.toldAt.Mark()
+    if state = "paused" then m.video.control = "pause" else m.video.control = "resume"
+end sub
+
+' The player has done something, perhaps what it was told.
+sub settle()
+    if m.wanted = "" then return
+    m.told = ""
+    want(m.wanted)
+end sub
+
 sub halt()
     m.load = invalid
+    m.wanted = ""
+    m.told = ""
     m.top.ready = false
+    m.top.takesKeys = false
     m.video.control = "stop"
     m.video.content = invalid
     m.video.visible = false
@@ -78,6 +106,7 @@ sub load(order as object)
     if order.startAt > 0 then content.playStart = order.startAt \ 1000
     m.video.content = content
     m.video.visible = true
+    m.top.takesKeys = true
     m.video.autoplayAfterSeek = true
     m.video.control = "play"
 
@@ -130,16 +159,18 @@ sub onState()
         if m.hold
             ' It was to be loaded and not played: its first picture is there, and that is where it stops.
             m.hold = false
-            m.video.control = "pause"
+            want("paused")
             return
         end if
         m.played = true
         m.top.ready = true
         report("playing")
+        settle()
     else if state = "paused"
         m.played = true
         m.top.ready = true
         report("paused")
+        settle()
     else if state = "finished"
         report("ended")
     else if state = "error"

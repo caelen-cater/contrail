@@ -109,14 +109,23 @@ export class Simulator {
   }
 
   async press(key) {
+    // One at a time: a key that is written while the simulator moves up the ones before it can be lost.
+    const taken = () => this.until(() => Atomics.load(this.array, DataType.KEY) < 0, 'The end of the last key')
     for (const mod of [0, 100]) {
-      let slot = 0
-      while (slot < 4 && Atomics.load(this.array, DataType.KEY + slot * 3) >= 0) slot++
-      Atomics.store(this.array, DataType.RID + slot * 3, 10)
-      Atomics.store(this.array, DataType.MOD + slot * 3, mod)
-      Atomics.store(this.array, DataType.KEY + slot * 3, KEYS[key] + mod)
+      await taken()
+      Atomics.store(this.array, DataType.RID, 10)
+      Atomics.store(this.array, DataType.MOD, mod)
+      Atomics.store(this.array, DataType.KEY, KEYS[key] + mod)
       await wait(120)
+      await taken()
     }
+  }
+
+  /** What someone on the network sends to the running channel: http://<roku>:8060/input?... */
+  input(values) {
+    const text = JSON.stringify(values)
+    for (let i = 0; i <= text.length; i++) Atomics.store(this.array, brs.DataBufferIndex + i, text.charCodeAt(i) || 0)
+    Atomics.store(this.array, DataType.BUF, brs.BufferType.INPUT)
   }
 
   async until(fits, what, ms = 20_000) {

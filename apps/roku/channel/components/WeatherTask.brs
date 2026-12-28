@@ -62,8 +62,7 @@ function ask(url as string) as dynamic
 end function
 
 function weatherAt(place as object) as dynamic
-    ' Two decimals are a kilometre, which is as near as a forecast needs.
-    url = "https://api.open-meteo.com/v1/forecast?latitude=" + twoDecimals(place.lat) + "&longitude=" + twoDecimals(place.lon)
+    url = "https://api.open-meteo.com/v1/forecast?latitude=" + place.lat + "&longitude=" + place.lon
     url = url + "&current=temperature_2m,weather_code,is_day&daily=sunrise,sunset&timezone=auto&forecast_days=1"
     if readsFahrenheit(place.country) then url = url + "&temperature_unit=fahrenheit"
     answer = ask(url)
@@ -96,7 +95,8 @@ function findTowns(text as string) as object
     if answer = invalid then return towns
     if answer.results = invalid then return towns
     for each result in answer.results
-        town = { name: result.name, region: "", country: "", lat: result.latitude, lon: result.longitude }
+        ' Two decimals are a kilometre, which is as near as a forecast needs.
+        town = { name: result.name, region: "", country: "", lat: twoDecimals(result.latitude), lon: twoDecimals(result.longitude) }
         if result.admin1 <> invalid then town.region = result.admin1
         if result.country_code <> invalid then town.country = result.country_code
         towns.push(town)

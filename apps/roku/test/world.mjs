@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import jsQR from 'jsqr'
 import { channelFolder, root } from './host.mjs'
 
@@ -59,12 +60,28 @@ export async function startFilm() {
   return { url: `http://127.0.0.1:${server.address().port}/film.mp4`, stop: () => server.close() }
 }
 
+/** The conformance suite as a sender: `receiver` mode, which scans the link, asks to be let in and casts the film. */
+export function startSuite(link, film, heard) {
+  const child = spawn('bun', [join(repository, 'spec/conformance/src/main.ts'), 'receiver', link, '--media', film.url, '--wait', '60'], { stdio: ['pipe', 'pipe', 'inherit'] })
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    if (process.env.VERBOSE) console.error(line)
+    heard(line)
+  })
+  return child
+}
+
+/** Whether a line of the suite says that someone has to answer the question on the screen. */
+export const asks = (line) => line.includes('Allow it on its screen')
+
+/** Where a QR code can be: at the foot of the home screen, or at the top while something is cast. */
+const places = { home: [0.7, 0.4, 1, 1], corner: [0.6, 0, 1, 0.4] }
+
 /** What the QR code on the screen says, or null. */
-export function scan({ frame }) {
+export function scan({ frame }, place = 'home') {
   if (!frame) return null
-  // The right third of the picture is where it is, and a third is quicker to look through.
-  const [left, top] = [Math.round(frame.width * 0.7), Math.round(frame.height * 0.4)]
-  const [w, h] = [frame.width - left, frame.height - top]
+  // A part of the picture is quicker to look through than all of it.
+  const [left, top, right, foot] = places[place].map((share, i) => Math.round(share * (i % 2 ? frame.height : frame.width)))
+  const [w, h] = [right - left, foot - top]
   const part = new Uint8ClampedArray(w * h * 4)
   for (let y = 0; y < h; y++) {
     const from = ((top + y) * frame.width + left) * 4
@@ -72,3 +89,21 @@ export function scan({ frame }) {
   }
   return jsQR(part, w, h)?.data ?? null
 }
+
+/** How much of a part of the screen is about one colour. The part is in the pixels of 1920 by 1080. */
+export function share({ frame }, [x, y, width, height], [r, g, b]) {
+  if (!frame) return 0
+  let found = 0
+  let all = 0
+  for (let row = y; row < y + height; row += 3) {
+    for (let column = x; column < x + width; column += 3) {
+      const at = (Math.round((row * frame.height) / 1080) * frame.width + Math.round((column * frame.width) / 1920)) * 4
+      all++
+      if (Math.abs(frame.data[at] - r) + Math.abs(frame.data[at + 1] - g) + Math.abs(frame.data[at + 2] - b) < 24) found++
+    }
+  }
+  return found / all
+}
+
+/** The keys of Roku's keyboard, which lies over everything while it is there. */
+export const keyboardIsSeen = (channel) => share(channel, [490, 405, 636, 330], [47, 54, 65]) > 0.4

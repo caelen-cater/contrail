@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The way in for the next person while somebody casts, in a corner of what is cast (PROTOCOL.md, section 8.1). -->
+<component name="Corner" extends="Group">
+    <interface>
+        <!-- As for Face. -->
+        <field id="offer" type="assocarray" onChange="draw" />
+        <!-- Shows it for fifteen seconds from now on, and takes it away at once. -->
+        <field id="asked" type="boolean" alwaysNotify="true" onChange="come" />
+        <field id="away" type="boolean" alwaysNotify="true" onChange="leave" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/Corner.brs" />
+    <script type="text/brightscript" uri="pkg:/source/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/source/look.brs" />
+    <script type="text/brightscript" uri="pkg:/source/crypto/bytes.brs" />
+    <script type="text/brightscript" uri="pkg:/source/protocol/text.brs" />
+    <children>
+        <Group id="card" opacity="0" />
+        <Animation id="fade" duration="0.26" easeFunction="linear">
+            <FloatFieldInterpolator id="to" fieldToInterp="card.opacity" key="[0, 1]" keyValue="[0, 1]" />
+        </Animation>
+        <Timer id="while" duration="15" />
+    </children>
+</component>

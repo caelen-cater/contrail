@@ -2,7 +2,7 @@
 ' between two of them goes through black, because that is where a video can be put in place or taken away.
 
 sub init()
-    for each id in ["stage", "sky", "drift", "face", "hint", "black", "sign", "signName", "signMore", "settings", "prompt", "receiver", "weather"]
+    for each id in ["stage", "sky", "drift", "face", "hint", "black", "sign", "signName", "signMore", "corner", "settings", "prompt", "receiver", "weather"]
         m[id] = m.top.findNode(id)
     end for
     m.colours = tokenColours()
@@ -27,6 +27,11 @@ sub init()
     m.moving = false
     m.orders = []
     m.early = []
+    ' Who wants to be let in, while the keyboard is still in front of the question.
+    m.atTheDoor = invalid
+    m.owner = ""
+    m.failed = false
+    m.launched = false
 
     m.receiver.observeField("news", "onNews")
     m.weather.observeField("weather", "onWeather")
@@ -37,6 +42,7 @@ sub init()
     m.prompt.observeField("answer", "onAnswer")
     m.settings.observeField("wish", "onWish")
     m.settings.observeField("open", "onSettings")
+    m.settings.observeField("typing", "onTyping")
     m.face.observeField("minute", "onMinute")
     m.sky.observeField("dark", "onInk")
     for each id in ["depart", "arrive", "cover", "uncover"]
@@ -55,6 +61,13 @@ sub init()
     m.receiver.control = "run"
     move("arrive")
     m.top.setFocus(true)
+end sub
+
+' Roku measures how long a channel takes until its home screen is all there. The way in is a part of that.
+sub onHome()
+    if m.launched or m.shown = "start" or m.face.offer = invalid then return
+    if m.face.offer.problem = "connecting" then return
+    m.launched = true
     m.top.signalBeacon("AppLaunchComplete")
 end sub
 
@@ -89,9 +102,13 @@ sub onNews(event as object)
         what = item.what
         if what = "offer"
             m.face.offer = item
+            m.corner.offer = item
+            onHome()
         else if what = "prompt"
-            m.prompt.question = item
+            m.atTheDoor = item
+            if m.settings.typing then m.settings.putAway = true else openTheDoor(700)
         else if what = "promptClosed"
+            m.atTheDoor = invalid
             m.prompt.question = invalid
             focus()
         else if what = "player"
@@ -103,14 +120,29 @@ sub onNews(event as object)
             m.settings.devices = item.devices
         else if what = "check"
             m.settings.times = item.times
-            for each time in item.times
-                print "check: "; time.name; ", "; time.ms; " ms, "; time.right
-            end for
+            time = item.times.Peek()
+            print "check: "; time.name; ", "; time.ms; " ms, "; time.right
+            if not time.right then print "check: gave "; time.gave; " instead of "; time.wanted
         else if what = "broken"
-            m.broken = true
             m.face.offer = { problem: "broken" }
+            onHome()
         end if
     end for
+end sub
+
+' Asks whether to let someone in. Nothing may be in front of the question: whoever cannot see it would answer it
+' with the next key.
+sub openTheDoor(calm as integer)
+    m.corner.away = true
+    m.prompt.calm = calm
+    m.prompt.question = m.atTheDoor
+    m.atTheDoor = invalid
+end sub
+
+sub onTyping()
+    if m.settings.typing then return
+    ' Whoever was typing has pressed OK for every letter, and may take a moment to see what is there now.
+    if m.atTheDoor <> invalid then openTheDoor(1500) else focus()
 end sub
 
 ' Does the orders one after the other. The ones that need a way through black wait for it. What the player does
@@ -127,7 +159,8 @@ sub doOrders()
         order = m.orders[0]
         if order.order = "open"
             m.orders.Shift()
-            sign(order.owner, "")
+            m.owner = order.owner
+            sign(m.owner, "")
             if m.shown = "home"
                 move("depart")
                 return
@@ -139,6 +172,7 @@ sub doOrders()
             end if
             m.orders.Shift()
             m.stage.callFunc("obey", order)
+            m.corner.away = true
             if m.orders.Count() = 0
                 unsign()
                 move("arrive")
@@ -146,7 +180,10 @@ sub doOrders()
             end if
         else
             m.orders.Shift()
+            ' The last one failed, and this is the next one from the same person.
+            if order.order = "load" and m.failed then sign(m.owner, "")
             m.stage.callFunc("obey", order)
+            if m.shown = "cast" then focus()
         end if
     end while
     if not m.moving and m.shown = "black" and m.stage.ready then move("uncover")
@@ -158,8 +195,9 @@ sub move(way as string)
         m.sky.visible = true
         m.drift.visible = true
         m.sky.active = true
-    end if
-    if way = "uncover"
+    else if way = "depart"
+        m.settings.putAway = true
+    else if way = "uncover"
         m.top.findNode("tell").control = "stop"
         m.top.findNode("signAway").keyValue = [m.sign.opacity, 0]
     end if
@@ -173,6 +211,7 @@ sub onMoved()
     m.moving = false
     if m.way = "arrive"
         m.shown = "home"
+        onHome()
     else if m.way = "uncover"
         m.shown = "cast"
         unsign()
@@ -182,6 +221,7 @@ sub onMoved()
         m.sky.visible = false
         m.drift.visible = false
         if m.settings.open then m.settings.open = false
+        m.settings.opacity = 1
     end if
     focus()
     proceed()
@@ -191,6 +231,7 @@ end sub
 sub unsign()
     m.top.findNode("tell").control = "stop"
     m.sign.opacity = 0
+    m.failed = false
 end sub
 
 ' Who is about to share, or what went wrong, on black.
@@ -216,6 +257,7 @@ sub onStatus(status as object)
     end if
     m.stage.ready = false
     sign(says[0], says[1])
+    m.failed = true
 end sub
 
 ' ------------------------------------------------------------------ what the player says
@@ -243,7 +285,7 @@ sub focus()
         m.prompt.setFocus(true)
     else if m.settings.open
         m.settings.setFocus(true)
-    else if m.shown = "cast"
+    else if m.shown = "cast" and m.stage.takesKeys
         m.stage.findNode("video").setFocus(true)
     else
         m.top.setFocus(true)
@@ -257,10 +299,14 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
-    if m.shown = "cast" or m.shown = "black"
-        if key <> "back" then return false
-        command({ do: "end" })
-        return true
+    if m.shown = "cast" or m.shown = "black" or (m.moving and m.way = "depart")
+        if key = "back"
+            command({ do: "end" })
+            return true
+        end if
+        ' What the player has no use for shows the way in, for the next person. The key with the star is Roku's.
+        if key <> "options" then m.corner.asked = true
+        return false
     end if
     ' Back from here leaves the channel, as on every Roku.
     if key = "back" then return false
@@ -273,14 +319,15 @@ function onKeyEvent(key as string, press as boolean) as boolean
 end function
 
 sub onSettings()
-    if m.settings.open then m.hint.opacity = 0 else focus()
+    if m.settings.open then m.hint.opacity = 0
+    focus()
 end sub
 
 sub onWish(event as object)
     wish = event.getData()
     if wish.do = "name" or wish.do = "approval" or wish.do = "relay" or wish.do = "place"
         m.values[wish.do] = wish.value
-        settingsWrite(wish.do, wish.value)
+        if wish.do = "place" then settingsWrite("place", placeText(wish.value)) else settingsWrite(wish.do, wish.value)
         m.settings.values = m.values
     end if
     if wish.do = "name" then m.face.name = wish.value
@@ -297,17 +344,18 @@ end sub
 
 sub onCheck()
     if not m.top.check then return
-    m.settings.open = true
-    m.settings.callFunc("go", "check")
-    m.settings.wish = { do: "check", value: "" }
+    if m.shown = "start" or m.shown = "home"
+        m.settings.open = true
+        m.settings.callFunc("go", "check")
+    end if
+    m.settings.times = []
+    command({ do: "check" })
 end sub
 
 ' ------------------------------------------------------------------ the sky and the weather
 
 sub askForWeather()
-    place = invalid
-    if m.values.place <> "" then place = ParseJson(m.values.place)
-    m.weather.wish = { do: "weather", place: place }
+    m.weather.wish = { do: "weather", place: m.values.place }
 end sub
 
 sub onTowns()

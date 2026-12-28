@@ -15,15 +15,17 @@ sub receive()
 
     if not cipherWorks()
         m.top.news = [{ what: "broken" }]
+        onlyCheck()
         return
     end if
-    m.server = serverStart(m.port)
+    m.server = invalid
     m.voice = invalid
-    if m.server <> invalid then m.voice = announceStart(m.port)
+    m.openAt = 0&
+    openDoors()
     begin()
 
     ticked = 0&
-    announced = 0&
+    looked = 0&
     while true
         ' With work to do for later, only a moment is waited for something that is due now.
         patience = 200
@@ -34,14 +36,62 @@ sub receive()
             ticked = clock()
             rxTick(m.rx, ticked)
             if m.server <> invalid then serverTidy(m.server, ticked)
-            if m.voice <> invalid and ticked >= announced + 1000&
-                announced = ticked
-                about = aboutThis()
-                if about <> invalid then announceTick(m.voice, about, ticked)
+            if ticked >= looked + 1000&
+                looked = ticked
+                lookAtNetwork()
             end if
         end if
         perform()
     end while
+end sub
+
+' On a Roku that calculates wrongly there is no receiver, only the check that says what is wrong.
+sub onlyCheck()
+    while true
+        message = wait(0, m.port)
+        if type(message) = "roSGNodeEvent"
+            command = message.getData()
+            if command.do = "check" then tryParts()
+        end if
+    end while
+end sub
+
+' Says after each part what is known by then: on a slow Roku all of them take a while.
+sub tryParts()
+    times = []
+    for part = 0 to cipherParts().Count() - 1
+        times.push(cipherStep(part))
+        m.top.news = [{ what: "check", times: times }]
+    end for
+end sub
+
+' ------------------------------------------------------------------ the network that this Roku is in
+
+' The port for senders on the same network, and the announcement. What does not work now may work later: the
+' network is often not there yet when a channel starts.
+sub openDoors()
+    if clock() < m.openAt then return
+    m.openAt = clock() + 10000&
+    if m.server = invalid then m.server = serverStart(m.port)
+    if m.server <> invalid and m.voice = invalid then m.voice = announceStart(m.port)
+end sub
+
+' A Roku can get its address late, and another one at any time.
+sub lookAtNetwork()
+    openDoors()
+    places = serverAddresses(m.server).Join(" ")
+    if places <> m.places
+        m.places = places
+        rxSetAddresses(m.rx, clock(), addressesFor(m.rx.relay))
+        ' What is joined under one address does not hear what comes to the next.
+        if m.voice <> invalid
+            announceStop(m.voice)
+            m.voice = announceStart(m.port)
+        end if
+    end if
+    if m.voice = invalid then return
+    about = aboutThis()
+    if about <> invalid then announceTick(m.voice, about, clock())
 end sub
 
 ' Milliseconds since the start. The counter of a roTimespan is an Integer, which is full after 24 days.
@@ -82,6 +132,7 @@ sub begin()
     m.fingerprint = keyFingerprint(identity.idk)
 
     settings = settingsRead()
+    m.places = serverAddresses(m.server).Join(" ")
     kept = invalid
     if section.Exists("state") then kept = section.Read("state")
     relay = relayFrom(settings.relay)
@@ -132,16 +183,9 @@ end function
 ' What the network is told about this display (section 7).
 function aboutThis() as dynamic
     rx = m.rx
-    host = invalid
-    addresses = CreateObject("roDeviceInfo").GetIPAddrs()
-    for each name in addresses
-        host = addresses[name]
-    end for
-    if host = invalid then return invalid
-    texts = ["v=1", "id=" + rx.id, "n=" + rx.name, "fp=" + m.fingerprint, "c=url"]
-    if rx.relay <> invalid then texts.push("r=" + addressHostValue(rx.relay))
-    if rx.code <> invalid and rx.budget.left > 0 then texts.push("pc=" + rx.code.public)
-    return { name: rx.name, id: rx.id, host: host, port: m.server.number, texts: texts }
+    addresses = deviceAddresses()
+    if addresses.Count() = 0 then return invalid
+    return { name: rx.name, id: rx.id, host: addresses.Peek(), port: m.server.number, texts: announceTexts(rx, m.fingerprint) }
 end function
 
 function pairedDevices() as object
@@ -165,6 +209,7 @@ sub handle(message as object)
                 return
             end if
         end if
+        if m.server = invalid then return
         for each item in serverEvent(m.server, message.getSocketID(), clock())
             heardDirect(item)
         end for
@@ -199,7 +244,7 @@ sub obey(command as object)
         rxSetAddresses(rx, clock(), addressesFor(relay))
         rxSetRelay(rx, clock(), relay)
     else if command.do = "check"
-        m.top.news = [{ what: "check", times: cipherTimes() }]
+        tryParts()
     end if
 end sub
 

@@ -115,6 +115,8 @@ end sub
 function reading(offer as object) as object
     if offer.problem = "broken"
         return { sign: true, title: "This won" + Chr(8217) + "t work", lines: [[["This Roku gets", "words"]], [["the maths wrong.", "words"]]] }
+    else if offer.problem = "unplugged"
+        return { sign: true, title: "No network", lines: [[["Check this Roku" + Chr(8217) + "s", "words"]], [["connection.", "words"]]] }
     else if offer.problem = "offline"
         return { sign: true, title: "No connection", lines: [[[offer.site, "words"]], [["can" + Chr(8217) + "t be reached.", "words"]]] }
     else if offer.problem = "connecting"
@@ -195,7 +197,7 @@ sub drawCard()
 
     if says.sign = true
         sign = uiPicture(m.card, "pkg:/images/mark.png", x + pad, high + pad, 39, 39, ink)
-        if offer.problem = "offline" then sign.opacity = 0.38
+        if offer.problem = "offline" or offer.problem = "unplugged" then sign.opacity = 0.38
     end if
     if says.title <> invalid then uiText(m.card, says.title, "strong", 26, ink, x + pad, first - 34)
     for i = 0 to lines.Count() - 1

@@ -31,6 +31,18 @@ test('the announcement says where the display is, and what section 7 wants', () 
   assert.deepEqual([services.name, services.data], ['_services._dns-sd._udp.local', '_contrail._tcp.local'])
 })
 
+test('the relay is named as section 5.1 has it, so that a sender finds the right door', () => {
+  const said = (relay) => {
+    const rx = { id: about.id, name: about.name, relay: relay && channel.call('addressParse', relay), code: { public: 'K7' }, budget: { left: 10 } }
+    return channel.call('announceTexts', rx, 'fp')
+  }
+  assert.deepEqual(said('contrail.sh'), ['v=1', `id=${about.id}`, 'n=Kitchen TV', 'fp=fp', 'c=url', 'r=contrail.sh', 'pc=K7'])
+  assert.ok(said('http://192.168.1.5:8080').includes('r=http://192.168.1.5:8080'))
+  assert.ok(said('https://192.168.1.5:8443').includes('r=192.168.1.5:8443'))
+  assert.ok(said('localhost:8080').includes('r=localhost:8080'))
+  assert.ok(!said(null).some((text) => text.startsWith('r=')))
+})
+
 test('questions are answered when they are about this display', () => {
   assert.deepEqual(kinds(ask([{ name: '_contrail._tcp.local', type: 'PTR' }])), ['PTR', 'SRV', 'TXT', 'A'])
   assert.deepEqual(kinds(ask([{ name: '_CONTRAIL._tcp.LOCAL', type: 'ANY' }])), ['PTR', 'SRV', 'TXT', 'A'])

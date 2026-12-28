@@ -2,7 +2,7 @@
 <component name="MainScene" extends="Scene">
     <interface>
         <!-- Goes straight to "Check this Roku" and prints the result to the debug console. -->
-        <field id="check" type="boolean" value="false" onChange="onCheck" />
+        <field id="check" type="boolean" value="false" alwaysNotify="true" onChange="onCheck" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
     <script type="text/brightscript" uri="pkg:/source/ui.brs" />
@@ -24,6 +24,7 @@
             <Label id="signName" width="1560" translation="[180, 520]" horizAlign="center" />
             <Label id="signMore" width="1200" translation="[360, 612]" horizAlign="center" wrap="true" lineSpacing="6" />
         </Group>
+        <Corner id="corner" />
         <Settings id="settings" />
         <Prompt id="prompt" />
 
@@ -32,6 +33,7 @@
             <FloatFieldInterpolator fieldToInterp="black.opacity" key="[0, 1]" keyValue="[0, 1]" />
             <FloatFieldInterpolator fieldToInterp="drift.opacity" key="[0, 0.75, 1]" keyValue="[1, 0, 0]" />
             <Vector2DFieldInterpolator fieldToInterp="face.translation" key="[0, 0.75, 1]" keyValue="[[0, 0], [0, 12], [0, 12]]" />
+            <FloatFieldInterpolator fieldToInterp="settings.opacity" key="[0, 0.5, 1]" keyValue="[1, 0, 0]" />
         </Animation>
         <Animation id="arrive" duration="0.62" easeFunction="outQuad">
             <FloatFieldInterpolator fieldToInterp="black.opacity" key="[0, 1]" keyValue="[1, 0]" />

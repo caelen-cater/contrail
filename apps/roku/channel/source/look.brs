@@ -26,6 +26,7 @@ function tokenColours() as object
         light: "0xf4f8fbff",
         nightGround: "0x121b2de6",
         pane: "0x0e1622ff",
+        plate: "0xe2eaf1ff",
         paneShadow: "0x02060c6b",
         dayShadow: "0x08122229",
         nightShadow: "0x02060c4d"

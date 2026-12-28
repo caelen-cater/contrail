@@ -64,10 +64,12 @@ const operations = {
 }
 
 const table = {}
+const costs = {}
 for (const [name, run] of Object.entries(operations)) {
   Object.assign(counts, { steps: 0, long: 0, calls: 0, products: 0 })
   run()
   const [least, most] = LONG.map((extra) => (counts.steps * STEP + counts.calls * CALL + counts.long * extra) / 1000)
+  costs[name] = [least, most]
   table[name] = {
     'field products': counts.products,
     steps: counts.steps,
@@ -76,3 +78,12 @@ for (const [name, run] of Object.entries(operations)) {
   }
 }
 console.table(table)
+
+// What someone new waits for. The key pair of the handshake is made beforehand.
+const scanned = ['X25519, one key exchange', 'X25519, one key exchange', 'X25519, one key exchange', 'Ed25519, a check']
+const sums = {}
+for (const [name, parts] of [['Someone new who scans', scanned], ['Someone new who types the code', [...scanned, 'CPace, before pake.b', 'CPace, after pake.b']]]) {
+  const [least, most] = [0, 1].map((end) => parts.reduce((sum, part) => sum + costs[part][end], 0) / 1000)
+  sums[name] = Object.fromEntries(Object.entries(DEVICES).map(([device, factor]) => [device, `${(least * factor).toFixed(1)} to ${(most * factor).toFixed(1)} s`]))
+}
+console.table(sums)

@@ -10,7 +10,10 @@ end sub
 
 sub onOpen()
     m.top.visible = m.top.open
-    if m.top.open
+    m.typed = {}
+    if not m.top.open
+        putAway()
+    else
         m.where = "all"
         m.at = 0
         draw()
@@ -62,14 +65,14 @@ function lines() as object
         for each town in m.top.towns
             value = town.country
             if town.region <> "" and town.region <> town.name then value = town.region + ", " + town.country
-            list.push({ title: town.name, value: value, help: "The weather comes from Open-Meteo, which is told where this town is, to the kilometre.", do: "place", with: FormatJson(town) })
+            list.push({ title: town.name, value: value, help: "The weather comes from Open-Meteo, which is told where this town is, to the kilometre.", do: "place", with: town })
         end for
         return list
     else if m.where = "check"
         list = []
         for each time in m.top.times
             value = time.ms.ToStr() + " ms"
-            help = "Someone new needs three key exchanges and one signature check to get in."
+            help = "Someone new needs three key exchanges and a signature check. A typed code needs both of its halves as well."
             if not time.right
                 value = "Wrong"
                 help = "This Roku worked something out wrongly. Please tell the makers of Contrail which model it is."
@@ -80,7 +83,7 @@ function lines() as object
     end if
 
     place = "Off"
-    if values.place <> "" then place = ParseJson(values.place).name
+    if values.place <> invalid then place = values.place.name
     count = "None"
     if m.top.devices <> invalid
         if m.top.devices.Count() > 0 then count = m.top.devices.Count().ToStr()
@@ -214,15 +217,30 @@ sub ask(what as string)
     dialog.message = messages[what]
     dialog.buttons = ["OK", "Cancel"]
     values = m.top.values
-    if what = "name" then dialog.text = values.name
-    if what = "place" and values.place <> "" then dialog.text = ParseJson(values.place).name
-    if what = "relay" and values.relay <> "none" then dialog.text = values.relay
+    if m.typed[what] <> invalid
+        dialog.text = m.typed[what]
+    else if what = "name"
+        dialog.text = values.name
+    else if what = "place" and values.place <> invalid
+        dialog.text = values.place.name
+    else if what = "relay" and values.relay <> "none"
+        dialog.text = values.relay
+    end if
     if dialog.textEditBox <> invalid then dialog.textEditBox.cursorPosition = Len(dialog.text)
     dialog.observeField("buttonSelected", "onTyped")
     dialog.observeField("wasClosed", "onClosed")
     m.asked = what
     m.dialog = dialog
+    m.top.typing = true
     m.top.getScene().dialog = dialog
+end sub
+
+' Takes the keyboard off the screen when something else needs it. What was typed is there again when the same line
+' is chosen the next time.
+sub putAway()
+    if m.dialog = invalid then return
+    m.typed[m.asked] = m.dialog.text
+    m.dialog.close = true
 end sub
 
 sub onTyped()
@@ -242,15 +260,17 @@ sub onTyped()
             m.top.wish = { do: "relay", value: text }
         end if
         if m.asked = "place"
-            if text = "" then m.top.wish = { do: "place", value: "" } else m.top.wish = { do: "towns", value: text }
+            if text = "" then m.top.wish = { do: "place", value: invalid } else m.top.wish = { do: "towns", value: text }
         end if
     end if
+    m.typed.Delete(m.asked)
     m.dialog.close = true
 end sub
 
+' Whoever listens to this decides what gets the keys now.
 sub onClosed()
     m.dialog = invalid
-    if m.top.open then m.top.setFocus(true)
+    m.top.typing = false
 end sub
 
 sub onTowns()

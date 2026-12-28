@@ -60,6 +60,7 @@ const small = {
   'sheet-top.9': { ...square(half(30, true), 64), fixed: 31 },
   'sheet-foot.9': { ...square(half(30, false), 64), fixed: 31 },
   'pane.9': { ...square(round(100, 100, 48), 100), fixed: 49 },
+  'plate.9': { ...square(round(32, 32, 13), 32), fixed: 14 },
   'pill.9': { ...square(round(92, 89, 44.5), 92, 89), fixed: [45, 44] },
   'ring.9': { ...square('<rect x="2.7" y="2.7" width="108.6" height="105.6" rx="52.8" fill="none" stroke="#fff" stroke-width="5.4"/>', 114, 111), fixed: [56, 55] },
   // A shadow of 39 dots of blur around a card with corners of 30.
@@ -124,6 +125,7 @@ function linuxColours() {
     light: read(face, /--f-light: (\d+) (\d+) (\d+);/),
     nightGround: read(face, /--ground: rgb\((\d+) (\d+) (\d+) \/ var\(--glass, ([.\d]+)\)/),
     pane: read('lib/shared.css', /--glass: rgb\((\d+) (\d+) (\d+)\);/),
+    plate: read('lib/shared.css', /--glass-plate: rgb\((\d+) (\d+) (\d+)\);/),
     paneShadow: read('lib/shared.css', /--glass-shadow: .*?rgb\((\d+) (\d+) (\d+) \/ ([.\d]+)\)/),
     dayShadow: read(face, /box-shadow: 0 \.15vmin .*?3\.6vmin rgb\((\d+) (\d+) (\d+) \/ ([.\d]+)\)/),
     nightShadow: read(face, /--line: transparent; box-shadow: .*?rgb\((\d+) (\d+) (\d+) \/ ([.\d]+)\)/),

@@ -11,9 +11,12 @@
         <!-- The answer to the look-up of a town, and to the check. -->
         <field id="towns" type="array" alwaysNotify="true" onChange="onTowns" />
         <field id="times" type="array" alwaysNotify="true" onChange="onTimes" />
-        <!-- What someone wants: { do, value }. -->
+        <!-- What someone wants: { do, value }. A place is as settings.brs has it, or invalid for none. -->
         <field id="wish" type="assocarray" alwaysNotify="true" />
         <field id="open" type="boolean" value="false" onChange="onOpen" />
+        <!-- Whether the keyboard of the Roku lies over everything, and the wish that it goes. -->
+        <field id="typing" type="boolean" value="false" />
+        <field id="putAway" type="boolean" alwaysNotify="true" onChange="putAway" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Settings.brs" />
     <script type="text/brightscript" uri="pkg:/source/ui.brs" />

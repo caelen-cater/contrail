@@ -4,6 +4,8 @@
     <interface>
         <!-- { id, name, seconds, waiting }, or invalid to take it away. -->
         <field id="question" type="assocarray" onChange="ask" />
+        <!-- How many milliseconds without a key have to pass before one counts. -->
+        <field id="calm" type="integer" value="700" />
         <!-- { id, answer: "always" | "once" | "no" } -->
         <field id="answer" type="assocarray" alwaysNotify="true" />
     </interface>

@@ -20,7 +20,7 @@ const link = 'https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=contrail.sh#k=3q2-7wA
 const home = (link) => link.replaceAll('contrail.sh', '192.168.178.120:8443')
 
 const offer = { code: ['K7', '4M9X'], site: 'contrail.sh', url: link }
-const values = { name: 'Kitchen TV', relay: 'contrail.sh', approval: 'onscreen', place: '{"name":"Chicago"}' }
+const values = { name: 'Kitchen TV', relay: 'contrail.sh', approval: 'onscreen', place: { name: 'Chicago', country: 'US', lat: '41.85', lon: '-87.65' } }
 const devices = [{ id: 'a', name: 'Sam’s laptop' }, { id: 'b', name: 'Ada’s phone' }, { id: 'c', name: 'Kitchen tablet' }]
 const partly = { temp: 14, picture: 'weather-5' }
 
@@ -36,12 +36,19 @@ const screens = {
   'no-relay': { hour: 9, face: { offer: { code: ['K7', '4M9X'], url: 'https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=&a=192.168.178.120:27272#k=3q2-7wAAAAAAAAAAAAAAAA' } } },
   offline: { hour: 14, face: { offer: { site: 'contrail.sh', url: link, problem: 'offline' } } },
   connecting: { hour: 20.8, face: { offer: { site: 'contrail.sh', url: link, problem: 'connecting' } } },
+  unplugged: { hour: 11.5, face: { offer: { problem: 'unplugged' } } },
   broken: { hour: 15, face: { offer: { problem: 'broken' } } },
   'no-code': { hour: 10, face: { offer: { site: 'contrail.sh', url: link } } },
   locked: { hour: 11, face: { offer: { site: 'contrail.sh', url: link, problem: 'locked' } } },
   'long-code': { hour: 17.7, face: { offer: { ...offer, code: ['WMQ8', 'MWQ8'] }, name: 'The big display in the meeting room on the second floor' } },
   prompt: { hour: 13, face: { offer, weather: partly }, prompt: { id: 1, name: 'Sam’s laptop', seconds: 60, waiting: 0 } },
   'prompt-queue': { hour: 22.5, face: { offer }, prompt: { id: 1, name: 'Александра’s phone 平板', seconds: 60, waiting: 2 }, keys: ['right'] },
+  corner: { corner: { offer } },
+  'corner-relay-at-home': { corner: { offer: { code: ['K7', '4M9X'], site: 'https://192.168.178.120:8443', url: home(link) } } },
+  'corner-long-code': { corner: { offer: { ...offer, code: ['WMQ8', 'MWQ8'] } } },
+  'corner-no-code': { corner: { offer: { site: 'contrail.sh', url: link } } },
+  'corner-no-relay': { corner: { offer: { code: ['K7', '4M9X'], url: 'https://contrail.sh/c/mfrggzdfmztwq2lknnwg?r=&a=192.168.178.120:27272#k=3q2-7wAAAAAAAAAAAAAAAA' } } },
+  'corner-offline': { corner: { offer: { site: 'contrail.sh', url: link, problem: 'offline' } } },
   settings: { hour: 13, face: { offer }, settings: { values, devices } },
   'names-from-everywhere': { hour: 18.5, face: { offer, name: 'Кухня' }, settings: { values: { ...values, name: 'Кухня' }, devices: [{ id: 'a', name: '田中さんのノートパソコン' }, { id: 'b', name: 'A name that goes on and on, right up to the sixty-four letters it may' }] }, keys: ['down', 'down', 'down', 'OK'] },
   'settings-who': { hour: 22.5, face: { offer }, settings: { values, devices }, keys: ['down', 'OK', 'down'] },
@@ -53,10 +60,16 @@ copy.add('components/Gallery.xml', `<?xml version="1.0" encoding="utf-8"?>
 <component name="Gallery" extends="Scene">
   <interface><field id="show" type="string" onChange="onShow" /></interface>
   <script type="text/brightscript" uri="pkg:/components/Gallery.brs" />
-  <children><Sky id="sky" /><Face id="face" /><Settings id="settings" /><Prompt id="prompt" /></children>
+  <children><Sky id="sky" /><Face id="face" /><Rectangle id="film" width="1920" height="1080" color="0x8a9a8cff" visible="false" /><Corner id="corner" /><Settings id="settings" /><Prompt id="prompt" /></children>
 </component>`)
 copy.add('components/Gallery.brs', `sub onShow()
     all = ParseJson(m.top.show)
+    if all.corner <> invalid
+        m.top.findNode("film").visible = true
+        m.top.findNode("corner").offer = all.corner.offer
+        m.top.findNode("corner").asked = true
+        return
+    end if
     sky = m.top.findNode("sky")
     sky.grey = all.grey = true
     sky.minute = all.minute
@@ -84,15 +97,16 @@ copy.change('source/main.brs', /if args <> invalid[\s\S]*?\n    end if\n/, `for 
 copy.change('components/Face.brs', 'minute = time.GetHours() * 60 + time.GetMinutes()', 'minute = m.top.minute\n    if minute < 0 then return')
 
 mkdirSync(out, { recursive: true })
-for (const [name, { keys = [], hour, ...show }] of Object.entries(screens)) {
+for (const [name, { keys = [], hour = 12, ...show }] of Object.entries(screens)) {
   if (only.length && !only.includes(name)) continue
-  const { url } = show.face.offer
+  const shown = show.corner ?? show.face
+  const { url } = shown.offer
   const pictures = []
   if (url) {
     const qr = channel.call('qrEncode', url)
     const dots = Math.round(270 / (qr.size + 8))
     pictures.push({ uri: 'tmp:/code.png', hex: channel.call('pngFromLevels', qr.size * dots, channel.call('trailsFromQr', qr, dots)).toString('hex') })
-    show.face.offer = { ...show.face.offer, qr: { uri: 'tmp:/code.png', modules: qr.size, dots } }
+    shown.offer = { ...shown.offer, qr: { uri: 'tmp:/code.png', modules: qr.size, dots } }
   }
   const simulator = await new Simulator().start({ folder: copy.folder, deepLink: { show: JSON.stringify({ ...show, minute: Math.round(hour * 60) }), pictures: JSON.stringify(pictures) } })
   await simulator.until((s) => s.frame, 'A picture')

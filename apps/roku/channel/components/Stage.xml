@@ -9,6 +9,8 @@
         <field id="data" type="boolean" alwaysNotify="true" />
         <!-- Whether there is something to see. -->
         <field id="ready" type="boolean" value="false" />
+        <!-- Whether the player has a use for the remote. A picture has none. -->
+        <field id="takesKeys" type="boolean" value="false" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Stage.brs" />
     <script type="text/brightscript" uri="pkg:/source/ui.brs" />

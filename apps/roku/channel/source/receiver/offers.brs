@@ -95,7 +95,9 @@ sub rxShowOffer(rx as object)
     if rx.code <> invalid and not locked then offer.code = [rx.code.public, rx.code.secret]
     if rx.relay <> invalid then offer.site = addressSite(rx.relay)
     if rx.relay <> invalid or rx.addresses.Count() > 0 then offer.url = linkBuild(rx.id, rx.relay, rx.addresses, rx.secret)
-    if locked
+    if rx.relay = invalid and rx.addresses.Count() = 0
+        offer.problem = "unplugged"
+    else if locked
         offer.problem = "locked"
     else if rx.relayState = "connecting"
         offer.problem = "connecting"

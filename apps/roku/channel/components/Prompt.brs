@@ -2,8 +2,10 @@ sub init()
     m.colours = tokenColours()
     m.card = m.top.findNode("card")
     m.second = m.top.findNode("second")
-    m.second.observeField("fire", "countDown")
+    m.second.observeField("fire", "onSecond")
     m.since = CreateObject("roTimespan")
+    m.quiet = CreateObject("roTimespan")
+    m.calm = false
     m.top.visible = false
 end sub
 
@@ -16,6 +18,8 @@ sub ask()
     end if
     m.card.removeChildrenIndex(m.card.getChildCount(), 0)
     m.since.Mark()
+    m.quiet.Mark()
+    m.calm = false
     m.chosen = 0
 
     ' As wide as the name wants it, between these two.
@@ -80,6 +84,12 @@ sub countDown()
     m.head.translation = [m.from + (m.long - 14) * left, 967]
 end sub
 
+' A Roku gives the keys back to whoever had them before a keyboard, and does not say when.
+sub onSecond()
+    countDown()
+    if not m.top.isInFocusChain() then m.top.setFocus(true)
+end sub
+
 sub choose(at as integer)
     m.chosen = at
     for i = 0 to 2
@@ -94,8 +104,13 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return true
-    ' A key that was on its way to something else must not let anyone in.
-    if m.since.TotalMilliseconds() < 700 then return true
+    ' A key that was on its way to something else must not let anyone in, and neither must the ones after it from
+    ' someone who has not looked up yet.
+    if not m.calm
+        m.calm = m.quiet.TotalMilliseconds() >= m.top.calm
+        m.quiet.Mark()
+        if not m.calm then return true
+    end if
     if key = "right" or key = "down"
         choose((m.chosen + 1) mod 3)
     else if key = "left" or key = "up"

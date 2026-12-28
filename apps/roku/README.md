@@ -14,8 +14,9 @@ A Roku channel that turns a television into a display people can share to. It sh
 | Netflix, Disney+ and other protected video | No. Their makers do not let it leave their own apps. Use their channel on the Roku |
 | The volume | No. On a Roku, a channel may not change it. Use the remote |
 
-Three things are good to know:
+Four things are good to know:
 
+- **While something is cast, press Up to let the next person in.** The code comes up in a corner for fifteen seconds. Any key does it that the player has no use for. **Back** ends the cast.
 - **The channel has to be open.** Roku does not allow an app to start a channel on somebody's television, so Contrail does not try. Open the channel first, then share.
 - **Roku's screensaver covers the channel** after some minutes without a key. Casting while it is on has not been tried. You can switch it off in the Roku's settings, under Theme, Screensavers.
 - **Roku OS 16 or later** can connect to contrail.sh, or to an address of your own. Before that, a Roku can only be found on its own network, by the Contrail apps. The version is in the Roku's settings, under System, About.
@@ -62,16 +63,20 @@ A Roku keeps one channel that was installed this way. Installing another one rep
 All encryption is done by the channel itself, and it only works if a Roku handles large numbers the way it is documented.
 
 1. Press **OK**, go down to **Check this Roku** and press **OK**.
-2. After a few seconds you see how long each part takes. Someone new has to wait for about three key exchanges and one signature check.
+2. One line after the other says how long a part takes, seven in all. Someone new who scans the QR code waits for three key exchanges and one signature check, and someone who types the code for both halves of the typed code as well.
 
-If the home screen says **This won't work**, a shorter check at the start has failed. The channel then connects to nobody, on purpose. Please open an issue with the model.
+For a Roku Express 4K+ our [estimate](test/cost.mjs) is 0.3 to 1.0 seconds after a scan, and 0.5 to 1.5 after typing. If yours takes more than three, we would like to know.
 
-The same numbers as text, for an issue:
+If the home screen says **This won't work**, a shorter check at the start has failed. The channel then connects to nobody, on purpose. "Check this Roku" still works, and says which part is wrong. Please open an issue with the model.
+
+The same as text, for an issue. The second command is typed in another window while the first one runs:
 
 ```bash
-curl -d '' "http://192.168.1.23:8060/launch/dev?check=1"
 nc 192.168.1.23 8085          # or: telnet 192.168.1.23 8085
+curl -d '' "http://192.168.1.23:8060/launch/dev?check=1"
 ```
+
+There is a line for each part. After one that ends in `false` comes another with what the Roku worked out and what is right.
 
 ### 5. Share something
 
@@ -121,10 +126,14 @@ There is no Roku in these tests. The channel runs in [brs-engine](https://github
 | --- | --- | --- |
 | `vectors` | All arithmetic and encodings, in BrightScript | The interpreter. `arithmetic.test.mjs` holds its numbers against what Roku documents |
 | `conformance.mjs` | The protocol code, in BrightScript | The arithmetic (`standins.mjs`, for speed), the sockets, the clock and the player (`receiver.mjs`) |
+| `server.test.mjs` | The server for the local network, against someone who sends too much | The socket |
 | `channel.test.mjs` | The whole channel with its own arithmetic, its threads and its sockets, a real relay, and the QR code read off the screen | The player: it says "playing" without playing anything (`simulator.mjs`) |
+| `remote.test.mjs` | The same, with a remote and a sender that get in each other's way: a question while somebody types, a cast that begins under the keyboard, the code over a cast | The player |
+| `network.test.mjs` | The same, on a Roku that gets its address late and then another one | The list of addresses, and multicast |
 | `settings.test.mjs` | The settings, with the keys of the remote | The answers of the weather service |
+| `check.test.mjs` | "Check this Roku", also when something is wrong | The fault, which is put into a copy |
 | `week.test.mjs` | The protocol code, for a week on the home screen | The arithmetic, the relay and the clock |
-| `stage.test.mjs` | How a picture is shown | The orders, which come from the test |
+| `stage.test.mjs`, `player.test.mjs` | How a picture is shown, and what the player is told when orders come at once | The orders, which come from the test, and the player |
 | `announce.test.mjs` | Every message to the network, checked with another implementation | There is no socket in it |
 | `sender.mjs` (by hand) | The web sender in Chromium, a relay, the whole channel | The player |
 
@@ -146,7 +155,11 @@ Someone with a Roku developer account has to do these:
 
 - Try it on real devices, among them the slowest one that is still sold.
 - Run Roku's Static Channel Analysis on the package, on the developer dashboard.
-- Go through Roku's certification checklist. The channel was built to it: a package under 4 MB, a splash screen in the manifest, Back leaves from the home screen, nothing on the options key during a video. Nobody has checked it on a device.
+- Ask Roku about the points of its [certification criteria](https://developer.roku.com/docs/developer-program/certification/certification.md) that **the channel does not meet**. They are written for channels with films of their own, and this one has none:
+  - 5.1, deep links for all media, and 5.2, "Direct to Play" by voice. There is nothing here to link to, and the channel ignores such links.
+  - 4.10, bookmarks for videos of more than 15 minutes. The channel does not keep what somebody has cast, and the sender decides where a video starts.
+  - 4.7, small pictures while winding through a video of more than 15 minutes. They only come if the stream brings them.
+- Go through the rest of the criteria on a device. The channel has a package under 4 MB (3.7), a splash screen in the manifest (6.4), a home screen that Back leaves (4.6) and the options key left to Roku during a video (4.4), and it says when its home screen is complete (3.2). How long that takes, and the times in 3.3 to 3.6, nobody has measured.
 - Have pictures and texts for the store page.
 
 ## Licences

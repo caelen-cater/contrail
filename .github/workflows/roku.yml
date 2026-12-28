@@ -31,7 +31,7 @@ jobs:
       - run: bun run lint
       - name: The colours are the ones in design/tokens.json
         run: node tools/pictures.mjs --check
-      - run: node --test test/arithmetic.test.mjs test/selfcheck.test.mjs test/picture.test.mjs test/announce.test.mjs test/week.test.mjs
+      - run: node --test test/arithmetic.test.mjs test/selfcheck.test.mjs test/picture.test.mjs test/announce.test.mjs test/server.test.mjs test/week.test.mjs
       - name: What a handshake costs, as an estimate
         run: node test/cost.mjs
       - run: bun run package
@@ -63,7 +63,7 @@ jobs:
     name: The whole channel in a simulator
     needs: package
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run: { working-directory: apps/roku }
     steps:
@@ -82,12 +82,12 @@ jobs:
       - run: mkdir gallery
       - name: Cast to it, through a relay and without one
         timeout-minutes: 8
-        run: node --require ./test/buffers.cjs --test --test-force-exit test/channel.test.mjs test/stage.test.mjs
+        run: node --require ./test/buffers.cjs --test --test-force-exit --test-concurrency=2 test/channel.test.mjs test/stage.test.mjs test/player.test.mjs
         env: { CHANNEL: '${{ github.workspace }}/dist-channel', SHOTS: gallery }
-      - name: Settings, weather and check
+      - name: The remote, the network, the settings and the check
         if: ${{ !cancelled() }}
-        timeout-minutes: 5
-        run: node --require ./test/buffers.cjs --test --test-force-exit test/settings.test.mjs test/check.test.mjs
+        timeout-minutes: 8
+        run: node --require ./test/buffers.cjs --test --test-force-exit --test-concurrency=2 test/remote.test.mjs test/network.test.mjs test/settings.test.mjs test/check.test.mjs
         env: { CHANNEL: '${{ github.workspace }}/dist-channel', SHOTS: gallery }
       - name: Pictures of every screen
         if: ${{ !cancelled() }}
