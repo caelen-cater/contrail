@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     # These have workflows of their own.
-    paths-ignore: ['apps/android/**', 'apps/apple/**', 'apps/desktop/**', 'apps/roku/**', 'interop/**', 'prompts/**']
+    paths-ignore: ['apps/android/**', 'apps/apple/**', 'apps/desktop/**', 'apps/roku/**', 'interop/**', 'prompts/**', 'sky/drafts/**']
   pull_request:
 
 concurrency:
