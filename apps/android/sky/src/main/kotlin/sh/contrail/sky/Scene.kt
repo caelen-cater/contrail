@@ -225,6 +225,10 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
         return min(toFrame, toPromote).coerceIn(0.0, 1000.0).toLong()
     }
 
+    /** How long the very first picture took, in milliseconds. Many drivers build a shader only when it is first drawn with. */
+    var firstStroke = 0.0
+        private set
+
     /** A small sky at once, for a first measure of this device, and a whole one as soon as it is painted. */
     private fun begin() {
         started = true
@@ -234,7 +238,8 @@ class Scene(private val gl: Gl, private val clock: () -> Double, private val wal
         val began = clock()
         stage.aim(0, columns, rows, painted.values)
         stage.paint(0, 0, rows)
-        pixelCost = max(2e-5, (clock() - began) / (columns * rows))
+        firstStroke = clock() - began
+        pixelCost = max(2e-5, firstStroke / (columns * rows))
         skyCost = pixelCost
         bands.fill(0.0)
         pressure = 1.0

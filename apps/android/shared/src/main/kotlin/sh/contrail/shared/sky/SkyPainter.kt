@@ -136,7 +136,7 @@ class SkyPainter {
                     var told = false
                     it.onLook = { look ->
                         // This is what tells a television that is too slow for the sky from one that is not.
-                        if (!told) Log.info("the sky: ${gl.renderer}, shaders in $shaders ms, painted after ${(System.nanoTime() - began) / 1_000_000} ms")
+                        if (!told) Log.info("the sky: ${gl.renderer}, shaders in $shaders ms, first drawn with in ${it.firstStroke.toLong()} ms, painted after ${(System.nanoTime() - began) / 1_000_000} ms")
                         told = true
                         seen.value = look
                     }

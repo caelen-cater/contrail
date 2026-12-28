@@ -162,9 +162,11 @@ jobs:
       matrix:
         include:
           # Google TV as it is sold now, a television like Fire OS 7, and Android without anything of Google's, as Fire OS 8 is.
+          # The older swiftshader_indirect holds up everything else that is drawn for ten to twenty seconds while the sky
+          # is first drawn, and the system then says that the app does not answer. This one needs about one.
           - { api: 36, image: android-tv, abi: x86_64, gpu: swangle_indirect }
-          - { api: 28, image: android-tv, abi: x86, gpu: swiftshader_indirect }
-          - { api: 30, image: default, abi: x86_64, gpu: swiftshader_indirect }
+          - { api: 28, image: android-tv, abi: x86, gpu: swangle_indirect }
+          - { api: 30, image: default, abi: x86_64, gpu: swangle_indirect }
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2

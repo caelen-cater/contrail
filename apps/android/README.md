@@ -114,6 +114,7 @@ Nobody has run this on a television yet. To check, with the app installed and a 
 
 - **Mirrors.** Share a moving screen for ten minutes. The picture keeps up with the hand, and `adb logcat -s Contrail` says which decoder is used. Then with sound: lips and voice agree.
 - **What it says it can decode.** `adb logcat -s Contrail | grep decodes` lists it at the start. A cheap stick that lists AV1 and stutters should not list it: tell us its name.
+- **The first start.** Right after installing, press OK as soon as the home screen is there. The settings open at once. `adb logcat -s Contrail | grep "the sky"` says how long the shaders took. If the display stands still that long, its driver holds up everything while it builds them: tell us its name and the line.
 - **The sky.** It moves without a stutter, and the stick stays cool after an hour on the home screen.
 - **Sleep.** Let the television sleep, wake it, and cast again within five seconds.
 - **Fire TV.** The same on Fire OS 7, 8, 14 and 16. Text fields open its own keyboard.
