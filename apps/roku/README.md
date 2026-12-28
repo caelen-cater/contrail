@@ -135,7 +135,7 @@ There is no Roku in these tests. The channel runs in [brs-engine](https://github
 | `week.test.mjs` | The protocol code, for a week on the home screen | The arithmetic, the relay and the clock |
 | `stage.test.mjs`, `player.test.mjs` | How a picture is shown, and what the player is told when orders come at once | The orders, which come from the test, and the player |
 | `announce.test.mjs` | Every message to the network, checked with another implementation | There is no socket in it |
-| `sender.mjs` (by hand) | The web sender in Chromium, a relay, the whole channel | The player |
+| `sender.mjs` (by hand) | Two people with the web sender in Chromium, a relay, the whole channel, and the code that comes up over the film | The player |
 
 So nobody has seen a video in it. That, the speed, how smooth it is, and multicast on a real Roku are what a real one has to show.
 

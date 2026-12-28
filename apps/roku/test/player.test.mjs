@@ -1,7 +1,10 @@
 // The orders to the player when they come in quick succession, and what is on the black while a link is loading. The
 // orders come from the test and not from a sender, and go to the channel's own scene.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
+import { Channel, channelFolder } from './host.mjs'
 import { Simulator } from './simulator.mjs'
 import { copyOfTheChannel, wait } from './world.mjs'
 
@@ -40,6 +43,28 @@ const run = async () => {
   await channel.until(({ prints }) => prints.slice(before).includes('done'), 'The script')
 }
 const steering = () => channel.media.map((text) => text.split(',')[0]).filter((what) => ['play', 'pause', 'resume', 'seek'].includes(what))
+
+test('the player is told what kind of stream a link is', () => {
+  const functions = new Channel()
+  functions.load(readFileSync(join(channelFolder, 'components/Stage.brs'), 'utf8'), 'Stage.brs')
+  for (const [url, mime, format, sound] of [
+    ['https://example.org/film.mp4', null, 'mp4', false],
+    ['https://example.org/FILM.MP4?token=a.mp3#t=1', null, 'mp4', false],
+    ['https://example.org/live/index.m3u8?x=1', null, 'hls', false],
+    ['https://example.org/live', 'application/vnd.apple.mpegurl', 'hls', false],
+    ['https://example.org/live', 'Application/X-mpegURL; charset=utf-8', 'hls', false],
+    ['https://example.org/show.mpd', null, 'dash', false],
+    ['https://example.org/show.mp4', 'application/dash+xml', 'dash', false],
+    ['https://example.org/film.mkv', null, 'mkv', false],
+    ['https://example.org/song.mp3', null, 'mp3', true],
+    ['https://example.org/song.m4a', null, 'mp4', true],
+    ['https://example.org/song', 'audio/mp4', 'mp4', true],
+    ['https://example.org/something', null, '', false],
+  ]) {
+    assert.equal(functions.call('streamFormat', { url, mime }), format, url)
+    assert.equal(functions.call('isSound', { url, mime }, format), sound, url)
+  }
+})
 
 test('pause and play at once leave the film where it is', async () => {
   await start('order({ order: "pause" }) : order({ order: "play" })')

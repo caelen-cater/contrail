@@ -74,7 +74,7 @@ export function startSuite(link, film, heard) {
 export const asks = (line) => line.includes('Allow it on its screen')
 
 /** Where a QR code can be: at the foot of the home screen, or at the top while something is cast. */
-const places = { home: [0.7, 0.4, 1, 1], corner: [0.6, 0, 1, 0.4] }
+const places = { home: [0.7, 0.4, 1, 1], corner: [0.5, 0, 1, 0.4] }
 
 /** What the QR code on the screen says, or null. */
 export function scan({ frame }, place = 'home') {
