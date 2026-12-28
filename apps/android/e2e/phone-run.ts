@@ -458,6 +458,16 @@ if (release) {
     await phone.picture('release')
     await phone.tap('Stop sharing')
     await idle()
+    // Each of these needs a part of its own that the build could have left out.
+    await phone.press('BACK')
+    await phone.shell('am', 'start', '-W', '-a', 'android.intent.action.SEND', '-t', 'text/plain', '--es', 'android.intent.extra.TEXT', `'${film}'`, '-n', `${APP}/sh.contrail.phone.MainActivity`)
+    await phone.tap('Kitchen TV')
+    await tv.waitFor('the film', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'url', 30_000)
+    await phone.tap('Stop')
+    await idle()
+    await phone.press('BACK')
+    await phone.tap(/^Scan/)
+    await phone.find('The display is not online', 60_000)
   }
 }
 

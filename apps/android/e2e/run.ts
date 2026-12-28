@@ -315,6 +315,15 @@ if (release) {
       for (let at = 0; at < data.length; at += 400) colour += Math.abs(data[at]! - data[at + 2]!) / (data.length / 400)
       return colour < 6 && look(picture, [0.1, 0.1, 0.9, 0.9]).varied > 0.1
     }, 40_000)
+    await sam.click('Stop sharing')
+    await sam.playLink(`${films.origin}/film.mp4`)
+    await until('the film', async () => {
+      const { data } = await tv.picture('release-film')
+      // Its bars have every colour.
+      const strong = new Set<number>()
+      for (let at = 0; at < data.length; at += 400) strong.add((data[at]! >> 7) * 4 + (data[at + 1]! >> 7) * 2 + (data[at + 2]! >> 7))
+      return strong.size >= 7
+    }, 40_000)
     expect(before && await process() === before, 'the app has started again')
     await sam.leave()
   }
