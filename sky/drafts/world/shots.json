@@ -23,5 +23,13 @@
   {"name": "p-night-lights", "page": "index.html?film=1&shot=night&skip=lights", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [], "measure": true},
   {"name": "p-bay-0", "page": "index.html?film=1&shot=bay&step=0", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true},
   {"name": "p-bay-1", "page": "index.html?film=1&shot=bay&step=1", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true},
-  {"name": "p-bay-2", "page": "index.html?film=1&shot=bay&step=2", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true}
+  {"name": "p-bay-2", "page": "index.html?film=1&shot=bay&step=2", "width": 1920, "height": 1080, "from": 1, "fps": 30, "stills": [1], "measure": true},
+  {"name": "descent-look", "page": "index.html?film=1&shot=descent", "width": 1280, "height": 720, "from": 0, "seconds": 8, "fps": 2},
+  {"name": "l-high", "page": "index.html?film=1&shot=high", "width": 1920, "height": 1080, "stills": [1, 1.0333]},
+  {"name": "l-bay", "page": "index.html?film=1&shot=bay", "width": 1920, "height": 1080, "stills": [1, 1.0333]},
+  {"name": "l-house", "page": "index.html?film=1&shot=house", "width": 1920, "height": 1080, "stills": [0, 2, 3.9667, 4]},
+  {"name": "l-night", "page": "index.html?film=1&shot=night", "width": 1920, "height": 1080, "stills": [1, 1.0333]},
+  {"name": "l-strip-noon", "page": "index.html?film=1&shot=strip-noon", "width": 1920, "height": 1080, "stills": [1, 1.0333]},
+  {"name": "l-strip-evening", "page": "index.html?film=1&shot=strip-evening", "width": 1920, "height": 1080, "stills": [1, 1.0333]},
+  {"name": "l-strip-night", "page": "index.html?film=1&shot=strip-night", "width": 1920, "height": 1080, "stills": [1, 1.0333]}
 ]

@@ -44,6 +44,7 @@ export function descent(u, world, size, time = 300) {
 export const shots = {
   high: (t, world, size) => frameOf({ time: 40 + t, position: [0, 10600, -245 * t], look: towards(8, -13), fov: 50, near: 200, exposure: exposureFor(14), sun: [-46, 14], size }),
   descent: (t, world, size) => descent(t / 8, world, size),
+  'descent-look': (t, world, size) => descent(t / 8, world, size),
   bay: (t, world, size) => {
     const { town } = world.land, from = world.stand(town.x - 1750 + 62 * t, town.z + 1250 - 30 * t, 300, 0), to = world.stand(town.x + 250, town.z - 150, 10, 0)
     return frameOf({ time: 40 + t, position: from, look: [to[0] - from[0], to[1] - from[1], to[2] - from[2]], fov: 45, near: 8, exposure: exposureFor(22), sun: [262, 22], size })
@@ -55,8 +56,8 @@ export const shots = {
     return frameOf({ time: 400 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 42, near: 0.5, exposure: exposureFor(-4.4), sun: [288, -4.4], size })
   },
   night: (t, world, size) => {
-    const { town } = world.land, at = world.stand(town.x - 4300 + 75 * t, town.z + 1500 - 24 * t, 1500, 0), to = world.stand(town.x + 900, town.z - 250, 330, 0)
-    return frameOf({ time: 500 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 46, near: 30, exposure: exposureFor(-20), sun: [320, -20], moonStrength: 7, moon: [250, 38], size })
+    const { town } = world.land, at = world.stand(town.x - 3500 + 70 * t, town.z + 1500 - 22 * t, 1500, 0), to = world.stand(town.x + 900, town.z - 250, 470, 0)
+    return frameOf({ time: 500 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 46, near: 30, exposure: exposureFor(-20) * 1.6, sun: [320, -20], moonStrength: 6, moon: [76, 21], size })
   },
   'strip-noon': strip([178, 56]),
   'strip-evening': strip([244, 1.6]),

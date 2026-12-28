@@ -22,7 +22,7 @@ void sea(vec2 p, vec4 strong, out vec2 slope, out vec2 spread, out float foam) {
   slope = vec2(0.); spread = vec2(0.); foam = 0.;
   for (int i = 0; i < 4; i++) {
     float turn = float(i) * .7, c = cos(turn), s = sin(turn), k = strong[i]; mat2 m = mat2(c, s, -s, c); vec4 a = texture(waves, vec3(m * p / waveSize[i], float(i)));
-    slope += k * a.xy * m; spread += k * k * .5 * max(a.z - dot(a.xy, a.xy), 0.); if (i > 0 && i < 3) foam += a.w * k * k;
+    slope += k * a.xy * m; spread += k * k * .5 * max(a.z - dot(a.xy, a.xy), 0.); if (i == 2) foam = a.w * k * k;
   }
 }
 /** Sunlight on water is made of single flashes: each patch of water sends one now and then. How many of them share a pixel says how evenly it shines. */
@@ -52,7 +52,7 @@ vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
   vec4 g = texture(grain, p / 31.), g2 = texture(grain, p / 7.3); float reach = out_ + 9. * (texture(grain, p / 140.).g - .5) + 2. * (g.r - .5);
   float train = reach / 13. + seaTime * .21, crest = fract(train), breaker = smoothstep(.0, .12, crest) * smoothstep(.55, .12, crest) * smoothstep(34., 9., reach) * smoothstep(-1., 2., out_), swash = smoothstep(3.2 + 1.6 * sin(seaTime * .9 + p.x * .05), .4, reach);
   float lace = smoothstep(.62, .42, g2.g + .4 * (g.g - .5)), foam = mix(max(breaker * lace, swash * (.55 + .45 * lace)), smoothstep(34., 0., out_) * .22, smoothstep(2.5, 8., size)) * (1. - smoothstep(.05, .3, lived));
-  foam = clamp(foam + caps * .7 * open * open, 0., 1.);
+  foam = clamp(foam + caps * open * open * smoothstep(.3, .6, g2.r), 0., 1.);
   return mix(body * (1. - mirror) + sky * mirror + glint, vec3(.6) * light_, foam);
 }
 `

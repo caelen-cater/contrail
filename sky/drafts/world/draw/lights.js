@@ -15,7 +15,16 @@ void main() {
 }`
 const FRAGMENT = air => `
 in vec2 q; in vec3 c; in float core; layout(location = 0) out vec4 o; uniform float wide;
-void main() { float d = dot(q, q) / (core * core), l = exp(-2. * d); if (wide > 0.) { float e = 1. - smoothstep(.2, 1., length(q) / (wide * core)); l += .010 * e / (1. + d * .35); } o = vec4(c * l, 0.); }`
+void main() { float d = dot(q, q) / (core * core), l = exp(-2. * d); if (wide > 0.) { float r = length(q) / (wide * core); l += .014 * exp(-5. * r) * (1. - smoothstep(.7, 1., r)); } o = vec4(c * l, 0.); }`
+
+// The air above a town, lit from below: a wide, flat, very faint cloud of light
+const GLOW_V = `
+layout(location = 0) in vec4 a; layout(location = 1) in vec4 b; uniform mat4 turn; uniform vec3 eye; uniform float lampLight; out vec2 q; out vec3 c; ${EARTH}
+void main() {
+  vec3 at = fromEye(a.xz, a.y, eye), to = normalize(at), r = normalize(vec3(-to.z, 0., to.x)), u = vec3(0., 1., 0.); q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2. - 1.;
+  c = b.rgb * a.w * lampLight * smoothstep(900., 9000., length(at)); gl_Position = turn * vec4(at + r * q.x * b.w + u * q.y * b.w * .30, 1.); gl_Position.z = min(gl_Position.z, gl_Position.w * .999999);
+}`
+const GLOW_F = `in vec2 q; in vec3 c; layout(location = 0) out vec4 o; void main() { float d = dot(q, q); o = vec4(c * pow(max(1. - d, 0.), 2.) * exp(-2.5 * d), 0.); }`
 
 const MIRROR_V = `
 layout(location = 0) in vec4 a; layout(location = 1) in vec4 b; uniform mat4 turn; uniform vec3 eye; out vec3 rel; flat out vec3 lamp, c; uniform float lampLight;
@@ -38,9 +47,9 @@ void main() {
 
 export class Lights {
   constructor(gl, air, water) {
-    this.gl = gl; this.program = program(gl, VERTEX, FRAGMENT(air), 'lights'); this.mirror = program(gl, MIRROR_V, MIRROR_F(air, water), 'mirror')
+    this.gl = gl; this.program = program(gl, VERTEX, FRAGMENT(air), 'lights'); this.glow = program(gl, GLOW_V, GLOW_F, 'glow'); this.mirror = program(gl, MIRROR_V, MIRROR_F(air, water), 'mirror')
     const make = () => { const array = gl.createVertexArray(), buffer = gl.createBuffer(); gl.bindVertexArray(array); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1) } gl.bindVertexArray(null); return { array, buffer, count: 0 } }
-    this.near = make(); this.far = make(); this.move = make(); this.wet = make()
+    this.near = make(); this.far = make(); this.move = make(); this.wet = make(); this.domes = make()
   }
   fill(to, data, how = this.gl.STATIC_DRAW) { const { gl } = this; gl.bindBuffer(gl.ARRAY_BUFFER, to.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), how); to.count = data.length / 8 }
   set(land, water, pier) {
@@ -49,9 +58,12 @@ export class Lights {
     for (let i = 0; i < lamps.length; i += 4) { const cold = (i * 7919 % 97) / 97; put(lamps[i], lamps[i + 1], lamps[i + 2], lamps[i + 3] ? 0.5 : 1, cold < 0.75 ? [1, 0.62, 0.30] : [1, 0.86, 0.66]) }
     for (let i = 0; i < harbour.pier.length; i += 4) { const [x, z] = harbour.pier[i]; near.push(x, 6.5, z, 0.7, 1, 0.66, 0.34, 0); wet.push(x, 6.5, z, 0.7, 1, 0.66, 0.34, 0) }
     // The windows of a house, seen from so far that they are one point
-    for (let i = 0; i < houses.length; i += 8) { const luck = houses[i + 7]; if (luck > 0.6) continue; put(houses[i] + Math.sin(houses[i + 2]) * houses[i + 4] * 0.55, houses[i + 1] + Math.cos(houses[i + 2]) * houses[i + 4] * 0.55, 2, 0.10 + 0.14 * luck, [1, 0.58, 0.27]) }
+    for (let i = 0; i < houses.length; i += 8) { const luck = houses[i + 7]; if (luck > 0.72) continue; put(houses[i] + Math.sin(houses[i + 2]) * houses[i + 4] * 0.55, houses[i + 1] + Math.cos(houses[i + 2]) * houses[i + 4] * 0.55, 2, 0.16 + 0.42 * (luck * 7 % 1), luck * 13 % 1 < 0.8 ? [1, 0.60, 0.28] : [1, 0.82, 0.60]) }
     for (let i = 0; i < lights.length; i += 4) { const t = lights[i + 3], cold = t > 0.78; far.push(lights[i], 7, lights[i + 1], lights[i + 2] * 2.4, ...(cold ? [1, 0.88, 0.72] : t > 0.75 ? [1, 0.3, 0.16] : [1, 0.62, 0.30]), 1) }
-    this.fill(this.near, near); this.fill(this.far, far); this.fill(this.wet, wet)
+    const domes = [town.x, 150, town.z, 0.012, 1, 0.62, 0.32, 1500]
+    for (const [x, z, reach] of land.places) if (reach > 250) domes.push(x, 100, z, 0.010, 1, 0.62, 0.32, reach * 2.4)
+    for (const [x, z, big] of land.cities) domes.push(x, 260, z, 0.012 + 0.022 * big, 1, 0.64, 0.36, 2200 + 3400 * big)
+    this.fill(this.domes, domes); this.fill(this.near, near); this.fill(this.far, far); this.fill(this.wet, wet)
   }
   begin() { const { gl } = this; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false) }
   end() { const { gl } = this; gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null) }
@@ -59,6 +71,7 @@ export class Lights {
     const { gl } = this
     this.begin()
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-3, -12); this.mirror.use().set(values); gl.bindVertexArray(this.wet.array); if (this.wet.count) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.wet.count); gl.disable(gl.POLYGON_OFFSET_FILL)
+    this.glow.use().set(values); gl.bindVertexArray(this.domes.array); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.domes.count)
     this.program.use().set({ ...values, pixel: size, angle })
     this.fill(this.move, moving, gl.STREAM_DRAW)
     for (const [set, wide] of [[this.far, 0], [this.near, 9], [this.move, 9]]) if (set.count) { gl.uniform1f(this.program.at('wide'), wide); gl.bindVertexArray(set.array); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, set.count) }

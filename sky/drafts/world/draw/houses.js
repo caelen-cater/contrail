@@ -29,7 +29,7 @@ void main() {
   vec4 g = texture(grain, (at.xz + at.y) / 9.), g2 = texture(grain, f / 2.3 + luck * 7.); vec3 c, more = vec3(0.); float wax = 0.;
   float low = smoothstep(-.3, 2.4, local.y);
   if (part < 2) {
-    c = look == 0 ? vec3(.60, .59, .56) : look == 1 ? vec3(.55, .49, .37) : look == 2 ? vec3(.25, .22, .18) : look == 3 ? vec3(.54, .34, .30) : look == 4 ? vec3(.27, .39, .47) : look == 5 ? vec3(.57, .45, .22) : look == 6 ? vec3(.27, .125, .08) : look == 7 ? vec3(.12, .10, .085) : vec3(.30, .33, .33);
+    c = look == 0 ? vec3(.52, .51, .485) : look == 1 ? vec3(.48, .43, .33) : look == 2 ? vec3(.25, .22, .18) : look == 3 ? vec3(.54, .34, .30) : look == 4 ? vec3(.27, .39, .47) : look == 5 ? vec3(.57, .45, .22) : look == 6 ? vec3(.27, .125, .08) : look == 7 ? vec3(.12, .10, .085) : vec3(.30, .33, .33);
     c *= mix(vec3(1.), vec3(.92, .96, 1.02), fract(luck * 13.)) * (.9 + .14 * fract(luck * 31.)) * (.9 + .2 * g.r) * mix(.8, 1., low);
     if (look == 2) c *= .75 + .5 * g2.g;
     if (look > 6) c *= 1. - .25 * between(fract(f.x / .4) * .4, 0., .06, w.x);
@@ -61,7 +61,7 @@ void main() {
   float l0; int l = mapFor(place, 0, l0); float dark = smoothstep(.6, -.6, textureLod(shades, onMap(l, at.xz + m.xz * mapAt[l].z), 0.).r - max(local.y, 0.)) * shadeAt(at);
   vec3 sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02), to = sunTo.y < -.02 ? moonTo : sunTo; float open = part == 2 ? 1. : mix(.55, .95, low);
   vec3 bounce = (sun * max(to.y, 0.) + skyAt(at, vec3(0., 1., 0.))) / PI * vec3(.09, .10, .06) * (part == 2 ? 0. : .5);
-  vec4 fact = factsAt(at.xz + m.xz * 2.5); vec3 lamps = lampLight * fact.w * vec3(1., .72, .42) * exp(-max(local.y, 0.) / 5.) * (part == 2 ? .15 : .55);
+  vec4 fact = factsAt(at.xz + m.xz * 2.5); vec3 lamps = lampLight * fact.w * vec3(1., .72, .42) * exp(-max(local.y, 0.) / 5.) * (part == 2 ? .22 : 1.3);
   vec3 light = (sun * max(dot(m, to), 0.) * dark + skyAt(at, m) * open) / PI + bounce + lamps;
   vec4 a = airTo(at); o = vec4((c * (1. - wax) * light + more) * a.w + a.rgb, 1.);
 }`

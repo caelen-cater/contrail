@@ -242,10 +242,10 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
   }
 
   const at = (x, z) => { for (const m of maps) { const g = new Grid(m.n, m.cell, m.x0, m.z0, m.height); if (g.holds(x, z, 6)) return g.at(x, z) } return 0 }
-  const lights = farLights(wide, close, seed)
+  const [lights, cities] = farLights(wide, close, seed)
   yield 'lights'
   return {
-    seed, maps, houses: flat(houses), trees: flat(trees), lamps: flat(lamps), lights, ways: ways.filter(w => lengthOf(w.points) > 120).map(w => ({ points: flat(evenly(w.points, 12)), half: w.half, town: !!w.town })),
+    seed, maps, cities, houses: flat(houses), trees: flat(trees), lamps: flat(lamps), lights, ways: ways.filter(w => lengthOf(w.points) > 120).map(w => ({ points: flat(evenly(w.points, 12)), half: w.half, town: !!w.town })),
     harbour: { quay: harbour.quay, pier: harbour.pier, stages: harbour.stages, top: QUAY, out: harbour.out }, church: church && { x: church.x, z: church.z, yaw: church.yaw, y: at(church.x, church.z) },
     home: { x: home.x, z: home.z, y: at(home.x, home.z), yaw: home.yaw, look: home.look }, hill: { x: hill.x, z: hill.z, y: at(hill.x, hill.z), look: hill.look }, town: { x: middle[0], z: middle[1], up: spot.up }, places,
   }
@@ -278,5 +278,5 @@ function farLights(wide, close, seed) {
       out.push(px, pz, 0.5 + roll() * (roll() < 0.06 ? 5 : 1.2), roll())
     }
   }
-  return Float32Array.from(out)
+  return [Float32Array.from(out), cities]
 }

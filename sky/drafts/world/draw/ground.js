@@ -126,7 +126,7 @@ void main() {
     c = s.colour * (sun * facing * dark + sky * mix(1., .35 + .65 * s.open, wood));
     float asphalt = between(fact.y, -30., 0., max(abs(dFdx(fact.y)) + abs(dFdy(fact.y)), .02));
     c = mix(c, vec3(.125, .122, .118) * (sun * max(dot(n, to), 0.) * dark + sky), asphalt);
-    c += lampLight * fact.w * vec3(1., .66, .36) * mix(s.colour * 1.3, vec3(.17), asphalt) * (1. - .7 * wood);
+    c += lampLight * fact.w * vec3(1., .66, .36) * mix(s.colour * 2.6, vec3(.32), asphalt) * (1. - .7 * wood);
     if (length(far) < 900.) c += homeGlow(at, n) * mix(s.colour, vec3(.2), asphalt);
   }
   if (wet > 0.) c = mix(c, water(at, v, -fact.x, size, across, fact.z), wet);
