@@ -10,7 +10,7 @@ on:
       folder: { description: 'The folder that is served, with its shots.json', required: true, type: string }
       shots: { description: 'Names of shots, with commas. Empty means all', type: string, default: '' }
       browser: { description: 'The browser', type: choice, options: [chromium, webkit], default: chromium }
-      machine: { description: 'A Mac has a graphics card. Linux draws in software, slowly, but there are more of them', type: choice, options: [macos-15, macos-26, ubuntu-24.04], default: macos-15 }
+      machine: { description: 'A Mac has a graphics card. Linux draws in software, slowly, but there are more of them', type: choice, options: [macos-15, macos-14, macos-26, macos-15-intel, ubuntu-24.04], default: macos-15 }
       build: { description: 'A script in the repository to run first', type: string, default: '' }
 
 permissions:

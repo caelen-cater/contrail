@@ -20,7 +20,9 @@ jobs:
         include:
           - { os: macos-15, browser: chromium }
           - { os: macos-15, browser: webkit }
+          - { os: macos-14, browser: chromium }
           - { os: macos-26, browser: chromium }
+          - { os: macos-15-intel, browser: chromium }
           - { os: windows-2025, browser: chromium }
           - { os: ubuntu-24.04, browser: chromium }
     steps:
