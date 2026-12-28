@@ -15,6 +15,8 @@ BROWSER=firefox bun run test:browser   # or webkit, after `npx playwright instal
 
 The hosted service serves this folder's `dist/` at `/` and the web sender at `/send`: `relay/cloudflare/tools/build.ts` puts the two together and stops if both have a file of the same name that is not the same file. So the icons are copied from `apps/web/public` when the site is built, and everything else here has a name of its own.
 
+The landing page and the web sender are meant to be one thing, so they share what both show: the still skies, the live scene, the type and `first.ts`. `shared.ts` makes these for both builds under the same hashed names (`apps/web/vite.config.ts` runs it), so the step from one page to the other fetches nothing twice. A finished code stays where it was typed, its line becomes the trail of the way to the display, and the web sender begins with exactly that picture. View transitions carry the mark, the label, the code and the line across where a browser has them. `src/known.ts` lists the displays this browser knows under the code, from the storage that the web sender keeps on the same site.
+
 ## The idea
 
 The sky is the page. The first screen is the live sky of the display's home screen, at the visitor's own hour, with the code box standing in it. Moving down the page goes through one day: fog at 07:18, noon, the evening, dusk and the night, each with one thing to say. A finished code leaves as a trail across the sky, to `/send#code=<CODE>`, and the sky gives way to the ground colour of the page that sends.
@@ -38,6 +40,7 @@ There is no light or dark theme: the light is the hour.
 | `src/reading.ts`, `src/status.ts`, `src/highlight.ts`, `src/lost.ts` | The copy button and the question to the service, the colours of samples, and the code box of the 404 page |
 | `src/platforms.json`, `src/platforms.ts` | What exists, how far it is and how to build it, and the lists made from it |
 | `src/site.css` | The whole look, on `design/tokens.css` |
+| `shared.ts` | The files that the web sender has too, under the names both builds give them |
 | `src/hours.ts`, `src/first.ts` | Which still sky stands in for the live one at this hour, and which ink stands on it. `first.ts` runs before the first picture |
 | `src/code-field.ts`, `src/code-logic.ts` | The code box, on `apps/web/src/code.ts`, so that both pages read a code the same way |
 | `src/day.ts`, `src/story.ts` | The skies that follow one another as the page is moved, and the moments of the display |

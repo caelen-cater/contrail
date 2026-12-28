@@ -388,6 +388,81 @@ for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844
   }
 }
 
+// What stands on the sky has no plain ground under it, so it is measured on pictures: one with the letters and one
+// without, and where the first is ink, the second says what is behind it. WCAG asks 4.5 of text and 3 of large text.
+for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desk: { width: 1440, height: 900 } })) {
+  test(`can be read on every sky, on a ${size}`, async ({ page, open, bench }) => {
+    for (const sky of ['dawn', 'day', 'gold', 'dusk', 'night']) {
+      const places = [
+        [`/send?mock=start&sky=${sky}`, async () => { await page.locator('#code').fill('K74M') }],
+        [`/send?mock=empty&pace=0.2&sky=${sky}`, async () => {
+          await page.waitForTimeout(150)
+          await page.locator('#code').fill('RR4M9X')
+          await page.getByText('does not know this code').waitFor()
+        }],
+        [`/send?mock=empty&pace=40&sky=${sky}#code=K74M9X`, () => page.waitForSelector('.is-finding')],
+      ]
+      for (const [address, arrive] of places) {
+        await open(address)
+        await arrive()
+        await settled(page)
+        await page.waitForFunction(() => document.documentElement.classList.contains('has-sky'))
+        await page.waitForLoadState('networkidle')
+        const texts = await page.evaluate(() => [...document.querySelectorAll('.stage :is(h1, h2, p, label, .text-button, .code-input)')]
+          .filter(node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && (node.value ?? node.textContent).trim() && !node.closest('.known, .code-shadow'))
+          .map((node, at) => {
+            node.dataset.measured = String(at)
+            const style = getComputedStyle(node)
+            const box = node.getBoundingClientRect()
+            const px = parseFloat(style.fontSize)
+            return {
+              at, text: (node.value ?? node.textContent).trim().slice(0, 30), ink: style.color.match(/[\d.]+/g).slice(0, 3).map(Number),
+              large: px >= 24 || (px >= 18.66 && Number(style.fontWeight) >= 700),
+              clip: { x: Math.max(0, Math.floor(box.x)), y: Math.max(0, Math.floor(box.y)), width: Math.ceil(Math.min(box.width, innerWidth - box.x)), height: Math.ceil(box.height) },
+            }
+          }))
+        assert.ok(texts.length >= 3, `${address} has nothing on the sky`)
+        for (const text of texts) {
+          if (text.clip.y + text.clip.height > viewport.height || text.clip.width < 2) continue
+          const hide = on => page.evaluate(([at, on]) => {
+            const node = document.querySelector(`[data-measured="${at}"]`)
+            node.style.webkitTextFillColor = on ? 'transparent' : ''
+            // The box for the code has its trail in a layer of its own, and the two go together.
+            if (node.matches('input')) for (const part of [node, document.querySelector('.code-shadow')]) part.style.visibility = on ? 'hidden' : ''
+            node.style.textDecorationColor = on ? 'transparent' : ''
+          }, [text.at, on])
+          const withInk = await page.screenshot({ clip: text.clip })
+          await hide(true)
+          const without = await page.screenshot({ clip: text.clip })
+          await hide(false)
+          const low = await bench.evaluate(compare, [withInk.toString('base64'), without.toString('base64'), text.ink])
+          if (low !== null) assert.ok(low >= (text.large ? 3 : 4.5), `${sky}, ${address}: "${text.text}" stands at ${low.toFixed(2)} to its sky`)
+        }
+      }
+    }
+  }, { viewport })
+}
+
+/** Runs in a page of its own. The contrast that all but the faintest twentieth of the letters' pixels have. */
+async function compare([withInk, without, ink]) {
+  const read = async data => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+    context.drawImage(bitmap, 0, 0)
+    return context.getImageData(0, 0, bitmap.width, bitmap.height).data
+  }
+  const light = (...rgb) => rgb.map(c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((sum, c, at) => sum + c * [0.2126, 0.7152, 0.0722][at], 0)
+  const [one, two] = [await read(withInk), await read(without)]
+  const ratios = []
+  for (let p = 0; p < one.length; p += 4) {
+    if (Math.abs(one[p] - ink[0]) + Math.abs(one[p + 1] - ink[1]) + Math.abs(one[p + 2] - ink[2]) >= 24) continue
+    const [a, b] = [light(...ink), light(two[p], two[p + 1], two[p + 2])]
+    ratios.push((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05))
+  }
+  ratios.sort((x, y) => x - y)
+  return ratios.length ? ratios[Math.floor(ratios.length * 0.05)] : null
+}
+
 /** Waits until fonts are there and everything that moves for a moment has arrived. */
 const settled = page => page.evaluate(async () => {
   // The page names its typeface only once the part that connects is in.
@@ -459,12 +534,14 @@ test('leaves the mock out of the build for people', () => {
 })
 
 let failed = 0
+let bench
 const filter = new RegExp(process.argv[2] ?? '.', 'i')
 try {
   build('mock', join(built, 'mock'))
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const origin = `http://127.0.0.1:${server.address().port}`
   const browser = await chromium.launch()
+  bench = await browser.newPage()
   const waiting = tests.filter(({ name }) => filter.test(name))
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
     for (let next; (next = waiting.shift());) await attempt(browser, origin, next)
@@ -490,7 +567,7 @@ async function attempt(browser, origin, { name, run, options }) {
   }
   const started = performance.now()
   try {
-    await run({ page, context, open })
+    await run({ page, context, open, bench })
     assert.deepEqual(complaints, [])
     console.log(`ok    ${name} (${Math.round(performance.now() - started)} ms)`)
   } catch (error) {

@@ -88,6 +88,20 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 
 - **No framework.** The page is 23 KB before the core, and its button is there in less than a second on a slow phone connection.
 - **Straight to the display when it can.** A page loaded over plain http on the same network connects without the relay. One loaded over https is not allowed to by browsers.
+- **The landing page and the page that sends are one thing.** The same sky of the visitor's hour, the same mark, the same type in the same places. A code typed on the landing page stays where it is while the page under it changes: the line it stands on becomes the trail of the way to the display.
+- **Two grounds.** The way to a display is written on the sky, as the landing page writes it. Everything that happens at a display is on one card of paper, as in the phone app and on the Linux home screen. The sky is whatever hour it is, and the card follows the light or dark scheme, so that every sentence on it has a ground that can be measured.
+- **The card is low on a phone, and where the code stood on a desk.** A thumb reaches the foot of a phone. On a wide window a card in a corner would be a notice, so its words begin where the words on the sky began.
+- **No box for a code that came along.** `/send#code=` and a scanned link begin with "Finding the display". The box with its caret and arrow is only for typing.
+- **No choice before the display has answered.** The first design showed its buttons at once and queued the tap. Now they come with the display's name. It costs a tap ahead of time and saves a card that changes under the finger.
+- **The display asks after the choice, as before.** Scanning a code puts nothing on a display, and a question that pops up there before anybody chose something would.
+- **A picture of the display only where it is matched against the real one.** While it asks its question (the name it shows, the two digits) and while this browser's screen, camera or photo is on it. It is thin, and its sky is the page's sky. The always-black box is gone.
+- **One teal button at most on a card, of a normal height.** Stop is a quiet button with a red square, not a red slab.
+- **The sky never costs the cast a frame.** The live scene starts only on the code and on the choice of what to show, after the client is in and the page has been still, and it stands still while something is picked, sent or shared. A card that draws in software, less motion, little memory, two cores or data saving: the still. The card's name is read, because headless and virtual machines do not own up to drawing in software.
+- **Sky, type and first script are the site's files.** `site/shared.ts` makes them for both builds under the same hashed names, so the step from one page to the other fetches nothing twice and the service's bundle has each once. The price: building the page needs `bun` and the folders `site/` and `apps/receiver-linux/ui/screens/sky/scene`.
+- **The cut of the typeface, and the whole one for other letters.** The site's cut has the letters of English and is a fifth of the whole. A display called Küche brings the whole typeface in by `unicode-range`, and nobody else pays for it.
+- **Picture and type after the part that reaches the display.** They are named once the client is in, or at once in a browser that notes it has had them (`contrail.type`, `contrail.sky`, which the landing page writes too). That part and its WebAssembly are asked for from the page's head, which brought the reach to the display forward by a quarter.
+- **Known displays on both pages, as slips of paper under the code.** They are the quicker way, and the same storage is read on the same site.
+- **The first stylesheet stays for the desktop app.** `apps/desktop/ui` imports `styles/main.css`. The page itself uses `send.css`.
 
 ## Design
 

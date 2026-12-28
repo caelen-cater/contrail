@@ -168,19 +168,19 @@ function footer(app: App): { el: HTMLElement; update(finding: boolean): void } {
   const me = h('strong', {})
   const input = h('input', { id: 'me', class: 'line-input', type: 'text', maxlength: 40, autocomplete: 'off', enterkeyhint: 'done' })
   const change = h('button', { type: 'button', class: 'text-button', onclick: () => edit(true) }, 'Change')
-  const line = h('p', {}, h('span', {}, 'Displays call this browser ', me, '.'), change)
+  const line = h('p', {}, 'Displays call this browser ', me, '.')
   const form = h('form', { hidden: true, onsubmit: (event: SubmitEvent) => {
     event.preventDefault()
     void app.rename(input.value).then(() => edit(false))
   } }, h('label', { for: 'me' }, 'What displays call this browser'), input, h('button', { type: 'submit', class: 'text-button' }, 'Save'))
   const openApp = h('a', { class: 'text-button' }, 'Open in the app')
-  const appLine = h('p', {}, openApp)
   const forget = h('button', { type: 'button', class: 'text-button', onclick: () => void app.forgetDevice() })
-  const forgetLine = h('p', {}, forget)
-  const el = h('footer', {}, line, form, appLine, forgetLine)
+  const links = h('div', { class: 'links' }, change, openApp, forget)
+  const el = h('footer', {}, line, links, form)
 
   function edit(on: boolean): void {
     show(line, !on)
+    show(links, !on)
     show(form, on)
     if (on) {
       input.value = app.store.value.me
@@ -198,9 +198,9 @@ function footer(app: App): { el: HTMLElement; update(finding: boolean): void } {
       show(el, state.myId !== null && !finding && (scene === 'code' || scene === 'ready'))
       setText(me, state.me)
       const address = state.link && appLink(state.link, state.relay)
-      show(appLine, Boolean(address))
+      show(openApp, Boolean(address))
       if (address) openApp.setAttribute('href', address)
-      show(forgetLine, Boolean(state.device?.known) && scene === 'ready')
+      show(forget, Boolean(state.device?.known) && scene === 'ready')
       setText(forget, `Forget ${state.device?.name}`)
     },
   }

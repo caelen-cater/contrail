@@ -38,7 +38,7 @@
     --line: rgb(255 255 255 / .14);
     --track: rgb(255 255 255 / .2);
     --problem: color-mix(in srgb, var(--colour-bad) 45%, var(--colour-white));
-    --lift: inset 0 1px 0 rgb(255 255 255 / .1), 0 1.75rem 3.5rem -1.5rem rgb(0 0 0 / .7), 0 .25rem .9rem rgb(0 0 0 / .3);
+    --lift: inset 0 1px 0 rgb(255 255 255 / .12), inset 0 0 0 1px rgb(255 255 255 / .06), 0 1.75rem 3.5rem -1.5rem rgb(0 0 0 / .7), 0 .25rem .9rem rgb(0 0 0 / .3);
   }
 }
 @media (min-width: 40rem) { :root { --pad: 1.5rem; } }
@@ -182,12 +182,10 @@ html:not([data-code="dark"]) .stage :is(h1, h2, p, label) { text-shadow: 0 0 1em
 html[data-foot="dark"] .stage footer { --ink: var(--dark); }
 html[data-foot="dark"] .stage footer p, html[data-foot="dark"] .stage footer label { text-shadow: none; }
 html:not([data-foot="dark"]) .stage footer :is(p, label) { text-shadow: 0 0 1em rgb(6 20 60 / .28); }
-footer { font-size: .875rem; line-height: 1.45; }
-footer { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.25rem; }
-footer p { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .4em; }
-footer form { flex: 1 1 100%; }
+footer { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5rem; font-size: .875rem; line-height: 1.45; }
 footer strong { font-weight: 600; }
-footer form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .75rem; max-width: 24rem; }
+footer .links { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+footer form { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .75rem; max-width: 24rem; }
 footer label { grid-column: 1 / -1; font-weight: 500; }
 .stage footer p { font-weight: 500; }
 
@@ -203,7 +201,8 @@ main:has(> .card) { padding-top: 5.5rem; }
 .card .body { margin-top: -.5rem; color: var(--soft); font-size: .9375rem; line-height: 1.45; text-wrap: pretty; }
 .note { font-size: .9375rem; font-weight: 560; line-height: 1.4; text-wrap: pretty; }
 .card .controls { margin-top: .25rem; }
-.card footer { margin: .125rem 0 -.625rem; padding-top: .25rem; border-top: 1px solid var(--line); color: var(--soft); }
+.card footer { display: grid; margin: .125rem 0 -.625rem; padding-top: .75rem; border-top: 1px solid var(--line); color: var(--soft); }
+.card footer .links { margin-top: -.25rem; }
 .card footer strong { color: var(--text); }
 .card footer form { padding-block: .5rem; }
 
@@ -215,7 +214,7 @@ main:has(> .card) { padding-top: 5.5rem; }
 
 @media (min-width: 40rem) {
   /* Where the code stood: the words of the card begin where the words on the sky did. */
-  .card { width: 25rem; margin: calc(var(--high) - var(--pad)) 0 var(--foot) calc(var(--edge) - var(--pad)); }
+  .card { width: clamp(25rem, 23vw, 29rem); margin: calc(var(--high) - var(--pad)) 0 var(--foot) calc(var(--edge) - var(--pad)); }
   main:has(> .card) { padding-top: 0; }
   .card h1 { font-size: 1.5rem; }
 }
@@ -225,6 +224,7 @@ main:has(> .card) { padding-top: 5.5rem; }
 }
 @media (max-height: 33rem) {
   :root { --high: 4.75rem; --size: clamp(2.25rem, 9vw, 3.5rem); }
+  .tv { width: min(100%, 17rem); justify-self: center; }
 }
 
 /* ------------------------------------------------------------ Controls */
