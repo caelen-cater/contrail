@@ -1,0 +1,306 @@
+package sh.contrail.engine.sending
+
+import sh.contrail.core.Answer
+import sh.contrail.core.CastMode
+import sh.contrail.core.CastStatus
+import sh.contrail.core.CloseReason
+import sh.contrail.core.Command
+import sh.contrail.core.ErrorCode
+import sh.contrail.core.IceServer
+import sh.contrail.core.MediaRequest
+import sh.contrail.core.MediaSource
+import sh.contrail.core.PlaybackState
+import sh.contrail.core.RtcCandidate
+import sh.contrail.core.RtcDescription
+import sh.contrail.core.VideoCapability
+import sh.contrail.core.newSessionId
+import sh.contrail.engine.Log
+
+/** One cast of ours: opening it, the media connection, and what becomes of it. */
+internal class Cast(private val desk: Desk, private val visit: Visit, val content: Content, val wish: Long) {
+    private enum class Stage {
+        /** The display has not agreed yet. */
+        OPENING,
+        STARTING,
+        UP,
+    }
+
+    var sid = newSessionId()
+        private set
+    private var mode: CastMode = CastMode.Mirror
+    private var stage = Stage.OPENING
+    private var loaded = false
+    var held = false
+        private set
+
+    /** The address of the file, while a display on this network reads it. */
+    private var served: String? = null
+    private val answers = FileAnswers { why -> desk.loop.post { if (isOurs) broke(Failure(Reason.FILE_GONE, why)); desk.followUp() } }
+    private var line: Line? = null
+    private var generation = 0L
+
+    /** One media connection. A new one takes over when the old one breaks. */
+    private inner class Line(val generation: Long, val everUp: Boolean, ttl: Long) {
+        var connection: MediaConnection? = null
+        var answered = false
+        var up = false
+        var wasUp = everUp
+        var mendAt: Long? = null
+
+        /** When to see whether the credentials of a server that passes the media on will be missed: a quarter of the time is left then. */
+        var checkAt: Long? = if (ttl > 0) now + ttl * 750 else null
+
+        /** Another one is needed as soon as this one has been answered. */
+        var again = false
+    }
+
+    val isUp get() = stage == Stage.UP
+    val isMirror get() = content is Content.Live
+
+    /** A link plays on without us. */
+    val needsUs get() = content !is Content.Link || !isUp
+    private val isOurs get() = visit.cast === this
+    private val now get() = desk.loop.now
+
+    fun deadline(): Long? = listOfNotNull(line?.mendAt, line?.checkAt).minOrNull()
+
+    /** Lets go of everything on this side. */
+    fun close() {
+        line?.connection?.close()
+        line = null
+        unserve()
+    }
+
+    private fun unserve() {
+        served?.let(desk.shelf::remove)
+        served = null
+    }
+
+    fun open(takeover: String?) {
+        val modes = visit.capabilities?.modes.orEmpty()
+        val wanted = when (content) {
+            is Content.Live -> CastMode.Mirror
+            is Content.Link -> CastMode.Url
+            // Straight across the network when nothing is in between, and over the media connection otherwise.
+            is Content.File -> if (visit.localAddress() != null && CastMode.Url in modes) CastMode.Url else CastMode.File
+        }
+        if (wanted !in modes) return desk.fail(Failure(Reason.NOT_SUPPORTED, "the display has no $wanted", mode = wanted))
+        desk.remember(content)
+        visit.cast?.let { old ->
+            visit.cast = null
+            old.close()
+            desk.release(old.content)
+        }
+        visit.cast = this
+        openSession(wanted, takeover)
+    }
+
+    private fun openSession(wanted: CastMode, takeover: String?) {
+        mode = wanted
+        stage = Stage.OPENING
+        val opening = sid
+        visit.ask(Command.OpenSession(opening, wanted, takeover, content.name?.let(Content::withoutEnding))) { outcome ->
+            when {
+                // Cancelled, or something newer was started, while the display was thinking.
+                !isOurs || sid != opening -> if (outcome.worked) visit.ask(Command.CloseSession(opening))
+                outcome.code is ErrorCode.Busy -> {
+                    visit.cast = null
+                    close()
+                    desk.askToReplace(this, outcome.owner)
+                }
+                !outcome.worked -> {
+                    visit.cast = null
+                    close()
+                    outcome.failure?.let(desk::fail)
+                }
+                else -> opened()
+            }
+        }
+    }
+
+    private fun opened() {
+        stage = Stage.STARTING
+        when (content) {
+            is Content.Live -> visit.fetchIceServers()
+            is Content.Link -> load(MediaSource.Url(content.url), content.title, null)
+            is Content.File -> {
+                val file = content.file
+                val title = Content.withoutEnding(file.name)
+                if (mode is CastMode.Url) {
+                    // The way to the display may have changed in the meantime.
+                    val near = visit.localAddress() ?: return sendOverChannel()
+                    val address = desk.shelf.put(file, near)
+                    served = address
+                    load(MediaSource.Url(address), title, file.mime)
+                } else {
+                    answers.offer(1, file)
+                    load(MediaSource.File(1, file.name, file.size), title, file.mime)
+                    visit.fetchIceServers()
+                }
+            }
+        }
+    }
+
+    /**
+     * The display could not fetch the file from here: many networks keep the devices on them apart. The media connection
+     * finds a way around that.
+     */
+    private fun sendOverChannel() {
+        Log.info("the display cannot fetch the file, so it goes over the media connection")
+        unserve()
+        sid = newSessionId()
+        loaded = false
+        openSession(CastMode.File, null)
+    }
+
+    private fun load(source: MediaSource, title: String?, mime: String?) {
+        val loading = sid
+        visit.ask(Command.Load(MediaRequest(sid = loading, source = source, mime = mime, title = title))) { outcome ->
+            if (!isOurs || sid != loading) return@ask
+            if (outcome.worked) {
+                loaded = true
+                seeIfUp()
+            } else {
+                outcome.failure?.let(::broke)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- the media connection
+
+    /** The servers that help with it are known. */
+    fun connect(servers: List<IceServer>, ttl: Long) {
+        if (stage == Stage.OPENING || mode is CastMode.Url) return
+        val old = line
+        old?.connection?.close()
+        val next = Line(++generation, old?.wasUp == true, ttl)
+        line = next
+        val report = { news: MediaNews -> desk.loop.post { if (isOurs && line === next) media(next, news); desk.followUp() } }
+        val capabilities = visit.capabilities
+        next.connection = when (content) {
+            is Content.Live -> {
+                val video = capabilities?.video.orEmpty()
+                desk.media.live(
+                    content.feed, servers,
+                    MediaMaker.Terms(if (video.any { it.codec == "h264" }) video else video + USUAL, "opus" in capabilities?.audio.orEmpty(), held),
+                    report,
+                )
+            }
+            else -> desk.media.files(servers, answers, report)
+        }
+    }
+
+    private fun media(line: Line, news: MediaNews) {
+        when (news) {
+            is MediaNews.Offer -> visit.ask(Command.OfferRtc(RtcDescription(sid, line.generation, news.sdp))) { answered(line, it) }
+            is MediaNews.Candidate -> visit.tell(Command.AddCandidate(RtcCandidate(sid, line.generation, news.candidate, news.mid, news.line)))
+            is MediaNews.Connected -> {
+                line.up = news.up
+                if (news.up) {
+                    line.wasUp = true
+                    line.mendAt = null
+                    seeIfUp()
+                } else if (line.mendAt == null) {
+                    // A broken connection gets a moment to mend itself.
+                    line.mendAt = now + MEND
+                }
+            }
+            is MediaNews.NoPath -> if (line.wasUp) line.mendAt = now else broke(Failure(Reason.NO_PATH, news.detail))
+            is MediaNews.Failed -> broke(news.failure)
+        }
+    }
+
+    private fun answered(line: Line, outcome: Outcome) {
+        if (!isOurs || this.line !== line) return
+        line.answered = true
+        val answer = outcome.answer
+        when {
+            !outcome.worked -> outcome.failure?.let(::broke)
+            answer !is Answer.Rtc -> broke(Failure(Reason.UNEXPECTED, "there is no answer in the answer"))
+            else -> {
+                line.connection?.answer(answer.description.sdp)
+                if (line.again) visit.fetchIceServers()
+            }
+        }
+    }
+
+    fun remoteCandidate(candidate: RtcCandidate) {
+        val line = line?.takeIf { it.generation == candidate.generation } ?: return
+        if (candidate.candidate.isNotEmpty()) line.connection?.candidate(candidate.candidate, candidate.sdpMid, candidate.sdpMlineIndex)
+    }
+
+    /** Another connection for the same cast, when the old one has not come back by itself. */
+    fun mendIfDue() {
+        val line = line ?: return
+        if (line.checkAt?.let { now >= it } == true) {
+            line.checkAt = null
+            line.connection?.askForPath { relayed ->
+                desk.loop.post {
+                    if (relayed && isOurs && this.line === line) line.mendAt = now
+                    desk.followUp()
+                }
+            }
+        }
+        if (line.mendAt?.let { now >= it } != true) return
+        line.mendAt = null
+        Log.info("the media connection broke or will soon, so there is a new one")
+        // An offer has to be answered before the next one goes out.
+        if (line.answered) visit.fetchIceServers() else line.again = true
+    }
+
+    fun hold(paused: Boolean) {
+        held = paused
+        line?.connection?.hold(paused)
+    }
+
+    // ---------------------------------------------------------------- how it goes
+
+    private fun seeIfUp(status: CastStatus? = null) {
+        if (stage != Stage.STARTING) return
+        val up = when (mode) {
+            is CastMode.Mirror -> status?.state == PlaybackState.PLAYING && status.session?.sid == sid
+            is CastMode.File -> loaded && line?.up == true
+            else -> loaded
+        }
+        if (!up) return
+        stage = Stage.UP
+        desk.isUp(this)
+    }
+
+    fun status(status: CastStatus) {
+        if (stage == Stage.OPENING) return
+        val session = status.session
+        if (session?.sid != sid) {
+            // It ended while we were away.
+            return desk.over(this, Note.REPLACED.takeIf { session != null && session.owner != desk.me })
+        }
+        if (status.state != PlaybackState.ERROR) return seeIfUp(status)
+        val problem = status.problem
+        // A file that the display could not fetch goes another way before anyone hears of it.
+        if (problem?.code is ErrorCode.LoadFailed && served != null && CastMode.File in visit.capabilities?.modes.orEmpty()) return sendOverChannel()
+        broke((problem?.code ?: ErrorCode.Internal).asFailure(problem?.detail.orEmpty()))
+    }
+
+    fun closedByDisplay(reason: CloseReason) = when (reason) {
+        is CloseReason.Ended, is CloseReason.Done -> desk.over(this, null)
+        is CloseReason.Replaced -> desk.over(this, Note.REPLACED)
+        is CloseReason.Stopped -> desk.over(this, Note.STOPPED)
+        is CloseReason.Receiver -> desk.over(this, Note.STOPPED_THERE)
+        is CloseReason.Timeout -> if (isUp) desk.over(this, Note.TIMED_OUT) else broke(Failure(Reason.NO_PATH, "the display waited too long"))
+        else -> broke(Failure(Reason.UNEXPECTED, "the display closed the cast: $reason"))
+    }
+
+    /** It failed, before or after it could be seen. */
+    private fun broke(failure: Failure) {
+        val lost = isUp && failure.reason == Reason.NO_PATH
+        desk.endCast()
+        desk.fail(if (lost) failure.copy(reason = Reason.CONNECTION_LOST) else failure)
+    }
+
+    private companion object {
+        const val MEND = 3_000L
+
+        /** What every display takes, for one that does not say. */
+        val USUAL = VideoCapability("h264", 1920, 1080, 30)
+    }
+}

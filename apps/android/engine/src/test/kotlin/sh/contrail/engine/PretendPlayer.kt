@@ -19,12 +19,18 @@ class PretendPlayer : Player {
     @Volatile
     var volume: VolumeLevel? = null
 
+    /** What it was told to play last. */
+    @Volatile
+    var last: LoadOrder? = null
+        private set
+
     init {
         thread.scheduleWithFixedDelay({ if (playing) tell() }, 1, 1, TimeUnit.SECONDS)
     }
 
     override fun load(order: LoadOrder, report: (MediaEvent) -> Unit) = run {
         this.report = report
+        last = order
         position = order.startAt
         since = now()
         playing = !order.paused

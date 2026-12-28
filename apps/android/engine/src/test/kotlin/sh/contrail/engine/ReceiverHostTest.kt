@@ -48,17 +48,34 @@ class ReceiverHostTest {
         client.dispatcher.executorService.shutdown()
     }
 
-    private inner class Phone(target: LinkTarget, identity: ByteArray = newIdentity()) : SenderConnection.Listener {
+    private inner class Phone(target: LinkTarget, identity: ByteArray = newIdentity()) {
         val events = LinkedBlockingQueue<SenderEvent>()
         val pairings = LinkedBlockingQueue<StoredPairing>()
-        val connection = SenderConnection(
-            identity,
-            DeviceProfile("Ada's phone", DeviceKind.Phone, "test/1", Capabilities(modes = listOf(CastMode.Url))),
-            target, client, Loop("sender") { System.nanoTime() / 1_000_000 }, this,
-        )
+        private val loop = Loop("sender") { System.nanoTime() / 1_000_000 }
+        private lateinit var connection: SenderConnection
 
-        override fun event(event: SenderEvent) = events.put(event)
-        override fun paired(pairing: StoredPairing) = pairings.put(pairing)
+        init {
+            loop.ask {
+                connection = SenderConnection(
+                    identity,
+                    DeviceProfile("Ada's phone", DeviceKind.Phone, "test/1", Capabilities(modes = listOf(CastMode.Url))),
+                    target, client, loop, onNews = ::hear,
+                )
+            }
+        }
+
+        private fun hear() {
+            while (true) {
+                when (val news = connection.poll() ?: break) {
+                    is SenderConnection.News.Event -> events.put(news.event)
+                    is SenderConnection.News.Paired -> pairings.put(news.pairing)
+                    is SenderConnection.News.Forgotten -> {}
+                }
+            }
+        }
+
+        fun send(command: Command) = loop.post { connection.send(command) }
+        fun disconnect() = loop.post { connection.disconnect() }
 
         inline fun <reified T : SenderEvent> next(what: String, fits: (T) -> Boolean = { true }): T {
             while (true) {
@@ -92,8 +109,8 @@ class ReceiverHostTest {
         val pairing = phone.pairings.poll(5, TimeUnit.SECONDS)!!
 
         val sid = newSessionId()
-        phone.connection.send(Command.OpenSession(sid, CastMode.Url))
-        phone.connection.send(Command.Load(MediaRequest(sid = sid, source = MediaSource.Url("http://127.0.0.1/film.mp4"), title = "A film")))
+        phone.send(Command.OpenSession(sid, CastMode.Url))
+        phone.send(Command.Load(MediaRequest(sid = sid, source = MediaSource.Url("http://127.0.0.1/film.mp4"), title = "A film")))
         bench.until("black") { it.phase == Phase.STARTING }
         bench.host.screensShow(Shown.BLACK)
         val live = bench.until("the film") { it.phase == Phase.LIVE }
@@ -111,14 +128,14 @@ class ReceiverHostTest {
         bench.host.play(true)
         phone.status("the film again", PlaybackState.PLAYING)
         assertEquals(false, bench.host.view.value.cast?.paused)
-        phone.connection.send(Command.Stop())
+        phone.send(Command.Stop())
         bench.until("the end") { it.phase == Phase.ENDING }
         val stops = bench.player.stops
         bench.host.screensShow(Shown.BLACK)
         val after = bench.until("home and a new code") { it.phase == Phase.HOME && it.pairing.url != home.pairing.url }
         assertNotEquals(home.pairing.url, after.pairing.url)
         assertEquals("the player lets go of the film once black covers it", stops + 1, bench.player.stops)
-        phone.connection.disconnect()
+        phone.disconnect()
 
         // Without a server, a display is found by what it announces on the network.
         val again = Phone(LinkTarget.Paired(pairing.data, readLink(after.pairing.url!!).addresses), identity)

@@ -19,7 +19,6 @@ class Loop(name: String, private val clock: () -> Long) {
         { work -> Thread(work, name).apply { isDaemon = true } },
         ThreadPoolExecutor.DiscardPolicy(),
     ).apply { removeOnCancelPolicy = true }
-    private var alarm: ScheduledFuture<*>? = null
 
     val now: Long get() = clock()
 
@@ -28,10 +27,15 @@ class Loop(name: String, private val clock: () -> Long) {
     /** Waits for the answer. Never call it from the loop itself. */
     fun <T> ask(work: () -> T): T = thread.submit(Callable(work)).get()
 
-    /** Runs [work] at this time instead of whatever was planned before. Nothing cancels the plan. */
-    fun wakeAt(time: Long?, work: () -> Unit) {
-        alarm?.cancel(false)
-        alarm = time?.let { thread.schedule(guarded(work), (it - now).coerceAtLeast(0), TimeUnit.MILLISECONDS) }
+    /** Wakes whoever has it, once. Each engine on the loop has one of its own. */
+    inner class Alarm {
+        private var plan: ScheduledFuture<*>? = null
+
+        /** Runs [work] at this time instead of whatever was planned before. Nothing cancels the plan. */
+        fun set(time: Long?, work: () -> Unit) {
+            plan?.cancel(false)
+            plan = time?.let { thread.schedule(guarded(work), (it - now).coerceAtLeast(0), TimeUnit.MILLISECONDS) }
+        }
     }
 
     /** Finishes what was posted, and then lets the thread go. */

@@ -43,7 +43,7 @@ class Wire(private val loop: Loop, client: OkHttpClient, private val heard: Even
     }
 
     private sealed interface Line {
-        class Out(val socket: WebSocket) : Line
+        class Out(val socket: WebSocket, val url: String) : Line
         class In(val socket: DirectSocket) : Line
     }
 
@@ -58,8 +58,11 @@ class Wire(private val loop: Loop, client: OkHttpClient, private val heard: Even
         } catch (_: IllegalArgumentException) {
             return loop.post { heard.closed(socket, null) }
         }
-        lines[socket] = Line.Out(sockets.newWebSocket(request, Ear(socket)))
+        lines[socket] = Line.Out(sockets.newWebSocket(request, Ear(socket)), url)
     }
+
+    /** Where the sockets that were opened from here lead to. */
+    fun addresses(): List<String> = lines.values.filterIsInstance<Line.Out>().map { it.url }
 
     /** A sender nearby is already connected, so there is nothing to wait for. */
     fun adopt(socket: Long, direct: DirectSocket) {

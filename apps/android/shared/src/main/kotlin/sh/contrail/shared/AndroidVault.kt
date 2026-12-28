@@ -11,15 +11,18 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import sh.contrail.core.newIdentity
+import sh.contrail.engine.DisplayVault
 import sh.contrail.engine.Log
 import sh.contrail.engine.Vault
 
 /**
  * The keys of this device, sealed with a key that the system never gives out, and the devices it
  * knows. All of it stays out of backups: a copy on another device would be the same device twice.
+ *
+ * A device that is a display and casts to others has one for each, with keys of its own: to everyone else it is two.
  */
-class AndroidVault(context: Context) : Vault {
-    private val folder = File(context.noBackupFilesDir, "contrail").apply { mkdirs() }
+class AndroidVault(context: Context, name: String = "contrail") : Vault, DisplayVault {
+    private val folder = File(context.noBackupFilesDir, name).apply { mkdirs() }
     private val sealed = File(folder, "identity")
     private val devices = File(folder, "devices")
     private val pairings = File(folder, "displays").apply { mkdirs() }
@@ -37,12 +40,11 @@ class AndroidVault(context: Context) : Vault {
 
     override fun saveReceiverState(state: ByteArray) = write(devices, state)
 
-    /** The displays that this device may cast to without asking, for the sender. */
-    fun displays(): List<ByteArray> = pairings.listFiles().orEmpty().sortedByDescending(File::lastModified).mapNotNull { open(it.readBytes()) }
+    override fun displays(): List<ByteArray> = pairings.listFiles().orEmpty().sortedByDescending(File::lastModified).mapNotNull { open(it.readBytes()) }
 
-    fun saveDisplay(id: String, pairing: ByteArray) = write(File(pairings, id), seal(pairing))
+    override fun saveDisplay(id: String, pairing: ByteArray) = write(File(pairings, id), seal(pairing))
 
-    fun forgetDisplay(id: String) {
+    override fun forgetDisplay(id: String) {
         File(pairings, id).delete()
     }
 

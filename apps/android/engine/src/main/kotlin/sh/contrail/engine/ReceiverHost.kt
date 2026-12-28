@@ -133,6 +133,7 @@ class ReceiverHost(
 
     private inner class Running : Wire.Events {
         val director = Director()
+        private val alarm = loop.Alarm()
         private val wire = Wire(loop, client, this)
         private val server = LocalServer { socket -> loop.post { adopt(socket) } }
         private val port = server.start(defaultPort())
@@ -177,7 +178,7 @@ class ReceiverHost(
             drain()
             player.stop()
             network.hide()
-            loop.wakeAt(null) {}
+            alarm.set(null) {}
             engine.close()
             // Closing takes the last frames along, but only if they get a moment to leave.
             Thread { Thread.sleep(500); server.close() }.start()
@@ -265,7 +266,7 @@ class ReceiverHost(
             pictured = director.videoOn
             publish()
             val deadline = listOfNotNull(engine.deadline(), director.deadline, weather.deadline, codeUntil, saveVolumeAt, lookAt).min()
-            loop.wakeAt(deadline) {
+            alarm.set(deadline) {
                 tick()
                 followUp()
             }

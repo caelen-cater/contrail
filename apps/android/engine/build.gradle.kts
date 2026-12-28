@@ -43,3 +43,21 @@ tasks.register<JavaExec>("headless") {
     args(temporaryDir.path, providers.gradleProperty("server").getOrElse("contrail.sh"))
     systemProperty("jna.library.path", native.get().path)
 }
+
+/** The phone's way of sending as a program, for the end-to-end tests: `CONTRAIL_SEND=apps/android/engine/build/send`. */
+tasks.register("send") {
+    group = "application"
+    description = "Writes the script engine/build/send, which starts the phone's way of sending without the phone"
+    dependsOn(tasks.testClasses)
+    val classpath = sourceSets["test"].runtimeClasspath
+    val script = layout.buildDirectory.file("send")
+    val library = native
+    inputs.files(classpath)
+    outputs.file(script)
+    doLast {
+        script.get().asFile.apply {
+            writeText("#!/bin/sh\nexec java -Djna.library.path='${library.get().path}' -cp '${classpath.asPath}' sh.contrail.engine.sending.SendKt \"\$@\"\n")
+            setExecutable(true)
+        }
+    }
+}
