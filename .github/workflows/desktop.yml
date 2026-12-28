@@ -17,6 +17,7 @@ on:
       - 'e2e/src/windows*'
       - 'e2e/src/pipewire.ts'
       - 'e2e/src/speakers.ts'
+      - 'e2e/src/across.ts'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
     inputs:
@@ -290,6 +291,10 @@ jobs:
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
       - run: cargo build --release --locked -p contrail-desktop -p contrail-receiver -p contrail-fetch
+      # For the job that sends to a Linux.
+      - run: cargo build --release --locked -p contrail-sender --example send
+      - uses: actions/upload-artifact@v7
+        with: { name: sender-for-tests, path: target/release/examples/send.exe, retention-days: 1 }
       - run: if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis --yes --no-progress; Add-Content $env:GITHUB_PATH 'C:\Program Files (x86)\NSIS' }
       - run: apps/desktop/packaging/windows/build-installer.ps1 dist
       - uses: actions/upload-artifact@v7
@@ -339,6 +344,45 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'installed-on-${{ matrix.runner }}', path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
+
+  across:
+    name: From Windows to Linux
+    needs: [windows-package, package]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        with:
+          path: C:\gstreamer
+          key: gstreamer-${{ hashFiles('apps/desktop/packaging/windows/get-gstreamer.ps1') }}
+      - run: apps/desktop/packaging/windows/get-gstreamer.ps1 C:\gstreamer
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - uses: actions/download-artifact@v8
+        with: { name: sender-for-tests, path: sender }
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-deb, path: dist }
+      - uses: LABSN/sound-ci-helpers@v1
+      # The display is the package for Ubuntu, on an Ubuntu with a kernel and a network of its own.
+      - name: A Linux inside of this Windows
+        run: |
+          curl.exe --fail --silent --show-error --location --retry 5 --output ubuntu.tar.gz https://cloud-images.ubuntu.com/wsl/releases/24.04/current/ubuntu-noble-wsl-amd64-24.04lts.rootfs.tar.gz
+          wsl --import ubuntu C:\ubuntu ubuntu.tar.gz --version 2
+          if ($LASTEXITCODE) { throw 'there is no Linux' }
+          Set-NetFirewallProfile -All -Enabled False
+          wsl -d ubuntu -u root -- bash -c 'uname -a && export DEBIAN_FRONTEND=noninteractive && apt-get update -qq && apt-get install -y --no-install-recommends ./dist/*.deb > /tmp/log 2>&1 || { tail -30 /tmp/log; exit 1; }'
+          if ($LASTEXITCODE) { throw 'the package cannot be installed there' }
+      - run: |
+          choco install ffmpeg --yes --no-progress | Select-Object -Last 3
+          Set-DisplayResolution -Width 1280 -Height 720 -Force
+          bun install --frozen-lockfile
+          cd e2e; bunx playwright install chromium
+      - run: bun src/across.ts
+        working-directory: e2e
+        env: { CONTRAIL_LINUX: ubuntu, CONTRAIL_SEND: '${{ github.workspace }}\sender\send.exe', LATENCY_LIMIT: 250 }
 
   hosted:
     name: Sending through a relay on the internet

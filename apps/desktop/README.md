@@ -65,6 +65,7 @@ bun src/desktop.ts               # sending, against a relay and a display withou
 bun src/desktop-conformance.ts   # the conformance suite, as a sender
 bun src/desktop-app.ts           # the app itself in Xvfb, pressed through WebDriver
 bun src/desktop-windows.ts       # the same on Windows, on the desktop of the computer that runs it
+bun src/across.ts                # from Windows to a Linux inside of it, on WSL 2
 bun src/speakers.ts              # what comes out of the speakers of a display, on both systems
 ```
 

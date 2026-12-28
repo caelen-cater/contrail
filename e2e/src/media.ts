@@ -9,7 +9,8 @@ export interface MediaServer {
   close(): void
 }
 
-export async function serveMedia(folder: string): Promise<MediaServer> {
+/** `address` is one of this computer, for a display that is not on it. */
+export async function serveMedia(folder: string, address = '127.0.0.1'): Promise<MediaServer> {
   mkdirSync(join(folder, 'hls'), { recursive: true })
   const film = join(folder, 'film.mp4')
   if (!existsSync(film)) {
@@ -22,7 +23,7 @@ export async function serveMedia(folder: string): Promise<MediaServer> {
   if (!existsSync(wave)) await $`ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=320x200:rate=10 -t 2 ${wave}`
   const server = Bun.serve({
     port: 0,
-    hostname: '127.0.0.1',
+    hostname: address,
     async fetch(request) {
       const file = Bun.file(join(folder, new URL(request.url).pathname))
       if (!(await file.exists())) return new Response('Not here', { status: 404 })
@@ -34,5 +35,5 @@ export async function serveMedia(folder: string): Promise<MediaServer> {
       return new Response(file.slice(start, end + 1), { status: 206, headers: { ...headers, 'content-range': `bytes ${start}-${end}/${file.size}` } })
     },
   })
-  return { origin: `http://127.0.0.1:${server.port}`, folder, close: () => server.stop(true) }
+  return { origin: `http://${address}:${server.port}`, folder, close: () => server.stop(true) }
 }

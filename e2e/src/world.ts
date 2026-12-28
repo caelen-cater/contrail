@@ -181,7 +181,7 @@ export class NotHere extends NotRun {}
 const addresses = () => Object.values(networkInterfaces()).flatMap(entries => entries ?? []).filter(({ family }) => family === 'IPv4')
 
 /** An address of this machine on a home or office network, Docker's included. */
-function privateAddress(): string {
+export function privateAddress(): string {
   const own = addresses().find(({ address }) => /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address))
   if (!own) throw new NotRun('this machine has no private address')
   return own.address
