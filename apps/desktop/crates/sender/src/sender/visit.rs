@@ -23,6 +23,9 @@ use crate::view::{Note, Scene};
 const LOOK_FOR: Duration = Duration::from_secs(20);
 /// The same once the relay has said that it is not there. It may be restarting.
 const LOOK_FOR_ABSENT: Duration = Duration::from_secs(8);
+/// How long to try to get a connection back that has worked. A computer that has slept or
+/// a display that restarts is there again much sooner.
+const LOST_FOR: Duration = Duration::from_secs(60);
 
 /// A way to a display that does not need it to know us.
 #[derive(Clone)]
@@ -321,12 +324,18 @@ impl Desk {
                     visit.connected = true;
                     visit.give_up = None;
                 }
-                Phase::Reconnecting => visit.connected = false,
+                Phase::Reconnecting => {
+                    visit.connected = false;
+                    // What goes straight to the display does so without this connection.
+                    if visit.cast.as_ref().is_none_or(|cast| !cast.needs_us()) {
+                        visit.give_up = Some(Instant::now() + LOST_FOR);
+                    }
+                }
                 Phase::Connecting | Phase::WaitingForApproval | Phase::Ended => {}
             },
             SenderEvent::Presence { online } => {
                 visit.online = Some(online);
-                if visit.give_up.is_some() {
+                if visit.give_up.is_some() && !visit.found {
                     let wait = if online { LOOK_FOR } else { LOOK_FOR_ABSENT };
                     visit.give_up = Some(Instant::now() + wait);
                 }
@@ -374,7 +383,13 @@ impl Desk {
             }
             SenderEvent::RtcIce(candidate) => self.remote_candidate(&candidate),
             SenderEvent::IceServers(servers) => self.ice_servers(servers),
-            SenderEvent::SwitchedOff | SenderEvent::Token(_) => {}
+            SenderEvent::SwitchedOff => {
+                if let Some(link) = visit.link.take() {
+                    link.close();
+                }
+                self.link_ended(Ending::Closed(ByeReason::Shutdown));
+            }
+            SenderEvent::Token(_) => {}
             SenderEvent::Ended(ending) => self.link_ended(ending),
         }
     }

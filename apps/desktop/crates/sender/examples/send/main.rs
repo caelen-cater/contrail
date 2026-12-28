@@ -38,13 +38,14 @@ async fn main() -> anyhow::Result<()> {
     let relay = words.next().unwrap_or_else(|| "contrail.sh".into());
     contrail_sender::prepare()?;
     stand_in::register()?;
+    let settings = Settings {
+        relay: RelayAddress::parse(&relay)?,
+        name: "A test".into(),
+        sound: true,
+    };
     let sender = Sender::start(Options {
         folder: folder.into(),
-        settings: Settings {
-            relay: RelayAddress::parse(&relay)?,
-            name: "A test".into(),
-            sound: true,
-        },
+        settings: settings.clone(),
         kind: DeviceKind::Desktop,
         app: concat!("contrail-send/", env!("CARGO_PKG_VERSION")).into(),
     })?;
@@ -104,6 +105,10 @@ async fn main() -> anyhow::Result<()> {
             "retry" => Ask::Retry,
             "again" => Ask::Again,
             "else" => Ask::Else,
+            "name" => Ask::Settings(Settings {
+                name: rest.into(),
+                ..settings.clone()
+            }),
             "forget" => Ask::Forget(DeviceId::parse(rest)?),
             "quit" => break,
             "" => continue,

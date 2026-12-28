@@ -270,7 +270,7 @@ export function heading(scene: Scene, view: View): { title: string; body: string
     case 'mirror':
       return mirrorHeading(view, tv)
     case 'remote':
-      return remoteHeading(view, tv)
+      return view.connected ? remoteHeading(view, tv) : { title: `The connection to ${tv} dropped`, body: 'Getting it back. This takes a moment.' }
     case 'trouble':
       return { title: '', body: '' }
   }
@@ -318,9 +318,10 @@ export function mirrorHints({ showing }: View): string[] {
 }
 
 /** What covers the cast, when something does. */
-export function coveredBy({ display, connected, playing }: View): string | null {
+export function coveredBy({ display, connected, playing, scene }: View): string | null {
   const tv = display?.name ?? 'The display'
-  if (!connected) return `The connection to ${tv} dropped. Getting it back.`
+  // The heading of the remote control says so itself. A screen that is shared has a connection of its own.
+  if (!connected) return scene === 'remote' ? null : `The connection to ${tv} dropped. Getting it back.`
   if (!playing?.hidden) return null
   if (playing.hidden === 'display_off') return `${tv} seems to be switched off.`
   return `${tv} is showing something else for a moment. This comes back by itself.`

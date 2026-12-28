@@ -131,6 +131,10 @@ impl Link {
         self.engine.forget(self.now())
     }
 
+    pub fn rename(&mut self, name: &str) {
+        self.engine.rename(self.now(), name);
+    }
+
     pub fn proceed(&mut self) {
         self.engine.proceed(self.now());
     }

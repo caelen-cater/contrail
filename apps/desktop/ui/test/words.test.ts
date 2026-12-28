@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Failure, Reason, Scene, View } from '../src/bridge.ts'
 import { mockBridge } from '../src/mock.ts'
-import { explain, heading, mirrorHints, receivingHeading } from '../src/words.ts'
+import { coveredBy, explain, heading, mirrorHints, receivingHeading } from '../src/words.ts'
 
 const NEVER = /\b(relay|peer|pairing|session|webrtc|receiver)\b|\u2014/i
 const REASONS: readonly Reason[] = [
@@ -45,6 +45,16 @@ describe('words', () => {
     }
     expect(heading('mirror', viewOf('window')).title).toBe('Your window is on Kitchen TV')
     expect(heading('home', viewOf('waiting')).title).toBe('Where should Harbour.mp4 go?')
+  })
+
+  test('nothing is said to be playing while nobody knows', () => {
+    const remote = { ...viewOf('remote'), connected: false }
+    expect(heading('remote', remote).title).toBe('The connection to Kitchen TV dropped')
+    expect(coveredBy(remote)).toBeNull()
+    // A screen goes to the display by a way of its own, and may well be there.
+    const mirror = { ...viewOf('mirror'), connected: false }
+    expect(heading('mirror', mirror).title).toBe('Your screen is on Kitchen TV')
+    expect(coveredBy(mirror)).toMatch(/dropped/)
   })
 
   test('says that sound goes along only when it does', () => {

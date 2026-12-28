@@ -385,6 +385,11 @@ impl Desk {
             Ask::Forget(id) => self.forget(&id),
             Ask::Settings(settings) => {
                 let moved = settings.relay != self.options.settings.relay;
+                if settings.name != self.options.settings.name
+                    && let Some(link) = self.visit.as_mut().and_then(|visit| visit.link.as_mut())
+                {
+                    link.rename(&settings.name);
+                }
                 self.options.settings = settings;
                 if moved {
                     self.code_length = None;

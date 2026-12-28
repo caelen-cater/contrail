@@ -502,6 +502,36 @@ const tests: Tests = {
     expect(said.filter(line => line['remote']).length === 1, 'it asked for the picture more than once')
   },
 
+  async 'the display asks about the name that was chosen while the code was already typed'({ world, relay, media }) {
+    const tv = await world.receiver('Pantry', relay)
+    const mia = await Desk.start(world, 'mia', relay)
+    mia.say(`code ${(await tv.status()).pairing.code}`)
+    await mia.scene('ready')
+    mia.say('name Mia')
+    mia.say(`play ${media.origin}/film.mp4`)
+    const asked = await tv.waitFor('the question', ({ approval }) => approval !== null)
+    expect(asked.approval!.name === 'Mia' && mia.view?.me === 'Mia', `the display asks about ${asked.approval!.name}, and the window says ${mia.view?.me}`)
+    await tv.approve()
+    await tv.waitFor('the film', ({ cast }) => cast.state === 'playing' && cast.session?.owner.name === 'Mia')
+    mia.say('name Mia’s laptop')
+    await until('the display to hear of the next name', async () => ((await tv.call('GET', 'devices')) as unknown as { devices: { name: string }[] }).devices[0]?.name === 'Mia’s laptop', 5000)
+  },
+
+  async 'a display that is switched off is said to be, and one that loses its power is not waited for without end'({ world, relay, media }) {
+    for (const [name, off, reason] of [['Porch', 'switched off', 'switched_off'], ['Shed', 'unplugged', 'offline']] as const) {
+      const tv = await world.receiver(name, relay, GUESTS)
+      const sam = await Desk.start(world, `sam at ${name}`, relay)
+      sam.say(`open ${(await tv.status()).pairing.url}`)
+      sam.say(`play ${media.origin}/film.mp4`)
+      await sam.scene('remote')
+      await tv.waitFor('the film', ({ cast }) => cast.state === 'playing')
+      if (off === 'unplugged') await world.unplug(name)
+      else await world.switchOff(name)
+      const view = await sam.waitFor(`the reason for a display that is ${off}`, view => view.failure !== null, off === 'unplugged' ? 90_000 : 5000)
+      expect(view.failure?.reason === reason, `it says ${JSON.stringify(view.failure)}`)
+    }
+  },
+
   async 'media that cannot be played says so, and a display that is off is said to be off'({ world, relay, media }) {
     const tv = await world.receiver('Attic', relay, GUESTS)
     const sam = await Desk.start(world, 'sam', relay)
