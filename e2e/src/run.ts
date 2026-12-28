@@ -9,6 +9,7 @@
  */
 import type { Browser } from 'playwright'
 import { complaints, Person, startBrowser } from './browser.ts'
+import { complaintsAboutStatus } from './described.ts'
 import { measure, readFrames } from './frames.ts'
 import { serveMedia, type MediaServer } from './media.ts'
 import { NotHere, NotRun, type Relay, until, WINDOWS, World } from './world.ts'
@@ -573,6 +574,26 @@ const tests: Record<string, Test> = {
     await ana.see(/type the number/i)
     await ana.page.keyboard.type(approval.number)
     await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+  },
+
+  async 'the status is what its description says, and nothing more'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Den', relay, '[policy]\napproval_method = "number"\n[place]\nname = "Chicago"\nlatitude = 41.88\nlongitude = -87.63\ncountry = "US"\n[weather]\nservice = "http://127.0.0.1:9/"\n')
+    const check = async (when: string) => {
+      const complaints = complaintsAboutStatus(await receiver.status())
+      expect(!complaints.length, `${when}: ${complaints.join('; ')}`)
+    }
+    await receiver.waitFor('an answer about the weather', status => (status as unknown as { weather: { problem: string | null } }).weather.problem !== null)
+    await check('at home')
+    const ana = await Person.arrive(browser)
+    await ana.scan(receiver)
+    await ana.playLink(`${media.origin}/film.mp4`)
+    const { approval } = await receiver.waitFor('the question', status => status.approval !== null)
+    await check('while it asks')
+    await ana.see(/type the number/i)
+    await ana.page.keyboard.type(approval!.number!)
+    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+    await receiver.show(`${media.origin}/`, 60)
+    await check('with a page over a film')
   },
 
   async 'someone else is asked before a cast is replaced'({ world, relay, browser, media }) {

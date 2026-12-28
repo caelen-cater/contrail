@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use axum::extract::ws::{WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
-use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -65,6 +65,7 @@ pub enum Call {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DisplayChange {
     pub name: Option<String>,
     /// 0 to 100.
@@ -72,7 +73,7 @@ pub struct DisplayChange {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HomeChange {
     /// `Some(None)` goes back to our own screen.
     #[serde(default, deserialize_with = "present")]
@@ -91,6 +92,7 @@ pub struct HomeChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PlaceChange {
     /// What the home screen calls the place. Left out for a place without a name.
     #[serde(default)]
@@ -102,6 +104,7 @@ pub struct PlaceChange {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WeatherChange {
     pub unit: Option<UnitChoice>,
     pub service: Option<String>,
@@ -109,7 +112,7 @@ pub struct WeatherChange {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PolicyChange {
     pub approval: Option<Approval>,
     pub rotate_code: Option<bool>,
@@ -118,7 +121,7 @@ pub struct PolicyChange {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OverlayChange {
     pub qr: Option<bool>,
     pub corner: Option<Corner>,
@@ -138,13 +141,14 @@ pub struct AirPlayChange {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ShowBody {
     url: Option<String>,
     duration_sec: u64,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ApproveBody {
     id: String,
     allow: bool,
@@ -344,6 +348,12 @@ pub fn router(web: Web) -> Router {
         .merge(ui)
         .route("/v1/ws", get(direct))
         .route("/", get(|| file("settings.html")))
+        .method_not_allowed_fallback(|method: Method, uri: Uri| async move {
+            ApiError {
+                status: StatusCode::METHOD_NOT_ALLOWED,
+                ..ApiError::bad_request(format!("{} does not take {method}", uri.path()))
+            }
+        })
         .fallback(
             |uri: Uri| async move { ApiError::not_found(format!("nothing at {}", uri.path())) },
         )
@@ -638,6 +648,41 @@ mod tests {
             }
         });
         calls
+    }
+
+    #[tokio::test]
+    async fn a_setting_that_nobody_knows_is_refused_with_the_right_ones() {
+        let (address, mut inbox) = server().await;
+        let put = |path: &str| format!("PUT {path} HTTP/1.1\r\nAuthorization: Bearer secret");
+        for (path, body, right) in [
+            ("home", r#"{"shwName":false}"#, "`showName`"),
+            ("home", r#"{"show_name":false}"#, "`showName`"),
+            ("display", r#"{"loud":1}"#, "`volume`"),
+            ("policy", r#"{"rotate":true}"#, "`rotateCode`"),
+            ("overlay", r#"{"during":true}"#, "`duringCast`"),
+            ("place", r#"{"lat":1,"lon":2,"town":"X"}"#, "`name`"),
+            ("weather", r#"{"units":"c"}"#, "`unit`"),
+            ("airplay", r#"{"pin":"1234"}"#, "`code`"),
+        ] {
+            let (status, answer) = call(address, &put(&format!("/v1/{path}")), body).await;
+            assert_eq!(status, 400, "{path}: {answer}");
+            assert!(
+                answer.contains("unknown field") && answer.contains(right),
+                "{path}: {answer}"
+            );
+        }
+        for (path, body) in [
+            ("show", r#"{"url":"https://a.example","seconds":5}"#),
+            ("approval", r#"{"id":"1","allow":true,"always":true}"#),
+        ] {
+            let head = format!("POST /v1/{path} HTTP/1.1\r\nAuthorization: Bearer secret");
+            assert_eq!(call(address, &head, body).await.0, 400, "{path}");
+        }
+        assert!(inbox.try_recv().is_err(), "something was changed");
+
+        let (status, answer) = call(address, &put("/v1/status"), "").await;
+        assert_eq!(status, 405);
+        assert!(answer.contains("/v1/status does not take PUT"), "{answer}");
     }
 
     #[tokio::test]
