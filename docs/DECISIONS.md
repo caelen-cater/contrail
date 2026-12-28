@@ -128,9 +128,9 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Limits are counted in one object for each address, and written down only when it comes near one.** Counting them all in one place would let a flood from many addresses take the codes down with it, and every row costs.
 - **The object that counts an address does not know which one.** Cloudflare's analytics list objects by name.
 - **Cloudflare's log of invocations is off.** It holds the address of every request, and codes and device IDs are in some of them.
-- **Everybody gets Cloudflare's STUN server, with or without a TURN key.** It is free, and most casts between two home networks need no more.
+- **Everybody gets Cloudflare's STUN server, with or without a TURN key, and no other.** It is free, but it does not answer libnice before 0.1.23, so displays on Linux need the key to be reached from another network. Google's server would answer them, and would learn the address of everyone who casts.
 - **TURN is limited by credentials, and by measured traffic if the relay may read it.** Nobody knows beforehand which cast will need TURN, so the number of credentials says little about the bill.
-- **Over a limit of TURN, devices get STUN instead of an empty list.** Most casts then still work.
+- **Over a limit of TURN, devices get STUN instead of an empty list.** Many casts then still work.
 - **The renewal of a code writes one row.** It was two, because of an index that only the clearing up needed. Displays renew 288 times a day.
 
 ## Site

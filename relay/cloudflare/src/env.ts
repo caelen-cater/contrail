@@ -26,6 +26,7 @@ declare global {
       ANDROID_ASSET_LINKS?: unknown;
       /** For the measured traffic of TURN, which belongs to an account. */
       ACCOUNT_ID: string;
+      STUN_URLS: string;
       TURN_API: string;
       TURN_ANALYTICS_API: string;
       TURN_CREDENTIALS_PER_DEVICE_AND_DAY: number;

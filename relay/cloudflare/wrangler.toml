@@ -28,7 +28,10 @@ LOG_LEVEL = "warn"
 # So that installed apps open links to this relay. Both hold JSON, and are 404 while empty.
 APPLE_APP_SITE_ASSOCIATION = ""
 ANDROID_ASSET_LINKS = ""
-# What may be given out before devices get no more than a STUN server. The README has the sums.
+# What devices get without a TURN key, and over the limits below. Spaces between them. GStreamer takes the last one.
+# README.md, "TURN", says why displays on Linux get no answer from this one.
+STUN_URLS = "stun:stun.cloudflare.com:3478"
+# What may be given out before devices get STUN alone. The README has the sums.
 TURN_CREDENTIALS_PER_DEVICE_AND_DAY = 100
 TURN_CREDENTIALS_PER_MONTH = 20000
 TURN_GIGABYTES_PER_MONTH = 900

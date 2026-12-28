@@ -14,15 +14,12 @@ export interface TurnLedger {
   measured(month: string, bytes: number): void | Promise<void>;
 }
 
-/** Free, and enough for most casts: it shows two devices behind home routers a way to each other. */
-const STUN_ONLY: TurnGrant = { iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }], ttl: TURN_TTL };
-
 /** Devices wait two seconds for an answer, and this is not all that happens in them. */
 const PATIENCE = 1_200;
 
 /**
  * Credentials for Cloudflare's TURN servers. Without a key, over a limit, or when
- * the service does not answer, devices get the STUN server alone.
+ * the service does not answer, devices get STUN alone.
  */
 export class CloudflareTurn implements TurnProvider {
   constructor(
@@ -32,11 +29,13 @@ export class CloudflareTurn implements TurnProvider {
   ) {}
 
   async issue(device: string): Promise<TurnGrant> {
-    const { TURN_API, TURN_KEY_ID, TURN_KEY_API_TOKEN } = this.env;
-    if (!TURN_KEY_ID || !TURN_KEY_API_TOKEN) return STUN_ONLY;
+    const { STUN_URLS, TURN_API, TURN_KEY_ID, TURN_KEY_API_TOKEN } = this.env;
+    // Free, and often enough: it shows two devices behind home routers a way to each other.
+    const stunOnly = { iceServers: [{ urls: STUN_URLS.split(" ") }], ttl: TURN_TTL };
+    if (!TURN_KEY_ID || !TURN_KEY_API_TOKEN) return stunOnly;
     const { allowed, measure } = await this.ledger().share(device);
     if (measure !== null) waitUntil(this.#measure(measure));
-    if (!allowed) return STUN_ONLY;
+    if (!allowed) return stunOnly;
     try {
       const answer = await fetch(`${TURN_API}/v1/turn/keys/${TURN_KEY_ID}/credentials/generate-ice-servers`, {
         method: "POST",
@@ -48,7 +47,7 @@ export class CloudflareTurn implements TurnProvider {
       return { iceServers: readIceServers(await answer.json()), ttl: TURN_TTL };
     } catch (error) {
       this.log("error", "turn_failed", { error: String(error) });
-      return STUN_ONLY;
+      return stunOnly;
     }
   }
 

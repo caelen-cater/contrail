@@ -28,7 +28,7 @@ The conformance suite checks a running relay from outside, this one or a deploye
 bun spec/conformance/src/main.ts relay http://localhost:8787 --limits --slow
 ```
 
-The workflow ["Deployed relay"](../../.github/workflows/relay.yml) does the same with the one that is deployed, from a computer on the open internet, and then casts through it with real browsers and a real display: once on one computer, and once between two on different networks. Start it by hand after a deployment. GitHub's networks are of the kind that needs a TURN server, so without a key the second cast gets as far as finding that out, and says so.
+The workflow ["Deployed relay"](../../.github/workflows/relay.yml) does the same with the one that is deployed, from a computer on the open internet, and then casts through it with real browsers and a real display: once on one computer, and once between two on different networks. Start it by hand after a deployment. Some of GitHub's networks are of the kind that needs a TURN server. Without a key the second cast then gets as far as finding that out, and says so.
 
 The unit tests see what the suite cannot: that rooms sleep with their sockets open, that a `ping` does not wake them, that nothing is left behind when everybody has gone, and what each thing costs. They run in Cloudflare's own runtime on your machine, and need no account.
 
@@ -75,6 +75,8 @@ Two settings of the zone make it better, and both are free. They are in the dash
 
 Video goes straight from one device to the other. Behind most home routers a STUN server is enough for the two to find each other, and Cloudflare's is free, so everybody gets that one. Some offices and mobile networks need a TURN server in between, which passes the video on and costs money.
 
+**Displays on Linux need the key as well, even to go direct.** Their network library, libnice, asks STUN servers in the way of 2003 up to version 0.1.22, which Ubuntu 24.04 and Debian 13 have, and Cloudflare's server does not answer that. A cast on the same network works, and so does one to a display with a public address, but one from another home does not. With a key it does, because a TURN server says what a STUN server would, and that request is of today. `bun e2e/src/stun.ts <host>:<port>` shows whether a server answers the old way. Google's, Twilio's and Nextcloud's do. `STUN_URLS` in `wrangler.toml` can name one of them, but then somebody else learns the address of everyone who casts.
+
 **The relay needs two values to give out TURN credentials.** In the Cloudflare dashboard, under Realtime, TURN Server, create a key called `contrail`. The dashboard shows its ID and its secret, and the secret only this once. In this folder:
 
 ```bash
@@ -90,7 +92,7 @@ That is all. They work from the next request on. To see that they do, open a cas
 | `TURN_CREDENTIALS_PER_MONTH` | 20,000 | About 6,700 casts, whichever way they go |
 | `TURN_GIGABYTES_PER_MONTH` | 900 | Needs a third value, see below. The first 1,000 GB each month are free |
 
-A credential lasts one hour, and Cloudflare stops counting when it ends. Over a limit, without a key, or when the service does not answer within 1.2 seconds, devices get the STUN server alone. Most casts then still work.
+A credential lasts one hour, and Cloudflare stops counting when it ends. Over a limit, without a key, or when the service does not answer within 1.2 seconds, devices get the STUN server alone.
 
 **The number of credentials is a weak limit on money.** Most of them are never used, because nobody knows beforehand which cast will need TURN. But someone who is out to do harm can send as much as the line takes for an hour with each. Cloudflare's analytics know the real traffic, with half a minute's delay. Give the relay a token that may read them, and it looks every five minutes and stops at `TURN_GIGABYTES_PER_MONTH`. Then `TURN_CREDENTIALS_PER_MONTH` can be much higher:
 
