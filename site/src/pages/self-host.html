@@ -40,9 +40,9 @@ docker compose logs relay
     <pre data-lang="toml">
 PUBLIC_HOST=relay.example.org
 BIND=127.0.0.1
-TURN_URLS=stun:relay.example.org:3478,turn:relay.example.org:3478?transport=udp,turn:relay.example.org:3478?transport=tcp
+TURN_URLS=stun:relay.example.org:3478,turn:relay.example.org:3478
 </pre>
-    <p>The third line is what lets a screen or a file through from another network. Its first address names the server that tells a device what its own address looks like from outside, and no app has such a server of its own. Without the line only devices on the same network can send a screen or a file. Links still play, because the display fetches those itself. It also switches on the TURN server that <a href="#turn">is described below</a>, and both need ports 3478 for UDP and TCP and 49160 to 49659 for UDP to be open.</p>
+    <p>The third line is what lets a screen or a file through from another network. Its first address names the server that tells a device what its own address looks like from outside, and no app has such a server of its own. Without the line only devices on the same network can send a screen or a file. Links still play, because the display fetches those itself. <code>.env.example</code> has a longer form of it, which also tries TCP. The line also switches on the TURN server that <a href="#turn">is described below</a>, and both need ports 3478 for UDP and TCP and 49160 to 49659 for UDP to be open.</p>
     <pre data-lang="bash" data-from="relay/bun/README.md">
 docker compose --profile caddy up -d
 </pre>

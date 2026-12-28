@@ -57,9 +57,10 @@ for (const name of asked.length ? asked : ['phone', 'desk']) {
         if (text.box.width < 2 || text.box.y + text.box.height > height) continue
         const clip = { x: Math.floor(text.box.x), y: Math.floor(text.box.y), width: Math.ceil(text.box.width), height: Math.ceil(text.box.height) }
         const withInk = await page.screenshot({ clip })
-        await page.evaluate(n => { document.querySelector(`[data-measured="${n}"]`).style.webkitTextFillColor = 'transparent' }, text.n)
+        // A small drawing in the text's own ink goes with it.
+        await page.evaluate(n => { const el = document.querySelector(`[data-measured="${n}"]`); el.style.webkitTextFillColor = 'transparent'; for (const drawn of el.querySelectorAll('svg')) drawn.style.visibility = 'hidden' }, text.n)
         const without = await page.screenshot({ clip })
-        await page.evaluate(n => { document.querySelector(`[data-measured="${n}"]`).style.webkitTextFillColor = '' }, text.n)
+        await page.evaluate(n => { const el = document.querySelector(`[data-measured="${n}"]`); el.style.webkitTextFillColor = ''; for (const drawn of el.querySelectorAll('svg')) drawn.style.visibility = '' }, text.n)
         const found = await compare(withInk, without, text.ink)
         if (!found) continue
         const { low, least } = found, need = text.large ? 3 : 4.5

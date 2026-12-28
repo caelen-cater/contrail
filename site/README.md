@@ -8,7 +8,10 @@ bun run dev            # builds, then serves dist/ at http://127.0.0.1:4400 as t
 bun run check          # types
 bun run test           # the logic: the code box, the hours, what exists, the display's story, samples, the status
 bun run test:browser   # the built pages in a real browser, under the service's own policy
+BROWSER=firefox bun run test:browser   # or webkit, after `npx playwright install --with-deps firefox`
 ```
+
+`.github/workflows/site.yml` runs the last one in Chromium, Firefox and WebKit. None of them is Safari on a phone, which nobody has tried.
 
 The hosted service serves this folder's `dist/` at `/` and the web sender at `/send`: `relay/cloudflare/tools/build.ts` puts the two together and stops if both have a file of the same name that is not the same file. So the icons are copied from `apps/web/public` when the site is built, and everything else here has a name of its own.
 
@@ -16,13 +19,13 @@ The hosted service serves this folder's `dist/` at `/` and the web sender at `/s
 
 The sky is the page. The first screen is the live sky of the display's home screen, at the visitor's own hour, with the code box standing in it. Moving down the page goes through one day: fog at 07:18, noon, the evening, dusk and the night, each with one thing to say. A finished code leaves as a trail across the sky, to `/send#code=<CODE>`, and the sky gives way to the ground colour of the page that sends.
 
-On the second plate stands a display, in the same morning its own home screen shows. As the page is moved it goes through a cast in four moments: the home screen with its card, the typed code arriving as a trail, the question with Allow, and through black to what plays. Its face is set in hundredths of the screen's height, with the numbers of `apps/receiver-linux/ui/screens/sky/face/face.css`, so it is the real home screen at any size and not a picture of it.
+On the second plate stands a display, in the same morning its own home screen shows. As the page is moved it goes through a cast in four moments: the home screen with its card, the typed code arriving as a trail, the question with Allow, and through black, where the display names who is about to share, to what plays: the screen of a laptop, with a recipe open on it. Under the display stands what the page that sends says then. Its face is set in hundredths of the screen's height, with the numbers of `apps/receiver-linux/ui/screens/sky/face/face.css`, so it is the real home screen at any size and not a picture of it.
 
 There is no light or dark theme: the light is the hour.
 
 ## What works where: one file
 
-`src/platforms.json` says what exists, whether it sends or is a display, how far it is (`today`, `testing` or `building`), one honest sentence about that (`note`), what it can do (`does`), its folder in the repository, how to build it today (`how`), and under `get` a download or store address once there is one. The list on the landing page and both lists on `/apps` are made from it. An entry with a `get` shows that link, named by `getName`, and nothing else on the site has to change.
+`src/platforms.json` says what exists, whether it sends or is a display, how far it is (`today`, `testing` or `building`), one honest sentence about that (`note`), what it can do (`does`), its folder in the repository, how to build it today (`how`), and under `get` a download or store address once there is one. The list on the landing page, which is a name and a state on one line, and both lists on `/apps`, which say the rest, are made from it. An entry with a `get` shows that link, named by `getName`, and nothing else on the site has to change.
 
 **To change a state, change that one word and build.** `today` is for what has been run for real on that system. What ran only in an emulator, a simulator, a container or CI is `testing`. The build stops if an entry names a folder that is not there, has no sentence, or uses a word the site does not use (`src/platforms.ts`, `problems`).
 
@@ -48,12 +51,14 @@ There is no light or dark theme: the light is the hour.
 
 ## What it holds to
 
+- Every plate says its one thing at one size (`--head` in `src/site.css`), and the skies begin to change with the first turn of the wheel.
 - The code box is plain HTML and can be typed in before the page's script has loaded. An empty box holds nothing but a stroke that waits, so that no example can be taken for a code. The scene is fetched after the page has loaded.
+- A whole link in the box is no code. The link from a display's QR code opens that display, and a link to the page that sends gives up its code (`linkIn` in `src/code-logic.ts`). While something in the box was refused, the arrow is off.
 - A code goes by itself when it is complete. The service says how long its codes are (`codeLength` in `/.well-known/contrail`). Without that answer the arrow stays, because six characters may be the start of a longer code.
 - Contrast comes from the sky and not from shadows: each still was chosen, and some were turned left to right, so that words stand on calm sky and no trail crosses them. Over each sky lies a little more of what a sky has anyway, deeper overhead for light ink and pale haze near the ground for dark ink. `tools/contrast.mjs` measures the result against the still skies. It cannot measure the live sky, whose clouds are different every day.
 - Without scripts the page is the same plates one under the other, with their pictures, and the display shows its home screen. Sending itself needs scripts, and the page says so, with a plain link to `/send`.
 - Where a plate's words do not fit the window (a phone on its side, a page made twice as large), nothing is held still and the plates follow one another as a page does.
-- Without WebGL, with `Save-Data`, or on a computer with 1 GB of memory, the picture for the hour stays. With `prefers-reduced-motion` the scene keeps still, the trail is left out, and the display is one still picture.
+- Without a graphics card that can draw it, with `Save-Data`, or on a computer with 1 GB of memory, the picture for the hour stays. The scene does not start while somebody types. `?live=1` starts it on a computer that draws in software, for tests and pictures. With `prefers-reduced-motion` the scene keeps still, the trail is left out, and the display is one still picture.
 - The scene draws only while the first screen is in view and the tab is showing.
 - Nothing is asked of another host, there are no cookies, and nothing is inline: the page lives under the policy in `relay/core/src/web.ts`. The form is handled by the script, because that policy has `form-action 'none'`.
 - Before the scene, a first visit weighs under 150 KB compressed, and the build stops if it does not.

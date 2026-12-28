@@ -72,7 +72,7 @@ for (const size of asked.length ? asked : ['phone', 'desk', 'wide']) {
     await page.waitForTimeout(then); await snap('flight-3')
   }
   if (want('live')) {
-    await open('sky=gold&hour=18.3&t=90')
+    await open('live=1&sky=gold&hour=18.3&t=90')
     await page.waitForFunction(() => document.querySelector('.sky-live')?.classList.contains('on'), null, { timeout: 120_000 }).catch(() => {})
     await page.waitForTimeout(3000); await snap('live-evening')
   }

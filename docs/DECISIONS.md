@@ -166,6 +166,18 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **`/status` asks from the visitor's own browser and keeps no history.** A record of uptime needs something that watches all the time, and we have no such thing, so the page says only what it has just seen.
 - **`/privacy` repeats the weaknesses that section 17 of the protocol names.** A page that lists only what is protected reads like a promise, and the code does not keep promises it has not made.
 - **The states on the site are stricter than those of the READMEs.** "Works today" is for what a person has run on the thing itself, and what only tests have run is "in testing", even where its own folder says that it works.
+- **Every plate says its one thing at the same size.** A headline that is twice as large as its neighbours is the loudest thing on the page whatever it says, and one that shrinks beside a picture reads as a footnote.
+- **In a wide window the four sentences stand in two lines over the display, not beside it.** Beside it, either the words or the display had to be small, and the display is what a visitor has never seen.
+- **What plays on the display is somebody's screen, with a page and a pointer on it.** Another sky read as a change in the weather. A recipe on a kitchen's television is plainly a person's own thing, and it is drawn, so no photo had to be invented.
+- **The device that asks is a laptop.** A browser on a phone cannot share its screen, and the picture must not show what the words beside it rule out.
+- **While the display asks, its face is out of the way.** The real card lies over the clock too, but in a picture that small a half-covered number looks like a mistake.
+- **The list on the landing page is a name and a state, one line each.** What each part does and how far it is stands on `/apps`, and saying it twice made the landing page three phone screens longer.
+- **The skies begin to change with the first turn of the wheel, and words arrive with the light.** A whole window of sky without a word looked like the end of the page.
+- **One link on the first screen says that there is more.** A sky that fills the window exactly gives no other sign of it.
+- **The site says what the hosted service does today, not what the protocol can do.** Across the internet a link plays, and a screen or a file does not get through everywhere, until the service has a server that passes video on.
+- **A pasted link from a display opens that display on this host, and one that names another service is left to that service.** A link is no code, and each service serves its own page that sends.
+- **The scene asks for a graphics card that is one.** Drawn in software, its first frame holds the page for over a second, and the still sky is the same picture.
+- **The logo over the sky stays in one colour and at the page's own margin.** The teal mark of the page that sends has no contrast on a blue sky, and the code leaves through a ground of the sender's colour, so the two logos are never seen at once.
 
 ## SDK and extension
 

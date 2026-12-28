@@ -36,7 +36,8 @@ test('the box can be typed in before the page\'s script has run, and before the 
   await page.route(/\/assets\/main\.[^/]+\.js$/, async route => { await held; await route.continue() })
   await page.goto(base, { waitUntil: 'commit' })
   await field(page).waitFor()
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'code-input', 'the box is where typing goes')
+  // The box is where typing goes, before any script. WebKit gives it the keyboard a moment after it is drawn.
+  await page.waitForFunction(() => document.activeElement?.id === 'code-input', null, { timeout: 5000 })
   await page.keyboard.type('k74m9x')
   assert.equal(await field(page).inputValue(), 'k74m9x')
   assert.equal(await page.locator('.code-caret').isVisible(), false, 'the stroke that waits is gone once something is typed')
