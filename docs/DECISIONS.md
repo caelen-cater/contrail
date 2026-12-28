@@ -160,6 +160,15 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 ## Apple
 
 - **The Xcode project is generated.** A generated project can be reviewed and merged, and Xcode's own file cannot.
+- **What needs no framework of Apple's is built and tested on Linux too.** A round there takes seconds and one on a rented Mac ten minutes, and the conformance suite found its first bug there.
+- **Everything of an app runs on the main actor, the core included.** A call into the core takes microseconds, and one order of events is worth more than a second thread.
+- **The sky is translated from the WebGL shader by a script, and its almanac is held to the web's by tests.** Two skies that were written twice would drift apart with the first cloud that somebody improves.
+- **WebRTC is LiveKit's build.** It is the one that also has a slice for Apple TV.
+- **Addresses of displays come from the system's DNS-SD calls, after `NWBrowser` has found their names.** The core opens its sockets by address, and `NWBrowser` gives only names.
+- **A Mac that is a display has other keys than the Mac that shares.** Both would otherwise be one device to everybody else, and it could not share to itself in a test.
+- **The Apple TV asks with buttons from the start.** Whoever opened the app had its remote in their hand, which is all that the number is there to find out.
+- **Apps start at iOS and tvOS 17 and macOS 14.** The system's picker for sharing a screen begins there, and so does WebRTC on Apple TV.
+- **Debug builds take commands on a port of their own machine.** A test then presses the same buttons in the simulator, on a Mac and in the program for Linux, and release builds contain none of it.
 
 ## Desktop
 

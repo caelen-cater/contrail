@@ -1,0 +1,77 @@
+# Contrail for Apple TV, Mac, iPhone and iPad
+
+One Xcode project, made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `project.yml`, and one Swift package, `ContrailKit`, that the apps share.
+
+| App | What it is for | State |
+| --- | --- | --- |
+| `TV/` | A display: the home screen, the question about somebody new, films, streams, pictures, files and mirrors, settings with the remote | Written, and not yet seen running |
+| `Mac/` | Shares a screen, a window, an app, a link or a file from the menu bar, and can be a display itself | Written, and not yet seen running |
+| iPhone and iPad | | To be built |
+
+The package's own code for a display and for a sender has passed the conformance suite on Linux, in a program without a screen (`contrail-probe`). There, the video player is a pretend one.
+
+## Build
+
+You need a Mac with Xcode 27, [Rust](https://rustup.rs), and `brew install xcodegen`. The first line takes a few minutes, and only has to run again when `core/` changes.
+
+```bash
+core/build-bindings.sh apple
+```
+
+```bash
+apps/apple/scripts/generate.sh && open apps/apple/Contrail.xcodeproj
+```
+
+Choose the scheme `ContrailTV` or `ContrailMac` and press Run. For a device, set your team under *Signing & Capabilities*.
+
+## What is where
+
+| In `ContrailKit/Sources` | |
+| --- | --- |
+| `ContrailKit` | The core with its sockets, clock and keychain. `DisplayModel` is a display, `SenderModel` and `DisplayLink` are somebody who shares. `Finder` and `Doorway` find each other on the network. `Words` has every sentence |
+| `ContrailMedia` | `ScreenPlayer` plays what is cast, with AVFoundation and WebRTC. `MirrorPeer` and `FilePeer` send |
+| `ContrailSky` | The living sky of the home screen, drawn with Metal |
+| `ContrailLook` | Type, colours, the face of the home screen, the question, and `DisplayStage`, which takes the display from home through black to a cast and back |
+| `contrail-probe` | The package without a screen, for tests |
+
+What does not need Apple's frameworks builds on Linux too, and is tested there. A round there takes seconds, and on GitHub's Macs minutes:
+
+```bash
+core/build-bindings.sh && apps/apple/scripts/linux-core.sh && swift test --package-path apps/apple/ContrailKit
+```
+
+### Made by scripts
+
+These are in the repository.
+
+| Script | Makes | From |
+| --- | --- | --- |
+| `scripts/tokens.mjs` | `ContrailLook/Tokens.swift` | `design/tokens.json` |
+| `scripts/sky-shader.mjs` | `ContrailSky/Resources/Sky.metal` | The WebGL shaders of the receiver for Linux |
+| `scripts/sky-fixtures.mjs` | What the tests hold the sky against | The same receiver's almanac, palette, flights and noise |
+| `scripts/icons.cjs` | The app icons | `design/icons` |
+| `scripts/licences.sh` | `ContrailLook/Resources/Licences.txt` | The core's crates, WebRTC and Mona Sans |
+
+The sky is the one of the receiver for Linux, so a change to it belongs there. Then run the two scripts. `scripts/sky-preview/preview.sh` paints it on a machine without Metal, by compiling the shader as C++.
+
+## Test
+
+```bash
+apps/apple/scripts/build.sh ContrailMac generic/platform=macOS && apps/apple/scripts/try-mac.sh
+```
+
+```bash
+apps/apple/scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator' && apps/apple/scripts/try-tv.sh
+```
+
+They run the conformance suite against the apps, cast an MP4, a stream, a picture, a file and a mirror from one to the other, and leave pictures in `apps/apple/build/pictures`. They want [Bun](https://bun.sh), and films in `build/media`, which `bun scripts/media.ts make build/media` makes with ffmpeg. The second wants the Mac app built as well, because that is what casts.
+
+Debug builds take commands on a port of their own machine when they are started with `CONTRAIL_PUPPET=9100`: `bun scripts/tell.ts 9100 state`. `Staged.swift` lists what else can be set, such as `CONTRAIL_HOUR=18.5` for a home screen in the evening. Release builds have none of it.
+
+## Good to know
+
+- **Who may be let in.** The Apple TV asks with buttons from the start, because whoever opened the app had its remote in their hand.
+- **A Mac is two devices.** As a display it has keys of its own, so that a Mac can forget its displays and still be one.
+- **WebRTC** is [LiveKit's build](https://github.com/livekit/webrtc-xcframework), because it also has one for Apple TV. Its classes begin with `LK`.
+- **Pictures from a plain `http` address on the internet** are meant to be refused: Apple's rules make an exception for films only.
+- **Protected video** cannot be cast by anyone outside the deals of its owners. The apps say so.
