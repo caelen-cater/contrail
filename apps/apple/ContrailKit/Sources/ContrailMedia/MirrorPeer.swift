@@ -1,6 +1,7 @@
 import ContrailCore
 import ContrailKit
 import CoreMedia
+import VideoToolbox
 @preconcurrency import LiveKitWebRTC
 
 /// Where the pictures of a mirror go in: a screen, a window, a camera or a test pattern puts them here, from any thread.
@@ -40,6 +41,23 @@ public final class MirrorFeed: @unchecked Sendable {
         let last = last
         lock.unlock()
         if let last, last.sentAt.duration(to: .now) > idle { send(last.buffer, at: nil) }
+    }
+
+    /// What goes out at this moment, for whoever is sharing to see.
+    public func picture() -> CGImage? {
+        lock.lock()
+        let buffer = last?.buffer
+        lock.unlock()
+        var picture: CGImage?
+        if let buffer { VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &picture) }
+        return picture
+    }
+
+    /// Forgets the last picture, so that nobody sees it before the next one.
+    public func clear() {
+        lock.lock()
+        last = nil
+        lock.unlock()
     }
 
     var current: (width: Int, height: Int) {

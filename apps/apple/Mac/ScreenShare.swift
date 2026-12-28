@@ -98,6 +98,7 @@ final class ScreenShare {
         if let ears { picker.remove(ears) }
         ears = nil
         picker.isActive = false
+        feed.clear()
         if let stream { Task { try? await stream.stopCapture() } }
         stream = nil
     }

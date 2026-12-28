@@ -69,8 +69,18 @@ private struct DisplayPicture: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             SkyView(scene)
-            if isShowing { Tokens.Colour.black.transition(.opacity) }
-            LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0)], startPoint: .top, endPoint: .center)
+            // The display is dark now, and so is its picture. What goes there from this Mac can be seen here.
+            if isShowing { Tokens.Colour.ink.opacity(0.78).transition(.opacity) }
+            if desk.display?.mine?.mode == .mirror {
+                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    if let picture = desk.share.feed.picture() {
+                        Color.clear.overlay { Image(decorative: picture, scale: 1).resizable().interpolation(.high).scaledToFill() }.clipped()
+                    }
+                }
+                .overlay { LinearGradient(colors: [.black.opacity(0), .black.opacity(0.6)], startPoint: .center, endPoint: .bottom) }
+                .transition(.opacity)
+            }
+            LinearGradient(colors: [.black.opacity(0.4), .black.opacity(0)], startPoint: .top, endPoint: .center)
             VStack(alignment: .leading) {
                 HStack(spacing: 7) {
                     if let name = desk.display?.name { Text(name).mona(Mona(13, weight: 600, width: 106)).lineLimit(1) } else {
@@ -101,7 +111,7 @@ private struct DisplayPicture: View {
         guard let link = desk.display, let session = link.status?.session else { return nil }
         if link.mine?.mode == .mirror { return desk.share.what ?? "Your screen" }
         if let title = link.status?.media?.title { return title }
-        return link.mine == nil ? "\(session.ownerName) is sharing" : nil
+        return link.mine == nil && session.ownerName != desk.sender.name ? "\(session.ownerName) is sharing" : nil
     }
 }
 
