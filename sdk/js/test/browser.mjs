@@ -402,7 +402,7 @@ for (const [size, viewport] of Object.entries({ narrow: { width: 320, height: 56
         await open(PLAIN, `mock=${mock}`, '', colorScheme === 'restyled' ? RESTYLED : '')
         await steps(page)
         await settled(page)
-        if (pictures) await page.screenshot({ path: join(pictures, `${size}-${colorScheme}-${name.replaceAll(' ', '-')}.png`), caret: 'initial' })
+        if (pictures) await page.screenshot({ path: join(pictures, `${size}-${colorScheme}-${name.replaceAll(' ', '-')}.png`) })
         const { problems, text } = await page.evaluate(inspect)
         assert.deepEqual(problems, [], name)
         assert.doesNotMatch(text, JARGON, name)
@@ -478,7 +478,8 @@ try {
   const origin = address(server)
   const browser = await playwright[NAME].launch(NAME === 'chromium' ? { args: ['--no-proxy-server', `--ip-address-space-overrides=127.0.0.1:${server.address().port}=public`] } : {})
   const has = await browser.newPage().then(async page => {
-    await page.goto(`${origin}/none`)
+    served['/empty'] = { tag: '', script: '' }
+    await page.goto(`${origin}/empty`)
     const found = await page.evaluate(async () => ({
       webm: document.createElement('video').canPlayType('video/webm; codecs=vp8') !== '',
       'the local network permission': await navigator.permissions?.query({ name: 'local-network-access' }).then(() => true, () => false),
@@ -505,7 +506,9 @@ async function attempt(browser, origin, name, run, { needs, ...options }) {
   const complaints = []
   const requests = []
   page.on('pageerror', error => complaints.push(error.message))
-  page.on('console', message => message.type() === 'error' && complaints.push(message.text()))
+  // Playwright puts a style of its own into the page for a picture. WebKit says that the policy forbids it.
+  const byPlaywright = text => pictures && NAME === 'webkit' && text.startsWith('Refused to apply a stylesheet')
+  page.on('console', message => message.type() === 'error' && !byPlaywright(message.text()) && complaints.push(message.text()))
   page.on('request', request => requests.push(request.url()))
   let pages = 0
   const open = async (tag, query, script = '', style = '') => {
