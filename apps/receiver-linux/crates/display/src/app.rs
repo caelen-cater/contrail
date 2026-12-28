@@ -67,7 +67,7 @@ pub struct Inbox {
     pub asks: mpsc::UnboundedReceiver<Ask>,
     pub media: mpsc::UnboundedReceiver<RunEvent>,
     pub stage: mpsc::UnboundedReceiver<StageEvent>,
-    pub wire: mpsc::UnboundedReceiver<WireEvent>,
+    pub wire: mpsc::Receiver<WireEvent>,
     pub weather: mpsc::UnboundedReceiver<weather::Answer>,
     pub airplay: mpsc::UnboundedReceiver<airplay::Event>,
 }
@@ -310,7 +310,12 @@ impl App {
         while let Some(output) = self.parts.engine.poll() {
             match output {
                 ReceiverOutput::Open { socket, url } => self.parts.wire.open(socket, url),
-                ReceiverOutput::Send { socket, frame } => self.parts.wire.send(socket, frame),
+                ReceiverOutput::Send { socket, frame } => {
+                    if !self.parts.wire.send(socket, frame) {
+                        let now = self.now();
+                        self.parts.engine.closed(now, socket, None);
+                    }
+                }
                 ReceiverOutput::Close { socket, code } => self.parts.wire.close(socket, code),
                 ReceiverOutput::Http(request) => self.parts.wire.http(request),
                 ReceiverOutput::Store(bytes) => {
@@ -1327,8 +1332,16 @@ mod tests {
         _folder: tempfile::TempDir,
     }
 
-    impl Display {
-        async fn start(settings: &str) -> Self {
+    /// The same before it runs.
+    struct Waiting {
+        app: App,
+        inbox: Inbox,
+        asks: mpsc::UnboundedSender<Ask>,
+        folder: tempfile::TempDir,
+    }
+
+    impl Waiting {
+        async fn new(settings: &str) -> Self {
             gst::init().unwrap();
             let folder = tempfile::tempdir().unwrap();
             let config = folder.path().join("receiver.toml");
@@ -1370,9 +1383,9 @@ mod tests {
                 unix_time(),
             )
             .unwrap();
-            let (wire_events, wire_inbox) = mpsc::unbounded_channel();
+            // A relay at home needs no certificates of the machine that runs the test.
+            let (wire, wire_inbox) = Wire::new(Some("localhost"), None).unwrap();
             let (answers, weather_inbox) = mpsc::unbounded_channel();
-            let (ui, ui_state) = watch::channel(Arc::from("{}"));
             let (asks, asks_inbox) = mpsc::unbounded_channel();
             let parts = Parts {
                 engine,
@@ -1382,9 +1395,8 @@ mod tests {
                 control: started.control,
                 layering: started.layering,
                 other_pages: started.other_pages,
-                ui,
-                // A relay at home needs no certificates of the machine that runs the test.
-                wire: Wire::new(wire_events, Some("localhost"), None).unwrap(),
+                ui: watch::channel(Arc::from("{}")).0,
+                wire,
                 forecasts: weather::Service::new(answers, None),
                 nearby: None,
                 airplay: None,
@@ -1399,16 +1411,34 @@ mod tests {
                 weather: weather_inbox,
                 airplay: mpsc::unbounded_channel().1,
             };
+            Self {
+                app: App::new(parts),
+                inbox,
+                asks,
+                folder,
+            }
+        }
+    }
+
+    impl Display {
+        async fn start(settings: &str) -> Self {
+            let Waiting {
+                app,
+                inbox,
+                asks,
+                folder,
+            } = Waiting::new(settings).await;
+            let ui = app.parts.ui.subscribe();
             let (stop, stopped) = oneshot::channel::<()>();
-            let running = tokio::spawn(App::new(parts).run(inbox, async {
+            let running = tokio::spawn(app.run(inbox, async {
                 let _ = stopped.await;
             }));
             Self {
                 asks,
-                ui: ui_state,
+                ui,
                 stop,
                 running,
-                config,
+                config: folder.path().join("receiver.toml"),
                 _folder: folder,
             }
         }

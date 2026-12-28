@@ -16,7 +16,8 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::mpsc;
+use tokio::sync::mpsc::error::TrySendError;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
@@ -31,6 +32,15 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
 const LARGEST_ANSWER: usize = 64 * 1024;
 const LARGEST_FRAME: usize = 65_536;
+/// How many frames may wait for one socket. A device that never reads what it is sent could
+/// otherwise fill the memory of the display.
+const WRITE_QUEUE: usize = 1024;
+/// How much may wait for the engine, from all sockets together. Whoever sends more waits.
+const READ_QUEUE: usize = 256;
+const WRITE_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long what was still to be said may take when a socket is closed.
+const LAST_WORDS: Duration = Duration::from_secs(1);
+const GOING_AWAY: u16 = 1001;
 
 #[derive(Debug)]
 pub enum WireEvent {
@@ -40,14 +50,21 @@ pub enum WireEvent {
     Http(u64, Option<HttpResponse>),
 }
 
-enum Out {
-    Frame(Frame),
-    Close(u16),
+struct Socket {
+    frames: mpsc::Sender<Frame>,
+    /// It has a way of its own, past everything that waits.
+    close: oneshot::Sender<u16>,
+}
+
+/// The other end of a [`Socket`].
+struct Outbox {
+    frames: mpsc::Receiver<Frame>,
+    close: oneshot::Receiver<u16>,
 }
 
 pub struct Wire {
-    events: mpsc::UnboundedSender<WireEvent>,
-    sockets: HashMap<SocketId, mpsc::UnboundedSender<Out>>,
+    events: mpsc::Sender<WireEvent>,
+    sockets: HashMap<SocketId, Socket>,
     tasks: JoinSet<()>,
     tls: Arc<ClientConfig>,
 }
@@ -56,22 +73,24 @@ impl Wire {
     /// `ca` is a certificate to trust besides the usual ones. A relay on a private
     /// address may have any certificate, because nobody could give it a real one.
     pub fn new(
-        events: mpsc::UnboundedSender<WireEvent>,
         relay_host: Option<&str>,
         ca: Option<&Path>,
-    ) -> anyhow::Result<Self> {
+    ) -> anyhow::Result<(Self, mpsc::Receiver<WireEvent>)> {
         let tls = Arc::new(trust::client_config(relay_host, ca)?);
-        Ok(Self {
+        let (events, inbox) = mpsc::channel(READ_QUEUE);
+        let wire = Self {
             events,
             sockets: HashMap::new(),
             tasks: JoinSet::new(),
             tls,
-        })
+        };
+        Ok((wire, inbox))
     }
 
     /// Connects to a relay.
     pub fn open(&mut self, socket: SocketId, url: String) {
-        let (events, inbox, tls) = (self.events.clone(), self.register(socket), self.tls.clone());
+        let (events, mut outbox, tls) =
+            (self.events.clone(), self.register(socket), self.tls.clone());
         self.tasks.spawn(async move {
             let config = WebSocketConfig::default()
                 .max_message_size(Some(LARGEST_FRAME))
@@ -84,38 +103,59 @@ impl Wire {
                         .0,
                 )
             });
-            match connected.await {
+            let connected = tokio::select! {
+                connected = connected => connected,
+                // The engine does not want it any more.
+                _ = &mut outbox.close => return,
+            };
+            let closed = match connected {
                 Ok(Ok(stream)) => {
-                    let _ = events.send(WireEvent::Opened(socket));
-                    relay_frames(socket, stream, inbox, &events).await;
+                    let _ = events.send(WireEvent::Opened(socket)).await;
+                    return carry(socket, stream, outbox, &events).await;
                 }
                 Ok(Err(error)) => {
                     tracing::debug!(%error, "no connection to the relay");
-                    let _ = events.send(WireEvent::Closed(socket, None));
+                    WireEvent::Closed(socket, None)
                 }
-                Err(_) => {
-                    let _ = events.send(WireEvent::Closed(socket, None));
-                }
-            }
+                Err(_) => WireEvent::Closed(socket, None),
+            };
+            let _ = events.send(closed).await;
         });
     }
 
     /// Takes over a socket that an app on the same network opened.
     pub fn adopt(&mut self, socket: SocketId, stream: ws::WebSocket) {
-        let (events, inbox) = (self.events.clone(), self.register(socket));
-        self.tasks
-            .spawn(async move { direct_frames(socket, stream, inbox, &events).await });
+        self.take(socket, stream);
     }
 
-    pub fn send(&mut self, socket: SocketId, frame: Frame) {
-        if let Some(outbox) = self.sockets.get(&socket) {
-            let _ = outbox.send(Out::Frame(frame));
+    fn take<S, M, E>(&mut self, socket: SocketId, stream: S)
+    where
+        S: Stream<Item = Result<M, E>> + Sink<M> + Unpin + Send + 'static,
+        M: WireMessage,
+        E: Send,
+    {
+        let (events, outbox) = (self.events.clone(), self.register(socket));
+        self.tasks
+            .spawn(async move { carry(socket, stream, outbox, &events).await });
+    }
+
+    /// `false` when the other side has not taken anything for so long that the socket was
+    /// given up. Nothing more comes from it, and the engine has to hear that it is gone.
+    #[must_use]
+    pub fn send(&mut self, socket: SocketId, frame: Frame) -> bool {
+        let Some(to) = self.sockets.get(&socket) else {
+            return true;
+        };
+        let is_stuck = matches!(to.frames.try_send(frame), Err(TrySendError::Full(_)));
+        if is_stuck {
+            self.close(socket, GOING_AWAY);
         }
+        !is_stuck
     }
 
     pub fn close(&mut self, socket: SocketId, code: u16) {
-        if let Some(outbox) = self.sockets.remove(&socket) {
-            let _ = outbox.send(Out::Close(code));
+        if let Some(socket) = self.sockets.remove(&socket) {
+            let _ = socket.close.send(code);
         }
     }
 
@@ -132,7 +172,7 @@ impl Wire {
                 }
                 Err(_) => None,
             };
-            let _ = events.send(WireEvent::Http(id, response));
+            let _ = events.send(WireEvent::Http(id, response)).await;
         });
     }
 
@@ -146,13 +186,17 @@ impl Wire {
         self.tasks.abort_all();
     }
 
-    fn register(&mut self, socket: SocketId) -> mpsc::UnboundedReceiver<Out> {
+    fn register(&mut self, socket: SocketId) -> Outbox {
         // Finished tasks and closed sockets go here, so that neither list grows.
         while self.tasks.try_join_next().is_some() {}
-        self.sockets.retain(|_, outbox| !outbox.is_closed());
-        let (outbox, inbox) = mpsc::unbounded_channel();
-        self.sockets.insert(socket, outbox);
-        inbox
+        self.sockets.retain(|_, socket| !socket.close.is_closed());
+        let (frames, waiting) = mpsc::channel(WRITE_QUEUE);
+        let (close, closing) = oneshot::channel();
+        self.sockets.insert(socket, Socket { frames, close });
+        Outbox {
+            frames: waiting,
+            close: closing,
+        }
     }
 }
 
@@ -227,77 +271,214 @@ pub async fn fetch(
     })
 }
 
-/// Moves frames between a socket and the engine until either side closes.
-async fn relay_frames<S>(
-    socket: SocketId,
-    mut stream: S,
-    mut inbox: mpsc::UnboundedReceiver<Out>,
-    events: &mpsc::UnboundedSender<WireEvent>,
-) where
-    S: Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
-        + Sink<Message>
-        + Unpin,
-{
-    let code = loop {
-        tokio::select! {
-            out = inbox.recv() => {
-                let message = match out {
-                    Some(Out::Frame(Frame::Binary(bytes))) => Message::Binary(bytes.into()),
-                    Some(Out::Frame(Frame::Text(text))) => Message::Text(text.into()),
-                    Some(Out::Close(code)) => {
-                        let frame = CloseFrame { code: CloseCode::from(code), reason: "".into() };
-                        let _ = timeout(Duration::from_secs(1), stream.send(Message::Close(Some(frame)))).await;
-                        return;
-                    }
-                    None => {
-                        let _ = timeout(Duration::from_secs(1), stream.close()).await;
-                        return;
-                    }
-                };
-                if stream.send(message).await.is_err() { break None }
-            }
-            message = stream.next() => match message {
-                Some(Ok(Message::Binary(bytes))) => { let _ = events.send(WireEvent::Frame(socket, Frame::Binary(bytes.to_vec()))); }
-                Some(Ok(Message::Text(text))) => { let _ = events.send(WireEvent::Frame(socket, Frame::Text(text.to_string()))); }
-                Some(Ok(Message::Close(frame))) => break frame.map(|frame| frame.code.into()),
-                Some(Ok(_)) => {}
-                Some(Err(_)) | None => break None,
-            },
-        }
-    };
-    let _ = events.send(WireEvent::Closed(socket, code));
+/// A message of a WebSocket. The web server and the client for the relay each have a type of
+/// their own.
+trait WireMessage: Send + 'static {
+    fn of(frame: Frame) -> Self;
+    fn goodbye(code: u16) -> Self;
+    fn read(self) -> Read;
 }
 
-/// The same for a socket that came in through the web server, which has types of its own.
-async fn direct_frames(
-    socket: SocketId,
-    mut stream: ws::WebSocket,
-    mut inbox: mpsc::UnboundedReceiver<Out>,
-    events: &mpsc::UnboundedSender<WireEvent>,
-) {
-    let code = loop {
-        tokio::select! {
-            out = inbox.recv() => {
-                let message = match out {
-                    Some(Out::Frame(Frame::Binary(bytes))) => ws::Message::Binary(bytes.into()),
-                    Some(Out::Frame(Frame::Text(text))) => ws::Message::Text(text.into()),
-                    Some(Out::Close(code)) => {
-                        let frame = ws::CloseFrame { code, reason: "".into() };
-                        let _ = timeout(Duration::from_secs(1), stream.send(ws::Message::Close(Some(frame)))).await;
-                        return;
-                    }
-                    None => return,
-                };
-                if stream.send(message).await.is_err() { break None }
+enum Read {
+    Frame(Frame),
+    Close(Option<u16>),
+    /// Such as a ping, which the library has answered already.
+    Nothing,
+}
+
+macro_rules! message {
+    ($message:ty, $close:expr) => {
+        impl WireMessage for $message {
+            fn of(frame: Frame) -> Self {
+                match frame {
+                    Frame::Binary(bytes) => Self::Binary(bytes.into()),
+                    Frame::Text(text) => Self::Text(text.into()),
+                }
             }
-            message = stream.recv() => match message {
-                Some(Ok(ws::Message::Binary(bytes))) => { let _ = events.send(WireEvent::Frame(socket, Frame::Binary(bytes.to_vec()))); }
-                Some(Ok(ws::Message::Text(text))) => { let _ = events.send(WireEvent::Frame(socket, Frame::Text(text.to_string()))); }
-                Some(Ok(ws::Message::Close(frame))) => break frame.map(|frame| frame.code),
-                Some(Ok(_)) => {}
-                Some(Err(_)) | None => break None,
-            },
+
+            fn goodbye(code: u16) -> Self {
+                Self::Close(Some($close(code)))
+            }
+
+            fn read(self) -> Read {
+                match self {
+                    Self::Binary(bytes) => Read::Frame(Frame::Binary(bytes.to_vec())),
+                    Self::Text(text) => Read::Frame(Frame::Text(text.to_string())),
+                    Self::Close(frame) => Read::Close(frame.map(|frame| frame.code.into())),
+                    _ => Read::Nothing,
+                }
+            }
         }
     };
-    let _ = events.send(WireEvent::Closed(socket, code));
+}
+
+message!(Message, |code| CloseFrame {
+    code: CloseCode::from(code),
+    reason: "".into(),
+});
+message!(ws::Message, |code| ws::CloseFrame {
+    code,
+    reason: "".into(),
+});
+
+/// Moves frames between a socket and the engine until either side closes.
+async fn carry<S, M, E>(
+    socket: SocketId,
+    mut stream: S,
+    mut outbox: Outbox,
+    events: &mpsc::Sender<WireEvent>,
+) where
+    S: Stream<Item = Result<M, E>> + Sink<M> + Unpin,
+    M: WireMessage,
+{
+    let code = tokio::select! {
+        code = exchange(socket, &mut stream, &mut outbox.frames, events) => code,
+        code = &mut outbox.close => {
+            let last_words = async {
+                while let Ok(frame) = outbox.frames.try_recv() {
+                    stream.send(M::of(frame)).await?;
+                }
+                stream.send(M::goodbye(code.unwrap_or(GOING_AWAY))).await
+            };
+            let _ = timeout(LAST_WORDS, last_words).await;
+            return;
+        }
+    };
+    let _ = events.send(WireEvent::Closed(socket, code)).await;
+}
+
+/// Gives the code with which the other side has closed.
+async fn exchange<S, M, E>(
+    socket: SocketId,
+    stream: &mut S,
+    frames: &mut mpsc::Receiver<Frame>,
+    events: &mpsc::Sender<WireEvent>,
+) -> Option<u16>
+where
+    S: Stream<Item = Result<M, E>> + Sink<M> + Unpin,
+    M: WireMessage,
+{
+    loop {
+        tokio::select! {
+            Some(frame) = frames.recv() => {
+                let sent = timeout(WRITE_TIMEOUT, stream.send(M::of(frame))).await;
+                if !matches!(sent, Ok(Ok(()))) { return None }
+            }
+            message = stream.next() => match message?.ok()?.read() {
+                Read::Frame(frame) => {
+                    let _ = events.send(WireEvent::Frame(socket, frame)).await;
+                }
+                Read::Close(code) => return code,
+                Read::Nothing => {}
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
+    use tokio::time::Instant;
+    use tokio_tungstenite::WebSocketStream;
+    use tokio_tungstenite::tungstenite::protocol::Role;
+
+    const DEVICE: SocketId = SocketId(1);
+
+    /// A device on the same network, and the wire that has its socket.
+    async fn connected() -> (Wire, mpsc::Receiver<WireEvent>, DuplexStream) {
+        let (mut wire, inbox) = Wire::new(None, None).unwrap();
+        let (here, there) = duplex(4096);
+        wire.take(
+            DEVICE,
+            WebSocketStream::from_raw_socket(here, Role::Server, None).await,
+        );
+        (wire, inbox, there)
+    }
+
+    fn pong() -> Frame {
+        Frame::Text("pong".into())
+    }
+
+    /// `ping` as a browser sends it, with a mask of zeros.
+    const PING: &[u8] = b"\x81\x84\0\0\0\0ping";
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_that_does_not_listen_is_given_up() {
+        let (mut wire, _inbox, _device) = connected().await;
+        let answers = (0..100_000)
+            .take_while(|_| wire.send(DEVICE, pong()))
+            .count();
+        assert_eq!(answers, WRITE_QUEUE);
+        let from = Instant::now();
+        wire.tasks.join_next().await.unwrap().unwrap();
+        assert!(from.elapsed() <= LAST_WORDS);
+        assert!(wire.send(DEVICE, pong()), "nobody is told of it twice");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_that_nobody_takes_is_not_waited_for_without_end() {
+        let (mut wire, mut inbox, _device) = connected().await;
+        for _ in 0..WRITE_QUEUE {
+            assert!(wire.send(DEVICE, pong()));
+        }
+        let from = Instant::now();
+        assert!(matches!(
+            inbox.recv().await,
+            Some(WireEvent::Closed(DEVICE, None))
+        ));
+        assert!(from.elapsed() <= WRITE_TIMEOUT);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_flood_waits_at_its_source() {
+        let (_wire, mut inbox, mut device) = connected().await;
+        let mut sent = 0;
+        while let Ok(Ok(())) = timeout(Duration::from_secs(5), device.write_all(PING)).await {
+            sent += 1;
+            assert!(sent < 100_000, "it takes everything");
+        }
+        let held = std::iter::from_fn(|| inbox.try_recv().ok()).count();
+        assert_eq!(held, READ_QUEUE);
+        // There is room again, and it goes on.
+        assert!(matches!(
+            inbox.recv().await,
+            Some(WireEvent::Frame(DEVICE, Frame::Text(text))) if text == "ping"
+        ));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_close_does_not_wait_behind_what_nobody_reads() {
+        let (mut wire, _inbox, mut device) = connected().await;
+        for _ in 0..WRITE_QUEUE {
+            assert!(wire.send(DEVICE, pong()));
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        wire.close(DEVICE, 4002);
+        let from = Instant::now();
+        wire.tasks.join_next().await.unwrap().unwrap();
+        assert!(from.elapsed() <= LAST_WORDS);
+        device.read_to_end(&mut Vec::new()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_goodbye_is_heard_before_the_close() {
+        let (mut wire, _inbox, device) = connected().await;
+        let mut device = WebSocketStream::from_raw_socket(device, Role::Client, None).await;
+        for word in 0..50u8 {
+            assert!(wire.send(DEVICE, Frame::Binary(vec![word])));
+        }
+        wire.close(DEVICE, 1001);
+        for word in 0..50u8 {
+            let Some(Ok(Message::Binary(bytes))) = device.next().await else {
+                panic!("{word} is missing");
+            };
+            assert_eq!(bytes[..], [word]);
+        }
+        let Some(Ok(Message::Close(Some(frame)))) = device.next().await else {
+            panic!("no close");
+        };
+        assert_eq!(u16::from(frame.code), 1001);
+        wire.finish().await;
+    }
 }

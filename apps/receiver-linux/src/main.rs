@@ -176,8 +176,7 @@ async fn drive(
         .as_ref()
         .map(contrail_core::address::RelayAddress::host_value);
 
-    let (wire_events, wire_inbox) = mpsc::unbounded_channel();
-    let wire = Wire::new(wire_events, host.as_deref(), chosen.relay_ca.as_deref())?;
+    let (wire, wire_inbox) = Wire::new(host.as_deref(), chosen.relay_ca.as_deref())?;
     let (weather_answers, weather_inbox) = mpsc::unbounded_channel();
     let forecasts = weather::Service::new(weather_answers, chosen.relay_ca.as_deref());
     let (media_events, media_inbox) = mpsc::unbounded_channel();
