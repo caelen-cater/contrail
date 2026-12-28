@@ -1,5 +1,3 @@
-import { makeTarget, makeTexture, Pass } from './card.js'
-
 // Weather is a list of towers. Every cloud is a handful of them, standing on one flat base; a tower is a cylinder with a
 // round top. From the list comes the shell: a volume that says for every place how deep inside a cloud it is, in metres.
 // The volume repeats itself after `across` metres, so the whole sky is made of it.
@@ -10,7 +8,8 @@ const chance = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul
 function cumulus(towers, random, x, z, wide, tall, lean = 0.12) {
   const least = towers.least ?? 110
   const turn = random() * Math.PI, long = 1 + random() * 0.8
-  const put = (u, v, round, high) => towers.push({ x: x + u * Math.cos(turn) - v * Math.sin(turn), z: z + u * Math.sin(turn) + v * Math.cos(turn), round, high, lean })
+  const cloud = towers.clouds = (towers.clouds ?? 0) + 1
+  const put = (u, v, round, high) => towers.push({ cloud, x: x + u * Math.cos(turn) - v * Math.sin(turn), z: z + u * Math.sin(turn) + v * Math.cos(turn), round, high, lean })
   const plate = Math.round(5 + wide / 130)
   for (let i = 0; i < plate; i++) {
     const out = Math.sqrt(random()), way = random() * 6.2832, round = Math.max(least, wide * (0.22 + 0.2 * random()))
@@ -71,71 +70,44 @@ export const SCENES = {
 }
 
 // The towers flow into each other: what is added up for a place is e to the power of the depth in each of them.
-const MELT = 35, FAR = 420, LESS = 22
+export const MELT = 35, FAR = 420, LESS = 22
 const girth = (round, high, y) => round * (1 + 0.15 * Math.exp(-((y - 0.25 * high) ** 2) / (0.06 * high * high + 1)))
-const weak = high => Math.min(1, Math.max(0, (420 - high) / 260))
+const slope = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 
-// `hero` is a cloud that has to be in a certain place, for a camera that flies along it or through it.
-export function makeTowers(scene, seed = 11, hero = null) {
+// `hero` is a cloud that has to be in a certain place, for a camera that flies along it or through it. Where the weather
+// is `living`, every cloud grows, stands and dissolves in its own time, a quarter of an hour to three quarters.
+export function makeTowers(scene, seed = 11, hero = null, living = false) {
   const { across, base } = scene
   const towers = scene.fill(chance(seed)).filter(t => !hero || Math.hypot(t.x - hero.x, t.z - hero.z) > hero.wide * 1.5 + 300)
   if (hero) cumulus(towers, chance(hero.seed ?? 5), hero.x, hero.z, hero.wide, hero.tall, hero.lean ?? 0.1)
-  const wrap = v => ((v % across) + across) % across
-  for (const t of towers) { t.x = wrap(t.x); t.z = wrap(t.z); t.straight = Math.max(0, t.high - t.round); t.weak = weak(t.high) }
-  return {
-    scene, towers,
-    // How deep a place lies inside a cloud, as the volume says it, for a camera's path.
-    depth(x, y, z) {
+  const wrap = v => ((v % across) + across) % across, luck = chance(seed * 31 + 7), lives = Array.from({ length: (towers.clouds ?? 0) + 2000 }, () => [900 + 1800 * luck(), luck()])
+  for (const t of towers) { t.x = wrap(t.x); t.z = wrap(t.z) }
+  const plan = {
+    scene, towers, living,
+    // What the towers are at a time: `r` and `h` are round and high as they are then.
+    at(time) {
+      for (const t of towers) {
+        t.r = t.round; t.h = t.high; t.weak = 1 - slope(160, 420, t.high)
+        if (living) {
+          const [long, start] = lives[t.cloud], x = (time / long + start) % 1, strong = slope(0, 0.32, x) * (1 - slope(0.6, 1, x))
+          t.r = (t.round + 260) * Math.sqrt(strong) - 260; t.h = t.high * (0.3 + 0.7 * strong)
+          t.weak = Math.max(1 - slope(160, 420, t.h), x > 0.5 ? 1 - strong : 0.6 * (1 - strong))
+        }
+        t.straight = Math.max(0, t.h - Math.max(0, t.r))
+      }
+      return plan
+    },
+    // How deep a place lies inside a cloud, before the shell is bent.
+    straight(x, y, z) {
       y -= base; let sum = 0
       for (const t of towers) {
-        if (y > t.high + FAR) continue
+        if (y > t.h + FAR) continue
         const half = across / 2, dx = wrap(x - t.x - t.lean * Math.max(0, y) + half) - half, dz = wrap(z - t.z + half) - half, above = Math.max(0, y - t.straight)
-        const d = girth(t.round, t.high, y) - Math.sqrt(dx * dx + dz * dz + above * above * 1.05)
+        const d = girth(t.r, t.h, y) - Math.sqrt(dx * dx + dz * dz + above * above * 1.05)
         if (d > -FAR) sum += Math.exp(Math.min(d, 300) / MELT)
       }
-      return Math.min(sum > 0 ? MELT * Math.log(sum) - LESS : -FAR, y * 1.1 + 25)
+      return sum > 0 ? MELT * Math.log(sum) - LESS : -FAR
     },
   }
+  return plan.at(0)
 }
-
-// The volume before it is bent. r: the sum over the towers, g: the same, but of how torn each is.
-export function makeShell(gl, { scene, towers }) {
-  const { across, bottom, top, base, grid, floors } = scene, list = []
-  for (const t of towers) {
-    const reach = t.round * 1.15 + FAR
-    for (const ox of [-across, 0, across]) for (const oz of [-across, 0, across]) {
-      const x = t.x + ox, z = t.z + oz
-      if (x + reach + t.lean * t.high > 0 && x - reach < across && z + reach > 0 && z - reach < across) list.push([x, z, t.round, t.high, t.lean, t.weak, 0, 0])
-    }
-  }
-  const rows = Math.ceil(list.length / 256) * 2, data = new Float32Array(256 * rows * 4)
-  list.forEach((t, i) => { data.set(t.slice(0, 4), ((i >> 8) * 512 + (i & 255)) * 4); data.set(t.slice(4), ((i >> 8) * 512 + 256 + (i & 255)) * 4) })
-  const given = { list: makeTexture(gl, { width: 256, height: rows, format: 'rgba32f', data, smooth: false }), box: [across, bottom, top, base], layer: 0 }
-  const target = makeTarget(gl, { width: grid, height: grid, depth: floors, format: 'rg16f', wrap: 'sides' })
-  const pass = new Pass('Shell', `
-    uniform vec4 box; uniform float layer; flat in vec4 one; flat in vec2 two; in vec2 at; layout(location = 0) out vec4 sum;
-    void main() {
-      float y = mix(box.y, box.z, layer) - box.w, high = one.w, above = max(0.0, y - max(0.0, high - one.z)), low = y - 0.25 * high;
-      float girth = one.z * (1.0 + 0.15 * exp(-low * low / (0.06 * high * high + 1.0)));
-      float depth = girth - sqrt(dot(at, at) + above * above * 1.05);
-      if (depth < -${FAR}.0) discard;
-      float share = exp(min(depth, 300.0) / ${MELT}.0);
-      sum = vec4(share, share * two.y, 0.0, 0.0);
-    }`, given, {}, {
-    many: list.length,
-    vertex: `
-    uniform sampler2D list; uniform vec4 box; uniform float layer; flat out vec4 one; flat out vec2 two; out vec2 at;
-    void main() {
-      ivec2 i = ivec2(gl_InstanceID & 255, (gl_InstanceID >> 8) * 2);
-      one = texelFetch(list, i, 0); two = texelFetch(list, i + ivec2(0, 1), 0).xy;
-      float y = mix(box.y, box.z, layer) - box.w, reach = y > one.w + ${FAR}.0 ? 0.0 : one.z * 1.15 + ${FAR}.0;
-      at = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0) * reach;
-      gl_Position = vec4((one.xy + vec2(two.x * max(0.0, y), 0.0) + at) / box.x * 2.0 - 1.0, 0.0, 1.0);
-    }`,
-  })
-  for (let i = 0; i < floors; i++) { gl.bindFramebuffer(gl.FRAMEBUFFER, target.buffer); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, target.texture.texture, 0, i); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT) }
-  Pass.adding = true; pass.fill(gl, target); Pass.adding = false
-  pass.dispose(gl); given.list.dispose()
-  return target.texture
-}
-export const depthOf = 'max(-' + FAR + '.0, ' + MELT + '.0 * log(max(s.r, 1e-6)) - ' + LESS + '.0)'

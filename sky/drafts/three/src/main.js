@@ -29,7 +29,7 @@ film.ready = (async () => {
   const start = performance.now(); let at = start
   const pause = () => new Promise(next => setTimeout(next))
   sky = await makeSky(gl, { pause, weather: shot, sun: night ? shot.moon : shot.sun, quality: ask.get('quality') ?? 'best', air: ask.has('files') ? await loadAir(gl, 'node_modules/@takram/three-atmosphere/assets') : null, lap: ask.has('took') ? name => { wait(); film.took[name] = Math.round(performance.now() - at); at = performance.now() } : undefined })
-  shot.prepare?.(sky.plan)
+  shot.prepare?.(sky.depth)
   sky.size(width, height)
   if (ask.has('took')) console.warn(`took ${JSON.stringify(film.took)}, all ${Math.round(performance.now() - start)} ms`)
 })()
@@ -40,13 +40,14 @@ const done = !ask.has('passes') ? undefined : name => {
   if (name === 'film' && ++frames === 100) console.warn('passes ' + JSON.stringify(Object.fromEntries(Object.entries(film.cost).map(([k, v]) => [k, Math.round(v.sort((a, b) => a - b)[v.length >> 1] * 10) / 10]))))
 }
 film.draw = t => {
+  t *= shot.haste ?? 1
   // After a jump, enough frames before it that the picture is complete.
-  if (Math.abs(t - last) > 0.2) { sky.forget(); for (let i = Number(ask.get('warm') ?? 24); i > 0; i--) sky.draw(frameAt(t - i / 30)) }
+  if (Math.abs(t - last) > 0.2 * (shot.haste ?? 1)) { sky.forget(); for (let i = Number(ask.get('warm') ?? 24); i > 0; i--) sky.draw(frameAt(t - i / 30)) }
   if (done) { wait(); since = performance.now(); done('nothing') }
   // With ?day=8 the sun rises by 8 degrees in a second, to see that the light follows without a jump.
   if (ask.has('day')) sky.turnTo(towards(100 + 4 * t, 20 + Number(ask.get('day')) * t))
   // With ?each=8 one call draws eight frames, so that the time spent waiting for the card counts for little.
-  for (let i = Number(ask.get('each') ?? 1) - 1; i >= 0; i--) sky.draw(frameAt(t - i / 240), { done })
+  for (let i = Number(ask.get('each') ?? 1) - 1; i >= 0; i--) sky.draw(frameAt(t - i / 240), { done, whole: !!shot.haste })
   last = t
 }
 window.film = film

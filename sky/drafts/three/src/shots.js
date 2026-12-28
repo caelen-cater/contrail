@@ -45,12 +45,22 @@ export const SHOTS = {
   close: {
     sun: towards(96, 32), wind: [0, 0], scene: 'large', hero: { x: 0, z: -3000, wide: 1500, tall: 2700, seed: 5 },
     // Along the flank of the large cloud, 150 m away from it at the start.
-    prepare(plan) { let z = 0; while (plan.depth(0, 2300, z) < -150 && z > -4000) z -= 5; this.z = z },
+    prepare(depth) { let z = 0; while (depth(0, 2300, z) < -150 && z > -4000) z -= 5; this.z = z },
     camera(t) { return { position: [-60 + 30 * t, 2300, this.z ?? 0], azimuth: 24, pitch: 6, fov: 55 } },
   },
   // Two more than were asked for: into the sun, and the sun setting ahead.
   sun: {
     exposure: 3.6, sun: towards(8, 27), wind: [8, 1.5], scene: 'fair', seed: 7, icy: 0.3,
+    camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
+  },
+  // Clouds that come and go: two minutes in every second.
+  living: {
+    sun: towards(118, 54), wind: [0.4, 0.1], scene: 'fair', seed: 28, icy: 0.3, living: true, haste: 120,
+    camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
+  },
+  // The same, as it is on a display that waits.
+  waiting: {
+    sun: towards(118, 54), wind: [8, 1.5], scene: 'fair', seed: 28, icy: 0.3, living: true,
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   dusk: {

@@ -39,7 +39,7 @@ export function makeTexture(gl, { width, height, depth = 0, format = 'rgba16f', 
   const slant = keen && gl.getExtension('EXT_texture_filter_anisotropic')
   if (slant) gl.texParameterf(kind, slant.TEXTURE_MAX_ANISOTROPY_EXT, 8)
   gl.bindTexture(kind, null)
-  return { texture, kind, width, height, depth, dispose: () => gl.deleteTexture(texture), mips() { gl.bindTexture(kind, texture); gl.generateMipmap(kind); gl.bindTexture(kind, null) } }
+  return { texture, kind, width, height, depth, dispose: () => gl.deleteTexture(texture), write(more) { gl.bindTexture(kind, texture); gl.texSubImage2D(kind, 0, 0, 0, width, height, outer, type, more); gl.bindTexture(kind, null) }, mips() { gl.bindTexture(kind, texture); gl.generateMipmap(kind); gl.bindTexture(kind, null) } }
 }
 
 // Somewhere to draw: `count` pictures of one size, or one volume, which is drawn floor by floor.
@@ -49,7 +49,7 @@ export function makeTarget(gl, options) {
   textures.forEach((t, i) => depth ? gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, t.texture, 0, 0) : gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t.texture, 0))
   gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i))
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-  return { width, height, depth, buffer, textures, texture: textures[0], dispose() { gl.deleteFramebuffer(buffer); textures.forEach(t => t.dispose()) } }
+  return { width, height, depth, buffer, textures, texture: textures[0], clear(floor = 0) { gl.bindFramebuffer(gl.FRAMEBUFFER, buffer); if (depth) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, textures[0].texture, 0, floor); gl.colorMask(true, true, true, true); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT) }, dispose() { gl.deleteFramebuffer(buffer); textures.forEach(t => t.dispose()) } }
 }
 
 const HEAD = 'precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D;\n'
