@@ -440,12 +440,14 @@ const tests: Record<string, Test> = {
   async 'a display that has forgotten a browser asks about it only after a choice'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Veranda', relay)
     const sam = await Person.arrive(browser)
+    const used = (await receiver.waitFor('a code', ({ pairing }) => Boolean(pairing.code))).pairing.url
     await sam.scan(receiver)
     await sam.playLink(`${media.origin}/film.mp4`)
     await receiver.approve()
     await sam.reads(/^Playing on Veranda/)
     await sam.click(/^Stop/)
-    await receiver.waitFor('the home screen', ({ showing, pairing }) => showing === 'home' && Boolean(pairing.code))
+    // The link that was used stays on the screen until the relay has given the next code.
+    await receiver.waitFor('the home screen with a new code', ({ showing, pairing }) => showing === 'home' && Boolean(pairing.code) && pairing.url !== used)
     // It is forgotten while its page is somewhere else, so it does not hear about it.
     await sam.page.goto('about:blank')
     await receiver.forgetAll()
