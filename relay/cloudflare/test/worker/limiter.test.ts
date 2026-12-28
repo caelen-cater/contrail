@@ -103,7 +103,8 @@ describe("the answer over a limit", () => {
   it("comes from the guard first when somebody asks without end", async () => {
     const headers = { "CF-Connecting-IP": "198.51.100.8" };
     let last = await call("/.well-known/contrail", { headers });
-    for (let i = 0; i < 700 && last.status === 200; i++) last = await call("/.well-known/contrail", { headers });
+    // It allows 600 in each minute of the clock, and a new one may begin on the way.
+    for (let i = 0; i < 1_300 && last.status === 200; i++) last = await call("/.well-known/contrail", { headers });
     expect(last.status).toBe(429);
     expect(last.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(await last.json()).toMatchObject({ error: { code: "rate_limited" } });
