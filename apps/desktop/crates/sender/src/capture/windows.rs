@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use windows::Graphics::Capture::{GraphicsCaptureAccess, GraphicsCaptureAccessKind};
+use windows::Security::Authorization::AppCapabilityAccess::AppCapabilityAccessStatus;
 use windows_sys::Win32::Devices::Display::{
     DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
     DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
@@ -77,7 +78,9 @@ fn ask_for_no_border() {
         let answer =
             GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)
                 .and_then(|answer| answer.join());
-        tracing::debug!(?answer, "asked for no yellow line");
+        if answer.as_ref() != Ok(&AppCapabilityAccessStatus::Allowed) {
+            tracing::info!(?answer, "there is a yellow line around what is shared");
+        }
     });
 }
 

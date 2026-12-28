@@ -177,10 +177,25 @@ fn seek_to(playbin: &gst::Element, position: u64) {
     let _ = playbin.seek_simple(flags, gst::ClockTime::from_mseconds(position));
 }
 
+/// Set to a path, the sound goes there, as plain samples, and not to the speakers. Tests on
+/// Windows need that: this computer would hear itself, and send that on.
+const SOUND_TO: &str = "CONTRAIL_SOUND_TO";
+
 /// The sound output. Falls back to silence on a machine without one, because a
 /// missing sound card is no reason not to show the picture.
 pub(super) fn audio_sink() -> anyhow::Result<gst::Element> {
-    Ok(gst::ElementFactory::make("autoaudiosink").build()?)
+    let Some(path) = std::env::var_os(SOUND_TO) else {
+        return Ok(gst::ElementFactory::make("autoaudiosink").build()?);
+    };
+    let bin = gst::parse::bin_from_description(
+        "audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=48000,channels=1 \
+         ! filesink name=out buffer-mode=unbuffered",
+        true,
+    )?;
+    if let Some(out) = bin.by_name("out") {
+        out.set_property("location", path.to_string_lossy().as_ref());
+    }
+    Ok(bin.upcast())
 }
 
 struct Worker {

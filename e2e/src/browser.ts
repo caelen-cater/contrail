@@ -1,8 +1,8 @@
 /** People with a browser. */
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
-import { until, type Receiver, type Relay, ROOT } from './world.ts'
+import { until, type Receiver, type Relay } from './world.ts'
 
-const PATTERN = `file://${ROOT}e2e/pages/pattern.html`
+const PATTERN = new URL('../pages/pattern.html', import.meta.url).href
 
 export async function startBrowser(): Promise<Browser> {
   // The full browser, because the small headless one can't capture.

@@ -12,9 +12,10 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Desk } from './desk.ts'
 import { measure, readFrames } from './frames.ts'
-import { expect, GUESTS, LATENCY_LIMIT, run, type Tests } from './tests.ts'
+import { pitch } from './sound.ts'
+import { expect, GUESTS, LATENCY_LIMIT, near, run, type Tests } from './tests.ts'
 import { AppWindow, Desktop, type Profile, profile } from './windows-desktop.ts'
-import { built, type Relay, until, type World } from './world.ts'
+import { built, NotRun, type Relay, until, type World } from './world.ts'
 
 const APP = process.env['CONTRAIL_DESKTOP'] ?? built('contrail')
 const SHOTS = process.env['SHOTS']
@@ -63,12 +64,14 @@ const tests: Tests = {
     await sam.scene('mirror')
     await Bun.sleep(8000)
     const seen = measure(readFrames(tv.frames))
+    await shot(desktop, '0-shared')
     await browser.close()
     expect(seen.frames > 60, `only ${seen.frames} pictures came out of the decoder`)
     expect(seen.unreadable <= seen.frames * 0.05, `${seen.unreadable} of ${seen.frames} pictures were damaged`)
     expect(seen.width === 1280 && seen.height === 720, `the picture is ${seen.width} by ${seen.height}`)
     expect(seen.median < LATENCY_LIMIT, `the picture is ${seen.median} ms late`)
-    return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn in a browser to decoded (95%: ${seen.p95} ms), with ${/encoder="?(\w+)/.exec(Bun.stripANSI(world.log('sam')))?.[1]}`
+    const log = Bun.stripANSI(world.log('sam'))
+    return `${seen.width}x${seen.height} at ${seen.fps} fps, ${seen.median} ms from drawn in a browser to decoded (95%: ${seen.p95} ms), with ${/encoder="?(\w+)/.exec(log)?.[1]} and ${/yellow line.*/.exec(log)?.[0] ?? 'no yellow line'}`
   },
 
   async 'one window, also when another one covers it'({ world, relay }) {
@@ -97,6 +100,24 @@ const tests: Tests = {
     await tv.waitFor('the home screen', ({ showing }) => showing === 'home', 20_000)
     const { failure } = await sam.scene('trouble', 'ready')
     return `${seen.width}x${seen.height}, and afterwards it says ${failure?.reason ?? 'nothing'}. It listed ${choices.map(({ name }) => name).join(', ')}`
+  },
+
+  async 'the sound of this computer'({ world, relay }) {
+    if (!Bun.which('gst-launch-1.0')) throw new NotRun('there is no gst-launch-1.0 to play a tone with')
+    const heard = join(world.folder, 'heard.raw')
+    const tv = await world.receiver('Music room', relay, GUESTS, { CONTRAIL_SOUND_TO: heard })
+    world.run('tone', ['gst-launch-1.0', '-q', 'audiotestsrc', 'is-live=true', 'freq=440', '!', 'audioconvert', '!', 'audioresample', '!', 'wasapi2sink'])
+    const sam = await Desk.start(world, 'sam', relay)
+    sam.say(`open ${(await tv.status()).pairing.url}`)
+    sam.say('share screen')
+    const { showing } = await sam.scene('mirror')
+    expect(showing?.sound === true, 'it says that there is no sound')
+    const listen = async () => pitch(await Bun.file(heard).arrayBuffer())
+    await until('the tone', async () => near(await listen(), 440, 3), 20_000)
+    sam.say('pause')
+    await until('silence', async () => (await listen()) === 0, 10_000)
+    sam.say('resume')
+    await until('the tone again', async () => near(await listen(), 440, 3), 10_000)
   },
 
   async 'the app by hand: a code, a yes, a screen, a pause, the keys to stop'({ world, relay }) {
@@ -191,7 +212,9 @@ const tests: Tests = {
     const desktop = Desktop.start(world)
     const [tv, other] = [await world.receiver('Den', relay, GUESTS), await world.receiver('Loft', relay, GUESTS)]
     const film = join(media.folder, 'film.mp4')
-    expect(!(await desktop.verbs(film)).includes(MENU), 'it is in the menu already')
+    // The installer may have done this before.
+    expect(spawnSync([APP, '--unregister']).success, 'it could not leave the menu')
+    expect(!(await desktop.verbs(film)).includes(MENU), 'it is in the menu, and should not be')
     expect(spawnSync([APP, '--register']).success, 'it could not take its place in the menu')
     // Without folders on the command line it is the one app of this person.
     const own = profile(world)

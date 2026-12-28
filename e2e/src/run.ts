@@ -11,7 +11,7 @@ import type { Browser } from 'playwright'
 import { complaints, Person, startBrowser } from './browser.ts'
 import { measure, readFrames } from './frames.ts'
 import { serveMedia, type MediaServer } from './media.ts'
-import { NotRun, type Relay, until, World } from './world.ts'
+import { NotHere, NotRun, type Relay, until, World } from './world.ts'
 
 /** Milliseconds from drawing to decoding. The LAN target in ARCHITECTURE.md is 100 to the display. */
 const LATENCY_LIMIT = Number(process.env['LATENCY_LIMIT'] ?? 100)
@@ -459,7 +459,7 @@ async function run([name, test]: [string, Test]): Promise<void> {
     const note = await test({ world, relay, browser, media })
     console.log(`ok    ${name} (${Math.round(performance.now() - started)} ms)${note ? `\n      ${note}` : ''}`)
   } catch (error) {
-    if (error instanceof NotRun && !process.env['CI']) {
+    if (error instanceof NotHere || (error instanceof NotRun && !process.env['CI'])) {
       skipped++
       console.log(`skip  ${name}: ${error.message}`)
     } else {

@@ -12,6 +12,7 @@ on:
       - 'core/**'
       - 'e2e/src/des*.ts'
       - 'e2e/src/screen.ts'
+      - 'e2e/src/sound.ts'
       - 'e2e/src/tests.ts'
       - 'e2e/src/windows*'
       - 'e2e/src/pipewire.ts'
@@ -118,9 +119,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils dbus
-      # The icons are read in a sandbox, and that is asked for over a bus, which a server has none of.
-      - run: dbus-run-session -- apps/desktop/packaging/flatpak/build.sh dist
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils appstream-compose
+      - run: apps/desktop/packaging/flatpak/build.sh dist
       - uses: actions/upload-artifact@v7
         with: { name: contrail-flatpak, path: dist/*.flatpak, retention-days: 14 }
 
@@ -142,8 +142,23 @@ jobs:
         if: always()
         with: { name: installed-from-flatpak, path: seen, if-no-files-found: ignore, retention-days: 7 }
 
+  web:
+    name: The web sender, to try with Windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --target wasm32-unknown-unknown && rustup default $RUST_VERSION
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: core/build-wasm.sh && bun install --frozen-lockfile && bun run --cwd apps/web build
+      - uses: actions/upload-artifact@v7
+        with: { name: web, path: apps/web/dist, retention-days: 1 }
+
   windows:
     name: Windows
+    needs: web
     runs-on: windows-latest
     timeout-minutes: 90
     env: { GST_DEBUG: '*:2', GST_DEBUG_NO_COLOR: 1 }
@@ -183,8 +198,17 @@ jobs:
       - run: |
           choco install ffmpeg --yes --no-progress | Select-Object -Last 3
           Set-DisplayResolution -Width 1280 -Height 720 -Force
-      - run: bunx playwright install chromium && New-Item -ItemType Directory -Force ../apps/web/dist
+      - run: bunx playwright install chromium
         working-directory: e2e
+      - uses: actions/download-artifact@v8
+        with: { name: web, path: apps/web/dist }
+      # Speakers that nobody hears. The computer has none of its own.
+      - uses: LABSN/sound-ci-helpers@v1
+      # Windows 11 lets programs leave out the line around what they capture. This one does not, until it is told.
+      - run: |
+          $consent = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\graphicsCaptureWithoutBorder'
+          Get-ItemProperty $consent, "$consent\NonPackaged" -ErrorAction SilentlyContinue | Format-List Value
+          foreach ($key in $consent, "$consent\NonPackaged") { New-Item $key -Force | Out-Null; Set-ItemProperty $key Value Allow }
       - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --examples
       - run: cargo test --locked --no-fail-fast -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop
       - name: Sending, against a relay and a display
@@ -192,6 +216,11 @@ jobs:
         run: bun src/desktop.ts
         working-directory: e2e
         env: { LATENCY_LIMIT: 250 }
+      - name: The web sender, to a display on Windows
+        if: '!cancelled()'
+        run: bun src/run.ts
+        working-directory: e2e
+        env: { LATENCY_LIMIT: 250, JOBS: 2 }
       - name: The screen of this computer
         if: '!cancelled()'
         run: bun src/desktop-windows.ts
@@ -244,18 +273,38 @@ jobs:
 
   windows-installed:
     name: On a Windows that has never seen it
-    needs: windows-package
+    needs: [windows-package, web]
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run: { shell: pwsh }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { name: contrail-windows, path: dist }
-      - run: |
+      - name: Install it, start it, install it again, take it away
+        run: |
           Set-DisplayResolution -Width 1280 -Height 720 -Force
           apps/desktop/packaging/windows/try-installer.ps1 (Get-Item dist/*.exe).FullName "$env:RUNNER_TEMP\shots"
+      # There is no GStreamer here but the one in the installer, so this shows that nothing is missing in it.
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - uses: actions/download-artifact@v8
+        with: { name: web, path: apps/web/dist }
+      - run: |
+          choco install ffmpeg --yes --no-progress | Select-Object -Last 3
+          bun install --frozen-lockfile
+          cd e2e; bunx playwright install chromium; cd ..
+          Start-Process (Get-Item dist/*.exe).FullName '/S' -Wait
+          foreach ($name in 'DESKTOP=contrail.exe', 'RECEIVER=contrail-receiver.exe') { Add-Content $env:GITHUB_ENV "CONTRAIL_$($name -replace '=', "=$env:LOCALAPPDATA\Programs\Contrail\")" }
+      - name: The installed app and the installed display
+        run: bun src/desktop-windows.ts menu
+        working-directory: e2e
+      - name: The web sender and the installed display
+        if: '!cancelled()'
+        run: bun src/run.ts "mirror by typed code" && bun src/run.ts "MP4 and HLS" && bun src/run.ts "a file"
+        working-directory: e2e
+        env: { LATENCY_LIMIT: 250 }
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: installed-on-windows, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }

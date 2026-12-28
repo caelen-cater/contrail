@@ -2,6 +2,7 @@
 import { $, spawn, type Subprocess } from 'bun'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { pitch } from './sound.ts'
 import { environment, NotHere, NotRun, TARGET, until, WINDOWS, type World } from './world.ts'
 
 export const SPEAKERS = 'speakers'
@@ -61,12 +62,7 @@ export class PipeWire {
   async listen(sink: string, seconds = 1.5): Promise<number> {
     const heard = spawn(['timeout', String(seconds), 'parec', '-d', `${sink}.monitor`, '--format=s16le', '--rate=48000', '--channels=1', '--raw', '--latency-msec=30'], { env: this.env, stdout: 'pipe', stderr: 'ignore' })
     const bytes = await new Response(heard.stdout).arrayBuffer()
-    // The first part may still be the silence before it began.
-    const samples = new Int16Array(bytes, 0, Math.floor(bytes.byteLength / 2)).slice(-36_000)
-    let crossings = 0
-    for (let at = 1; at < samples.length; at++) if (samples[at - 1]! < 0 && samples[at]! >= 0) crossings++
-    const loudest = samples.reduce((most, sample) => Math.max(most, Math.abs(sample)), 0)
-    return loudest < 300 ? 0 : Math.round((crossings * 48_000) / samples.length)
+    return pitch(bytes)
   }
 
   /** Puts a picture where the portal gives it away. `source` is the beginning of a GStreamer pipeline. */
