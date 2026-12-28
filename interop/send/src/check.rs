@@ -220,8 +220,11 @@ async fn mirror(check: &mut Check<'_>, lines: &mut Lines, replace: bool) -> Resu
         };
         let cast = Cast::Mirror { title: None };
         check.ask(Command::Cast { cast, replace }).await;
-        let name = format!("a live screen in {codec:?}");
-        if !check.state(&name, PlaybackState::Playing).await {
+        let name = match codec {
+            Codec::H264 => "a live screen in H.264",
+            _ => "a live screen in VP8",
+        };
+        if !check.state(name, PlaybackState::Playing).await {
             check.ask(Command::Stop).await;
             let _ = check
                 .wait(|playback| playback.state == PlaybackState::Idle)
