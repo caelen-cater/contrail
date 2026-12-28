@@ -229,6 +229,10 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The button's events do not bubble.** Its `close` would otherwise close the dialog of a page that it stands in.
 - **The SDK says which program it runs in, and a page can name itself.** The logs of a display would otherwise call every site the web sender.
 - **A sender that gets no pictures out of its encoder moves on to the next codec after three seconds.** Firefox on Linux offers H.264 through a library of the system and then sends nothing, and the display stayed black.
+- **A film that does not come is an `end`, and not a `cast` that fails.** The display answers as soon as it has taken the address, so that a slow stream does not look like a failure. The documents and the samples say so.
+- **The library ends a mirror and a file with its page.** The display cannot tell a page that has gone from a network that is slow, and kept the last picture for half a minute. Whoever builds on the library would have had to know that.
+- **A link asks its own relay what is wrong, after the first socket that was turned away.** A browser does not say why that happened, and people were sent to their own router while the relay was down. One that is only slow still gets all of its 20 seconds.
+- **What was on before is over when the next thing is on its way.** Whether the display then takes that or not, the old one is gone from it.
 - **The extension installs without a warning.** What Chrome needs to hand over a tab reads "Read and change all your data on all websites", so it is asked for when somebody sends a tab for the first time, with an explanation before it.
 - **The extension starts itself again after that permission.** Chrome hands over a tab only when the permission was there before the icon was clicked on it, and it remembers the click until the tab goes to another site.
 - **In Chrome the cast lives in an offscreen document, and the popup only shows it.** A popup is gone with the next click elsewhere. The offscreen document may even open the browser's picker without a click, so no other page is needed.

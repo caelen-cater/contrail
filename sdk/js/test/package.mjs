@@ -1,4 +1,4 @@
-// Installs the package as npm would, in an empty project, and tries it: `node test/package.mjs`.
+// Installs the package as the README says, in an empty project, and tries it: `node test/package.mjs`.
 // Types with two ways to resolve modules, Vite's build and its server, esbuild, webpack, and a page without any of them.
 // It needs the network, for the tools.
 import assert from 'node:assert/strict'
@@ -57,14 +57,15 @@ const servers = []
 let vite
 let browser
 try {
-  const [{ filename, files }] = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', app], { cwd: dist, encoding: 'utf8' }))
+  const [{ files }] = JSON.parse(execFileSync('npm', ['pack', '--json', '--dry-run'], { cwd: dist, encoding: 'utf8' }))
   const names = files.map(({ path }) => path)
   for (const name of ['README.md', 'LICENSE', 'NOTICES.txt', 'index.js', 'button.js', 'mock.js', 'contrail_wasm_bg.wasm', 'types/index.d.ts', 'types/button/index.d.ts', 'types/mock.d.ts']) assert.ok(names.includes(name), `${name} is not in the package`)
   assert.deepEqual(names.filter(name => /(^|\/)(src|test|node_modules|examples)\//.test(name)), [])
   console.log(`ok    the package has ${names.length} files`)
 
   for (const [name, text] of Object.entries(FILES)) writeFileSync(join(app, name), text)
-  run('npm', 'install', '--no-audit', '--no-fund', '--loglevel', 'error', join(app, filename), 'vite@8.4.5', 'esbuild@0', 'webpack@5', 'webpack-cli@7', 'typescript@7')
+  // The command that the README gives. Without that flag npm makes a link, and Vite's server hands out nothing from outside the project.
+  run('npm', 'install', '--no-audit', '--no-fund', '--loglevel', 'error', '--install-links', dist, 'vite@8.4.5', 'esbuild@0', 'webpack@5', 'webpack-cli@7', 'typescript@7')
   const own = JSON.parse(readFileSync(join(app, 'node_modules/@contrail/sdk/package.json'), 'utf8'))
   assert.deepEqual([own.private, own.dependencies, own.license], [undefined, undefined, 'Apache-2.0'])
 

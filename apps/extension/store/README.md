@@ -82,7 +82,7 @@ Before the first time, `https://contrail.sh` has to answer, because it is where 
 
 **How to test it, for reviewers:**
 
-> A display is needed. On any Linux computer with Docker and Rust: `git clone https://github.com/caelen-cater/contrail && cd contrail`, then follow "Try it" in README.md to start a relay and a receiver. In the settings of the extension, write the address of the relay under "Site next to the code". Open any page, click the icon, type the code that the display shows, and say yes on the display.
+> A display is needed. A computer with Ubuntu 24.04 or Debian 13 and Rust becomes one with steps 1 and 2 under "Try it" at https://github.com/caelen-cater/contrail#try-it. It fills the screen and shows a code. F11 takes it out of the full screen, so one computer is enough for both. Open any page in the browser, click the icon, type the code, and say yes on the display.
 
 **How to build it, for Mozilla:**
 

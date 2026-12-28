@@ -49,6 +49,15 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     expect(problems.length === 0, `the page had problems: ${problems.join('; ')}`)
   },
 
+  async 'a film that the display cannot open is said to have failed'({ world, relay, browser, site }) {
+    const receiver = await world.receiver('Porch', relay, '[policy]\napproval = "open"\n')
+    const { page } = await Person.arrive(browser)
+    await page.goto(`${site}/film.html?film=lost.webm`)
+    await page.getByLabel('Code on the display').fill(await code(receiver))
+    await page.getByRole('button').click()
+    await page.getByText('That did not work: load_failed.').waitFor()
+  },
+
   async 'one tag does the same, and is a remote control after it'({ world, relay, browser, site }) {
     const receiver = await world.receiver('Den', relay)
     const { page, problems } = await Person.arrive(browser)
@@ -177,13 +186,13 @@ for (const [name, test] of Object.entries(tests).filter(([name]) => !wanted || n
     port: 0,
     hostname: '127.0.0.1',
     async fetch(request) {
-      const { pathname } = new URL(request.url)
+      const { pathname, searchParams } = new URL(request.url)
       if (pathname === '/favicon.ico') return new Response(null, { status: 204 })
       const file = Bun.file(join(SDK, pathname))
       if (!(await file.exists())) return new Response('Not here', { status: 404 })
       if (!pathname.endsWith('.html')) return new Response(file)
       const page = (await file.text())
-        .replaceAll(FILM_IN_THE_EXAMPLES, `${media.origin}/film.webm`)
+        .replaceAll(FILM_IN_THE_EXAMPLES, `${media.origin}/${searchParams.get('film') ?? 'film.webm'}`)
         .replaceAll('new Contrail()', `new Contrail({ relay: '${relay.host}' })`)
         .replaceAll('<contrail-button ', `<contrail-button relay="${relay.host}" `)
       return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } })

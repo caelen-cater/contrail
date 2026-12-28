@@ -8,8 +8,9 @@
  * await session.mirror(stream)                      // or cast({ url }), or castFile(file)
  * ```
  *
- * Nothing in here touches a page. Everything that can fail rejects with a
- * {@link ContrailError}, whose `reason` is one of a closed set.
+ * Nothing in here touches a page. Every call that fails rejects with a
+ * {@link ContrailError}, whose `reason` is one of a closed set. What goes wrong with a cast
+ * later on comes as an `end` of its session.
  */
 
 import type { ContrailError } from './error.ts'

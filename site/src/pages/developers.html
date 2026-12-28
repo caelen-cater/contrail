@@ -42,7 +42,7 @@ contrail-button[state="casting"] { outline: 2px solid }
 rustup target add wasm32-unknown-unknown
 bun install && core/build-wasm.sh && node sdk/js/scripts/build.mjs
 </pre>
-    <p>That makes <code>sdk/js/dist</code>, which is the package. In a project with a bundler, install that folder. Without one, copy it to where your page is served, as <code>/contrail/</code> in the samples here.</p>
+    <p>That makes <code>sdk/js/dist</code>, which is the package. In a project with a bundler, run <code>npm install --install-links &lt;the repository&gt;/sdk/js/dist</code>. Without one, copy the folder to where your page is served, as <code>/contrail/</code> in the samples here.</p>
     <p>A page with a Content Security Policy needs <code>'wasm-unsafe-eval'</code> in <code>script-src</code>, and the service that codes are looked up on in <code>connect-src</code>:</p>
     <pre data-lang="text" data-from="sdk/js/README.md">
 script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://contrail.sh wss://contrail.sh
@@ -64,10 +64,12 @@ const session = await contrail.connect(device)
 await session.cast({ url: 'https://example.org/film.mp4', title: 'Film' })
 
 session.on('status', ({ state, media }) => console.log(state, media?.position))
+session.on('end', ({ reason, error }) => console.log(reason, error?.reason))
 await session.pause()
 </pre>
+    <p><code>cast</code> resolves when the display has taken the address, which is before it has opened it. What it cannot open or play comes as an <code>end</code> whose <code>reason</code> is <code>error</code>.</p>
     <p><code>session.castFile(file)</code> plays a file from this computer, and <code>session.mirror(stream)</code> shows any <code>MediaStream</code>: a screen, a camera or a canvas. A display that has let this browser in before needs no code the next time.</p>
-    <p>Everything that fails rejects with a <code>ContrailError</code>, whose <code>reason</code> is one of a closed set, so a page can have words of its own for each:</p>
+    <p>Every call that fails rejects with a <code>ContrailError</code>, whose <code>reason</code> is one of a closed set, so a page can have words of its own for each:</p>
     <pre data-lang="js" data-from="sdk/js/README.md">
 try {
   await contrail.pairCode(code)

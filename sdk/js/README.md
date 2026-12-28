@@ -10,7 +10,7 @@ Put a video, a file or a screen on a [Contrail](https://github.com/caelen-cater/
 
 ## Five minutes to a film on a display
 
-You need a display. A Linux computer that runs the [receiver](https://github.com/caelen-cater/contrail#try-it) is one, and steps 1 and 2 there also start the relay that helps the two find each other.
+You need a display. A Linux computer that runs the [receiver](https://github.com/caelen-cater/contrail#try-it) is one.
 
 **1. Get the package.** It is not on npm yet. In a copy of the repository, with [Bun](https://bun.sh) 1.4, [Node](https://nodejs.org) 22 and [Rust](https://rustup.rs) installed, or newer ones:
 
@@ -19,23 +19,23 @@ rustup target add wasm32-unknown-unknown
 bun install && core/build-wasm.sh && node sdk/js/scripts/build.mjs
 ```
 
-That makes `sdk/js/dist`, which is the package. In a project with a bundler, `npm install <the repository>/sdk/js/dist`. Without one, copy the folder to where your page is served, here as `/contrail/`.
+That makes `sdk/js/dist`, which is the package. In a project with a bundler, run `npm install --install-links <the repository>/sdk/js/dist`. Without one, copy the folder to where your page is served, here as `/contrail/`.
 
-**2. Make a page.** `relay` is the address that the display shows next to its code. Leave it out for `contrail.sh`.
+**2. Make a page.**
 
 ```html
 <!doctype html>
 <title>My film</title>
 <script type="module" src="/contrail/button.js"></script>
-<contrail-button relay="https://192.168.1.5:8443" title="Flower"
+<contrail-button title="Flower"
   src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"></contrail-button>
 ```
 
 **3. Serve it**, for example with `python3 -m http.server`, open it, press the button and type the code. The display asks once whether to let this browser in. Then the film plays there, and the button is its remote control.
 
-A relay that made its own certificate has to be accepted once: open its address in the same browser first and go past the warning.
-
 The display opens the film by itself. So the address has to work from there, and one with `localhost` in it does not.
+
+The two find each other through `contrail.sh`. With [a relay of your own](https://github.com/caelen-cater/contrail#with-a-relay-of-your-own), the button needs the address that the display shows next to its code, such as `relay="https://192.168.1.5:8443"`. If that relay made its own certificate, open its address in the same browser once and go past the warning.
 
 ## The button
 
@@ -107,6 +107,7 @@ const session = await contrail.connect(device)
 await session.cast({ url: 'https://example.org/film.mp4', title: 'Film' })
 
 session.on('status', ({ state, media }) => console.log(state, media?.position))
+session.on('end', ({ reason, error }) => console.log(reason, error?.reason))
 await session.pause()
 ```
 
@@ -114,11 +115,12 @@ await session.pause()
 - **Coming back.** A display that has let this browser in is in `contrail.devices`, and `connect` needs no code for it.
 - **Being let in.** `connect` resolves once the display has answered. It may still have to ask somebody. `cast` waits for that, `session.approval` and `on('approval')` say how it stands, and with `method: 'number'` the display shows two digits for `session.answer('47')`.
 - **Somebody else is showing something.** `cast` rejects with `busy`. `error.details` has the name of the `owner`, and the `sid` to pass as `{ takeover: sid }` once the person has agreed to replace it.
+- **What becomes of it.** `cast` resolves when the display has taken the address, which is before it has opened it. An address that it cannot open or play then comes as an `end` whose `reason` is `error`, and `error.reason` says why. Every cast has one `end`: the film was over (`ended`), something else took its place (`replaced`), or somebody stopped it.
 - **When the page closes**, a cast from an address goes on. A mirror and a file end.
 
 `discover()` and `on('device')` say which displays there are. **A browser cannot look around on the local network**, so there these are only the ones that have let it in before, whether or not they are switched on.
 
-Everything that fails rejects with a `ContrailError`. Its `reason` is one of a closed set, each with a sentence in [`error.ts`](src/error.ts), so a page can have words of its own for all of them:
+Every call that fails rejects with a `ContrailError`. Its `reason` is one of a closed set, each with a sentence in [`error.ts`](src/error.ts), so a page can have words of its own for all of them:
 
 ```js
 try {
@@ -168,10 +170,10 @@ The rest of the repository uses the TypeScript in `src/` as it is. `dist/` is on
 ```bash
 bun run check           # types, and whether src/button/made.ts is up to date
 bun run make            # made.ts, after a change in button.css, design/tokens.json or design/icons
-bun run test            # logic, words, storage, a connection that breaks
+bun run test            # logic, words, storage, a relay or a connection that breaks. Needs core/build-wasm.sh
 bun run build           # dist/, which is the package, and what it weighs
 bun run test:browser    # the button in a real browser. BROWSER=firefox or webkit, --pictures <folder>
-bun run test:package    # npm pack, into an empty project, with and without bundlers
+bun run test:package    # the package in an empty project, installed as above, with and without bundlers
 bun ../../e2e/src/sdk.ts   # the examples, with a relay and a receiver
 ```
 
@@ -185,4 +187,4 @@ bun ../../e2e/src/sdk.ts   # the examples, with a relay and a receiver
 | `src/button/player.ts` | The page's own player while its film is on a display |
 | `src/button/words.ts`, `troubles.ts` | Every sentence |
 
-Licence: [Apache-2.0](LICENSE). `NOTICES.txt` in the package lists what is built into the engine.
+Licence: [Apache-2.0](https://github.com/caelen-cater/contrail/blob/main/LICENSE). `NOTICES.txt` in the package lists what is built into the engine.

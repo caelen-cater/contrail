@@ -22,7 +22,9 @@
       const device = await contrail.pairCode(form.code.value)
       const session = await contrail.connect(device)
       await session.cast({ url: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4', title: 'Flower' })
-      message.textContent = `It is on ${session.device.name}.`
+      // An address that the display cannot open or play is only found out there, a moment later.
+      session.on('status', ({ state }) => { if (state === 'playing') message.textContent = `It is on ${session.device.name}.` })
+      session.on('end', ({ reason, error }) => { message.textContent = reason === 'error' ? `That did not work: ${error.reason}.` : 'It is not on the display any more.' })
     } catch (error) {
       message.textContent = `That did not work: ${error.reason}.`
     }
