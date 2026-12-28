@@ -21,15 +21,17 @@ float depthAt(vec3 q, vec2 e, float wide, bool near, out float soft, out float c
   crease = calm * (b.g + 0.7 * b.b) - 0.1 * (1.0 - calm);
   float knobs = 0.62 + 0.62 * smoothstep(-0.5, 0.2, b.r); // some sides are smoother than others
   float d = e.x + calm * dot(b, vec4(190.0, 135.0, 84.0 * knobs, 40.0 * knobs)) - torn * 28.0;
-  if (near && wide < 12.0) {
+  // The finer cells add no more than 20 metres, so outside they need not be asked.
+  if (near && wide < 12.0 && d > -20.0) {
     vec3 swirl = (b.gba) * mix(14.0, 60.0, torn);
     vec4 s = textureLod(billows, (q.zyx + vec3(31.0, 7.0, 13.0) + swirl) * (164.0 / 32000.0), log2(max(wide, 0.05) / 1.52)) - 0.74;
     float show = mix(0.2, 1.0, calm) * smoothstep(12.0, 6.0, wide);
-    crease += show * (0.7 * s.r + 0.6 * s.g);
-    d += show * (dot(s, vec4(24.0, 14.0, 8.0, 4.5)) - torn * 34.0 * (s.g + s.b));
+    crease += show * (0.7 * s.r + 0.65 * s.g + 0.55 * s.b + 0.4 * s.a);
+    d += show * (dot(s, vec4(24.0, 15.5, 10.5, 7.0)) - torn * 34.0 * (s.g + s.b));
     if (wide < 1.6) {
       vec4 f = textureLod(billows, (q.yxz + s.gba * 9.0 + swirl * 0.4) * (1804.0 / 32000.0), log2(max(wide, 0.02) / 0.139)) - 0.74;
-      d += show * smoothstep(1.6, 0.6, wide) * dot(f, vec4(4.4, 2.8, 1.6, 0.8)) * mix(1.0, -1.6, torn);
+      d += show * smoothstep(1.6, 0.6, wide) * dot(f, vec4(6.5, 4.6, 2.9, 1.7)) * mix(1.0, -1.6, torn);
+      crease += show * smoothstep(1.6, 0.6, wide) * (0.5 * f.r + 0.5 * f.g + 0.4 * f.b);
     }
   }
   soft = max(mix(mix(60.0, 5.5, smoothstep(0.0, 380.0, y)), 62.0, torn * torn), wide * 2.0);
@@ -120,7 +122,7 @@ void main() {
       for (int k = 0; k < LIGHTS; k++) {
         float next = way + reach * (LIGHTS == 5 ? 11.0 : 18.0) * exp2(float(k) * 1.1), middle = 0.5 * (way + next);
         vec3 s = q + sunTowards * middle; vec2 se = shellAt(s);
-        if (se.x > -REACH) { float ss, sc, sd = depthAt(s, se, max(wide, middle * 0.1), k < 2, ss, sc), blur = 0.4 * (next - way); cloud += thick * smoothstep(-blur, ss + blur, sd) * (next - way); }
+        if (se.x > -REACH) { float ss, sc, sd = depthAt(s, se, max(wide, 1.6 + middle * 0.1), k < 2, ss, sc), blur = 0.4 * (next - way); cloud += thick * smoothstep(-blur, ss + blur, sd) * (next - way); }
         way = next;
       }
       cloud += textureLod(lamp, inBox(q + sunTowards * way), 0.0).r;

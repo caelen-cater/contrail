@@ -7,12 +7,13 @@ import { makeCirrus, makeFilm, makeGlare, makePicture, makeVeil } from './pictur
 import { makeShell, makeTowers, SCENES } from './weather.js'
 
 // The steps. inner: how large the picture is drawn, against the size it is shown in; often: rays for one pixel in often
-// times often in every frame; steps, lights, shafts: places looked at along a ray, towards the sun, and in the air.
+// times often in every frame; steps, lights, shafts: places looked at along a ray, towards the sun, and in the air;
+// orders: how often light is scattered in the tables of the air, which costs only at the start.
 export const QUALITY = {
   best: { inner: 1, often: 2, steps: 110, lights: 5, shafts: 12 },
   good: { inner: 1, often: 4, steps: 96, lights: 4, shafts: 8 },
-  low: { inner: 2 / 3, often: 4, steps: 72, lights: 3, shafts: 6 },
-  least: { inner: 1 / 2, often: 4, steps: 56, lights: 3, shafts: 4 },
+  low: { inner: 2 / 3, often: 4, steps: 72, lights: 3, shafts: 6, orders: 3 },
+  least: { inner: 1 / 2, often: 4, steps: 56, lights: 3, shafts: 4, orders: 2 },
 }
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
@@ -25,7 +26,7 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
   const q = typeof quality === 'string' ? QUALITY[quality] : quality, { wind = [0, 0] } = weather
   const scene = typeof weather.scene === 'string' ? SCENES[weather.scene] : weather.scene
   if (!air) {
-    const making = fillAir(gl, weather); let step
+    const making = fillAir(gl, { haze: weather.haze, orders: q.orders }); let step
     while (!(step = making.next()).done) await pause()
     air = step.value
   }

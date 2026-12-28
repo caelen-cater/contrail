@@ -27,7 +27,8 @@ const defines = { ...SIZES, PI: Math.PI, METER_TO_LENGTH_UNIT: '0.001', COMBINED
 const making = options => `${definitions}${makeup(options)}`
 
 // Puts the tables together piece by piece: every step of the iteration is one volume, so a page can breathe in between.
-export function* fillAir(gl, options) {
+// orders: how often light is scattered, 2 to 4; most of the work is in the third and the fourth.
+export function* fillAir(gl, options = {}) {
   const wide = SIZES.SCATTERING_TEXTURE_NU_SIZE * SIZES.SCATTERING_TEXTURE_MU_S_SIZE, flat = (w, h) => makeTarget(gl, { width: w, height: h }), volume = () => makeTarget(gl, { width: wide, height: SIZES.SCATTERING_TEXTURE_MU_SIZE, depth: SIZES.SCATTERING_TEXTURE_R_SIZE })
   const transmittance = flat(256, 64), depths = flat(256, 64), irradiance = flat(64, 16), scattering = volume()
   const shine = flat(64, 16), rayleigh = volume(), mie = volume(), dense = volume()
@@ -53,7 +54,7 @@ export function* fillAir(gl, options) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, irradiance.buffer); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
   onceBlue.fill(gl, rayleigh); onceMist.fill(gl, mie); yield
   onceBoth.fill(gl, scattering); yield
-  for (let n = 2; n <= 4; n++) {
+  for (let n = 2; n <= (options.orders ?? 4); n++) {
     own.order = n; density.fill(gl, dense); yield
     own.order = n - 1; indirect.draw(gl, shine); onto(() => indirect.draw(gl, irradiance))
     again.fill(gl, rayleigh); onto(() => added.fill(gl, scattering)); yield
