@@ -84,6 +84,20 @@ They run the conformance suite against the apps, cast an MP4, a stream, a pictur
 
 Debug builds take commands on a port of their own machine when they are started with `CONTRAIL_PUPPET=9100`: `bun scripts/tell.ts 9100 state`. `Staged.swift` lists what else can be set, such as `CONTRAIL_HOUR=18.5` for a home screen in the evening. Release builds have none of it.
 
+### What only a real device can show
+
+None of this has been tried yet.
+
+| What | How to check it |
+| --- | --- |
+| The screen of an iPhone on iOS 27 | Open the app with a display, press *Share this screen* and choose the whole screen. Go to other apps, turn the phone, play music. The picture has to follow, upright and with sound, until *Stop sharing* or the system's own button |
+| The same before iOS 27 | It opens the system's question with Contrail chosen. In Xcode, attach to `ContrailBroadcast` while it sends and read its memory: the system ends it at about 50 MB |
+| The scanner | Read the code of a television from the sofa, and one on a phone from close by |
+| The camera | Both sides, the phone held upright and on its side |
+| Links that open the app | They need the team in `Signing.xcconfig` and what `scripts/signing.sh` prints on the server. Then scan the code of a display with the system's camera |
+| Displays on the network | Use two devices on one Wi-Fi. A display that is there appears under *Your displays*, with *New* when it needs its code. Switch the internet off and type the code |
+| Delay | Film a stopwatch on the phone and its picture on the display together, at 240 pictures a second, and subtract |
+
 ## Good to know
 
 - **The screen of an iPhone** cannot be sent from a simulator. The tests send a picture made for it, with a tone (`CONTRAIL_PATTERN=1`). From iOS 27 the app sends the real one with ScreenCaptureKit, and before that the extension in `Broadcast/` does, which the system starts from its own button and gives about 50 MB of memory.
