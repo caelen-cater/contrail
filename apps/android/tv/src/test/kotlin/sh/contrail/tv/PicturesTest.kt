@@ -127,7 +127,7 @@ class PicturesTest {
     fun `a film that is paused`() = picture("cast-controls") {
         Cast {
             Controls(film, Modifier.align(Alignment.BottomStart).padding(with(LocalMeasures.current) { 4.vmin }))
-            Corner(pairing, Modifier.align(Alignment.BottomEnd).padding(with(LocalMeasures.current) { 4.vmin }))
+            Corner(pairing, Modifier.align(Alignment.TopEnd).padding(with(LocalMeasures.current) { 4.vmin }))
         }
     }
 

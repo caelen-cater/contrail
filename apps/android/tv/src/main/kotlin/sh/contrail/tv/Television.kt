@@ -93,6 +93,8 @@ fun Television(device: Device, remote: Remote, onAwake: (Boolean) -> Unit, onLea
         onAnswer = device.receiver::answer,
         world = world,
         now = staged?.now,
+        // The controls of a film have the lower edge, and a question or the settings have everything.
+        codeAt = if (over != null) null else if (film != null) Alignment.TopEnd else Alignment.BottomEnd,
     ) {
         with(LocalMeasures.current) {
             Box(Modifier.fillMaxSize()) {
@@ -129,6 +131,8 @@ private fun pressed(key: Remote.Key, view: View, over: Over?, device: Device, op
     val film = view.cast?.takeIf { !it.live && it.duration != null }
     when (key) {
         Remote.Key.SELECT, Remote.Key.PLAY_PAUSE -> if (film != null) device.receiver.togglePlay() else return key != Remote.Key.SELECT
+        Remote.Key.PLAY -> if (film != null) device.receiver.play(true)
+        Remote.Key.PAUSE -> if (film != null) device.receiver.play(false)
         Remote.Key.BACKWARD -> if (film != null) device.receiver.seekBy(-10_000)
         Remote.Key.FORWARD -> if (film != null) device.receiver.seekBy(10_000)
         Remote.Key.STOP -> device.receiver.endCast()

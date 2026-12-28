@@ -105,6 +105,12 @@ class ReceiverHostTest {
         // Someone at the television pauses it with the remote.
         bench.host.togglePlay()
         phone.status("the pause", PlaybackState.PAUSED)
+        // Some remotes have a key for each, and those do not take turns.
+        bench.host.play(false)
+        bench.host.play(true)
+        bench.host.play(true)
+        phone.status("the film again", PlaybackState.PLAYING)
+        assertEquals(false, bench.host.view.value.cast?.paused)
         phone.connection.send(Command.Stop())
         bench.until("the end") { it.phase == Phase.ENDING }
         val stops = bench.player.stops

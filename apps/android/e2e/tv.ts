@@ -103,6 +103,12 @@ export class Television {
     return [...part.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(found => found[1]!).join(' ')
   }
 
+  /** Whether these words stand on the display by themselves. */
+  async says(words: string): Promise<boolean> {
+    await $`adb shell uiautomator dump /data/local/tmp/ui.xml`.quiet().nothrow()
+    return (await $`adb exec-out cat /data/local/tmp/ui.xml`.quiet().nothrow().text()).includes(`text="${words}"`)
+  }
+
   /** Goes down a list with the remote until the line that begins with these words has the focus, and presses OK. */
   async choose(line: string): Promise<void> {
     const seen: string[] = []

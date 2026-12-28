@@ -213,8 +213,8 @@ internal fun HomePage(settings: Settings, change: Change, go: (Page) -> Unit, fr
     Line("Code card", if (settings.card == CardShape.TALL) "Tall" else "Wide", first = from == Page.CARD) { go(Page.CARD) }
 }
 
-internal const val PLACE_WORDS = "With a place, the home screen shows the weather there, and the sun and the moon where they really are. " +
-    "Open-Meteo.com is then asked for the weather, and told the place to about a kilometre and nothing else."
+internal const val PLACE_WORDS = "The home screen then shows its weather, and the sun and the moon where they are. " +
+    "Open-Meteo.com is told the place to about a kilometre, and nothing else."
 
 @Composable
 private fun PlacePage(device: Device, settings: Settings, change: Change, back: () -> Unit) {
@@ -266,7 +266,7 @@ internal fun WhoPage(settings: Settings, change: Change) = PanelPage("Who can ca
     Radio("Anyone with the code", "Good for guests. They are forgotten afterwards.", settings.approval == Approval.OPEN) { change { it.copy(approval = Approval.OPEN) } }
     Radio("Only devices it knows", "Nobody new gets in.", settings.approval == Approval.ALLOWLIST) { change { it.copy(approval = Approval.ALLOWLIST) } }
     Gap()
-    Switch("Change the code after every cast and every hour", settings.rotateCode) { change { it.copy(rotateCode = !it.rotateCode) } }
+    Switch("Change the code often", settings.rotateCode, about = "After every cast, and every hour.") { change { it.copy(rotateCode = !it.rotateCode) } }
 }
 
 @Composable
@@ -296,7 +296,7 @@ private fun DevicesPage(device: Device) {
 @Composable
 internal fun ServerPage(settings: Settings, change: Change, back: () -> Unit) = TextPage(
     "Server",
-    "It helps other devices find this display, and cannot see what is cast. Use ${Settings.HOME_RELAY}, or the address of your own, such as 192.168.1.5:8443. Without one, only the Contrail app on this network can cast here.",
+    "It helps devices find this display, and cannot see what is cast. It can be your own, such as 192.168.1.5:8443. Without one, only Contrail apps on this network can cast here.",
     settings.relay, Settings.HOME_RELAY,
     extra = if (settings.relay == Settings.HOME_RELAY) null else "Use ${Settings.HOME_RELAY}" to {
         change { it.copy(relay = Settings.HOME_RELAY) }

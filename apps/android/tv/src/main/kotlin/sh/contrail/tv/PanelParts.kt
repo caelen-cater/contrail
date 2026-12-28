@@ -132,15 +132,27 @@ private fun Title(text: String, modifier: Modifier) = with(LocalMeasures.current
     BasicText(text, modifier, style = type(3.2.vminText, Glass.ink, 520, 103f, Cut.TEXT, line = 1.25), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
+/** A title, with a line under it that says more. */
+@Composable
+private fun Words(title: String, about: String?, modifier: Modifier) = with(LocalMeasures.current) {
+    Column(modifier) {
+        Title(title, Modifier)
+        if (about != null) {
+            Spacer(Modifier.height(.4.vmin))
+            BasicText(about, style = type(2.6.vminText, Glass.soft, 430, 100f, Cut.LABEL, line = 1.35))
+        }
+    }
+}
+
 @Composable
 internal fun Gap() = with(LocalMeasures.current) { Spacer(Modifier.height(2.2.vmin)) }
 
 /** Something that is on or off. */
 @Composable
-internal fun Switch(title: String, on: Boolean, first: Boolean = false, onClick: () -> Unit) = with(LocalMeasures.current) {
+internal fun Switch(title: String, on: Boolean, first: Boolean = false, about: String? = null, onClick: () -> Unit) = with(LocalMeasures.current) {
     Choosable(first, onClick, Modifier.semantics { stateDescription = if (on) "On" else "Off" }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Title(title, Modifier.weight(1f))
+            Words(title, about, Modifier.weight(1f))
             Spacer(Modifier.width(3.vmin))
             val at by animateDpAsState(if (on) 2.3.vmin else 0.vmin, tween(160), label = "switch")
             Canvas(Modifier.size(5.6.vmin, 3.3.vmin)) {
@@ -159,13 +171,7 @@ internal fun Switch(title: String, on: Boolean, first: Boolean = false, onClick:
 internal fun Radio(title: String, about: String?, on: Boolean, first: Boolean = false, onClick: () -> Unit) = with(LocalMeasures.current) {
     Choosable(first, onClick, Modifier.semantics { stateDescription = if (on) "Chosen" else "Not chosen" }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Title(title, Modifier)
-                if (about != null) {
-                    Spacer(Modifier.height(.4.vmin))
-                    BasicText(about, style = type(2.6.vminText, Glass.soft, 430, 100f, Cut.LABEL, line = 1.35))
-                }
-            }
+            Words(title, about, Modifier.weight(1f))
             Spacer(Modifier.width(3.vmin))
             Canvas(Modifier.size(2.6.vmin)) {
                 val middle = Offset(size.width / 2, size.height / 2)
@@ -191,7 +197,10 @@ internal fun Nowhere() {
     LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
-/** A page that asks for a line of text. [save] gives back what is wrong with it, or nothing. */
+/**
+ * A page that asks for a line of text. [save] gives back what is wrong with it, or nothing. Keyboards of televisions
+ * cover a little less than the lower half, so what is there to say has to fit into three lines.
+ */
 @Composable
 internal fun TextPage(
     title: String,
@@ -214,7 +223,7 @@ internal fun TextPage(
     LaunchedEffect(text) { snapshotFlow { text.text }.drop(1).collect { wrong = null } }
     Column(Modifier.fillMaxSize().padding(horizontal = 3.vmin, vertical = 5.vmin)) {
         Head(title, about)
-        Spacer(Modifier.height(3.6.vmin))
+        Spacer(Modifier.height(2.8.vmin))
         val round = RoundedCornerShape(2.vmin)
         val style = type(3.6.vminText, Glass.ink, 480, 100f, Cut.TEXT, line = 1.2)
         BasicTextField(
@@ -246,7 +255,7 @@ internal fun TextPage(
             Spacer(Modifier.height(1.8.vmin))
             BasicText(it, Modifier.padding(horizontal = 2.4.vmin), style = type(2.7.vminText, Glass.ink, 480, 100f, Cut.LABEL, line = 1.4))
         }
-        Spacer(Modifier.height(3.vmin))
+        Spacer(Modifier.height(2.vmin))
         PaneButtons(Modifier.padding(horizontal = 2.4.vmin)) {
             PaneButton(button, primary = true, onClick = done)
             extra?.let { (words, act) -> PaneButton(words, primary = false, onClick = act) }

@@ -148,7 +148,8 @@ internal class Film(
         if (over || player.playerError != null) return
         val state = when (player.playbackState) {
             Player.STATE_READY -> if (player.playWhenReady) PlayState.PLAYING else PlayState.PAUSED
-            Player.STATE_BUFFERING -> if (started) PlayState.BUFFERING else PlayState.LOADING
+            // A film that was paused and then moved is still paused while it loads. As "buffering", the next press of the button would pause it again.
+            Player.STATE_BUFFERING -> if (!started) PlayState.LOADING else if (player.playWhenReady) PlayState.BUFFERING else PlayState.PAUSED
             else -> return
         }
         report(

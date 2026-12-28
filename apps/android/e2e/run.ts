@@ -169,6 +169,16 @@ const steps: Record<string, () => Promise<string | void>> = {
     await ana.see(/Paused/i)
     await tv.press('DPAD_RIGHT', 'DPAD_CENTER')
     await tv.waitFor('the film to go on', state => state.paused === false)
+    await Bun.sleep(3000)
+    expect(tv.state.paused === false, 'the film stopped again after it was moved while it was paused')
+    // A key that says "play" does not pause what is playing.
+    await tv.press('MEDIA_PLAY')
+    await Bun.sleep(1500)
+    expect(tv.state.paused === false, 'the play key paused the film')
+    await tv.press('MEDIA_PAUSE')
+    await tv.waitFor('the pause key to work', state => state.paused)
+    await tv.press('MEDIA_PLAY')
+    await tv.waitFor('the play key to work', state => state.paused === false)
     await ana.playLink(`${films.origin}/hls/index.m3u8`)
     await tv.waitFor('the stream', state => state.phase === 'LIVE' && state.title !== undefined, 30_000).catch(() => tv.waitFor('the stream', state => state.phase === 'LIVE', 1000))
     await settle()
@@ -212,7 +222,10 @@ const steps: Record<string, () => Promise<string | void>> = {
       await tv.press('BACK')
       await Bun.sleep(700)
       // A keyboard on the screen takes the first Back for itself.
-      if (!(await tv.focused()).startsWith(line)) await tv.press('BACK')
+      if (!await tv.says('Settings')) {
+        await tv.press('BACK')
+        await Bun.sleep(700)
+      }
       expect((await tv.focused()).startsWith(line), `the focus did not come back to ${line}`)
     }
     // From the last line round to the first there is no way, so up it is.

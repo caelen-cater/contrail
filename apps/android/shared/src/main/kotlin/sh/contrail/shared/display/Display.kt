@@ -52,7 +52,8 @@ import sh.contrail.sky.World
  * because that is where the video can be put in place or taken away without anyone noticing. [onShown] hears after each
  * step which one it is now.
  *
- * [over] is what the app puts on top, such as the controls of a remote. [now] stops the clock, for a picture.
+ * [over] is what the app puts on top, such as the controls of a remote, and [codeAt] the corner that it leaves to the
+ * small code, or nothing if it leaves none. [now] stops the clock, for a picture.
  */
 @Composable
 fun Display(
@@ -65,6 +66,7 @@ fun Display(
     modifier: Modifier = Modifier,
     world: World = rememberWorld(view, settings),
     now: Long? = null,
+    codeAt: Alignment? = Alignment.BottomEnd,
     over: @Composable () -> Unit = {},
 ) = Measured {
     val latest by rememberUpdatedState(view)
@@ -130,8 +132,11 @@ fun Display(
 
         val waiting = shown == Shown.BLACK && view.phase == Phase.STARTING && view.notice == null
         view.cast?.takeIf { waiting }?.let { CurtainLabel(if (it.soundOnly) it.title ?: it.by else it.by, Modifier.align(Alignment.Center)) }
-        AnimatedVisibility(view.code && view.approval == null, Modifier.align(Alignment.BottomEnd).padding(4.vmin), enter = fadeIn(tween(260)), exit = fadeOut(tween(260))) {
-            Corner(view.pairing, drifting)
+        val coded = view.code && view.approval == null && view.notice == null
+        for (corner in listOf(Alignment.BottomEnd, Alignment.TopEnd)) {
+            AnimatedVisibility(coded && codeAt == corner, Modifier.align(corner).padding(4.vmin), enter = fadeIn(tween(260)), exit = fadeOut(tween(260))) {
+                Corner(view.pairing, drifting)
+            }
         }
         view.notice?.let { NoticePane(words(it), Modifier.align(Alignment.TopCenter).padding(6.vmin)) }
         over()

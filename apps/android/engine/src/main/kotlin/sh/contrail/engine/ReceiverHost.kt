@@ -99,6 +99,9 @@ class ReceiverHost(
     /** Play or pause, from a button on the display itself. */
     fun togglePlay() = act { togglePlay() }
 
+    /** For remotes with a key for each. */
+    fun play(on: Boolean) = act { play(on) }
+
     fun seekBy(milliseconds: Long) = act { seekBy(milliseconds) }
 
     fun changeCode() = act { engine.rotate(now) }
@@ -234,12 +237,12 @@ class ReceiverHost(
             network.announce(engine.advertisement(), port)
         }
 
-        fun togglePlay() {
-            val cast = cast ?: return
-            when (cast.state) {
-                PlayState.PLAYING, PlayState.BUFFERING -> player.pause()
-                PlayState.PAUSED -> player.play()
-                PlayState.LOADING -> {}
+        fun togglePlay() = play(cast?.state == PlayState.PAUSED)
+
+        fun play(on: Boolean) {
+            when (cast?.state) {
+                null, PlayState.LOADING -> {}
+                else -> if (on) player.play() else player.pause()
             }
         }
 
