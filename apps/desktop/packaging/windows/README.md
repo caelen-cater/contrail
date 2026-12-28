@@ -5,7 +5,7 @@ One file of about 10 MB for Windows 10 and 11 on 64-bit Intel and AMD. Windows 1
 ```powershell
 apps\desktop\packaging\windows\get-gstreamer.ps1 C:\gstreamer    # once, and set what it prints
 bun install; bun run --cwd apps/desktop build
-cargo build --release -p contrail-desktop -p contrail-receiver -p contrail-fetch
+bash core/without-paths.sh cargo build --release -p contrail-desktop -p contrail-receiver -p contrail-fetch
 apps\desktop\packaging\windows\build-installer.ps1 dist
 ```
 

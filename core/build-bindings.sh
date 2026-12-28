@@ -70,14 +70,16 @@ echo "core/contrail-ffi/generated/kotlin and swift, from $library"
 if [ "$platform" = android ]; then
   rm -rf "$jni/arm64-v8a/libcontrail_ffi.so" "$jni/armeabi-v7a/libcontrail_ffi.so" "$jni/x86_64/libcontrail_ffi.so" "$jni/x86/libcontrail_ffi.so"
   mkdir -p "$jni"
-  cargo ndk --platform "$ANDROID_API" -t arm64-v8a -t armeabi-v7a -t x86_64 -t x86 -o "$jni" \
+  core/without-paths.sh cargo ndk --platform "$ANDROID_API" -t arm64-v8a -t armeabi-v7a -t x86_64 -t x86 -o "$jni" \
     build --locked --release -p contrail-ffi --lib
+  core/without-paths.sh --check "$jni"/*/libcontrail_ffi.so
   echo "$jni"
 fi
 
 if [ "$platform" = apple ]; then
   for triple in $APPLE_TARGETS; do
-    cargo rustc --locked --release -p contrail-ffi --lib --crate-type staticlib --target "$triple"
+    core/without-paths.sh cargo rustc --locked --release -p contrail-ffi --lib --crate-type staticlib --target "$triple"
+    core/without-paths.sh --check "$target/$triple/release/libcontrail_ffi.a"
   done
   built() { echo "$target/$1/release/libcontrail_ffi.a"; }
 

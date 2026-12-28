@@ -2,7 +2,7 @@
 # Puts the desktop app and the receiver it starts into one .deb.
 #
 #   bun install && bun run --cwd apps/desktop build
-#   cargo build --release -p contrail-desktop -p contrail-receiver
+#   core/without-paths.sh cargo build --release -p contrail-desktop -p contrail-receiver
 #   apps/desktop/packaging/linux/build-deb.sh [folder for the package]
 #
 # Nothing in it comes from elsewhere: GStreamer and its plugins are the system's own.
@@ -15,6 +15,8 @@ built=${CARGO_TARGET_DIR:-$root/target}/release
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)
 architecture=$(dpkg --print-architecture)
 id=sh.contrail.Desktop
+
+"$root/core/without-paths.sh" --check "$built/contrail" "$built/contrail-receiver"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

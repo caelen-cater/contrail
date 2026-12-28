@@ -44,7 +44,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     set -eu; . /target.env; \
     export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR="/usr/lib/$TRIPLE/pkgconfig:/usr/share/pkgconfig"; \
     export "CC_$(echo "$RUST_TARGET" | tr - _)=$TRIPLE-gcc"; \
-    cargo build --release --locked -p contrail-receiver --no-default-features --features airplay,kiosk --target "$RUST_TARGET"; \
+    core/without-paths.sh cargo build --release --locked -p contrail-receiver --no-default-features --features airplay,kiosk --target "$RUST_TARGET"; \
     out="/out/contrail-receiver-$TARGETARCH"; \
     mkdir -p "$out"; \
     cp "target/$RUST_TARGET/release/contrail-receiver" "$out/"; \

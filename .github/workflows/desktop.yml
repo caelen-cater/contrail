@@ -125,7 +125,7 @@ jobs:
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
       - run: desktop-file-validate apps/desktop/packaging/linux/sh.contrail.Desktop.desktop && appstreamcli validate --no-net apps/desktop/packaging/linux/sh.contrail.Desktop.metainfo.xml
-      - run: cargo build --release --locked -p contrail-desktop -p contrail-receiver
+      - run: core/without-paths.sh cargo build --release --locked -p contrail-desktop -p contrail-receiver
       - run: apps/desktop/packaging/linux/build-deb.sh dist
       - name: On an Ubuntu that has never seen it
         run: |
@@ -342,7 +342,10 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
-      - run: cargo build --release --locked -p contrail-desktop -p contrail-receiver -p contrail-fetch
+      - run: core/without-paths.sh cargo build --release --locked -p contrail-desktop -p contrail-receiver -p contrail-fetch
+        shell: bash
+      - run: core/without-paths.sh --check target/release/{contrail,contrail-receiver,contrail-fetch}.exe
+        shell: bash
       # For the job that sends to a Linux.
       - run: cargo build --release --locked -p contrail-sender --example send
       - uses: actions/upload-artifact@v7

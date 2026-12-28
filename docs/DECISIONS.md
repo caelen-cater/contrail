@@ -400,6 +400,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 
 ## Project
 
+- **What is handed to others is built with `core/without-paths.sh`.** Rust writes the path of every source into a program, which is the home folder of whoever built it, and gives another file on every machine. Cargo has a setting for that which is not stable yet. The packages refuse a program that still has such a path in it.
 - **Actions by others are named by their commit, and CI fails for one that is not.** Whoever owns a tag can move it to other code, and the job that signs the Android apps would run that code. GitHub's own actions stay on their tags, because GitHub runs the machines anyway.
 - **Dependabot looks after these actions and nothing else, with at most one pull request a week.** New major versions are taken by hand: the sixth of Gradle's action, for one, brings a cache that is not open source.
 - **The job for two networks is skipped when nothing could be cast.** Many of GitHub's computers cannot meet without a TURN server, and a green job said that they had.

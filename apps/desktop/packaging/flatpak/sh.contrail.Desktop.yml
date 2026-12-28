@@ -68,7 +68,7 @@ modules:
   - name: contrail
     buildsystem: simple
     build-commands:
-      - cargo build --release --locked -p contrail-desktop -p contrail-receiver
+      - sh core/without-paths.sh cargo build --release --locked -p contrail-desktop -p contrail-receiver
       - install -Dm755 -t /app/bin target/release/contrail target/release/contrail-receiver
       - install -Dm644 -t /app/share/applications apps/desktop/packaging/linux/sh.contrail.Desktop.desktop
       - install -Dm644 -t /app/share/metainfo apps/desktop/packaging/linux/sh.contrail.Desktop.metainfo.xml

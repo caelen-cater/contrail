@@ -2,7 +2,7 @@
 # libraries that it fetches. It needs NSIS, and GStreamer from get-gstreamer.ps1.
 #
 #   bun install; bun run --cwd apps/desktop build
-#   cargo build --release -p contrail-desktop -p contrail-receiver -p contrail-fetch
+#   bash core/without-paths.sh cargo build --release -p contrail-desktop -p contrail-receiver -p contrail-fetch
 #   apps\desktop\packaging\windows\build-installer.ps1 [folder for the installer]
 #
 # CONTRAIL_SIGN is a command that signs the file whose name comes after it. README.md says

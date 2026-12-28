@@ -51,13 +51,14 @@ else
 fi
 
 cd "$root"
-cargo build --locked -p contrail-wasm --target wasm32-unknown-unknown --profile wasm
+core/without-paths.sh cargo build --locked -p contrail-wasm --target wasm32-unknown-unknown --profile wasm
 rm -rf "$out"
 "$bindgen" --target web --out-dir "$out" "$target/wasm32-unknown-unknown/wasm/contrail_wasm.wasm"
 if [ -n "$optimise" ]; then
   "$optimise" -Oz --strip-debug --strip-producers -o "$out/contrail_wasm.opt" "$out/contrail_wasm_bg.wasm"
   mv "$out/contrail_wasm.opt" "$out/contrail_wasm_bg.wasm"
 fi
+core/without-paths.sh --check "$out/contrail_wasm_bg.wasm"
 core/notices.sh contrail-wasm wasm32-unknown-unknown > "$out/NOTICES.txt"
 cat > "$out/package.json" <<JSON
 {
