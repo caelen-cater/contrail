@@ -46,7 +46,8 @@ COPY site/src/first.ts site/src/hours.ts site/src/wear.ts site/src/veil.css site
 COPY site/assets site/assets
 COPY apps/receiver-linux/ui/screens/sky/scene apps/receiver-linux/ui/screens/sky/scene
 COPY --from=wasm /src/core/contrail-wasm/pkg core/contrail-wasm/pkg
-RUN bun run --cwd apps/web build
+# Its tests compare it with the other apps, which are not here.
+RUN rm -r apps/web/test && bun run --cwd apps/web build
 
 # A stage of its own, so that `--build-context web=<folder>` can put another page in its place.
 FROM scratch AS web
