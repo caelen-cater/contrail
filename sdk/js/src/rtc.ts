@@ -205,6 +205,11 @@ const CODECS: Readonly<Record<string, string>> = { h264: 'video/H264', h265: 'vi
 /** What a connection starts at. Browsers begin at 300 kbit/s, which makes the first seconds a blur. */
 const START_KBPS = 6000
 const TOP_KBPS = 20_000
+const SOUND_KBPS = 192
+/** On a slow connection. The browser sets aside for the sound all that it may take, and the picture gets the rest. */
+const PLAIN_SOUND_KBPS = 64
+/** What a connection has to carry, in kbit/s: with less than the first the sound is plain, with more than the second it is not. */
+const SLOW_KBPS = [1000, 2000] as const
 /** Seconds for which pictures may go into an encoder without anything coming out. */
 const MUTE_LIMIT = 3
 /** Codecs that this browser offers and then makes nothing of. Firefox does that with H.264 on some Linux desktops. */
@@ -215,6 +220,8 @@ export class MirrorLink extends MediaLink {
   readonly #caps: Caps
   readonly #prefer: Prefer
   #sender: RTCRtpSender | undefined
+  #sound: RTCRtpSender | undefined
+  #isPlain = false
   #size = ''
   #held = false
   /** For how long nothing has come out of the encoder, in checks. `null` once something has. */
@@ -238,7 +245,8 @@ export class MirrorLink extends MediaLink {
     const codecs = await codecOrder(this.#caps.video ?? [])
     if (codecs.length) transceiver.setCodecPreferences?.(codecs)
     const audio = this.#stream.getAudioTracks()[0]
-    if (audio && this.#caps.audio?.includes('opus')) peer.addTransceiver(audio, { direction: 'sendonly', streams: [this.#stream] })
+    this.#sound = audio && this.#caps.audio?.includes('opus') ? peer.addTransceiver(audio, { direction: 'sendonly', streams: [this.#stream] }).sender : undefined
+    this.#isPlain = false
     await this.#fit()
   }
 
@@ -252,7 +260,24 @@ export class MirrorLink extends MediaLink {
   protected override check(peer: RTCPeerConnection): void {
     // People resize the window they share, or pick another one.
     void this.#fit()
+    if (this.#sound) void this.#divide(peer, this.#sound)
     if (this.#mute !== null && !this.#held) void this.#prove(peer)
+  }
+
+  /** Leaves most of a slow connection to the picture. */
+  async #divide(peer: RTCPeerConnection, sound: RTCRtpSender): Promise<void> {
+    const stats = [...(await peer.getStats()).values()]
+    const pair = stats.find(({ type }) => type === 'transport')?.selectedCandidatePairId
+    // Firefox does not say.
+    const carries: number | undefined = stats.find(({ id }) => id === pair)?.availableOutgoingBitrate
+    const [slow, fine] = SLOW_KBPS
+    const isPlain = carries ? carries < (this.#isPlain ? fine : slow) * 1000 : this.#isPlain
+    const parameters = sound.getParameters()
+    const encoding = parameters.encodings?.[0]
+    if (isPlain === this.#isPlain || !encoding || sound !== this.#sound) return
+    this.#isPlain = isPlain
+    encoding.maxBitrate = (isPlain ? PLAIN_SOUND_KBPS : SOUND_KBPS) * 1000
+    await sound.setParameters(parameters).catch(() => {})
   }
 
   /** Makes sure that pictures are made, and tries the next codec when they are not. */
@@ -331,7 +356,7 @@ export function raiseBitrates(sdp: string): string {
   const video = payloads(/^a=rtpmap:(\d+) (?:H264|H265|VP8|VP9|AV1)\//i)
   const opus = payloads(/^a=rtpmap:(\d+) opus\//i)
   const extra = (payload: string) =>
-    video.has(payload) ? `x-google-start-bitrate=${START_KBPS};x-google-max-bitrate=${TOP_KBPS}` : opus.has(payload) ? 'stereo=1;maxaveragebitrate=192000' : ''
+    video.has(payload) ? `x-google-start-bitrate=${START_KBPS};x-google-max-bitrate=${TOP_KBPS}` : opus.has(payload) ? `stereo=1;maxaveragebitrate=${SOUND_KBPS * 1000}` : ''
   const done = new Set<string>()
   const out = lines.map(line => {
     const payload = /^a=fmtp:(\d+) /.exec(line)?.[1]

@@ -8,6 +8,10 @@ import { MirrorLink } from '../src/rtc.ts'
 class Peer {
   static readonly all: Peer[] = []
   static generateCertificate = async () => 'made before'
+  /** What the connection can carry, in bit/s, as the browser estimates it. */
+  static carries: number | undefined
+  /** The most that each sender may send, in the order they were added. */
+  readonly limits: { maxBitrate?: number }[] = []
   readonly settings: RTCConfiguration
   connectionState = 'new'
   localDescription = { sdp: 'v=0' }
@@ -17,11 +21,16 @@ class Peer {
     Peer.all.push(this)
   }
   addTransceiver() {
-    return { sender: { getParameters: () => ({ encodings: [{}] }), setParameters: async () => {}, replaceTrack: async () => {} } }
+    const at = this.limits.push({}) - 1
+    const setParameters = async ({ encodings }: { encodings: { maxBitrate?: number }[] }) => { this.limits[at] = encodings[0]! }
+    return { sender: { getParameters: () => ({ encodings: [{ ...this.limits[at] }] }), setParameters, replaceTrack: async () => {} } }
   }
   async setLocalDescription() {}
   async setRemoteDescription() {}
-  async getStats() { return new Map() }
+  async getStats() {
+    const pair = { id: 'pair', type: 'candidate-pair', availableOutgoingBitrate: Peer.carries }
+    return new Map(Object.entries({ transport: { id: 'transport', type: 'transport', selectedCandidatePairId: 'pair' }, pair }))
+  }
   close() {}
   is(state: string) {
     this.connectionState = state
@@ -33,8 +42,8 @@ class Peer {
 async function start(...answers: (() => Promise<unknown>)[]) {
   const failed: ContrailError[] = []
   const driver = { on: () => () => {}, tell() {}, iceServers: async () => ({ servers: [], ttl: 0, at: 0 }), request: () => answers.shift()!() } as unknown as LinkDriver
-  const stream = { getVideoTracks: () => [{ getSettings: () => ({ width: 1280, height: 720 }) }], getAudioTracks: () => [] } as unknown as MediaStream
-  const link = new MirrorLink(driver, 'sid', { failed: error => failed.push(error), policy: 'all' }, stream, { modes: ['mirror'], video: [] } as unknown as Caps, 'sharp')
+  const stream = { getVideoTracks: () => [{ getSettings: () => ({ width: 1280, height: 720 }) }], getAudioTracks: () => [{}] } as unknown as MediaStream
+  const link = new MirrorLink(driver, 'sid', { failed: error => failed.push(error), policy: 'all' }, stream, { modes: ['mirror'], video: [], audio: ['opus'] } as unknown as Caps, 'sharp')
   await link.start(driver.iceServers())
   return { link, failed }
 }
@@ -46,6 +55,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('RTCPeerConnection', Peer)
   Peer.all.length = 0
+  Peer.carries = undefined
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -84,4 +94,22 @@ it('gives each connection its certificate, and does without where the browser ma
   expect([Peer.all.map(({ settings }) => settings.certificates), failed]).toEqual([[['made before'], undefined], []])
   link.stop()
   other.stop()
+})
+
+it('leaves a slow connection to the picture, and gives the sound its share back', async () => {
+  await start(yes)
+  const [peer] = Peer.all
+  peer!.is('connected')
+  const sound = async (carries: number | undefined) => {
+    Peer.carries = carries
+    await vi.advanceTimersByTimeAsync(1000)
+    return peer!.limits[1]!.maxBitrate
+  }
+  expect(await sound(6_000_000)).toBeUndefined()
+  expect(await sound(600_000)).toBe(64_000)
+  // A browser that says nothing for a moment, and a connection that is only a little better.
+  expect(await sound(undefined)).toBe(64_000)
+  expect(await sound(1_500_000)).toBe(64_000)
+  expect(await sound(2_500_000)).toBe(192_000)
+  expect(await sound(1_500_000)).toBe(192_000)
 })

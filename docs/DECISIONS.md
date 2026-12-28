@@ -133,6 +133,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **On the live sky the middle of a text has to stand at 4.5, not every letter.** Clouds move, and a veil that made a white cloud dark enough for white letters would leave no sky. The stills are held to 4.5 for all but the faintest twentieth of the letters, the live sky to 4.5 in the middle and 3 at the faintest.
 - **A scanned link leaves the address at once, and the tab keeps it.** It used to stay until the display remembered the browser, which a display that asks nobody never does. `sessionStorage` is gone with the tab, is not in the history and not in a screenshot, and lets a reload find the display again.
 - **The first stylesheet stays for the desktop app.** `apps/desktop/ui` imports `styles/main.css`. The page itself uses `send.css`.
+- **On a connection that carries less than 1 Mbit/s the sound gets 64 kbit/s, and 192 again above 2.** Chrome sets aside for the sound all that it may take, whether it needs it or not. At 300 kbit/s that left 50 for the picture, and a third more pictures come now.
 
 ## Design
 
