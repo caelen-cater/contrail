@@ -124,6 +124,9 @@ public final class DisplayLink: Identifiable {
         }
     }
 
+    /// What this device is called, from now on.
+    func rename(_ name: String) { engine.run { link, now in link.rename(now: now, name: name) } }
+
     public func answer(number: String) async throws { _ = try await request(.sendNumber(number: number)) }
 
     /// The network is back, or the app has come to the front.

@@ -60,6 +60,7 @@ public final class SenderModel {
     public func rename(_ name: String) {
         chosenName = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
         vault.write(chosenName.isEmpty ? nil : Data(chosenName.utf8), "name")
+        display?.rename(self.name)
     }
     private var profile: DeviceProfile { DeviceProfile(name: name, kind: device.kind, app: device.app, capabilities: device.capabilities) }
 
