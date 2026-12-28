@@ -6,8 +6,8 @@
 use std::{collections::HashMap, net::IpAddr, time::Duration};
 
 use mdns_sd::{
-    IfKind, IfPredicate, Receiver as Events, ResolvedService, ServiceDaemon, ServiceEvent,
-    ServiceInfo, instance_name_unescaped,
+    HostnameResolutionEvent, IfKind, IfPredicate, Receiver as Events, ResolvedService,
+    ServiceDaemon, ServiceEvent, ServiceInfo, instance_name_unescaped,
 };
 use thiserror::Error;
 
@@ -97,6 +97,10 @@ impl Drop for Advertiser {
     }
 }
 
+/// For how many milliseconds an address is asked for: at once, and after one and three
+/// seconds.
+const ASK_FOR: u64 = 5_000;
+
 /// News from the local network.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Nearby {
@@ -112,6 +116,8 @@ pub struct Browser {
     events: Events<ServiceEvent>,
     /// The device behind each service, because a goodbye only has the service's name.
     names: HashMap<String, DeviceId>,
+    /// Computers whose address is being asked for. It is as long as somebody listens.
+    asked: HashMap<String, Events<HostnameResolutionEvent>>,
 }
 
 impl Browser {
@@ -123,6 +129,7 @@ impl Browser {
             daemon,
             events,
             names: HashMap::new(),
+            asked: HashMap::new(),
         })
     }
 
@@ -152,6 +159,7 @@ impl Browser {
         match event {
             ServiceEvent::ServiceResolved(service) => {
                 let found = discovered(&service)?;
+                self.ask_for_address(&service.host, found.direct.is_empty());
                 self.names
                     .insert(service.fullname.clone(), found.id.clone());
                 Some(Nearby::Found(found))
@@ -162,6 +170,19 @@ impl Browser {
                 (!self.names.values().any(|other| *other == id)).then_some(Nearby::Lost(id))
             }
             _ => None,
+        }
+    }
+}
+
+impl Browser {
+    /// What is said over IPv6 has only addresses of IPv6 in it, and where that comes first
+    /// it is one that no URL can name. For the library an address is an address, so it does
+    /// not ask for another one by itself.
+    fn ask_for_address(&mut self, host: &str, is_missing: bool) {
+        if !is_missing {
+            self.asked.remove(host);
+        } else if let Ok(answers) = self.daemon.resolve_hostname(host, Some(ASK_FOR)) {
+            self.asked.insert(host.to_owned(), answers);
         }
     }
 }
