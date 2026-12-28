@@ -41,7 +41,7 @@ jobs:
       - if: steps.made.outputs.cache-hit != 'true'
         run: rustup toolchain install $RUST_VERSION --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-tvos,aarch64-apple-tvos-sim,aarch64-apple-darwin,x86_64-apple-darwin && rustup default $RUST_VERSION
       - if: steps.made.outputs.cache-hit != 'true'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { cache-on-failure: true }
       - if: steps.made.outputs.cache-hit != 'true'
         run: core/build-bindings.sh apple
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - run: node apps/apple/scripts/tokens.mjs --check
@@ -130,7 +130,7 @@ jobs:
       # The Mac app casts to it, and so does an iPhone in another simulator.
       - run: scripts/build.sh ContrailMac generic/platform=macOS
       - run: scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator'
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
         working-directory: .
@@ -167,7 +167,7 @@ jobs:
         with: { name: log-phone, path: apps/apple/build/build.log, retention-days: 1 }
       # The Mac app is the display that it casts to.
       - run: scripts/build.sh ContrailMac generic/platform=macOS
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
         working-directory: .
@@ -207,7 +207,7 @@ jobs:
           du -sh "$app" "$app"/PlugIns/* "$app"/Frameworks/*
           otool -L "$app/Contrail" | grep ScreenCaptureKit
       - run: scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator'
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
         working-directory: .
@@ -230,7 +230,7 @@ jobs:
         uses: actions/cache@v6
         with: { path: media, key: 'apple-media-1' }
       - if: steps.made.outputs.cache-hit != 'true'
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - if: steps.made.outputs.cache-hit != 'true'
         run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && bun apps/apple/scripts/media.ts make $PWD/media

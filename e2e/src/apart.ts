@@ -7,7 +7,7 @@
  *
  * Some networks, such as many of GitHub's, give a device another port for every address it talks to. Such a one
  * cannot meet most others without a TURN server. So when there is no way without one, this says what kind of network
- * it is on, and does not count that as a failure.
+ * it is on, and ends with 77, which is neither a success nor a failure.
  */
 import { createSocket } from 'node:dgram'
 import { randomBytes } from 'node:crypto'
@@ -118,5 +118,6 @@ try {
 } catch (error) {
   if (!(error instanceof NotRun)) throw error
   console.log(`${process.env['GITHUB_ACTIONS'] ? '::warning::' : ''}Not run: ${error.message}`)
+  process.exit(77)
 }
 process.exit(0)

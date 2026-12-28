@@ -45,9 +45,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal --target wasm32-unknown-unknown && rustup default $RUST_VERSION
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: core/build-wasm.sh
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - run: bun run check && bun run test && bun run build
@@ -81,7 +81,7 @@ jobs:
         browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@v8
@@ -110,9 +110,9 @@ jobs:
           path: ~/debs
           key: debs-browser-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
       - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg bubblewrap xvfb openbox dbus xdotool imagemagick
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --locked -p contrail-receiver
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - uses: actions/download-artifact@v8
         with: { name: sdk, path: sdk/js/dist }

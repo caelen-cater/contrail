@@ -381,3 +381,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **It is no screensaver itself.** A screensaver on a Roku gets no keys, so it could not ask whether to let someone in.
 - **The arithmetic is replaced in the conformance run and in no other.** A key exchange takes the interpreter a third of a second, the suite makes hundreds of them, and it measures time. The vectors and the casts in the simulator use the real one.
 
+## Project
+
+- **Actions by others are named by their commit, and CI fails for one that is not.** Whoever owns a tag can move it to other code, and the job that signs the Android apps would run that code. GitHub's own actions stay on their tags, because GitHub runs the machines anyway.
+- **Dependabot looks after these actions and nothing else, with at most one pull request a week.** New major versions are taken by hand: the sixth of Gradle's action, for one, brings a cache that is not open source.
+- **The job for two networks is skipped when nothing could be cast.** Many of GitHub's computers cannot meet without a TURN server, and a green job said that they had.

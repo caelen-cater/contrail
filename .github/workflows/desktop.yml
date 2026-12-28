@@ -67,8 +67,8 @@ jobs:
           .github/install.sh $(cat apps/desktop/packaging/linux/*-packages.txt apps/receiver-linux/packaging/*-packages.txt | sort -u) \
             ffmpeg coturn bubblewrap xvfb openbox dbus xdotool webkit2gtk-driver imagemagick \
             pipewire pipewire-bin pipewire-pulse wireplumber pulseaudio-utils gstreamer1.0-tools
-      - uses: Swatinem/rust-cache@v2
-      - uses: oven-sh/setup-bun@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - name: The pages in the window
@@ -120,8 +120,8 @@ jobs:
           path: ~/debs
           key: debs-desktop-build-${{ hashFiles('apps/desktop/packaging/linux/build-packages.txt', 'apps/receiver-linux/packaging/build-packages.txt', '.github/install.sh') }}
       - run: .github/install.sh $(cat apps/desktop/packaging/linux/build-packages.txt apps/receiver-linux/packaging/build-packages.txt | sort -u) desktop-file-utils appstream
-      - uses: Swatinem/rust-cache@v2
-      - uses: oven-sh/setup-bun@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
       - run: desktop-file-validate apps/desktop/packaging/linux/sh.contrail.Desktop.desktop && appstreamcli validate --no-net apps/desktop/packaging/linux/sh.contrail.Desktop.metainfo.xml
@@ -144,7 +144,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils appstream-compose librsvg2-common
@@ -179,8 +179,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal --target wasm32-unknown-unknown && rustup default $RUST_VERSION
-      - uses: Swatinem/rust-cache@v2
-      - uses: oven-sh/setup-bun@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: core/build-wasm.sh && bun install --frozen-lockfile && bun run --cwd apps/web build
       - uses: actions/upload-artifact@v7
@@ -208,9 +208,9 @@ jobs:
         with:
           path: C:\gstreamer
           key: ${{ steps.gstreamer.outputs.cache-primary-key }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { cache-on-failure: true, shared-key: windows-debug }
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - run: bun run build
@@ -233,7 +233,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: web, path: apps/web/dist }
       # Speakers that nobody hears, and a microphone that hears them. The computer has none of its own.
-      - uses: LABSN/sound-ci-helpers@v1
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
       # Windows 11 lets programs leave out the line around what they capture. This one does not, until it is told, and
       # the microphone is the same matter.
       - run: |
@@ -293,15 +293,15 @@ jobs:
           path: C:\gstreamer
           key: gstreamer-${{ hashFiles('apps/desktop/packaging/windows/get-gstreamer.ps1') }}
       - run: apps/desktop/packaging/windows/get-gstreamer.ps1 C:\gstreamer
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { shared-key: windows-debug }
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: |
           bun install --frozen-lockfile
           bun run --cwd apps/desktop build
           cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --examples
-      - uses: LABSN/sound-ci-helpers@v1
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
       - run: |
           choco install ffmpeg --yes --no-progress | Select-Object -Last 3
           Set-DisplayResolution -Width 1280 -Height 720 -Force
@@ -337,9 +337,9 @@ jobs:
         with:
           path: C:\gstreamer
           key: ${{ steps.gstreamer.outputs.cache-primary-key }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { cache-on-failure: true }
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
       - run: cargo build --release --locked -p contrail-desktop -p contrail-receiver -p contrail-fetch
@@ -375,7 +375,7 @@ jobs:
           if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1280 -Height 720 -Force }
           apps/desktop/packaging/windows/try-installer.ps1 (Get-Item dist/*.exe).FullName "$env:RUNNER_TEMP\shots"
       # There is no GStreamer here but what the installer has fetched, so this shows that nothing is missing.
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - uses: actions/download-artifact@v8
         with: { name: web, path: apps/web/dist }
@@ -412,13 +412,13 @@ jobs:
           path: C:\gstreamer
           key: gstreamer-${{ hashFiles('apps/desktop/packaging/windows/get-gstreamer.ps1') }}
       - run: apps/desktop/packaging/windows/get-gstreamer.ps1 C:\gstreamer
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - uses: actions/download-artifact@v8
         with: { name: sender-for-tests, path: sender }
       - uses: actions/download-artifact@v8
         with: { name: contrail-deb, path: dist }
-      - uses: LABSN/sound-ci-helpers@v1
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
       # The display is the package for Ubuntu, on an Ubuntu with a kernel and a network of its own.
       - name: A Linux inside of this Windows
         run: |
@@ -450,8 +450,8 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
       - run: .github/install.sh $(cat apps/desktop/packaging/linux/*-packages.txt apps/receiver-linux/packaging/*-packages.txt | sort -u) ffmpeg bubblewrap
-      - uses: Swatinem/rust-cache@v2
-      - uses: oven-sh/setup-bun@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - run: cargo build --locked -p contrail-receiver && cargo build --locked -p contrail-sender --examples

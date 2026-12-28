@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun e2e/src/stun.ts stun.cloudflare.com:3478 stun.cloudflare.com:443 turn.cloudflare.com:3478 stun.l.google.com:19302 stun.nextcloud.com:443 global.stun.twilio.com:3478 stun.sipgate.net:3478 stun.freeswitch.org:3478
 
@@ -50,7 +50,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - run: bun spec/conformance/src/main.ts relay $RELAY --limits --slow
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
       - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt)
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --locked -p contrail-receiver
       - uses: actions/upload-artifact@v7
         with: { name: receiver, path: target/debug/contrail-receiver, retention-days: 1 }
@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg
       - run: bun install --frozen-lockfile
@@ -105,6 +105,9 @@ jobs:
   display:
     name: A display on one network
     needs: receiver
+    outputs:
+      direct: ${{ steps.end.outputs.direct }}
+      relay: ${{ steps.end.outputs.relay }}
     strategy: &ways
       fail-fast: false
       matrix:
@@ -113,7 +116,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt)
       - run: bun install --frozen-lockfile
@@ -126,16 +129,21 @@ jobs:
           G_MESSAGES_DEBUG: ${{ inputs.debug && 'libnice' }}
         run: |
           chmod +x target/debug/contrail-receiver
-          (bun e2e/src/apart.ts display $RELAY link.txt > display.log 2>&1 && echo 0 > display.done || echo 1 > display.done) &
+          (bun e2e/src/apart.ts display $RELAY link.txt > display.log 2>&1; echo $? > display.done) &
           for i in $(seq 60); do [ -s link.txt ] && break; sleep 1; done
           test -s link.txt || { cat display.log; exit 1; }
       - uses: actions/upload-artifact@v7
         with: { name: 'link-${{ matrix.way }}', path: link.txt, retention-days: 1 }
-      - run: |
-          for i in $(seq 400); do [ -e display.done ] && break; sleep 1; done
+      - id: end
+        run: |
+          for i in $(seq 400); do [ -s display.done ] && break; sleep 1; done
           cat display.log
           [ ! -s gstreamer.txt ] || head -c 60000 gstreamer.txt
-          exit $(cat display.done)
+          case $(cat display.done) in
+            0) echo "${{ matrix.way }}=shown" >> "$GITHUB_OUTPUT" ;;
+            77) ;;
+            *) exit 1 ;;
+          esac
 
   person:
     name: A browser on another
@@ -145,7 +153,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
@@ -155,4 +163,23 @@ jobs:
           LINK: link-${{ matrix.way }}
         run: |
           for i in $(seq 60); do gh run download ${{ github.run_id }} -n $LINK 2>/dev/null && break; sleep 5; done
-          bun e2e/src/apart.ts person "$(cat link.txt)" ${{ matrix.way }}
+          bun e2e/src/apart.ts person "$(cat link.txt)" ${{ matrix.way }} || [ $? = 77 ]
+
+  # These two say whether anything was cast at all. Without a way between the two networks they are skipped, and not green.
+  cast:
+    name: A cast between two networks
+    needs: [display, person]
+    if: needs.display.outputs.direct == 'shown'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "The display showed a screen from the other network. How well stands in its own job."
+
+  cast-through-turn:
+    name: A cast through TURN alone
+    needs: [display, person]
+    if: needs.display.outputs.relay == 'shown'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "The display showed a screen that came through a TURN server. How well stands in its own job."
