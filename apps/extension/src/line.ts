@@ -23,7 +23,8 @@ export function serve(stage: () => Stage | Promise<Stage>, holder: Holder, left 
     })
     const here = await stage()
     if (isOver) return
-    stops.push(here.watch(), here.on('news', news => port.postMessage(news)))
+    // In this order: the end of watching is news itself, and the port is gone by then.
+    stops.push(here.on('news', news => port.postMessage(news)), here.watch())
     port.onMessage.addListener((order: Order) => here.obey(order))
     port.postMessage({ shown: here.shown } satisfies News)
   })

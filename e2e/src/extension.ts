@@ -213,6 +213,26 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await reads(popup, 'Send this video to')
   },
 
+  async 'a popup that was closed on a message leaves the next one able to send'({ world, relay, media, screen }) {
+    const receiver = await world.receiver('Pantry', relay)
+    const user = await User.arrive(world, screen, relay)
+    const page = await user.open(`${media.origin}/page.html`)
+    let popup = await user.press(page)
+    await choose(popup, 'Video')
+    await user.type(popup, receiver)
+    await receiver.approve()
+    await reads(popup, 'Playing on Pantry')
+    await receiver.end()
+    await popup.locator('.note', { hasText: 'Someone stopped it on Pantry.' }).waitFor()
+    await popup.close()
+    await until('the popup to go', async () => !(await user.hasPopup()))
+    popup = await user.press(page)
+    await choose(popup, 'Video')
+    await click(popup, 'Pantry')
+    await receiver.waitFor('the film again', status => status.cast.state === 'playing')
+    await reads(popup, 'Playing on Pantry')
+  },
+
   async 'a video in a frame of the page'({ world, relay, media, screen }) {
     const receiver = await world.receiver('Office', relay, GUESTS)
     const user = await User.arrive(world, screen, relay)

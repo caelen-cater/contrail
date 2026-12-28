@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { around, storage, type Around } from './browser.ts'
+import { around, Port, storage, type Around } from './browser.ts'
 import { MockContrail, scenario, type Scenario } from '@contrail/sdk/src/mock.ts'
+import { serve } from '../src/line.ts'
 import type { Order, Scene, What } from '../src/shown.ts'
 import { Stage } from '../src/stage.ts'
 
@@ -199,4 +200,28 @@ it('gives a message up when nobody looks at it any more', async () => {
   expect(stage.shown.scene).toBe('trouble')
   leave()
   expect(stage.shown.scene).toBe('pick')
+})
+
+describe('a popup that is closed', () => {
+  it.each([['offline', 'trouble'], ['load_failed', 'trouble'], ['receiver', 'pick']])('after %s leaves everything ready for the next one', async (name, scene) => {
+    const { stage } = await start(name)
+    const left = vi.fn()
+    serve(() => stage, 'offscreen', left)
+    const open = async () => {
+      const popup = new Port('offscreen')
+      await pass(0)
+      popup.tell({ do: 'type', code: 'K74M9X', what: FILM })
+      return popup
+    }
+    const popup = await open()
+    await pass(8000)
+    expect([stage.shown.scene, Boolean(stage.shown.error ?? stage.shown.note)]).toEqual([scene, true])
+    popup.close()
+    expect([left.mock.calls.length, stage.shown.scene, stage.shown.note]).toEqual([1, 'pick', null])
+
+    const next = await open()
+    await pass(8000)
+    const scenes = next.heard.flatMap(news => 'shown' in news ? news.shown.scene : [])
+    expect([scenes.includes('connecting') || scenes.includes('trouble'), scenes.at(-1)]).toEqual([true, scene])
+  })
 })

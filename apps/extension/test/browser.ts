@@ -1,8 +1,35 @@
 /** As much of a browser as the parts without a page need. */
 import type { ContrailStorage } from '@contrail/sdk'
+import type { News, Order } from '../src/shown.ts'
 import type { Host } from '../src/stage.ts'
 
-Object.assign(globalThis, { chrome: { storage: { local: { get: async () => ({}), set: async () => {} }, session: {}, onChanged: { addListener() {} } }, runtime: {} } })
+Object.assign(globalThis, { chrome: { storage: { local: { get: async () => ({}), set: async () => {} }, session: {}, onChanged: { addListener() {} } }, runtime: { onConnect: { addListener: (listener: (port: Port) => void) => { arrive = listener } } } } })
+
+let arrive = (_: Port) => {}
+
+/** The end of a line to a popup. Like the browser's, it complains when something is said after the popup has gone. */
+export class Port {
+  readonly name: string
+  readonly heard: News[] = []
+  readonly onDisconnect = { addListener: (listener: () => void) => void this.#goodbyes.push(listener) }
+  readonly onMessage = { addListener: (listener: (order: Order) => void) => void this.#ears.push(listener) }
+  readonly #goodbyes: (() => void)[] = []
+  readonly #ears: ((order: Order) => void)[] = []
+  #isOver = false
+  constructor(name: string) {
+    this.name = name
+    arrive(this)
+  }
+  postMessage = (news: News) => {
+    if (this.#isOver) throw new Error('Attempting to use a disconnected port object')
+    this.heard.push(news)
+  }
+  tell = (order: Order) => this.#ears.forEach(hear => hear(order))
+  close() {
+    this.#isOver = true
+    this.#goodbyes.forEach(leave => leave())
+  }
+}
 
 class Track extends EventTarget {
   readyState = 'live'
