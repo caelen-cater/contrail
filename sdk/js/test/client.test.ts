@@ -35,6 +35,9 @@ class Display extends Emitter<LinkEvents> {
   say(event: 'hello' | 'approval' | 'caps' | 'status' | 'session-closed', body: Body): void {
     this.emit(event, { event, body } as never)
   }
+  goes(why: string): void {
+    this.emit('ended', { event: 'ended', reason: 'closed', why })
+  }
   /** What is on, and whose it is. */
   shows(state: Status['state'], sid?: string, owner = { id: '', name: 'Chrome' }, mode = 'url'): void {
     this.say('status', { rev: 1, state, volume: { level: 1, muted: false }, ...(sid && { session: { sid, mode, owner } }) })
@@ -69,7 +72,12 @@ async function start() {
 }
 const reasonOf = (doing: Promise<unknown>) => doing.then(() => 'fine', thrown => (thrown instanceof ContrailError ? thrown.reason : thrown))
 
-beforeEach(() => void vi.stubGlobal('RTCPeerConnection', class {}))
+/** What the page listens for on its window. */
+const window = new EventTarget()
+beforeEach(() => {
+  vi.stubGlobal('RTCPeerConnection', class {})
+  vi.stubGlobal('addEventListener', window.addEventListener.bind(window))
+})
 afterEach(() => void vi.unstubAllGlobals())
 
 describe('one thing after another', () => {
@@ -141,5 +149,60 @@ describe('how a cast ends when nobody has said so', () => {
     const { display, ends } = await cast()
     display.shows('idle')
     expect(ends).toEqual([{ mode: 'url', reason: 'ended' }])
+  })
+})
+
+describe('a page that goes away', () => {
+  const pagehide = (persisted: boolean) => void window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }))
+
+  it.each([['castFile', 'file'], ['cast', 'url']] as const)('after %s', async (call, mode) => {
+    const { session, display } = await start()
+    await (call === 'cast' ? session.cast(FILM) : session.castFile(file))
+    pagehide(false)
+    const closes = display.heard.filter(({ type }) => type === 'session.close')
+    expect([closes.length, display.isClosed]).toEqual([mode === 'url' ? 0 : 1, true])
+  })
+
+  it('and may come back ends its file and stays connected', async () => {
+    const { session, display, ends } = await start()
+    await session.castFile(file)
+    pagehide(true)
+    expect([display.heard.at(-1)?.type, display.isClosed, ends]).toEqual(['session.close', false, [{ mode: 'file', reason: 'done' }]])
+  })
+})
+
+describe('what cannot be done', () => {
+  /** As the engine answers what it cannot send. */
+  const malformed = async () => { throw new Error('the field "number" is missing or malformed') }
+
+  it('always has a reason', async () => {
+    const { session, display } = await start()
+    display.answers['pair.answer'] = malformed
+    expect(await reasonOf(session.answer(47 as unknown as string))).toBe('unexpected')
+    expect(await reasonOf(session.mirror({ getVideoTracks: () => [] } as unknown as MediaStream))).toBe('unexpected')
+    for (const [url, why] of [[undefined, /undefined/], ['film.mp4', /"film\.mp4"/], ['ftp://example.org/film.mp4', /ftp:/], [`https://example.org/${'x'.repeat(9000)}`, /9020 characters/]] as const) {
+      await expect(session.cast({ url } as { url: string })).rejects.toMatchObject({ reason: 'bad_address', message: expect.stringMatching(why) })
+    }
+  })
+
+  it('has the reason why the session is over once it is', async () => {
+    const left = await start()
+    left.display.answers['pause'] = malformed
+    left.session.end()
+    expect(await Promise.all([left.session.pause(), left.session.cast(FILM), left.session.castFile(file)].map(reasonOf))).toEqual(['cancelled', 'cancelled', 'cancelled'])
+
+    const off = await start()
+    off.display.answers['pause'] = malformed
+    off.display.goes('shutdown')
+    expect(await Promise.all([off.session.pause(), off.session.cast(FILM)].map(reasonOf))).toEqual(['switched_off', 'switched_off'])
+  })
+
+  it('takes a time as players give it, and a file without a name', async () => {
+    const { session, display } = await start()
+    const loaded = () => display.heard.findLast(({ type }) => type === 'media.load')!.body
+    await session.cast({ ...FILM, startAt: 1.5004 * 1000 })
+    expect(loaded()['startAt']).toBe(1500)
+    await session.castFile(new Blob(['x'], { type: 'video/mp4' }))
+    expect(loaded()).toMatchObject({ title: 'file', mime: 'video/mp4' })
   })
 })

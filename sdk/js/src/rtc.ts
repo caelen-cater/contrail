@@ -350,7 +350,7 @@ export function raiseBitrates(sdp: string): string {
 // ------------------------------------------------------------------ files
 
 export class FileLink extends MediaLink {
-  readonly #files = new Map<number, File>()
+  readonly #files = new Map<number, Blob>()
   readonly #cancelled = new Set<number>()
   readonly #gone: () => void
 
@@ -360,7 +360,7 @@ export class FileLink extends MediaLink {
   }
 
   /** The display may read this file from now on. */
-  offer(id: number, file: File): void {
+  offer(id: number, file: Blob): void {
     this.#files.set(id, file)
   }
 

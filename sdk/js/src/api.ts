@@ -172,7 +172,7 @@ export interface Media {
   title?: string
   poster?: string
   mime?: string
-  /** Where to start, in milliseconds. */
+  /** Where to start, in milliseconds, such as `video.currentTime * 1000`. */
   startAt?: number
   /** Load without playing. */
   paused?: boolean
@@ -257,12 +257,17 @@ export interface Session {
   /** Gives up what `cast`, `mirror` or `castFile` has not finished starting. That rejects with `cancelled`. */
   cancel(): void
 
-  /** Plays something from an address. It goes on when this sender leaves. */
+  /**
+   * Plays something from an address. It goes on when this sender leaves.
+   *
+   * Resolves when the display has taken the address, which is before it has opened it. What it
+   * then cannot open or play comes as an `end` whose `reason` is `error`.
+   */
   cast(media: Media, options?: ShowOptions): Promise<void>
   /** Shows a live stream until its video track ends. Resolves when it is on the display. */
   mirror(stream: MediaStream, options?: MirrorOptions): Promise<void>
   /** Plays a file from this device. It stops when this sender leaves. */
-  castFile(file: File, options?: ShowOptions): Promise<void>
+  castFile(file: File | Blob, options?: ShowOptions): Promise<void>
 
   /**
    * These act on whatever is on the display, whoever put it there, like a remote
@@ -281,7 +286,8 @@ export interface Session {
   /**
    * Leaves. Ends this sender's own mirror or file, withdraws a question that is still
    * up, and lets a cast from an address play on. Whatever is still under way rejects
-   * with `cancelled`.
+   * with `cancelled`, and so does whatever is asked for later. A page that goes away
+   * does all this by itself.
    */
   end(): void
 

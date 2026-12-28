@@ -327,8 +327,8 @@ class MockSession extends Emitter<SessionEvents> implements Session {
     return this.#show('url', options, () => this.#load({ mime: guessType(media.url), ...media }))
   }
 
-  castFile(file: File, options: ShowOptions = {}): Promise<void> {
-    return this.#show('file', options, () => this.#load({ url: '', mime: file.type, title: options.title ?? file.name }))
+  castFile(file: File | Blob, options: ShowOptions = {}): Promise<void> {
+    return this.#show('file', options, () => this.#load({ url: '', mime: file.type, title: options.title ?? ((file as File).name || 'file') }))
   }
 
   mirror(stream: MediaStream, options: MirrorOptions = {}): Promise<void> {

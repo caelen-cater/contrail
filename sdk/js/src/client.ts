@@ -69,6 +69,7 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
   readonly #known: Kept
   readonly #openings = new Map<string, Opening>()
   readonly #ways = new Map<string, Way>()
+  readonly #sessions = new Set<ClientSession>()
   /** The displays that `discover` has told about, once it has been asked. */
   #told: Set<string> | null = null
 
@@ -81,6 +82,8 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
     this.#identity = identity
     this.id = core.deviceId(this.#identity)
     this.#known.watch(() => this.#changed())
+    // Without a word, the display would keep the last picture for half a minute and wait for more.
+    globalThis.addEventListener?.('pagehide', ({ persisted }) => this.#sessions.forEach(session => session.away(persisted)))
   }
 
   get name(): string {
@@ -287,7 +290,10 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
         }
         clearTimeout(away)
         clearTimeout(late)
-        resolve(session)
+        const made = session
+        this.#sessions.add(made)
+        made.on('closed', () => this.#sessions.delete(made))
+        resolve(made)
       })
       driver.on('ended', async ended => {
         const error = ended.reason === 'relay' ? await this.#noRelay(driver) : endingOf(ended, scanned)
@@ -357,7 +363,8 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   #ice: Promise<IceServers> | undefined
   #nextFile = 1
   #cancels = 0
-  #over = false
+  /** Why it is over, once it is. */
+  #closed: ContrailError | null = null
 
   constructor(device: Device, driver: LinkDriver, me: string, policy: RTCIceTransportPolicy) {
     super()
@@ -381,33 +388,43 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     return positionAt(this.status, this.#receivedAt, performance.now())
   }
 
+  async #ask(type: string, body: Body = {}): Promise<void> {
+    try {
+      await this.#driver.request(type, body)
+    } catch (thrown) {
+      throw this.#closed ?? ContrailError.from(thrown)
+    }
+  }
+
   async answer(number: string): Promise<void> {
-    await this.#driver.request('pair.answer', { number })
+    await this.#ask('pair.answer', { number })
   }
 
   async cast(media: Media, options: ShowOptions = {}): Promise<void> {
     const url = webAddress(media.url)
-    const { title, poster, mime, startAt, paused } = media
+    const { title, poster, mime, paused } = media
+    const startAt = media.startAt === undefined ? undefined : wholeTime(media.startAt)
     const showing = await this.#begin('url', { ...options, ...(title && { title }) })
-    await this.#while(showing, this.#driver.request('media.load', { sid: showing.sid, url, title, poster, mime: mime ?? undefined, startAt, paused }))
+    await this.#while(showing, this.#ask('media.load', { sid: showing.sid, url, title, poster, mime: mime ?? undefined, startAt, paused }))
     this.#started(showing)
   }
 
-  async castFile(file: File, options: ShowOptions = {}): Promise<void> {
-    const showing = await this.#begin('file', { title: file.name.slice(0, 200), ...options })
+  async castFile(file: File | Blob, options: ShowOptions = {}): Promise<void> {
+    const name = (file as File).name || 'file'
+    const showing = await this.#begin('file', { title: name.slice(0, 200), ...options })
     const link = new FileLink(this.#driver, showing.sid, this.#hooks(showing), () => this.#broke(showing, new ContrailError('file_gone')))
     showing.link = link
     const id = this.#nextFile++
     link.offer(id, file)
-    const name = file.name || 'file'
     const load = { sid: showing.sid, file: { id, name, size: file.size }, mime: file.type || undefined, title: options.title ?? name }
-    await this.#while(showing, Promise.all([link.start(this.#iceServers()), this.#driver.request('media.load', load)]))
+    await this.#while(showing, Promise.all([link.start(this.#iceServers()), this.#ask('media.load', load)]))
     this.#started(showing)
   }
 
   async mirror(stream: MediaStream, options: MirrorOptions = {}): Promise<void> {
     const track = stream.getVideoTracks()[0]
-    const isOver = () => !track || track.readyState === 'ended'
+    if (!track) throw new ContrailError('unexpected', { message: 'the stream to mirror has no picture in it' })
+    const isOver = () => track.readyState === 'ended'
     // The browser has a button of its own that stops sharing, and it can be pressed at any moment.
     if (isOver()) throw new ContrailError('cancelled')
     const showing = await this.#begin('mirror', options)
@@ -417,7 +434,7 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     }
     const link = new MirrorLink(this.#driver, showing.sid, this.#hooks(showing), stream, this.caps!, options.prefer ?? 'sharp')
     showing.link = link
-    track!.addEventListener('ended', () => {
+    track.addEventListener('ended', () => {
       const waiting = this.#failing.get(showing)
       if (waiting) waiting(new ContrailError('cancelled'))
       else if (this.#showing === showing) this.#leave(showing)
@@ -437,25 +454,25 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
 
   async play(): Promise<void> {
     if (await this.#hold(false)) return
-    await this.#driver.request('play')
+    await this.#ask('play')
   }
 
   async pause(): Promise<void> {
     if (await this.#hold(true)) return
-    await this.#driver.request('pause')
+    await this.#ask('pause')
   }
 
   async seek(position: number): Promise<void> {
-    await this.#driver.request('seek', { position: Math.max(0, Math.round(position)) })
+    await this.#ask('seek', { position: wholeTime(position) })
   }
 
   async volume({ level, muted }: { level?: number; muted?: boolean }): Promise<void> {
-    await this.#driver.request('volume', { level: level === undefined ? undefined : Math.round(Math.min(100, Math.max(0, level))), muted })
+    await this.#ask('volume', { level: level === undefined ? undefined : Math.round(Math.min(100, Math.max(0, level))), muted })
   }
 
   async stop(): Promise<void> {
     if (this.#showing) return this.#leave(this.#showing)
-    await this.#driver.request('stop')
+    await this.#ask('stop')
   }
 
   cancel(): void {
@@ -468,19 +485,26 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   }
 
   end(): void {
-    if (this.#over) return
-    this.#over = true
+    if (this.#closed) return
+    this.#closed = new ContrailError('cancelled', { message: 'this session has ended' })
     const showing = this.#showing
     if (showing && showing.mode !== 'url') this.#leave(showing)
-    this.#abandon(new ContrailError('cancelled'))
+    this.#abandon(this.#closed)
     this.#driver.close()
     this.emit('closed', null)
   }
 
+  /** The page goes, or is put aside with everything in it standing still. An address plays on, and nothing else has anywhere to come from. */
+  away(persisted: boolean): void {
+    const showing = this.#showing
+    if (!persisted) this.end()
+    else if (showing?.up && showing.mode !== 'url') this.#leave(showing)
+  }
+
   /** The link has ended without being asked to. */
   over(error: ContrailError): void {
-    if (this.#over) return
-    this.#over = true
+    if (this.#closed) return
+    this.#closed = error
     if (this.approval.state !== 'accepted') this.#decide({ state: 'denied', error })
     const showing = this.#showing
     this.#abandon(error)
@@ -491,6 +515,7 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   // ---------------------------------------------------------------- showing something
 
   async #begin(mode: Mode, { title, takeover }: ShowOptions): Promise<Showing> {
+    if (this.#closed) throw this.#closed
     const cancels = this.#cancels
     const caps = await Promise.race([this.#let.promise, this.#gone.promise])
     if (cancels !== this.#cancels) throw new ContrailError('cancelled')
@@ -504,7 +529,7 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     // Said now, because whatever becomes of the new one, the old one is over.
     if (before?.up) this.#finish({ mode: before.mode, reason: 'replaced' })
     try {
-      await this.#driver.request('session.open', { sid: showing.sid, mode, title, takeover })
+      await this.#ask('session.open', { sid: showing.sid, mode, title, takeover })
     } catch (thrown) {
       if (this.#showing === showing) this.#showing = null
       // The display has kept what was there before: an address plays on, and anything else has nothing left to show.
@@ -707,14 +732,19 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   }
 }
 
+/** A display wants whole milliseconds, and players count in seconds with a point in them. */
+const wholeTime = (ms: number): number => Math.max(0, Math.round(ms))
+
 function webAddress(text: string): string {
+  const not = (what: string, cause?: unknown) => new ContrailError('bad_address', { cause, message: `url has to be a whole address, such as https://example.org/film.mp4. ${what}` })
   let url: URL
   try {
     url = new URL(text)
   } catch (cause) {
-    throw new ContrailError('bad_address', { cause })
+    throw not(`This one is ${JSON.stringify(text)}.`, cause)
   }
-  if (!/^https?:$/.test(url.protocol) || url.href.length > URL_LIMIT) throw new ContrailError('bad_address')
+  if (!/^https?:$/.test(url.protocol)) throw not(`This one starts with ${url.protocol}`)
+  if (url.href.length > URL_LIMIT) throw not(`This one has ${url.href.length} characters, and ${URL_LIMIT} are the most.`)
   return url.href
 }
 

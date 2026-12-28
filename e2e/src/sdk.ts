@@ -90,6 +90,45 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     expect(problems.length === 0, `the page had problems: ${problems.join('; ')}`)
   },
 
+  async 'a page that goes away takes its picture with it, and is told before that when something is over'({ world, relay, browser, site }) {
+    const receiver = await world.receiver('Loft', relay, '[policy]\napproval = "open"\n')
+    const { page } = await Person.arrive(browser)
+    await page.goto(`${site}/film.html`)
+    await page.evaluate(async ({ relay, code, film }) => {
+      const { Contrail } = await import(`${location.origin}/dist/index.js`) as { Contrail: new (options: object) => any }
+      const contrail = new Contrail({ relay })
+      const session = await contrail.connect(await contrail.pairCode(code))
+      const heard: unknown[] = []
+      session.on('mine', (mine: { mode: string } | null) => heard.push(mine && mine.mode))
+      session.on('end', ({ reason }: { reason: string }) => heard.push(reason))
+      Object.assign(globalThis, { session, heard })
+      await session.castFile(new File([await (await fetch(film)).blob()], 'film.webm', { type: 'video/webm' }))
+    }, { relay: relay.host, code: await code(receiver), film: `${media.origin}/film.webm` })
+    await receiver.waitFor('the file', ({ cast }) => cast.session?.mode === 'file' && cast.state === 'playing')
+    const after = await page.evaluate(async () => {
+      const { session, heard } = globalThis as unknown as { session: any; heard: unknown[] }
+      const refused = await session.castFile(new File(['Milk, bread'], 'notes.txt', { type: 'text/plain' })).then(() => 'fine', (error: { reason: string }) => error.reason)
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      return JSON.stringify([refused, session.mine, heard])
+    })
+    expect(after === '["format",null,["file",null,"replaced"]]', `the page heard ${after}`)
+
+    await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 })
+      const drawn = canvas.getContext('2d')!
+      setInterval(() => {
+        drawn.fillStyle = `hsl(${performance.now() / 20 % 360} 80% 50%)`
+        drawn.fillRect(0, 0, 640, 360)
+      }, 50)
+      await (globalThis as unknown as { session: any }).session.mirror(canvas.captureStream(15))
+    })
+    await receiver.waitFor('the picture', ({ cast }) => cast.session?.mode === 'mirror' && cast.state === 'playing')
+    const left = performance.now()
+    await page.goto(`${site}/button.html`)
+    await receiver.waitFor('the home screen, at once', ({ showing }) => showing === 'home', 3000)
+    return `home ${Math.round(performance.now() - left)} ms after the page began to go`
+  },
+
   async 'a player on the page hands its film over, follows it and controls it'({ world, relay, browser, site }) {
     const receiver = await world.receiver('Studio', relay, '[policy]\napproval = "open"\n')
     const { page } = await Person.arrive(browser)
@@ -123,9 +162,10 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
 }
 
 const shared = new World()
-const media = await serveMedia(`${shared.folder}/media`)
+// Making the films takes longer than the tests. `E2E_MEDIA` names a folder that keeps them.
+const media = await serveMedia(process.env['E2E_MEDIA'] ?? `${shared.folder}/media`)
 // The Chromium that Playwright brings plays no H.264.
-await $`ffmpeg -loglevel error -y -i ${media.folder}/film.mp4 -vf scale=640:-2 -c:v libvpx -deadline realtime -cpu-used 8 -b:v 1M -g 30 -c:a libopus ${media.folder}/film.webm`
+if (!existsSync(join(media.folder, 'film.webm'))) await $`ffmpeg -loglevel error -y -i ${media.folder}/film.mp4 -vf scale=640:-2 -c:v libvpx -deadline realtime -cpu-used 8 -b:v 1M -g 30 -c:a libopus ${media.folder}/film.webm`
 
 const wanted = process.argv[2]?.toLowerCase()
 let failures = 0

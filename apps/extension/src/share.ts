@@ -27,5 +27,3 @@ if (order) stage.obey(order)
 addEventListener('beforeunload', event => {
   if (stage.shown.live) event.preventDefault()
 })
-// Otherwise the display waits for more, with the last picture on it.
-addEventListener('pagehide', () => stage.obey({ do: 'cancel' }))
