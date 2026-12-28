@@ -864,6 +864,19 @@ fn a_stranger_at_the_direct_address_is_no_obstacle_for_long() {
 }
 
 #[test]
+fn a_receiver_that_the_relay_does_not_have_is_not_waited_for_long() {
+    let mut world = World::new(303);
+    let mut link = world.link();
+    link.receiver = Identity::generate().id().clone();
+    let sender = world.sender("phone", Target::Link(link));
+    // It may be restarting.
+    world.run(4 * SECOND);
+    assert_eq!(world.senders[sender].failure(), None);
+    world.run(3 * SECOND);
+    assert_eq!(world.senders[sender].failure(), Some(&Failure::Offline));
+}
+
+#[test]
 fn someone_with_the_link_cannot_pose_as_the_receiver() {
     // They know the secret, and run the relay, but do not have the receiver's key.
     let mut world = World::new(20);
@@ -900,9 +913,22 @@ fn a_receiver_that_closes_says_goodbye_and_is_found_again() {
     world.run(SECOND);
     assert_eq!(world.senders[sender].engine.phase(), Phase::Reconnecting);
     assert!(world.senders[sender].saved.is_some());
+    let goodbyes = |world: &World| {
+        let events = world.senders[sender].events.iter();
+        events.filter(|e| **e == SenderEvent::SwitchedOff).count()
+    };
+    assert_eq!(goodbyes(&world), 1);
+    assert!(world.senders[sender].engine.is_switched_off());
     world.restart_receiver(MINUTE);
+    assert!(world.senders[sender].engine.is_switched_off());
     world.run(10 * SECOND);
     assert!(world.senders[sender].is_ready());
+    assert!(!world.senders[sender].engine.is_switched_off());
+
+    // Pulling the plug says nothing.
+    world.restart_receiver(MINUTE);
+    assert_eq!(goodbyes(&world), 1);
+    assert!(!world.senders[sender].engine.is_switched_off());
 }
 
 #[test]

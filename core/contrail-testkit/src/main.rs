@@ -595,6 +595,7 @@ async fn tell_of_sender(
             SenderEvent::Phase(_)
             | SenderEvent::Path(_)
             | SenderEvent::Hello(_)
+            | SenderEvent::SwitchedOff
             | SenderEvent::Token(_)
             | SenderEvent::IceServers(_) => {}
         }

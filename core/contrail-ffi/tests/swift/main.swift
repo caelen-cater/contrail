@@ -334,6 +334,10 @@ func conversation() throws {
     check("a restarted receiver knows its devices", again.receiver.devices().map(\.name) == ["Ada's phone"])
     check("damaged state is a typed error", problem { _ = try World(identity: world.identity, state: Data([0])) } == .DamagedState)
 
+    ada.link.rename(now: world.now, name: "Ada's tablet")
+    world.settle()
+    check("a new name reaches the receiver", receiver.devices().map(\.name) == ["Ada's tablet"])
+
     ada.link.forget(now: world.now)
     world.settle()
     check("forgetting works on both sides", ada.forgotten == receiver.deviceId() && receiver.devices().isEmpty)
@@ -344,6 +348,7 @@ func conversation() throws {
     receiver.shutDown(now: world.now)
     world.settle()
     check("the receiver says goodbye", ben.wires.isEmpty)
+    check("and the sender knows why", ben.link.isSwitchedOff() && ben.link.phase() == .reconnecting)
 }
 
 do {

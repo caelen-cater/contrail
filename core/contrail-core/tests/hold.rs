@@ -50,6 +50,53 @@ fn nobody_is_asked_before_the_person_decides() {
     assert!(world.senders[sender].is_ready());
 }
 
+/// The name of every device that the display remembers.
+fn known(world: &World) -> Vec<String> {
+    let devices = world.receiver.engine.devices();
+    devices.into_iter().map(|device| device.name).collect()
+}
+
+fn rename(world: &mut World, sender: usize, name: &str) {
+    let now = world.now;
+    world.senders[sender].engine.rename(now, name);
+    world.run(1_000);
+}
+
+#[test]
+fn the_display_asks_about_the_name_that_the_person_has_chosen_since() {
+    let mut world = World::new(77);
+    let target = world.code_target(world.code());
+    let sender = held(&mut world, target);
+    rename(&mut world, sender, "Mia");
+    assert_eq!(world.receiver.engine.prompt(), None);
+    proceed(&mut world, sender);
+    let prompt = world.receiver.prompt();
+    assert_eq!(prompt.name, "Mia");
+
+    // The question on the display stays as it is, and the answer is for the new name.
+    rename(&mut world, sender, "Mia's laptop");
+    assert_eq!(world.receiver.prompt().name, "Mia");
+    let now = world.now;
+    world.receiver.engine.answer(now, prompt.id, true, None);
+    world.run(1_000);
+    assert!(world.senders[sender].is_ready());
+    assert_eq!(known(&world), ["Mia's laptop"]);
+}
+
+#[test]
+fn a_display_that_knows_a_device_hears_of_its_new_name_at_once() {
+    let mut world = World::new(78);
+    let sender = world.paired_sender("phone");
+    let said = world.log.len();
+    rename(&mut world, sender, "Mia");
+    assert_eq!(known(&world), ["Mia"]);
+    assert!(world.senders[sender].is_ready());
+    let after = world.log.len();
+    assert!(after > said);
+    rename(&mut world, sender, "Mia");
+    assert_eq!(world.log.len(), after, "the same name is no news");
+}
+
 #[test]
 fn a_typed_code_is_found_right_or_wrong_without_asking_anyone() {
     let mut world = World::new(72);

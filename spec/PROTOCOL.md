@@ -573,6 +573,8 @@ A reader MUST handle messages in the order of `seq`. Handling a message means st
 
 A sender MAY finish the handshake and send `hello` later, when the person decides to cast. A web page that was opened from a link does that, so that the display asks nobody before anyone has pressed a button. The receiver keeps such a channel for as long as the pairing offer it came in on is current, and for 10 minutes after that. Then it sends `pair.state` `denied`, reason `expired`. Until `hello` it shows nothing for it.
 
+A sender whose name has changed says `hello` again. The receiver uses the name and kind of the latest one. A prompt that is up keeps the name it has, so that nobody says yes to one name and lets in another.
+
 Before `accepted` the receiver answers every request except `hello`, `pair.answer`, `ping` and `bye` with `error` code `not_approved`.
 
 ### 10.3 Table of messages

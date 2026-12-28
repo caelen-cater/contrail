@@ -112,6 +112,10 @@ pub enum SenderEvent {
     },
     /// A candidate for the current `rtc.offer`. It never comes before the answer.
     RtcIce(RtcIce),
+    /// The receiver has said that it is being switched off. It may only be restarting, so
+    /// the link goes on looking for it, and the phase is [`Phase::Reconnecting`]. Only once
+    /// this device has been let in: before that the link ends.
+    SwitchedOff,
     /// A token for the relay's HTTP API. It replaces the last one.
     Token(Token),
     /// The answer to `fetch_ice_servers`.

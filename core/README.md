@@ -61,7 +61,9 @@ The link tries the direct addresses first and the relay 300 ms later, uses the f
 
 `SenderEvent` has the `Phase` of the link (`Connecting`, `WaitingForApproval`, `Ready`, `Reconnecting`, `Ended`), the receiver going on and offline, its `hello`, approval, `caps`, `status`, the outcome of each request, WebRTC candidates in the right order, tokens and ICE servers, and `Ended(Failure)`, which says which of a small set of plain reasons applies.
 
-`link.hold()`, called right after `new`, stops a first contact once the receiver is reached and before it asks anyone for permission (`Phase::Reached`). `link.proceed(now)` goes on. That lets an app connect while the person still picks what to cast.
+`link.hold()`, called right after `new`, stops a first contact once the receiver is reached and before it asks anyone for permission (`Phase::Reached`). `link.proceed(now)` goes on. That lets an app connect while the person still picks what to cast. `link.rename(now, name)` changes the name that the receiver asks about, and a receiver that knows the device already hears of it at once.
+
+`SenderEvent::SwitchedOff` says that the receiver has said goodbye because it is being switched off. The link goes on looking for it, so the phase is `Reconnecting`, and `link.is_switched_off()` stays true until it is back. A receiver that loses its power says nothing. In Swift and Kotlin only `isSwitchedOff()` says it: look there when the phase becomes `Reconnecting`.
 
 ### `Receiver`: one receiver and all its senders
 

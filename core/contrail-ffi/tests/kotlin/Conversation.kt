@@ -269,6 +269,10 @@ private fun conversation() {
     check("a restarted receiver knows its devices", again.receiver.devices().map { it.name } == listOf("Ada's phone"))
     check("damaged state is a typed error", problemOf<ContrailException.DamagedState> { World(world.identity, byteArrayOf(0)) } != null)
 
+    ada.link.rename(world.now, "Ada's tablet")
+    world.settle()
+    check("a new name reaches the receiver", receiver.devices().map { it.name } == listOf("Ada's tablet"))
+
     val pairing = ada.saved!!.data
     ada.link.forget(world.now)
     world.settle()
@@ -280,6 +284,7 @@ private fun conversation() {
     receiver.shutDown(world.now)
     world.settle()
     check("the receiver says goodbye", ben.wires.isEmpty())
+    check("and the sender knows why", ben.link.isSwitchedOff() && ben.link.phase() == LinkPhase.RECONNECTING)
 }
 
 fun main() {

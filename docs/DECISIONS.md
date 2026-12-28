@@ -34,6 +34,10 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **Keys in every CBOR map are text.** A review showed that one frame of 60 KB with other keys could hold up a relay for 0.4 seconds, because of the search for duplicates.
 - **A connection that nobody has used dies 10 minutes after its code.** Without a limit, one photo of the QR code was good for ever, and for two more tries at the approval number after every change of the code.
 - **Requests that only set a state are sent again after a lost connection.** Someone who presses Pause on a laptop that has just woken up expects it to work.
+- **`rename` changes the name in the middle of a link.** People change it on the page that has just connected, and a typed code cannot be used for a second connection. Without it the page and the display named two devices in the very question that is meant to be compared.
+- **A goodbye because the receiver is switched off is an event, and the link goes on trying.** The person should read that it was switched off and not that the connection is being mended, and a receiver that only restarts is back by itself.
+- **Swift and Kotlin have `isSwitchedOff()` in place of that event.** Another kind of event would stop every app that lists them all from compiling.
+- **A first contact gives up 5 seconds after the relay has said that the receiver is not there, not 10.** Somebody has just typed a code and is watching. A receiver that restarts is back by then.
 - **`ring`, not `aws-lc-rs`, for TLS.** It builds for a Raspberry Pi without cmake or a C++ compiler.
 - **The Swift and Kotlin bindings leave sockets to the app.** URLSession and OkHttp know the platform's certificates, proxies and permission for the local network. A Rust client would have to learn all of it, badly.
 - **UniFFI, although it is MPL-2.0.** It binds only its own files, and writing two bindings by hand would be the bigger risk. Apps have to name it in their list of licences.

@@ -578,9 +578,11 @@ impl From<sender::CommandError> for CommandFailure {
     }
 }
 
-impl From<CoreEvent> for SenderEvent {
-    fn from(event: CoreEvent) -> Self {
-        match event {
+impl SenderEvent {
+    /// Nothing for what `SenderLink::is_switched_off` says: another kind of event would be
+    /// one more case in every app that lists them all.
+    fn of(event: CoreEvent) -> Option<Self> {
+        Some(match event {
             CoreEvent::Phase(phase) => Self::PhaseChanged {
                 phase: phase.into(),
             },
@@ -624,13 +626,14 @@ impl From<CoreEvent> for SenderEvent {
             CoreEvent::Ended(failure) => Self::Ended {
                 failure: failure.into(),
             },
-        }
+            CoreEvent::SwitchedOff => return None,
+        })
     }
 }
 
-impl From<CoreOutput> for SenderOutput {
-    fn from(output: CoreOutput) -> Self {
-        match output {
+impl SenderOutput {
+    fn of(output: CoreOutput) -> Option<Self> {
+        Some(match output {
             CoreOutput::Open { socket, url } => Self::Open {
                 socket: socket.0.into(),
                 url,
@@ -659,9 +662,9 @@ impl From<CoreOutput> for SenderOutput {
                 receiver: receiver.to_string(),
             },
             CoreOutput::Event(event) => Self::Event {
-                event: event.into(),
+                event: SenderEvent::of(event)?,
             },
-        }
+        })
     }
 }
 
@@ -720,6 +723,20 @@ impl SenderLink {
     /// while the person still picks what to cast. It does not hold up a paired device.
     pub fn hold(&self) {
         self.0.call(0, (), |link, _| link.hold());
+    }
+
+    /// The name of this device, from now on. Until `proceed` it is the one that the
+    /// receiver asks about, and a receiver that knows this device already hears of it at
+    /// once.
+    pub fn rename(&self, now: i64, name: String) {
+        self.0.call(now, (), |link, now| link.rename(now, &name));
+    }
+
+    /// Whether the receiver has said that it is being switched off, and has not come back.
+    /// Look at it when the phase becomes `Reconnecting`. The link goes on looking for the
+    /// receiver, which may only be restarting.
+    pub fn is_switched_off(&self) -> bool {
+        self.0.read(Link::is_switched_off)
     }
 
     /// Goes on after `hold`.
@@ -814,7 +831,13 @@ impl SenderLink {
 
     /// The next thing to do. Take everything after every call.
     pub fn poll(&self) -> Option<SenderOutput> {
-        self.0.take(Link::poll).map(Into::into)
+        self.0.take(|link| {
+            loop {
+                if let Some(output) = SenderOutput::of(link.poll()?) {
+                    return Some(output);
+                }
+            }
+        })
     }
 }
 

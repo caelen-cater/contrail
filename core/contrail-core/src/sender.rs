@@ -42,8 +42,9 @@ const PROBE_TIMEOUT: Millis = 5_000;
 const CHANNEL_KEPT: Millis = 60_000;
 /// How long a first contact may take to reach the receiver at all.
 const FIRST_CONTACT: Millis = 20_000;
-/// The same, once the relay has said that the receiver is not there.
-const FIRST_CONTACT_OFFLINE: Millis = 10_000;
+/// The same, once the relay has said that the receiver is not there. Somebody is waiting
+/// who has just typed a code, and a receiver that restarts is back by then.
+const FIRST_CONTACT_OFFLINE: Millis = 5_000;
 const RETRY_SOON: Millis = 1_000;
 const HINT_PAUSE: Millis = 1_100;
 /// How long to wait for news while something is playing. It comes every 10 seconds.
@@ -113,6 +114,8 @@ struct Channel {
     accepted: bool,
     caps_sent: bool,
     rev: u64,
+    /// The name of this device in the last `hello`.
+    introduced_as: String,
 }
 
 struct Command {
@@ -191,6 +194,7 @@ pub struct SenderLink {
     accepted: Option<bool>,
     approval: Option<PairState>,
     hello: Option<Hello>,
+    switched_off: bool,
     path: Option<Path>,
     phase: Phase,
 
@@ -279,6 +283,7 @@ impl SenderLink {
             accepted: None,
             approval: None,
             hello: None,
+            switched_off: false,
             path: None,
             phase: Phase::Connecting,
             commands: Vec::new(),
@@ -390,6 +395,19 @@ impl SenderLink {
     /// Call it right after [`SenderLink::new`]. A paired device is not held up.
     pub fn hold(&mut self) {
         self.held = !self.paired;
+    }
+
+    /// The name of this device, from now on. Before [`proceed`](SenderLink::proceed) it is
+    /// the one that the receiver asks about. A receiver that knows this device already hears
+    /// of it at once, and one that is just asking about it once it has been let in.
+    pub fn rename(&mut self, now: Millis, name: &str) {
+        name.clone_into(&mut self.profile.name);
+        self.after(now);
+    }
+
+    /// Whether the receiver has said that it is being switched off, and has not come back.
+    pub fn is_switched_off(&self) -> bool {
+        self.switched_off
     }
 
     /// Goes on after [`SenderLink::hold`].
@@ -1179,6 +1197,7 @@ impl SenderLink {
             accepted: false,
             caps_sent: false,
             rev: 0,
+            introduced_as: String::new(),
         });
         // Requests on an older channel will get no answer on this one.
         for command in &mut self.commands {
@@ -1329,6 +1348,7 @@ impl SenderLink {
         channel.probe = Some((id, now + PROBE_TIMEOUT));
         channel.resync_at = None;
         channel.caps_sent = false;
+        channel.introduced_as.clone_from(&self.profile.name);
         let _ = self.say(Some(id), None, &hello);
     }
 
@@ -1523,6 +1543,7 @@ impl SenderLink {
     }
 
     fn read_hello(&mut self, now: Millis, re: Option<u64>, mut hello: Hello) {
+        self.switched_off = false;
         hello.name = clean(&hello.name, MAX_NAME);
         if let Some(channel) = &mut self.channel
             && channel.probe.is_some_and(|(id, _)| re == Some(id))
@@ -1665,6 +1686,8 @@ impl SenderLink {
         if reason == ByeReason::Shutdown && self.accepted.is_some() {
             // It may only be restarting. A guest finds out that its time is over.
             self.hold_until = now + SHUTDOWN_PAUSE;
+            self.switched_off = true;
+            self.event(SenderEvent::SwitchedOff);
         } else {
             self.end(Failure::Closed(reason));
         }
@@ -1706,6 +1729,14 @@ impl SenderLink {
     fn after(&mut self, now: Millis) {
         self.drain_relay(now);
         self.pursue(now);
+        let has_new_name = |channel: &Channel| {
+            channel.accepted
+                && channel.probe.is_none()
+                && channel.introduced_as != self.profile.name
+        };
+        if self.channel.as_ref().is_some_and(has_new_name) {
+            self.probe(now);
+        }
         self.drain_relay(now);
         self.send_commands();
         self.report();

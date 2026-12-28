@@ -374,7 +374,7 @@ impl Desk {
             }
             SenderEvent::RtcIce(candidate) => self.remote_candidate(&candidate),
             SenderEvent::IceServers(servers) => self.ice_servers(servers),
-            SenderEvent::Token(_) => {}
+            SenderEvent::SwitchedOff | SenderEvent::Token(_) => {}
             SenderEvent::Ended(ending) => self.link_ended(ending),
         }
     }

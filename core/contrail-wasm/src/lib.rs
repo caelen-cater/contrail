@@ -197,6 +197,12 @@ impl Link {
         self.0.fetch_ice_servers(millis(now));
     }
 
+    /// The name of this sender, from now on. Until `proceed` it is the one that the display
+    /// asks about, and a display that knows this sender already hears of it at once.
+    pub fn rename(&mut self, now: f64, name: &str) {
+        self.0.rename(millis(now), name);
+    }
+
     /// Lets the display ask whether this sender may cast. Until then a link that was
     /// made with a scanned link or a code connects and goes no further.
     pub fn proceed(&mut self, now: f64) {
@@ -325,6 +331,7 @@ fn event(event: SenderEvent) -> Object {
         SenderEvent::SessionClosed { sid, reason } => {
             message("session-closed", Body::SessionClose { sid, reason })
         }
+        SenderEvent::SwitchedOff => object("switched-off"),
         SenderEvent::RtcIce(candidate) => message("rtc-ice", Body::RtcIce(candidate)),
         SenderEvent::Answer { id, result } => {
             let answer = object("answer").set("id", id as f64);
