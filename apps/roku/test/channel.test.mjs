@@ -3,24 +3,22 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { after, before, test } from 'node:test'
+import { after, afterEach, before, test } from 'node:test'
 import { createInterface } from 'node:readline'
 import { Simulator } from './simulator.mjs'
 import { repository, scan, startFilm, startRelay, wait } from './world.mjs'
 
-let relay, film, channel
-before(async () => {
-  relay = await startRelay()
-  film = await startFilm()
+let film, channel
+before(async () => { film = await startFilm() })
+after(() => film?.stop())
+afterEach(() => channel?.stop())
+
+async function openChannel(relay) {
   channel = new Simulator()
   channel.film.seconds = 600
-  await channel.start({ registry: { settings: { name: 'Kitchen TV', relay: relay.host } } })
-})
-after(async () => {
-  await channel?.stop()
-  relay?.stop()
-  film?.stop()
-})
+  await channel.start({ registry: { settings: { name: 'Kitchen TV', relay } } })
+  return channel.until(() => scan(channel), 'A QR code on the screen', 60_000)
+}
 
 /** Runs the suite's `receiver` mode. When it says that someone has to allow a sender, the remote does. */
 function conformance(link) {
@@ -37,11 +35,23 @@ function conformance(link) {
   return new Promise((resolve) => child.on('close', (code) => resolve({ code, lines })))
 }
 
-test('two senders scan, are let in, cast, control, take over and leave', { timeout: 300_000 }, async () => {
-  const link = await channel.until(() => scan(channel), 'A QR code on the screen', 60_000)
-  assert.match(link, new RegExp(`^http://${relay.host}/c/[a-z2-7]{20}\\?r=${relay.host}#k=`))
+async function passes(link) {
   const { code, lines } = await conformance(link)
   assert.equal(code, 0, lines.join('\n'))
   assert.ok(lines.some((line) => /\d+ passed, 0 failed, 0 skipped/.test(line)), lines.join('\n'))
   assert.deepEqual(channel.problems, [])
+}
+
+test('two senders scan, are let in, cast, control, take over and leave', { timeout: 300_000 }, async (t) => {
+  const relay = await startRelay()
+  t.after(relay.stop)
+  const link = await openChannel(relay.host)
+  assert.match(link, new RegExp(`^http://${relay.host}/c/[a-z2-7]{20}\\?r=${relay.host}#k=`))
+  await passes(link)
+})
+
+test('the same without a relay, straight over the network', { timeout: 300_000 }, async () => {
+  const link = await openChannel('none')
+  assert.match(link, /\?r=&a=127\.0\.0\.1:272\d\d#k=/)
+  await passes(link)
 })

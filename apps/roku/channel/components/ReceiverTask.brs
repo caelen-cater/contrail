@@ -4,7 +4,9 @@ end sub
 
 ' The loop: one thing at a time, and what the engine wants done after each.
 sub receive()
-    m.port = CreateObject("roMessagePort")
+    ' For the simulator of the tests, which closes the sockets that m holds as soon as nothing else holds m.
+    me = m
+    me.port = CreateObject("roMessagePort")
     m.top.observeFieldScoped("command", m.port)
     m.span = CreateObject("roTimespan")
     m.before = 0&

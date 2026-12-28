@@ -36,18 +36,20 @@ end function
 function serverEvent(server as object, id as integer, now as longinteger) as object
     news = []
     if id = server.id
-        if not server.socket.IsReadable() then return news
-        socket = server.socket.Accept()
-        if socket = invalid then return news
-        ' More than this at once is nobody watching television.
-        if server.connections.Count() >= 40
-            socket.Close()
-            return news
-        end if
-        socket.SetMessagePort(server.socket.GetMessagePort())
-        socket.NotifyReadable(true)
-        connection = { socket: socket, id: socket.GetID(), name: 0, in: bytesNew(), out: bytesNew(), parts: invalid, since: now, closing: false }
-        server.connections[connection.id.ToStr()] = connection
+        ' One message can stand for several people at the door.
+        while server.socket.IsReadable()
+            socket = server.socket.Accept()
+            if socket = invalid then return news
+            ' More than this at once is nobody watching television.
+            if server.connections.Count() >= 40
+                socket.Close()
+            else
+                socket.SetMessagePort(server.socket.GetMessagePort())
+                socket.NotifyReadable(true)
+                connection = { socket: socket, id: socket.GetID(), name: 0, in: bytesNew(), out: bytesNew(), parts: invalid, since: now, closing: false }
+                server.connections[connection.id.ToStr()] = connection
+            end if
+        end while
         return news
     end if
     connection = server.connections[id.ToStr()]
