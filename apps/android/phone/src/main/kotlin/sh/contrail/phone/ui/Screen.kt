@@ -143,7 +143,9 @@ fun PhoneScreen(
                 label = "card",
             ) { panel ->
                 // What is leaving keeps the words that it had.
-                val shown = if (panel.scene == view.scene) view else remember { view }
+                val last = remember { arrayOf(view) }
+                if (panel.scene == view.scene) last[0] = view
+                val shown = last[0]
                 CompositionLocalProvider(LocalLow provides low) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { Contents(panel, shown, around, hands, onPage, only, onOnly, settings, now) }
                 }

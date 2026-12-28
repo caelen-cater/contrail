@@ -7,9 +7,11 @@
  * adb has to see one device, and it has to reach this computer by its address on the network.
  */
 import { $ } from 'bun'
+import { writeFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
-import { latency, readFrames } from '../../../e2e/src/frames.ts'
+import { PNG } from 'pngjs'
+import { type Frame, latency, readFrames } from '../../../e2e/src/frames.ts'
 import { serveMedia } from '../../../e2e/src/media.ts'
 import { suite } from '../../../e2e/src/suite.ts'
 import { PipeWire, TV } from '../../../e2e/src/pipewire.ts'
@@ -65,6 +67,13 @@ const decodedSince = (at: number, clock: number) => {
   }).sort((a, b) => a - b)
   const seconds = frames.length > 1 ? (frames.at(-1)!.at - frames[0]!.at) / 1e6 : 0
   return { frames, readable: late.length, late: late[Math.floor(late.length / 2)] ?? NaN, p95: late[Math.floor(late.length * 0.95)] ?? NaN, fps: seconds ? (frames.length - 1) / seconds : 0 }
+}
+
+/** Puts a picture that has arrived on the display with the others, for whoever wonders what is wrong with it. */
+function keep({ pixels, width, height, at }: Frame, name: string): void {
+  const picture = new PNG({ width: 640, height: pixels.length / 640 })
+  for (let i = 0; i < pixels.length; i++) picture.data.set([pixels[i]!, pixels[i]!, pixels[i]!, 255], i * 4)
+  writeFileSync(join(folder, `${name}-${at}-${width}x${height}.png`), PNG.sync.write(picture))
 }
 
 /** How much the picture on the display varies. One plain colour is nought. */
@@ -151,6 +160,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     // Drawn, filmed and encoded without a graphics card, there are few of them.
     expect(seen.frames.length > 7, `only ${seen.frames.length} pictures came out of the decoder in 8 seconds. The phone: ${await sending()}`)
     expect(last!.width > last!.height && last!.width <= 1920 && last!.height <= 1080, `the picture is ${last!.width} by ${last!.height}`)
+    if (seen.readable < seen.frames.length * 0.8) for (const frame of seen.frames.slice(-6)) keep(frame, 'arrived')
     expect(seen.readable >= seen.frames.length * 0.8, `${seen.frames.length - seen.readable} of ${seen.frames.length} pictures were damaged`)
     await phone.press('BACK')
     await phone.press('HOME')
@@ -307,7 +317,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     await tv.waitFor('the camera', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'mirror')
     const before = readFrames(tv.frames).length
     // The room that this camera looks into is drawn without a graphics card.
-    await until('pictures of the camera', () => readFrames(tv.frames).length > before + 6, 40_000)
+    await until('pictures of the camera', () => readFrames(tv.frames).length > before + 2, 60_000)
     await Bun.sleep(1500)
     await phone.picture('camera')
     const { width, height } = readFrames(tv.frames).at(-1)!

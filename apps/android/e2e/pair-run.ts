@@ -99,6 +99,8 @@ const steps: Record<string, () => Promise<string | void>> = {
     await tv.waitFor('home after the remote stopped it', home, 30_000)
     await phone.waitFor('a word about it', view => view.note === 'stopped_there' && view.scene !== 'mirror')
     await phone.front()
+    await phone.find('Share this screen')
+    await Bun.sleep(1500)
     await phone.picture('stopped-there')
   },
 }

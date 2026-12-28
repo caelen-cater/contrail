@@ -29,7 +29,7 @@ class ScreenFeed(private val context: Context, media: SendingMedia, private val 
     override val isScreen get() = true
     override val hasSound = sound && Build.VERSION.SDK_INT >= 29 && rtc.sound.open(projection)
     private val pictures: SurfaceTextureHelper = SurfaceTextureHelper.create("contrail-screen", rtc.egl.eglBaseContext)
-    private val surface = Surface(pictures.surfaceTexture)
+    private var surface = Surface(pictures.surfaceTexture)
     private val screens = context.getSystemService(DisplayManager::class.java)
     private var display: VirtualDisplay? = null
     private var closed = false
@@ -90,7 +90,12 @@ class ScreenFeed(private val context: Context, media: SendingMedia, private val 
         pictures.setTextureSize(width, height)
         val made = display
         if (made != null) {
+            // With the surface that it has, some versions go on filling pictures of the old shape, and stretch them.
+            made.surface = null
             made.resize(width, height, density)
+            surface.release()
+            surface = Surface(pictures.surfaceTexture)
+            made.surface = surface
         } else {
             display = projection.createVirtualDisplay("Contrail", width, height, density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null)
             pictures.startListening(::picture)
