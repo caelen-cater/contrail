@@ -161,8 +161,11 @@ export class AppWindow {
   }
 }
 
-/** Folders of its own for everything that a program of ours keeps. */
-export function profile(world: World): Record<string, string> & { APPDATA: string; LOCALAPPDATA: string } {
+/** Where a person has the settings of programs. */
+export type Profile = { APPDATA: string; LOCALAPPDATA: string }
+
+/** Folders for everything that a program of ours keeps in this test. */
+export function profile(world: World): Profile {
   const [APPDATA, LOCALAPPDATA] = [join(world.folder, 'Roaming'), join(world.folder, 'Local')]
   for (const folder of [APPDATA, LOCALAPPDATA]) mkdirSync(folder, { recursive: true })
   return { APPDATA, LOCALAPPDATA }

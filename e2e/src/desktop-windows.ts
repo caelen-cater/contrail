@@ -7,18 +7,41 @@
  *   bun src/desktop-windows.ts            everything, or only the tests with some word in their name
  *   SHOTS=<folder> bun src/desktop-windows.ts     keeps pictures
  */
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Desk } from './desk.ts'
 import { measure, readFrames } from './frames.ts'
 import { expect, GUESTS, LATENCY_LIMIT, run, type Tests } from './tests.ts'
-import { Desktop } from './windows-desktop.ts'
-import { until } from './world.ts'
+import { AppWindow, Desktop, type Profile, profile } from './windows-desktop.ts'
+import { built, type Relay, until, type World } from './world.ts'
 
+const APP = process.env['CONTRAIL_DESKTOP'] ?? built('contrail')
 const SHOTS = process.env['SHOTS']
 /** The real screen, and not the picture that other tests draw. */
 const REAL = { CONTRAIL_SHARE_PATTERN: '' }
 
 const shot = async (desktop: Desktop, name: string) => void (SHOTS && (await desktop.shot(join(SHOTS, `${name}.png`))))
+
+/** Opens an app that has never been started, but knows our relay. */
+async function open(world: World, relay: Relay, words: string[] = [], more: Record<string, unknown> = {}): Promise<{ app: AppWindow; own: Profile }> {
+  const own = profile(world)
+  await settings(own, relay, more)
+  const folders = ['--settings', join(own.APPDATA, 'Contrail'), '--state', join(own.LOCALAPPDATA, 'Contrail')]
+  return { app: await AppWindow.open(world, APP, [...folders, ...words], own), own }
+}
+
+async function settings(own: Profile, relay: Relay, more: Record<string, unknown> = {}): Promise<void> {
+  mkdirSync(join(own.APPDATA, 'Contrail'), { recursive: true })
+  await Bun.write(join(own.APPDATA, 'Contrail/desktop.json'), JSON.stringify({ name: 'Sam’s PC', relay: relay.host, ...more }))
+}
+
+/** The local API of the display that the app has started. */
+async function display(own: Profile, method: string, path: string, body?: unknown): Promise<unknown> {
+  const key = (await Bun.file(join(own.LOCALAPPDATA, 'Contrail/api-key')).text()).trim()
+  const answer = await fetch(`http://127.0.0.1:27272/v1/${path}`, { method, headers: { authorization: `Bearer ${key}` }, ...(body !== undefined && { body: JSON.stringify(body) }) })
+  if (!answer.ok) throw new Error(`${path}: ${await answer.text()}`)
+  return answer.json()
+}
 
 const tests: Tests = {
   async 'the whole screen'({ world, relay }) {
@@ -67,6 +90,90 @@ const tests: Tests = {
     await tv.waitFor('the home screen', ({ showing }) => showing === 'home', 20_000)
     const { failure } = await sam.scene('trouble', 'ready')
     return `${seen.width}x${seen.height}, and afterwards it says ${failure?.reason ?? 'nothing'}. It listed ${choices.map(({ name }) => name).join(', ')}`
+  },
+
+  async 'the app by hand: a code, a yes, a screen, a pause, the keys to stop'({ world, relay }) {
+    const desktop = Desktop.start(world)
+    const tv = await world.receiver('Kitchen TV', relay)
+    const { app } = await open(world, relay)
+    await app.reads(/Type the code on the display|Displays on this network/)
+    await shot(desktop, '2-app')
+    await app.page.locator('#code').pressSequentially((await tv.status()).pairing.code!.toLowerCase())
+    await app.reads(/Share to Kitchen TV|Share to this display/)
+    await shot(desktop, '3-ready')
+    await app.click('Share this screen')
+    await app.reads(/Say yes on Kitchen TV|Type the number on Kitchen TV/)
+    await tv.approve()
+    await app.reads(/Your screen is on Kitchen TV/)
+    await tv.waitFor('the picture', ({ cast }) => cast.state === 'playing')
+    await until('pictures', () => readFrames(tv.frames).length > 20)
+    await shot(desktop, '4-mirror')
+    const icon = await desktop.find('Contrail: sharing to Kitchen TV')
+    await app.click('Pause')
+    await app.reads(/Paused on Kitchen TV/)
+    await app.click('Resume')
+    await app.reads(/Your screen is on Kitchen TV/)
+    await desktop.keys('Ctrl', 'Alt', 'S')
+    await tv.waitFor('the home screen', ({ showing }) => showing === 'home')
+    await app.reads(/Share to Kitchen TV/)
+    await app.close()
+    return `the icon in the tray: ${JSON.stringify(icon)}`
+  },
+
+  async 'a part of the screen, drawn with the mouse'({ world, relay }) {
+    const desktop = Desktop.start(world)
+    const tv = await world.receiver('Studio', relay, GUESTS)
+    const { app } = await open(world, relay, [(await tv.status()).pairing.url!])
+    await app.reads(/Share to Studio/)
+    await app.click('Share part of the screen')
+    await until('something to draw on', async () => (await desktop.windows('Draw a rectangle')).length > 0)
+    await Bun.sleep(1500)
+    await desktop.drag([200, 150], [840, 510])
+    await Bun.sleep(400)
+    await shot(desktop, '5-region')
+    await desktop.keys('Enter')
+    await app.reads(/Part of your screen is on Studio/)
+    await until('pictures', () => readFrames(tv.frames).length > 5)
+    const seen = readFrames(tv.frames).at(-1)!
+    expect(Math.abs(seen.width - 640) <= 4 && Math.abs(seen.height - 360) <= 4, `the picture is ${seen.width} by ${seen.height}`)
+    await app.close()
+  },
+
+  async 'this computer as a display, with a screen, a film and a page on it'({ world, relay, media }) {
+    const desktop = Desktop.start(world)
+    const { app, own } = await open(world, relay)
+    await app.click('Use this computer as a display')
+    await app.click('Open the home screen')
+    await app.reads(/This computer is a display/, 40_000)
+    const code = await until('its code', async () => (await app.page.locator('.own-code').textContent())?.replaceAll(/\s/g, ''))
+    await Bun.sleep(5000)
+    await shot(desktop, '6-home-screen')
+    const ana = await Desk.start(world, 'ana', relay)
+    ana.say(`code ${code}`)
+    await ana.scene('ready')
+    ana.say('share screen')
+    await ana.scene('number', 'approve')
+    await Bun.sleep(1500)
+    await shot(desktop, '7-question')
+    const { approval } = (await display(own, 'GET', 'status')) as { approval: { id: string } }
+    await display(own, 'POST', 'approval', { id: approval.id, allow: true, remember: true })
+    await ana.scene('mirror')
+    await app.reads(/A test is showing something here/)
+    await Bun.sleep(2500)
+    await shot(desktop, '8-cast')
+    ana.say('stop')
+    await ana.scene('ready')
+    ana.say(`play ${media.origin}/film.mp4`)
+    await ana.waitFor('the film', view => view.scene === 'remote' && view.playing?.state === 'playing')
+    await Bun.sleep(2500)
+    await shot(desktop, '9-film')
+    ana.say('stop')
+    await Bun.sleep(2500)
+    await shot(desktop, '10-home-again')
+    await app.click('Stop being a display')
+    await app.reads(/Use this computer as a display/)
+    expect((await desktop.windows()).filter(({ name, height }) => name === 'Contrail' && height >= 720).length === 0, 'the display is still there')
+    await app.close()
   },
 }
 

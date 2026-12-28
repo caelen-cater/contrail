@@ -117,18 +117,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $env:RUST_VERSION --profile minimal --component clippy && rustup default $env:RUST_VERSION
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: gstreamer
         with:
           path: C:\gstreamer
           key: gstreamer-${{ hashFiles('apps/desktop/packaging/windows/get-gstreamer.ps1') }}
       - run: apps/desktop/packaging/windows/get-gstreamer.ps1 C:\gstreamer
+      - uses: actions/cache/save@v6
+        if: steps.gstreamer.outputs.cache-hit != 'true'
+        with:
+          path: C:\gstreamer
+          key: ${{ steps.gstreamer.outputs.cache-primary-key }}
       - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - run: bun run build
         working-directory: apps/desktop
-      - run: cargo test --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop
+      - run: cargo test --locked --no-fail-fast -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop
       - run: cargo build --locked -p contrail-desktop -p contrail-receiver && cargo build --locked -p contrail-sender --examples
       - name: What this computer is
         run: |
@@ -167,3 +174,52 @@ jobs:
         with: { name: windows, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
       - if: '!cancelled()'
         run: cargo clippy --locked -p contrail-media -p contrail-display -p contrail-receiver -p contrail-sender -p contrail-desktop --all-targets -- -D warnings
+
+  windows-package:
+    name: Installer for Windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $env:RUST_VERSION --profile minimal && rustup default $env:RUST_VERSION
+      - uses: actions/cache/restore@v6
+        id: gstreamer
+        with:
+          path: C:\gstreamer
+          key: gstreamer-${{ hashFiles('apps/desktop/packaging/windows/get-gstreamer.ps1') }}
+      - run: apps/desktop/packaging/windows/get-gstreamer.ps1 C:\gstreamer
+      - uses: actions/cache/save@v6
+        if: steps.gstreamer.outputs.cache-hit != 'true'
+        with:
+          path: C:\gstreamer
+          key: ${{ steps.gstreamer.outputs.cache-primary-key }}
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile && bun run --cwd apps/desktop build
+      - run: cargo build --release --locked -p contrail-desktop -p contrail-receiver
+      - run: if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis --yes --no-progress; Add-Content $env:GITHUB_PATH 'C:\Program Files (x86)\NSIS' }
+      - run: apps/desktop/packaging/windows/build-installer.ps1 dist
+      - uses: actions/upload-artifact@v7
+        with: { name: contrail-windows, path: dist/*.exe, retention-days: 14 }
+
+  windows-installed:
+    name: On a Windows that has never seen it
+    needs: windows-package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-windows, path: dist }
+      - run: |
+          Set-DisplayResolution -Width 1280 -Height 720 -Force
+          apps/desktop/packaging/windows/try-installer.ps1 (Get-Item dist/*.exe).FullName "$env:RUNNER_TEMP\shots"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: installed-on-windows, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
