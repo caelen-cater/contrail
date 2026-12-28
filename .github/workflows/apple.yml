@@ -146,10 +146,10 @@ jobs:
     name: The app for iPhone and iPad in simulators
     if: ${{ !inputs.only || contains(inputs.only, 'phone') }}
     needs: [core, media]
-    runs-on: macos-26-intel
+    # On Intel a simulator of an iPhone takes half a minute for a picture, and is too slow to send one that moves.
+    runs-on: macos-26
     timeout-minutes: 90
     concurrency: { group: 'apple-phone-${{ github.ref }}', cancel-in-progress: false }
-    env: { ARCHS: x86_64 }
     defaults:
       run:
         working-directory: apps/apple

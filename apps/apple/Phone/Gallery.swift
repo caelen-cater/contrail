@@ -40,7 +40,7 @@ enum Gallery {
             shown.view.scene = .finding
         case "scan":
             shown.view.display = nil
-            shown.page = .scan
+            (shown.page, shown.backdrop) = (.scan, "room")
         case "ready": shown.view.scene = .ready
         case "address":
             shown.view.scene = .ready

@@ -22,10 +22,10 @@ public struct CodeLine: View {
             GeometryReader { box in
                 HStack(alignment: .lastTextBaseline, spacing: size * 0.07) {
                     if !code.groups.isEmpty { CodeText(code.groups, size: size, room: box.size.width - size * 0.14) }
-                    if takesKeys, !isBusy {
+                    if !isBusy {
                         Capsule().frame(width: max(2.5, size * 0.05), height: size * Mona.capital * 1.16).alignmentGuide(.lastTextBaseline) { $0.height - size * Mona.capital * 0.08 }
                             .opacity(isBlinking ? 0 : 1).animation(.linear(duration: 0.12).delay(0.45).repeatForever(autoreverses: true), value: isBlinking)
-                            .onAppear { isBlinking = true }
+                            .onAppear { isBlinking = takesKeys }
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .center)

@@ -76,14 +76,14 @@ struct ScannerView: View {
             let isAcross = box.size.width > box.size.height, side = min(box.size.width * (isAcross ? 0.36 : 0.66), box.size.height * 0.5, 340)
             let middle = CGPoint(x: isAcross ? box.size.width * (box.size.height < 480 ? 0.24 : 0.36) : box.size.width / 2, y: isAcross ? box.size.height * 0.5 : box.size.height * 0.36)
             ZStack {
-                Color.black
+                if !pocket.isStill { Color.black }
                 if pocket.scanner.isOn { CameraPreview(pocket.scanner.session).transition(.opacity) }
                 Window(side: side, middle: middle).fill(.black.opacity(0.46), style: FillStyle(eoFill: true))
                 Corners().stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round)).frame(width: side, height: side).position(middle)
             }
         }
         .animation(.easeOut(duration: 0.3), value: pocket.scanner.isOn)
-        .task { await pocket.scanner.start { pocket.open(link: $0) } }
+        .task { if !pocket.isStill { await pocket.scanner.start { pocket.open(link: $0) } } }
         .onDisappear { pocket.scanner.stop() }
         .accessibilityHidden(true)
     }

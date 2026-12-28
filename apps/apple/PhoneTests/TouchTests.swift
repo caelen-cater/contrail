@@ -29,16 +29,31 @@ final class TouchTests: XCTestCase {
         }
     }
 
+    /// Something may be there before it has come to its place.
+    private func tap(_ element: XCUIElement, _ line: UInt = #line) {
+        wait(for: element, 30, line)
+        let isReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element)
+        _ = XCTWaiter().wait(for: [isReady], timeout: 20)
+        element.tap()
+    }
+
+    /// Types once the keyboard is up.
+    private func type(_ words: String, into field: XCUIElement, _ app: XCUIApplication, _ line: UInt = #line) {
+        wait(for: field, 30, line)
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 15) { field.tap() }
+        field.typeText(words)
+    }
+
     private func text(_ app: XCUIApplication, _ words: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
 
     /// Types the code of the display, and says yes there.
     private func letIn(_ app: XCUIApplication) throws {
         let code = try XCTUnwrap(try display.until("a code") { $0["code"] as? String })
-        app.buttons["Type the code"].firstMatch.tap()
+        tap(app.buttons["Type the code"].firstMatch)
         wait(for: app.textFields["Code on the display"])
         sleep(1)
         picture("typing")
-        app.textFields["Code on the display"].typeText(code)
+        type(code, into: app.textFields["Code on the display"], app)
         _ = try display.until("the question") { $0["question"] as? [String: Any] }
         wait(for: text(app, "Say yes on"))
         sleep(1)
@@ -71,7 +86,7 @@ final class TouchTests: XCTestCase {
         app.buttons["Link"].tap()
         let address = app.textFields["Address"]
         wait(for: address)
-        address.typeText("\(Self.films)/film.mp4")
+        type("\(Self.films)/film.mp4", into: address, app)
         sleep(1)
         picture("address")
         app.buttons["Play it"].tap()
@@ -95,9 +110,8 @@ final class TouchTests: XCTestCase {
 
     func testAWrongCodeAndTheWayBack() {
         let app = start()
-        app.buttons["Type the code"].firstMatch.tap()
-        wait(for: app.textFields["Code on the display"])
-        app.textFields["Code on the display"].typeText("RR4M9X")
+        tap(app.buttons["Type the code"].firstMatch)
+        type("RR4M9X", into: app.textFields["Code on the display"], app)
         wait(for: text(app, "does not know this code"))
         sleep(1)
         picture("wrong-code")
@@ -113,7 +127,7 @@ final class TouchTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Name'")).firstMatch.tap()
         let name = app.textFields["Name"]
         wait(for: name)
-        name.typeText(" 2\n")
+        type(" 2\n", into: name, app)
         wait(for: app.buttons.matching(NSPredicate(format: "label CONTAINS 'Ada’s phone 2'")).firstMatch)
         sleep(1)
         picture("settings")
@@ -141,20 +155,17 @@ final class TouchTests: XCTestCase {
         picture("safari")
         let share = safari.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label == 'Share'")).firstMatch
         if !share.waitForExistence(timeout: 10) { safari.buttons.matching(NSPredicate(format: "label CONTAINS 'More' OR identifier CONTAINS 'More'")).firstMatch.tap() }
-        wait(for: share)
-        share.tap()
+        tap(share)
         sleep(4)
         picture("share-sheet")
         let send = safari.cells.matching(NSPredicate(format: "label CONTAINS 'Contrail'")).firstMatch
         if !send.waitForExistence(timeout: 10) { print(safari.debugDescription) }
-        wait(for: send)
-        send.tap()
+        tap(send)
         sleep(4)
         picture("send-choose")
         let choice = safari.buttons.matching(NSPredicate(format: "label CONTAINS 'Meeting room'")).firstMatch
         if !choice.waitForExistence(timeout: 15) { print(safari.debugDescription) }
-        wait(for: choice)
-        choice.tap()
+        tap(choice)
         _ = try display.until("the film") { $0["phase"] as? String == "live" && ($0["cast"] as? [String: Any])?["state"] as? String == "playing" ? true : nil }
         sleep(2)
         picture("send-done")

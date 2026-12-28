@@ -18,7 +18,8 @@ bun scripts/tell.ts 9103 state > /dev/null
 [ "$way" = across ] && bun scripts/tell.ts 9103 turn across > /dev/null
 sleep 6
 for scene in "$@"; do
-  bun scripts/tell.ts 9103 "scene $scene" > /dev/null
+  # An app that does not answer has ended, and will not for the scenes after this one either.
+  bun scripts/tell.ts 9103 "scene $scene" > /dev/null || { echo "$set: no answer to $scene"; exit 1; }
   sleep 1.6
   xcrun simctl io "$device" screenshot "$pictures/$set-$scene.png" > /dev/null 2>&1
 done

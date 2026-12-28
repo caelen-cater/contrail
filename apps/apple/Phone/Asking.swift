@@ -38,7 +38,8 @@ final class DigitEntry {
 
 /// A thin picture of the display with its question on it, as the real one shows it.
 struct AskPicture: View {
-    let view: SendView, until: Date
+    /// The colours of the sky here, which is that of the display as well when both are in one place.
+    let view: SendView, sky: [Color], until: Date
     /// Where a number is typed, when the display wants one.
     let digits: DigitEntry?
     let answer: @MainActor (String) async throws -> Void
@@ -50,7 +51,10 @@ struct AskPicture: View {
             question.padding(.horizontal, 26).padding(.top, 16).padding(.bottom, 18).frame(maxHeight: .infinity, alignment: .bottom)
         }
         .frame(maxWidth: .infinity, minHeight: 184)
-        .background { LinearGradient(colors: [Tokens.Colour.skyDeep, Tokens.Colour.ink], startPoint: .top, endPoint: .bottom).overlay(.black.opacity(0.22)) }
+        .background {
+            LinearGradient(colors: sky.isEmpty ? [Tokens.Colour.skyDeep, Tokens.Colour.ink] : sky, startPoint: .top, endPoint: .bottom)
+                .overlay { LinearGradient(colors: [.black.opacity(0.36), .black.opacity(0.7)], startPoint: .top, endPoint: .bottom) }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .padding(4).background(Color(.sRGB, red: 10 / 255, green: 14 / 255, blue: 20 / 255), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.09), lineWidth: 1) }
@@ -62,19 +66,30 @@ struct AskPicture: View {
             Text("SOMEONE NEW").typed(Mona(10.5, weight: 640, width: 112, spacing: 0.1), most: 1.3).foregroundStyle(.white.opacity(0.7))
             Text(view.me).typed(Mona(19, weight: 640, width: 112, cut: 40), most: 1.4).lineLimit(2).padding(.top, 5)
             Text("wants to share here").typed(Mona(13.5, weight: 440, width: 102), most: 1.4).foregroundStyle(.white.opacity(0.86)).padding(.top, 1)
-            if let digits {
-                Places(digits: digits.digits).padding(.top, 10).overlay {
-                    UnseenField(text: digits.digits, keyboard: .numberPad, label: "Number on the display", isActive: true) { digits.edit($0, answer) }
-                }
-                if digits.isWrong {
-                    Text("That is not the number. Look again.").typed(Mona(13, weight: 560), most: 1.6).foregroundStyle(Color(.sRGB, red: 1, green: 0.66, blue: 0.62)).padding(.top, 8)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            if let digits { Digits(digits, line: .white.opacity(0.24), wrong: Color(.sRGB, red: 1, green: 0.66, blue: 0.62), answer: answer).padding(.top, 10) }
             TimeTrail(until: until, line: .white.opacity(0.14), ink: .white).padding(.top, 14).padding(.bottom, 14)
         }
         .foregroundStyle(.white).padding(.horizontal, 18).padding(.top, 16).frame(maxWidth: .infinity, alignment: .leading)
         .smokedGlass(radius: 16, vmin: 5)
+    }
+}
+
+/// Two places to type a digit in each.
+struct Digits: View {
+    private let entry: DigitEntry, line: Color, wrong: Color
+    private let answer: @MainActor (String) async throws -> Void
+
+    init(_ entry: DigitEntry, line: Color, wrong: Color, answer: @escaping @MainActor (String) async throws -> Void) {
+        (self.entry, self.line, self.wrong, self.answer) = (entry, line, wrong, answer)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Places(digits: entry.digits, line: line).overlay {
+                UnseenField(text: entry.digits, keyboard: .numberPad, label: "Number on the display", isActive: true) { entry.edit($0, answer) }
+            }
+            if entry.isWrong { Text("That is not the number. Look again.").typed(Mona(13, weight: 560), most: 1.6).foregroundStyle(wrong).fixedSize(horizontal: false, vertical: true) }
+        }
     }
 
     /// Where the next digit goes.
@@ -88,7 +103,7 @@ struct AskPicture: View {
 
     /// Two places, a digit in each. The one that the next digit goes to is lit.
     private struct Places: View {
-        let digits: String
+        let digits: String, line: Color
         var body: some View {
             HStack(spacing: 8) {
                 ForEach(0..<2, id: \.self) { i in
@@ -96,7 +111,7 @@ struct AskPicture: View {
                     ZStack(alignment: .bottom) {
                         if isNext { Caret() }
                         if let digit { Text(String(digit)).mona(Mona(44, weight: 640, width: 112, cut: 72)).frame(maxHeight: .infinity) }
-                        Capsule().fill(isNext ? Tokens.Colour.signal : .white.opacity(digit == nil ? 0.24 : 0.6)).frame(height: 3)
+                        Capsule().fill(isNext ? AnyShapeStyle(Tokens.Colour.signal) : digit == nil ? AnyShapeStyle(line) : AnyShapeStyle(.primary.opacity(0.6))).frame(height: 3)
                     }
                     .frame(width: 44, height: 58)
                 }

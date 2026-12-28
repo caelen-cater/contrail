@@ -11,7 +11,7 @@ struct PocketView: View {
     @State private var ink = FaceInk()
 
     /// Whether what stands on the sky, or on a picture in its place, is light.
-    private var isLight: Bool { ink.isNameLight || pocket.camera.isOn || pocket.still != nil || pocket.page == .scan }
+    private var isLight: Bool { ink.isNameLight || pocket.camera.isOn || pocket.still != nil || pocket.page == .scan || pocket.stagedBackdrop != nil && pocket.isStill }
 
     var body: some View {
         if let host = pocket.host {
@@ -46,7 +46,11 @@ struct PocketView: View {
                     .transition(.offset(y: 40).combined(with: .opacity))
             }
         }
-        .overlay(alignment: .top) { TopBar(pocket: pocket, isLight: isLight).padding(.horizontal, room.isWide ? 34 : 20).padding(.top, room.isLow ? 8 : 4) }
+        .overlay(alignment: .top) {
+            // On a phone on its side the card stands beside the bar and not under it.
+            TopBar(pocket: pocket, isLight: isLight).padding(.leading, room.isWide ? 34 : 20).padding(.top, room.isLow ? 8 : 4)
+                .padding(.trailing, room.isWide ? 34 : room.isLow && !isOnSky ? (room.width ?? 0) + room.edge + 14 : 20)
+        }
         .animation(.smooth(duration: 0.42), value: isOnSky)
     }
 }
@@ -84,6 +88,8 @@ struct Room: Equatable {
 private struct Backdrop: View {
     let pocket: Pocket
 
+    private var hasPicture: Bool { pocket.camera.isOn || pocket.page == .scan || pocket.stagedBackdrop != nil && pocket.isStill }
+
     var body: some View {
         ZStack {
             SkyView(pocket.scene)
@@ -92,10 +98,14 @@ private struct Backdrop: View {
                 Image(decorative: still.image, scale: 1).resizable().scaledToFit().frame(maxHeight: .infinity, alignment: .center).transition(.opacity)
             }
             if pocket.camera.isOn { Color.black.overlay { CameraPreview(pocket.camera) }.transition(.opacity) }
-            if pocket.page == .scan { ScannerView(pocket: pocket).transition(.opacity) }
             #if DEBUG
             if let staged = pocket.stagedBackdrop, pocket.isStill { Gallery.backdrop(staged) }
             #endif
+            if pocket.page == .scan { ScannerView(pocket: pocket).transition(.opacity) }
+            if hasPicture {
+                // Nobody knows how bright it is behind the clock and the bar.
+                LinearGradient(colors: [.black.opacity(0.5), .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 190).frame(maxHeight: .infinity, alignment: .top)
+            }
         }
         .animation(.easeInOut(duration: Tokens.Motion.base), value: pocket.still)
         .animation(.easeInOut(duration: Tokens.Motion.base), value: pocket.camera.isOn)
