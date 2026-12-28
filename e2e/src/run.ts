@@ -285,6 +285,7 @@ const tests: Record<string, Test> = {
   },
 
   async 'on the same network a cast needs no relay'({ world, relay, browser }) {
+    if (relay.origin.startsWith('https:')) throw new NotRun('a page from https may not talk to a display itself')
     const receiver = await world.receiver('Shed', relay, '[policy]\napproval = "open"\n')
     const sam = await Person.arrive(browser)
     const sockets: string[] = []

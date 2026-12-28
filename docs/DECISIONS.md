@@ -120,6 +120,18 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 ## Hosted relay
 
 - **One Worker serves the API, the sockets, the web sender and the site.** One thing to deploy, roll back and pay for.
+- **Files are served without running the Worker.** They then cost nothing and stay up when a day's requests are used up. Their headers are written into a file at build time, from the same code that sets them on a relay of one's own.
+- **Each file with a hash in its name has a header rule of its own.** One rule for the folder would also let browsers remember for a year that a file is missing, and right after a deployment one can be.
+- **`www` redirects files with a `Refresh` header.** The Worker does not run for files, and running it for every page only for that name would cost a request each time.
+- **`contrail.sh` is switched on by taking the `#` from two lines of `wrangler.toml`.** Whoever deploys before that cannot put an unfinished site on the real name by mistake, and afterwards there is no flag to forget.
+- **`ping` is 60 seconds, not 30.** The room wakes up every third interval to look for silent devices, and that is most of what an idle display costs. Longer would not do, because Cloudflare drops a socket that has been quiet for 100 seconds.
+- **Limits are counted in one object for each address, and written down only when it comes near one.** Counting them all in one place would let a flood from many addresses take the codes down with it, and every row costs.
+- **The object that counts an address does not know which one.** Cloudflare's analytics list objects by name.
+- **Cloudflare's log of invocations is off.** It holds the address of every request, and codes and device IDs are in some of them.
+- **Everybody gets Cloudflare's STUN server, with or without a TURN key.** It is free, and most casts between two home networks need no more.
+- **TURN is limited by credentials, and by measured traffic if the relay may read it.** Nobody knows beforehand which cast will need TURN, so the number of credentials says little about the bill.
+- **Over a limit of TURN, devices get STUN instead of an empty list.** Most casts then still work.
+- **The renewal of a code writes one row.** It was two, because of an index that only the clearing up needed. Displays renew 288 times a day.
 
 ## Site
 

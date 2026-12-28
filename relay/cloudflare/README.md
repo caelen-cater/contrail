@@ -28,7 +28,7 @@ The conformance suite checks a running relay from outside, this one or a deploye
 bun spec/conformance/src/main.ts relay http://localhost:8787 --limits --slow
 ```
 
-The workflow ["Deployed relay"](../../.github/workflows/relay.yml) does the same with the one that is deployed, from a computer on the open internet, and then casts through it with real browsers and a real display: once on one computer, and once between two on different networks. Start it by hand after a deployment.
+The workflow ["Deployed relay"](../../.github/workflows/relay.yml) does the same with the one that is deployed, from a computer on the open internet, and then casts through it with real browsers and a real display: once on one computer, and once between two on different networks. Start it by hand after a deployment. GitHub's networks are of the kind that needs a TURN server, so without a key the second cast gets as far as finding that out, and says so.
 
 The unit tests see what the suite cannot: that rooms sleep with their sockets open, that a `ping` does not wake them, that nothing is left behind when everybody has gone, and what each thing costs. They run in Cloudflare's own runtime on your machine, and need no account.
 
@@ -86,13 +86,13 @@ That is all. They work from the next request on. To see that they do, open a cas
 
 | Setting in `wrangler.toml` | | |
 | --- | --- | --- |
-| `TURN_CREDENTIALS_PER_DEVICE_AND_DAY` | 100 | A cast takes one for the display and one for the sender, and another for every 45 minutes through TURN |
-| `TURN_CREDENTIALS_PER_MONTH` | 20,000 | About 10,000 casts |
+| `TURN_CREDENTIALS_PER_DEVICE_AND_DAY` | 100 | A cast takes one for the display and two for the sender, and more every 45 minutes if it goes through TURN |
+| `TURN_CREDENTIALS_PER_MONTH` | 20,000 | About 6,700 casts, whichever way they go |
 | `TURN_GIGABYTES_PER_MONTH` | 900 | Needs a third value, see below. The first 1,000 GB each month are free |
 
 A credential lasts one hour, and Cloudflare stops counting when it ends. Over a limit, without a key, or when the service does not answer within 1.2 seconds, devices get the STUN server alone. Most casts then still work.
 
-**The number of credentials is a weak limit on money.** Most of them are never used, because nobody knows beforehand which cast will need TURN. But someone who is out to do harm can send as much as the line takes for an hour with each. Cloudflare's analytics know the real traffic, with half a minute's delay. Give the relay a token that may read them, and it looks every five minutes and stops at `TURN_GIGABYTES_PER_MONTH`:
+**The number of credentials is a weak limit on money.** Most of them are never used, because nobody knows beforehand which cast will need TURN. But someone who is out to do harm can send as much as the line takes for an hour with each. Cloudflare's analytics know the real traffic, with half a minute's delay. Give the relay a token that may read them, and it looks every five minutes and stops at `TURN_GIGABYTES_PER_MONTH`. Then `TURN_CREDENTIALS_PER_MONTH` can be much higher:
 
 ```bash
 bunx wrangler secret put TURN_ANALYTICS_TOKEN  # My Profile, API Tokens, with "Account Analytics: Read" for this account
@@ -119,23 +119,23 @@ Prices as of December 2026: [Workers](https://developers.cloudflare.com/workers/
 | A new code every hour | 24 | 48 | 144 |
 | Looking for silent sockets every 3 minutes | | 480 | 480 |
 | Together | **312** | **816** | **912** |
-| **A cast** | **7** | **17** | **17** |
+| **A cast** | **8** | **19** | **18** |
 
-A cast is: one page, one look at `/.well-known/contrail`, one code, one socket, two requests for TURN and one new code, with about 100 messages, of which twenty count as one request. A `ping` does not wake a room. Cloudflare's price list does not say whether it counts as a message. If it does, a display takes 80 more object requests a day.
+A cast is: one page, one look at `/.well-known/contrail`, one code, one socket, three requests for TURN and one new code, with about 100 messages, of which twenty count as one request. A `ping` does not wake a room. Cloudflare's price list does not say whether it counts as a message. If it does, a display takes 80 more object requests a day.
 
 **1,000 displays online all day, 5,000 casts, 5 % of them through TURN**, for 30 days:
 
 | | A month | Included in the paid plan | Above that |
 | --- | --- | --- | --- |
-| Worker requests | 10.4 million | 10 million | $0.15 |
+| Worker requests | 10.6 million | 10 million | $0.17 |
 | Object requests | 27 million | 1 million | $3.90 |
 | Rows written | 30 million | 50 million | |
-| Time that objects are awake, at 10 ms for each request | 34,000 GB-s | 400,000 GB-s | |
+| Time that objects are awake, at 20 ms for each request | 70,000 GB-s | 400,000 GB-s | |
 | The paid plan | | | $5.00 |
 | **Together, without TURN** | | | **$9** |
 | TURN: 7,500 casts of 20 minutes at 6 Mbit/s | 6,750 GB | 1,000 GB | $288 |
 
-So the relay costs next to nothing, and TURN is the bill. An hour of video through TURN is 2.7 GB at 6 Mbit/s, or 14 cents. With the limits above, TURN stays within the free 1,000 GB, which is about 370 hours of video a month, and everybody after that has to do with STUN.
+So the relay costs next to nothing, and TURN is the bill. An hour of video through TURN is 2.7 GB at 6 Mbit/s, or 14 cents. The free 1,000 GB are about 370 hours of video a month. A relay as busy as this one would need 450,000 credentials a month, so it also needs `TURN_ANALYTICS_TOKEN` to know when to stop.
 
 ### On the free plan
 
@@ -145,8 +145,8 @@ It works, for **about 100 displays**. These are the limits that come first, for 
 | --- | --- | --- |
 | 100,000 rows written | 110 displays | **No object with SQLite in the whole account can start any more**, those of other Workers included. The API answers 503 |
 | 100,000 object requests | 120 displays | The same for objects that are called |
-| 100,000 Worker requests | 320 displays, or 14,000 casts | `/v1/*` and `/c/*` answer 429, and other Workers of the account stop too |
-| 10 ms of processor time for a request | | A request takes about 2 |
+| 100,000 Worker requests | 320 displays, or 12,000 casts | `/v1/*` and `/c/*` answer 429, and other Workers of the account stop too |
+| 10 ms of processor time for a request | | Half of them take 1 ms, and one in a hundred 8 |
 
 Over a limit, the site and `/send` stay up, because files do not count. Casts that are running go on, and displays keep their code on the screen, but nobody can connect until midnight UTC. Everybody comes back by themselves.
 

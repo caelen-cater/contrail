@@ -96,7 +96,7 @@ jobs:
         with: { name: receiver, path: target/debug }
       - run: |
           chmod +x target/debug/contrail-receiver
-          (bun e2e/src/apart.ts display $RELAY link.txt > display.log 2>&1; echo $? > display.done) &
+          (bun e2e/src/apart.ts display $RELAY link.txt > display.log 2>&1 && echo 0 > display.done || echo 1 > display.done) &
           for i in $(seq 60); do [ -s link.txt ] && break; sleep 1; done
           test -s link.txt || { cat display.log; exit 1; }
       - uses: actions/upload-artifact@v7
