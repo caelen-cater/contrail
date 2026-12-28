@@ -73,10 +73,12 @@ const asset = (name: string): string => {
 
 // The stylesheet, with the tokens it stands on and the pictures under their new names, and the two scripts.
 const tokens = await Bun.file(join(here, '../design/tokens.css')).text()
+const veil = await Bun.file(join(here, 'src/veil.css')).text()
 const sheets: string[] = []
 for (const name of ['site.css', 'paper.css']) {
   const styles = (await Bun.file(join(here, 'src', name)).text())
     .replace('@import "../../design/tokens.css";', tokens)
+    .replace('@import "./veil.css";', veil)
     .replace(/url\("\.\.\/assets\/([^"]+)"\)/g, (_, picture: string) => `url("${asset(picture)}")`)
   sheets.push(join(dist, name))
   await Bun.write(join(dist, name), styles)

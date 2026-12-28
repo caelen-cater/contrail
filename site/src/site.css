@@ -1,4 +1,5 @@
 @import "../../design/tokens.css";
+@import "./veil.css";
 
 /* A cut of Mona Sans with the letters and the part of each axis this page uses: tools/font.py. */
 @font-face {
@@ -58,7 +59,9 @@ h1, h2, h3, p, ul, figure { margin: 0; }
 .sky { position: absolute; z-index: 0; inset: 0; overflow: hidden; background: var(--air) center / cover no-repeat; }
 /* The air between the sky and the words. A sky is deeper overhead and paler near the ground, and each plate has a
    little more of whichever its ink needs, where its words stand. It is the contrast that a shadow would otherwise fake. */
-.sky::after { content: ""; position: absolute; inset: 0; background: var(--veil, none); }
+.sky::before, .sky::after { content: ""; position: absolute; z-index: 1; inset: 0; }
+.sky::before { background: var(--deep, none); mix-blend-mode: soft-light; }
+.sky::after { background: var(--veil, none); mix-blend-mode: var(--veil-blend, normal); -webkit-mask-image: var(--veil-where, none); mask-image: var(--veil-where, none); }
 .words { position: relative; z-index: 1; padding: clamp(7rem, 21vh, 13rem) var(--edge) calc(var(--foot) + 5.5rem); }
 
 /* The colours of each sky from the top down, for the moment before its picture is there. */
@@ -89,25 +92,13 @@ h1, h2, h3, p, ul, figure { margin: 0; }
   [data-sky="dawn"] .plate-now .sky { background-image: url("../assets/sky-dawn-tall.webp"), var(--air); }
 }
 
-/* Deeper overhead, for light ink. */
-[data-sky="day"] .plate-now { --veil: linear-gradient(rgb(9 38 105 / .46) 62%, rgb(9 38 105 / 0) 94%); }
-/* At noon the words reach further down, and so does the depth. Its hour is light, as its words are. */
+/* Deeper at noon, where the words reach far down. Its hour is light, as its words are. */
 .plate-day { --veil: linear-gradient(rgb(9 38 105 / .46), rgb(9 38 105 / .44) 72%, rgb(9 38 105 / .34)); }
 .plate-dusk { --veil: linear-gradient(rgb(10 18 60 / .4), rgb(10 18 60 / .3) 46%, rgb(10 18 60 / 0) 74%); }
-/* Under the first screen's foot the low light is a little paler, for the dark ink that stands there. */
-:is([data-sky="dusk"], [data-sky="dawn"]) .plate-now { --veil: linear-gradient(rgb(255 224 190 / 0) 82%, rgb(255 224 190 / .2)), linear-gradient(rgb(10 18 60 / .4), rgb(10 18 60 / .3) 46%, rgb(10 18 60 / 0) 74%); }
 /* The evening: deeper overhead for the top, and the pale haze of a low sun from the ground up, for dark ink. */
-.plate-gold, .plate-now { --veil: linear-gradient(rgb(14 40 92 / .44), rgb(14 40 92 / 0) 24%), linear-gradient(rgb(255 242 220 / 0) 12%, rgb(255 242 220 / .44) 32%, rgb(255 242 220 / .3) 74%, rgb(255 242 220 / 0)); }
-/* On an upright window the code stands higher on the sky than on a wide one, and the pale air under dark ink begins higher too. */
-@media (orientation: portrait) {
-  :is(html:not([data-sky]), [data-sky="gold"]) .plate-now { --veil: linear-gradient(rgb(14 40 92 / .44), rgb(14 40 92 / 0) 17%), linear-gradient(rgb(255 242 220 / 0) 9%, rgb(255 242 220 / .44) 22%, rgb(255 242 220 / .3) 74%, rgb(255 242 220 / 0)); }
-}
-/* In a low window, such as a phone on its side, the code and what is under it reach nearly to the foot, and so does the depth. */
-@media (max-height: 33rem) {
-  [data-sky="day"] .plate-now { --veil: linear-gradient(rgb(9 38 105 / .46) 80%, rgb(9 38 105 / 0)); }
-  :is([data-sky="dusk"], [data-sky="dawn"]) .plate-now { --veil: linear-gradient(rgb(255 224 190 / 0) 90%, rgb(255 224 190 / .2)), linear-gradient(rgb(10 18 60 / .4), rgb(10 18 60 / .36) 76%, rgb(10 18 60 / 0) 96%); }
-}
-[data-sky="night"] .plate-now { --veil: none; }
+.plate-gold { --veil: linear-gradient(rgb(14 40 92 / .44), rgb(14 40 92 / 0) 24%), linear-gradient(rgb(255 242 220 / 0) 12%, rgb(255 242 220 / .44) 32%, rgb(255 242 220 / .3) 74%, rgb(255 242 220 / 0)); }
+/* The first sky has its own air, which the page that sends has too: veil.css. */
+.plate-now { --deep: var(--now-deep); --veil: var(--now-calm); --veil-blend: var(--now-blend); --veil-where: var(--now-where); }
 
 /* The live sky comes in over its picture once it has painted itself. */
 .sky-live { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s linear; }

@@ -201,6 +201,9 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A pasted link from a display opens that display on this host, and one that names another service is left to that service.** A link is no code, and each service serves its own page that sends.
 - **The scene asks for a graphics card that is one.** Drawn in software, its first frame holds the page for over a second, and the still sky is the same picture.
 - **The logo over the sky stays in one colour and at the page's own margin.** The teal mark of the page that sends has no contrast on a blue sky, and the code leaves through a ground of the sender's colour, so the two logos are never seen at once.
+- **The first sky is deepened as soft light, not tinted.** A flat navy over the day made white letters readable and turned the sun lilac and the clouds grey. Soft light deepens the blue and leaves white white, so the sun, the clouds and the trails keep their light. Where the code stands, whatever is brighter than the blue of that height gives way to it, softly, and nowhere else: a quiet place in the sky and not a shade over it. Both layers are in `site/src/veil.css`, which the page that sends takes too. The scene itself is untouched, so the display, Android and Apple keep their sky.
+- **Under three and a half degrees the low sun has light ink.** The sky overhead is deep again by then, and the pale veil that dark ink needed there made the sunset milky. Between that and eleven degrees the air is pale and the ink is dark, lifted by soft light instead of a cream tint.
+- **One rule for who gets the live sky, in `site/src/wear.ts`.** Both pages read the graphics card's name, because Chromium without a card does not own up to drawing in software and the scene then held the landing page for three seconds. `?live=1` still starts it anywhere.
 
 ## SDK and extension
 

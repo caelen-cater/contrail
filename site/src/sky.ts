@@ -1,6 +1,7 @@
 // The live sky of the display's home screen, behind the first plate. It is fetched once the page can be read and
 // used, and it draws only while it can be seen. Where it cannot run, the picture that stood in for it stays.
 import type { Day } from './day.ts'
+import { canPaint } from './wear.ts'
 
 interface World { now: Date; hour: number | null; place: null; weather: null; lite: boolean; freeze: number | null; motion: string | null }
 interface Scene {
@@ -17,14 +18,6 @@ const FOOT_TURNS = 0.37
 /** How often the scene is told the time, as the display tells it. */
 const FOLLOW = 20_000
 
-/** Whether a graphics card can paint it. `anyhow` also takes one that draws in software, which holds the page up while the scene starts. */
-function canPaint(anyhow: boolean): boolean {
-  try {
-    const canvas = document.createElement('canvas')
-    return Boolean(canvas.getContext('webgl', { failIfMajorPerformanceCaveat: !anyhow }))
-  } catch { return false }
-}
-
 /** How long after the last key the scene waits before it starts. Starting it is work that typing should not wait for. */
 const QUIET = 2500
 
@@ -35,7 +28,7 @@ export function startSky(calm: MediaQueryList, day: Day): void {
   if (!host || !address || query.get('live') === '0') return
   const browser = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }
   // Whoever asked for less data, or has a very small computer, keeps the picture.
-  if (browser.connection?.saveData || (browser.deviceMemory ?? 8) <= 1 || !canPaint(query.get('live') === '1')) return
+  if (browser.connection?.saveData || (browser.deviceMemory ?? 8) <= 1) return
 
   // For pictures of the page: an hour of the scene's model day, and its own clock held still.
   const hour = query.has('hour') ? Number(query.get('hour')) : null
@@ -43,6 +36,8 @@ export function startSky(calm: MediaQueryList, day: Day): void {
   const world = (): World => ({ now: new Date(), hour, place: null, weather: null, lite: false, freeze, motion: query.get('motion') ?? (calm.matches ? 'still' : null) })
 
   const begin = async (): Promise<void> => {
+    // Asked only now: making a canvas to ask with is work too.
+    if (!canPaint(query.get('live') === '1')) return
     let scene: Scene
     let on = false
     /** The scene says how bright its foot is, and what stands there takes its ink from that, once the live sky is what is seen. */

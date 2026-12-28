@@ -2,7 +2,7 @@ import { SCENE } from 'virtual:shared'
 import type { App } from '../app.ts'
 import { holdsThePicture, sceneOf, type State } from '../state.ts'
 import { reducedMotion } from './dom.ts'
-import { followSky } from '../../../../site/src/wear.ts'
+import { canPaint, followSky } from '../../../../site/src/wear.ts'
 
 interface World { now: Date; hour: number | null; place: null; weather: null; lite: boolean; freeze: number | null; motion: string | null }
 interface Scene {
@@ -44,24 +44,6 @@ export function showStill(): void {
     const had = new Set(localStorage.getItem(HAD_SKY)?.split(' ') ?? [])
     localStorage.setItem(HAD_SKY, [...had.add(still())].join(' '))
   } catch { /* shown all the same */ }
-}
-
-/**
- * Whether a graphics card can paint the scene. One that draws in software would hold the page up for seconds while
- * the scene starts, and not every browser owns up to that when asked, so the card's name is read as well.
- */
-function canPaint(anyhow: boolean): boolean {
-  try {
-    const gl = document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: !anyhow })
-    if (!gl) return false
-    if (anyhow) return true
-    const named = gl.getExtension('WEBGL_debug_renderer_info')
-    const card = String(named ? gl.getParameter(named.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))
-    gl.getExtension('WEBGL_lose_context')?.loseContext()
-    return !/swiftshader|llvmpipe|lavapipe|softpipe|software|basic render/i.test(card)
-  } catch {
-    return false
-  }
 }
 
 /** Whether the computer has other things to do than paint a sky: something is being picked, sent or shared. */

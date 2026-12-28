@@ -339,7 +339,7 @@ test('the sky of the first screen and its ink go with the hours while the page s
   await ready(page)
   assert.deepEqual(await at(15, 10), { sky: 'gold', code: 'dark', foot: 'dark', ink: 'light', top: '#3f70a9' })
   assert.deepEqual(await at(19, 30), { sky: 'night', code: 'light', foot: 'light', ink: 'light', top: '#0b1022' })
-  assert.deepEqual(await at(8, 30), { sky: 'gold', code: 'dark', foot: 'dark', ink: 'light', top: '#3f70a9' })
+  assert.deepEqual(await at(9, 15), { sky: 'gold', code: 'dark', foot: 'dark', ink: 'light', top: '#3f70a9' })
   assert.deepEqual(await at(11, 30), { sky: 'day', code: 'light', foot: 'dark', ink: 'light', top: '#2161b8' })
   assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('.plate-now .sky')!).backgroundImage), /sky-day-/)
 }, { context: { timezoneId: 'Europe/London', viewport: { width: 1440, height: 900 } } })

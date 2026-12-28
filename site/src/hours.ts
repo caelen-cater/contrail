@@ -35,13 +35,14 @@ export function solarHour({ time, winterOffset }: Pick<Moment, 'time' | 'winterO
 
 /** How high the sun stands before light ink reads on the sky around the code. Lower, the air there is pale. Measured on the live scene. */
 const DAY = 11
+/** And how low before the sky overhead is deep again, and light ink is back. The same on either side of the day. */
+const LOW = 3.5
 
 export function tone(moment: Moment): Tone {
   const height = sunHeight(moment)
   if (height > DAY) return 'day'
   if (height < -9) return 'night'
-  // The low sun is the same light on either side of the day, and so is what can be read on it.
-  if (height > -1.5) return 'gold'
+  if (height > LOW) return 'gold'
   return solarHour(moment) < 12 ? 'dawn' : 'dusk'
 }
 

@@ -31,3 +31,24 @@ export function followSky(then: () => void = () => {}, mayNow: () => boolean = (
   setInterval(look, LOOK_AGAIN)
   document.addEventListener('visibilitychange', look)
 }
+
+/**
+ * Whether a graphics card can paint the live sky. One that draws in software would hold the page up for seconds while
+ * the scene starts, and not every browser owns up to that when asked, so the card's name is read as well.
+ * `anyhow` takes whatever can draw at all: `?live=1`, for tests and pictures on a machine without a card.
+ */
+export function canPaint(anyhow: boolean): boolean {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: !anyhow })
+    if (!gl) return false
+    if (anyhow) return true
+    const named = gl.getExtension('WEBGL_debug_renderer_info')
+    const card = String(named ? gl.getParameter(named.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return !SOFTWARE.test(card)
+  } catch {
+    return false
+  }
+}
+/** The names that software renderers give themselves. */
+export const SOFTWARE = /swiftshader|llvmpipe|lavapipe|softpipe|swrast|software|basic render/i

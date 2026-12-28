@@ -545,7 +545,7 @@ for (const [size, viewport] of Object.entries(SIZES_OF_THE_SKY)) {
 // The live sky comes over the still one where a graphics card can paint it, with clouds that the pictures do not
 // have. Its hours are those of the clock, so the clock is set: the turns of the day, and the middle of each sky.
 // A cloud may drift under a word, so the middle of each text has to stand at 4.5 and its faintest twentieth at 3.
-const HOURS_OF_THE_LIVE_SKY = { dawn: [7.25, 7.75], gold: [8, 9, 9.7, 14.3, 16], day: [9.85, 12.25, 14.15], dusk: [16.25, 17], night: [6.75, 22] }
+const HOURS_OF_THE_LIVE_SKY = { dawn: [7.25, 7.75, 8.5], gold: [8.75, 9.7, 14.3, 15.3], day: [9.85, 12.25, 14.15], dusk: [15.5, 16.25, 17], night: [6.75, 22] }
 for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desk: { width: 1280, height: 800 } })) {
   for (const [sky, hours] of Object.entries(HOURS_OF_THE_LIVE_SKY)) {
     test(`can be read on the live sky of the ${sky}, on a ${size}`, async ({ page, origin, bench }) => {

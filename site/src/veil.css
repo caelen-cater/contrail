@@ -1,0 +1,46 @@
+/* The air between the first sky and the words on it, for the landing page and the page that sends alike.
+   Two layers lie over the sky, the still one and the live one. Neither is a tint: white stays white under both.
+   --now-deep is laid on as soft light. It deepens the blue for light ink, or lifts it for dark ink, and leaves the
+   sun, the clouds and the trails as bright as they are.
+   --now-calm keeps the sky quiet where words stand, and only there (--now-where): what is brighter than the blue of
+   the hour at that height gives way to that blue, softly, as if the clouds had thinned out. The rest of the sky is free. */
+:root {
+  --words: clamp(6.25rem, 21vh, 12rem);
+  --calm-at: calc(var(--edge) + 17rem) calc(var(--words) + 6.5rem);
+  --now-deep: linear-gradient(rgb(0 16 70 / .8), rgb(0 16 70 / 0) 20%), linear-gradient(rgb(255 248 232 / 0) 8%, rgb(255 248 232 / .7) 24%, rgb(255 248 232 / .7) 52%, rgb(255 248 232 / 0) 74%);
+  --now-calm: none;
+  --now-where: none;
+  --now-blend: normal;
+}
+@media (min-width: 640px) and (min-height: 560px) { :root { --words: clamp(7rem, 29vh, 20rem); } }
+@media (max-height: 33rem) { :root { --words: 5.5rem; } }
+
+[data-sky="day"] {
+  --now-deep: linear-gradient(rgb(0 16 70 / .85) 52%, rgb(0 16 70 / 0) 94%);
+  --now-calm: linear-gradient(rgb(34 96 198), rgb(40 104 204) var(--words), rgb(46 112 210) calc(var(--words) + 16rem), rgb(66 134 222) calc(var(--words) + 24rem), rgb(96 160 232) calc(var(--words) + 34rem));
+  --now-blend: darken;
+  /* A wide window has the code on its left, and the quiet reaches no further than the words do. The top has the mark and the ways on. */
+  --now-where: radial-gradient(ellipse 40rem 14rem at var(--calm-at), #000 62%, rgb(0 0 0 / .8) 72%, rgb(0 0 0 / .45) 82%, rgb(0 0 0 / .15) 92%, transparent), linear-gradient(#000 4rem, transparent 8rem);
+}
+:is([data-sky="dusk"], [data-sky="dawn"]) {
+  --now-deep: linear-gradient(rgb(0 12 60 / .9) 54%, rgb(0 12 60 / 0) 88%);
+  --now-calm: linear-gradient(rgb(255 224 190 / 0) 82%, rgb(255 224 190 / .2));
+}
+[data-sky="night"] { --now-deep: none; }
+
+/* On a narrow one the words go from edge to edge. */
+@media (max-width: 639px) {
+  [data-sky="day"] { --now-where: linear-gradient(#000 4rem, transparent calc(var(--words) - 4rem), rgb(0 0 0 / .5) calc(var(--words) - 2rem), #000 var(--words), #000 calc(var(--words) + 14rem), rgb(0 0 0 / .5) calc(var(--words) + 18rem), transparent calc(var(--words) + 24rem)); }
+}
+/* In a low window, such as a phone on its side, the code and what is under it reach nearly to the foot, and so does the depth. */
+@media (max-height: 33rem) {
+  [data-sky="day"] { --now-deep: linear-gradient(rgb(0 16 70 / .85) 70%, rgb(0 16 70 / 0)); }
+  :is([data-sky="dusk"], [data-sky="dawn"]) { --now-deep: linear-gradient(rgb(0 12 60 / .85) 70%, rgb(0 12 60 / 0) 96%); --now-calm: linear-gradient(rgb(255 224 190 / 0) 90%, rgb(255 224 190 / .2)); }
+}
+/* A browser that cannot lay one picture on another as light gets the plain tints these layers replaced. */
+@supports not (mix-blend-mode: soft-light) {
+  :root:root { --now-deep: none; --now-where: none; --now-calm: linear-gradient(rgb(14 40 92 / .44), rgb(14 40 92 / 0) 20%), linear-gradient(rgb(255 242 220 / 0) 10%, rgb(255 242 220 / .44) 26%, rgb(255 242 220 / .3) 74%, rgb(255 242 220 / 0)); }
+  :root[data-sky="day"] { --now-calm: linear-gradient(rgb(9 38 105 / .46) 62%, rgb(9 38 105 / 0) 94%); }
+  :root:is([data-sky="dusk"], [data-sky="dawn"]) { --now-calm: linear-gradient(rgb(10 18 60 / .4), rgb(10 18 60 / .36) 60%, rgb(10 18 60 / 0) 90%); }
+  :root[data-sky="night"] { --now-calm: none; }
+}
