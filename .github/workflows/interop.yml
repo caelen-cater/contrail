@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: interop-${{ github.ref }}
+  group: interop-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 permissions:
