@@ -5,6 +5,13 @@ on:
     branches: [main]
     paths: ['apps/android/**', 'core/**', 'design/**', '.github/workflows/android.yml', '.github/android-sdk.sh']
   workflow_dispatch:
+    inputs:
+      only:
+        description: Only the steps on the televisions with these words in their name
+        default: ''
+      times:
+        description: How many times each of them runs
+        default: '1'
 
 concurrency:
   # A run that somebody started by hand is not stopped by the next push.
@@ -146,7 +153,7 @@ jobs:
     name: Television with API ${{ matrix.api }} (${{ matrix.image }})
     needs: [app, web]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -201,13 +208,18 @@ jobs:
           adb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000'
           adb shell 'getprop ro.build.fingerprint; wm size; wm density; pm list packages | grep -c com.google.android.gms' || true
       - name: Cast to it
-        timeout-minutes: 25
+        timeout-minutes: 35
+        env:
+          ONLY: ${{ inputs.only }}
+          TIMES: ${{ inputs.times }}
         run: bun apps/android/e2e/run.ts apk/debug/tv-universal-debug.apk pictures apk/release/tv-universal-release.apk
       - name: What it said
         if: always()
         run: |
           timeout 30 adb logcat -d -s Contrail:V AndroidRuntime:E libc:F DEBUG:F > logcat.txt || true
           timeout 60 adb logcat -d > logcat-all.txt || true
+          # Where every thread was when an app stopped answering.
+          timeout 60 adb shell dumpsys dropbox --print data_app_anr > not-answering.txt || true
           tail -n 150 logcat.txt; tail -n 20 emulator.log
       - uses: actions/upload-artifact@v7
         if: always()
@@ -217,5 +229,6 @@ jobs:
             pictures
             logcat.txt
             logcat-all.txt
+            not-answering.txt
             emulator.log
           retention-days: 14

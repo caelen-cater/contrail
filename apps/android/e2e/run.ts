@@ -3,6 +3,7 @@
  *
  *   bun apps/android/e2e/run.ts <debug apk> [folder for pictures] [release apk]
  *   ONLY=mirror bun apps/android/e2e/run.ts ...     only the steps with "mirror" in their name
+ *   TIMES=10 bun apps/android/e2e/run.ts ...        everything ten times, to find what fails now and then
  *
  * adb has to see one device, and it has to reach this computer by its address on the network.
  */
@@ -17,6 +18,7 @@ import { look, scan, Television } from './tv.ts'
 
 const [apk, folder = 'pictures', release] = process.argv.slice(2)
 const only = process.env['ONLY'] ?? ''
+const times = Number(process.env['TIMES'] || 1)
 if (!apk) throw new Error('Give the APK to test')
 
 const here = Object.values(networkInterfaces()).flatMap(entries => entries ?? []).find(({ family, address }) => family === 'IPv4' && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address))!.address
@@ -289,11 +291,14 @@ if (release) {
 }
 
 let failed = 0
-for (const [name, step] of Object.entries(steps)) {
+for (const [name, step] of Array.from({ length: times }, () => Object.entries(steps)).flat()) {
   if (!name.includes(only)) continue
   const began = performance.now()
   try {
     const said = await step()
+    // A step can pass by luck while the app hangs.
+    const hung = await tv.hung()
+    expect(!hung, `the app stopped answering: ${hung}`)
     console.log(`pass  ${name}  ${((performance.now() - began) / 1000).toFixed(1)} s${said ? `  ${said}` : ''}`)
   } catch (error) {
     failed++

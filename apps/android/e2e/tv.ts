@@ -117,6 +117,17 @@ export class Television {
     return [...part.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(found => found[1]!).join(' ')
   }
 
+  readonly #hung = new Set<string>()
+
+  /** What the system says about our app when it has stopped answering since this was last asked. */
+  async hung(): Promise<string | undefined> {
+    const log = await $`adb logcat -d -s ActivityManager:E`.quiet().nothrow().text()
+    const all = log.split('\n').flatMap((line, i, lines) => line.includes('ANR in sh.contrail.tv') ? [lines.slice(i, i + 4).find(next => next.includes('Reason:')) ?? line] : [])
+    const fresh = all.filter(line => !this.#hung.has(line))
+    for (const line of fresh) this.#hung.add(line)
+    return fresh[0]?.trim()
+  }
+
   /** Whether these words stand on the display by themselves. */
   async says(words: string): Promise<boolean> {
     return (await this.#tree()).includes(`text="${words}"`)
