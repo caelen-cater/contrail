@@ -707,7 +707,7 @@ impl Link {
     }
 
     /// Where to write to the app that is on, which knows this link from here on.
-    fn to_app(&mut self) -> Option<String> {
+    fn meet_app(&mut self) -> Option<String> {
         let transport = self.app.as_ref()?.transport.clone();
         if self.joined.as_ref() != Some(&transport) {
             self.join(transport.clone());
@@ -723,7 +723,7 @@ impl Link {
     }
 
     fn ask_player(&mut self, now: Millis, what: What, body: Value) {
-        if let Some(to) = self.to_app() {
+        if let Some(to) = self.meet_app() {
             self.ask(now, what, MEDIA, to, body);
         }
     }
@@ -977,7 +977,7 @@ impl Link {
         if !self.own.as_ref().is_some_and(is_time) {
             return;
         }
-        let (Some(offer), Some(to)) = (self.offer.take(), self.to_app()) else {
+        let (Some(offer), Some(to)) = (self.offer.take(), self.meet_app()) else {
             return;
         };
         let number = self.next_request;
