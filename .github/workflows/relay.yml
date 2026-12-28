@@ -34,6 +34,16 @@ env:
   RUST_VERSION: 1.100.1
 
 jobs:
+  stun:
+    name: STUN servers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun e2e/src/stun.ts stun.cloudflare.com:3478 stun.cloudflare.com:443 turn.cloudflare.com:3478 stun.l.google.com:19302 stun.nextcloud.com:443 global.stun.twilio.com:3478 stun.sipgate.net:3478 stun.freeswitch.org:3478
+
   conformance:
     name: Conformance
     runs-on: ubuntu-24.04
