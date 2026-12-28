@@ -42,21 +42,22 @@ void main() {
 // What the threads of ice are drawn from: small heads of two sorts, and where the wind up there turns.
 const SEEDS = SWIRL + `
 in vec2 vAt; out vec4 ink;
-float seedling(int seed) { return clamp(0.2 + 0.8 * (swirl2(vAt, ivec2(34), seed) + swirl2(vAt, ivec2(79), seed + 1) * 0.8 + swirl2(vAt, ivec2(170), seed + 2) * 0.6), 0.0, 1.0); }
-void main() { ink = vec4(seedling(79), seedling(119), hills(vAt, 3, 70, 2) + 0.5, 1.0); }`
-/** Red: heights, from far coastlines to small bays. Green: the same with other luck, for rivers. Blue and alpha: threads of ice cloud. */
+float seedling(ivec3 cells, int seed) { return clamp(0.2 + 0.8 * (swirl2(vAt, ivec2(cells.x), seed) + swirl2(vAt, ivec2(cells.y), seed + 1) * 0.8 + swirl2(vAt, ivec2(cells.z), seed + 2) * 0.6), 0.0, 1.0); }
+void main() { ink = vec4(seedling(ivec3(23, 47, 96), 79), seedling(ivec3(120, 210, 330), 119), hills(vAt, 3, 70, 2) + 0.5, 1.0); }`
+/** Red: heights, from far coastlines to small bays. Green: the same with other luck, for rivers. Blue and alpha: veils and threads of ice cloud. */
 const FORMS = SWIRL + `
 uniform sampler2D uSeeds; in vec2 vAt; out vec4 ink;
 void main() {
   // Ice falls out of small heads, and the wind draws it into threads to one side.
-  vec2 at = vAt, sum = vec2(0.0); float all = 0.0;
-  for (int i = 0; i < 64; i++) {
+  vec2 at = vAt, sum = vec2(0.0), all = vec2(0.0);
+  for (int i = 0; i < 72; i++) {
     vec3 here = textureLod(uSeeds, at, 0.0).rgb;
-    float w = exp(-float(i) * 0.04), turn = (here.b - 0.5) * 2.6;
+    vec2 w = exp(-float(i) * vec2(0.075, 0.032)); float turn = (here.b - 0.5) * 2.6;
     sum += w * here.rg; all += w;
     at += vec2(cos(turn), sin(turn)) * 0.0020;
   }
-  ink = vec4(hills(vAt, 3, 1, 9) + 0.5, hills(vAt, 4, 21, 8) + 0.5, clamp(sum / all * 1.6, 0.0, 1.0));
+  sum /= all;
+  ink = vec4(hills(vAt, 3, 1, 9) + 0.5, hills(vAt, 4, 21, 8) + 0.5, clamp(sum.x * 1.5, 0.0, 1.0), clamp((sum.y - 0.12) * 3.2, 0.0, 1.0));
 }`
 
 export const GROUND = `

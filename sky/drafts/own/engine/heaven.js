@@ -4,11 +4,12 @@ export const HEAVEN = `
 uniform vec4 uIce;                       // how much of it, its height, and how far it has drifted
 uniform float uNight; uniform vec3 uMoonSun;
 float iceAt(vec3 at, vec2 drift, float px) {
-  vec2 spot = (at.xz - drift) * mat2(0.94, 0.34, -0.34, 0.94);
-  vec4 wide = textureLod(uForms, spot / 163e3 + 0.13, max(0.0, log2(px / 160.0)));
-  float a = textureLod(uForms, spot / vec2(61e3, 47e3), max(0.0, log2(px / 52.0))).b, b = textureLod(uForms, spot.yx / vec2(23e3, 31e3) + 0.4, max(0.0, log2(px / 25.0))).a;
-  float here = smoothstep(0.62 - 0.5 * uIce.x, 1.02 - 0.5 * uIce.x, wide.r * 0.9 + 0.12);
-  return here * (smoothstep(0.42, 0.92, a) * 0.75 + smoothstep(0.45, 0.95, b * 0.6 + a * 0.4) * 0.6);
+  // All of these repeat after 24,000 km of wind, so that the drift may start again from nought there.
+  vec2 spot = mat2(0.96, -0.28, 0.28, 0.96) * (at.xz - drift);
+  vec4 wide = textureLod(uForms, spot / 160e3 + 0.13, max(0.0, log2(px / 156.0))), veil = textureLod(uForms, spot / 48e3, max(0.0, log2(px / 47.0)));
+  float threads = textureLod(uForms, spot / 32e3 + 0.41, max(0.0, log2(px / 31.0))).a;
+  float here = smoothstep(0.70 - 0.5 * uIce.x, 1.05 - 0.5 * uIce.x, wide.r * 0.9 + 0.12), thick = smoothstep(0.32, 1.0, veil.b);
+  return here * (thick * thick * 0.4 + (0.05 + thick) * threads * 0.9);
 }
 vec4 iceTo(vec3 ray) {
   float mu = dot(ray, uUp);

@@ -15,7 +15,7 @@ const HALTON = Array.from({ length: 16 }, (_, i) => [2, 3].map(base => { let n =
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const unit = a => { const l = Math.hypot(...a); return a.map(v => v / l) }
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-const RG = 6371e3
+const RG = 6371e3, wrap = (v, round) => v - Math.round(v / round) * round
 
 export function sky(canvas, { seed = 1, weather, quality = 'full', ...more }) {
   const kit = open(canvas), { gl, texture, program } = kit, fineness = { ...QUALITY[quality], ...more }
@@ -41,10 +41,10 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', ...more }) {
     const drift = [place[0] + wind[0] * time, place[1] + wind[1] * time], size = weather.size
     const values = {
       uHaze: haze, uBelow: below, uEye: camera.position, uUp, uKey: unit(key.towards), uKeyLight: key.light, uHeight: Math.max(high, 1) / 1e3, uFar: high > 6000 ? 420 : 200, uSunUp: dot(uUp, unit(key.towards)),
-      uLook, uNow, uDrift: [drift[0] % size, drift[1] % size, (time * 0.7) % size], uSwell: [time * 0.0031, time * 0.0023 + 2, time * 0.0037 + 4, 0], uBody: [thick, carved, gain],
+      uLook, uNow, uDrift: [drift[0] % size, drift[1] % size, (time * 0.7) % size], uSwell: [time * 0.0031, time * 0.0023 + 2, time * 0.0037 + 4, 0].map(v => v % (2 * Math.PI)), uBody: [thick, carved, gain],
       uFlow: [...unit(camera.velocity ?? [0, -1, 0]), Math.hypot(...camera.velocity ?? [0])], uWay: camera.way ?? 0,
-      uSize: out.uSize, uFull: out.uFull, uPixel: 1.2 * span / height, uStride: 1.2 * span / out.uSize[1], uBlue, uExposure: camera.exposure, uGlow: glow, uAdapt: adapt, uKeep: keep,
-      uPlace: [0, 0, span / height], uIce: [...ice, wind[0] * 2.4 * time + 4000, wind[1] * 2.4 * time], uNight: night, uMoonSun: unit([0.75, 0.25, 0.62]),
+      uSize: out.uSize, uFull: out.uFull, uPixel: 0.7 * span / height, uStride: 1.2 * span / out.uSize[1], uBlue, uExposure: camera.exposure, uGlow: glow, uAdapt: adapt, uKeep: keep,
+      uPlace: [0, 0, span / height], uIce: [...ice, wrap(wind[0] * 2.4 * time + 4000, 24e6), wrap(wind[1] * 2.4 * time, 24e6)], uNight: night, uMoonSun: unit([0.75, 0.25, 0.62]),
       ...over.values,
     }
     around.draw(values)

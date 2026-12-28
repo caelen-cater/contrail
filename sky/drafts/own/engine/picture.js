@@ -14,9 +14,10 @@ vec4 past(vec2 at) {
   vec2 spot = at * uFull.xy, middle = floor(spot - 0.5) + 0.5, f = spot - middle;
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
   vec2 w12 = w1 + w2, a = (middle - 1.0) * uFull.zw, b = (middle + w2 / w12) * uFull.zw, c = (middle + 2.0) * uFull.zw;
-  vec4 sum = textureLod(uPast, vec2(b.x, a.y), 0.0) * (w12.x * w0.y) + textureLod(uPast, vec2(a.x, b.y), 0.0) * (w0.x * w12.y) + textureLod(uPast, b, 0.0) * (w12.x * w12.y)
-    + textureLod(uPast, vec2(c.x, b.y), 0.0) * (w3.x * w12.y) + textureLod(uPast, vec2(b.x, c.y), 0.0) * (w12.x * w3.y);
-  return sum / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y);
+  vec4 north = textureLod(uPast, vec2(b.x, a.y), 0.0), west = textureLod(uPast, vec2(a.x, b.y), 0.0), here = textureLod(uPast, b, 0.0), east = textureLod(uPast, vec2(c.x, b.y), 0.0), south = textureLod(uPast, vec2(b.x, c.y), 0.0);
+  vec4 sum = north * (w12.x * w0.y) + west * (w0.x * w12.y) + here * (w12.x * w12.y) + east * (w3.x * w12.y) + south * (w12.x * w3.y);
+  sum /= w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+  return clamp(sum, min(here, min(min(north, south), min(west, east))), max(here, max(max(north, south), max(west, east))));
 }
 void main() {
   vec2 spot = vAt * uSize.xy - uJitter;
@@ -40,12 +41,12 @@ void main() {
   vec3 seen = uEye + normalize(uLook * vec3(vAt * 2.0 - 1.0, 1.0)) * far - uGone;
   vec4 clip = uLast * vec4(seen, 1.0);
   vec2 was = clip.xy / clip.w * 0.5 + 0.5;
-  ink = now;
+  ink = mix(now, mean, 0.75);              // with no past to go by, softer is calmer
   if (uCount < 0.5 || clip.w <= 0.0 || any(lessThan(was, vec2(0.0))) || any(greaterThan(was, vec2(1.0)))) return;
   vec4 old = past(was);
   vec4 off = (old - mean) / wide, size = abs(off);
   float out4 = max(max(size.x, size.y), max(size.z, size.w));
-  if (out4 > 1.0) old = mean + (old - mean) / out4;
+  if (out4 > 1.0) { old = mean + (old - mean) / out4; now = mix(now, mean, 0.6 * min(out4 - 1.0, 1.0)); }
   ink = mix(old, now, max(1.0 / (uCount + 1.0), 0.12) * sure);
 }`
 

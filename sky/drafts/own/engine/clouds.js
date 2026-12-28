@@ -84,7 +84,7 @@ uniform vec4 uField;                     // one over its width, its foot, one ov
 uniform vec3 uDrift;                     // how far the wind has carried them, and how far their rims have risen
 uniform vec4 uSwell;                     // slow waves in which they grow and shrink
 uniform vec3 uBody;                      // how dense they are, how much is carved, metres that all of them gain
-const float KAPPA = 0.11;
+const float KAPPA = 0.125;
 float swellAt(vec2 at) { return uBody.z + 45.0 * (sin(at.x * 1.153e-4 + uSwell.x) + sin(at.y * 0.913e-4 + at.x * 0.31e-4 + uSwell.y) + sin((at.x - at.y) * 0.427e-4 + uSwell.z)); }
 vec3 inField(vec3 at, float h) { return vec3((at.xz - uDrift.xy) * uField.x, (h - uField.y) * uField.z); }
 vec2 shapeAt(vec3 at, float h, float lod) {
@@ -104,7 +104,8 @@ vec4 carve(vec3 at, float h, vec2 s, float px) {
     relief = mix(relief, b.r, 0.35 * fine);
     full *= mix(1.0, 0.3 + 0.9 * b.g, fine);
   }
-  float d = s.x + eat, foot = uField.w + (a.b - 0.5) * 60.0 - h;
+  // Underneath a cloud is flat and calm.
+  float foot = uField.w + (a.b - 0.5) * 50.0 - h, d = s.x + eat * mix(0.4, 1.0, smoothstep(0.0, 330.0, -foot));
   return vec4(max(d, foot), relief, kind, full);
 }
 // Extinction per metre.
@@ -196,13 +197,13 @@ void main() {
     float body = c.x < 0.0 ? bodyAt(c.x, c.z, h, px) * c.w : 0.0;
     if (body < 1e-5) { wasAt = t; wasOut = max(c.x, 0.0); t += max(c.x * 0.6, fine * 0.5); open = true; continue; }
     // Every ray meets the rim at another depth of its first step, or the steps would show as rings.
-    if (open) { open = false; t = mix(wasAt, t, wasOut / (wasOut - c.x)) + dither * fine; continue; }
+    if (open) { open = false; t = mix(wasAt, t, wasOut / (wasOut - c.x)) + (0.08 + 0.92 * dither) * fine; continue; }
     float width = fine * (1.0 + 1.5 * (1.0 - left));
     if (t - known > 600.0) {
       known = t;
       sun = sunAt(at);
-      over = aroundAt(h, 0.0) * 0.5 + aroundAt(h, 4.0) * 0.25 + aroundAt(h, 2.0) * 0.125 + aroundAt(h, 3.0) * 0.125;
-      under = aroundAt(h, 1.0);
+      vec3 beside = aroundAt(h, 4.0) * 0.5 + aroundAt(h, 2.0) * 0.25 + aroundAt(h, 3.0) * 0.25;
+      over = mix(aroundAt(h, 0.0), beside, 0.5); under = mix(aroundAt(h, 1.0), beside, 0.35);
     }
     float depthTo = 0.0, reachTo = 0.0, first = max(7.0, fine), slope = 0.0, luck = fract(dither + float(i) * 0.7548777);
     for (int k = 0; k < 4; k++) {
@@ -223,8 +224,8 @@ void main() {
     // How squarely the sun meets the rim here: light that is scattered often remembers that, and little else.
     float deep = smoothstep(20.0, 110.0, -c.x), facing = mix(0.32 + 0.68 * smoothstep(-0.35, 1.0, slope), 0.62, deep);
     float crease = mix(c.y, 0.7, deep), built = 3.4 * facing * mix(0.6, 1.0, smoothstep(0.0, 50.0, -c.x)) * mix(0.75, 1.0, crease);
-    vec3 light = sun * (tight * exp(-depthTo) + 0.45 * loose * exp(-depthTo * 0.3) + even * built / (1.0 + KAPPA * depthTo))
-      + (over * pow(lit.g, 0.7) + under * pow(lit.b, 0.7)) * 0.31831 * 0.55 * mix(0.55, 1.0, crease);
+    vec3 light = sun * (tight * exp(-depthTo) + 0.45 * loose * exp(-depthTo * 0.3) + even * built / (1.0 + depthTo * (KAPPA + depthTo * 9e-4)))
+      + (over * pow(lit.g, 0.7) + under * pow(lit.b, 0.7)) * 0.31831 * 0.45 * mix(0.55, 1.0, crease);
     float stay = exp(-body * width);
     sum += left * (1.0 - stay) * light;
     way += left * (1.0 - stay) * t; ways += left * (1.0 - stay);

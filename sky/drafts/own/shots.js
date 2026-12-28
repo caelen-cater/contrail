@@ -1,6 +1,6 @@
 // The places, weathers and flights that this draft is judged by.
 const RAD = Math.PI / 180
-const from = (high, around) => [Math.cos(high * RAD) * Math.sin(around * RAD), Math.sin(high * RAD), -Math.cos(high * RAD) * Math.cos(around * RAD)]   // degrees above the horizon, and to the right of north
+export const from = (high, around) => [Math.cos(high * RAD) * Math.sin(around * RAD), Math.sin(high * RAD), -Math.cos(high * RAD) * Math.cos(around * RAD)]   // degrees above the horizon, and to the right of north
 const SUN = [3.05, 3.3, 3.6]
 // The horizon 8 per cent from the foot of a picture that is 60 degrees high.
 const PITCH = Math.atan(0.84 * Math.tan(30 * RAD)) / RAD
@@ -45,10 +45,11 @@ const lengthOf = once(spot => {
 })
 
 const steady = ({ position, high, around = 0, fov = 60, exposure = 1.4 }) => ({ position, forward: from(high, around), up: [0, 1, 0], fov: fov * RAD, near: 1, far: 4e5, exposure })
+const PLACE = [31676, 19620]             // where the field stands well over the camera
 export const shots = {
-  'ground-noon': { weather: HEAPS, seed: 5, at: time => ({ time, camera: steady({ position: [0, 40, 0], high: PITCH }), key: { towards: from(56, 215), light: SUN }, wind: [8, 0], place: [0, 0] }) },
-  'ground-evening': { weather: HEAPS, seed: 5, at: time => ({ time, camera: steady({ position: [0, 40, 0], high: PITCH, exposure: 1.3 }), key: { towards: from(4, 62), light: SUN }, wind: [8, 0] }) },
-  night: { weather: HEAPS, seed: 9, at: time => ({ time, camera: steady({ position: [0, 40, 0], high: PITCH + 4, exposure: 1 }), key: { towards: from(29, 21), light: [0.34, 0.45, 0.68] }, wind: [8, 0], place: [0, 0], ice: [0.25, 9000], night: 1, haze: 0.8, adapt: [0.02, 0.2] }) },
+  'ground-noon': { weather: HEAPS, seed: 5, at: time => ({ time, camera: steady({ position: [0, 40, 0], high: PITCH }), key: { towards: from(50, 118), light: SUN }, wind: [8, 0], place: PLACE, ice: [0.42, 9000] }) },
+  'ground-evening': { weather: HEAPS, seed: 5, at: time => ({ time, camera: steady({ position: [0, 40, 0], high: PITCH, exposure: 1.3 }), key: { towards: from(4, 66), light: SUN }, wind: [8, 0], place: PLACE, ice: [0.42, 9000] }) },
+  night: { weather: HEAPS, seed: 5, at: time => ({ time, camera: steady({ position: [0, 40, 0], high: PITCH + 4, exposure: 1 }), key: { towards: from(30, 16.5), light: [0.34, 0.45, 0.68] }, wind: [8, 0], place: PLACE, ice: [0.36, 9000], night: 1, haze: 0.8, adapt: [0.02, 0.2] }) },
   cruise: { weather: DECK, seed: 3, at: time => ({ time, camera: steady({ position: [0, 10600, -240 * time], high: -12 }), key: { towards: from(14, 40), light: SUN }, wind: [12, 3], ice: [0.12, 11500] }) },
   close: { weather: TOWERS, seed: 11, at: (time, field) => {
     const { spot, out } = beside(field, 2700, 2.2, 150), along = [out[2], 0, -out[0]], go = time * 18
