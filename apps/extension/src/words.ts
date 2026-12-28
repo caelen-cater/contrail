@@ -14,7 +14,13 @@ export const SOURCES: Readonly<Record<Source, { tab: string; title: string }>> =
   link: { tab: 'Link', title: 'Send this link to' },
 }
 
-export const CODE = { title: 'Type the code on the display', body: (site: string, source: Source) => `It is next to ${plainSite(site)}, in two groups.${source === 'screen' ? ' You choose a window or your screen after that.' : ''}` }
+/** `title`: of the video or the link that is about to go there. */
+export const CODE = {
+  title: 'Type the code on the display',
+  body: (site: string, source: Source, title: string) =>
+    `It is next to ${plainSite(site)}, in two groups.${source === 'screen' ? ' You choose a window or your screen after that.' : title && ` “${short(title)}” comes up right after.`}`,
+}
+const short = (title: string): string => (title.length > 60 ? `${title.slice(0, 58).replace(/\s+\S*$/, '')}…` : title)
 
 /** What stands on the picture of the display before anything is sent. */
 export const COMING = { screen: 'You choose a window or your whole screen next' }

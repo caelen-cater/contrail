@@ -22,6 +22,12 @@ describe('what went wrong', () => {
   it('has read the list', () => expect(REASONS.length).toBeGreaterThan(40))
 })
 
+it('says what is about to go to the display, and cuts a long name between two words', () => {
+  expect(words.CODE.body('contrail.sh', 'video', 'Film')).toBe('It is next to contrail.sh, in two groups. “Film” comes up right after.')
+  expect(words.CODE.body('contrail.sh', 'link', `${'word '.repeat(20)}end`)).toMatch(/ “(word )+word…” comes up right after\.$/)
+  expect(words.CODE.body('contrail.sh', 'tab', '')).toBe('It is next to contrail.sh, in two groups.')
+})
+
 describe('the site next to a code', () => {
   it.each([
     ['contrail.sh', 'contrail.sh'], [' Contrail.SH/ ', 'contrail.sh'], ['https://cast.example.org/send#code=1', 'cast.example.org'], ['cast.example.org:8443', 'cast.example.org:8443'],

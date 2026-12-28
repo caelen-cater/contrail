@@ -13,7 +13,11 @@ export interface Look {
   readonly video: Found | null
   /** Something is moving on it. */
   readonly moves: boolean
-  /** For the choice between the frames of a page: a video that runs before one that does not, and then the larger one. */
+  /**
+   * For the choice between the frames of a page: what plays round and round without sound, as adverts and backgrounds do,
+   * comes last. A video that runs is before one that does not, and then the larger one.
+   */
+  readonly aside: boolean
   readonly runs: boolean
   readonly size: number
 }
@@ -21,17 +25,17 @@ export interface Look {
 export function look(): Look {
   const players = [...document.querySelectorAll<HTMLVideoElement>('video, audio')].map(player => {
     const { width, height } = player.getBoundingClientRect()
-    return { player, size: width * height, runs: !player.paused && !player.ended }
+    return { player, size: width * height, runs: !player.paused && !player.ended, aside: player.muted && player.loop }
   }).filter(({ player, size, runs }) => (player.currentSrc || player.srcObject || player.mediaKeys) && (size > 20_000 || runs || player.localName === 'audio'))
-  const [best] = players.sort((a, b) => Number(b.runs) - Number(a.runs) || b.size - a.size)
+  const [best] = players.sort((a, b) => Number(a.aside) - Number(b.aside) || Number(b.runs) - Number(a.runs) || b.size - a.size)
   const moves = players.some(({ runs, size }) => runs && size > 20_000)
-  if (!best) return { video: null, moves, runs: false, size: 0 }
-  const { player, runs, size } = best
+  if (!best) return { video: null, moves, aside: false, runs: false, size: 0 }
+  const { player, aside, runs, size } = best
   const now = navigator.mediaSession?.metadata
   const title = now?.title || player.title || (window === top ? document.title || location.hostname : '')
   const poster = now?.artwork.at(-1)?.src || player.poster
   return {
-    moves, runs, size,
+    moves, aside, runs, size,
     video: {
       url: player.currentSrc,
       title: title.slice(0, 200),
@@ -43,7 +47,7 @@ export function look(): Look {
 
 /** The video that matters most in all frames of a page. One in a frame without a name of its own has that of the page. */
 export function best(looks: readonly (Look & { readonly frameId: number })[], title: string): { moves: boolean; video: (Found & { readonly frameId: number }) | null } {
-  const [first] = looks.filter(({ video }) => video).toSorted((a, b) => Number(b.runs) - Number(a.runs) || b.size - a.size)
+  const [first] = looks.filter(({ video }) => video).toSorted((a, b) => Number(a.aside) - Number(b.aside) || Number(b.runs) - Number(a.runs) || b.size - a.size)
   return { moves: looks.some(({ moves }) => moves), video: first ? { ...first.video!, title: first.video!.title || title, frameId: first.frameId } : null }
 }
 

@@ -4,7 +4,7 @@ import type { Message } from '@contrail/sdk/src/button/words.ts'
 import type { Line } from '../line.ts'
 import type { Found } from '../page.ts'
 import type { Order, Scene, Shown, What } from '../shown.ts'
-import { ALLOW, caption, CODE, COMING, covered, explain, heading, NOT_THIS_TAB, PIECES, PROTECTED, SOURCES, STAYS_BLACK, type Source } from '../words.ts'
+import { ALLOW, caption, CODE, COMING, covered, explain, heading, NOT_THIS_TAB, PIECES, PROTECTED, SOURCES, STAYS_BLACK, titleOf, type Source } from '../words.ts'
 import { codeBox } from './code.ts'
 import { home } from './home.ts'
 import { ICONS } from './icons.ts'
@@ -218,7 +218,7 @@ export function mount(root: HTMLElement, { here: at, first, allow, launch, setti
       longest: shown.codeLength,
     })
     if (message) setWords(message)
-    else if (typing) setWords({ title: CODE.title, body: CODE.body(shown.site, now) }, shown.note ?? '')
+    else if (typing) setWords({ title: CODE.title, body: CODE.body(shown.site, now, titleOf(what)) }, shown.note ?? '')
     else setWords({ title: SOURCES[now].title, body: '' }, shown.note ?? (now === 'tab' && here.video?.how === 'protected' ? STAYS_BLACK : ''))
   }
 

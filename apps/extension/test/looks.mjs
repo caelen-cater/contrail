@@ -59,6 +59,8 @@ const LOOKS = [
   ['asks-once', { mock: 'start', here: { tabs: 'ask' } }, reads('Your browser asks once')],
   ['not-this-tab', { mock: 'start', here: { tab: { id: 1, title: 'New tab', can: false }, picture: null } }, what('This tab'), reads('This tab cannot be sent')],
   ['code', { mock: 'first' }, reads('Type the code on the display')],
+  ['code-for-a-video', { mock: 'first', here: { video: VIDEO } }, what('Video'), page => page.getByText('“Big Buck Bunny” comes up right after.', { exact: false }).first().waitFor()],
+  ['code-for-a-long-video', { mock: 'first', here: { video: { ...VIDEO, title: 'The whole of last night’s council meeting, with the questions from the public at the end' } } }, what('Video')],
   ['typed', { mock: 'unsure' }, type('K74M9'), page => page.waitForTimeout(500)],
   ['wrong', { mock: 'first' }, type('K74M9Q'), note('That code did not work')],
   ['another', { mock: 'start' }, button('Another display'), reads('Type the code on the display')],

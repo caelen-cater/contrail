@@ -11,7 +11,9 @@ Sends a tab with its sound, a window, a whole screen, a link or the video on a p
 
 A video on a page goes to the display as an address, and the display fetches it by itself. It starts where the page was, the page's player stops, and it gets the position back at the end. Videos that a page puts together piece by piece have no such address: the popup says so and offers the tab.
 
-A player in a frame of the same site is found too. One in a frame of another site is not, because a click on the icon only opens the page itself to the extension: press the right mouse button on that video and choose **Send video to Contrail**. It then starts from the beginning, and the player on the page goes on until somebody stops it.
+A player in a frame of the same site is found too. One in a frame of another site is not, because a click on the icon only opens the page itself to the extension: press the right mouse button on that video and choose **Send video to Contrail**. It then starts from the beginning, and the player on the page goes on until somebody stops it. The same goes for a player that a page keeps inside a component of its own (a shadow root).
+
+With several videos on a page, one that is playing goes before one that is not, and then the largest. What plays round and round without sound, as adverts and backgrounds do, comes last. The popup says which one it has taken while the code is typed.
 
 Protected video (Netflix, Disney+) stays black on any display, and the popup says that too.
 
