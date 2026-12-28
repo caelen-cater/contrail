@@ -193,9 +193,11 @@ internal class Visit(private val desk: Desk, val id: String, private var way: Wa
             is SenderEvent.PhaseChanged -> when (event.phase) {
                 LinkPhase.REACHED -> found = true
                 LinkPhase.READY -> {
+                    val wasAway = !connected
                     found = true
                     connected = true
                     giveUpAt = null
+                    if (wasAway) cast?.isBack()
                 }
                 LinkPhase.RECONNECTING -> connected = false
                 else -> {}

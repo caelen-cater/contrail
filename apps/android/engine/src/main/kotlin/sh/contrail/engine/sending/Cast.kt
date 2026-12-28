@@ -51,6 +51,7 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
     /** One media connection. A new one takes over when the old one breaks. */
     private inner class Line(val generation: Long, val everUp: Boolean, ttl: Long) {
         var connection: MediaConnection? = null
+        var offered = false
         var answered = false
         var up = false
         var wasUp = everUp
@@ -229,7 +230,10 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
 
     private fun media(line: Line, news: MediaNews) {
         when (news) {
-            is MediaNews.Offer -> visit.ask(Command.OfferRtc(RtcDescription(sid, line.generation, news.sdp))) { answered(line, it) }
+            is MediaNews.Offer -> {
+                line.offered = true
+                visit.ask(Command.OfferRtc(RtcDescription(sid, line.generation, news.sdp))) { answered(line, it) }
+            }
             is MediaNews.Candidate -> visit.tell(Command.AddCandidate(RtcCandidate(sid, line.generation, news.candidate, news.mid, news.line)))
             is MediaNews.Connected -> {
                 line.up = news.up
@@ -297,6 +301,15 @@ internal class Cast(private val desk: Desk, private val visit: Visit, val conten
         line.leaving = true
         // An offer has to be answered before the next one goes out.
         if (line.answered) visit.fetchIceServers() else line.again = true
+    }
+
+    /** The display can be talked to again. An offer that was on its way when the connection to it broke is lost, and there will be no answer. */
+    fun isBack() {
+        val line = line?.takeIf { it.offered && !it.answered } ?: return
+        Log.info("an offer may have got lost, so there is a new one")
+        line.answered = true
+        line.leaving = false
+        line.mendAt = now
     }
 
     /** The media connection may still hold, on a network that is still there. If it does not, waiting will not bring it back. */

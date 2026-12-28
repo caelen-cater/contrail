@@ -1,9 +1,13 @@
 package sh.contrail.engine.sending
 
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
+import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -140,6 +144,78 @@ class DeskTest {
         val addresses = readLink(link()).addresses
         val said = synchronized(bench.announced) { bench.announced.last() }
         return readDiscovered(said.instance, said.txt, addresses)!!
+    }
+
+    /** A way to the display that can be cut, and before that swallow what is sent. */
+    private class Wire(private val to: Int) : AutoCloseable {
+        private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        private val sockets = CopyOnWriteArrayList<Socket>()
+        val port get() = server.localPort
+        @Volatile var swallows = false
+
+        init {
+            thread(isDaemon = true) {
+                while (!server.isClosed) {
+                    val near = runCatching { server.accept() }.getOrNull() ?: break
+                    val far = Socket(InetAddress.getLoopbackAddress(), to)
+                    sockets += listOf(near, far)
+                    pass(near, far)
+                    pass(far, near)
+                }
+            }
+        }
+
+        private fun pass(from: Socket, into: Socket) = thread(isDaemon = true) {
+            runCatching {
+                val bytes = ByteArray(16 * 1024)
+                while (true) {
+                    val read = from.getInputStream().read(bytes)
+                    if (read < 0) break
+                    if (!swallows) into.getOutputStream().write(bytes, 0, read)
+                }
+            }
+            from.close()
+            into.close()
+        }
+
+        fun cut() {
+            swallows = false
+            sockets.forEach { it.close() }
+            sockets.clear()
+        }
+
+        override fun close() {
+            server.close()
+            cut()
+        }
+    }
+
+    @Test
+    fun `an offer that got lost with the connection is made again`() {
+        bench.player.mirrors = true
+        val media = PretendMedia()
+        val desk = phone(media = media)
+        val port = readLink(link()).addresses.single().substringAfterLast(':')
+        Wire(port.toInt()).use { wire ->
+            desk.open(link().replace(":$port", ":${wire.port}"))
+            desk.scene(Scene.READY)
+            desk.show(Content.Live(Source.SCREEN, Filmed()))
+            answer(true)
+            desk.scene(Scene.MIRROR)
+            media.made.last()(MediaNews.Way("192.168.1.20"))
+            desk.settled()
+            wire.swallows = true
+            media.ours -= "192.168.1.20"
+            desk.networkChanged()
+            Thread.sleep(500)
+            wire.cut()
+            val began = System.nanoTime()
+            while (bench.player.offers.size < 2 && System.nanoTime() - began < 15_000_000_000) Thread.sleep(10)
+            assertTrue("no other offer came: ${bench.player.offers}, ${desk.view.value.failure}", bench.player.offers.size >= 2)
+            assertTrue("it took ${(System.nanoTime() - began) / 1_000_000} ms", System.nanoTime() - began < 8_000_000_000)
+            Thread.sleep(1_000)
+            assertEquals(Scene.MIRROR, desk.view.value.scene)
+        }
     }
 
     @Test
