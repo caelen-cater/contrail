@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Devices on one network talk over plain ws and http: nobody could give them certificates. What
-     passes there is sealed by the protocol, and films on a home server are often plain http too. -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+     passes there is sealed by the protocol, and films on a home server are often plain http too.
+     Whoever runs a server of their own may have made their own authority for it. -->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration">
         <trust-anchors>
             <certificates src="system" />
-            <certificates src="user" />
+            <certificates
+                src="user"
+                tools:ignore="AcceptsUserCertificates" />
         </trust-anchors>
     </base-config>
 </network-security-config>

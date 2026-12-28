@@ -11,7 +11,6 @@ import android.net.nsd.NsdServiceInfo
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.SocketException
-import java.util.concurrent.Executor
 import sh.contrail.core.Advertisement
 import sh.contrail.core.serviceType
 import sh.contrail.engine.Log
@@ -21,7 +20,6 @@ import sh.contrail.engine.ReceiverHost
 class Nearby(context: Context) : ReceiverHost.Network {
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val networks = context.getSystemService(ConnectivityManager::class.java)
-    private val here = Executor(Runnable::run)
     private var announced: Announcement? = null
     private var wanted: Pair<Advertisement, Int>? = null
 
@@ -51,7 +49,7 @@ class Nearby(context: Context) : ReceiverHost.Network {
         val next = Announcement()
         announced = next
         try {
-            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, here, next)
+            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, next)
         } catch (error: RuntimeException) {
             // Codes and QR codes work without it.
             Log.error("this display cannot announce itself on the network", error)

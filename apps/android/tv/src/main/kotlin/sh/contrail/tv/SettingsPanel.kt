@@ -28,7 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.DateFormat
 import java.util.Date
@@ -318,7 +318,7 @@ internal fun AboutPage(go: (Page) -> Unit) = PanelPage(
 
 @Composable
 private fun LicencesPage() {
-    val context = LocalContext.current
-    val text = remember { context.resources.openRawResource(R.raw.licences).bufferedReader().use { it.readText() } }
+    val resources = LocalResources.current
+    val text = remember { resources.openRawResource(R.raw.licences).bufferedReader().use { it.readText() } }
     ReadingPage("Licences", text)
 }

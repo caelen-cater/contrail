@@ -61,7 +61,8 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkDependencies = true
-        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+        // Why the target is what it is stands in gradle/libs.versions.toml. Televisions have one density for banners.
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi", "IconMissingDensityFolder")
     }
 }
 

@@ -1,0 +1,174 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/android/**', 'core/**', 'design/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_VERSION: 1.100.1
+  NDK_VERSION: 29.0.14206865
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+jobs:
+  build:
+    name: Build, tests and lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { build-root-directory: apps/android }
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android && rustup default $RUST_VERSION
+      - uses: Swatinem/rust-cache@v2
+      - name: The Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - run: command -v cargo-ndk || cargo install --locked cargo-ndk --version 4.1.2
+      - name: The core, for this computer and for Android
+        run: core/build-bindings.sh android
+      - name: The sky is the one of the receiver for Linux
+        run: node apps/android/tools/sky.mjs --check
+      - name: Tests on this computer, and pictures of the screens
+        working-directory: apps/android
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy libegl1 libegl-mesa0 libgles2
+          ./gradlew :engine:test :sky:test :sky:paint
+          ./gradlew :tv:testDebugUnitTest
+      - name: Lint
+        working-directory: apps/android
+        run: ./gradlew :shared:lintDebug :tv:lintDebug
+      - name: The app
+        working-directory: apps/android
+        run: ./gradlew :tv:assembleDebug :tv:assembleRelease
+      - name: Nothing of Google Play services in it
+        working-directory: apps/android
+        run: |
+          ./gradlew -q :tv:dependencies --configuration releaseRuntimeClasspath > dependencies.txt
+          if grep -E 'com\.google\.android\.(gms|play)|com\.google\.(firebase|mlkit)' dependencies.txt; then exit 1; fi
+          grep -c -- '--- ' dependencies.txt
+      - name: Libraries with 16 KB pages, and arm64 for televisions
+        working-directory: apps/android/tv/build/outputs/apk/release
+        run: |
+          ls -l
+          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 tv-arm64-v8a-release-unsigned.apk
+          unzip -o -q tv-universal-release-unsigned.apk 'lib/*' -d "$RUNNER_TEMP/apk"
+          ls "$RUNNER_TEMP"/apk/lib/*
+          for library in "$RUNNER_TEMP"/apk/lib/arm64-v8a/*.so "$RUNNER_TEMP"/apk/lib/x86_64/*.so; do
+            readelf -lW "$library" | awk -v name="$(basename "$library")" '$1 == "LOAD" { if (strtonum($NF) < 16384) { print name " has pages of " $NF; bad = 1 } } END { exit bad }'
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tv-apk
+          path: |
+            apps/android/tv/build/outputs/apk/debug/tv-universal-debug.apk
+            apps/android/tv/build/outputs/apk/release/*.apk
+            apps/android/dependencies.txt
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-of-screens
+          path: |
+            apps/android/tv/build/pictures
+            apps/android/sky/build/pictures
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: reports
+          path: apps/android/*/build/reports
+          retention-days: 7
+
+  web:
+    name: The web sender to cast from
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --target wasm32-unknown-unknown && rustup default $RUST_VERSION
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: core/build-wasm.sh
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+        working-directory: apps/web
+      - uses: actions/upload-artifact@v7
+        with: { name: web, path: apps/web/dist, retention-days: 1 }
+
+  television:
+    name: Television with API ${{ matrix.api }} (${{ matrix.image }})
+    needs: [build, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Google TV as it is sold now, a television like Fire OS 7, and Android without anything of Google's, as Fire OS 8 is.
+          - { api: 36, image: android-tv, abi: x86_64 }
+          - { api: 28, image: android-tv, abi: x86 }
+          - { api: 30, image: default, abi: x86_64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: apps/android/e2e
+      - uses: actions/download-artifact@v8
+        with: { name: web, path: apps/web/dist }
+      - uses: actions/download-artifact@v8
+        with: { name: tv-apk, path: apk }
+      - run: sudo apt-get update -q && sudo apt-get install -qy ffmpeg
+      - run: bunx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the television
+        run: |
+          image="system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.abi }}"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools emulator "$image" > /dev/null
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n television -k "$image" -d tv_1080p
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd television -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 -cores 4 -skin 1920x1080 > emulator.log 2>&1 &
+          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000'
+          adb shell 'getprop ro.build.fingerprint; wm size; wm density; pm list packages | grep -c com.google.android.gms' || true
+      - name: Cast to it
+        run: bun apps/android/e2e/run.ts apk/debug/tv-universal-debug.apk pictures
+      - name: What it said
+        if: always()
+        run: |
+          adb logcat -d -s Contrail:V AndroidRuntime:E libc:F DEBUG:F > logcat.txt || true
+          adb logcat -d > logcat-all.txt || true
+          tail -n 150 logcat.txt; tail -n 20 emulator.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: television-${{ matrix.api }}
+          path: |
+            pictures
+            logcat.txt
+            logcat-all.txt
+          retention-days: 14

@@ -2,6 +2,7 @@ package sh.contrail.shared.media
 
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
@@ -34,7 +35,7 @@ internal class MediaOrigin private constructor(
             val coming = Coming(report)
             return when (source) {
                 is MediaSource.Url -> MediaOrigin(
-                    Uri.parse(source.url), Uri.parse(source.url).lastPathSegment.orEmpty(),
+                    source.url.toUri(), source.url.toUri().lastPathSegment.orEmpty(),
                     // It sends no cookies, because the client keeps none.
                     OkHttpDataSource.Factory(client).setUserAgent(USER_AGENT).setTransferListener(coming),
                 ) {

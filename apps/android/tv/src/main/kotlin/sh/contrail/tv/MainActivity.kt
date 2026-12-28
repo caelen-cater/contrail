@@ -57,11 +57,17 @@ class MainActivity : ComponentActivity() {
     private fun stayAwake(on: Boolean) =
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // That a remote is attached does not mean that its keys arrive. Now one has.
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) device.receiver.input()
-        return super.dispatchKeyEvent(event) || remote.key(event)
+    /** That a remote is attached does not mean that its keys arrive. Now one has. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        device.receiver.input()
     }
+
+    // What nothing with the focus has taken ends up here.
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = remote.key(event) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = remote.key(event) || super.onKeyUp(keyCode, event)
 
     private companion object {
         const val PATIENCE = 60_000L

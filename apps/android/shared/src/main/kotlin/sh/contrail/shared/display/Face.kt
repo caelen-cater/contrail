@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,9 +141,9 @@ fun Face(view: View, settings: Settings, look: Look, motion: FaceMotion, modifie
     }
 
     var glass by remember { mutableStateOf<Scene.Glass?>(null) }
-    var left by remember { mutableStateOf(0f) }
-    var right by remember { mutableStateOf(0f) }
-    var whole by remember { mutableStateOf(0f) }
+    var left by remember { mutableFloatStateOf(0f) }
+    var right by remember { mutableFloatStateOf(0f) }
+    var whole by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(glass, ink.dark, left, right, whole) {
         if (whole > 0) onGlass(listOfNotNull(glass?.takeIf { ink.dark }), ((max(left, .1f * whole) + min(right, .9f * whole)) / 2 / whole).toDouble())
     }

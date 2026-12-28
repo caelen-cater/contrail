@@ -1,6 +1,5 @@
 package sh.contrail.shared.media
 
-import android.graphics.Canvas
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.view.SurfaceView
@@ -21,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.withTranslation
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.min
 import org.webrtc.RendererCommon
@@ -43,14 +43,14 @@ fun Picture(player: ReceivingPlayer, modifier: Modifier = Modifier) {
     }
 }
 
-private fun shaped(aspect: Float?) = if (aspect == null) Modifier.fillMaxSize() else Modifier.aspectRatio(aspect)
+private fun Modifier.shaped(aspect: Float?) = if (aspect == null) fillMaxSize() else aspectRatio(aspect)
 
 @Composable
 private fun FilmView(film: Film) {
     val aspect by film.aspect.collectAsStateWithLifecycle()
     AndroidView(
         factory = { context -> SurfaceView(context).also(film::show) },
-        modifier = shaped(aspect),
+        modifier = Modifier.shaped(aspect),
         onRelease = film::hide,
     )
 }
@@ -70,7 +70,7 @@ private fun MirrorView(mirror: Mirror) {
                 mirror.screen = this
             }
         },
-        modifier = shaped(aspect),
+        modifier = Modifier.shaped(aspect),
         onRelease = {
             mirror.screen = null
             it.release()
@@ -105,14 +105,8 @@ private fun StillView(still: Still) {
         val scale = min(size.width / it.intrinsicWidth, size.height / it.intrinsicHeight)
         val width = it.intrinsicWidth * scale
         val height = it.intrinsicHeight * scale
-        drawIntoCanvas { canvas ->
-            val native: Canvas = canvas.nativeCanvas
-            native.save()
-            native.translate((size.width - width) / 2, (size.height - height) / 2)
-            it.setBounds(0, 0, width.toInt(), height.toInt())
-            it.draw(native)
-            native.restore()
-        }
+        it.setBounds(0, 0, width.toInt(), height.toInt())
+        drawIntoCanvas { canvas -> canvas.nativeCanvas.withTranslation((size.width - width) / 2, (size.height - height) / 2) { it.draw(this) } }
     }
     LaunchedEffect(still) {
         withFrameNanos { }

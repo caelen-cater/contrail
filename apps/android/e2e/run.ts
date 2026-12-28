@@ -1,0 +1,242 @@
+/**
+ * The television app on an emulator or a television, with a real server, real browsers and its real remote.
+ *
+ *   bun apps/android/e2e/run.ts <apk> [folder for pictures] [only the steps with this in their name]
+ *
+ * adb has to see one device, and it has to reach this computer by its address on the network.
+ */
+import { $, spawn } from 'bun'
+import { networkInterfaces } from 'node:os'
+import { join } from 'node:path'
+import { Person, startBrowser } from '../../../e2e/src/browser.ts'
+import { serveMedia } from '../../../e2e/src/media.ts'
+import { type Receiver, type Relay, ROOT, until, World } from '../../../e2e/src/world.ts'
+import { look, scan, Television } from './tv.ts'
+
+const [apk, folder = 'pictures', only = ''] = process.argv.slice(2)
+if (!apk) throw new Error('Give the APK to test')
+
+const here = Object.values(networkInterfaces()).flatMap(entries => entries ?? []).find(({ family, address }) => family === 'IPv4' && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address))!.address
+
+function expect(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message)
+}
+
+/** The films of the other tests, at an address that the television reaches. */
+async function media(path: string) {
+  const made = await serveMedia(path)
+  const server = Bun.serve({
+    port: 0,
+    hostname: '0.0.0.0',
+    fetch: request => fetch(new URL(new URL(request.url).pathname, made.origin), { method: request.method, headers: request.headers }),
+  })
+  return { origin: `http://${here}:${server.port}`, folder: made.folder, close: () => { made.close(); void server.stop(true) } }
+}
+
+const world = new World()
+const relay: Relay = await world.relayOnTheNetwork()
+const films = await media(join(world.folder, 'media'))
+const browser = await startBrowser()
+const tv = await Television.on(folder)
+/** For the helpers of the other tests, which ask a receiver for its code and its link. */
+const display = { status: async () => ({ pairing: { code: tv.state.code ?? null, url: tv.state.url ?? null } }) } as unknown as Receiver
+
+console.log(`A server at ${relay.origin}, films at ${films.origin}`)
+await $`adb install -r -g ${apk}`.quiet()
+
+const home = (state: { phase: string; url?: string }) => state.phase === 'HOME' && state.url
+
+/** Everyone lets the film play to a moment where it is surely on the display. */
+const settle = () => Bun.sleep(2500)
+
+const steps: Record<string, () => Promise<string | void>> = {
+  async 'the home screen, with a code that can be scanned and typed'() {
+    await tv.open({ server: relay.host, name: 'Kitchen TV', place: 'Chicago,41.88,-87.63,US', weather: '2,40,14,240', hour: '13.0' }, { forget: true })
+    const started = performance.now()
+    const state = await tv.waitFor('a link', home, 60_000)
+    const took = Math.round(performance.now() - started)
+    expect(state.site === relay.host || state.site === relay.origin, `the site is ${state.site}`)
+    await Bun.sleep(15_000)
+    const picture = await tv.picture('home-day')
+    expect(scan(picture) === tv.state.url, `the QR code on the picture says ${scan(picture)}`)
+    expect(look(picture, [0.3, 0.05, 0.7, 0.4]).light > 0.15, 'there is no sky')
+    return `a code after ${took} ms`
+  },
+
+  async 'the sky at other hours'() {
+    for (const [name, settings] of Object.entries({
+      'home-evening': { hour: '18.4' },
+      'home-night': { hour: '22.5', card: 'WIDE' },
+      'home-dusk-detailed': { hour: '19.2', card: 'WIDE', detail: 'DETAILED', date: 'true' },
+      'home-rain': { hour: '15.0', card: 'TALL', detail: 'SIMPLE', date: 'false', weather: '63,100,20,240' },
+    })) {
+      await tv.open({ weather: '2,40,14,240', ...settings })
+      await tv.waitFor('a link', home, 60_000)
+      await Bun.sleep(14_000)
+      const picture = await tv.picture(name)
+      expect(scan(picture) === tv.state.url, `the QR code of ${name} cannot be read`)
+    }
+    await tv.open({ hour: '13.0', weather: '2,40,14,240', card: 'TALL', detail: 'SIMPLE', date: 'false' })
+    await tv.waitFor('a link', home, 60_000)
+  },
+
+  async 'the conformance suite'() {
+    await tv.open({}, {})
+    const { url } = await tv.waitFor('a link', home, 60_000)
+    const run = spawn(['bun', 'spec/conformance/src/main.ts', 'receiver', url!, '--insecure', '--media', `${films.origin}/film.mp4`, '--wait', '60'], { cwd: ROOT, stdout: 'pipe', stderr: 'inherit', stdin: 'pipe' })
+    let rest = ''
+    for await (const chunk of run.stdout.pipeThrough(new TextDecoderStream())) {
+      process.stdout.write(chunk)
+      const lines = (rest + chunk).split('\n')
+      rest = lines.pop()!
+      for (const line of lines) {
+        // The first one is let in with the number, because nobody has pressed a key yet, and the second with the remote.
+        if (/shows a two-digit number/.test(line)) void tv.waitFor('a number', state => state.number).then(async ({ number }) => {
+          await tv.picture('prompt-number')
+          run.stdin.write(`${number}\n`)
+          await run.stdin.flush()
+          await tv.press('DPAD_DOWN')
+        })
+        if (/should ask about/.test(line)) void tv.waitFor('buttons', state => state.approval && !state.number).then(() => Bun.sleep(800)).then(() => tv.picture('prompt')).then(() => tv.allow())
+      }
+    }
+    expect(await run.exited === 0, 'the suite found something')
+  },
+
+  async 'a mirror from the web sender, by typed code'() {
+    await tv.waitFor('home', home)
+    const sam = await Person.arrive(browser)
+    await sam.openPattern()
+    await sam.typeCode(relay, display)
+    const share = sam.page.getByRole('button', { name: 'Share this screen' })
+    await share.waitFor()
+    await share.click()
+    await tv.waitFor('the question', state => state.approval)
+    const tapped = performance.now()
+    await tv.allow()
+    await tv.waitFor('the mirror', state => state.phase === 'LIVE', 30_000)
+    const took = Math.round(performance.now() - tapped)
+    await Bun.sleep(6000)
+    const picture = await tv.picture('mirror')
+    expect(look(picture, [0.1, 0.1, 0.9, 0.9]).varied > 0.05, 'the mirror is one plain colour')
+    // Black would mean that the picture stands still or never came.
+    await Bun.sleep(700)
+    const later = await tv.picture('mirror-later')
+    expect(Buffer.compare(picture.data, later.data) !== 0, 'the mirror does not move')
+    await tv.press('BACK')
+    await Bun.sleep(600)
+    await tv.picture('stop-question')
+    await tv.press('DPAD_CENTER')
+    await tv.waitFor('home after the remote stopped it', home)
+    await sam.leave()
+    return `on the display ${took} ms after it was allowed`
+  },
+
+  async 'links from the web sender: MP4, HLS and a picture'() {
+    const ana = await Person.arrive(browser)
+    await ana.scan(display)
+    await ana.playLink(`${films.origin}/film.mp4`)
+    await tv.allow()
+    await tv.waitFor('the film', state => state.phase === 'LIVE', 30_000)
+    await settle()
+    expect(look(await tv.picture('film'), [0.1, 0.1, 0.9, 0.9]).varied > 0.05, 'the film is one plain colour')
+    await tv.press('DPAD_CENTER')
+    await tv.waitFor('the pause', state => state.paused)
+    await Bun.sleep(400)
+    await tv.picture('film-paused')
+    await ana.see(/Paused/i)
+    await tv.press('DPAD_RIGHT', 'DPAD_CENTER')
+    await tv.waitFor('the film to go on', state => state.paused === false)
+    await ana.playLink(`${films.origin}/hls/index.m3u8`)
+    await tv.waitFor('the stream', state => state.phase === 'LIVE' && state.title !== undefined, 30_000).catch(() => tv.waitFor('the stream', state => state.phase === 'LIVE', 1000))
+    await settle()
+    expect(look(await tv.picture('hls'), [0.1, 0.1, 0.9, 0.9]).varied > 0.05, 'the stream is one plain colour')
+    await ana.playLink(`${films.origin}/plan.png`)
+    await settle()
+    expect(look(await tv.picture('photo'), [0.1, 0.1, 0.9, 0.9]).varied > 0.05, 'the picture is one plain colour')
+    await ana.playLink(`${films.origin}/not-there.mp4`)
+    await tv.waitFor('a word about what went wrong', state => state.notice === 'LOAD', 30_000)
+    await Bun.sleep(600)
+    await tv.picture('notice')
+    await tv.waitFor('home', home, 30_000)
+    await ana.leave()
+  },
+
+  async 'a file from the web sender, over the media connection'() {
+    const ana = await Person.arrive(browser)
+    await ana.scan(display)
+    await ana.page.getByRole('button', { name: /file|photo or video/i }).first().waitFor()
+    await ana.page.locator('input[type=file]').first().setInputFiles(join(films.folder, 'film.mp4'))
+    await tv.allow()
+    await tv.waitFor('the file', state => state.phase === 'LIVE', 40_000)
+    await settle()
+    expect(look(await tv.picture('file'), [0.1, 0.1, 0.9, 0.9]).varied > 0.05, 'the file is one plain colour')
+    await tv.press('MEDIA_STOP')
+    await tv.waitFor('home', home)
+    await ana.leave()
+  },
+
+  async 'the settings, with the remote'() {
+    await tv.press('DPAD_CENTER')
+    await Bun.sleep(900)
+    await tv.picture('settings')
+    await tv.press('DPAD_CENTER')
+    await Bun.sleep(1500)
+    await tv.picture('settings-name')
+    await tv.type(' upstairs')
+    await tv.press('ENTER')
+    await Bun.sleep(1200)
+    await tv.press('DPAD_DOWN', 'DPAD_CENTER')
+    await Bun.sleep(900)
+    await tv.picture('settings-home')
+    await tv.press('BACK', 'DPAD_DOWN', 'DPAD_DOWN', 'DPAD_CENTER')
+    await Bun.sleep(900)
+    await tv.picture('settings-who')
+    await tv.press('BACK', 'BACK')
+    await Bun.sleep(1200)
+    await tv.picture('home-renamed')
+  },
+
+  async 'a server that goes away and comes back'() {
+    await relay.stop()
+    await tv.waitFor('a word about the connection', state => state.problem === 'OFFLINE', 60_000)
+    await Bun.sleep(1500)
+    await tv.picture('offline')
+    await relay.start()
+    await tv.waitFor('a link again', state => home(state) && !state.problem, 90_000)
+  },
+
+  async 'away and back'() {
+    await tv.press('HOME')
+    await Bun.sleep(2000)
+    await $`adb shell am start -W -n sh.contrail.tv/.MainActivity`.quiet()
+    await tv.waitFor('a link', state => home(state) && !state.problem, 30_000)
+    await Bun.sleep(8000)
+    const picture = await tv.picture('home-again')
+    expect(scan(picture) === tv.state.url, 'the code cannot be read after coming back')
+  },
+}
+
+let failed = 0
+for (const [name, step] of Object.entries(steps)) {
+  if (!name.includes(only)) continue
+  const began = performance.now()
+  try {
+    const said = await step()
+    console.log(`pass  ${name}  ${((performance.now() - began) / 1000).toFixed(1)} s${said ? `  ${said}` : ''}`)
+  } catch (error) {
+    failed++
+    console.log(`FAIL  ${name}\n      ${(error as Error).message}`)
+    await tv.picture(`failed-${name.split(/[ ,:]/).slice(0, 3).join('-')}`).catch(() => {})
+    // What was left over from this step would stand in the way of the next one.
+    await tv.open().catch(() => {})
+    await until('home', () => home(tv.state), 60_000).catch(() => {})
+  }
+}
+console.log(failed ? `${failed} failed` : 'All passed')
+tv.close()
+await browser.close()
+films.close()
+if (failed) console.log(world.logs(30))
+await world.close(false)
+process.exit(failed ? 1 : 0)
