@@ -68,7 +68,7 @@ async function display(relay: string, file: string): Promise<void> {
     console.log(`${seen.width}x${seen.height} at ${seen.fps} fps. From drawn to decoded, by the clocks of two computers: ${seen.median} ms, 95 %: ${seen.p95} ms. ${seen.unreadable} of ${seen.frames} pictures were damaged`)
     if (seen.frames < 200 || seen.unreadable > seen.frames * 0.05) throw new Error('that is not a good picture')
   } catch (error) {
-    if (!(error instanceof NotRun)) console.log(world.logs(60))
+    if (!(error instanceof NotRun)) console.log(world.logs(process.env['GST_DEBUG'] ? 3000 : 60))
     throw error
   } finally {
     await world.close(false)

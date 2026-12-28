@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       debug:
-        description: What GStreamer should say about the connection, such as webrtcnice:7,webrtcbin:4
+        description: What GStreamer should say about the connection, such as webrtcnice:7,webrtcbin:4. libnice then says all it can
         default: ''
   push:
     branches: [main]
@@ -100,6 +100,8 @@ jobs:
       - env:
           GST_DEBUG: ${{ inputs.debug }}
           GST_DEBUG_FILE: gstreamer.txt
+          NICE_DEBUG: ${{ inputs.debug && 'all' }}
+          G_MESSAGES_DEBUG: ${{ inputs.debug && 'libnice' }}
         run: |
           chmod +x target/debug/contrail-receiver
           (bun e2e/src/apart.ts display $RELAY link.txt > display.log 2>&1 && echo 0 > display.done || echo 1 > display.done) &
