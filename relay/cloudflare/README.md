@@ -58,6 +58,8 @@ openssl rand -base64 48 | bunx wrangler secret put TOKEN_SECRET
 
 Nobody notices a deployment. Rooms are asleep nearly all the time, and take up the new code when they wake, with their sockets still open: a display that was visited every half minute kept its connection through three deployments. Should Cloudflare restart a room all the same, its devices dial again by themselves. Casts that are running go on in any case, because video does not go through here.
 
+`bun run deploy` also takes along the files that earlier deployments had in `/assets`, for a week after they were last part of a build (`tools/keep.ts`). Without that, a page that is still the old one for some seconds, or one that has been open for hours, would ask for files that are gone. `/files.json` holds the list.
+
 ### The address
 
 The relay is at `https://contrail.sh`, through the two `routes` in `wrangler.toml`. They need records for `contrail.sh` and `www.contrail.sh` in the zone that go through Cloudflare. The records do not have to lead anywhere, because the Worker answers first. To take the relay off the address, delete the two routes in the dashboard (Workers & Pages, contrail, Settings, Domains & Routes): a deployment without them does not remove them.
