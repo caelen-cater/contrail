@@ -69,12 +69,14 @@ void main() {
   if (dot(n, to) > 0.) { n = -n; own = -own; }
   // at the very rim a pixel can lie beside its triangle, where what runs across it goes too far
   float clear_ = clamp(free, 0., 1.);
-  vec3 base = vec3(.8, .81, .82), f0 = vec3(.04), glow = vec3(0.); float rough = .16, coat = 1., metal = 0., matt = .5;
+  vec3 base = vec3(.74, .75, .76), f0 = vec3(.04), glow = vec3(0.); float rough = .16, coat = 1., metal = 0., matt = .5;
   float w = max(length(fwidth(rest)) * .75, 1e-4), side = sign(rest.x);
 
   if (skin == ${SKIN.body}) {
     float s = rest.z - (${NOSE}.), y = rest.y;
-    base = mix(vec3(.8, .81, .82), vec3(.56, .585, .61), .75 * smoothstep(-1.5 - w, -1.5 + w, -y - 3.2 + 1.2 * 0.) );
+    // sheets that were painted on different days
+    vec2 sheet = vec2(s / 2.12, atan(rest.x, y) * 2.4); float edge_ = clamp(.02 / w, 0., 1.);
+    base *= 1. + (lot(dot(floor(sheet), vec2(1., 57.)) + 3. * side) - .5) * .035 * edge_;
     if (mark.x < 90.) {
       float wall = across(abs(y - .62) - .175, w * .8) * smoothstep(.5, .8, abs(own.x));
       // windows: a row on each side, with gaps where the doors are
@@ -113,24 +115,23 @@ void main() {
       lines = max(lines, line((c - .62) * chord, .02, cw) * step(4.4, l) * step(l, 20.6) * top);
       for (int i = 0; i < 4; i++) { float x = i == 0 ? 9.9 : i == 1 ? 20.8 : i == 2 ? 26.6 : 12.4; lines = max(lines, line(l - x, .035, cw) * step(back, c)); }
       for (int i = 0; i < 5; i++) lines = max(lines, line(l - (9.9 + 2.68 * float(i)), .02, cw) * step(.62, c) * step(c, back) * top);
-      if (l > 27.8) { float up_ = smoothstep(27.8, 29.6, l); base = mix(base, vec3(.8, .81, .82), up_); }
+      if (l > 27.8) { float up_ = smoothstep(27.8, 29.6, l); base = mix(base, vec3(.74, .75, .76), up_); }
     }
     base *= 1. - .42 * lines;
   } else if (skin == ${SKIN.fin}) {
     vec2 p = vec2(rest.z - 26.55, rest.y - 6.7); p = vec2(p.x + p.y, p.y - p.x) * .70711;
     const float S = .0335;
     vec3 c = ground; float one = across(capsule(p - vec2(-12. , 40.) * S * vec2(-1., 1.), 27. * S, 13. * S), w), two = across(capsule(p, 59. * S, 13. * S), w), three = across(capsule(p - vec2(12., -40.) * S, 27. * S, 13. * S), w);
-    base = mix(mix(mix(vec3(.8, .81, .82), streak[0], one), streak[1], two), streak[2], three);
+    base = mix(mix(mix(vec3(.74, .75, .76), streak[0], one), streak[1], two), streak[2], three);
     base *= 1. - .3 * line(rest.z - mix(29.2, 31.2, (rest.y - 2.) / 10.), .03, w);
     glow += night * base * .012 * smoothstep(12., 3., rest.y);
   } else if (skin == ${SKIN.cowl}) {
-    base = vec3(.8, .81, .82);
     if (mark.x < -3.) { float seams = max(line(mark.x + 7.95, .02, w), line(mark.x + 5.35, .02, w)); base *= 1. - .3 * seams; }
   } else if (skin == ${SKIN.metal}) { metal = 1.; base = vec3(0.); f0 = vec3(.86, .87, .88); rough = .13; coat = 0.;
   } else if (skin == ${SKIN.dark}) { base = vec3(.05); rough = .5; coat = 0.;
   } else if (skin == ${SKIN.fan}) {
     vec2 p = vec2(abs(rest.x) - ${ENGINE[0]}, rest.y - (${ENGINE[1]})); float a = atan(p.y, p.x), r = length(p);
-    float blades = .5 + .5 * sin(a * 22. + r * 2.6 + spin); base = vec3(.09, .095, .1) * mix(.8, 1.15, blades * clamp(.06 / w, 0., 1.)); f0 = vec3(.3); rough = .38; coat = 0.; base *= mix(.35, 1., smoothstep(1.43, 1.2, r));
+    float blades = .5 + .5 * sin(a * 22. + r * 2.6 + spin); base = vec3(.17, .175, .18) * mix(.62, 1.2, blades * clamp(.06 / w, 0., 1.)); f0 = vec3(.42, .43, .45); rough = .34; coat = 0.; base *= mix(.35, 1., smoothstep(1.43, 1.2, r));
   } else if (skin == ${SKIN.spinner}) {
     vec2 p = vec2(abs(rest.x) - ${ENGINE[0]}, rest.y - (${ENGINE[1]})); base = vec3(.07); rough = .3;
     float a = atan(p.y, p.x) / 6.2832 + spin * .16, r = length(p); base = mix(base, vec3(.75), across(abs(fract(a + r * 2.1) - .5) * r * 6. - .22, w * 2.) * across(r - .3, w));
