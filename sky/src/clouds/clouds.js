@@ -284,7 +284,7 @@ void main() {
 // Puts the few pixels of this frame into the picture that has gathered so far, there where the clouds have moved to.
 const SETTLE = `
 in vec2 uv; uniform sampler2D light, where, before, beforeWhere;
-uniform mat4 fromClip, fromView, clipBefore; uniform vec4 cloudBox[${MOST}], cloudMoved[${MOST}], eyeUp; uniform int cloudLayers; uniform vec2 full, few, nudge; uniform vec3 still; uniform float often, fresh, dimmer; // still: how far the camera has come, for what stands still; dimmer: this frame's exposure over that of the last
+uniform mat4 fromClip, fromView, clipBefore; uniform vec4 cloudBox[${MOST}], cloudMoved[${MOST}], eyeUp; uniform int cloudLayers; uniform vec2 full, few, nudge; uniform vec3 still; uniform float often, fresh, dimmer, haste; // still: how far the camera has come, for what stands still; dimmer: this frame's exposure over that of the last
 layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
 const float KEEP = 14.0;
 // Bright light is pressed together before it is averaged, or a few pixels would outshine all others. The light is that of
@@ -312,7 +312,7 @@ void main() {
     ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most);
     vec4 s = flat4(texelFetch(light, c, 0)), w = texelFetch(where, c, 0);
     vec2 off = (vec2(here + ivec2(x, y)) * often + nudge) - gl_FragCoord.xy; float d2 = dot(off, off);
-    float k = exp(-d2 * (often > 2.5 ? 0.6 : 1.4)), r = exp(-d2 * 0.7 / (often * often));
+    float k = exp(-d2 * (often > 2.5 ? 0.6 : often > 1.5 ? 1.4 : 5.0)), r = exp(-d2 * 0.7 / (often * often));
     sum += s * k; all += k; best = max(best, k); rough += s * r; allRough += r; shade += w.g * r;
     float near = (0.02 * r + k) * s.a; way += near * w.r; covered += near;
     mean += s; square += s * s; least = min(least, s); top = max(top, s);
@@ -341,20 +341,22 @@ void main() {
     float other = smoothstep(0.35, 0.8, apart) * smoothstep(0.003, 0.02, length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01));
     vec4 middle = mean, room = top.a > 0.0 ? spread * 1.6 + 0.02 * mean + 0.002 : vec4(0.0);
     // With few rays the edge of a cloud may lie between them.
-    vec4 kept = often > 2.5 ? clamp(old, min(least, middle - room), max(top, middle + room)) : clamp(old, min(least, middle - room), middle + room);
+    // It is drawn back towards the middle as a whole and not colour by colour, or rims would turn blue.
+    vec4 low = min(least, middle - room), high = often > 2.5 ? max(top, middle + room) : middle + room, half_ = max(0.5 * (high - low), 1e-5), from = old - 0.5 * (low + high), over = abs(from) / half_;
+    vec4 kept = 0.5 * (low + high) + from / max(1.0, max(max(over.r, over.g), max(over.b, over.a)));
     // Where hardly anything moves, near or far, what has gathered is right even if this frame's rays have missed a small cloud.
     float parallax = length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01) * full.y / (2.0 * fromClip[1][1]);
     kept = mix(old, kept, smoothstep(0.1, 0.5, max(parallax, 0.3 * length((then - uvHere) * full))));
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
     old = mix(tame(kept), rough, other); count *= clamp(1.0 - off * 2.0, 0.15, 1.0) * (1.0 - other);
     // What rushes by, or is so far away that it is only a pattern, is better soft and right than sharp and late.
-    count *= 1.0 - max(0.85 * smoothstep(6.0, 40.0, parallax), smoothstep(250.0, 380.0, spot.r) * step(0.5, parallax));
+    count *= (1.0 - 0.85 * smoothstep(6.0, 40.0, parallax)) * (1.0 - haste);
     shade = mix(shade, oldPlace.g, 0.9 * (1.0 - other));
     if (oldPlace.a < 390.0 && covered > 1e-4) distant = mix(distant, oldPlace.a, (1.0 - other) * (1.0 - 0.6 * best));
   }
   // Until enough has gathered, what lies round about helps out.
   float share = best / (count + best);
-  vec4 seen = mix(rough, now, clamp(count * 0.5, 0.0, 1.0) * step(0.02, best));
+  vec4 seen = mix(rough, now, (often > 1.5 ? smoothstep(0.8, 4.0, count) : 1.0) * step(0.02, best));
   if (count < 0.5) share = 1.0;
   result = full4(tame(mix(old, seen, share)));
   place = vec4(spot.r, shade, min(count + best, KEEP), distant);

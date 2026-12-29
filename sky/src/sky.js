@@ -90,8 +90,8 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   /** Makes room for a picture of this size, in pixels of the canvas. */
   const resize = (width, height) => {
     size = [width, height]; const by = Math.min(q.inner, Math.sqrt(q.most / (width * height))); inner = [width, height].map(v => Math.max(1, Math.round(v * by)))
-    const [w, h] = inner, small = [Math.ceil(w / q.often), Math.ceil(h / q.often)]
-    few.size(...small); glass.size(Math.ceil(w / 9), Math.ceil(h / 9)); veil.size(Math.ceil(w / 2), Math.ceil(h / 2)); land.size(Math.ceil(w * q.land), Math.ceil(h * q.land)); light.size(w, h); glare.size(w, h)
+    const [w, h] = inner
+    often = 0; glass.size(Math.ceil(w / 9), Math.ceil(h / 9)); veil.size(Math.ceil(w / 2), Math.ceil(h / 2)); land.size(Math.ceil(w * q.land), Math.ceil(h * q.land)); light.size(w, h); glare.size(w, h)
     if (over) gl.deleteFramebuffer(over)
     over = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, over); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, light.texture.texture, 0)
     if (many) { gl.deleteFramebuffer(many.frame); for (const b of many.buffers) gl.deleteRenderbuffer(b) }
@@ -139,7 +139,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
       keyTo: key.towards, keyLight: key.light, keyFlat: [dot(key.towards, east), dot(key.towards, up), dot(key.towards, south)], keyIsMoon: key === frame.moon ? 1 : 0,
       billows: billows.volume, ...far.values, worldThere: coming(), worldRim: world?.rim ? (world.rim[2] - world.rim[0]) / 2 : 1,
       mirrorThere: 0, cloudsMirrored: glass.textures[0], towns: glows(position), townLight: smooth(0.1, 0.8, frame.night) * 0.0042 * frame.camera.exposure,
-      fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, few: [few.width, few.height], often: q.often, effort: [q.steps, q.lights, q.shafts],
+      fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, effort: [q.steps, q.lights, q.shafts],
       grain: undefined, ice: ice.picture, starsTurn: frame.stars, moonNorth: frame.moonNorth, ...heaven.values,
     })
   }
@@ -147,12 +147,17 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   /** For whoever wants to know what each piece of a frame costs. */
   const done = name => sky.watch?.(name)
   const swap = list => list.push(list.shift())
-  const spotOf = n => { const spots = NUDGES[q.often], spot = spots[n % spots.length], round = 1 + Math.floor(n / spots.length) % 16; return [spot[0] + halton(round, 2), spot[1] + halton(round, 3)] }
+  let often = 0, haste = 0
+  const spotOf = (n, often) => { const spots = NUDGES[often], spot = spots[n % spots.length], round = 1 + Math.floor(n / spots.length) % 16; return [spot[0] + halton(round, 2), spot[1] + halton(round, 3)] }
 
   /** The clouds of this frame: some new rays into them, and their way into what has gathered. */
   const castClouds = frame => {
-    const { position } = frame.camera, before = last?.clouds, nudge = spotOf(frames)
-    cast = { ...shared, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
+    const { position } = frame.camera, before = last?.clouds, high = heightOf(position)
+    // On a fast way down from far above, or up there, what was before is of little use, and there is little else to draw: more rays then.
+    haste = before ? smooth(0.008, 0.025, long(less(position, before.position)) / Math.max(high - 3000, 1500)) : 0
+    const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)
+    if (now !== often) { often = now; few.size(Math.ceil(inner[0] / often), Math.ceil(inner[1] / often)) }
+    cast = { ...shared, few: [few.width, few.height], often, haste: often === 1 ? 1 : haste, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
     flat(gl); few.bind(); clouds.march.use().set(cast); whole(gl); done('clouds')
     frames++
   }
@@ -207,8 +212,8 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
       if (++idle === 600) { thin.forget(); for (const t of trailing) t.forget(); if (many) { gl.deleteFramebuffer(many.frame); for (const b of many.buffers) gl.deleteRenderbuffer(b); many = null } } // nobody has flown by for a while
       return
     }
-    idle = 0; thin.size(few.width, few.height)
-    const nudge = spotOf(turns * 3 + frames), { position, exposure } = frame.camera, before = last?.trails, gone = before ? frame.time - before.time : 0, one = frame.flights.at(-1), way = one.forward.map(v => v * (one.speed ?? 236))
+    idle = 0; thin.size(Math.ceil(inner[0] / q.often), Math.ceil(inner[1] / q.often))
+    const nudge = spotOf(turns * 3 + frames, q.often), { position, exposure } = frame.camera, before = last?.trails, gone = before ? frame.time - before.time : 0, one = frame.flights.at(-1), way = one.forward.map(v => v * (one.speed ?? 236))
     // A trail hangs in the air. But who flies beside its aircraft sees its shape stand still and its lumps rush past.
     const beside = long(less(frame.camera.moves, way)) < 0.35 * long(way), wind = beside ? way : one.wind ?? [0, 0, 0]
     const all = frame.flights.map(f => frame.night && !f.unseen ? { ...f, flash: craft.glow(frame, f) } : f)
@@ -292,6 +297,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
       if (!able()) return
       const cold = cameFar(moment), { camera, time = 0 } = moment, rest = !cold && still && q.phases > 1 && sameAs(still.at, [...camera.position, ...camera.forward, camera.fov ?? 50], 1e-6) && dot(unit(moment.sun.towards), still.sun) > 1 - 2e-7
       still = { at: [...camera.position, ...camera.forward, camera.fov ?? 50], sun: unit(moment.sun.towards), frames: rest ? still.frames + 1 : 0 }
+      let warm = 0
       const frame = begin(moment, cold)
       if (sky.resting = rest && still.frames > 24) {
         // The camera stands still: a new picture of clouds and land is made over some frames, a part of it in each. Aircraft and wind go on.
@@ -299,7 +305,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
         if (step === 0) castClouds(frame); if (step === 1 && cast) settleClouds(); if (step === 2) drawLand(frame, false); if (step === 3 && drawn) gatherLand()
         drawTrails(frame); compose(frame, blownSince(frame)); finish(frame, undefined, step >= 4)
       } else {
-        for (let i = cold ? q.often * q.often : 1; i > 0; i--) { castClouds(frame); settleClouds() }
+        do { castClouds(frame); settleClouds() } while (cold && ++warm < often * often)
         for (let i = cold ? COLD : 1; i > 0; i--) { drawLand(frame, cold); gatherLand() }
         for (let i = cold && frame.flights.length ? q.often * q.often : 1; i > 0; i--) { drawTrails(frame); if (i > 1) turns++ }
         compose(frame, [0, 0, 0]); finish(frame)
@@ -315,7 +321,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
       const sum = target(gl, ['rgba16f']).size(...inner)
       for (let i = 0; i < passes; i++) {
         const frame = begin(moment, false, [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5])
-        for (let k = i ? 1 : q.often * q.often; k > 0; k--) { castClouds(frame); settleClouds(); if (!await rest()) return sum.forget() }
+        for (let k = 0; !k || (!i && k < often * often); k++) { castClouds(frame); settleClouds(); if (!await rest()) return sum.forget() }
         for (let k = i ? 1 : COLD; k > 0; k--) { drawLand(frame, !i); gatherLand(); if (!await rest()) return sum.forget() }
         drawTrails(frame); compose(frame, [0, 0, 0])
         sum.bind(); flat(gl, 'over'); gl.blendColor(0, 0, 0, 1 / (i + 1)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
