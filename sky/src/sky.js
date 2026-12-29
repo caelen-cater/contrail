@@ -56,7 +56,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const two = more => target(gl, ['rgba16f', 'rgba16f'], more), pair = () => [two(), two()]
   // What gathers has two pictures, the one of now and the one before, and a small one with the new rays of a frame.
-  const few = two({ near: true }), thin = two({ near: true }), land = target(gl, ['rgba16f', 'depth32'], { near: true }), cloudy = pair(), solid = pair(), trailing = pair(), glass = two(), veil = two()
+  const few = two({ near: true }), thin = two({ near: true }), land = target(gl, ['rgba16f', 'depth32'], { near: true }), cloudy = pair(), solid = pair(), trailing = pair(), glass = target(gl, ['rgba16f', 'rgba16f'], { levels: true }), veil = two()
   const light = target(gl, ['rgba16f', 'rg16f']), scene = { width: 0, height: 0, frame: null, far: null }
   let over = null, idle = 0, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
   const everything = { source: common, values: () => shared }, below = { source: `${common} ${LAID}`, corners: `${common} uniform float worldThere;`, values: () => shared }
@@ -176,11 +176,11 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
 
   /** The clouds as the sea mirrors them: seen from as far below the water as the camera is above it, in few pixels. */
   const mirrorClouds = frame => {
-    const { position } = frame.camera, high = heightOf(position); shared.mirrorThere = 0; shared.cloudsMirrored = glass.textures[0]
+    const { position } = frame.camera, high = heightOf(position); shared.mirrorThere = 0; shared.mirrorSpread = 1; shared.cloudsMirrored = glass.textures[0]
     if (!world || !since || high > 6000 || q.world < 1) return
     const up = upOf(position), at = position.map((v, i) => v - 2 * high * up[i]), flip = Float64Array.from({ length: 16 }, (_, i) => { const c = i >> 2, r = i & 3; return c > 2 || r > 2 ? +(c === r) : +(c === r) - 2 * up[c] * up[r] })
     flat(gl); glass.bind(); clouds.march.use().set({ ...shared, grain: blue, fresh: 1, eye: at, eyeUp: [...up, -high], fromView: multiply(flip, shared.fromView), full: [glass.width, glass.height], often: 1, nudge: [0.5, 0.5], turn: frames % 1024 }); whole(gl)
-    shared.mirrorThere = smooth(6000, 2500, high); done('mirror')
+    glass.texture.mips(); shared.mirrorThere = smooth(6000, 2500, high); shared.mirrorSpread = frame.projection[5] / 2; done('mirror')
   }
 
   /** Thin ice high up. */

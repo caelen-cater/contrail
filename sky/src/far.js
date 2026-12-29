@@ -104,14 +104,14 @@ vec3 farGround(vec3 at, vec3 ray, float size) {
 
 // What the world itself asks: the sky as its water shows it, and how it is laid into the picture.
 export const LAID = `
-uniform sampler2D cloudsMirrored; uniform float mirrorThere;
-/** The sky with its clouds as level water shows it: r goes up from the water. */
-vec3 mirrored(vec3 r) {
+uniform sampler2D cloudsMirrored; uniform float mirrorThere, mirrorSpread;
+/** The sky with its clouds as water shows it: r goes up from the water, rough is how much its small waves lean, which draws all that it shows out up and down. */
+vec3 mirrored(vec3 r, float rough) {
   vec3 sky = skyIn(r); if (mirrorThere <= 0.0) return sky;
   vec4 clip = toClip * vec4(r - 2.0 * eyeUp.xyz * dot(r, eyeUp.xyz), 0.0); if (clip.w <= 0.0) return sky;
-  vec2 spot = clip.xy / clip.w * 0.5 + 0.5, out_ = max(abs(spot - 0.5) - 0.5, 0.0); spot = clamp(spot, 0.004, 0.996); vec2 soft = 1.0 / vec2(textureSize(cloudsMirrored, 0));
-  vec4 cloud = 0.5 * textureLod(cloudsMirrored, spot, 0.0) + 0.25 * (textureLod(cloudsMirrored, spot + vec2(0.0, 1.6) * soft, 0.0) + textureLod(cloudsMirrored, spot - vec2(0.0, 1.6) * soft, 0.0)); cloud *= mirrorThere;
-  return sky * (1.0 - cloud.a) + cloud.rgb;
+  vec2 spot = clip.xy / clip.w * 0.5 + 0.5; float reach_ = rough * 3.2 * mirrorSpread, level = clamp(log2(max(reach_ * float(textureSize(cloudsMirrored, 0).y) * 0.5, 1.0)), 0.0, 4.5); vec4 cloud = vec4(0.0);
+  for (int k = -2; k <= 2; k++) cloud += (k == 0 ? 0.3 : abs(k) == 1 ? 0.23 : 0.12) * textureLod(cloudsMirrored, clamp(spot + vec2(0.0, float(k) * 0.5 * reach_), 0.02, 0.98), level);
+  cloud *= mirrorThere; return sky * (1.0 - cloud.a) + cloud.rgb;
 }
 uniform float worldThere, worldRim, dieTurn; // how much of the world has come in already; half as wide as its maps are
 /** A number between 0 and 1 for a pixel, another one in every frame: what covers a third of a pixel is drawn in a third of the frames. */

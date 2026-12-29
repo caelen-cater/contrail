@@ -62,20 +62,51 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
 - A page that hides the canvas simply does not call `draw`. After more than half a second, or a far jump, a picture is built
   anew within the call, which takes as long as several frames.
 
-## Who works where
-
-`src/sky.js` puts it together. `src/air.js` (the one air), `src/light.js` (sun, moon, exposure), `src/clouds/` (volumes, rays, gathering),
-`src/picture.js` (what is behind, glare, film), `src/gl.js` and `src/math.js` (the one helper of each kind) belong to the join;
-`src/weather/` (kinds of cloud, ice, heaven, what falls) to the weather; `src/world/` is the land, `src/flights/` the aircraft and their trails.
-
 ## How it is one picture
 
-- **One light.** Every shader begins with the same text (`air.source`, `CLOUDS`) and is given the same values: `sunAt`, `moonAt`,
-  `skyAt(place, normal)`, `skyIn(direction)`, `shadeAt`, `airTo`, and `seen(light, place)`, which lays air and clouds before
-  something. All light is written times `exposure`.
-- **One horizon.** The tables of the air lie round the true horizon of the camera, and nothing mixes across it.
-- **Clouds first.** Clouds are drawn as if nothing else existed. Whatever is solid asks `cloudsTo(place)` how much of them lies
-  before it, for each of its samples. So nothing in front of a cloud has a halo.
+- **One light.** Every shader begins with the same text (`air.source`, `CLOUDS`, `MORE`) and is given the same values: `sunAt`, `moonAt`,
+  `skyAt(place, normal)`, `skyIn(direction)`, `shadeAt(place)`, `airTo(place)`, `cloudsTo(place)`. All light is written times `exposure`, because
+  a moonlit field is a hundred thousand times darker than a sunlit one.
+- **One air** (`air.js`, after Hillaire 2020): what it lets through and what it throws on, for sun and moon at once, from the ground to
+  400 km. Its tables take a millisecond, so haze and sun may change in every frame. They lie round the true horizon of the camera, and
+  nothing mixes across it: sky, sea, land and clouds meet in one line at every height.
+- **Clouds first** (`clouds/`). They are drawn as if nothing else existed: a ray for every ninth or sixteenth pixel, put into what has
+  gathered, there where wind and camera have moved it. Whatever is solid writes down how much of the clouds lies before it, for each of
+  its samples, and they are laid over it afterwards. So nothing in front of a cloud has a halo, and a hill can stand in one.
+- **Land with few pixels** (`gather.js`). Land and sea are drawn at 0.6 to 0.8 of the size, every frame a little beside the last, and gathered
+  the same way. Masts, lamps and hedges stand still, and the dearest part costs less than half. What covers a third of a pixel (leaves,
+  the rim of the maps, the world while it comes in) is drawn in a third of the frames.
+- **Trails** are gathered like clouds; far ones, which are threads, get a ray for every pixel. **Aircraft** come last, at full size with four
+  samples, and ask what clouds and trails lie before them.
+- **The sea** mirrors the sky and the clouds that are there: they are drawn once more, very small, from as far below the water as the
+  camera is above it. **Towns** shine at the clouds above them.
+- **From far above** (`far.js`) the earth is one picture of 5200 km, drawn at the start: coasts that go on where the maps of the world end, large
+  weather, the lights of towns. Clouds beyond 110 to 230 km, and all of them from above 45 to 90 km, are a pattern of it. The same picture
+  thins the clouds where the weather is better, so that nobody sees them repeat.
+- **The film** (`picture.js`, `light.js`): the camera opens for the height of the sun and a little for what it sees, worked out from this very
+  picture, so it never lags; glare; a curve in which bright colours run into each other.
+- **On a fast way down** what was before is of little use: then more rays are sent, and nothing is looked back at.
+- **A camera that stands still** gets a new picture of clouds and land over five or six frames, a part of it in each. Aircraft go on in every
+  frame, and between two pictures the wind takes the clouds along.
+- **Steps**: `best`, `good`, `low`, `least` (`QUALITY` in `sky.js`). With 'auto' the step follows from how long the card is busy: down at once, up slowly,
+  never again to one that was too dear, and it is remembered. Nothing jumps when it changes, because what has gathered goes on.
+- **A lost card** is noticed, and everything is made again.
+
+## Working on it
+
+`src/sky.js` puts it together. `air.js`, `light.js`, `clouds/`, `gather.js`, `picture.js`, `far.js`, `gl.js` and `math.js` are the join; `weather/` has the kinds of
+cloud, ice, mist, what falls, sun, moon and stars; `world/` the land and what stands on it; `flights/` the aircraft, their trails and the traffic.
+
+- No shader may ask for more than 16 textures: many cards have no more. `gl.js` refuses it everywhere. The ground has 16, so whoever adds
+  one to the text that all share has to take one away.
+- `node e2e/graphics/sky.mjs chromium` draws the main views small, without a graphics card, and compares them with `test/`; `--keep` writes
+  those anew. `.github/workflows/sky.yml` does it for every change, in Chromium and in WebKit.
+- `gh workflow run film.yml -f folder=sky -f shots=bay,cost-bay-good -f machine=macos-15` films views and measures them on a real card.
+  `cost-*` in `shots.json` are for the numbers, `small-*` for machines without a card. More words for the address are in `page.js`.
+
+## What it costs
+
+Being measured.
 
 ## Licences
 
