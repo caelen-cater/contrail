@@ -288,7 +288,9 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     return frame
   }
   const sameAs = (a, b, most) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > most) return false; return true }
-  const cameFar = moment => { const { time = 0, camera: { position, forward }, sun } = moment, ratio = last ? lightOf(moment).exposure / last.exposure : 1; return !last || dot(unit(sun.towards), last.sun) < 0.97 || ratio > 2.2 || ratio < 0.45 || Math.abs(time - last.time) > 0.6 || long(less(position, last.position)) > Math.max(400, 0.2 * heightOf(position)) || dot(unit(forward), last.forward) < 0.92 }
+  /** Whether clouds are in the sky at once that were not there a moment ago: another weather, and not one that came slowly. */
+  const strange = weather => last.weather && complete(weather, seed).layers.some(it => (it.less ?? 0) < 150 && !last.weather.layers.some(o => o.key === it.key))
+  const cameFar = moment => { const { time = 0, camera: { position, forward }, sun } = moment, ratio = last ? lightOf(moment).exposure / last.exposure : 1; return !last || strange(moment.weather) || dot(unit(sun.towards), last.sun) < 0.97 || ratio > 2.2 || ratio < 0.45 || Math.abs(time - last.time) > 0.6 || long(less(position, last.position)) > Math.max(400, 0.2 * heightOf(position)) || dot(unit(forward), last.forward) < 0.92 }
 
   let places = null
   const sky = {
@@ -319,7 +321,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
         for (let i = cold && frame.flights.length ? q.often * q.often : 1; i > 0; i--) { drawTrails(frame); if (i > 1) turns++ }
         compose(frame, [0, 0, 0]); finish(frame)
       }
-      Object.assign(last, { position: [...frame.camera.position], time: frame.time, forward: frame.camera.forward, sun: frame.sun.towards, exposure: frame.camera.exposure })
+      Object.assign(last, { position: [...frame.camera.position], time: frame.time, weather: frame.weather, forward: frame.camera.forward, sun: frame.sun.towards, exposure: frame.camera.exposure })
     },
     /** The same picture, finished with many passes that each look a little beside the last, a slice at a time. */
     async still(moment, { passes = 16, budget = 12, signal } = {}) {

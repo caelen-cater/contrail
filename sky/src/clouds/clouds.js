@@ -81,7 +81,7 @@ float shadeIn(int n, vec3 at, float high) {
 // The same for the layers above one of them.
 float shadeOver(int but, vec3 at, float high) { float left = cloudOver.z; for (int n = 0; n < cloudLayers; n++) if (n != but && cloudBox[n].z > cloudBox[but].z) left *= shadeIn(n, at, high); return left; }
 /** Light that has found its way through a closed cover has lost most of its colour. */
-vec3 dulled(vec3 c) { return mix(c, dot(c, vec3(0.3, 0.5, 0.2)) * vec3(0.93, 1.0, 1.09), 0.72); }
+vec3 dulled(vec3 c) { return mix(c, dot(c, vec3(0.3, 0.5, 0.2)) * vec3(0.965, 1.0, 1.04), 0.74); }
 /** How bright everything is below a closed cover: what seeps through it. */
 vec3 seepAt(vec3 at) { vec3 up = upAt(at); vec3 all = cloudOver.y * (keyLight * lightAt(heightOf(at) * 1e-3, dot(up, keyTo)) * exposure * max(dot(up, keyTo), 0.0) + skyAt(at, up)) / PI; return dulled(all); }
 /**
