@@ -44,6 +44,7 @@ float lessAt(int n, vec3 q, float spare) {
 float frail, pockets; // how much of its water a cloud has at the last place that was asked about, and whether that is a thick or a thin part of its inside, from -1 to 1
 float depthAt(int n, vec3 q, vec2 e, float wide, bool near, out float soft, out float crease) {
   float size = cloudForm[n].x, level = cloudLook[n].z, high = q.y; q /= size; wide /= size;
+  e.y = mix(e.y, 1.0, 0.85 * smoothstep(30.0, 240.0, cloudFade[n].x / size)); // what goes when the weather changes goes in shreds, and comes so
   float weak = max(e.y, 0.0), boils = max(-e.y, 0.0), y = q.y - cloudBox[n].w / size, side = smoothstep(5.0, 100.0, y * 1.1 + 25.0 - e.x / size), calm = mix(1.0, mix(mix(0.3, 1.0, side), 1.0, smoothstep(0.0, mix(260.0, 110.0, weak), y)), level); // the foot is level, but its edge is ragged
   vec4 b = textureLod(billows, q * vec3(20.0 / 32000.0, 17.0 / 32000.0, 20.0 / 32000.0), log2(max(wide, 1.0) / 12.5)) - 0.74;
   float torn = clamp(weak + cloudForm[n].w + b.r * 1.2 + 0.12 + (0.38 * side * smoothstep(420.0, 60.0, y) - 0.35 * smoothstep(0.0, 700.0, y)) * level - 0.4 * boils, 0.0, 1.0), push = calm * cloudForm[n].y;
