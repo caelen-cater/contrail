@@ -36,7 +36,7 @@ export function stage(age, { life = 1500, shear = SHEAR, strength = 1, bold = 1,
   const through = 8 * smooth(0.1, 1, age) * (1 - 0.55 * smooth(20, 200, age))
   const thick = through / (1.7 * radius) * (1 - smooth(150, 420, age)) * strength
   const veil = wake.vortex * mix(0.42, 0.75, smooth(20, 160, age)) + radius * 0.4
-  const curtain = 0.75 * smooth(9, 70, age) / (2 * veil) * (1 - smooth(130, 400, age)) * strength
+  const curtain = 0.36 * smooth(9, 70, age) / (2 * veil) * (1 - smooth(130, 400, age)) * strength
   const tall = 0.52 * sunk + radius * 0.9 + 0.05 * Math.sqrt(age) * 6
   const wide = Math.sqrt(34 * 34 + 2 * 11 * age)
   const band = 1.7 * old * leave * (1 - 0.55 * smooth(300, 1500, age)) / (1.5 * tall) * strength

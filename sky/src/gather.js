@@ -13,7 +13,7 @@ layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
 ${SOUND}float bright(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 ${soft ? `
 vec4 press(vec4 c) { return vec4(c.rgb / (1.0 + 1.2 * bright(c.rgb) / max(c.a, 1e-4)), c.a); }
-vec4 loose(vec4 c) { c.a = clamp(c.a, 0.0, 1.0); c.rgb *= min(1.0, 0.8 * c.a / max(bright(c.rgb), 1e-6)); return vec4(c.rgb / max(1.0 - 1.2 * bright(c.rgb) / max(c.a, 1e-4), 0.02), c.a); }
+vec4 loose(vec4 c) { c.a = clamp(c.a, 0.0, 1.0); c.rgb *= min(1.0, 0.68 * c.a / max(bright(c.rgb), 1e-6)); return vec4(c.rgb / max(1.0 - 1.2 * bright(c.rgb) / max(c.a, 1e-4), 0.02), c.a); }
 float farOf(ivec2 c, float slant) { vec4 f = texelFetch(away, c, 0); return f.a > 0.004 ? f.r / f.a : 4000.0; }` : `
 vec4 press(vec4 c) { return vec4(c.rgb / (1.0 + bright(c.rgb)), c.a); }
 vec4 loose(vec4 c) { return vec4(c.rgb / max(1.0 - bright(c.rgb), 0.004), clamp(c.a, 0.0, 1.0)); }

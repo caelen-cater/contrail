@@ -22,7 +22,7 @@ void medium(float h, out vec3 thin, out float thick, out vec3 lost) {
   h = max(h, 0.0);
   thick = exp(-h / 1.2) * haze * 3.996e-3;
   thin = exp(-h / 8.0) * vec3(5.802e-3, 13.558e-3, 33.1e-3);
-  lost = thin + thick * 1.11 + vec3(0.55e-3, 1.35e-3, 0.075e-3) * max(0.0, 1.0 - abs(h - 25.0) / 15.0);
+  lost = thin + thick * 1.11 + vec3(1.5e-3, 1.55e-3, 0.08e-3) * max(0.0, 1.0 - abs(h - 25.0) / 15.0);
 }
 // Where a ray from the height h with the cosine mu meets the shell at the height to: the nearer or the farther place, -1 if it never does.
 float meets(float h, float mu, float to, bool far) {
