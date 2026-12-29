@@ -61,7 +61,6 @@ import sh.contrail.shared.design.Cut
 import sh.contrail.shared.design.Tokens
 import sh.contrail.shared.design.type
 import sh.contrail.shared.display.Ink
-import sh.contrail.sky.Look
 
 /**
  * The whole app, made as the home screen of a display is: the living sky behind everything, a name at the top left, and
@@ -75,7 +74,7 @@ fun PhoneScreen(
     view: SendView,
     page: Page,
     around: Around,
-    look: Look,
+    ink: Ink,
     hands: Hands,
     onPage: (Page) -> Unit,
     modifier: Modifier = Modifier,
@@ -111,7 +110,7 @@ fun PhoneScreen(
         if (!view.ready) return@BoxWithConstraints
 
         val edge = if (low) 16.dp else if (wide) 28.dp else 12.dp
-        TopBar(view, page, look, onPicture, hands, onPage, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+        TopBar(view, page, ink, onPicture, hands, onPage, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
             // On a phone on its side the card reaches up to where the settings would be.
             .then(if (low) Modifier.padding(end = 404.dp + edge) else Modifier).padding(horizontal = if (wide) edge else 20.dp, vertical = if (wide) 18.dp else 8.dp))
 
@@ -202,8 +201,7 @@ data class PhoneSettings(
 
 /** The mark on the start screen, and the name of the display where its own home screen has it. */
 @Composable
-private fun TopBar(view: SendView, page: Page, look: Look, onPicture: Boolean, hands: Hands, onPage: (Page) -> Unit, modifier: Modifier) {
-    val ink = remember(look) { Ink.on(look) }
+private fun TopBar(view: SendView, page: Page, ink: Ink, onPicture: Boolean, hands: Hands, onPage: (Page) -> Unit, modifier: Modifier) {
     val colour = if (onPicture) Color.White else ink.name
     val halo = if (onPicture) Color.Black.copy(alpha = .4f) else ink.nameHalo
     val start = page == Page.MAIN && (view.scene == Scene.HOME || view.scene == Scene.SEVERAL)

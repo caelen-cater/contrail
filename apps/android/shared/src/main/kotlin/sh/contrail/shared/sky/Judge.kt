@@ -34,7 +34,7 @@ internal class Judge(private val context: Context) {
         if (activity.isLowRamDevice || total < ENOUGH) return "it has $total MB of memory"
         if (activity.deviceConfigurationInfo.reqGlEsVersion < 0x30000) return "it has no OpenGL ES 3"
         val browser = browser() ?: return "it has no WebView"
-        val version = version(browser)
+        val version = version(browser.versionName)
         if (version < MODERN) return "its WebView is version $version"
         if (memory.getString(FOUND, null) == mark(browser)) return "it was too slow when it was tried"
         return null
@@ -69,6 +69,6 @@ internal class Judge(private val context: Context) {
         internal const val MODERN = 99
 
         /** The first number, whatever the maker writes around it: `150.0.7871.181`, or `150.amazon-webview-v150-7871-tv.7871.181.21`. */
-        internal fun version(browser: PackageInfo): Int = Regex("""\d+""").find(browser.versionName.orEmpty())?.value?.toInt() ?: 0
+        internal fun version(name: String?): Int = Regex("""\d+""").find(name.orEmpty())?.value?.toInt() ?: 0
     }
 }

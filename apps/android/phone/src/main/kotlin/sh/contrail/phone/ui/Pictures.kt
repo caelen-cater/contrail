@@ -50,7 +50,6 @@ import sh.contrail.engine.sending.Content
 import sh.contrail.engine.sending.OutgoingFile
 import sh.contrail.shared.design.Tokens
 import sh.contrail.shared.display.Ink
-import sh.contrail.sky.Look
 
 /** The photo that is on the display, or a picture from the film, where the display is on this screen. */
 @Composable
@@ -106,7 +105,7 @@ private const val LARGEST = 1600
  * and leaves it at the top right, with two trails behind it, as in the mark.
  */
 @Composable
-internal fun Flight(content: Content?, look: Look) {
+internal fun Flight(content: Content?, ink: Ink) {
     var last by remember { mutableStateOf(content) }
     val way = remember { Animatable(1f) }
     val fade = remember { Animatable(0f) }
@@ -120,8 +119,8 @@ internal fun Flight(content: Content?, look: Look) {
         fade.animateTo(0f, tween(1400))
     }
     if (fade.value <= 0f) return
-    val ink = remember(look) { if (Ink.on(look).deep) Color.White else Ink.DARK }
-    Canvas(Modifier.fillMaxSize()) { flight(way.value, fade.value, ink) }
+    val colour = if (ink.deep) Color.White else Ink.DARK
+    Canvas(Modifier.fillMaxSize()) { flight(way.value, fade.value, colour) }
 }
 
 /** One moment of the flight, from 0 to 1. */

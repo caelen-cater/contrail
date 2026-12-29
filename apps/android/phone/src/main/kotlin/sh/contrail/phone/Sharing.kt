@@ -29,7 +29,7 @@ import sh.contrail.phone.ui.PhoneScreen
 import sh.contrail.phone.ui.PhoneSettings
 import sh.contrail.phone.ui.Scanner
 import sh.contrail.phone.ui.back
-import sh.contrail.shared.display.Ink
+import sh.contrail.shared.display.Inks
 import sh.contrail.shared.media.sending.CameraFeed
 import sh.contrail.shared.media.sending.CameraPicture
 import sh.contrail.shared.media.sending.ScreenFeed
@@ -66,6 +66,9 @@ internal fun Sharing(phone: Phone, sky: SkyStage, page: Page, mayScan: Boolean, 
     val seen by sky.look.collectAsStateWithLifecycle()
     val guess = remember(world, seen == null) { sky.guess() }
     val look = seen ?: guess
+    val moves by sky.living.collectAsStateWithLifecycle()
+    val inks = remember { Inks() }
+    val ink = remember(look, moves) { inks.on(look, moves) }
     // What is filmed or sent from here needs this device more than the sky does, and so does a question that lies over the app.
     LifecycleResumeEffect(busy) {
         sky.still(busy)
@@ -80,7 +83,6 @@ internal fun Sharing(phone: Phone, sky: SkyStage, page: Page, mayScan: Boolean, 
 
     val activity = LocalActivity.current
     val root = LocalView.current
-    val ink = Ink.on(look)
     SideEffect {
         WindowCompat.getInsetsController(activity?.window ?: return@SideEffect, root).run {
             isAppearanceLightStatusBars = picture == null && !ink.deep
@@ -89,7 +91,7 @@ internal fun Sharing(phone: Phone, sky: SkyStage, page: Page, mayScan: Boolean, 
     }
 
     PhoneScreen(
-        view, page, around, look, hands, onPage,
+        view, page, around, ink, hands, onPage,
         only = only, onOnly = { only = it },
         settings = PhoneSettings(
             relay = settings.relay, sound = sound, soundBlocked = soundBlocked, version = BuildConfig.VERSION_NAME, mayScan = mayScan, strayCode = stray,
@@ -100,7 +102,7 @@ internal fun Sharing(phone: Phone, sky: SkyStage, page: Page, mayScan: Boolean, 
         sky = {
             SkyView(sky, world)
             // Behind the card, which it takes off from.
-            Flight(showing?.content, look)
+            Flight(showing?.content, ink)
         },
         picture = picture,
     )

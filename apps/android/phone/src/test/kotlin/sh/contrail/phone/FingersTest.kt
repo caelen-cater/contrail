@@ -33,6 +33,7 @@ import sh.contrail.phone.ui.Page
 import sh.contrail.phone.ui.PhoneScreen
 import sh.contrail.phone.ui.PhoneSettings
 import sh.contrail.phone.ui.SOUND_BLOCKED
+import sh.contrail.shared.display.Ink
 import sh.contrail.sky.Look
 
 /** A finger and a keyboard on the screens, without a phone. */
@@ -70,9 +71,9 @@ class FingersTest {
     }
 
     private fun show() {
-        val look = Look.guess(60.0)
+        val ink = Ink.on(Look.guess(60.0))
         rule.mainClock.autoAdvance = false
-        rule.setContent { PhoneScreen(view, page, Around("phone"), look, hands, onPage = { page = it }, only = only, onOnly = { only = it }, settings = settings, sky = {}) }
+        rule.setContent { PhoneScreen(view, page, Around("phone"), ink, hands, onPage = { page = it }, only = only, onOnly = { only = it }, settings = settings, sky = {}) }
         rule.mainClock.advanceTimeBy(2000)
     }
 

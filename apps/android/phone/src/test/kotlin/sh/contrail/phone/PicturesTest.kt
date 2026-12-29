@@ -121,7 +121,7 @@ class PicturesTest {
                 // In a picture nothing moves.
                 CompositionLocalProvider(LocalInspectionMode provides true) {
                     PhoneScreen(
-                        view, page, Around(if (shape.name.startsWith("TABLET")) "tablet" else "phone", LocalTime.of(16, 6), Locale.UK), outside.look, object : Hands {}, onPage = {},
+                        view, page, Around(if (shape.name.startsWith("TABLET")) "tablet" else "phone", LocalTime.of(16, 6), Locale.UK), Ink.on(outside.look), object : Hands {}, onPage = {},
                         only = only, settings = settings, picture = picture,
                         sky = {
                             Sky(outside)
