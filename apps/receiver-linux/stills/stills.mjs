@@ -1,6 +1,6 @@
 // Which finished pictures the home screen has for a computer that cannot draw the living sky. Each row is one weather seen
 // from one place, and shows the same clouds at all its hours, because the display lays two of a row over each other as the
-// sun moves on.
+// sun moves on. `t` is the second at which clouds and trails are held, chosen by looking.
 const SUN = {
   // name: [how high the sun stands in degrees, and whether it rises or sets]
   night: [-30], 'first-light': [-9, 'rising'], dawn: [-4, 'rising'], sunrise: [1.5, 'rising'], morning: [9, 'rising'], forenoon: [26, 'rising'],
@@ -9,15 +9,15 @@ const SUN = {
   day: [40], low: [8], twilight: [-4],
 }
 const ROWS = [
-  { view: 'ground', weather: 'fair', ask: 'weather=2&cloud=42', t: 40, at: 'night first-light dawn sunrise morning forenoon noon afternoon evening sunset dusk nightfall' },
-  { view: 'ground', weather: 'clear', ask: 'weather=0&cloud=4', t: 40, at: 'night dawn sunrise morning day evening sunset dusk' },
+  { view: 'ground', weather: 'fair', ask: 'weather=2&cloud=52', t: 4220, at: 'night first-light dawn sunrise morning forenoon noon afternoon evening sunset dusk nightfall' },
+  { view: 'ground', weather: 'clear', ask: 'weather=0&cloud=4', t: 860, at: 'night dawn sunrise morning day evening sunset dusk' },
   { view: 'ground', weather: 'overcast', ask: 'weather=3&cloud=100', t: 40, at: 'night twilight low day' },
   { view: 'ground', weather: 'rain', ask: 'weather=63&cloud=100', t: 40, at: 'night twilight low day' },
   { view: 'ground', weather: 'thunder', ask: 'weather=95&cloud=100', t: 40, at: 'night twilight low day' },
   { view: 'ground', weather: 'snow', ask: 'weather=73&cloud=100&temp=-2', t: 40, at: 'night twilight low day' },
   { view: 'ground', weather: 'fog', ask: 'weather=45&cloud=100', t: 40, at: 'night twilight low day' },
-  { view: 'above', weather: 'fair', ask: 'weather=2&cloud=42', t: 40, at: 'night first-light dawn sunrise morning day evening sunset dusk nightfall' },
-  { view: 'above', weather: 'overcast', ask: 'weather=3&cloud=100', t: 40, at: 'night twilight low day' },
+  { view: 'above', weather: 'fair', ask: 'weather=2&cloud=42', t: 1700, at: 'night first-light dawn sunrise morning day evening sunset dusk nightfall' },
+  { view: 'above', weather: 'overcast', ask: 'weather=3&cloud=100', t: 980, at: 'night twilight low day' },
 ]
 
 const { modelMoment, sunAt } = await import(new URL('../ui/screens/sky/scene/bearing.js', import.meta.url))

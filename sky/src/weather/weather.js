@@ -105,7 +105,7 @@ function kindOf({ low, mid, high }, code, cloud, celsius, o, luck) {
   if (code === 85 || code === 86) return named('flurries', { falls: [snow(code === 86 ? 0.5 : 0.2)], lying: celsius > 2 ? 0.4 : 0.9 })
   if (code >= 95) return named('storm', { falls: code > 95 ? [rain(0.3)] : [], wet: 0.6 })
   // Dry weather: from what lies at which height, if the service says so.
-  const layers = [], sheets = [], some = low !== undefined || mid !== undefined || high !== undefined, l = some ? low ?? 0 : cloud > 85 ? cloud : cloud * 0.75, m = some ? mid ?? 0 : luck > 0.7 && cloud < 80 ? cloud * 0.6 : 0, h = some ? high ?? 0 : cloud > 85 ? 0 : 25 + 40 * luck
+  const layers = [], sheets = [], some = low !== undefined || mid !== undefined || high !== undefined, l = some ? low ?? 0 : cloud > 85 ? cloud : cloud * 0.75, m = some ? mid ?? 0 : luck > 0.7 && cloud < 80 ? cloud * 0.6 : 0, h = some ? high ?? 0 : cloud > 85 ? 0 : (25 + 40 * luck) * clamp(cloud / 30, 0.2, 1)
   if (l > 92) layers.push(luck < 0.35 ? layer('stratus', { base: 620, ...o }) : layer('stratocumulus', { amount: 1, ...o }))
   else if (l > 55) layers.push(layer('stratocumulus', { amount: mix(0.45, 0.95, (l - 55) / 37), ...o }))
   else if (l > 4) layers.push(layer('cumulus', { base: Math.round(clamp(900 + 45 * celsius, 700, 1900) / 100) * 100, amount: Math.round(clamp(l / 55) * 9) / 10, tall: celsius > 14 && l > 30 ? 1.3 : 0.9, ...o }))

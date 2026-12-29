@@ -16,6 +16,7 @@ const GLASS = 0.034                  // how far frosted glass blurs, as a share 
 const ROWS = 2160
 const BUDGET = 14                    // milliseconds of each frame's 33 that the graphics card may spend on the sky: the fan stays quiet
 const MOST = 30                      // and what is too much even for the plainest sky
+const HOPELESS = 240                 // milliseconds a frame takes at first where there is no use in trying
 const PROOF = 15_000                 // how long the sky may look for its step before anybody sees it
 const TOO_SLOW = 58, WINDOW = 45, STRIKES = 4        // milliseconds from frame to frame, over so many frames, so many times
 
@@ -189,9 +190,14 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
     async first(wanted) {
       if (stands()) return still(false)
       const began = performance.now()
+      let warm = 0
       for (let i = 0; !ended; i++) {
         await new Promise(requestAnimationFrame)
         if (!wanted()) return
+        // The first frames make things that later ones have. Where the next are still this slow, a processor draws, whatever
+        // the browser says of it, and even the plainest sky would keep it busy for ever
+        if (i === 3) warm = performance.now()
+        if (i === 7 && quality === 'auto' && (performance.now() - warm) / 4 > HOPELESS) return end('slow')
         draw(performance.now()); hear()
         const found = quality !== 'auto' || (sky.cost > 0 && (sky.cost <= BUDGET || sky.quality === 'least'))
         if (i >= 40 && seen && (found || performance.now() - began > PROOF)) break
