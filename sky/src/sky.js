@@ -119,7 +119,7 @@ function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     often = 0; glass.size(Math.ceil(w / 12), Math.ceil(h / 12)); veil.size(Math.ceil(w / q.veils), Math.ceil(h / q.veils)); land.size(Math.ceil(w * q.land), Math.ceil(h * q.land)); light.size(w, h); glare.size(w, h)
     if (over) gl.deleteFramebuffer(over)
     over = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, over); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, light.texture.texture, 0)
-    near4.forget(); land4.forget()
+    near4.forget(); land4.forget(); still = shine = null // a picture that was put together over some frames begins anew
     Object.assign(scene, { width: w, height: h, frame: over, far: light.textures[1] })
   }
   /** Somewhere to draw with several samples for each pixel, made when it is first needed. */
@@ -412,9 +412,9 @@ function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
 
 /**
  * Makes a sky on a canvas; index.d.ts says what it can do and README.md what a moment is. `budget`: how many ms a frame may
- * take the card, for quality 'auto'. `stays`: this camera never moves, so that what a frame costs at rest is all that counts. `first`: the moment that the first picture shows, which is then made during the start. `fade`: in how many ms the world below comes in once it is there.
+ * take the card, for quality 'auto'. `stays`: this camera never moves, so that what a frame costs at rest is all that counts. `first`: the moment that the first picture shows, which is then made during the start. `fade`: in how many ms the world below comes in once it is there. `signal`: whoever aborts it stops a sky that is still on its way.
  */
-export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, fade = 1500, budget = 11, first = null, stays = false, pause = breath, lap = () => {} } = {}) {
+export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, fade = 1500, budget = 11, first = null, stays = false, signal = null, pause = breath, lap = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
   if (!gl) throw refuse('webgl', 'This browser has no WebGL 2')
   if (!prepare(gl)) throw refuse('halffloat', 'This browser cannot draw into half floats')
@@ -426,7 +426,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const whole = new Promise((yes, no) => { arrived = yes; failed = no }); whole.catch(() => {})
   const start = async () => {
     const one = build(canvas, gl, { name: judge?.step ?? core?.quality ?? quality, seed, parts, fade, pause, lap }), opens = !shown && first ? typeof first === 'function' ? first(one) : first : null
-    try { await one.prepare(shown ?? opens); if (opens && !stopped) { await one.open(opens); lap('first') } if (gl.isContextLost()) throw taken() } catch (error) { if (error.why !== 'lost') one.stop(); throw error }
+    try { await one.prepare(shown ?? opens); await pause(); if (opens && !stopped) { await one.open(opens); lap('first') } if (gl.isContextLost()) throw taken() } catch (error) { if (error.why !== 'lost') one.stop(); throw error }
     if (stopped) return one.stop()
     core = one; core.watch = watching
     one.whole.then(() => { if (source) one.screen(source); arrived(); setTimeout(() => { settled = true }, 1000) }, error => { if (error.why !== 'lost' && !stopped) { console.error(error); failed(error) } })
@@ -446,14 +446,17 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   let settled = false; const begun = performance.now()
   canvas.addEventListener('webglcontextlost', lost); canvas.addEventListener('webglcontextrestored', back)
   const leave = () => { canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', back) }
+  const end = () => { stopped = true; leave(); if (!gl.isContextLost()) book(gl).drop() }
+  if (signal?.aborted) end(); signal?.addEventListener('abort', end)
   for (;;) {
     const again = new Promise(done => { given = () => done(true) })
     try { await start(); break } catch (error) {
+      if (stopped) throw refuse('stopped', 'This sky was stopped while it began')
       if (error.why !== 'lost') { leave(); throw error }
       if (!await Promise.race([again, new Promise(done => setTimeout(done, 12_000, false))])) { leave(); throw refuse('lost', 'The graphics card cannot bear this sky') }
     }
   }
-  given = null
+  given = null; signal?.removeEventListener('abort', end); if (stopped) throw refuse('stopped', 'This sky was stopped while it began')
 
   const alive = () => core && !core.gone && !stopped
   /**

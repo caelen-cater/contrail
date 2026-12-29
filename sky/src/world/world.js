@@ -5,7 +5,7 @@
 //   world.draw(frame, target)
 import { Ground } from './draw/ground.js'
 import { WATER, Water } from './draw/water.js'
-import { allLinked, book, WHOLE, into, program, texture, whole } from '../gl.js'
+import { allLinked, book, lost, WHOLE, into, program, texture, whole } from '../gl.js'
 import { multiply, turned } from '../math.js'
 import { DICE, FIELDS, LANDUSE, MAP, MAPS, USEFUL } from './draw/common.js'
 import { Houses } from './draw/houses.js'
@@ -74,10 +74,10 @@ export class World {
   }
 
   async build(make) {
-    const { gl } = this, start = performance.now(), { stage } = book(gl), breath = () => new Promise(done => setTimeout(done, 0)) // between any two things, so that the page goes on
+    const { gl } = this, start = performance.now(), own = book(gl), { stage, life } = own, here = () => { if (own.life !== life) throw lost() }, breath = async () => { await new Promise(done => setTimeout(done, 0)); here() } // between any two things, so that the page goes on
     const land = this.land = await (make ?? inWorker)(this.seed, this.how.map), n = land.maps[0].n
     this.took.make = performance.now() - start
-    await allLinked(gl, it => it.stage === stage)
+    await allLinked(gl, it => it.stage === stage); here()
     this.mapAt = new Float32Array(land.maps.flatMap(m => [m.x0, m.z0, m.cell, m.n]))
     { const m = land.maps.at(-1), long = (m.n - 1) * m.cell; this.rim = [m.x0, m.z0, m.x0 + long, m.z0 + long] }
     this.heights = texture(gl, { width: n, deep: MAPS, format: 'r32f', near: true })

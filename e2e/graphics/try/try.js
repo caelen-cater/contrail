@@ -4,6 +4,7 @@
 //   do      what to try, with commas: facts, start, pictures, cost, motion (these if left out), and parts, shaders, auto
 //   steps   best, good, low, least      views   the names of sky/shots.js      size   1920x1080, in pixels of the canvas
 //   only    the shaders with these words in their names      loops   try them with loops of unknown length
+//   strict  asks after every call whether something was wrong with it
 //   half    behave like a card that can draw into half floats only      without   parts of the sky to leave out
 import { makeSky } from '/sky/src/index.js'
 import { book } from '/sky/src/gl.js'
@@ -20,6 +21,15 @@ const nap = ms => new Promise(done => setTimeout(done, ms)), frame = () => new P
 const middle = (numbers, share = 0.5) => { const s = [...numbers].sort((a, b) => a - b); return round(s[Math.floor((s.length - 1) * share)] ?? 0) }
 
 if (ask.has('half')) { const real = WebGL2RenderingContext.prototype.getExtension; WebGL2RenderingContext.prototype.getExtension = function (name) { return name === 'EXT_color_buffer_float' ? null : real.call(this, name) } }
+
+// Asks the card after almost every call whether it is content, from the very start. Slow.
+if (ask.has('strict')) {
+  const P = WebGL2RenderingContext.prototype, { getError } = P; let since = '', called = ''
+  for (const name of Object.getOwnPropertyNames(P)) {
+    const it = Object.getOwnPropertyDescriptor(P, name).value; if (typeof it !== 'function' || /^(get|is|uniform|pixelStorei|texParameter|clientWait|fence|deleteSync)/.test(name)) continue
+    P[name] = function (...words) { const answer = it.apply(this, words), e = getError.call(this); if (name === 'useProgram') called = words[0]?.called; const now = `${name}(${words.map(w => typeof w === 'object' ? w?.constructor?.name : String(w).slice(0, 20)).join(', ')})`; if (e) once(`${e} after ${now}, before that ${since}, with ${called}: ${new Error().stack.split('\n').slice(2, 6).map(line => line.trim().replace(/https?:\/\/[^/]*/, '')).join(' < ')}`); since = now; return answer }
+  }
+}
 
 /** Notes for how long nothing else could happen on this page. */
 const gaps = () => { let last = performance.now(), on = true; const start = last, all = [], beat = new MessageChannel(); beat.port1.onmessage = () => { const now = performance.now(); if (now - last > 50) all.push(`${Math.round(now - last)}@${Math.round(last - start)}`); last = now; if (on) setTimeout(() => beat.port2.postMessage(0), 0) }; beat.port2.postMessage(0); return () => { on = false; return all } }

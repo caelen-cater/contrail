@@ -25,9 +25,9 @@ export function book(gl) {
     drop() { for (const [thing, kind] of made) gl['delete' + kind]?.(thing); it.clear() },
     clear() { it.life++; const left = [...it.waiting]; made.clear(); it.waiting = []; it.asked.clear(); it.bytes = 0; it.frame = null; it.attached = 0; for (const one of left) one.tell(lost()) },
   }
-  for (const kind of ['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'Program', 'VertexArray']) {
+  for (const kind of ['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'Program', 'Shader', 'VertexArray']) {
     const create = gl['create' + kind].bind(gl), remove = gl['delete' + kind].bind(gl)
-    gl['create' + kind] = () => { const thing = create(); if (thing) made.set(thing, kind); return thing }
+    gl['create' + kind] = (...words) => { const thing = create(...words); if (thing) made.set(thing, kind); return thing }
     gl['delete' + kind] = thing => { made.delete(thing); remove(thing) }
   }
   books.set(gl, it)
@@ -144,11 +144,13 @@ const later = () => new Promise(done => setTimeout(done, 1))
 
 /**
  * For long work in many pieces: called after each. It lets the card have a few of them at a time, more as long as that is
- * quickly done and fewer when it is not, so that a page can go on drawing and the card always has something to do.
+ * quickly done and fewer when it is not, so that a page can go on drawing and the card always has something to do. Throws
+ * when the card is gone or the sky was stopped meanwhile.
  */
 export function pacer(gl) {
-  const under = []; let some = 1, done = 0, since = performance.now()
-  const breathe = async () => { if (performance.now() - since > 6) { await later(); since = performance.now() } } // the processor has work of its own between them
+  const under = [], own = book(gl), { life } = own; let some = 1, done = 0, since = performance.now()
+  const here = () => { if (own.life !== life) throw lost() } // nobody goes on for a sky that has been stopped
+  const breathe = async () => { if (performance.now() - since > 6) { await later(); since = performance.now(); here() } } // the processor has work of its own between them
   return async () => {
     if (++done < some) return breathe()
     done = 0; under.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush()
@@ -157,7 +159,7 @@ export function pacer(gl) {
     while (!gl.isContextLost() && performance.now() - start < 4000 && gl.clientWaitSync(one, 0, 0) === gl.TIMEOUT_EXPIRED) await later()
     gl.deleteSync(one); const took = performance.now() - start
     if (took < 6) { some = Math.min(some * 2, 32); await later() } else if (took > 16) some = Math.max(1, some >> 1)
-    since = performance.now()
+    since = performance.now(); here()
   }
 }
 

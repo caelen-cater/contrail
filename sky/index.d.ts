@@ -61,10 +61,11 @@ export interface Options {
   /** for 'auto': the camera of this page never moves, so that what a frame costs at rest is all that counts */ stays?: boolean
   /** in how many milliseconds the world below comes in once it is there, 1500 unless told otherwise */ fade?: number
   /** the moment that the first picture shows, or a function that makes it from the sky (which has `places`): made in slices during the start, so that the page goes on meanwhile */ first?: Moment | ((sky: Pick<Sky, 'places'>) => Moment)
+  /** ends a sky that is still on its way, and gives back what it has made */ signal?: AbortSignal
   /** told the name of each piece of the start */ lap?: (name: string) => void
 }
 /** Rejects with a reason where a browser cannot draw it. */
-export type Refusal = Error & { why: 'webgl' | 'halffloat' | 'small' | 'software' | 'lost' }
+export type Refusal = Error & { why: 'webgl' | 'halffloat' | 'small' | 'software' | 'lost' | 'stopped' }
 export function makeSky(canvas: HTMLCanvasElement, options?: Options): Promise<Sky>
 /** A direction by its bearing (0 north, 90 east) and its height over the horizon, in degrees. */
 export function towards(bearing: number, height: number): [number, number, number]
