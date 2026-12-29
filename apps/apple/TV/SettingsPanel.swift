@@ -87,6 +87,7 @@ struct SettingsPanel: View {
             row("Devices", model.devices.isEmpty ? "None yet" : "\(model.devices.count)", vmin) { if !model.devices.isEmpty { go(.devices) } }
             row("Place", settings.place.map { $0.name.isEmpty ? "\($0.lat), \($0.lon)" : $0.name } ?? "Not set", vmin) { ask(.place, "") }
             row("Weather", settings.place == nil ? "Needs a place" : settings.weather.rawValue.capitalized, vmin) { model.change { $0.weather = $0.weather.next } }
+            row("Sky", settings.view.title, vmin) { model.change { $0.view = $0.view.next } }
             row("Clock", settings.showsClock ? "On" : "Off", vmin) { model.change { $0.showsClock.toggle() } }
             row("Date", settings.showsDate ? "On" : "Off", vmin) { model.change { $0.showsDate.toggle() } }
             row("Name on the screen", settings.showsName ? "On" : "Off", vmin) { model.change { $0.showsName.toggle() } }
