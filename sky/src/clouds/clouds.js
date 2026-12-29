@@ -76,7 +76,6 @@ float depthAt(int n, vec3 q, vec2 e, float wide, bool near, out float soft, out 
   frail = (1.0 - 0.6 * weak) * mix(1.0, mix(0.2, 1.0, smoothstep(0.0, 420.0, y)), level); pockets = clamp((b.r + 0.30) * 2.2 + (b.g + 0.28) * 1.1, -1.0, 1.0); // the higher over its foot, the more water a cloud carries
   return d * size;
 }
-float denseAt(int n, float d, float soft) { return cloudLook[n].x * frail * smoothstep(0.0, soft, d); }
 `
 const SHADE = `
 // How much of the sun, or of the moon, reaches a place past the clouds of one layer.
@@ -237,15 +236,26 @@ void main() {
       if (n < 0) { before = t; t += max(max(least, jump), t * 0.006 * cloudForm[cloudLayers - 1].x * (1.0 + 0.03 * float(max(i - 36, 0)))); within = -1; continue; } // the farther and the longer it has been under way, the larger are its strides
       float soft, crease, d = depthAt(n, q, e, wide, true, soft, crease);
       if (d <= 0.0) { before = t; t += max(least, min(jump, -d * 0.45)); within = -1; continue; }
-      if (within != n) {
-        // Back to where the cloud begins, so that every ray goes in from its very surface.
-        float a = max(before, froms[n]), b = t;
-        for (int k = 0; k < 6 && (k < 3 || b - a > fine * 0.3); k++) {
-          float m = 0.5 * (a + b); vec3 to = eye + ray * m, g = airOf(n, to, heightOf(to)); vec2 ge = shellAt(n, g); ge.x -= lessAt(n, g, spare); float gs, gc;
-          if (depthAt(n, g, ge, wide, true, gs, gc) > 0.0) b = m; else a = m;
+      // Back to where the cloud begins, so that every ray goes in from its very surface; or, once inside, towards the sun: a few
+      // places near by in full detail, and then what the volume knows. Both ask in one place of this text, because every
+      // place where depthAt stands costs a computer with Windows half a second before anything is seen.
+      bool enters = within != n; float from_ = max(before, froms[n]), to_ = t, water = frail, pocket = pockets;
+      if (enters || through_ > 0.12 || cloud < 0.0) {
+        float way = 0.0, reach_ = max(1.0, wide * 0.12) * cloudForm[n].x, out_ = 1.0; if (!enters) cloud = 0.0; int looks = enters ? 6 : int(effort.y);
+        for (int k = 0; k < looks; k++) {
+          if (enters && k > 2 && to_ - from_ <= fine * 0.3) break;
+          float next = way + reach_ * (effort.y > 4.5 ? 11.0 : 18.0) * exp2(float(k) * 1.1), middle = enters ? 0.5 * (from_ + to_) : 0.5 * (way + next);
+          vec3 spot_ = eye + ray * middle; spot_ = enters ? airOf(n, spot_, heightOf(spot_)) : q + keyFlat * middle; vec2 se = shellAt(n, spot_);
+          se.x -= enters ? lessAt(n, spot_, spare) : cloudFade[n].x + 520.0 * cloudForm[n].x * cloudFade[n].w * spare;
+          bool asks = enters || se.x > -REACH * cloudForm[n].x; float ss = 1.0, sc, sd = -1.0; if (asks) sd = depthAt(n, spot_, se, enters ? wide : max(wide, 1.6 + middle * 0.1), enters || k < 2, ss, sc);
+          if (enters) { if (sd > 0.0) to_ = middle; else from_ = middle; continue; }
+          if (asks) { float blur = 0.4 * (next - way); cloud += cloudLook[n].x * frail * smoothstep(-0.15 * blur, ss + blur, sd) * (next - way); }
+          way = next; out_ = se.x;
         }
-        within = n; cloud = -1.0; at = eye + ray * b; over = shadeOver(n, at, heightOf(at)); t = b + luck * max(fine, soft * 0.35) * mix(1.0, 0.35, smoothstep(6e3, 3e4, b)); continue;
+        // The volume is coarse: beside a rim it still knows of cloud where there is none any more.
+        if (!enters) cloud += lampAt(n, q + keyFlat * way).r * mix(0.12, 1.0, smoothstep(-170.0, 40.0, out_ / cloudForm[n].x));
       }
+      if (enters) { within = n; cloud = -1.0; at = eye + ray * to_; over = shadeOver(n, at, heightOf(at)); t = to_ + luck * max(fine, soft * 0.35) * mix(1.0, 0.35, smoothstep(6e3, 3e4, to_)); continue; }
       if (n != knownOf || abs(t - known) > max(1500.0, known * 0.15)) {
         known = t; knownOf = n; vec3 up = upAt(at), low = at + up * (cloudBox[n].y - y), side = normalize(cross(up, vec3(0.31, 0.0, 0.95)));
         for (int k = 0; k < 2 + more_; k++) { // once in the text and not twice, or Windows takes a third longer to make a program of it
@@ -255,22 +265,10 @@ void main() {
         under = skyAt(low, -up) * mix(1.0, cloudOver.y, cloudOver.x); if (townLight > 0.0) under += townsAt(low, max(y, 200.0));
       }
       // Inside there are thinner places too, which one sees go by.
-      float deep_ = smoothstep(10.0, 70.0, d / cloudForm[n].x), dense = denseAt(n, d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), deep_)
-        * mix(mix(airy, airy * 0.65 * exp2(2.0 * pockets), deep_), 1.0, smoothstep(6.0, ahead, t)); // close to the lens vapour is thin enough to look into it, and farther ahead when one is fast
+      float deep_ = smoothstep(10.0, 70.0, d / cloudForm[n].x), dense = cloudLook[n].x * water * smoothstep(0.0, soft, d) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), deep_)
+        * mix(mix(airy, airy * 0.65 * exp2(2.0 * pocket), deep_), 1.0, smoothstep(6.0, ahead, t)); // close to the lens vapour is thin enough to look into it, and farther ahead when one is fast
       float stride = min(max(fine * (1.0 + float(i) * 0.012), soft * 0.35) * (1.0 + 2.0 * (1.0 - through_)), 2.5 + 0.1 * t); // short ones before the lens, or thin mist would be grain
 
-      // Towards the sun: a few places near by in full detail, and then what the volume knows.
-      if (through_ > 0.12 || cloud < 0.0) {
-        float way = 0.0, reach_ = max(1.0, wide * 0.12) * cloudForm[n].x, out_ = 1.0; cloud = 0.0;
-        for (int k = 0; k < int(effort.y); k++) {
-          float next = way + reach_ * (effort.y > 4.5 ? 11.0 : 18.0) * exp2(float(k) * 1.1), middle = 0.5 * (way + next);
-          vec3 s = q + keyFlat * middle; vec2 se = shellAt(n, s); se.x -= cloudFade[n].x + 520.0 * cloudForm[n].x * cloudFade[n].w * spare;
-          if (se.x > -REACH * cloudForm[n].x) { float ss, sc, sd = depthAt(n, s, se, max(wide, 1.6 + middle * 0.1), k < 2, ss, sc), blur = 0.4 * (next - way); cloud += cloudLook[n].x * frail * smoothstep(-0.15 * blur, ss + blur, sd) * (next - way); }
-          way = next; out_ = se.x;
-        }
-        // The volume is coarse: beside a rim it still knows of cloud where there is none any more.
-        cloud += lampAt(n, q + keyFlat * way).r * mix(0.12, 1.0, smoothstep(-170.0, 40.0, out_ / cloudForm[n].x));
-      }
       vec4 lit = lampAt(n, q); float whole = 1.0 - 0.42 * smoothstep(0.12, 0.62, lit.b) * smoothstep(0.1, 0.4, keyFlat.y); // seen in high light, thin cloud is dimmer than thick
       float a = 1.0, b = 1.0, first = 0.0, deep = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(mix(0.66, 0.42, smoothstep(900.0, 200.0, t)), 1.07, smoothstep(-0.75, 0.25, crease));
       for (int k = 0; k < 8; k++) { float l = a * tones[k] * exp(-b * cloud); if (k < 3) first += l * (k == 0 ? 1.0 : inside * whole); else deep += l * inside * whole; a *= 0.76; b *= wane; }
