@@ -115,7 +115,7 @@ It is the sky of every other display: the same two views, the same weathers from
 | A first look at the graphics card (`assets/sky/sample.js`) | One small shader for a tenth of a second. A card on which a frame would take four times too long is not given the sixty shaders of the sky, which would keep it busy for half a minute |
 | The engine's own judge, behind the picture | It finds the step that the card can keep up with 30 times a second and half of the time idle. A device that only manages the plainest step keeps the picture, which is sharper |
 
-A card that was too slow is not asked again until the app or the WebView is another one. The living sky ends, and the picture is back, when a cast begins, when something else is on the screen, when the battery is to be saved, when the device gets hot, when memory runs out, when the graphics card is lost, and after 45 seconds in which it had to stand still, for example because this phone shares its screen.
+A card that was too slow is not asked again until the app or the WebView is another one. On a display, whoever presses a key while the sky is still being tried ends the trial, which begins again later. The living sky ends, and the picture is back, when a cast begins, when something else is on the screen, when the battery is to be saved, when the device gets hot, when memory runs out, when the graphics card is lost, and after 45 seconds in which it had to stand still, for example because this phone shares its screen.
 
 The WebView shows one page out of the assets at an address that does not exist. Whatever else it asks for is not found, and it has no way to the network, to files or to the app but one message port, over which both sides send text (`SkyWindow.kt`, `assets/sky/page.js`).
 

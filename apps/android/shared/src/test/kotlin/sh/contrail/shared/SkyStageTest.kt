@@ -206,6 +206,18 @@ class SkyStageTest {
     }
 
     @Test
+    fun `whoever uses the remote does not wait for a sky that is being tried`() {
+        pass(6)
+        stage.touched()
+        assertTrue(pages[0].closed)
+        assertNotNull(stage.picture.value)
+        page(2).comesUp()
+        fade()
+        stage.touched()
+        assertFalse("one that has come out can keep up", pages[1].closed)
+    }
+
+    @Test
     fun `a battery that is to be saved ends it, and it comes back later`() {
         pass(6)
         pages[0].comesUp()

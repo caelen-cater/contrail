@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         device.receiver.input()
+        sky.touched()
     }
 
     // What nothing with the focus has taken ends up here.

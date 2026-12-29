@@ -174,6 +174,11 @@ class SkyStage internal constructor(
         }
     }
 
+    /** Somebody has pressed a key. While the sky is only being tried behind the picture it can keep the whole device busy, and then it begins again later. */
+    fun touched() {
+        if (opened.value != null && !alive.value && wish != "living") drop()
+    }
+
     fun close() {
         there = false
         drop()

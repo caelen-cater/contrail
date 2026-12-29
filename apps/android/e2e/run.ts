@@ -126,7 +126,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     // The processor draws it here, some pictures a minute, so the display is a small one.
     await tv.size('480x270', '80')
     try {
-      await tv.open({ hour: '16.0', weather: '2,40,14,240,14', sky: 'living' })
+      await tv.open({ hour: '16.0', weather: '2,40,14,240,14', approval: 'OPEN', sky: 'living' })
       await painted()
       const before = await tv.memory()
       const { why, living } = await tv.waitFor('the sky, or a word about why not', state => state.living || state.why, 900_000)
@@ -145,9 +145,9 @@ const steps: Record<string, () => Promise<string | void>> = {
       await until('the sky to move', async () => Buffer.compare(one.data, (await tv.picture('living-later')).data) !== 0, 120_000)
       const ana = await Person.arrive(browser)
       await ana.scan(display)
+      // No key is needed to let her in. A processor that draws a sky has no time for one.
       await ana.playLink(`${films.origin}/film.mp4`)
-      await tv.allow()
-      await tv.waitFor('the film', state => state.phase === 'LIVE', 60_000)
+      await tv.waitFor('the film', state => state.phase === 'LIVE', 90_000)
       await until('the cast to have the memory of the sky', async () => await tv.pages() === 0, 15_000)
       await shows('film', 'living-film')
       const film = await tv.memory()
@@ -160,7 +160,7 @@ const steps: Record<string, () => Promise<string | void>> = {
       return `${why}; MB in memory with a picture: ${before}; living: ${during}; during a film: ${film}`
     } finally {
       await tv.size()
-      await tv.open({ hour: '13.0', sky: '' })
+      await tv.open({ hour: '13.0', approval: 'ONSCREEN', sky: '' })
       await tv.waitFor('a link', home, 60_000)
     }
   },

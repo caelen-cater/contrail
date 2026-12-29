@@ -81,6 +81,7 @@ class DisplayActivity : ComponentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         device.receiver.input()
+        sky.touched()
     }
 }
 
