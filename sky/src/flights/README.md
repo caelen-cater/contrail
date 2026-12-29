@@ -29,6 +29,10 @@ it is a cauliflower, and neither flickers. What is finer than a pixel is drawn a
 and the three streaks are worked out per pixel as shares of the pixel, so they melt away instead of flickering. It has a shadow of its own, knows for every corner how much sky it sees
 (found in 40 small pictures at the start), mirrors sky and sea, and its wings give way a little.
 
+`traffic(time, view)` has three sets of airways. `ground` passes near the camera, for a film. `hill` and `above` are what a display shows all day, from its hill and from over the clouds: two ways far
+enough for a trail to be a thread that arches across the upper half of the picture, thinner vapour (`strength`), an aircraft every half hour or so, and often none. The wind up there
+carries old trails away from the camera, never over it, where a band is a stroke of chalk.
+
 A flight is `{ position, forward, speed, seed }` and, if one likes, `turning` (1/m), `from` and `until`, `life`, `shear` (how much faster the wind blows a metre higher up, across and
 along), `strength`, `bold` (wider tubes, for a view from the ground), `wind` and `unseen`. An aircraft that changes its speed has to give `flown`: places follow from the time, and speed
 times time is only right as long as the speed stays the same. A turn is drawn as a parabola, which holds for some 25 degrees.

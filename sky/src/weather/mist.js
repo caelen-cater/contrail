@@ -79,13 +79,13 @@ void main() {
   if (rain.x > 0.0) {
     float was = 240.0, end = far, level = max(length(ray - eyeUp.xyz * mu), 0.05); if (mu > 0.0) end = min(end, meets(h, mu, rain.z * 1e-3, true) * 1e3); vec3 glow = (sun * shadeAt(eye) * (0.25 * hazy(0.75, cosine) + 0.05) + 0.6 * fromSky + 0.4 * fromLand) * mix(0.92, 1.3, rain.w);
     // The cover is thinner towards the sun, and low over the horizon there one looks out under its edge.
-    float gap = (1.0 - 0.6 * rain.w) * exp(-max(mu, 0.0) * 9.0) * pow(0.5 + 0.5 * dot(level > 0.06 ? normalize(ray - eyeUp.xyz * mu) : keyTo, normalize(keyTo - eyeUp.xyz * dot(keyTo, eyeUp.xyz) + 1e-4)), 2.0);
+    float gap = (1.0 - 0.6 * rain.w) * exp(-max(mu, 0.0) * 7.0) * mix(0.4, 1.0, pow(0.5 + 0.5 * dot(level > 0.06 ? normalize(ray - eyeUp.xyz * mu) : keyTo, normalize(keyTo - eyeUp.xyz * dot(keyTo, eyeUp.xyz) + 1e-4)), 2.0));
     for (int i = 0; i < 6; i++) {
       // One curtain behind the other, each at its own distance, so that they hang straight down, and lean as the wind has it.
       float next = was * 2.2, to = min(i == 5 ? end : next, end); if (to <= was || left < 0.02) break; float ring = was * 1.48 / level, y = eyeUp.w + mu * ring; vec2 at = (eye + ray * ring).xz - rainWind + rainLean * y;
       float a = swells(at, 26000.0, was * 0.2).b, b = swells(at.yx + 3000.0, 9500.0, was * 0.08).r, c = swells(at * 1.7 + 700.0, 3100.0, was * 0.03).b, much = clamp(0.5 + 3.4 * (a - 0.36) + 3.2 * (b - 0.5) + 1.4 * (c - 0.36), 0.0, 2.0), here = mix(1.0, 0.12 + 0.95 * much, rain.y);
       // Where more falls it is darker, and through the gaps the light of what lies behind comes in.
-      float took = 1.0 - exp(-rain.x * here * (to - was)); got += left * took * glow * mix(vec3(1.0), mix(vec3(1.5), vec3(0.44, 0.47, 0.51), smoothstep(0.1, 1.4, much)), rain.y) * (1.0 + 1.5 * gap * float(i) * 0.2 * (1.0 - 0.7 * smoothstep(0.2, 1.2, much))); left *= 1.0 - took; was = to;
+      float took = 1.0 - exp(-rain.x * here * (to - was)); got += left * took * glow * mix(vec3(1.0), mix(vec3(1.5), vec3(0.44, 0.47, 0.51), smoothstep(0.1, 1.4, much)), rain.y) * (1.0 + 8.0 * gap * float(i) * 0.2 * (1.0 - 0.8 * smoothstep(0.2, 1.2, much))); left *= 1.0 - took; was = to;
     }
   }
 
@@ -101,8 +101,8 @@ void main() {
     // Streaks: gusts let more fall in one place than beside it, and it takes minutes to come down.
     vec2 q = p.xz - c.xy + how.xy * (top - high); float side = dot(q, vec2(-d.y, d.x)) / sqrt(dd); vec4 g = textureLod(farGrain, vec2(side / 5200.0 + how.w, (high + clock * 7.0) / 21000.0 + how.w * 3.0), log2(max(clamp(t, from, to) * pixel, 1.0) / 5200.0 * 512.0)), g2 = textureLod(farGrain, vec2(side / 1700.0 + how.w * 5.0, (high + clock * 7.0) / 15000.0), log2(max(clamp(t, from, to) * pixel, 1.0) / 1700.0 * 512.0));
     float took = (1.0 - exp(-in_ * how.z * max(0.0, 0.25 + 1.3 * g.b + 0.7 * (g2.b - 0.5)) * mix(0.55, 1.0, smoothstep(0.0, 0.25, falls)) * smoothstep(1.0, 0.86, falls))) * cloudsLeave(p); if (took <= 0.0) continue;
-    vec3 lost, air = airTo(p, lost), light; float lit = 0.0; for (int k = 0; k < 5; k++) lit += shadeAt(eye + ray * clamp(t + s * (float(k) - 2.0) * 0.55, from, to)) * 0.2; lit = mix(0.6, 0.25 + 0.75 * lit, mix(0.25, 1.0, smoothstep(0.06, 0.30, keyFlat.y))); // a low sun shines along the floors of the clouds' volume, and their edges would lie across the shaft as level lines
-    light = sun * lit * (0.55 * hazy(0.8, cosine) + 0.055 + 0.11 * bowOf(cosine)) + 0.55 * fromSky * 0.8 + 0.45 * fromLand;
+    vec3 lost, air = airTo(p, lost), light; float lit = 0.0; for (int k = 0; k < 5; k++) lit += shadeAt(eye + ray * clamp(t + s * (float(k) - 2.0) * 0.55, from, to)) * 0.2; float under = mix(0.3, 1.0, smoothstep(0.0, 0.7, lit)); lit = mix(0.6, 0.25 + 0.75 * lit, mix(0.25, 1.0, smoothstep(0.06, 0.30, keyFlat.y))); // a low sun shines along the floors of the clouds' volume, and their edges would lie across the shaft as level lines
+    light = (sun * lit * under * under * (0.55 * hazy(0.8, cosine) + 0.055 + 0.11 * bowOf(cosine)) + 0.55 * fromSky * 0.8 + 0.45 * fromLand) * under; // under its cloud the rain has little sky above it, and is dark
     got += left * took * (light * lost + air); left *= 1.0 - took;
   }
   if (left > 0.9995) discard;
@@ -120,7 +120,7 @@ export function shaftsOf(layers, wayOf, [x, , z]) {
     const way = wayOf(layer), many = Math.max(1, Math.round(heaps.length * Math.min(rains, 1) * 0.12)), near = v => v - Math.round(v / across) * across
     heaps.slice(0, many).forEach((h, i) => {
       const dx = near(h.x + way[0] - x), dz = near(h.z + way[1] - z), far = Math.hypot(dx, dz), edge = across / 2, share = Math.max(0, Math.min(1, (edge * 1.0 - Math.max(Math.abs(dx), Math.abs(dz))) / 4000)) * Math.max(0, 1 - less / (200 * form.size))
-      if (share > 0) all.push({ at: [x + dx, z + dz], wide: Math.min(h.wide * 0.62, 5200), top: base + 60, thick: (0.0005 + 0.0005 * ((i * 0.37) % 1)) * share * Math.min(1, 0.4 + rains) / form.size, far })
+      if (share > 0) all.push({ at: [x + dx, z + dz], wide: Math.min(h.wide * 0.62, 5200), top: base + 60, thick: (0.0005 + 0.0005 * ((i * 0.37) % 1)) * share * Math.min(3.4, 0.4 + rains) / form.size, far })
     })
   }
   return all.sort((a, b) => a.far - b.far).slice(0, SHAFTS)

@@ -99,7 +99,7 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
     // The heavens follow the clock on the wall; while a moment is held, so does the sun
     const when = whenAndWhere({ ...world, now: frozen() ? world.now : new Date() }, canvas.width / canvas.height, gap)
     const { at, bearing } = standAt(when.view, places), by = bearing - bearingAt(when.at, when.place, when.aside), weather = weatherAt(t, when, bearing)
-    const flights = world.crossings === false ? [] : engine.traffic(t, { at, bearing, seed, from: when.view, wind: windAloft(when, bearing), damp: 0.3 + 0.6 * engine.luck(Math.floor(when.at / 86_400_000), 9) })
+    const flights = world.crossings === false ? [] : engine.traffic(t, { at, bearing, seed, from: when.view === 'ground' ? 'hill' : 'above', wind: windAloft(when, bearing), damp: 0.3 + 0.6 * engine.luck(Math.floor(when.at / 86_400_000), 9) })
     return {
       when,
       moment: {
@@ -270,7 +270,7 @@ async function done(gl) {
 
 /** The air up where aircraft fly, east and south: it carries old trails across the view, and off it above the clouds, where one could drift into the camera. */
 function windAloft(when, bearing) {
-  const [east, , south] = when.view === 'above' ? outOf(bearing, 9) : outOf(bearing + 118, 13)
+  const [east, , south] = when.view === 'above' ? outOf(bearing + 10, 7) : outOf(bearing + 25, 7)
   return [east, south]
 }
 

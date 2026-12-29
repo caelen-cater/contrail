@@ -22,9 +22,14 @@ const WAYS = {
     { aside: -4, far: 27000, way: 212, high: 10050, every: 2300, chance: 0.5, bold: 1.25 },
   ],
   above: [
-    { aside: 9, far: 15000, way: 76, high: 10400, every: 1500, chance: 0.66, bold: 1.2 },
-    { aside: 17, far: 17500, way: 7, high: 9900, every: 1980, chance: 0.6, bold: 1.2 },
-    { aside: -12, far: 34000, way: 284, high: 10900, every: 1300, chance: 0.5, bold: 1.2 },
+    { aside: 6, far: 30000, way: 97, high: 10400, every: 1700, chance: 0.42, strength: 0.4 },
+    { aside: -14, far: 52000, way: 247, high: 10900, every: 2100, chance: 0.36, strength: 0.4 },
+  ],
+  // The display on its hill. A trail there is one quiet event in a wide sky: it arches across the upper half of the picture, far
+  // enough to be a thread, and often there is none. Nothing flies overhead, where an old band would be a chalk stroke.
+  hill: [
+    { aside: 6, far: 17000, way: 96, high: 10650, every: 1700, chance: 0.42, strength: 0.4 },
+    { aside: -20, far: 29000, way: 250, high: 11400, every: 2100, chance: 0.36, strength: 0.4 },
   ],
 }
 
@@ -41,15 +46,15 @@ export function luck(...numbers) {
  * @param {number[]} view.at where the camera is
  * @param {number} view.bearing which way it looks, in degrees
  * @param {number} [view.seed]
- * @param {'ground' | 'above'} [view.from]
+ * @param {'ground' | 'above' | 'hill'} [view.from] hill: what a display sees all day, fewer and farther
  * @param {number[]} [view.wind] at the height of the aircraft, metres a second to the east and to the south: it carries the trails off
  * @param {number} [view.damp] how long trails last in this air, 0 to 1
  * @param {number} [view.most] so many trails at once
  * @returns {import('../../index').Flight[]} the farthest first
  */
-export function traffic(time, { at, bearing, seed = 7, from = 'ground', wind = [0, 0], damp = 0.6, most = 3 }) {
+export function traffic(time, { at, bearing, seed = 7, from = 'ground', wind = [0, 0], damp = 0.6, most = from === 'ground' ? 3 : 2 }) {
   const flights = []
-  WAYS[from].forEach(({ aside, far, way, high, every, chance, bold }, n) => {
+  WAYS[from].forEach(({ aside, far, way, high, every, chance, bold, strength }, n) => {
     const out = towards(bearing + aside, 0), x = at[0] + out[0] * far, z = at[2] + out[2] * far, middle = [x, fallAt(x, z) + high, z]
     const flat = towards(bearing + way, 0), longest = LIVES.at(-1) + SEEN / SPEED
     for (let k = Math.floor((time - longest) / every) - 1; k <= Math.ceil((time + NEAR / SPEED) / every); k++) {
@@ -62,7 +67,7 @@ export function traffic(time, { at, bearing, seed = 7, from = 'ground', wind = [
       // The trail lies still in the air, and the air moves.
       const position = middle.map((v, i) => v + [flat[0], -gone / (2 * EARTH), flat[2]][i] * gone + [wind[0], 0, wind[1]][i] * since)
       const side = less(middle, at), past = [side[0] + wind[0] * since, 0, side[2] + wind[1] * since], along = past[0] * flat[0] + past[2] * flat[2]
-      flights.push({ position, forward, speed: SPEED, seed: 1 + Math.floor(luck(seed, n, k, 4) * 6), from: begins, until: ends, life, shear: SHEARS[Math.floor(luck(seed, n, k, 5) * SHEARS.length)], bold, unseen: Math.abs(gone) > NEAR, since, near: Math.hypot(past[0] - flat[0] * along, past[2] - flat[2] * along) })
+      flights.push({ position, forward, speed: SPEED, seed: 1 + Math.floor(luck(seed, n, k, 4) * 6), from: begins, until: ends, life, shear: SHEARS[Math.floor(luck(seed, n, k, 5) * SHEARS.length)], bold, strength, unseen: Math.abs(gone) > NEAR, since, near: Math.hypot(past[0] - flat[0] * along, past[2] - flat[2] * along) })
     }
   })
   // The youngest are kept. In a list that is drawn from the front, the farthest has to come first.

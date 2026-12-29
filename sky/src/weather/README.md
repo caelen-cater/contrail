@@ -33,8 +33,9 @@ A plain object. Nobody has to write one by hand, but whoever wants to may.
 
 - **Thick clouds** are lists of bodies (`kinds.js`). The card adds them up into a volume of depths, which `../clouds/` draws. Every layer has floors of its own
   in one pair of volumes, its own size of heads, softness, thickness and wind. A thunderstorm is made of the same bodies, twice as large:
-  plumes with heads on their shoulders, a dark foot, and above 8200 m ice: one smooth sheet of broad cushions that lie deep in each other, which comes apart into threads only at its rims and its end. From the hill it stands
-  forty kilometres away, whole. The next ones, which are the same again, stay out of sight.
+  plumes with heads on their shoulders, a dark foot, and above 8200 m ice: one smooth sheet of broad cushions that lie deep in each other, which comes apart into threads only at its rims and its end. The ice is a wedge: flat on top, three kilometres thick at the pillar, and its underside rises towards rims that
+  reach over half the sky; under it stand towers as tall as the pillar's shoulders, so from the side the storm is a mountain and has no stem. From the hill it stands
+  thirty kilometres out, left of the middle. The next ones, which are the same again, stay out of sight.
 - **Thin sheets** (`ice.js`) are one picture that repeats: crystals that fall out of small tufts and stay behind in slower air, along threads that follow a wind which turns and swings (a second
   picture says which way it lies where), so that no two bundles of them stay side by side for long. A fair day has a patch or two of them and much empty sky. Seen from near its own height a sheet
   would be a stack of level lines, so it is not there for who comes near, and by moonlight it is a breath before the stars. The light in them is the
@@ -45,7 +46,9 @@ A plain object. Nobody has to write one by hand, but whoever wants to may.
 - **Fog, far rain and shafts** (`mist.js`) are one pass over the finished picture that knows how far away each pixel is. A bank is cut into slabs, a shaft is a
   leaning column: how much of them lies on a ray is a formula, so there is no grain and there are no bands. Rain and snow hang in curtains,
   one behind the other: where more falls it is darker, and through the gaps comes the light of what lies behind, the most of it low over the horizon towards the sun, where the cover is thinner. Shafts hang under the tallest
-  clouds of a layer and go with them. Where the sun stands behind the camera there is a rainbow in them, 42 degrees from its shadow. **Drops and flakes** near by are in `motes.js`.
+  clouds of a layer and go with them, and are dark where their cloud takes the sky from them. Where the sun stands behind the camera there is a rainbow in them, 42 degrees from its shadow. **Drops and flakes** near by are in `motes.js`.
+- **A rainy day** is a broken field of dark rolls under the grey cloud that rains, so its underside has form, and the curtains hang before the light gaps low over the
+  horizon. **Fog** has nothing over it but a pale sheet that leaves a disc of the sun: a bank up to the height of the hill, its top uneven, so the land near by goes in and out of it.
 - **Lightning** (`lightning.js`) is a light within the storm: what lies between it and the place where one looks at the cloud dims it, so towers show their
   inside. One discharge in seven seconds at most, sometimes with a weaker second one, never more than two in a second.
 - **Snow and rain on the land** are one function, `weathered(colour, how much stays, where it goes first)` in `../sky.js`, which ground, roofs, trees and grass call.

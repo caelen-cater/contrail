@@ -53,7 +53,7 @@ function storm(bodies, random, x, z, { top = 10800, wide = 5200, away = [1, 0.25
   const long = Math.hypot(...away), ax = away[0] / long, az = away[1] / long, sx = -az, sz = ax, between = (a, b) => a + (b - a) * random()
   const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1
   const put = (u, v, round, high, more = {}) => bodies.push({ cloud, x: x + u * ax + v * sx, z: z + u * az + v * sz, round, high, lean: 0, weak: 0, ...more })
-  const head = (u, v, y, round) => put(u, v, round, y + round, { low: y - round, edge: round })
+  const head = (u, v, y, round) => { y = Math.min(y, top + 450 - round); put(u, v, round, y + round, { low: y - round, edge: round }) }   // nothing stands out of its volume
   const plume = (u, v, high, round) => {
     let y = round * 0.4, lean = between(0.05, 0.16)
     for (let i = 0; i < 24 && y + round < high; i++) {
@@ -69,18 +69,23 @@ function storm(bodies, random, x, z, { top = 10800, wide = 5200, away = [1, 0.25
   // The foot.
   for (let i = 0; i < 46; i++) { const out = Math.sqrt(random()), way = random() * TURN; put(Math.cos(way) * out * wide * 1.15 - wide * 0.4, Math.sin(way) * out * wide * 0.9, between(700, 1300), between(600, 1500)) }
   // The pillar, and beside it the towers that are still growing, lower the farther they stand back.
-  plume(0, 0, top + 250, 1700)
-  for (let i = 0; i < 9; i++) { const w = i * 2.399, o = wide * between(0.3, 0.52) * Math.sqrt(0.3 + i / 9); plume(Math.cos(w) * o, Math.sin(w) * o * 1.15, top * between(0.8, 0.95), between(1250, 1600)) }
-  for (const [back, side, high, round] of [[0.72, 0.1, 0.78, 1350], [0.8, -0.42, 0.62, 1250], [0.9, 0.44, 0.52, 1150], [1.1, 0, 0.5, 1100], [1.3, -0.28, 0.36, 950], [1.38, 0.3, 0.29, 900], [1.7, 0.05, 0.23, 800], [1.95, -0.14, 0.17, 700]]) plume(-wide * back + between(-300, 300), wide * side + between(-400, 400), top * high * between(0.92, 1.08), round)
+  plume(0, 0, top + 250, 2300)
+  for (let i = 0; i < 13; i++) { const w = i * 2.399, o = wide * between(0.42, 0.62) * Math.sqrt(0.3 + i / 6); plume(Math.cos(w) * o, Math.sin(w) * o * 1.15, top * between(0.78, 0.95), between(1350, 1900)) }
+  // Under the ice, where the rain falls, the cloud is as deep as beside the pillar: from the side a storm is a mountain, and no stem.
+  for (let i = 0; i < 9; i++) plume(wide * (0.55 + 0.17 * i + between(-0.06, 0.06)), wide * between(-0.55, 0.55), top * between(0.84, 0.92) * (1 - 0.012 * i), between(1500, 1950))
+  for (const [back, side, high, round] of [[0.6, 0.15, 0.86, 2000], [0.75, -0.4, 0.74, 1900], [0.95, 0.4, 0.66, 1800], [1.15, -0.05, 0.58, 1700], [1.4, -0.35, 0.46, 1500], [1.5, 0.3, 0.4, 1400], [1.8, 0.05, 0.3, 1200], [2.1, -0.15, 0.22, 1000], [2.4, 0.1, 0.15, 800]]) plume(-wide * back + between(-300, 300), wide * side + between(-400, 400), top * high * between(0.92, 1.08), round)
   if (anvil) {
     // The ice: a fan with the wind, thick near the pillar and thin at the end, and a little of it against the wind too.
     // It is one sheet and not many clouds: broad cushions that lie deep in each other, and only its end and its rims are thin enough to come apart.
-    const reach = wide * 5.0 * anvil, many = 460
+    const reach = wide * 7.2 * anvil, back = wide * 0.5, many = 520
     for (let i = 0; i < many; i++) {
-      const s = i / many, u = -wide * 1.1 + s * (reach + wide * 1.1), fan = wide * (0.62 + 0.75 * Math.sqrt(s)), v = (random() * 2 - 1) * fan, side = Math.abs(v) / fan, round = wide * between(0.36, 0.56) * (1 + 0.45 * s)
-      const rim = Math.max(slope(0.62, 1, side), slope(0.55, 1, s), 1 - slope(0, 0.08, s)), high = top + 80 - 120 * random() - 180 * s, thin = Math.max(420, 1900 * (1 - s) ** 1.25 * (1 - 0.55 * side * side) * between(0.85, 1) * slope(-0.12, 0.16, s))
-      put(u, v, round, high, { low: high - thin, edge: Math.min(round, thin * 0.5), weak: 0.9 * rim })
+      const s = i / many, u = -back + s * (reach + back), fan = wide * (0.9 + 2.4 * Math.sqrt(s)), v = (random() * 2 - 1) * fan, side = Math.abs(v) / fan, round = wide * between(0.5, 0.8) * (1 + 0.5 * s)
+      // Flat on top, where the warm air holds it down; its underside rises towards the rims, so from the side it is a wedge.
+      const rim = Math.max(slope(0.72, 1, side), slope(0.62, 1, s)), high = top + 80 - 100 * random() - 220 * s, thin = Math.max(360, 2900 * (1 - s) ** 1.15 * (1 - 0.7 * side * side) * between(0.88, 1) * slope(-0.25, 0.14, s))
+      put(u, v, round, high, { low: high - thin, edge: Math.min(round, thin * 0.5), weak: 0.9 * rim, aloft: true })   // aloft: the rain falls under the towers, not under the middle of the ice
     }
+    // The dome that the strongest air pushes through the lid.
+    head(wide * 0.1, 0, top - 600, 1050)
   }
 }
 
@@ -192,12 +197,12 @@ export const KINDS = {
   },
   // Thunderstorms, with fair clouds about them.
   storm: {
-    base: 900, across: 64000, form: { size: 2, push: 0.8, soft: 1, torn: 0, thick: 0.12, deep: 1.4, flat: 1, wide: 0, ice: 8200 },
+    base: 900, across: 64000, form: { size: 2, push: 0.8, soft: 1, torn: 0, thick: 0.12, deep: 1.4, flat: 1, wide: 0, ice: 7300 },
     cover: () => [0.12, 0.2],
     mean: () => 0.3,
     keeps: 0.85,
     shape: ({ top = 10800 }) => ({ below: 100, above: top + 650, floors: 72 }),
-    fill(random, { across, x = -29500, z = -10200, top = 10900, away = [0.10, -1], anvil = 1 }) { // seen from the hill it stands far out over the sea, whole, its ice drawn out to the right
+    fill(random, { across, x = -22300, z = -19800, top = 10900, away = [0.3, -1], anvil = 1 }) { // seen from the hill it stands out over the sea, left of the middle, and its ice is drawn out to the right and a little this way, over half the sky
       const bodies = []
       storm(bodies, random, x, z, { top, away, anvil })
       for (let i = 0; i < 34; i++) {
@@ -251,7 +256,7 @@ export function makePlan(layer) {
   const wrap = v => ((v % across) + across) % across, luck = chance(seed * 31 + 7), lives = Array.from({ length: (bodies.clouds ?? 0) + 2 }, () => [900 + 1800 * luck(), luck()])
   // Every cloud as a whole: its middle, how wide it is and how tall, for the rain that falls out of the large ones.
   const heaps = new Map()
-  for (const b of bodies) { const h = heaps.get(b.cloud) ?? { x: b.x, z: b.z, sum: 0, u: 0, v: 0, tall: 0, wide: 0 }, w = b.round * b.round; heaps.set(b.cloud, h); h.u += w * b.x; h.v += w * b.z; h.sum += w; h.tall = Math.max(h.tall, b.high) }
+  for (const b of bodies) { const h = heaps.get(b.cloud) ?? { x: b.x, z: b.z, sum: 0, u: 0, v: 0, tall: 0, wide: 0 }, w = b.aloft ? 1 : b.round * b.round; heaps.set(b.cloud, h); h.u += w * b.x; h.v += w * b.z; h.sum += w; h.tall = Math.max(h.tall, b.high) }
   for (const h of heaps.values()) { h.x = h.u / h.sum; h.z = h.v / h.sum }
   for (const b of bodies) if (b.low === undefined) { const h = heaps.get(b.cloud); h.wide = Math.max(h.wide, Math.hypot(b.x - h.x, b.z - h.z) * 0.75 + b.round * 0.6) }
   for (const b of bodies) { b.x = wrap(b.x); b.z = wrap(b.z) }

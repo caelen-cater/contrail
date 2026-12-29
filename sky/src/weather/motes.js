@@ -16,7 +16,7 @@ const FAR = 262144                                      // metres that the veils
  * light it holds back, `still` how much shorter than others it is looked at, `flash` for crystals that throw the sun, `veil` how many metres one sees through it.
  */
 export const KINDS = {
-  snow: { boxes: [[5, 2600, 1.4], [11, 15000, 2.4], [27, 26000, 5], [70, 24000, 11]], size: 0.0026, most: 0.0098, fall: 1.05, vary: 0.6, sway: 0.09, soft: 0.006, body: 0.95, flash: 0, veil: 3600, still: 0.3, close: [0.4, 1.5], lift: 1.8 },
+  snow: { boxes: [[5, 2600, 1.4], [11, 15000, 2.4], [27, 26000, 5], [70, 24000, 11]], size: 0.003, most: 0.013, fall: 1.05, vary: 0.6, sway: 0.09, soft: 0.0085, body: 0.95, flash: 0, veil: 3600, still: 0.3, close: [0.4, 1.5], lift: 1.8 },
   rain: { boxes: [[4, 3000, 6], [10, 12000, 13], [28, 20000, 30], [70, 16000, 70]], size: 0.0008, most: 0.0019, fall: 7.4, vary: 2.4, sway: 0.004, soft: 0.0024, body: 0.8, flash: 0, veil: 5200, still: 0.7, close: [2.2, 5], lift: 1.5 },
   drizzle: { boxes: [[2.5, 4000, 6], [7, 16000, 16], [18, 20000, 45]], size: 0.00028, most: 0.0006, fall: 1.7, vary: 0.9, sway: 0.03, soft: 0.002, body: 0.75, flash: 0, veil: 2400, still: 0.6 },
   mist: { boxes: [[2.5, 1500, 1], [8, 5000, 2]], size: 0.0002, most: 0.0008, fall: 0.12, vary: 0.2, sway: 0.05, soft: 0.004, body: 0.8, flash: 0, veil: 0 },
