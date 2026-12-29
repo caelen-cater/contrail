@@ -4,7 +4,7 @@ A draft for the new sky, in plain WebGL 2 without a build step: an airliner, the
 dimensions, and small things in the air (snow, rain, drizzle, ice crystals, the inside of a cloud). Everything follows
 from the time and a seed. Nothing is loaded, nothing is kept from frame to frame.
 
-`index.html?shot=beside` plays a shot in any browser. The shots are in `stand/shots.js`, `&quality=best|good|plain`
+`index.html?shot=beside` plays a shot in any browser. The shots are in `stand/shots.js`, `&quality=best|good|plain|least`
 sets the step, `?shot=look&age=20&far=120&round=60` shows a trail of any age from any side and
 `?shot=round` the aircraft alone.
 
@@ -66,5 +66,50 @@ The order: sky and clouds, `aircraft.draw` and `shine` into colour with depth, t
 trail reads the depth and stops at what stands in it. It lays itself over what is there, so clouds in front of a trail
 are either drawn after it or answer `cloudsLeave`.
 
+Trails are drawn in the order of the list, so the farther one comes first. One aircraft that changes its speed has to give
+`flown`, and weather in a changing wind `carried` and `steady`: places follow from the time, and speed times time is only
+right as long as the speed stays the same. A turn is drawn as a parabola, which holds for some 25 degrees.
+
 The same shaders need only ES 3.0: 2D and 3D textures of 8 bits, half floats to draw into with the largest value kept
 (`MAX` blending), no loops that depend on anything a phone would refuse.
+
+## What it costs
+
+The middle of 172 frames at 1920x1080, in milliseconds, on the Apple card of a hosted Mac (macos-26, Chromium), for the
+whole picture. The stand-in sky and the aircraft alone take 8 of them. That card is shared: the same shot can take a third
+more a minute later. WebKit on the same Mac needs the same.
+
+| Shot | best, a ray for every pixel | good, for every 4th | plain, for every 9th | least, for every 16th |
+| --- | --- | --- | --- | --- |
+| beside | 20 | 15 | 12 | |
+| behind | 42 | 15 | 11 | 11 |
+| ground | 30 | 13 | 10 | |
+| crystals (12 seconds behind it, 60 m away) | 45 | 18 | 13 | 13 |
+| along (2 minutes old, 400 m away, all of the picture) | 107 | 44 | 25 | 18 |
+
+In step best: above 19, evening 24, night 19, snow 15, rain 15, drizzle 15, inside a cloud 35. Everything is ready after
+1.1 seconds, the first picture and the stand-in included. The aircraft's meshes take 3 MB on the card, the grain 13 MB.
+
+Vapour is soft, so good looks like best unless one stops the picture, and even least holds up in motion. A trail that
+fills the picture is what costs. On built-in graphics that means least for close views and good for the view from the
+ground, chosen by measuring. If that is not enough, an old trail could be kept in a volume that lies still in the air and is
+renewed slice by slice, because nothing in it changes quickly.
+
+## What is weak
+
+- Seen from the aircraft, what streams past is smooth. That is what keeps it from flickering at 30 pictures a second, but
+  a film with a very short shutter shows more lumps.
+- The curtain above the vortices is the least certain part: against the light it can look like flames.
+- A trail throws no shadow on clouds or on another trail, and the aircraft none on its own trail.
+- No heat shimmer behind the engines, and no colours in a very young trail near the sun, which real ones sometimes have.
+- White paint in light from straight behind the camera looks flat. Light from the side or ahead suits it.
+- Rain does not wet or splash. Its veils hang in one steady wind.
+- Tried on Apple's card (Chromium and WebKit), in software (SwiftShader) and in WebKit on Linux (Mesa). Not on Intel, AMD,
+  Mali or Adreno, and not on a real television.
+
+## Where it comes from
+
+All of it is written for Contrail, Apache-2.0, without foreign code, pictures or models. The physics is common knowledge from
+papers: Crow 1970 (how the two vortices swing and touch), Lewellen and Lewellen 2001 and Unterstrasser 2014 (the life of a
+trail), Wrenninge 2013 (the fit for light that is thrown about many times), Schneider 2015 (heaps of noise for clouds). The
+mixing of numbers in the shaders (`pcg`) is the one that Jarzynski and Olano give in their paper of 2020.
