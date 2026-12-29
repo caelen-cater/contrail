@@ -168,7 +168,8 @@ void main() {
   vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
   float pixel = 2.0 * fromClip[1][1] / full.y, mu = dot(ray, eyeUp.xyz), edge = edgeOf(eyeUp.w * 1e-3);
   // Clouds go on a little way below the horizon. The land hides that, and its rim finds them where it asks between two rays.
-  if (mu < edge && mu > edge - 4.0 * often * pixel && eyeUp.w < cloudBox[0].y) { ray = normalize(ray + eyeUp.xyz * (edge - mu + 2e-5)); mu = max(dot(ray, eyeUp.xyz), edge + 1e-5); }
+  bool lifted = false;
+  if (mu < edge && mu > edge - 4.0 * often * pixel && eyeUp.w > 0.0 && eyeUp.w < cloudBox[0].y) { lifted = true; ray = normalize(ray + eyeUp.xyz * (edge - mu + 2e-5)); mu = max(dot(ray, eyeUp.xyz), edge + 1e-5); }
   float cosine = dot(ray, keyTo);
   float luck = fract(texelFetch(grain, ivec2(gl_FragCoord.xy) & 63, 0).r + turn * 0.6180339887);
   float luck2 = fract(texelFetch(grain, (ivec2(gl_FragCoord.xy) + ivec2(29, 13)) & 63, 0).r + turn * 0.7548776662);
@@ -186,7 +187,7 @@ void main() {
     float tones[8]; float spread = 1.0;
     for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= 0.52; }
     // The light at the bottom and at the top of the layer, there where the ray is.
-    vec3 dim = cloudOver.x > 0.0 ? seepAt(eye) * PI * 1.4 : vec3(0.0); float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under;
+    vec3 dim = cloudOver.x > 0.0 ? seepAt(eye) * PI * 0.9 : vec3(0.0); float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under;
 
     float t = start + luck * (within < 0 ? max(12.0, start * 0.004) : 2.5), before = start, cloud = -1.0;
     for (int i = 0; i < int(effort.x); i++) {
@@ -249,7 +250,7 @@ void main() {
       // closed cover comes all the light that falls on its top, and what hangs below another layer has what seeps through that.
       vec3 warm = mix(sun, grey * vec3(0.97, 1.0, 1.05), mix(0.26, 0.85, smoothstep(0.05, 0.45, keyFlat.y))), source = over * lone * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(mix(grey * vec3(0.94, 0.98, 1.1), warm, smoothstep(0.02, 0.3, keyFlat.y)), dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
         + mix(mix(sky, dim, cloudOver.x), sky, over) * lit.g * mix(0.25, 0.17, smoothstep(0.08, 0.4, keyFlat.y)) * open + under * lit.b * 0.16 * open;
-      source = mix(source, dot(source, vec3(0.3, 0.5, 0.2)) * vec3(0.94, 1.0, 1.07), 0.82 * closed);
+      source = mix(source, dot(source, vec3(0.3, 0.5, 0.2)) * vec3(0.94, 1.0, 1.07), 0.82 * closed) * mix(1.0, mix(0.5, 1.0, over), closed);
       float left = exp(-dense * stride);
       float took = through_ * (1.0 - left); glow += took * source; far += t * took; sum += took;
       through_ *= left;
@@ -274,6 +275,7 @@ void main() {
   if (fresh < 0.5) { vec4 was = clipBefore * vec4(ray * end, 1.0); vec2 then = was.xy / was.w * 0.5 + 0.5; if (was.w > 0.0 && then == clamp(then, 0.0, 1.0)) dim_ = mix(textureLod(cloudsWhere, then, 0.0).g, dim_, 0.12); }
   if (sum > 0.0) {
     float cover = clamp((1.0 - through_) / 0.988, 0.0, 1.0), haze = 1.0 - max(smoothstep(110e3, 230e3, far), smoothstep(45e3, 90e3, eyeUp.w)); if (eyeUp.w < cloudOver.w) haze = mix(haze, 1.0, smoothstep(0.6, 0.9, cloudOver.x)) /* a closed cover goes on to the horizon */; glow *= haze; cover *= haze;
+    if (lifted) far = max(far, sqrt(max(eyeUp.w, 0.0) * (2.0e3 * RG + eyeUp.w)) * 1.2); // no land in the picture is as far away
     vec3 left, air = airTo(eye + ray * far, left);
     light = vec4(glow * left + shaded(air, left, dim_) * cover, cover); where.r = far * 0.001;
   }

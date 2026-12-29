@@ -22,7 +22,7 @@ in vec2 uv; in vec3 way; flat in vec3 sun, fromSky, fromLand; layout(location = 
 uniform sampler2D farthest; // how far away what one sees is, in kilometres, 4000 for the sky
 uniform vec2 fogWind; uniform vec4 fog;
 uniform vec4 rain;                       // light lost in a metre, how much it comes in curtains, how high it falls from, white (1, snow) or clear (0, rain)
-uniform vec2 rainWind; uniform int shafts; uniform vec4 shaftAt[${SHAFTS}], shaftHow[${SHAFTS}]; // x, z, radius, top; lean east and south, light lost in a metre, seed
+uniform vec2 rainWind, rainLean; uniform int shafts; uniform vec4 shaftAt[${SHAFTS}], shaftHow[${SHAFTS}]; // x, z, radius, top; lean east and south, light lost in a metre, seed
 uniform float clock, pixel;
 float hazy(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(max(1.0 + g2 - 2.0 * g * c, 1e-5), 1.5)); }
 // The rainbow, 42 degrees from the point opposite the sun, red outside, the sky brighter within it; and the second one, much fainter, the other way round.
@@ -77,11 +77,13 @@ void main() {
 
   // Rain or snow everywhere: the farther away, the less is seen, and in curtains, some thicker than others.
   if (rain.x > 0.0) {
-    float was = 60.0, end = far; if (mu > 0.0) end = min(end, meets(h, mu, rain.z * 1e-3, true) * 1e3); vec3 glow = (sun * shadeAt(eye) * (0.25 * hazy(0.75, cosine) + 0.05) + 0.6 * fromSky + 0.4 * fromLand) * mix(0.92, 1.3, rain.w);
-    for (int i = 0; i < 6; i++) {
-      float to = min(i == 5 ? end : was * 2.6, end); if (to <= was) break; float t = sqrt(was * to); vec3 p = eye + ray * t; vec2 at = p.xz - rainWind;
-      float a = swells(at, 26000.0, t * 0.5).b, b = swells(at.yx + 3000.0, 7000.0, t * 0.4).r, here = max(0.0, mix(1.0, 0.25 + 3.4 * (a - 0.33) + 1.1 * (b - 0.5), rain.y));
-      float took = 1.0 - exp(-rain.x * here * (to - was)); got += left * took * glow; left *= 1.0 - took; was = to;
+    float was = 60.0, end = far, level = max(length(ray - eyeUp.xyz * mu), 0.05); if (mu > 0.0) end = min(end, meets(h, mu, rain.z * 1e-3, true) * 1e3); vec3 glow = (sun * shadeAt(eye) * (0.25 * hazy(0.75, cosine) + 0.05) + 0.6 * fromSky + 0.4 * fromLand) * mix(0.92, 1.3, rain.w);
+    for (int i = 0; i < 8; i++) {
+      // One curtain behind the other, each at its own distance, so that they hang straight down, and lean as the wind has it.
+      float next = was * 1.9, to = min(i == 7 ? end : next, end); if (to <= was) break; float ring = was * 1.38 / level, y = eyeUp.w + mu * ring; vec2 at = (eye + ray * ring).xz - rainWind + rainLean * y;
+      float a = swells(at, 26000.0, was * 0.2).b, b = swells(at.yx + 3000.0, 9500.0, was * 0.08).r, c = swells(at * 1.7 + 700.0, 3100.0, was * 0.03).b, much = clamp(0.5 + 3.4 * (a - 0.36) + 3.2 * (b - 0.5) + 1.4 * (c - 0.36), 0.0, 2.0), here = mix(1.0, 0.12 + 0.95 * much, rain.y);
+      // Where more falls it is darker, and through the gaps the light of what lies behind comes in.
+      float took = 1.0 - exp(-rain.x * here * (to - was)); got += left * took * glow * mix(vec3(1.0), mix(vec3(1.5), vec3(0.49, 0.52, 0.56), smoothstep(0.1, 1.4, much)), rain.y); left *= 1.0 - took; was = to;
     }
   }
 
@@ -137,7 +139,7 @@ export function makeMist(gl, air) {
       pass.use().set({
         ...values, farthest: scene.far, pixel: 2 / frame.projection[5] / scene.height, clock: wrap(frame.time, 3000),
         fog: fog?.sight ? [fog.top ?? 90, fog.uneven ?? 18, 3 / fog.sight, fog.patchy ?? 0] : [0, 0, 0, 0], fogWind: way.map(v => wrap(-0.25 * v, ROUND)),
-        rain: veil?.sight ? [3 / veil.sight, veil.curtains ?? 0.7, veil.from ?? 900, veil.white ?? 0] : [0, 0, 0, 0], rainWind: way.map(v => wrap(v, 26000 * 7)), shafts: list.length, shaftAt: at, shaftHow: how,
+        rain: veil?.sight ? [3 / veil.sight, veil.curtains ?? 0.7, veil.from ?? 900, veil.white ?? 0] : [0, 0, 0, 0], rainWind: way.map(v => wrap(v, 26000 * 7)), rainLean: wind.map(v => v * 0.045), shafts: list.length, shaftAt: at, shaftHow: how,
       }); whole(gl); flat(gl)
     },
   }

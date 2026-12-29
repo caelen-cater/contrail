@@ -66,7 +66,7 @@ void main() {
   }
   // At the rim of a hill a pixel is part hill and part the sky that the clouds hide. What that sky looks like, its neighbours know.
   vec4 cloud = textureLod(cloudsLight, spot, 0.0), hidden = back, ground = back; bool rim = false;
-  if (back.a > 0.01 && back.a < 0.98) { ivec2 i = ivec2(gl_FragCoord.xy), top = textureSize(worldLight, 0) - 1; for (int k = 0; k < 8; k++) { int far_ = k < 4 ? 1 : 3; ivec2 off = (k & 1) == 0 ? ivec2(0, far_) : ivec2(far_, 0); if ((k & 2) != 0) off = -off; vec4 n = texelFetch(worldLight, clamp(i + off, ivec2(0), top), 0); if (n.a > hidden.a + 0.03) { hidden = n; rim = true; } if (n.a < ground.a) ground = n; } }
+  if (back.a > 0.01 && back.a < 0.98) { ivec2 i = ivec2(gl_FragCoord.xy), top = textureSize(worldLight, 0) - 1; for (int k = 0; k < 8; k++) { int far_ = k < 4 ? 1 : 3; ivec2 off = (k & 1) == 0 ? ivec2(0, far_) : ivec2(far_, 0); if ((k & 2) != 0) off = -off; vec4 n = texelFetch(worldLight, clamp(i + off, ivec2(0), top), 0); if (n.a > hidden.a + 0.03) { hidden = n; rim = true; } if (n.a < ground.a - (k < 4 ? 0.0 : 0.3)) ground = n; } }
   if (!rim && back.a > 0.9) back.a = 1.0; // a crumb of land on the horizon would otherwise let as much of a bright sky through a dark cover
   if (veilsThere > 0.5) { vec4 veil = textureLod(veilsAbove, uv, 0.0) * smoothstep(1500.0, 3900.0, place.b); back.rgb = back.rgb * (1.0 - veil.a) + veil.rgb; hidden.rgb = hidden.rgb * (1.0 - veil.a) + veil.rgb; }
   vec3 c = back.rgb * (1.0 - cloud.a * back.a) + cloud.rgb * back.a;

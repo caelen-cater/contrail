@@ -31,7 +31,7 @@ const rain = amount => ({ kind: 'rain', amount }), snow = amount => ({ kind: 'sn
 const NAMES = {
   clear: o => ({ sheets: [sheet('hooks', { seed: o.seed, share: 0.3, cover: 0.12 })] }),
   scraps: o => ({ layers: [layer('cumulus', { base: 1500, amount: 0.02, tall: 0.6, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.8 })] }),
-  fair: o => ({ layers: [layer('cumulus', { amount: 0.5, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.4 })] }),
+  fair: o => ({ layers: [layer('cumulus', { amount: 0.62, tall: 1.12, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.24, cover: 0.42 })] }),
   heaped: o => ({ layers: [layer('cumulus', { amount: 0.75, tall: 2.1, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.35 })] }),
   broken: o => ({ layers: [layer('stratocumulus', { amount: 0.5, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.5 })] }),
   rolls: o => ({ layers: [layer('stratocumulus', { amount: 0.9, ...o })] }),
@@ -42,12 +42,12 @@ const NAMES = {
   halo: o => ({ sheets: [sheet('veil', { seed: o.seed }), sheet('threads', { seed: o.seed, share: 0.4 })] }),
   glass: o => ({ layers: [layer('cumulus', { base: 1100, amount: 0.05, tall: 0.6, ...o })], sheets: [sheet('glass', { seed: o.seed })], haze: 2 }),
   mist: o => ({ layers: [layer('cumulus', { base: 1500, amount: 0.02, tall: 0.6, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.4 })], fog: { top: 26, uneven: 22, sight: 420, patchy: 0.8 }, haze: 5, still: 0.25 }),
-  fog: o => ({ layers: [layer('stratus', { base: 460, ...o })], fog: { top: 38, uneven: 24, sight: 330, patchy: 0.25 }, haze: 6, still: 0.25 }),
+  fog: o => ({ layers: [layer('scud', { base: 260, amount: 0.5, ...o }), layer('altocumulus', { amount: 0.55, ...o, faster: 3, aside: -0.4 })], sheets: [sheet('glass', { seed: o.seed, share: 0.32, even: 0.6, threads: 0.7 })], fog: { top: 44, uneven: 36, sight: 300, patchy: 0.2 }, haze: 7, still: 0.25 }),
   drizzle: o => ({ layers: [layer('stratus', { base: 380, ...o })], falls: [{ kind: 'drizzle', amount: 0.7 }], veil: { sight: 6000, curtains: 0.4, from: 420 }, haze: 4, wet: 0.7 }),
-  rain: o => ({ layers: [layer('scud', { ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', o)], falls: [rain(0.55)], veil: { sight: 9000, curtains: 0.8, from: 800 }, haze: 3, wet: 1 }),
-  downpour: o => ({ layers: [layer('scud', { amount: 0.8, ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', { base: 620, ...o })], falls: [rain(1)], veil: { sight: 3200, curtains: 0.9, from: 700 }, haze: 3, wet: 1 }),
+  rain: o => ({ layers: [layer('scud', { amount: 0.7, ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', { base: 850, ...o })], falls: [rain(0.55)], veil: { sight: 15000, curtains: 1, from: 900 }, haze: 3, wet: 1 }),
+  downpour: o => ({ layers: [layer('scud', { amount: 0.8, ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', { base: 620, ...o })], falls: [rain(1)], veil: { sight: 5000, curtains: 1, from: 700 }, haze: 3, wet: 1 }),
   showers: o => ({ layers: [layer('cumulus', { base: 1000, amount: 0.85, tall: 2.6, rains: 0.6, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.5 })], wet: 0.6 }),
-  snow: o => ({ layers: [layer('scud', { amount: 0.3, ...o, faster: 1.4, aside: 0.15 }), layer('nimbostratus', { base: 700, ...o, form: { deep: 5.8 }, leaks: 0.25 })], falls: [snow(0.7)], veil: { sight: 3400, curtains: 0.6, from: 800, white: 1 }, haze: 2, lying: 1 }),
+  snow: o => ({ layers: [layer('scud', { amount: 0.55, ...o, faster: 1.4, aside: 0.15 }), layer('nimbostratus', { base: 700, ...o, form: { deep: 5.8 }, leaks: 0.25 })], falls: [snow(0.7)], veil: { sight: 6500, curtains: 0.9, from: 800, white: 1 }, haze: 2, lying: 1 }),
   flurries: o => ({ layers: [layer('cumulus', { base: 900, amount: 0.8, tall: 1.7, rains: 0.7, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.5 })], falls: [snow(0.2)], lying: 0.8 }),
   storm: o => ({ layers: [layer('storm', { ...o, faster: 0.3, rains: 0.2 })], sheets: [], haze: 1.3 }),
   deck: o => ({ layers: [layer('deck', o)], sheets: [sheet('hooks', { seed: o.seed, share: 0.3 })] }),
@@ -97,10 +97,10 @@ function kindOf({ low, mid, high }, code, cloud, celsius, o, luck) {
   const named = (name, more = {}) => ({ ...NAMES[name](o), ...more })
   if (code === 45 || code === 48) return named(cloud < 60 ? 'mist' : 'fog', code === 48 ? { lying: 0.25 } : {})
   if (code >= 51 && code <= 57) return named('drizzle', { falls: [{ kind: 'drizzle', amount: [0.4, 0.4, 0.7, 0.7, 1, 0.5, 0.9][code - 51] }] })
-  if (code === 61 || code === 66) return named('rain', { falls: [rain(0.28)], veil: { sight: 14000, curtains: 0.8, from: 800 } })
+  if (code === 61 || code === 66) return named('rain', { falls: [rain(0.28)], veil: { sight: 22000, curtains: 1, from: 900 } })
   if (code === 63) return named('rain')
   if (code === 65 || code === 67) return named('downpour')
-  if (code >= 71 && code <= 77) { const much = [0.35, 0, 0.7, 0, 1, 0, 0.45][code - 71] || 0.5; return named('snow', { falls: [snow(much)], veil: { sight: mix(6500, 1500, much), curtains: 0.6, from: 800, white: 1 }, lying: celsius > 2 ? 0.45 : 1 }) }
+  if (code >= 71 && code <= 77) { const much = [0.35, 0, 0.7, 0, 1, 0, 0.45][code - 71] || 0.5; return named('snow', { falls: [snow(much)], veil: { sight: mix(9000, 3000, much), curtains: 0.9, from: 800, white: 1 }, lying: celsius > 2 ? 0.45 : 1 }) }
   if (code >= 80 && code <= 82) { const much = (code - 79) / 3; return { ...named('showers'), layers: [layer('cumulus', { base: 1000, amount: 0.75 + 0.2 * much, tall: 2.2 + 0.7 * much, rains: much, ...o })], falls: code > 80 ? [rain(0.12 * much)] : [] } }
   if (code === 85 || code === 86) return named('flurries', { falls: [snow(code === 86 ? 0.5 : 0.2)], lying: celsius > 2 ? 0.4 : 0.9 })
   if (code >= 95) return named('storm', { falls: code > 95 ? [rain(0.3)] : [], wet: 0.6 })

@@ -12,9 +12,11 @@ function heap(bodies, random, x, z, wide, tall, { least = 110, lean = 0.12 } = {
   const turn = random() * Math.PI, long = 1 + random() * 0.8
   const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1
   const put = (u, v, round, high) => bodies.push({ cloud, x: x + u * Math.cos(turn) - v * Math.sin(turn), z: z + u * Math.sin(turn) + v * Math.cos(turn), round, high, lean })
-  const plate = Math.round(5 + wide / 130)
+  // One level base without holes, from its middle outwards, frayed only at its edge.
+  const plate = Math.round(5 + wide / 130), first = random() * TURN
+  if (wide > 260) for (const [u, share] of [[0, 0.62], [0.62, 0.42], [-0.62, 0.42]]) put(u * wide * long, 0.12 * u * wide, wide * share * (0.92 + 0.16 * random()), Math.min(tall * 0.5, wide * share * 0.8))
   for (let i = 0; i < plate; i++) {
-    const out = Math.sqrt(random()), way = random() * TURN, round = Math.max(least, wide * (0.22 + 0.2 * random()))
+    const out = Math.sqrt((i + 0.4 + 0.6 * random()) / plate), way = first + i * 2.39996 + 0.7 * (random() - 0.5), round = Math.max(least, wide * (0.22 + 0.2 * random()))
     put(Math.cos(way) * out * wide * 1.05 * long, Math.sin(way) * out * wide * 1.05 / long, round, Math.min(tall * 0.5, round * (0.55 + 0.5 * random())))
   }
   const groups = Math.max(1, Math.round(wide / 330 * (0.7 + 0.6 * random())))
@@ -88,9 +90,9 @@ export const KINDS = {
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
         const x = (i + 0.5 + (random() - 0.5) * 0.9) * cell, z = (j + 0.5 + (random() - 0.5) * 0.9) * cell, luck = random()
         if (luck < empty) continue
-        const wide = luck > large ? 1000 + 500 * random() : luck > 0.62 - 0.34 * amount ? 480 + 420 * random() : 190 + 220 * random()
+        const wide = luck > large ? 950 + 650 * random() : luck > 0.62 - 0.34 * amount ? 420 + 480 * random() ** 1.3 : 210 + 210 * random()
         heap(bodies, random, x, z, wide, Math.min(1350 * tall, (130 + wide * (0.6 + 0.45 * random())) * tall))
-        for (let k = Math.floor(random() * 2.8); k > 0; k--) {
+        for (let k = Math.floor(random() * 1.9); k > 0; k--) {
           const way = random() * 6.28, far = wide * 1.5 + random() * 900, small = 150 + 170 * random()
           heap(bodies, random, x + Math.cos(way) * far, z + Math.sin(way) * far, small, small * (0.6 + 0.4 * random()) * Math.min(1.2, tall))
         }
@@ -129,7 +131,7 @@ export const KINDS = {
     base: 750, across: 32000, form: { size: 1, push: 0.5, soft: 2.6, torn: 0.35, thick: 0.05, deep: 3.6, flat: 0, wide: 0 },
     cover: () => [1, 0.155],
     mean: () => 1,
-    shape: () => ({ below: 260, above: 1500, floors: 32 }), sheet: { low: 0, high: 1250, uneven: 170, swell: 300, cells: [2, 5, 9] },
+    shape: () => ({ below: 260, above: 1500, floors: 32 }), sheet: { low: 0, high: 1250, uneven: 230, swell: 460, cells: [2, 5, 9] },
   },
   // Shreds that a wet wind drives along below a rain cloud.
   scud: {

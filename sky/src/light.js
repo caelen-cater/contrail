@@ -19,7 +19,7 @@ export function exposureFor(height) {
 export function lightOf({ camera, sun, moon, exposure, weather }) {
   const up = upOf(camera.position), high = Math.max(heightOf(camera.position), 0), dip = Math.acos(EARTH / (EARTH + high)) * DEGREES
   const over = v => Math.asin(Math.min(1, Math.max(-1, dot(unit(v), up)))) * DEGREES, sunHigh = over(sun.towards), moonHigh = moon ? over(moon.towards) : -90
-  const lit = moon ? (moon.lit ?? 1) ** 1.6 : 0, moonLight = SUN.map(v => v * MOON * lit), night = smooth(0, -9, sunHigh)
+  const lit = moon ? (moon.lit ?? 1) ** 1.6 : 0, night = smooth(0, -9, sunHigh), moonLight = SUN.map(v => v * MOON * lit * mix(0.12, 1, smooth(-7, -14, sunHigh))) // while there is still more twilight than moonlight, clouds stand dark before it
   const sunNow = { towards: unit(sun.towards), light: SUN }, moonNow = { towards: unit(moon?.towards ?? [0, -1, 0]), light: night > 0 && moonHigh > -8 ? moonLight : [0, 0, 0] }
   // The clouds and everything that throws a shadow follow one of the two. They change places when neither shines on a cloud.
   const key = sunHigh > -5.5 || lit < 0.02 || moonHigh < 0 ? sunNow : moonNow
