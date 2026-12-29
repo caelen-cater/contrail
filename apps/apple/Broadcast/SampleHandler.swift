@@ -51,7 +51,7 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     @MainActor
     private func end(_ failure: ShareFailure?) {
         guard !isOver else { return }
-        let why = Words.ending(failure, display: sender?.display?.name, device: UIDevice.current.model)
+        let why = Words.ending(failure.map { sender?.why($0) ?? $0 }, display: sender?.display?.name, device: UIDevice.current.model)
         leave()
         finishBroadcastWithError(NSError(domain: "sh.contrail", code: 1, userInfo: [NSLocalizedFailureReasonErrorKey: why]))
     }

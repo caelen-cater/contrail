@@ -235,6 +235,8 @@ public final class SenderModel {
     }
 
     private func reach(_ known: KnownDisplay) async throws -> DisplayLink {
+        // An app that has just been opened takes a moment to find out where on the network a display is.
+        if known.isOnlyNearby == true { for _ in 0..<30 where addresses(known.id).isEmpty { try? await Task.sleep(for: .milliseconds(100)) } }
         let link = try await reach(.paired(pairing: known.data, addresses: addresses(known.id)), known.id, known.name, isOnlyNearby: known.isOnlyNearby == true)
         if let at = self.known.firstIndex(where: { $0.id == known.id }) {
             self.known[at].usedAt = Date()

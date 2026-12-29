@@ -91,6 +91,13 @@ import Testing
         sender.found([])
         await sender.open(sender.known[0])
         #expect(sender.failure?.reason == .sameNetworkOnly)
+
+        Task {
+            try await Task.sleep(for: .milliseconds(500))
+            sender.found([room.announcement(code.id)])
+        }
+        await sender.open(sender.known[0])
+        #expect(sender.display?.id == code.id, "the network took a moment to name it")
     }
 }
 
