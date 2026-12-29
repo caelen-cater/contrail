@@ -1,6 +1,6 @@
 name: Sky
 
-# The sky of the landing page and of the display that waits, drawn in software: whether it draws at all, in two browsers.
+# The sky of the landing page and of the display that waits, drawn in software: whether it draws at all, in three browsers.
 on:
   push:
     branches: [main]
@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { browser: [chromium, webkit] }
+      matrix: { browser: [chromium, webkit, firefox] }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6

@@ -129,7 +129,7 @@ layout(location = 0) in vec3 p; layout(location = 1) in vec3 n; layout(location 
 uniform mat4 turn; uniform vec3 eye; uniform float time, angle; out vec3 rel, m; out vec3 tone; out float high; flat out float glow_;
 ${EARTH} ${MAP} ${DICE}
 void main() {
-  float c = cos(one.w), s = sin(one.w), a = two.z * sin(time * 1.1 + one.x), b = two.z * .6 * sin(time * .83 + one.z); vec3 v = p * two.x; bool thin = look.a > 12.9; if (thin) v.xz += uv * max(fract(look.a) * two.x, .15 * angle * length(one.xz - eye.xz));
+  float c = cos(one.w), s = sin(one.w), a = two.z * sin(time * 1.1 + one.x), b = two.z * .6 * sin(time * .83 + one.z); vec3 v = p * two.x; bool thin = look.a > 12.9; if (thin) v.xz += uv * max(fract(look.a) * two.x, .2 * angle * length(one.xz - eye.xz));
   v = vec3(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a), v.z); v = vec3(v.x, v.y * cos(b) - v.z * sin(b), v.y * sin(b) + v.z * cos(b));
   float ground = two.w > .5 ? heightAt(one.xz) : one.y; mat3 r = mat3(c, 0., -s, 0., 1., 0., s, 0., c); v = r * v; m = r * n; high = p.y;
   uint h = uint(two.y * 16777216.); float k = unit(again(h)), g = unit(again(h + 1u));
