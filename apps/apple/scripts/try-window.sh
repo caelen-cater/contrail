@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 mkdir -p build/window build/pictures
 CONTRAIL_SKY=page SRCROOT=$PWD TARGET_BUILD_DIR=$PWD/build UNLOCALIZED_RESOURCES_FOLDER_PATH=window scripts/sky.sh
 swiftc -D DEBUG -swift-version 6 -o build/window/window ContrailKit/Sources/ContrailSky/*.swift scripts/window/main.swift
-build/window/window "$PWD/build/window/sky" "${1:-60}" "${2:-moving}" &
+how=${2:-moving}
+build/window/window "$PWD/build/window/sky" "${1:-60}" "$how" "$PWD/build/pictures/window-$how-webkit.png" &
 sleep $((${1:-60} - 5))
-screencapture -x build/pictures/window.png || true
+screencapture -x "build/pictures/window-$how.png" || true
 wait
