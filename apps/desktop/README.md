@@ -9,6 +9,8 @@ cargo build --release -p contrail-desktop -p contrail-receiver
 target/release/contrail
 ```
 
+That is for this computer. What is handed to other people is built with `core/without-paths.sh cargo build ...` in place of `cargo build ...`, or it has the folders of whoever built it in it, and the scripts that make the packages refuse it.
+
 On Windows it takes GStreamer from its own project, which `packaging/windows/get-gstreamer.ps1` fetches, and then the same `bun` and `cargo`. The packages have pages of their own: [Windows](packaging/windows/README.md), [Flatpak](packaging/flatpak/README.md), and `packaging/linux/build-deb.sh` makes the one for Debian and Ubuntu.
 
 **"Send to Contrail" in the file manager** comes with the `.deb` for Nautilus, Nemo, Dolphin and Thunar. Nautilus, which Ubuntu has, only takes it through `python3-nautilus`. `apt` installs that along with the package, unless it is told to leave out what is recommended, and Nautilus reads it when it starts the next time (`nautilus -q`, or signing in again).

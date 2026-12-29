@@ -104,11 +104,13 @@ Other software can control a receiver through a local HTTP API, protected by a t
 
 ```
 GET  /v1/status
+PUT  /v1/display                { name, volume }
 PUT  /v1/home                   { url, refreshSec, screen, clock: "auto" | "12" | "24",
                                   showName, showClock, showDate, weather: "off" | "simple" | "detailed", card: "tall" | "wide" }
 POST /v1/show                   { url, durationSec }   temporary takeover, then home
 POST /v1/session/end
-PUT  /v1/policy                 { approval: "open" | "onscreen" | "allowlist", rotateCode }
+PUT  /v1/policy                 { approval: "open" | "onscreen" | "allowlist", remember, rotateCode,
+                                  approvalMethod: "auto" | "screen" | "number" }
 PUT  /v1/overlay                { qr, corner, size, duringCast }
 POST /v1/approval               { id, allow, remember }   answer the prompt on the display
 POST /v1/code/rotate            a new code now
@@ -116,6 +118,7 @@ GET  /v1/devices                paired senders, and DELETE /v1/devices/:id to fo
 GET  /v1/places?q=Chicago       up to five towns of that name, to choose from
 PUT  /v1/place                  { name, lat, lon, country }   where the display is, and DELETE /v1/place to forget it
 PUT  /v1/weather                { unit: "auto" | "c" | "f", service, lookup }
+PUT  /v1/airplay                { enabled, code }
 ```
 
 It is on port 27272, together with the socket for apps on the same network and a settings page at `/`.
