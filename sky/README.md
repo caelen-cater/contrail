@@ -22,7 +22,7 @@ sky.draw(moment)          // one frame, for any moment in any order: forwards, b
 await sky.still(moment, { passes, budget, signal })   // the same picture finished with many passes, in slices of `budget` ms
 await sky.whole           // fulfilled when the world below is there too; until then there is open sea, then it fades in
 sky.where(point)          // { x, y (shares of the picture, from the top left), ahead, far (metres) } in the last frame
-sky.places                // null until the world is there: hill, home, town, bay …, each { at: [x, y, z], look? }
+sky.places                // null until the world is there: hill and above (the display's two views), home, town, bay, each { at: [x, y, z], bearing?, look? }
 sky.screen(source)        // what the display in the house shows: a canvas, a video, an image
 sky.quality, sky.cost     // the step it runs at, and what a frame costs in ms, as measured
 sky.stop()                // gives everything back
@@ -52,6 +52,10 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   dull day, `living` clouds that come and go, `falls` a list of `{ kind: 'rain' | 'snow' | 'drizzle' | 'crystals' | 'mist', amount, wind }`.
 - **flights**: an aircraft now, and the trail that it has left. `from` and `until`: how many seconds behind it the trail begins and
   ends; `life`: after how many it is gone; `unseen`: the aircraft itself is long past; `bold`: a wider trail for a view from the ground.
+- **journey(u, sky.places)** gives camera, sun, moon and time for the landing page's flight, u from 0 (the edge of space, before sunrise) to 1
+  (the window of the house, at dusk). It is a function of u alone: it hangs on a scroll bar, stands still anywhere, goes backwards. `STATIONS`
+  says where on the way what is. Weather and flights are the page's own.
+- **makeSky rejects** with `error.why`: 'webgl', 'halffloat', 'small', and for quality 'auto' also 'software' (no graphics card). Show a still then.
 - **The earth is round.** The origin lies on the sea's level; the town is 26 km away and 54 m lower. `sky.places` and
   `sky.world.stand(x, z, above)` give places in metres of the picture; `fallAt(x, z)` in `src/math.js` how far the sea has fallen away.
 - A page that hides the canvas simply does not call `draw`. After more than half a second, or a far jump, a picture is built

@@ -77,6 +77,7 @@ export class World {
     const land = this.land = await (make ?? inWorker)(this.seed, this.how.map), n = land.maps[0].n
     this.took.make = performance.now() - start
     this.mapAt = new Float32Array(land.maps.flatMap(m => [m.x0, m.z0, m.cell, m.n]))
+    { const m = land.maps.at(-1), long = (m.n - 1) * m.cell; this.rim = [m.x0, m.z0, m.x0 + long, m.z0 + long] }
     this.heights = texture(gl, { width: n, deep: MAPS, format: 'r32f', near: true })
     this.facts = texture(gl, { width: n, deep: MAPS, format: 'rgba16f' })
     this.slopes = texture(gl, { width: n, deep: MAPS, format: 'rg16f', levels: true, sharp: 8 })
@@ -131,6 +132,8 @@ export class World {
     }
     this.wideLand.mips()
   }
+  /** The nearest towns, for the clouds above them: where they are, how wide, how bright. */
+  glows(x, z, many = 6) { const { town, cities, places } = this.land, all = [[town.x, town.z, 620, 0.5], ...cities.map(([a, b, big]) => [a, b, 2200 + 3400 * big, 0.6 + 1.1 * big]), ...places.filter(p => p[2] > 250).map(([a, b, r]) => [a, b, r, 0.25])]; return all.sort((a, b) => Math.hypot(a[0] - x, a[1] - z) / a[2] - Math.hypot(b[0] - x, b[1] - z) / b[2]).slice(0, many) }
   spot() { const { home } = this.land; return [home.x, home.z, Math.cos(home.yaw), Math.sin(home.yaw)] }
 
   maps() { return { useful: this.useful, mapAt: this.mapAt, heights: this.heights, facts: this.facts, slopes: this.slopes, grain: this.grain } }
@@ -173,7 +176,7 @@ export class World {
   draw(frame) {
     const { gl } = this, turn = multiply(frame.projection, turned(frame.view)), eye = frame.camera.position
     const planes = planesOf(turn), lift = Math.max(eye[1] - this.stand(eye[0], eye[2])[1], 0)
-    const tiles = this.ground.choose(frame, planes, this.how.reach, lift)
+    const tiles = this.ground.choose(frame, planes, this.how.reach, lift, this.rim)
     const on = smooth(0.12, 0.5, frame.night), pixel = 2 * Math.tan(frame.camera.fov / 2) / frame.size[1], k = [0.5, 0.7, 1, 1][this.step] * 0.00087 / Math.max(pixel, 0.0006)
     const houseRing = [4200 * k, 5600 * k], treeRing = [900 * k, 3900 * k]
     const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, woods: this.woods, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.018 * frame.camera.exposure, screen: this.screen, time: frame.time, angle: pixel, calmAt: this.calm }

@@ -110,7 +110,7 @@ ${FORM} ${DEPTH} ${SHADE} ${FAR} ${FAR_CLOUDS}
 #define LIGHTS ${lights}
 #define SHAFTS ${shafts}
 uniform sampler2D grain, ice; uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often, turn;
-uniform vec3 keyTo, keyLight; uniform vec4 iceAt; // how much ice there is, how high it hangs, how far it has come
+uniform vec3 keyTo, keyLight; uniform vec4 towns[6]; uniform float townLight; uniform vec4 iceAt; // how much ice there is, how high it hangs, how far it has come
 layout(location = 0) out vec4 light; layout(location = 1) out vec4 where;
 
 float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
@@ -138,6 +138,12 @@ vec4 iceTo(vec3 ray, float mu, float cosine, float pixel, out float far) {
   vec3 sun = keyAt(at), up = upAt(at), glow = sun * (0.5 * lobe(0.78, cosine) + 1.1 * lobe(0.1, cosine)) + (skyAt(at, up) + skyAt(at, -up)) * 0.14, left, air = airTo(at, left);
   float cover = (1.0 - exp(-dense)) * (1.0 - smoothstep(4e5, 9e5, far));
   return vec4(glow * left * cover + air * cover, cover);
+}
+
+// Towns shine at the clouds above them: each is a round field of lamps. (x, z, radius, how bright)
+vec3 townsAt(vec3 at, float y) {
+  float sum = 0.0; for (int i = 0; i < 6; i++) { vec2 d = at.xz - towns[i].xy; float r = towns[i].z, l = dot(d, d) + y * y; sum += towns[i].w * r * r * y * y / (l * (l + r * r)); }
+  return vec3(1.0, 0.60, 0.29) * sum * townLight;
 }
 
 void main() {
@@ -193,7 +199,7 @@ void main() {
       if (n != knownOf || abs(t - known) > max(1500.0, known * 0.15)) {
         known = t; knownOf = n; vec3 up = upAt(at), low = at + up * (cloudBox[n].y - y), high = at + up * (cloudBox[n].z - y);
         sunLow = keyAt(low); sunHigh = keyAt(high); vec3 side = normalize(cross(up, vec3(0.31, 0.0, 0.95)));
-        overLow = mix(skyAt(low, up), skyAt(low, side), 0.35); overHigh = mix(skyAt(high, up), skyAt(high, side), 0.35); under = skyAt(low, -up) * mix(1.0, cloudOver.y, cloudOver.x);
+        overLow = mix(skyAt(low, up), skyAt(low, side), 0.35); overHigh = mix(skyAt(high, up), skyAt(high, side), 0.35); under = skyAt(low, -up) * mix(1.0, cloudOver.y, cloudOver.x); if (townLight > 0.0) under += townsAt(low, max(y, 200.0));
       }
       // Inside there are thinner places too, which one sees go by.
       float dense = denseAt(n, d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), smoothstep(10.0, 70.0, d / cloudForm[n].x));

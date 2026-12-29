@@ -1,7 +1,7 @@
 // The views that the sky is judged by. Each turns a second into a moment. Bearings: 0 is north (-z), 90 east (+x).
-import { add, along, clamp, cross, fallAt, less, mix, smooth, times, towards, unit } from './src/math.js'
+import { journey } from './src/journey.js'
+import { add, along, fallAt, less, mix, smooth, times, towards } from './src/math.js'
 
-const DEGREES = 180 / Math.PI, bearingOf = (x, z) => Math.atan2(x, -z) * DEGREES
 const FAIR = { scene: 'fair', seed: 28, wind: [8, 1.5], ice: 0.35 }, DECK = { scene: 'deck', seed: 11, wind: [8, 1.5], ice: 0.2 }
 const MOON = { towards: towards(76, 31), lit: 0.9 }
 const HIGH = 10600, SPEED = 236
@@ -10,8 +10,8 @@ const HIGH = 10600, SPEED = 236
 const moving = shot => (t, sky) => { const a = shot(t, sky), b = shot(t + 1 / 60, sky); a.camera.moves = times(less(b.camera.position, a.camera.position), 60); return a }
 
 const hill = (bearing, height, weather, more = {}) => (t, sky) => {
-  const { hill, town } = sky.places, from = bearingOf(town.at[0] - hill.at[0], town.at[2] - hill.at[2])
-  return { time: 700 + t, camera: { position: hill.at, forward: towards(from + 6, 25.8), fov: 56 }, sun: { towards: towards(bearing, height) }, moon: MOON, weather, flights: [crossing(700 + t, hill.at, from + 6)], ...more }
+  const { hill } = sky.places
+  return { time: 700 + t, camera: { position: hill.at, forward: towards(hill.bearing, 25.8), fov: 56 }, sun: { towards: towards(bearing, height) }, moon: MOON, weather, flights: [crossing(700 + t, hill.at, hill.bearing)], ...more }
 }
 /** An aircraft that crosses the view of the hill, high up, with the trail behind it. */
 const crossing = (time, from, bearing) => {
@@ -58,6 +58,8 @@ export const SHOTS = {
   'hill-noon': hill(178, 52, FAIR),
   'hill-evening': hill(244, 4, FAIR),
   'hill-night': hill(330, -24, FAIR),
+  /** The landing page's flight, all of it in 20 seconds. */
+  journey: moving((t, sky) => ({ ...journey(t / 20, sky.places, { time: 100 + t }), weather: DECK, flights: [] })),
   /** For looking around: ?shot=free&at=x,height,z (metres from the town, height over the ground)&look=bearing,height&fov=50&sun=bearing,height&weather=fair */
   free: (t, sky) => {
     const ask = new URLSearchParams(location.search), list = (name, or) => (ask.get(name) ?? or).split(',').map(Number), [x, y, z] = list('at', '0,60,0'), { town } = sky.places ?? { town: { at: [0, 0, 0] } }, px = town.at[0] + x, pz = town.at[2] + z
@@ -65,4 +67,3 @@ export const SHOTS = {
     return { time: +(ask.get('time') ?? 40) + t, camera: { position: ground, forward: towards(...list('look', '0,-10')), fov: +(ask.get('fov') ?? 50) }, sun: { towards: towards(...sun) }, moon: MOON, weather: { ...FAIR, scene: ask.get('weather') ?? 'fair', seed: +(ask.get('seed') ?? 28), haze: +(ask.get('haze') ?? 1), ice: +(ask.get('ice') ?? 0.35) }, exposure: ask.has('exposure') ? +ask.get('exposure') : undefined }
   },
 }
-void [clamp, cross, unit]

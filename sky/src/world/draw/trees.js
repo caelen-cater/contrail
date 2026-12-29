@@ -108,7 +108,7 @@ in vec3 rel, n; in vec2 q; in vec4 k; flat in vec4 kind; flat in float base; lay
 void main() {
   float l = k.y > .5 ? leafAt(q, k.z) : 1., soft = max(fwidth(l), .05), alpha = clamp(l / soft + .5, 0., 1.) * kind.z; if (alpha < .1) discard;
   vec3 at = eye + rel, m = normalize(n); float high = max(at.y - base, 0.), r = fract(kind.x * 7.31), look = bush > .5 ? 3. : r < .55 ? 0. : r < .8 ? 1. : 2.;
-  vec4 h = airTo(at); o = vec4(leafLight(at, rel, m, k.x, k.z, k.y, kind, look, high, treeDark(at, high, kind.y)) * (.8 + .4 * fract(k.z * 31.)) * h.w + h.rgb, alpha);
+  o = vec4(laid(leafLight(at, rel, m, k.x, k.z, k.y, kind, look, high, treeDark(at, high, kind.y)) * (.8 + .4 * fract(k.z * 31.)), at), alpha);
 }`
 const SHEET_F = air => `
 flat in vec4 kind; flat in float shown; in vec2 u0, u1, u2; flat in vec3 part, f0, f1, f2; in vec3 rel; flat in vec2 yaw; flat in float base; layout(location = 0) out vec4 o;
@@ -122,7 +122,7 @@ void main() {
   vec4 w = textureGrad(ways, vec3(a, l), dx, dy) * part.x + textureGrad(ways, vec3(b, l), dx, dy) * part.y + textureGrad(ways, vec3(g, l), dx, dy) * part.z; c.rgb /= max(c.a, .01); w /= max(c.a, .01);
   vec3 n = normalize(w.xyz * 2. - 1.); n = vec3(yaw.x * n.x + yaw.y * n.z, n.y, -yaw.y * n.x + yaw.x * n.z);
   vec3 at = eye + rel; float high = max(at.y - base, 0.); alpha *= shown;
-  vec4 h = airTo(at); o = vec4(leafLight(at, rel, n, c.r, c.g, smoothstep(.2, .8, c.b), vec4(kind.y, kind.z, 0., 0.), kind.x, high, treeDark(at, high, kind.z)) * h.w + h.rgb, alpha);
+  o = vec4(laid(leafLight(at, rel, n, c.r, c.g, smoothstep(.2, .8, c.b), vec4(kind.y, kind.z, 0., 0.), kind.x, high, treeDark(at, high, kind.z)), at), alpha);
 }`
 
 const SHADOW_F = air => `
@@ -130,7 +130,7 @@ flat in vec4 kind; flat in float shown; in vec2 u0, u1, u2; flat in vec3 part, f
 ${EARTH} ${MAP} ${DICE} ${air} uniform sampler2DArray book; uniform vec2 treeRing;
 void main() {
   float a = textureGrad(book, vec3((f0.xy + clamp(u0, vec2(.004), vec2(.996))) / ${SIDES}., f0.z), dFdx(u0) / ${SIDES}., dFdy(u0) / ${SIDES}.).a, w; int m = mapFor(yaw, 0, w);
-  a *= smoothstep(1., -1., textureLod(shades, onMap(m, rel.xz + eye.xz), 0.).r) * smoothstep(.02, .07, sunTo.y) * (1. - smoothstep(treeRing.x * .6, treeRing.x, kind.w)) * shadeAt(eye + rel); o = vec4(mix(vec3(1.), vec3(.30, .37, .48), a * .92), 1.);
+  a *= smoothstep(1., -1., textureLod(shades, onMap(m, rel.xz + eye.xz), 0.).r) * worldThere * smoothstep(.02, .07, sunTo.y) * (1. - smoothstep(treeRing.x * .6, treeRing.x, kind.w)) * shadeAt(eye + rel); o = vec4(mix(vec3(1.), vec3(.30, .37, .48), a * .92), 1.);
 }`
 
 /** Grows a tree of height 1: branches as thin wedges and leaves as small cards. */

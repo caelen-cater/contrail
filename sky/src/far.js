@@ -84,6 +84,7 @@ export function makeFar(gl, step, seed) {
 // The ground as it looks from so far away that the world has no maps of it: seas, countries, and at night the light of towns.
 // In light, without the air before it.
 export const FAR_GROUND = `
+uniform float worldThere, worldRim; // how much of the world has come in already; half as wide as its maps are
 vec3 farGround(vec3 at, vec3 ray, float size) {
   vec2 p = at.xz; vec4 m = farAt(p, size), g = farGrainAt(p, 71000.0, size), g2 = farGrainAt(p.yx + 3100.0, 11700.0, size); vec3 up = upAt(at); float slope = max(-dot(ray, up), 0.01), land = m.r;
   float sunUp = dot(up, sunTo), dark = smoothstep(0.02, -0.09, sunUp); vec3 sun = sunAt(at), moon = moonAt(at), over = skyAt(at, up), lit = (sun * max(sunUp, 0.0) + moon * max(dot(up, moonTo), 0.0) + over) / PI;
@@ -99,6 +100,12 @@ vec3 farGround(vec3 at, vec3 ray, float size) {
     c = mix(vec3(0.0045, 0.0165, 0.024) * lit + mirror * sky + (sun + moon) * glint * 0.02 * (0.7 + 0.6 * g.b) / (4.0 * slope + 0.12), c, land);
   }
   return c;
+}
+/** The light of something in the world, as it comes to the eye; the world comes in softly, and ends softly. */
+vec3 laid(vec3 light, vec3 at) {
+  vec2 off = abs(at.xz - vec2(3200.0, -26000.0)); float own = worldThere * (1.0 - smoothstep(0.86, 0.985, max(off.x, off.y) / worldRim));
+  if (own < 1.0) { vec3 ray = normalize(at - eye); light = mix(farGround(at, ray, length(at - eye) * 1.1e-3 / sqrt(max(-ray.y, 0.02))), light, own); }
+  return seen(light, at);
 }
 `
 

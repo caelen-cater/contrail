@@ -31,7 +31,7 @@ void main() {
   vec3 at = eye + rel, v = normalize(rel), m = normalize(n), to = sunTo.y < -.02 ? moonTo : sunTo; float w; int l = mapFor(root, 0, w); float dark = smoothstep(.5, -.5, textureLod(shades, onMap(l, root), 0.).r) * shadeAt(at);
   vec3 sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02); float through_ = pow(max(dot(v, to), 0.), 3.) * tip;
   vec3 c = tone * (sun * dark * (max(dot(m, to), 0.) * .8 + .25 * to.y + through_ * 1.2) + skyAt(at, vec3(0., 1., 0.)) * (.55 + .45 * tip)) / PI * (.78 + .5 * tip) + tone * homeGlow(at, vec3(0., 1., 0.)) * (.5 + 1. * tip) + tone * lampLight * textureLod(facts, onMap(l, root), 0.).w;
-  o = vec4(seen(c, at), 1.);
+  o = vec4(laid(c, at), 1.);
 }`
 
 export class Grass {

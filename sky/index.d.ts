@@ -16,14 +16,14 @@ export interface Moment {
   /** x, y, width, height in shares of the whole picture from the top left, and the whole picture's width over its height */
   piece?: [number, number, number, number, number]
 }
-export interface Place { at: Vector; look?: Vector; window?: Vector }
+export interface Place { at: Vector; /** degrees from north through east */ bearing?: number; look?: Vector; window?: Vector }
 export interface Sky {
   readonly quality: Quality
   /** milliseconds a frame, as measured */
   readonly cost: number
   /** fulfilled when the world below is there too */
   readonly whole: Promise<unknown>
-  readonly places: { hill: Place; home: Place; town: Place; bay: Place } | null
+  readonly places: { hill: Place; above: Place; home: Place; town: Place; bay: Place } | null
   size(width: number, height: number): void
   draw(moment: Moment): void
   still(moment: Moment, how?: { passes?: number; budget?: number; signal?: AbortSignal }): Promise<void>
@@ -41,3 +41,8 @@ export function traffic(time: number, view: {
   at: Vector; /** which way the camera looks, in degrees */ bearing: number; seed?: number; from?: 'ground' | 'above'
   /** at the height of the aircraft, metres a second to the east and to the south */ wind?: [number, number]; /** how long trails last in this air, 0 to 1 */ damp?: number; /** so many trails at once */ most?: number
 }): (Flight & { /** seconds since it was nearest */ since: number })[]
+
+/** The landing page's flight from the edge of space to the window of the house: a camera, a sun, a moon and a time for every share of the way, 0 to 1. */
+export function journey(u: number, places: Sky['places'], how?: { time?: number }): Pick<Moment, 'time' | 'camera' | 'sun' | 'moon'>
+/** Where on that way what is, 0 to 1. */
+export const STATIONS: Record<'rim' | 'air' | 'beside' | 'deck' | 'coast' | 'town' | 'house' | 'window', number>

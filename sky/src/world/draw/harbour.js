@@ -141,7 +141,7 @@ export class Wakes {
       // The arms are the crests of many short waves, one behind the other, each a little further out
       float arm = .34 * s + k.z * .45, every = .17 * k.w * k.w + 2., turn_ = fract((s * .82 - x * .57) / every), crests = smoothstep(.0, .25, turn_) * smoothstep(.62, .3, turn_); crests = mix(crests, .3, smoothstep(.3, 1., w / every * 2.));
       float wide = 1.2 + .085 * s; foam += between(x, arm - wide, arm + wide * .2, w) * smoothstep(arm - wide * 1.1, arm, x) * crests * (.62 * exp(-s / 36.) + .11 * exp(-s / 170.)) * (.5 + g.g);
-      foam *= smoothstep(-1., 3., s) * smoothstep(1100., 600., s); vec3 c = vec3(.62) * (sunAt(at) * max(sunTo.y, 0.) + skyAt(at, vec3(0., 1., 0.))) / PI; foam = clamp(foam, 0., 1.); o = vec4(seen(c, at) * foam, foam);
+      foam *= smoothstep(-1., 3., s) * smoothstep(1100., 600., s); vec3 c = vec3(.62) * (sunAt(at) * max(sunTo.y, 0.) + skyAt(at, vec3(0., 1., 0.))) / PI; foam = clamp(foam, 0., 1.); o = vec4(laid(c, at) * foam, foam);
     }`, 'wakes')
     this.array = gl.createVertexArray(); this.buffer = gl.createBuffer(); gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16); gl.bindVertexArray(null)

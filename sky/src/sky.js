@@ -33,10 +33,17 @@ const breath = () => new Promise(done => setTimeout(done))
 const FARTHEST = 6e5
 const COPY = 'uniform sampler2D light; layout(location = 0) out vec4 ink; void main() { ink = texelFetch(light, ivec2(gl_FragCoord.xy), 0); }'
 
-export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, pause = breath, lap = () => {} } = {}) {
+const refuse = (why, words) => Object.assign(new Error(words), { why })
+/** What the graphics card calls itself. */
+function cardOf(gl) { const names = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) }
+
+export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, fade = 1500, pause = breath, lap = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
-  if (!gl) throw new Error('This browser has no WebGL 2')
-  if (!prepare(gl)) throw new Error('This browser cannot draw into half floats')
+  if (!gl) throw refuse('webgl', 'This browser has no WebGL 2')
+  if (!prepare(gl)) throw refuse('halffloat', 'This browser cannot draw into half floats')
+  if (gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < 384 || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096 || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < 64) throw refuse('small', 'This graphics card has no room for this sky')
+  const card = cardOf(gl)
+  if (quality === 'auto' && /swiftshader|llvmpipe|softpipe|lavapipe|basic render|software/i.test(card)) throw refuse('software', 'This computer has no graphics card for this sky')
   const has = { world: true, flights: true, weather: true, ...parts }, name = quality === 'auto' ? 'good' : quality, q = QUALITY[name], kept = book(gl)
   gl.disable(gl.DITHER)
 
@@ -47,11 +54,11 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const scene = { width: 0, height: 0, near: 1, far: FARTHEST, frame: null }, few = target(gl, ['rgba16f', 'rgba16f'], { near: true }), light = target(gl, ['rgba16f']), deep = target(gl, ['depth32'], { near: true })
   let now = target(gl, ['rgba16f', 'rgba16f']), old = target(gl, ['rgba16f', 'rgba16f']), many = null, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
 
-  const everything = { source: common, values: () => shared }
+  const everything = { source: `${common} ${FAR} ${FAR_GROUND}`, values: () => shared }
   const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null
   const world = has.world ? new World(gl, { air: everything, step: q.world, seed }) : null
-  let there = 0
-  if (world) world.ready.then(() => { there = 1 })
+  let since = 0 // when the world was there; it takes a second and a half to come in
+  if (world) world.ready.then(() => { since = performance.now() })
   lap('asked'); await pause()
   await allLinked(gl, pause); lap('shaders')
   ice.make(); await pause()
@@ -102,13 +109,21 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     }
   }
 
+  const coming = () => !since ? 0 : fade > 0 ? smooth(0, fade, performance.now() - since) : 1
+  let near = [], nearFor = [1e9, 0]
+  const glows = ([x, , z]) => {
+    if (!world?.land) return new Float32Array(24)
+    if (Math.hypot(x - nearFor[0], z - nearFor[1]) > 1500) { near = Float32Array.from([...world.glows(x, z).flat(), ...new Array(24).fill(0)].slice(0, 24)); nearFor = [x, z] }
+    return near
+  }
   /** What every shader is given: the air, the clouds, the camera. */
   const give = frame => {
     const { time: t, camera: { position }, view, projection, weather, key } = frame, wind = weather.wind, turn = turned(view), own = air.values(frame)
     const up = upOf(position), east = unit([1 - up[0] * up[0], -up[0] * up[1], -up[0] * up[2]]), south = [east[1] * up[2] - east[2] * up[1], east[2] * up[0] - east[0] * up[2], east[0] * up[1] - east[1] * up[0]]
     return Object.assign(shared, own, {
       keyTo: key.towards, keyLight: key.light, keyFlat: [dot(key.towards, east), dot(key.towards, up), dot(key.towards, south)], keyIsMoon: key === frame.moon ? 1 : 0,
-      billows: billows.volume, ...far.values,
+      billows: billows.volume, ...far.values, worldThere: coming(), worldRim: world?.rim ? (world.rim[2] - world.rim[0]) / 2 : 1,
+      towns: glows(position), townLight: smooth(0.1, 0.8, frame.night) * 0.0042 * frame.camera.exposure,
       fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, few: [few.width, few.height], often: q.often,
       grain: undefined, ice: ice.picture, iceAt: [weather.ice ?? 0.3, 9500, wind[0] * 2.4 * t, wind[1] * 2.4 * t], moonSun: moonSunOf(frame), starTurn: weather.stars ?? 0,
     })
@@ -130,7 +145,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
 
   /** Everything that is not a cloud, into `light`. */
   const drawScene = (frame, cold) => {
-    const [w, h] = inner, { flights, weather } = frame, seen = world && there > 0
+    const [w, h] = inner, { flights, weather } = frame, seen = world && since > 0
     if (seen) world.prepare(frame, !cold)
     const back = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, many.frame); gl.viewport(0, 0, w, h) }
     back(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)
@@ -168,7 +183,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const cameFar = ({ time, camera: { position, forward } }) => !last || Math.abs(time - last.time) > 0.6 || long(less(position, last.position)) > Math.max(400, 0.2 * heightOf(position)) || dot(unit(forward), last.forward) < 0.92
 
   const sky = {
-    gl, canvas, quality: name, cost: 0, there: () => there,
+    gl, canvas, card, quality: name, cost: 0, 
     /** Fulfilled when the world below is there too. */
     whole: world ? world.ready : Promise.resolve(),
     get places() { return world?.land ? placesOf(world) : null },
@@ -240,6 +255,13 @@ function moonSunOf({ sun, moon }) {
 }
 /** The places of the world, each with its position in metres and, where it has one, the way that it looks. */
 function placesOf(world) {
-  const { land } = world, at = (p, above = 0) => world.stand(p.x, p.z, above)
-  return { hill: { at: at(land.hill, 40) }, home: { at: world.stand(land.home.x, land.home.z, 0, land.home.y), look: [land.home.look[0], 0, land.home.look[1]], window: (([x, y, z]) => world.stand(x, z, 0, y))(world.home?.window ?? [land.home.x, land.home.y + 1.7, land.home.z]) }, town: { at: at(land.town) }, bay: { at: at({ x: land.town.x - 1700, z: land.town.z + 350 }) } }
+  const { land } = world, { town, hill, home } = land, at = (x, z, above = 0) => world.stand(x, z, above), way = Math.atan2(town.x - hill.x, hill.z - town.z) * 180 / Math.PI, [wx, wy, wz] = world.home?.window ?? [home.x, home.y + 1.7, home.z]
+  return {
+    /** The display's own view: over town, bay and sea. `bearing` in degrees from north through east. */
+    hill: { at: at(hill.x, hill.z, 40), bearing: way + 6 },
+    /** High over the coast, with the sea to the left. */
+    above: { at: [-1500, 10600, 0], bearing: 8 },
+    home: { at: world.stand(home.x, home.z, 0, home.y), look: [home.look[0], 0, home.look[1]], window: world.stand(wx, wz, 0, wy) },
+    town: { at: at(town.x, town.z) }, bay: { at: at(town.x - 1700, town.z + 350) },
+  }
 }

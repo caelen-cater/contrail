@@ -104,7 +104,7 @@ void main() {
   else light = lightOn(at, n, max(high, 0.), open) + homeGlow(at, n);
   if (s == 7) { vec3 r = reflect(v, n); r.y = abs(r.y); more = skyIn(r) * (.05 + .95 * pow(1. - abs(dot(v, n)), 5.)); c *= .4; }
   if (s == 9) more = tone * glow_ * lampLight * 8.; else if (s == 10) { more = textureLod(screen, vec2(q.x, 1. - q.y), max(log2(ww * 256.), 0.)).rgb * homeLight * 1.6; c = vec3(.01); }
-  o = vec4(seen(c * light + more, at), 1.);
+  o = vec4(laid(c * light + more, at), 1.);
   if (glow_ > .5 && s == 7) { float f = .04 + .96 * pow(1. - abs(dot(v, n)), 5.); vec3 r = reflect(v, n); r.y = abs(r.y); o = vec4(skyIn(r) * f, f); } // a pane that one looks through
 }`
 
@@ -139,7 +139,7 @@ const THING_F = air => `
 in vec3 rel, m; in vec3 tone; in float high; flat in float glow_; layout(location = 0) out vec4 o; ${SURFACE(air)}
 void main() {
   vec3 at = eye + rel, v = normalize(rel), n = normalize(m); if (dot(n, v) > 0.) n = -n; vec3 r = reflect(v, n); r.y = abs(r.y);
-  vec3 c = tone * lightOn(at, n, max(high, .3), 1.) + skyIn(r) * (.03 + .5 * pow(1. - abs(dot(v, n)), 5.)) + tone * glow_ * lampLight * 8.; o = vec4(seen(c, at), 1.);
+  vec3 c = tone * lightOn(at, n, max(high, .3), 1.) + skyIn(r) * (.03 + .5 * pow(1. - abs(dot(v, n)), 5.)) + tone * glow_ * lampLight * 8.; o = vec4(laid(c, at), 1.);
 }`
 
 export class Things {

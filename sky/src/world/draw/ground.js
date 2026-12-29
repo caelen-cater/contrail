@@ -138,7 +138,7 @@ void main() {
     if (length(far) < 900.) c += homeGlow(at, n) * mix(s.colour, vec3(.2), asphalt);
   }
   if (wet > 0.) c = mix(c, water(at, v, -fact.x, size, across, fact.z), wet);
-  o = vec4(seen(c, at), 1.);
+  o = vec4(laid(c, at), 1.);
 }
 `
 
@@ -169,12 +169,12 @@ export class Ground {
     this.count = order.length
   }
   /** Which tiles are drawn, how large each is, and what can be left out because it is not in the picture. */
-  choose(frame, planes, reach, lift) {
+  choose(frame, planes, reach, lift, rim) {
     const [ex, ey, ez] = frame.camera.position, out = []
     const seen = Math.sqrt(2 * 6371e3) * (Math.sqrt(Math.max(ey, 2)) + Math.sqrt(1700))
     const visit = (x, z, size, level) => {
       const cx = Math.min(Math.max(ex, x), x + size) - ex, cz = Math.min(Math.max(ez, z), z + size) - ez, flat = Math.hypot(cx, cz)
-      if (flat > seen) return
+      if (flat > seen || x > rim[2] || z > rim[3] || x + size < rim[0] || z + size < rim[1]) return
       const mx = x + size / 2, mz = z + size / 2, drop = (Math.hypot(mx, mz) + size) ** 2 / (2 * 6371e3), high = level < 5 ? 600 : 1900
       const low = -drop - 80, top = high - Math.max(0, Math.hypot(mx, mz) - size) ** 2 / (2 * 6371e3)
       for (const n of planes) if ((n[0] > 0 ? x + size - ex : x - ex) * n[0] + (n[1] > 0 ? top - ey : low - ey) * n[1] + (n[2] > 0 ? z + size - ez : z - ez) * n[2] < 0) return
