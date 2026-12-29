@@ -5,6 +5,7 @@
 //   steps   best, good, low, least      views   the names of sky/shots.js      size   1920x1080, in pixels of the canvas
 //   only    the shaders with these words in their names      loops   try them with loops of unknown length
 //   strict  asks after every call whether something was wrong with it
+//   sync    asks the card after every pass, so that a frame that is held up says by which (Safari's calls go to another process and come back at once)
 //   poke    a piece of script that is given sky and gl, as base64      swap   other words in the shaders, base64 of [[from, to], ...]      name      what the pictures' names end with
 //   card    another name for the card, so that software is not refused      budget   milliseconds for a frame, for `auto`
 //   half    behave like a card that can draw into half floats only      without   parts of the sky to leave out
@@ -149,7 +150,7 @@ async function tryStep(step) {
   if (ask.has('poke')) new Function('sky', 'gl', atob(ask.get('poke')))(sky, gl) // something tried out on the spot, as base64
   for (const view of views) {
     // A frame that holds the page up for a second or more tells where: the passes that nothing came after for long.
-    let t = 0; const draw = () => { const marks = [['begin', performance.now()]]; if (!gauging) sky.watch = name => marks.push([name, performance.now()]); sky.draw(moment(view, t += 1 / 60, sky)); marks.push(['end', performance.now()]); if (marks.at(-1)[1] - marks[0][1] > 1000) say('held', { view, step, t: round(t), ms: Math.round(marks.at(-1)[1] - marks[0][1]), before: marks.slice(1).map(([name, at], i) => [Math.round(at - marks[i][1]), name]).filter(([ms]) => ms > 200) }) }, wrong = () => { const e = gl.getError(); if (e) once(`WebGL says ${e} in ${view}, ${step}: ${blame(gl, draw)}`) }
+    let t = 0; const draw = () => { const marks = [['begin', performance.now()]]; if (!gauging) sky.watch = name => { if (ask.has('sync')) { const e = gl.getError(); if (e) once(`WebGL says ${e} behind ${name}`) } marks.push([name, performance.now()]) }; sky.draw(moment(view, t += 1 / 60, sky)); marks.push(['end', performance.now()]); if (marks.at(-1)[1] - marks[0][1] > 1000) say('held', { view, step, t: round(t), ms: Math.round(marks.at(-1)[1] - marks[0][1]), before: marks.slice(1).map(([name, at], i) => [Math.round(at - marks[i][1]), name]).filter(([ms]) => ms > 200) }) }, wrong = () => { const e = gl.getError(); if (e) once(`WebGL says ${e} in ${view}, ${step}: ${blame(gl, draw)}`) }
     const loop = async seconds => { const all = [], script = [], from = performance.now(); let last = from; while (performance.now() - from < seconds * 1000) { await frame(); const now = performance.now(); all.push(now - last); last = now; draw(); script.push(performance.now() - now) } return { frames: all.length, between: { middle: middle(all.slice(5)), slow: middle(all.slice(5), 0.95), slowest: middle(all.slice(5), 1) }, script: { middle: middle(script.slice(5)), slow: middle(script.slice(5), 0.95) } } }
     if (doing.includes('pictures')) {
       for (let i = 0; i < 26; i++) { draw(); if (i % 3 === 2) await finished(gl) }
@@ -177,8 +178,8 @@ async function auto() {
   const canvas = canvasOf(), began = performance.now(), laps = {}, stop = gaps(); let sky, whole = 0
   try { sky = await makeSky(canvas, { lap: name => { laps[name] = Math.round(performance.now() - began) }, budget: Number(ask.get('budget') ?? 11), first: own => SHOTS[views[0]](0, own) }) } catch (error) { return say('auto', { refused: error.why ?? String(error) }) }
   const there = Math.round(performance.now() - began); sky.whole.then(() => { whole = Math.round(performance.now() - began); setTimeout(() => say('auto start', { view: views[0], there, whole, laps, stalls: stop(), world: sky.world?.took }), 2500) })
-  const way = [], from = performance.now(); let frames = 0, last = from; const all = []
-  while (performance.now() - from < 25_000) { await frame(); const now = performance.now(), t = (now - from) / 1000; all.push(now - last); last = now; frames++; sky.draw(SHOTS[views[Math.floor(t / 6) % views.length]](t % 6, sky)); const { inner } = sky; if (way.at(-1)?.[2] !== inner?.join('x')) way.push([round(t), sky.quality, inner?.join('x'), round(sky.cost)]) }
+  const way = [], from = performance.now(); let frames = 0, last = from; const all = [], held = []
+  while (performance.now() - from < 25_000) { await frame(); const now = performance.now(), t = (now - from) / 1000; all.push(now - last); if (now - last > 300) held.push(`${Math.round(now - last)}@${round(t)}`); last = now; frames++; sky.draw(SHOTS[views[Math.floor(t / 6) % views.length]](t % 6, sky)); const { inner } = sky; if (way.at(-1)?.[2] !== inner?.join('x')) way.push([round(t), sky.quality, inner?.join('x'), round(sky.cost)]) }
   // A page that scrolls and stops, again and again: what the change from one size of picture to the other takes.
   const stops = { begins: [], ends: [], between: [], sizes: new Set() }; let t = 0
   for (let i = 0; i < 6; i++) for (const moves of [true, false]) {
@@ -186,7 +187,7 @@ async function auto() {
   }
   await say('stops', { begins: stops.begins, ends: stops.ends, sizes: [...stops.sizes], between: { middle: middle(stops.between), slow: middle(stops.between, 0.95), slowest: middle(stops.between, 1) } })
   await say('memory', { rung: localStorage.getItem('contrail.sky.rung'), calm: localStorage.getItem('contrail.sky.calm') })
-  await say('auto', { card: sky.card, way, cost: round(sky.cost), between: { middle: middle(all), slow: middle(all, 0.95) } })
+  await say('auto', { card: sky.card, way, cost: round(sky.cost), held, between: { middle: middle(all), slow: middle(all, 0.95) } })
   sky.stop(); sky.gl.getExtension('WEBGL_lose_context')?.loseContext()
 }
 
