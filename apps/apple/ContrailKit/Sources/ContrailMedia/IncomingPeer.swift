@@ -9,6 +9,8 @@ final class IncomingPeer {
     let generation: Int64
     /// The first picture has come in.
     var seen: ((LKRTCVideoTrack) -> Void)?
+    /// The files of the other device can be read here.
+    var hasFiles: (() -> Void)?
     var resized: ((CGSize) -> Void)?
     var changed: ((PeerState) -> Void)?
     var found: ((String, String?, Int32?) -> Void)?
@@ -42,7 +44,9 @@ final class IncomingPeer {
             }
         }
         ears.opened = { [weak self] channel in
-            if channel.label == fileChannelLabel() { self?.files.use(channel) }
+            guard let self, channel.label == fileChannelLabel() else { return }
+            files.use(DrawerChannel(channel, files))
+            hasFiles?()
         }
     }
 
@@ -93,100 +97,20 @@ private final class FirstLook: NSObject, LKRTCVideoRenderer, @unchecked Sendable
     }
 }
 
-/// Files of the other device, read a part at a time over its data channel.
-final class FileDrawer: NSObject, LKRTCDataChannelDelegate, @unchecked Sendable {
-    enum Problem: Error { case unreadable, gone }
+/// WebRTC's data channel for a drawer.
+private final class DrawerChannel: NSObject, FileChannel, LKRTCDataChannelDelegate, @unchecked Sendable {
+    private let channel: LKRTCDataChannel
+    private weak var drawer: FileDrawer?
 
-    private static let mostReads = 4
-
-    private struct Read {
-        let file: Int64, offset: Int64, length: Int64
-        let got: @Sendable (Data) -> Void, done: @Sendable ((any Error)?) -> Void
+    init(_ channel: LKRTCDataChannel, _ drawer: FileDrawer) {
+        self.channel = channel
+        self.drawer = drawer
+        super.init()
+        channel.delegate = self
     }
 
-    private let queue = DispatchQueue(label: "sh.contrail.drawer")
-    private var channel: LKRTCDataChannel?
-    private var next: Int64 = 0
-    private var waiting: [(id: Int64, read: Read)] = []
-    private var open: [Int64: Read] = [:]
-    private var isClosed = false
-    /// Told whenever something comes in.
-    var heard: (@Sendable () -> Void)?
-
-    func use(_ channel: LKRTCDataChannel) {
-        queue.async { [self] in
-            self.channel = channel
-            channel.delegate = self
-            // The old channel answers nothing any more: ask again.
-            waiting = open.sorted { $0.key < $1.key }.map { ($0.key, $0.value) } + waiting
-            open = [:]
-            ask()
-        }
-    }
-
-    /// Reads a part of a file. `got` comes for each piece, in order, and `done` once.
-    func read(
-        file: Int64, offset: Int64, length: Int64, got: @escaping @Sendable (Data) -> Void,
-        done: @escaping @Sendable ((any Error)?) -> Void
-    ) -> Int64 {
-        queue.sync {
-            guard !isClosed else {
-                done(Problem.gone)
-                return -1
-            }
-            next += 1
-            waiting.append((next, Read(file: file, offset: offset, length: min(length, Int64(fileReadLimit())), got: got, done: done)))
-            ask()
-            return next
-        }
-    }
-
-    func cancel(_ id: Int64) {
-        queue.async { [self] in
-            waiting.removeAll { $0.id == id }
-            guard open.removeValue(forKey: id) != nil else { return }
-            send(.cancel(id: id))
-            ask()
-        }
-    }
-
-    func close() {
-        queue.async { [self] in
-            isClosed = true
-            let all = Array(open.values) + waiting.map(\.read)
-            (open, waiting, channel) = ([:], [], nil)
-            for read in all { read.done(Problem.gone) }
-        }
-    }
-
-    private func ask() {
-        guard let channel, channel.readyState == .open else { return }
-        while open.count < Self.mostReads, !waiting.isEmpty {
-            let (id, read) = waiting.removeFirst()
-            open[id] = read
-            send(.read(id: id, file: read.file, offset: read.offset, length: read.length))
-        }
-    }
-
-    private func send(_ request: FileRequest) {
-        guard let data = try? encodeFileRequest(request: request) else { return }
-        channel?.sendData(LKRTCDataBuffer(data: data, isBinary: true))
-    }
-
-    func dataChannelDidChangeState(_: LKRTCDataChannel) { queue.async { self.ask() } }
-
-    func dataChannel(_: LKRTCDataChannel, didReceiveMessageWith buffer: LKRTCDataBuffer) {
-        let message = buffer.data
-        queue.async { [self] in
-            guard let reply = try? readFileReply(data: message) else { return }
-            heard?()
-            switch reply {
-            case .data(let id, let data): open[id]?.got(data)
-            case .end(let id): open.removeValue(forKey: id)?.done(nil)
-            case .failed(let id, _): open.removeValue(forKey: id)?.done(Problem.unreadable)
-            case .other: break
-            }
-            ask()
-        }
-    }
+    var isOpen: Bool { channel.readyState == .open }
+    func send(_ message: Data) { channel.sendData(LKRTCDataBuffer(data: message, isBinary: true)) }
+    func dataChannelDidChangeState(_: LKRTCDataChannel) { drawer?.opened() }
+    func dataChannel(_: LKRTCDataChannel, didReceiveMessageWith buffer: LKRTCDataBuffer) { drawer?.take(buffer.data) }
 }

@@ -24,6 +24,8 @@ public final class ScreenPlayer: CastPlayer {
     private var volume = VolumeLevel(level: 100, muted: false)
     @ObservationIgnored private var film: Film?
     @ObservationIgnored private var peer: IncomingPeer?
+    /// The connection that `peer` takes over from. It shows its last picture until there is a new one.
+    @ObservationIgnored private var former: IncomingPeer?
     @ObservationIgnored private var files: FileDrawer?
     @ObservationIgnored private var waiting: [RtcCandidate] = []
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -140,11 +142,12 @@ public final class ScreenPlayer: CastPlayer {
 
     public func offer(_ offer: RtcDescription, servers: [IceServer]) {
         guard let files else { return }
-        let run = run, old = peer
+        let run = run
         do {
             // Another connection for every offer: it recovers more reliably than an old one that is mended.
             let peer = try IncomingPeer(generation: offer.generation, servers: servers, files: files)
-            self.peer = peer
+            letFormerGo()
+            (former, self.peer) = (self.peer, peer)
             peer.volume = volume.muted ? 0 : Double(volume.level) / 100
             peer.changed = { [weak self, weak peer] state in
                 guard let self, let peer, peer === self.peer else { return }
@@ -165,7 +168,10 @@ public final class ScreenPlayer: CastPlayer {
                 surface = .mirror(track)
                 heard?(.firstPicture)
                 heard?(.playing)
-                old?.close()
+                letFormerGo()
+            }
+            peer.hasFiles = { [weak self, weak peer] in
+                if let self, let peer, peer === self.peer { letFormerGo() }
             }
             for candidate in waiting where candidate.generation == offer.generation { peer.add(candidate) }
             waiting = waiting.filter { $0.generation > offer.generation }
@@ -184,6 +190,11 @@ public final class ScreenPlayer: CastPlayer {
         }
     }
 
+    private func letFormerGo() {
+        former?.close()
+        former = nil
+    }
+
     public func add(_ candidate: RtcCandidate) {
         if let peer, peer.generation == candidate.generation { peer.add(candidate) } else { waiting.append(candidate) }
     }
@@ -196,6 +207,7 @@ public final class ScreenPlayer: CastPlayer {
         work = nil
         film?.stop()
         film = nil
+        letFormerGo()
         peer?.close()
         peer = nil
         files?.close()
@@ -204,26 +216,6 @@ public final class ScreenPlayer: CastPlayer {
     }
 
     public func forget() { if film == nil, peer == nil { surface = .nothing } }
-}
-
-extension FileDrawer {
-    /// A whole file, for a picture.
-    func whole(_ file: Int64, _ size: Int64) async throws -> Data {
-        guard size <= 1 << 28 else { throw Problem.unreadable }
-        let all = Box(), step = Int64(fileReadLimit())
-        for offset in stride(from: Int64(0), to: size, by: Int64.Stride(step)) {
-            try Task.checkCancellation()
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                _ = read(file: file, offset: offset, length: min(step, size - offset)) { all.data.append($0) } done: { error in
-                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-                }
-            }
-        }
-        return all.data
-    }
-
-    /// Filled on the drawer's queue only, one part after another.
-    private final class Box: @unchecked Sendable { var data = Data() }
 }
 
 /// Lets AVFoundation read a file of the other device as if it were on a server.

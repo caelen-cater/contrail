@@ -137,6 +137,11 @@ public final class DisplayLink: Identifiable {
         }
     }
 
+    #if DEBUG
+    /// Another media connection in place of the one that is there, as after a broken network.
+    func reconnect() { showing?.link?.renew() }
+    #endif
+
     /// Leaves. What comes from this device ends, and a cast from an address goes on.
     public func leave() {
         if let showing, showing.mode != .url { finish(showing, .done, tellsDisplay: true) }

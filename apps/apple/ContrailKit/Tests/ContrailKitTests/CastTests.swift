@@ -141,6 +141,24 @@ import Testing
         try await until("home") { room.display.cast == nil }
     }
 
+    /// A display whose plug was pulled says nothing. What people read is that it broke, and not that it is starting up.
+    @Test func aMirrorWhoseDisplayFallsSilentHasBroken() async throws {
+        FakePeer.made = []
+        let room = Room(), (_, ana) = try await ready(room)
+        async let mirroring: Void = ana.mirror { _, _ in FakePeer() }
+        try await until("the answer") { FakePeer.made.first?.answer != nil }
+        FakePeer.made[0].changed?(.connected)
+        room.player.heard?(.firstPicture)
+        room.player.heard?(.playing)
+        try await mirroring
+        var end: DisplayLink.End?
+        ana.castEnded = { end = $0 }
+        room.isSilent = true
+        FakePeer.made[0].changed?(.failed)
+        try await until("the end", seconds: 14) { end != nil }
+        if case .failed(let failure) = end { #expect(failure.reason == .connectionLost) } else { Issue.record("\(String(describing: end))") }
+    }
+
     @Test func aDisplayKnowsItsDevices() async throws {
         let room = Room()
         let (sender, link) = try await ready(room)

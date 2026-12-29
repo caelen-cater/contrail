@@ -56,6 +56,12 @@ await step('a stream plays', async () => { await sender.tell(`play ${films}/hls/
 await step('a picture is shown', async () => { await sender.tell(`play ${films}/plan.png`); await live(); await Bun.sleep(500); await picture('picture') })
 await step('what is not there is said', async () => { await sender.tell(`play ${films}/missing.mp4`); await until('the notice', async () => (await look()).notice, 45); await Bun.sleep(600); await picture('notice') })
 await step('a file of this computer plays', async () => { await sender.tell(`file ${films}/film.mp4`); await live(); await moves(); await picture('file') })
+await step('the file goes on when its connection is replaced', async () => {
+  await sender.tell('seek 5000'); await live()
+  await sender.tell('reconnect'); await Bun.sleep(300)
+  await sender.tell('seek 42000'); await until('the new place', async () => { const { cast, notice } = await look(); if (notice) throw new Error(String(notice)); return cast!.position > 41_000 }, 45)
+  await live(); await moves()
+})
 await step('a mirror shows', async () => { void sender.tell('mirror').catch(() => {}); await until('the mirror', async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === 'playing' && /mirror/.test(String((await sender.tell('state')).mine)) }, 45); await Bun.sleep(2500); await picture('mirror') })
 await step('its sound comes too', async () => {
   // Whether it is loud is known where it goes in. A machine without a loudspeaker counts packets and no more.
@@ -65,6 +71,7 @@ await step('its sound comes too', async () => {
   }, 20)
   console.log(`      ${JSON.stringify(all)}`)
 })
+await step('the mirror goes on when its connection is replaced', async () => { await sender.tell('reconnect'); await Bun.sleep(4000); await live(); if (!/mirror/.test(String((await sender.tell('state')).mine))) throw new Error('the sender has given up') })
 await step('the code comes over it', async () => { await display.tell('input'); await Bun.sleep(700); await picture('mirror-code') })
 await step('it ends', async () => { await sender.tell('stop'); await until('home', async () => { const { phase, cast } = await look(); return phase === 'home' && !cast }); await Bun.sleep(1500); await picture('home-again') })
 console.log(failed ? `${failed} failed` : 'all of it worked')

@@ -51,6 +51,7 @@ public final class Puppet {
         case "seek": try await link().seek(to: Int64(rest) ?? 0)
         case "volume": try await link().setVolume(level: Int(rest))
         case "stop": try await link().stop()
+        case "reconnect": try link().reconnect()
         default: throw Unable()
         }
     }

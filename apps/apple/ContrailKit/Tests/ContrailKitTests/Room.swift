@@ -10,6 +10,8 @@ final class Room {
     let displayVault = MemoryVault()
     private var ends: [Int64: (LoopWire, Int64)] = [:]
     private let displayWire = LoopWire()
+    /// The display neither hears nor says anything, and nobody is told.
+    var isSilent = false
 
     init(_ change: (inout DisplaySettings) -> Void = { _ in }) {
         let profile = DeviceProfile(name: "Kitchen TV", kind: .tv, app: "test/1", capabilities: Capabilities(
@@ -24,7 +26,7 @@ final class Room {
         }
         display.hurry(addresses: ["10.0.0.7:27272"])
         wire.onSend = { [weak self] socket, message in
-            guard let (there, id) = self?.ends[socket] else { return }
+            guard let self, !isSilent, let (there, id) = ends[socket] else { return }
             there.hear(message, on: id)
         }
         wire.onClose = { [weak self] socket, code in
@@ -59,7 +61,7 @@ final class Room {
             wire.hear(.opened(socket))
         }
         wire.onSend = { [weak self] socket, message in
-            if let id = there[socket] { self?.displayWire.hear(message, on: id) }
+            if let self, !isSilent, let id = there[socket] { displayWire.hear(message, on: id) }
         }
         wire.onClose = { [weak self] socket, code in
             guard let id = there.removeValue(forKey: socket) else { return }

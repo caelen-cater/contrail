@@ -141,7 +141,7 @@ final class MediaLink {
     }
 
     /// Another connection for the same cast, with fresh credentials.
-    private func renew() { Task { await offer() } }
+    func renew() { Task { await offer() } }
 
     /// The permission of a server in between runs out during a long cast.
     private func renewLater(_ ttl: Int64) {
@@ -156,6 +156,7 @@ final class MediaLink {
     private func fail(_ failure: ShareFailure) {
         guard !isOver else { return }
         stop()
-        failed(wasUp && failure.reason == .noPath ? ShareFailure(.connectionLost) : failure)
+        // A display that has gone without a word does not answer the offer of a new connection either.
+        failed(wasUp && [.noPath, .timeout].contains(failure.reason) ? ShareFailure(.connectionLost, detail: failure.detail) : failure)
     }
 }
