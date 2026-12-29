@@ -101,7 +101,7 @@ vec3 farGround(vec3 at, vec3 ray, float size) {
   if (land > 0.0) {
     float tone = m.a + 0.3 * (g.b - 0.5) + 0.2 * (g2.b - 0.5); vec3 soil = mix(vec3(0.030, 0.050, 0.018), mix(vec3(0.066, 0.078, 0.034), vec3(0.150, 0.120, 0.066), smoothstep(0.55, 0.85, tone)), smoothstep(0.28, 0.55, tone));
     c = soil * (0.7 + 0.6 * g2.g) * lit;
-    float towns = m.b * m.b; c += vec3(1.0, 0.60, 0.27) * dark * exposure * 1.5e-3 * (towns * (0.35 + 4.5 * g2.a * g2.a) + 0.05 * towns * g.a);
+    float towns = m.b * m.b; c += vec3(1.0, 0.50, 0.17) * dark * exposure * 6.5e-3 * (towns * (0.35 + 4.5 * g2.a * g2.a) + 0.05 * towns * g.a);
   }
   if (land < 1.0) {
     vec3 to = sun.g > moon.g ? sunTo : moonTo, half_ = normalize(to - ray); float facing = max(dot(half_, up), 0.0), rough = 0.06, lean = (1.0 - facing * facing) / (facing * facing + 1e-4), glint = exp(-lean / rough) / (PI * rough * pow(facing, 4.0) + 1e-3), mirror = 0.02 + 0.98 * pow(1.0 - slope, 5.0) * 0.45;

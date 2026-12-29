@@ -22,6 +22,7 @@ export function lightOf({ camera, sun, moon, exposure }) {
   const sunNow = { towards: unit(sun.towards), light: SUN }, moonNow = { towards: unit(moon?.towards ?? [0, -1, 0]), light: night > 0 && moonHigh > -8 ? moonLight : [0, 0, 0] }
   // The clouds and everything that throws a shadow follow one of the two. They change places when neither shines on a cloud.
   const key = sunHigh > -5.5 || lit < 0.02 || moonHigh < 0 ? sunNow : moonNow
-  const dark = mix(2.4, 1, Math.min(1, lit * smooth(-2, 25, moonHigh))), found = exposureFor(sunHigh + dip * mix(0.85, 0.66, smooth(3e4, 3e5, high))) * mix(1, dark, smooth(-6, -14, sunHigh))
+  // From outside, the rim of the earth is what the film is opened for.
+  const dark = mix(2.4, 1, Math.min(1, lit * smooth(-2, 25, moonHigh))), found = exposureFor(sunHigh + dip * mix(0.85, 0.66, smooth(3e4, 3e5, high))) * mix(1, dark, smooth(-6, -14, sunHigh)) * mix(1, 0.4, smooth(5e4, 3e5, high))
   return { sun: sunNow, moon: moonNow, key, night, sunHigh, exposure: exposure ?? found }
 }
