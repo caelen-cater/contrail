@@ -5,7 +5,8 @@ name: The sky without a browser
 on:
   push:
     branches: [main]
-    paths: ['apps/apple/ContrailGL/**', '.github/workflows/apple-sky.yml']
+    # The sky and the scene of a display belong to others, who may ask for something that is not here. That shows without a Mac.
+    paths: ['apps/apple/ContrailGL/**', 'sky/src/**', 'apps/receiver-linux/ui/screens/sky/scene/**', 'apps/android/shared/src/main/assets/sky/**', '.github/workflows/apple-sky.yml']
   workflow_dispatch:
     inputs:
       machine: { description: 'macos-26 (Apple), macos-26-intel', default: 'macos-26-intel' }
@@ -14,7 +15,7 @@ on:
 permissions:
   contents: read
 
-concurrency: { group: 'apple-sky-${{ inputs.machine }}', cancel-in-progress: true }
+concurrency: { group: 'apple-sky-${{ inputs.machine }}', cancel-in-progress: false }
 
 jobs:
   # Homebrew has nothing ready made for Macs with Intel's processors any more, and everything here but Metal's compiler runs on Linux as well.
@@ -22,20 +23,27 @@ jobs:
     name: Its programs, translated
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs: { ours: '${{ steps.ours.outputs.ours }}' }
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 50 }
+      - id: ours
+        env: { BEFORE: '${{ github.event.before }}' }
+        run: git diff --quiet "${BEFORE:-HEAD~1}" HEAD -- apps/apple/ContrailGL .github/workflows/apple-sky.yml 2>/dev/null || echo "ours=yes" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends glslang-tools spirv-cross
       - run: node apps/apple/ContrailGL/tools/words.mjs --check
       - run: bun test apps/apple/ContrailGL/tools
       - run: bun apps/apple/ContrailGL/tools/make.mjs $PWD/made
+      - run: bun apps/apple/ContrailGL/tools/check.mjs $PWD/made
       - uses: actions/upload-artifact@v7
         with: { name: 'engine-${{ inputs.machine }}', path: "made\n!made/work", retention-days: 1 }
 
   try:
     name: From a triangle to a sky
     needs: make
+    if: needs.make.outputs.ours || github.event_name == 'workflow_dispatch'
     runs-on: ${{ inputs.machine || 'macos-26-intel' }}
     timeout-minutes: 40
     defaults: { run: { working-directory: apps/apple/ContrailGL } }
