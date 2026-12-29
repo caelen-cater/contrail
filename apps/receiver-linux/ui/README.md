@@ -85,11 +85,12 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
     date: false,
     weather: 'simple',                 // 'off', 'simple' (a picture of the sky and the temperature) or 'detailed' (also the sky in words, today's high and low, and the place)
     card: 'tall',                      // the card with the QR code and the code: 'tall' (the code under the QR code) or 'wide' (the code beside it)
+    view: 'ground',                    // where the sky is seen from: 'ground' (a hill over a bay), 'above' (over the clouds) or 'turns' (each for half an hour)
   },
   place: null,                         // or { name: 'Chicago', lat: 41.88, lon: -87.63 }: where the display is, once its owner has said.
                                        // The name is '' when they gave only numbers. Two decimals, never more
   weather: null,                       // or what it is like outside there, see below
-  lite: false,                         // true on a computer with 1 GB of memory or less: draw less
+  lite: false,                         // true on a computer that cannot draw the living sky: 1 GB of memory or less, a Raspberry Pi, or no graphics card. Show finished pictures
   hour: undefined,                     // forces the time of day in previews, such as 19.5
   motion: undefined,                   // 'full', 'calm' or 'still': how much a screen that draws its own picture may move. Left out, the screen finds out
 }

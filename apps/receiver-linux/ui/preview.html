@@ -27,7 +27,7 @@
   //        &weather=clear|few|partly|overcast|fog|drizzle|rain|snow|storm (or a WMO code) &temp=18 &unit=F &cloud=55 &wind=14 &from=240
   //        &place=41.88,-87.63 &clock=12 or 24 (left out: the owner has not said) &lite=1 &motion=full, calm or still (left out: the scene decides) &code=K74-M9X2 (a longer code)
   //        What the owner chose to see, `show` in the state: &show_name=0 &show_clock=0 &show_date=1 &show_weather=off, simple or detailed
-  //        &card=tall or wide. Each one that is left out is left out of the state too, and the screen then goes by its default
+  //        &card=tall or wide &view=ground, above or turns. Each one that is left out is left out of the state too, and the screen then goes by its default
   // From the console or a test: preview.set({...}), preview.cast(), preview.end()
   import { start } from './lib/runtime.js'
 
@@ -56,7 +56,7 @@
     const show = {}
     for (const key of ['name', 'clock', 'date']) if (query.has(`show_${key}`)) show[key] = query.get(`show_${key}`) !== '0'
     if (query.has('show_weather')) show.weather = query.get('show_weather')
-    if (query.has('card')) show.card = query.get('card')
+    for (const key of ['card', 'view']) if (query.has(key)) show[key] = query.get(key)
     return Object.keys(show).length ? show : undefined
   }
   const query = new URLSearchParams(location.search)
@@ -75,7 +75,7 @@
     place: placeFrom(query),
     weather: weatherFrom(query),
     show: showFrom(query),
-    lite: query.get('lite') === '1',
+    lite: query.get('lite') === '1' || query.get('pictures') === '1',
   }
   if (query.has('code')) pairing.code = query.get('code').split('-')
   const cast = { mode: 'mirror', title: null, by: "Sam's laptop", state: 'connecting' }

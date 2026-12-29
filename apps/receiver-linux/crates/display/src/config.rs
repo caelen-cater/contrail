@@ -30,6 +30,28 @@ pub fn little_memory() -> bool {
     total.is_some_and(|kilobytes| kilobytes < LITTLE)
 }
 
+/// Whether this computer has no graphics card that could draw the living sky: a small
+/// one, a Raspberry Pi of any size, or one on which the processor does all the drawing.
+/// The page finds that out by itself too, but only after it has tried.
+pub fn weak() -> bool {
+    let model = std::fs::read_to_string("/proc/device-tree/model").unwrap_or_default();
+    little_memory() || model.starts_with("Raspberry Pi") || !can_render()
+}
+
+/// Linux has a node for each graphics card that programs may draw with.
+#[cfg(target_os = "linux")]
+fn can_render() -> bool {
+    std::fs::read_dir("/dev/dri").is_ok_and(|nodes| {
+        nodes
+            .flatten()
+            .any(|node| node.file_name().to_string_lossy().starts_with("renderD"))
+    })
+}
+#[cfg(not(target_os = "linux"))]
+fn can_render() -> bool {
+    true
+}
+
 /// Sky takes about 200 MB more than the others, which a small Raspberry Pi does not have.
 fn default_screen() -> &'static str {
     if little_memory() { "board" } else { "sky" }
@@ -72,6 +94,7 @@ pub struct Home {
     pub show_date: bool,
     pub weather: HomeWeather,
     pub card: Card,
+    pub view: Outlook,
 }
 
 /// How much of the weather the home screen shows. Whether there is any to show is
@@ -111,6 +134,29 @@ pub enum Card {
 impl<'de> Deserialize<'de> for Card {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         deserializer.deserialize_any(OneOf(&[("tall", Self::Tall), ("wide", Self::Wide)]))
+    }
+}
+
+/// Where the sky is seen from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Outlook {
+    /// From a hill over a bay, under the weather there is.
+    #[default]
+    Ground,
+    /// From the height at which aircraft fly, over a sea of cloud.
+    Above,
+    /// Each for a while.
+    Turns,
+}
+
+impl<'de> Deserialize<'de> for Outlook {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(OneOf(&[
+            ("ground", Self::Ground),
+            ("above", Self::Above),
+            ("turns", Self::Turns),
+        ]))
     }
 }
 
@@ -459,6 +505,7 @@ impl Default for Home {
             show_date: false,
             weather: HomeWeather::Simple,
             card: Card::Tall,
+            view: Outlook::Ground,
         }
     }
 }
@@ -941,6 +988,7 @@ mod tests {
         let home = Home::default();
         assert!(home.show_name && home.show_clock && !home.show_date);
         assert_eq!((home.weather, home.card), (HomeWeather::Simple, Card::Tall));
+        assert_eq!(home.view, Outlook::Ground);
 
         // As the receiver wrote it before there was any of this.
         let old = "relay = \"contrail.sh\"\nport = 27272\nvolume = 80\n\n[home]\nurl = \"\"\nrefresh_sec = 0\nclock = 24\n\n[place]\n\n[weather]\nunit = \"auto\"\n";
@@ -971,7 +1019,7 @@ mod tests {
     fn each_thing_the_home_screen_shows_is_read_kept_and_read_again() {
         let read = |text: &str| parse(&text.parse::<DocumentMut>().unwrap());
         let home = Home::default;
-        let each: [(&str, toml_edit::Value, Home); 8] = [
+        let each: [(&str, toml_edit::Value, Home); 11] = [
             (
                 "show_name",
                 false.into(),
@@ -1022,6 +1070,23 @@ mod tests {
                     ..home()
                 },
             ),
+            ("view", "ground".into(), home()),
+            (
+                "view",
+                "above".into(),
+                Home {
+                    view: Outlook::Above,
+                    ..home()
+                },
+            ),
+            (
+                "view",
+                "turns".into(),
+                Home {
+                    view: Outlook::Turns,
+                    ..home()
+                },
+            ),
         ];
         for (key, value, expected) in each {
             // By hand.
@@ -1054,6 +1119,7 @@ mod tests {
         let read = |text: &str| parse(&text.parse::<DocumentMut>().unwrap());
         let weathers = "expected \"off\", \"simple\" or \"detailed\"";
         let cards = "expected \"tall\" or \"wide\"";
+        let views = "expected \"ground\", \"above\" or \"turns\"";
         let switches = "expected true or false";
         for (wrong, right) in [
             ("weather = \"loud\"", weathers),
@@ -1064,6 +1130,8 @@ mod tests {
             ("card = \"square\"", cards),
             ("card = \"\"", cards),
             ("card = true", cards),
+            ("view = \"space\"", views),
+            ("view = false", views),
             ("show_name = \"on\"", switches),
             ("show_clock = 1", switches),
             ("show_date = \"false\"", switches),
@@ -1076,9 +1144,10 @@ mod tests {
         let (_folder, path) = file();
         let mut store = Store::open(&path).unwrap();
         let before = std::fs::read_to_string(&path).unwrap();
-        let changes: [(&str, toml_edit::Value, &str); 3] = [
+        let changes: [(&str, toml_edit::Value, &str); 4] = [
             ("home.weather", "loud".into(), weathers),
             ("home.card", "square".into(), cards),
+            ("home.view", "space".into(), views),
             ("home.show_name", "on".into(), switches),
         ];
         for (key, value, right) in changes {

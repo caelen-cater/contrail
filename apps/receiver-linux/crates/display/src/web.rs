@@ -22,7 +22,8 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio_stream::wrappers::WatchStream;
 
 use crate::config::{
-    self, Approval, ApprovalMethod, Card, Clock, Corner, Degrees, HomeWeather, Size, UnitChoice,
+    self, Approval, ApprovalMethod, Card, Clock, Corner, Degrees, HomeWeather, Outlook, Size,
+    UnitChoice,
 };
 
 static UI: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../ui");
@@ -89,6 +90,7 @@ pub struct HomeChange {
     pub show_date: Option<bool>,
     pub weather: Option<HomeWeather>,
     pub card: Option<Card>,
+    pub view: Option<Outlook>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -546,6 +548,7 @@ async fn file(path: &str) -> Response {
         Some("js") => "text/javascript; charset=utf-8",
         Some("json") => "application/json",
         Some("svg") => "image/svg+xml",
+        Some("webp") => "image/webp",
         Some("woff2") => "font/woff2",
         _ => return ApiError::not_found("no such file").into_response(),
     };
@@ -876,6 +879,13 @@ mod tests {
                     ..nothing()
                 },
             ),
+            (
+                "{\"view\":\"above\"}",
+                HomeChange {
+                    view: Some(Outlook::Above),
+                    ..nothing()
+                },
+            ),
             // Nothing said is nothing changed.
             ("{\"showName\":null,\"card\":null}", nothing()),
         ] {
@@ -894,6 +904,10 @@ mod tests {
                 "expected \"off\", \"simple\" or \"detailed\"",
             ),
             ("{\"card\":\"square\"}", "expected \"tall\" or \"wide\""),
+            (
+                "{\"view\":\"space\"}",
+                "expected \"ground\", \"above\" or \"turns\"",
+            ),
             ("{\"showName\":\"on\"}", "expected true or false"),
             ("{\"showDate\":1}", "expected true or false"),
         ] {

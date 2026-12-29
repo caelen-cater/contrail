@@ -81,10 +81,11 @@ What the home screen shows besides the code is up to you. These are on the setti
 | `home.show_date` | `on` or `off`. Off unless you say |
 | `home.weather` | `off`, `simple` or `detailed`. Simple is a small picture of the sky and the temperature. Detailed adds the sky in words, today's high and low, and the place. Simple unless you say. None of it shows before the display has a place. With `off` nobody is asked for the weather: the sun and the moon still go by the place, and the sky has fair weather of its own |
 | `home.card` | `tall` or `wide`: the code under the QR code, or beside it. Tall unless you say |
+| `home.view` | `ground`, `above` or `turns`: the sky from a hill over a bay, from above the clouds, or each for half an hour. From the ground unless you say |
 
-`contrail-receiver set home.show_name off` takes `on`, `off`, `yes`, `no`, `true` and `false`. In the settings file the three switches are `true` or `false`. The clock, the date, the weather and the shape of the card are for `sky`. `board` and `chart` have the name and nothing else of these. `contrail-receiver status` says what is chosen.
+`contrail-receiver set home.show_name off` takes `on`, `off`, `yes`, `no`, `true` and `false`. In the settings file the three switches are `true` or `false`. The clock, the date, the weather, the shape of the card and the view are for `sky`. `board` and `chart` have the name and nothing else of these. `contrail-receiver status` says what is chosen.
 
-On a computer with 1 GB of memory or less, the home screen is told to draw less (`lite` in its state). The receiver decides that by itself.
+The living sky needs a graphics card, about as good as the one built into a PC of the last years. On a Raspberry Pi, on a computer with 1 GB of memory or less, and where there is no graphics card, the sky shows finished pictures of the same view, which follow the hours and the weather (`lite` in its state). The receiver decides that by itself, and the page does the same when it finds that the card is too slow.
 
 ## AirPlay
 

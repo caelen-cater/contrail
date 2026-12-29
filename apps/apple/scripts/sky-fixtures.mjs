@@ -1,9 +1,9 @@
-// What the sky of the receiver for Linux works out for some moments, for the tests to hold the Swift one against.
+// What the painted sky (sky/painted) works out for some moments, for the tests to hold the Swift one against.
 //
 //   node apps/apple/scripts/sky-fixtures.mjs
 import { writeFileSync } from 'node:fs'
 
-const scene = new URL('../../receiver-linux/ui/screens/sky/scene/', import.meta.url)
+const scene = new URL('../../../sky/painted/', import.meta.url)
 const { skyOf, placeOfZone } = await import(new URL('almanac.js', scene))
 const { coloursOf } = await import(new URL('palette.js', scene))
 const { trafficAt } = await import(new URL('traffic.js', scene))

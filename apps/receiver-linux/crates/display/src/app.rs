@@ -844,6 +844,7 @@ impl App {
                         .map(|weather| ("home.weather", word(&weather).into())),
                 );
                 changes.extend(change.card.map(|card| ("home.card", word(&card).into())));
+                changes.extend(change.view.map(|view| ("home.view", word(&view).into())));
                 self.change(&changes)?;
                 let settings = self.parts.settings.settings();
                 self.director
@@ -1048,6 +1049,7 @@ impl App {
                 "showDate": settings.home.show_date,
                 "weather": settings.home.weather,
                 "card": settings.home.card,
+                "view": settings.home.view,
             },
             "homeScreens": HOME_SCREENS,
             "place": settings.place(),
@@ -1342,7 +1344,7 @@ async fn sleep_until(at: Option<Instant>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Card, Clock, Degrees, HomeWeather, UnitChoice};
+    use crate::config::{Card, Clock, Degrees, HomeWeather, Outlook, UnitChoice};
     use crate::weather::tests::{CHICAGO, Fake, Mood, TOWNS};
     use crate::web::{DisplayChange, HomeChange, PlaceChange, WeatherChange};
     use std::path::PathBuf;
@@ -1727,6 +1729,7 @@ mod tests {
             .await;
         let mut show = json!({
             "name": true, "clock": true, "date": false, "weather": "simple", "card": "tall",
+            "view": "ground",
         });
         assert_eq!(state["show"], show);
         let mut home = display.api(Call::Status).await.unwrap()["home"].clone();
@@ -1738,6 +1741,7 @@ mod tests {
             (&home["weather"], &home["card"], &home["clock"]),
             (&json!("simple"), &json!("tall"), &json!("24"))
         );
+        assert_eq!(home["view"], "ground");
 
         let nothing = HomeChange::default;
         let name = HomeChange {
@@ -1764,6 +1768,10 @@ mod tests {
             card: Some(Card::Wide),
             ..nothing()
         };
+        let above = HomeChange {
+            view: Some(Outlook::Above),
+            ..nothing()
+        };
         for (change, in_status, in_state, value) in [
             (name, "showName", "name", json!(false)),
             (clock, "showClock", "clock", json!(false)),
@@ -1771,6 +1779,7 @@ mod tests {
             (detailed, "weather", "weather", json!("detailed")),
             (off, "weather", "weather", json!("off")),
             (wide, "card", "card", json!("wide")),
+            (above, "view", "view", json!("above")),
         ] {
             home[in_status] = value.clone();
             show[in_state] = value;
@@ -1793,6 +1802,7 @@ mod tests {
             (saved.home.weather, saved.home.card, saved.home.clock),
             (HomeWeather::Off, Card::Wide, Clock::TwentyFour)
         );
+        assert_eq!(saved.home.view, Outlook::Above);
         display.end().await;
     }
 

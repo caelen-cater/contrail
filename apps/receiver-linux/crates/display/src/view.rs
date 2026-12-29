@@ -24,7 +24,7 @@ pub struct View {
     pub place: Option<Place>,
     pub weather: Option<Report>,
     pub show: Show,
-    /// A small computer: the page draws less.
+    /// A computer that cannot draw the living sky: the page shows finished pictures.
     pub lite: bool,
 }
 
@@ -37,6 +37,7 @@ pub struct Show {
     pub date: bool,
     pub weather: config::HomeWeather,
     pub card: config::Card,
+    pub view: config::Outlook,
 }
 
 impl From<&config::Home> for Show {
@@ -47,6 +48,7 @@ impl From<&config::Home> for Show {
             date: home.show_date,
             weather: home.weather,
             card: home.card,
+            view: home.view,
         }
     }
 }
@@ -204,7 +206,7 @@ impl View {
             place: Place::of(settings),
             weather: None,
             show: (&settings.home).into(),
-            lite: config::little_memory(),
+            lite: config::weak(),
         }
     }
 }
@@ -256,7 +258,7 @@ mod tests {
         assert_eq!(
             json["show"],
             serde_json::json!({
-                "name": true, "clock": true, "date": false, "weather": "simple", "card": "tall",
+                "name": true, "clock": true, "date": false, "weather": "simple", "card": "tall", "view": "ground",
             })
         );
         // What is wanted is one thing and what there is another: no place, so no weather.
@@ -268,13 +270,14 @@ mod tests {
             show_date: true,
             weather: config::HomeWeather::Detailed,
             card: config::Card::Wide,
+            view: config::Outlook::Turns,
             ..config::Home::default()
         };
         let json = serde_json::to_value(View::new(&settings)).unwrap();
         assert_eq!(
             json["show"],
             serde_json::json!({
-                "name": false, "clock": false, "date": true, "weather": "detailed", "card": "wide",
+                "name": false, "clock": false, "date": true, "weather": "detailed", "card": "wide", "view": "turns",
             })
         );
         // Hidden is not gone: the chart draws its map from the name.

@@ -100,6 +100,7 @@ function render(status) {
   for (const input of $('show-weather').querySelectorAll('input')) input.checked = input.value === home.weather
   $('no-place').hidden = Boolean(status.place)
   for (const input of $('card').querySelectorAll('input')) input.checked = input.value === home.card
+  for (const input of $('view').querySelectorAll('input')) input.checked = input.value === home.view
 
   renderAirPlay(status)
 
@@ -227,8 +228,8 @@ function choose(select, value, label = value) {
  * its owner chose to see, and the weather if there is any. `query` is for a picture that is not there yet.
  */
 function whatIsOn({ name, home, place, weather }) {
-  const show = { name: home.showName, clock: home.showClock, date: home.showDate, weather: home.weather, card: home.card }
-  const query = new URLSearchParams({ name, show_name: Number(show.name), show_clock: Number(show.clock), show_date: Number(show.date), show_weather: show.weather, card: show.card })
+  const show = { name: home.showName, clock: home.showClock, date: home.showDate, weather: home.weather, card: home.card, view: home.view }
+  const query = new URLSearchParams({ name, show_name: Number(show.name), show_clock: Number(show.clock), show_date: Number(show.date), show_weather: show.weather, card: show.card, view: show.view })
   if (home.clock !== 'auto') query.set('clock', home.clock)
   const state = {
     name, show, clock: home.clock === 'auto' ? {} : { hour12: home.clock === '12' },
@@ -253,7 +254,7 @@ function screenChoice(id) {
   const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'screen', value: id })
   input.onchange = () => change('PUT', 'home', { url: null, screen: id })
   const frame = document.createElement('iframe')
-  Object.assign(frame, { src: `ui/preview.html?screen=${id}&tools=0&${onDisplay.query}`, title: '', tabIndex: -1, loading: 'lazy' })
+  Object.assign(frame, { src: `ui/preview.html?screen=${id}&tools=0&pictures=1&${onDisplay.query}`, title: '', tabIndex: -1, loading: 'lazy' })
   const picture = Object.assign(document.createElement('span'), { className: 'screen-picture' })
   picture.append(frame)
   label.append(input, picture, SCREENS[id] ?? id)
@@ -344,6 +345,7 @@ $('show-clock').onchange = event => change('PUT', 'home', { showClock: event.tar
 $('show-date').onchange = event => change('PUT', 'home', { showDate: event.target.checked })
 $('show-weather').onchange = event => change('PUT', 'home', { weather: event.target.value })
 $('card').onchange = event => change('PUT', 'home', { card: event.target.value })
+$('view').onchange = event => change('PUT', 'home', { view: event.target.value })
 $('to-place').onclick = event => {
   event.preventDefault()
   $('place-name').focus()

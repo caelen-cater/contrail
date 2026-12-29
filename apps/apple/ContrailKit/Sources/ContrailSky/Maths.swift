@@ -1,6 +1,6 @@
 import Foundation
 
-// The sky is the one of the receiver for Linux (apps/receiver-linux/ui/screens/sky/scene), number for number: the same
+// The sky is the painted one of sky/painted, number for number: the same
 // sun, the same colours, the same flights. Tests compare the two, so a change belongs in both.
 
 let radian = Double.pi / 180

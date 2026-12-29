@@ -83,7 +83,7 @@ Links of any other server open its page, which offers **Open in the app**.
 | --- | --- |
 | `core` | The Kotlin half of the bindings, which `core/build-bindings.sh` writes. Nothing is kept here |
 | `engine` | A whole receiver without its pixels, `ReceiverHost`, and everything that a person can do to show something on a display, `sending/Desk`. Also the sockets, the server for devices nearby, the settings, the weather and who is on the display when. Plain Kotlin, so all of it runs and is tested on a computer |
-| `sky` | The living sky, in OpenGL ES 2. It is the one of the [receiver for Linux](../receiver-linux/ui/screens/sky/README.md): `tools/sky.mjs` takes the shaders from there, and a test compares the numbers. Plain Kotlin as well |
+| `sky` | The living sky, in OpenGL ES 2. It is the [painted one](../../sky/painted/README.md): `tools/sky.mjs` takes the shaders from there, and a test compares the numbers. Plain Kotlin as well |
 | `shared` | What needs Android: keys, the network, Media3, WebRTC, the type and the colours, and the screens of a display |
 | `tv` | The television app: the remote and the settings |
 | `phone` | The phone and tablet app: its screens (`ui`), the service that films the screen, and this device as a display |

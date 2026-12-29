@@ -50,6 +50,8 @@ What the home screen shows: contrail-receiver set <name> <value>
   home.weather off|simple|detailed      how much of the weather, once it has a place (simple).
                                         Off asks nobody for it
   home.card tall|wide                   the code under the QR code, or beside it (tall)
+  home.view ground|above|turns          the sky from a hill, from above the clouds, or each
+                                        for a while (ground)
 
 iPhones, iPads and Macs, with UxPlay, which you install yourself
   airplay.enabled on|off                show this display in their AirPlay list (off)
@@ -250,6 +252,7 @@ fn set(paths: &Paths, name: &str, value: &str, call: Call) -> anyhow::Result<()>
             | "home.screen"
             | "home.weather"
             | "home.card"
+            | "home.view"
             | "place.name"
             | "place.country"
             | "weather.service"
@@ -518,11 +521,16 @@ fn home_screen(status: &Value) -> String {
         ""
     };
     format!(
-        "\nHome screen: name {}, clock {}, date {}, weather {weather}{waits}, card {}.",
+        "\nHome screen: name {}, clock {}, date {}, weather {weather}{waits}, card {}{}.",
         on(name),
         on(clock),
         on(date),
-        text(&home["card"])
+        text(&home["card"]),
+        // A display that is older than this setting does not say.
+        match home["view"].as_str() {
+            Some(view) => format!(", view {view}"),
+            None => String::new(),
+        }
     )
 }
 
@@ -694,6 +702,7 @@ mod tests {
             "home.show_date on|off",
             "home.weather off|simple|detailed",
             "home.card tall|wide",
+            "home.view ground|above|turns",
         ] {
             assert!(HELP.contains(setting), "{setting}");
         }
@@ -720,6 +729,7 @@ mod tests {
             ("home.weather", "off", json!({ "weather": "off" })),
             ("home.weather", "detailed", json!({ "weather": "detailed" })),
             ("home.card", "wide", json!({ "card": "wide" })),
+            ("home.view", "above", json!({ "view": "above" })),
             ("airplay.enabled", "on", json!({ "enabled": true })),
         ] {
             let (path, _) = name.split_once('.').unwrap();
@@ -746,6 +756,7 @@ mod tests {
             ("home.show_date", "on"),
             ("home.weather", "detailed"),
             ("home.card", "wide"),
+            ("home.view", "turns"),
         ] {
             set(&paths, name, word, &nobody).unwrap();
         }
@@ -755,6 +766,7 @@ mod tests {
             show_date: true,
             weather: crate::config::HomeWeather::Detailed,
             card: crate::config::Card::Wide,
+            view: crate::config::Outlook::Turns,
             ..usual
         };
         assert_eq!(home(), changed);
@@ -785,6 +797,11 @@ mod tests {
                 "expected \"off\", \"simple\" or \"detailed\"",
             ),
             ("home.card", "square", "expected \"tall\" or \"wide\""),
+            (
+                "home.view",
+                "space",
+                "expected \"ground\", \"above\" or \"turns\"",
+            ),
         ] {
             let refused = format!("{:#}", set(&paths, name, word, &nobody).unwrap_err());
             assert!(refused.contains(right), "{name} {word}: {refused}");
@@ -938,10 +955,10 @@ mod tests {
             json!({ "unit": "auto", "asks": true, "problem": "silent", "now": null });
 
         // What the home screen shows, in the words that `set` takes.
-        placed["home"] = json!({ "showName": true, "showClock": false, "showDate": true, "weather": "detailed", "card": "wide" });
+        placed["home"] = json!({ "showName": true, "showClock": false, "showDate": true, "weather": "detailed", "card": "wide", "view": "above" });
         assert!(
             describe(&placed).ends_with(
-                "does not answer.\nHome screen: name on, clock off, date on, weather detailed, card wide."
+                "does not answer.\nHome screen: name on, clock off, date on, weather detailed, card wide, view above."
             ),
             "{}",
             describe(&placed)

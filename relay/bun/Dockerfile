@@ -44,7 +44,7 @@ COPY sdk/js sdk/js
 COPY site/shared.ts site/shared.ts
 COPY site/src/first.ts site/src/hours.ts site/src/wear.ts site/src/veil.css site/src/
 COPY site/assets site/assets
-COPY apps/receiver-linux/ui/screens/sky/scene apps/receiver-linux/ui/screens/sky/scene
+COPY sky/painted sky/painted
 COPY --from=wasm /src/core/contrail-wasm/pkg core/contrail-wasm/pkg
 # Its tests compare it with the other apps, which are not here.
 RUN rm -r apps/web/test && bun run --cwd apps/web build

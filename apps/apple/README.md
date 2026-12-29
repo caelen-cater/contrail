@@ -57,8 +57,8 @@ These are in the repository.
 | Script | Makes | From |
 | --- | --- | --- |
 | `scripts/tokens.mjs` | `ContrailLook/Tokens.swift` | `design/tokens.json` |
-| `scripts/sky-shader.mjs` | `ContrailSky/Resources/Sky.metal` | The WebGL shaders of the receiver for Linux |
-| `scripts/sky-fixtures.mjs` | What the tests hold the sky against | The same receiver's almanac, palette, flights and noise |
+| `scripts/sky-shader.mjs` | `ContrailSky/Resources/Sky.metal` | The WebGL shaders of the painted sky, `sky/painted` |
+| `scripts/sky-fixtures.mjs` | What the tests hold the sky against | Its almanac, palette, flights and noise |
 | `scripts/icons.cjs` | The app icons | `design/icons` |
 | `scripts/licences.sh` | `ContrailLook/Resources/Licences.txt` | The core's crates, WebRTC and Mona Sans |
 

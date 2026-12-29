@@ -55,7 +55,7 @@ paths:
         `url` null goes back to Contrail's own screen. `screen` picks one of the
         built-in designs. `clock` says how they write the time. `showName`,
         `showClock`, `showDate`, `weather` and `card` say what the home screen
-        shows besides the code. Each key that is left out stays as it is, and the
+        shows besides the code, and `view` where its sky is seen from. Each key that is left out stays as it is, and the
         display follows at once. A value that is not one of those listed is
         answered with 400 and a message that names them.
       requestBody:
@@ -75,6 +75,7 @@ paths:
                 showDate: { type: boolean, description: The date. On the sky }
                 weather: { $ref: "#/components/schemas/HomeWeather" }
                 card: { $ref: "#/components/schemas/Card" }
+                view: { $ref: "#/components/schemas/Outlook" }
       responses:
         "200": { $ref: "#/components/responses/Status" }
         "400": { $ref: "#/components/responses/Error" }
@@ -335,6 +336,14 @@ components:
       type: string
       enum: [tall, wide]
       default: tall
+    Outlook:
+      description: >
+        Where the sky is seen from. `ground` is a hill over a bay, under the weather
+        there is. `above` is the height at which aircraft fly, over a sea of cloud.
+        `turns` has each of them for half an hour.
+      type: string
+      enum: [ground, above, turns]
+      default: ground
     Unit:
       description: >
         `auto` is Fahrenheit when the country of the place is US, LR, MM, BS, BZ, KY,
@@ -504,6 +513,7 @@ components:
             showDate: { type: boolean, default: false }
             weather: { $ref: "#/components/schemas/HomeWeather" }
             card: { $ref: "#/components/schemas/Card" }
+            view: { $ref: "#/components/schemas/Outlook" }
         homeScreens: { type: array, items: { type: string } }
         place:
           description: Where the display is. Null until its owner has said

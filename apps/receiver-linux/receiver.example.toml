@@ -47,6 +47,9 @@ weather = "simple"
 # The card with the QR code and the code: "tall" (the code under the QR code) or
 # "wide" (the code beside it).
 card = "tall"
+# Where the sky is seen from: "ground" (a hill over a bay, under the weather there is),
+# "above" (over a sea of cloud, as from an aircraft) or "turns" (each for half an hour).
+view = "ground"
 
 # Where this display is. With a place, the home screen shows the weather there and
 # has the sun and the moon where they really are. A display tells nobody where it

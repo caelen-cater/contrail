@@ -1,4 +1,4 @@
-// Translates the shaders of the sky from the receiver for Linux (WebGL) to Metal, so that both displays keep one sky.
+// Translates the shaders of the painted sky (sky/painted, WebGL) to Metal, so that Android and Apple keep one sky.
 //
 //   node apps/apple/scripts/sky-shader.mjs           write ContrailSky/Resources/Sky.metal, moon.jpg and ShaderNumbers.swift
 //   node apps/apple/scripts/sky-shader.mjs --check   fail when they are not up to date
@@ -8,7 +8,7 @@
 // here (vec3, mod, atan, texture2D), and the entry points at the end are our own.
 import { readFileSync, writeFileSync } from 'node:fs'
 
-const from = new URL('../../receiver-linux/ui/screens/sky/scene/', import.meta.url), to = new URL('../ContrailKit/Sources/ContrailSky/', import.meta.url)
+const from = new URL('../../../sky/painted/', import.meta.url), to = new URL('../ContrailKit/Sources/ContrailSky/', import.meta.url)
 const { SKY } = await import(new URL('painted.js', from))
 const { default: MOON } = await import(new URL('moon.js', from))
 const { SHOW, TRAIL, TRAIL_CORNERS, DOT, DOT_CORNERS, PANE, PANE_CORNERS, SMALLER, BLUR } = await import(new URL('shaders.js', from))
@@ -143,7 +143,7 @@ const paneLaid = translate('Pane', PANE_CORNERS), pane = tall(together(translate
 const only = (program, laid) => ({ ...laid, uniforms: program.uniforms.filter(({ id }) => laid.uniforms.some(other => other.id === id)) })
 
 const shader = `// Made by apps/apple/scripts/sky-shader.mjs from the sky of the receiver for Linux, whose files say what every line is
-// for: apps/receiver-linux/ui/screens/sky/scene/painted.js and shaders.js. Change those, not this one.
+// for: sky/painted/painted.js and shaders.js. Change those, not this one.
 #include <metal_stdlib>
 using namespace metal;
 

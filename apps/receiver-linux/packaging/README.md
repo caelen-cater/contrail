@@ -52,7 +52,7 @@ sudo -Hu contrail contrail-receiver set home.weather detailed
 sudo -Hu contrail contrail-receiver set home.show_name off
 ```
 
-The place is for the weather on the home screen. [The receiver's README](../README.md#the-weather-and-the-clock) says what that tells whom, and lists what else the home screen can show or hide: `home.show_name`, `home.show_clock`, `home.show_date`, `home.weather` and `home.card`.
+The place is for the weather on the home screen. [The receiver's README](../README.md#the-weather-and-the-clock) says what that tells whom, and lists what else the home screen can show or hide: `home.show_name`, `home.show_clock`, `home.show_date`, `home.weather`, `home.card` and `home.view`.
 
 A new relay takes effect after `sudo systemctl restart contrail-kiosk`. The settings file, with every setting explained, is `/var/lib/contrail/.config/contrail/receiver.toml`.
 

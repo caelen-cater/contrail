@@ -9,7 +9,7 @@ import { mkdir, readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 const here = import.meta.dir
-const scenes = join(here, '../apps/receiver-linux/ui/screens/sky/scene')
+const scenes = join(here, '../sky/painted')
 
 export const hashOf = (...parts: (string | Uint8Array)[]): string => {
   const hash = createHash('sha256')

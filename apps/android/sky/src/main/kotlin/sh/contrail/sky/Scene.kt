@@ -16,7 +16,7 @@ import kotlin.math.sqrt
 /**
  * The sky: a painted sky that follows the real day, with the aircraft and the trails that give Contrail its name.
  *
- * It is the sky of the receiver for Linux (`ui/screens/sky/scene`): the same shaders, and `scene.js` in Kotlin. The sky
+ * It is the painted sky of `sky/painted`: the same shaders, and `scene.js` in Kotlin. The sky
  * itself is slow to paint, so it is painted into a picture that is not shown, a few rows at a time, and the display
  * fades from each finished sky to the next: slow clouds need no more movement than that. Over the two skies the trails
  * and the aircraft are drawn at the display's own size.

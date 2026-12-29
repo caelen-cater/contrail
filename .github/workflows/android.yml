@@ -3,7 +3,7 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ['apps/android/**', 'core/**', 'design/**', '.github/workflows/android.yml', '.github/android-*.sh']
+    paths: ['apps/android/**', 'sky/painted/**', 'core/**', 'design/**', '.github/workflows/android.yml', '.github/android-*.sh']
   workflow_dispatch:
     inputs:
       only:
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: core }
       - run: .github/android-sdk.sh "platforms;android-37.2" "build-tools;37.0.0"
-      - name: The sky is the one of the receiver for Linux
+      - name: The sky is the painted one
         run: node apps/android/tools/sky.mjs --check
       - name: Tests on this computer, and pictures of the screens
         working-directory: apps/android

@@ -11,7 +11,7 @@ on:
       - 'apps/web/src/code.ts'
       - 'apps/web/src/link.ts'
       - 'apps/web/public/**'
-      - 'apps/receiver-linux/ui/screens/sky/scene/**'
+      - 'sky/painted/**'
       - 'apps/receiver-linux/ui/lib/qr.js'
       - 'relay/core/src/web.ts'
       - 'design/tokens.css'

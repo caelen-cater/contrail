@@ -1,5 +1,5 @@
 // Made by apps/apple/scripts/sky-shader.mjs from the sky of the receiver for Linux, whose files say what every line is
-// for: apps/receiver-linux/ui/screens/sky/scene/painted.js and shaders.js. Change those, not this one.
+// for: sky/painted/painted.js and shaders.js. Change those, not this one.
 #include <metal_stdlib>
 using namespace metal;
 

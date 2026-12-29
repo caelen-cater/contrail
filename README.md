@@ -115,7 +115,7 @@ contrail-receiver set home.show_name off
 contrail-receiver set home.weather detailed
 ```
 
-[All five](apps/receiver-linux/README.md#the-weather-and-the-clock) are `home.show_name`, `home.show_clock`, `home.show_date`, `home.weather` and `home.card`. With `home.weather off`, nobody is asked for the weather.
+[All six](apps/receiver-linux/README.md#the-weather-and-the-clock) are `home.show_name`, `home.show_clock`, `home.show_date`, `home.weather`, `home.card` and `home.view`, which is where the sky is seen from: a hill over a bay, above the clouds, or each in turn. With `home.weather off`, nobody is asked for the weather.
 
 There are [three home screens](docs/home-screens). With a page of your own instead, a small code stays in a corner, and a cast covers the page until it ends. Ubuntu needs [one more step](apps/receiver-linux/README.md#your-own-pages-on-ubuntu) for that.
 

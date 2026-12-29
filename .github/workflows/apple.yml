@@ -3,7 +3,7 @@ name: Apple
 on:
   push:
     branches: [main]
-    paths: ['apps/apple/**', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
+    paths: ['apps/apple/**', 'sky/painted/**', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
   workflow_dispatch:
     inputs:
       only:
@@ -71,7 +71,7 @@ jobs:
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - run: node apps/apple/scripts/tokens.mjs --check
-      # The sky is translated from the one of the receiver for Linux. When that one changes, this one has to follow.
+      # The sky is translated from sky/painted. When that one changes, this one has to follow.
       - run: node apps/apple/scripts/sky-shader.mjs --check
       - run: node apps/apple/scripts/sky-fixtures.mjs && git diff --exit-code -- apps/apple/ContrailKit/Tests
 

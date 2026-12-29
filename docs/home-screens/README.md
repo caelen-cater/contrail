@@ -2,7 +2,7 @@
 
 What a display shows when nothing is being cast. There are three. `sky` is the default, except on a computer with 1 GB of memory or less, where `board` is: it needs about 200 MB less. Change it on the settings page, or with `contrail-receiver set home.screen board`.
 
-What a screen shows besides the code can be changed in the same two places. `home.show_name off` takes the display's name away on all three. The sky has more: `home.show_clock` and `home.show_date` (`on` or `off`), `home.weather` (`off`, `simple` for the temperature with a small picture of the sky, `detailed` for the sky in words, today's high and low and the place as well) and `home.card` (`tall` for the code under the QR code, `wide` for the code beside it).
+What a screen shows besides the code can be changed in the same two places. `home.show_name off` takes the display's name away on all three. The sky has more: `home.show_clock` and `home.show_date` (`on` or `off`), `home.weather` (`off`, `simple` for the temperature with a small picture of the sky, `detailed` for the sky in words, today's high and low and the place as well) `home.card` (`tall` for the code under the QR code, `wide` for the code beside it) and `home.view` (`ground` for the sky from a hill over a bay, `above` for the sky from over the clouds, `turns` for each in turn).
 
 ## Sky
 

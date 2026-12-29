@@ -15,7 +15,7 @@ bun run build         # dist/, with addresses from the root and hashed names
 
 A scanned link leaves the address at once as well, key and all: what stays is `/c/<deviceId>`. The tab keeps the link (`sessionStorage`, `contrail.ways`) until the display remembers the browser, so a reload still finds a display that asks nobody or has not said yes yet, and the history and a screenshot never have the key. A reload after a typed code that the display has not answered goes back to the box for codes: a code is good for one try.
 
-The build needs `bun` on the path and two folders besides its own: `site/` and `apps/receiver-linux/ui/screens/sky/scene` (see "Sky").
+The build needs `bun` on the path and two folders besides its own: `site/` and `sky/` (see "Sky").
 
 ## Files
 
