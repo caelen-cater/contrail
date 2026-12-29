@@ -160,6 +160,8 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   let often = 0, haste = 0
   const spotOf = (n, often) => { const spots = NUDGES[often], spot = spots[n % spots.length], round = 1 + Math.floor(n / spots.length) % 16; return [spot[0] + halton(round, 2), spot[1] + halton(round, 3)] }
 
+  /** From below, a closed cover is soft and has no sun in it: that asks for less. */
+  const covered = () => shared.cloudOver[0] > 0.97 && shared.eyeUp[3] < shared.cloudOver[3]
   /** The clouds of this frame: some new rays into them, and their way into what has gathered. */
   const castClouds = frame => {
     const { position } = frame.camera, before = last?.clouds, high = heightOf(position)
@@ -167,9 +169,9 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     haste = before ? smooth(0.008, 0.025, long(less(position, before.position)) / Math.max(high - 3000, 1500)) : 0
     // Clouds that come and go within seconds are no reason to trust the pictures before them.
     const pace = paceOf(last?.weather, frame.weather); haste = Math.max(haste, 0.75 * smooth(0.3, 3, pace))
-    const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : pace > 1 ? Math.min(3, q.often) : shared.cloudOver[0] > 0.97 && high < shared.cloudOver[3] ? Math.max(4, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)
+    const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : pace > 1 ? Math.min(3, q.often) : covered() ? Math.max(4, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)
     if (now !== often) { often = now; few.size(Math.ceil(cloudSize[0] / often), Math.ceil(cloudSize[1] / often)) }
-    cast = { ...shared, full: cloudSize, few: [few.width, few.height], often, haste: often === 1 ? 1 : haste, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
+    cast = { ...shared, ...(covered() && { effort: [q.steps, 1, 2] }), full: cloudSize, few: [few.width, few.height], often, haste: often === 1 ? 1 : haste, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
     flat(gl); few.bind(); clouds.march.use().set(cast); whole(gl); done('clouds')
     frames++
   }
@@ -182,9 +184,9 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   /** The clouds as the sea mirrors them: seen from as far below the water as the camera is above it, in few pixels. */
   const mirrorClouds = frame => {
     const { position } = frame.camera, high = heightOf(position); shared.mirrorThere = 0; shared.mirrorSpread = 1; shared.cloudsMirrored = glass.textures[0]
-    if (!world || !since || high > 6000 || q.world < 1) return
+    if (!world || !since || high > 6000 || q.world < 1 || covered()) return
     const up = upOf(position), at = position.map((v, i) => v - 2 * high * up[i]), flip = Float64Array.from({ length: 16 }, (_, i) => { const c = i >> 2, r = i & 3; return c > 2 || r > 2 ? +(c === r) : +(c === r) - 2 * up[c] * up[r] })
-    flat(gl); glass.bind(); clouds.march.use().set({ ...shared, grain: blue, fresh: 1, eye: at, eyeUp: [...up, -high], fromView: multiply(flip, shared.fromView), full: [glass.width, glass.height], often: 1, nudge: [0.5, 0.5], turn: frames % 1024 }); whole(gl)
+    flat(gl); glass.bind(); clouds.march.use().set({ ...shared, effort: [Math.min(56, q.steps), 2, 2], grain: blue, fresh: 1, eye: at, eyeUp: [...up, -high], fromView: multiply(flip, shared.fromView), full: [glass.width, glass.height], often: 1, nudge: [0.5, 0.5], turn: frames % 1024 }); whole(gl)
     glass.texture.mips(); shared.mirrorThere = smooth(6000, 2500, high); shared.mirrorSpread = frame.projection[5] / 2; done('mirror')
   }
 
@@ -263,7 +265,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     mist?.draw(frame, scene, shared, wayOf(weather, {}, frame.time), shaftsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera.position)); done('mist')
     // Near the ground the wind is half as strong as at the clouds. The far sheets of rain keep the lean that they began with.
     const falls = weather.falls.filter(it => it.amount > 0.01), half = ([x, z]) => [x * 0.5, 0, z * 0.5]; if (!falls.length) lean = null; else lean ??= half(weather.wind)
-    if (motes) for (const it of falls) motes.fall(frame, { wind: half(weather.wind), carried: it.wind ? undefined : half(wayOf(weather, {}, frame.time)), steady: it.wind ?? lean, ...it }, scene)
+    if (motes) for (const it of falls) motes.fall(frame, { veiled: !!weather.veil, wind: half(weather.wind), carried: it.wind ? undefined : half(wayOf(weather, {}, frame.time)), steady: it.wind ?? lean, ...it }, scene)
     done('motes')
   }
 

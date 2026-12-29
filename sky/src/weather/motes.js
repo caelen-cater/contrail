@@ -84,16 +84,16 @@ void main() {
 // Weather too far off for single drops: sheets of it at several distances, denser and thinner, that fall and drift
 const VEIL = air => `
 in vec2 uv; out vec4 ink;
-uniform sampler2D farthest; uniform sampler3D grain, grain1, grain2, grain3; uniform vec3 corner[4]; uniform vec3 carried, mean, moves, towards; uniform float reach, amount, shutter, clock;
+uniform sampler2D farthest; uniform sampler3D grain, grain1, grain2, grain3; uniform vec3 corner[4]; uniform vec3 carried, mean, moves, towards; uniform float reach, amount, shutter, clock, begin, grows; uniform int rounds;
 ${air}
 const mat3 INTO = mat3(${INTO.join(', ')});
 void main() {
   vec3 way = mix(mix(corner[0], corner[1], uv.x), mix(corner[2], corner[3], uv.x), uv.y); float long_ = length(way); way /= long_;
   float far = textureLod(farthest, uv, 0.).r * 1000.;
   vec3 v = normalize(mean), s = normalize(cross(v, vec3(.31, .17, .93))), n = cross(v, s);
-  float left = 1., was = 30.; vec3 got = vec3(0.);
-  for (int i = 0; i < 7; i++) {
-    float to = min(was * 1.75, far); if (to <= was) break;
+  float left = 1., was = begin; vec3 got = vec3(0.);
+  for (int i = 0; i < rounds; i++) {
+    float to = min(was * grows, far); if (to <= was) break;
     float t = (was + to) * .5, wide = t * .9 + 20.; vec3 p = eye + way * t - carried;
     // drawn out in the direction it falls, and carried with it
     vec3 q = vec3(dot(p, v) * .22, dot(p, s), dot(p, n)) / wide / 3.2 + float(i) * vec3(.37, .11, .59);
@@ -156,14 +156,14 @@ export function makeMotes(gl, { air, grain }) {
      * the wind changes, `carried` has to say how many metres it has gone since time 0, because wind times time would tear at
      * the drops, and `steady` which wind the veils hang in: that one has to stay as it is while they can be seen.
      */
-    fall(frame, { kind, amount = 1, wind = [0, 0, 0], carried, steady = wind, share = 1, bold = 1 }, scene) {
+    fall(frame, { kind, amount = 1, wind = [0, 0, 0], carried, steady = wind, share = 1, bold = 1, veiled = false }, scene) {
       const it = KINDS[kind], { fall } = it, mean = [wind[0], wind[1] - fall, wind[2]], eye = frame.camera.position, clock = wrap(frame.time, HOUR), gone = (carried ?? wind.map(v => v * frame.time)).map((v, i) => i === 1 ? v - fall * frame.time : v), moves = frame.camera.moves ?? [0, 0, 0]
       const shutter = frame.shutter ?? 1 / 50
       const shared = { ...air.values(frame), eye, towards: frame.key.towards, moves, shutter, clock, farthest: scene.far, grid: frame.size, pixel: 2 / frame.projection[5] / frame.size[1] }
       // the veils have no seam to close: where they begin again, every few hours, they thin out for a moment
       const way = gone.map(v => wrap(v + FAR / 2, FAR)), seam = Math.min(1, ...way.map((v, i) => Math.min(v, FAR - v) / (4 * Math.abs(mean[i]) + 1e-3)))
       over(scene)
-      if (it.veil && amount > 0) veil.use().set({ ...shared, ...cubes, corner: basis(frame), mean: [steady[0], steady[1] - fall, steady[2]], carried: way, reach: it.veil, amount: amount * seam }).whole()
+      if (it.veil && amount > 0) veil.use().set({ ...shared, ...cubes, corner: basis(frame), mean: [steady[0], steady[1] - fall, steady[2]], carried: way, reach: it.veil, amount: amount * seam, ...(veiled ? { begin: 60, grows: 2.3, rounds: 4 } : { begin: 30, grows: 1.75, rounds: 7 }) }).whole()
       gl.bindVertexArray(empty)
       for (const [room, many, stands] of [...it.boxes].reverse()) {
         drops.use().set({ ...shared, view: turned(frame.view), projection: frame.projection, room, carried: gone.map(v => wrap(v, room)), passed: eye.map(v => wrap(v, room)), mean, shutter: shutter * (it.still ?? 1), size: it.size, most: it.most, vary: it.vary, sway: it.sway, soft: it.soft, body: it.body, flash: it.flash, lift: it.lift ?? 1, close: it.close ?? (it.flash ? [1.5, 6] : [0.12, 0.5]), seed: frame.seed, bold: bold * stands })

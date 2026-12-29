@@ -39,7 +39,7 @@ float lessAt(int n, vec3 q, float spare) {
   float wave = cloudLook[n].w > 0.0 ? clamp(2.6 * (0.80 - dot(textureLod(billows, vec3((q.xz - cloudWind[n].xy + cloudWind[n].zw) / 61000.0, 0.37).xzy, 0.0), vec4(0.40, 0.25, 0.20, 0.15))), 0.0, 1.0) : 0.0;
   // Not everywhere at once: here they are gone while they still stand there.
   float early = cloudFade[n].x > 0.0 ? clamp(2.6 * (0.82 - dot(textureLod(billows, vec3(q.xz * 2.0 / cloudBox[n].x, 0.61).xzy, 0.0), vec4(0.40, 0.25, 0.20, 0.15))), 0.0, 1.0) : 0.0;
-  return cloudFade[n].x * (1.0 + 1.3 * early) + cloudLook[n].w * wave + 520.0 * cloudForm[n].x * cloudFade[n].w * spare;
+  return cloudFade[n].x * (1.0 + 2.2 * early) + cloudLook[n].w * wave + 520.0 * cloudForm[n].x * cloudFade[n].w * spare;
 }
 float depthAt(int n, vec3 q, vec2 e, float wide, bool near, out float soft, out float crease) {
   float size = cloudForm[n].x, level = cloudLook[n].z, high = q.y; q /= size; wide /= size;

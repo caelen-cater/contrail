@@ -93,7 +93,8 @@ ${EARTH} ${MAP} ${DICE} ${FIELDS} ${LANDUSE} ${air} ${HOME} ${PLOT} ${LAND}
 uniform float taps, seaTime, lampLight, procedural; uniform vec4 waveSize, wideAt[3]; uniform sampler2DArray waves, wideLand;
 ${water}
 void main() {
-  vec2 px = dFdx(p), py = dFdy(p); float size = max(length(px), length(py)), across = abs(px.x * py.y - px.y * py.x) / max(size, 1e-4); // the long and the short side of the pixel on the ground
+  // At the horizon the pixel beside may lie on no land at all, and the way to it is endless.
+  vec2 px = clamp(dFdx(p), -1e5, 1e5), py = clamp(dFdy(p), -1e5, 1e5); float size = max(length(px), length(py)), across = abs(px.x * py.y - px.y * py.x) / max(size, 1e-4); // the long and the short side of the pixel on the ground
   vec3 at = eye + far, v = normalize(far);
   float w; int l = mapFor(p, 0, w); vec3 uv = onMap(l, p), uv2 = onMap(l + 1, p); vec4 fact = textureLod(facts, uv, 0.); vec2 lean = texture(slopes, uv).xy; float shade = textureLod(shades, uv, 0.).r;
   if (w < 1.) { fact = mix(textureLod(facts, uv2, 0.), fact, w); lean = mix(texture(slopes, uv2).xy, lean, w); shade = mix(textureLod(shades, uv2, 0.).r, shade, w); }
@@ -111,7 +112,7 @@ void main() {
     // Each picture is good enough from where a pixel is about as wide as its cells. At its rim both rules are blended
     float one = 1. - smoothstep(procedural * .55, procedural, across * wideAt[far_].z * wideAt[far_].w), two = far_ < 2 && inside < 1. ? 1. - smoothstep(procedural * .55, procedural, across * wideAt[far_ + 1].z * wideAt[far_ + 1].w) : one, near = mix(two, one, inside); Stuff s = Stuff(vec3(0.), 0., 0., 0., vec2(0.));
     if (near > 0.) {
-      vec2 qx = dFdx(q), qy = dFdy(q), toSun = normalize(sunTo.xz + 1e-5); // the sun's direction in the bent plane
+      vec2 qx = clamp(dFdx(q), -1e5, 1e5), qy = clamp(dFdy(q), -1e5, 1e5), toSun = normalize(sunTo.xz + 1e-5); // the sun's direction in the bent plane
       float area = px.x * py.y - px.y * py.x; vec2 sunward = abs(area) < 1e-12 ? toSun : normalize(qx * (toSun.x * py.y - toSun.y * py.x) / area + qy * (px.x * toSun.y - px.y * toSun.x) / area); int count = int(clamp(ceil(size / 9.), 1., taps)); vec2 each = max((abs(qx) + abs(qy)) / sqrt(float(count)), vec2(.01));
       for (int i = 0; i < count; i++) {
         vec2 j = count == 1 ? vec2(0.) : vec2((float(i) + .5) / float(count) - .5, fract(float(i) * .618034 + .31) - .5);
