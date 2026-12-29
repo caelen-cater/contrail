@@ -29,4 +29,7 @@ jobs:
       - run: node --test sky/test/*.test.js
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps ${{ matrix.browser }}
         working-directory: e2e/graphics
-      - run: node e2e/graphics/sky.mjs ${{ matrix.browser }}
+      - if: matrix.browser == 'firefox' # it has no WebGL without a screen
+        run: sudo apt-get install -y -qq xvfb libegl1 libgl1-mesa-dri libglx-mesa0 && xvfb-run -a node e2e/graphics/sky.mjs firefox
+      - if: matrix.browser != 'firefox'
+        run: node e2e/graphics/sky.mjs ${{ matrix.browser }}

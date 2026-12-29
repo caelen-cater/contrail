@@ -20,7 +20,7 @@ const server = createServer(async (ask, answer) => {
 })
 await new Promise(done => server.listen(0, '127.0.0.1', done))
 const software = process.platform === 'linux' && kind === 'chromium' ? ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []
-const browser = await browsers[kind].launch({ args: software, ...(kind === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disable-fail-if-major-performance-caveat': true } } : {}) }), said = []
+const browser = await browsers[kind].launch({ args: software, ...(kind === 'firefox' ? { headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disable-fail-if-major-performance-caveat': true } } : {}) }), said = []
 let failed = 0
 const check = (good, words) => { console.log(`${good ? 'ok  ' : 'FAIL'} ${words}`); if (!good) failed++ }
 const open = async view => {
