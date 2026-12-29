@@ -343,7 +343,7 @@ final class Pocket {
         puppet.more["scene"] = { [weak self] name in
             guard let self else { return }
             stage(name)
-            try await rest.wait { self.drawnScene == name } hasKeyboard: { name == "number" }
+            try await rest.wait { self.drawnScene == name && self.sky.picture != nil } hasKeyboard: { name == "number" }
         }
         puppet.more["turn"] = { way in
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
