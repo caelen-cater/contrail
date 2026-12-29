@@ -1,7 +1,6 @@
 name: The sky without a browser
 
-# The engine of the sky in JavaScriptCore, drawn by Metal (apps/apple/ContrailGL), on a real card. That of a Mac with Intel's processor
-# is so slow here that the system takes it away in the middle of the land, so those draw without it: ask for macos-26 to see that.
+# The engine of the sky in JavaScriptCore, drawn by Metal (apps/apple/ContrailGL), on a real card.
 on:
   push:
     branches: [main]
@@ -10,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       machine: { description: 'macos-26 (Apple), macos-26-intel', default: 'macos-26-intel' }
-      try: { description: 'What gl-try is asked for, several with a semicolon between, or compile <way> <word> (scripts/metallib.sh)', default: '' }
+      try: { description: 'What gl-try is asked for, several with a semicolon between', default: '' }
 
 permissions:
   contents: read
@@ -58,13 +57,7 @@ jobs:
       - name: Draw
         env: { ASKED: '${{ inputs.try }}' }
         run: |
-          printf '%s\n' "${ASKED:-triangle;parts;sky good 640x360 hill-noon,beside,w-rain world}" | tr ';' '\n' | while read -r words; do
-            echo "== $words"
-            case $words in
-              compile*) scripts/metallib.sh build macosx ${words#compile} ;;
-              *) .build/release/gl-try build build/pictures $words || echo "$words" >> build/failed ;;
-            esac
-          done
+          printf '%s\n' "${ASKED:-triangle;parts;sky good 640x360 hill-noon,bay,beside,w-rain,window}" | tr ';' '\n' | while read -r words; do echo "== $words"; .build/release/gl-try build build/pictures $words || echo "$words" >> build/failed; done
           [ ! -f build/failed ]
       - name: For Apple TV
         if: success() || failure()

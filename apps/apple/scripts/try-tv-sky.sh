@@ -27,20 +27,21 @@ start() {
   scripts/in-simulator.sh $app "$device" CONTRAIL_FORGET=1 CONTRAIL_SITE=http://localhost:$relay CONTRAIL_PUPPET=$display "CONTRAIL_NAME=Living room" CONTRAIL_PLACE=52.37,4.9 CONTRAIL_WEATHER=2,48,14 CONTRAIL_SHOWN=contrail.sh "$@" > /dev/null
   bun scripts/tell.ts $display link > /dev/null || failed=1
 }
-sky() { bun scripts/sky.ts $display $sender http://127.0.0.1:$films "$1" -- build/picture-tv-sky.sh; }
-export NOPAGE=1
+sky() { # what sky.ts is told, and the name of the pictures
+  env NOPAGE=1 $1 bun scripts/sky.ts $display $sender http://127.0.0.1:$films "$2" -- build/picture-tv-sky.sh
+}
 failed=0 mode=
 # First the app decides by itself. Where that means pictures, it is told to draw the living sky with whatever there is.
 start CONTRAIL_HOUR=17.6
-JUDGE=1 sky tv-sky || mode=CONTRAIL_SKY=living
+sky JUDGE=1 tv-sky || mode=CONTRAIL_SKY=living
 start CONTRAIL_HOUR=17.6 $mode
-sky tv-sky || failed=1
+sky '' tv-sky || failed=1
 for view in 13:ground:2,48,14:day 17.6:ground:63,100,8:rain 23:ground:0,5,9:night 17.6:above:2,48,14:above; do
   IFS=: read -r hour from weather name <<VIEW
 $view
 VIEW
   start CONTRAIL_HOUR=$hour CONTRAIL_VIEW=$from CONTRAIL_WEATHER=$weather $mode
-  LOOK=1 sky "tv-sky-$name" || failed=1
+  sky LOOK=1 "tv-sky-$name" || failed=1
 done
 scripts/post-mortem.sh $pids
 exit $failed

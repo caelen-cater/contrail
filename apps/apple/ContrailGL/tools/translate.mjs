@@ -33,6 +33,20 @@ function asked(text) {
   return { images, samplers, block: /DefaultUniformBlock& \w+ \[\[buffer\((\d+)\)\]\]/.exec(head)?.[1], corners: [...list.matchAll(/(float\d?) \w+ \[\[attribute\((\d+)\)\]\]/g)].map(([, type, at]) => [Number(at), Number(type.slice(5) || 1)]) }
 }
 
+/**
+ * What goes from the corners to the pixels is joined by number in Metal's language, and glslang numbers each stage by the order in which it
+ * declares them. Where the two stages do not declare them alike, a pixel would be given another one's value, or memory that nobody has written:
+ * the card of a Mac and that of an Apple TV hung on it. So the pixels take the numbers of the corners, by name.
+ */
+function joined(corners, points, name) {
+  const list = (text, end) => [...(new RegExp(`struct main0_${end}\\n\\{([^}]*)\\}`).exec(text)?.[1] ?? '').matchAll(/(\w+) (\w+) \[\[user\((locn\d+)\)/g)].map(([, type, own, at]) => ({ type, own, at }))
+  const given = new Map(list(corners, 'out').map(one => [one.own, one]))
+  return points.replace(/struct main0_in\n\{[^}]*\}/, struct => struct.replace(/(\w+) (\w+) \[\[user\(locn\d+\)/g, (_, type, own) => {
+    const from = given.get(own); if (from?.type !== type) throw new Error(`${name}: ${own} is a ${type} for the pixels and ${from ? `a ${from.type}` : 'nothing'} for the corners`)
+    return `${type} ${own} [[user(${from.at})`
+  }))
+}
+
 export function translate(programs, into) {
   const work = join(into, 'work'), metal = join(into, 'metal'); mkdirSync(work, { recursive: true }); rmSync(metal, { recursive: true, force: true }); mkdirSync(metal, { recursive: true })
   const written = new Set(), list = []
@@ -49,7 +63,7 @@ export function translate(programs, into) {
       const made = { v: cross('vert.spv', [...ways, '--flip-vert-y', '--fixup-clipspace']), f: cross('frag.spv', ways), told: ['vert.spv', 'frag.spv'].map(file => { const all = JSON.parse(cross(file, ['--reflect'])), block = all.ubos?.[0]; return block ? { size: block.block_size, members: all.types[block.type].members } : { size: 0, members: [] } }) }
       writeFileSync(store, JSON.stringify(made))
     }
-    const { v, f, told } = JSON.parse(readFileSync(store, 'utf8')), corners = asked(v), points = asked(f), uniforms = [], images = []
+    const { v, f: apart, told } = JSON.parse(readFileSync(store, 'utf8')), f = joined(v, apart, name), corners = asked(v), points = asked(f), uniforms = [], images = []
     const largest = told[0].size > told[1].size ? told[0] : told[1], other = largest === told[0] ? told[1] : told[0]
     for (const m of other.members) { const twin = largest.members.find(one => one.name === m.name); if (!twin || twin.offset !== m.offset) throw new Error(`${name}: the two stages do not agree where ${m.name} lies`) }
     for (const m of largest.members) { if (!TYPES[m.type]) throw new Error(`${name}: ${m.name} is a ${m.type}`); uniforms.push([m.name, TYPES[m.type], m.array?.[0] ?? 1, m.offset, m.array_stride ?? 0]) }

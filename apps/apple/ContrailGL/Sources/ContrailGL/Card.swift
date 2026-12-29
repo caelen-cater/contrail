@@ -22,8 +22,6 @@ public final class Card {
     private var names: [String] = []
     /// Programs that are not drawn with, for whoever looks for the one that is to blame.
     public var leavesOut: Set<String> = []
-    /// Programs that paint everything in one colour, for the same purpose.
-    public var paintsPlain: Set<String> = []
     /// It cannot go on, with one word for why and more of them. `lost`: the card has given something up that it was told to draw, and may
     /// refuse all that follows. `failed`: the sky wants a program that nobody has translated. Called on any thread.
     public var refused: @Sendable (String, String) -> Void = { _, _ in }
@@ -602,7 +600,7 @@ public final class Card {
         let from = DispatchTime.now(), shape = MTLRenderPipelineDescriptor()
         shape.label = own.name
         shape.vertexFunction = function(own.vertex)
-        shape.fragmentFunction = function(paintsPlain.contains(own.name) ? programs.first { $0.name == "part: two" }?.fragment ?? own.fragment : own.fragment)
+        shape.fragmentFunction = function(own.fragment)
         shape.rasterSampleCount = passShape.samples
         shape.depthAttachmentPixelFormat = passShape.depth
         for (at, format) in passShape.colours.enumerated() where format != .invalid {
