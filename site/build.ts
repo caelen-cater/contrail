@@ -84,7 +84,7 @@ for (const name of ['site.css', 'paper.css', 'land.css']) {
   await Bun.write(join(dist, name), styles)
 }
 const built = await Bun.build({
-  entrypoints: [...sheets, join(here, 'src/main.ts'), join(here, 'src/reading.ts'), join(here, 'src/lost.ts')],
+  entrypoints: [...sheets, join(here, 'src/main.ts'), join(here, 'src/land.ts'), join(here, 'src/reading.ts'), join(here, 'src/lost.ts')],
   outdir: dist,
   naming: { entry: 'assets/[name].[hash].[ext]', chunk: 'assets/[name].[hash].[ext]' },
   external: ['/assets/*'],
@@ -96,6 +96,13 @@ for (const sheet of sheets) await rm(sheet)
 const made = (name: string): string => {
   const output = built.outputs.find(file => file.path.split('/').pop()!.startsWith(`${name}.`))
   if (!output) throw new Error(`nothing was made for ${name}`)
+  return `/${output.path.slice(dist.length + 1)}`
+}
+
+/** What was made under a name that a stylesheet and a script share. */
+const madeAs = (name: string, kind: string): string => {
+  const output = built.outputs.find(file => file.path.split('/').pop()!.startsWith(`${name}.`) && file.path.endsWith(kind))
+  if (!output) throw new Error(`no ${kind} was made for ${name}`)
   return `/${output.path.slice(dist.length + 1)}`
 }
 
@@ -126,7 +133,7 @@ function sample(code: string, language: string, from?: string, free = 0): string
 }
 
 const fill: Record<string, string> = {
-  css: made('site'), land: made('land'), first: common.first, main: made('main'),
+  css: made('site'), first: common.first, main: made('main'), land: madeAs('land', '.css'), landjs: madeAs('land', '.js'),
   paper: made('paper'), reading: made('reading'), lost: made('lost'),
   font: asset('contrail-sans.woff2'),
   key: renderKey(platforms),
@@ -140,7 +147,6 @@ const fill: Record<string, string> = {
 const filled = (name: string, text: string, more: Record<string, string> = {}): string => text
   .replace(/<pre data-lang="([a-z]+)"(?: data-from="([^"]+)")?(?: data-free="(\d)")?>([\s\S]*?)<\/pre>/g, (_, language: string, from: string | undefined, free: string | undefined, code: string) => sample(code, language, from, Number(free ?? 0)))
   .replace(/\{\{gh:([^}]+)\}\}/g, (_, path: string) => github(path))
-  .replace(/\{\{asset:([^}]+)\}\}/g, (_, picture: string) => asset(picture))
   .replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
     const value = more[key] ?? fill[key]
     if (value === undefined) throw new Error(`${name} asks for {{${key}}}`)
@@ -186,11 +192,11 @@ const total = async (paths: string[]): Promise<[number, number]> => {
 const kb = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`
 const assets = await readdir(join(dist, 'assets'))
 const poster = Math.max(...await Promise.all(assets.filter(name => /^sky-(dawn|day|gold|dusk|night)-/.test(name)).map(async name => (await sent(`assets/${name}`))[0])))
-const first = await total(['index.html', fill.land!.slice(1), fill.main!.slice(1), fill.font!.slice(1)])
+const first = await total(['index.html', fill.land!.slice(1), fill.first!.slice(1), fill.landjs!.slice(1), fill.font!.slice(1)])
 const scene = await total(['scene.js', 'almanac.js', 'camera.js', 'noise.js', 'painted.js', 'palette.js', 'ribbons.js', 'shaders.js', 'stage.js', 'traffic.js'].map(name => `${sceneFolder}/${name}`))
-console.log(`the landing page: ${kb(first[0])} gzip, ${kb(first[1])} brotli (page, stylesheet, script and type)`)
+console.log(`the first screen: ${kb(first[0])} gzip, ${kb(first[1])} brotli (page, stylesheet, scripts and type: its sky is drawn by the stylesheet)`)
 console.log(`the scene:        ${kb(scene[0])} gzip, ${kb(scene[1])} brotli`)
 // The box for the code has to be there within a second on a slow phone.
 const LIMIT = 150 * 1024
 void poster
-if (first[0] > LIMIT) throw new Error(`The page weighs ${kb(first[0])}, and may weigh ${kb(LIMIT)}.`)
+if (first[0] > LIMIT) throw new Error(`The page weighs ${kb(first[0])} before its pictures, and may weigh ${kb(LIMIT)}.`)

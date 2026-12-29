@@ -17,20 +17,30 @@
 
 :root {
   --font: "Contrail Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --edge: clamp(1.5rem, 6vw, 7rem);
-  --head: clamp(2rem, 1.25rem + 2.1vw, 3.25rem);
+  --mono: "Mona Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --edge: clamp(1.25rem, 5vw, 4rem);
+  --col: min(70rem, 100vw - 2 * var(--edge));
+  --head: clamp(2rem, 1.35rem + 2.3vw, 3.25rem);
   --light: 255 255 255;
   --dark: 12 24 38;
   --ink: var(--light);
-  /* The dark of the highest air, before the sun: the page's own shade wherever it needs one. */
-  --deep: 4 7 18;
+  --soft: var(--colour-text-on-ink-soft);
+  --page: var(--colour-ink);
+  --raised: #111f30;
+  --hair: rgb(255 255 255 / .09);
+  /* The height the first screen is set out in: what a phone shows with its bars. */
+  --S: 100vh;
+  /* How far down the first screen the edge of the world lies, and the radius of that edge: flight.json, the first key. */
+  --rim: calc(var(--S) * .84);
+  --R: calc(var(--S) * 4.45);
   color-scheme: dark;
 }
+@supports (height: 100svh) { :root { --S: 100svh; } }
+/* A tall window sees little of the world's width, and begins higher up, where it is rounder. */
+@media (orientation: portrait) { :root { --R: calc(var(--S) * 2.4); } }
 
-/* A very wide window is further from its reader. */
-@media (min-width: 1680px) and (min-height: 900px) { html { font-size: 112.5%; } }
 *, ::before, ::after { box-sizing: border-box; }
-html { background: rgb(var(--deep)); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { background: #04070d; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0; color: #fff; overflow-x: clip;
   font: var(--weight-regular) var(--type-body) / 1.5 var(--font);
@@ -39,65 +49,135 @@ body {
 a { color: inherit; text-decoration-thickness: .06em; text-underline-offset: .22em; }
 a:hover { text-decoration-thickness: .12em; }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 2px; }
-h1, h2, h3, p, ul, ol, figure, pre { margin: 0; }
+h1, h2, h3, p, ul, figure, pre { margin: 0; }
+i { font-style: normal; }
 [hidden] { display: none !important; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* ---- The air: one sky behind the whole page, which the page flies down through ---- */
-.air { position: fixed; z-index: 0; inset: 0 0 auto; height: 100vh; height: 100lvh; overflow: hidden; pointer-events: none; display: none; }
-.fly .air { display: block; }
-.air-sky { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* The page's own shade, where words stand. It has no edge: on a wide window it lies on the side the words are on. */
-.air-veil { position: absolute; inset: 0; opacity: 0; background: linear-gradient(90deg, rgb(var(--deep) / .94), rgb(var(--deep) / .9) calc(var(--reach, 50%) - 6%), rgb(var(--deep) / .6) calc(var(--reach, 50%) + 6%), rgb(var(--deep) / .24) calc(var(--reach, 50%) + 20%), rgb(var(--deep) / .1)); }
-@media (max-width: 899px) { .air-veil { background: rgb(var(--deep) / .9); } }
-/* The aircraft: a light, and the trail it draws. */
-.air-plane { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; will-change: transform; }
-.plane-trail, .plane-light { position: absolute; animation: cruise 90s linear both; }
-.plane-trail { right: 0; top: -1.5px; width: var(--trail, 30vw); height: 3px; background: linear-gradient(90deg, rgb(255 240 228 / 0), rgb(255 240 228 / .5) 45%, rgb(255 244 236 / .95)); clip-path: polygon(0 50%, 100% 0, 100% 100%); transform-origin: 100% 50%; }
-.plane-light { left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: #dffbf6; box-shadow: 0 0 6px 2px rgb(20 184 166 / .9), 0 0 16px 4px rgb(20 184 166 / .35); }
-@keyframes cruise { from { translate: -7vw 0; } to { translate: 0 0; } }
+/* ---- The top ---- */
+.top {
+  position: absolute; z-index: 3; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center;
+  width: var(--col); margin: 0 auto; padding-top: clamp(1.25rem, 3.4vh, 2.25rem);
+}
+.logo { display: block; color: inherit; }
+.logo svg { display: block; height: 1.75rem; width: auto; margin-left: -.42rem; }
+.top nav { display: flex; gap: clamp(1.25rem, 2.4vw, 2.5rem); font-size: .9375rem; font-weight: 540; }
+.top nav a, footer nav a { text-decoration: none; color: rgb(255 255 255 / .82); }
+.top nav a:hover, footer nav a:hover { color: #fff; text-decoration: underline; }
+@media (max-width: 639px) { .top nav a:not(:first-child) { display: none; } }
+
+/* ---- The air: what is seen out of the window on the way down. One camera, moved by the page (flight.ts). Until a
+   real sky takes its place this is painted: the edge of the world and its light here, the clouds and the ground in
+   flight.ts. Without scripts it is the first picture only, and scrolls away with the first screen. ---- */
+.air {
+  position: absolute; z-index: 0; inset: 0 0 auto; height: var(--S); overflow: hidden; pointer-events: none; contain: strict;
+  background: linear-gradient(#03050a, #050914 58%, #070d1c);
+}
+.flown .air { position: fixed; height: 100vh; height: 100lvh; }
+.air.away { visibility: hidden; }
+.air > * { position: absolute; left: 0; top: 0; }
+/* Two sheets of stars of different sizes, so that no eye finds the pattern. */
+.air-stars {
+  width: 100%; height: 100%; opacity: .9;
+  background:
+    radial-gradient(1.1px 1.1px at 12% 18%, #fff 50%, transparent 51%), radial-gradient(.9px .9px at 31% 62%, #dfe9ff 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 47% 9%, #fff 50%, transparent 51%), radial-gradient(.8px .8px at 58% 41%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 69% 77%, #cfe0ff 50%, transparent 51%), radial-gradient(1.2px 1.2px at 83% 26%, #fff 50%, transparent 51%),
+    radial-gradient(.8px .8px at 92% 58%, #fff 50%, transparent 51%), radial-gradient(.9px .9px at 6% 84%, #fff 50%, transparent 51%),
+    radial-gradient(.7px .7px at 39% 33%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 76% 6%, #ffe9d0 50%, transparent 51%);
+  background-size: 31rem 23rem;
+  -webkit-mask-image: linear-gradient(#000 40%, transparent 82%); mask-image: linear-gradient(#000 40%, transparent 82%);
+}
+.air-stars-far { opacity: .5; background-size: 19rem 29rem; background-position: 7rem 3rem; }
+/* The sky of the last light, from overhead down to the horizon. It comes in as the air gets thicker. */
+.air-blue {
+  width: 100%; height: 200vh; opacity: 0;
+  background: linear-gradient(#0a1230 0, #13214d 50%, #1d3470 62%, #2c4687 74%, #4a5f97 84%, #7a7499 91%, #b9877f 96.5%, #de8a55 100%);
+}
+.air-dusk, .air-night { width: 100%; height: 100%; opacity: 0; background: #233d7b center bottom / cover no-repeat; }
+.air-dusk.lit { background-image: url("../assets/sky-dusk-wide.webp"); }
+.air-night { background-color: #0b1022; background-position: center; }
+.air-night.lit { background-image: url("../assets/sky-night-wide.webp"); }
+@media (orientation: portrait) {
+  .air-dusk.lit { background-image: url("../assets/sky-dusk-tall.webp"); }
+  .air-night.lit { background-image: url("../assets/sky-night-tall.webp"); }
+}
+/* The light in the air over the edge of the world: white where it lies on the ground, then the blue that thins out
+   into nothing, a breath of the green that the high air gives off at night, and the place where the sun has just gone. */
+.air-glow {
+  left: -50%; width: 200%; top: calc(var(--S) * -.4); height: calc(var(--S) * .8);
+  background:
+    radial-gradient(ellipse 15% 7% at 59% 50.5%, rgb(255 196 128 / .95), rgb(255 140 72 / .55) 28%, rgb(236 92 60 / .2) 56%, transparent 76%),
+    radial-gradient(ellipse 34% 16% at 59% 50%, rgb(120 150 255 / .28), transparent 72%),
+    radial-gradient(circle at 50% calc(var(--S) * .4 + var(--R)), transparent calc(var(--R) + var(--S) * .021), rgb(45 212 191 / .2) calc(var(--R) + var(--S) * .027), transparent calc(var(--R) + var(--S) * .036)),
+    radial-gradient(circle at 50% calc(var(--S) * .4 + var(--R)), transparent calc(var(--R) - 1px), rgb(226 244 255 / .96) var(--R), rgb(132 198 255 / .82) calc(var(--R) + var(--S) * .004), rgb(64 136 240 / .5) calc(var(--R) + var(--S) * .014), rgb(38 88 200 / .24) calc(var(--R) + var(--S) * .04), rgb(26 54 150 / .09) calc(var(--R) + var(--S) * .09), transparent calc(var(--R) + var(--S) * .17));
+  -webkit-mask-image: radial-gradient(ellipse 46% 120% at 57% 50%, #000 22%, rgb(0 0 0 / .5) 62%, rgb(0 0 0 / .2) 100%);
+  mask-image: radial-gradient(ellipse 46% 120% at 57% 50%, #000 22%, rgb(0 0 0 / .5) 62%, rgb(0 0 0 / .2) 100%);
+  transform: translate3d(0, var(--rim), 0);
+}
+/* The world itself, at night: a disc with the thin blue of its own air just inside the edge. */
+.air-limb {
+  left: -50%; width: 200%; height: 240vh;
+  background:
+    radial-gradient(ellipse 22% 5% at 59% 0, rgb(255 150 90 / .16), transparent 70%),
+    radial-gradient(circle at 50% var(--R), #04070e 0, #050a14 calc(var(--R) - var(--S) * .3), #08111f calc(var(--R) - var(--S) * .09), #0c1a2e calc(var(--R) - var(--S) * .03), #13294a calc(var(--R) - var(--S) * .009), #1e4270 calc(var(--R) - var(--S) * .002), #2c5c92 calc(var(--R) - .6px), transparent var(--R));
+  transform: translate3d(0, var(--rim), 0);
+}
+/* Lower down the world is no longer a dark disc: it is cloud as far as one can see, in the last light. */
+.air-low {
+  left: -50%; width: 200%; height: 240vh; opacity: 0;
+  background: radial-gradient(circle at 50% var(--R), #232a52 0, #2b3360 calc(var(--R) - var(--S) * .5), #454a7c calc(var(--R) - var(--S) * .2), #6f6a94 calc(var(--R) - var(--S) * .08), #a98490 calc(var(--R) - var(--S) * .025), #d2957c calc(var(--R) - .6px), transparent var(--R));
+  transform: translate3d(0, var(--rim), 0);
+}
+.air-room { width: 100%; height: 100%; overflow: hidden; }
+.air-cam { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+.air-cam > * { position: absolute; transform-origin: 50% 50%; backface-visibility: visible; }
+.air-haze { width: 100%; height: 60vh; opacity: 0; background: linear-gradient(transparent, rgb(222 142 96 / .55) 46%, rgb(196 120 96 / .7) 50%, rgb(60 62 100 / .5) 56%, transparent); }
+.air-fog { width: 100%; height: 100%; opacity: 0; background: linear-gradient(#5d6690, #8a86a4 55%, #a8929a); }
+/* Deeper overhead, as a sky is, while words stand there. */
+.air-shade { width: 100%; height: 100%; opacity: 0; background: linear-gradient(rgb(8 14 44 / .82), rgb(8 14 44 / .6) 42%, rgb(8 14 44 / 0) 66%); }
+/* The aircraft: a light, and the trail behind it. From this far away it is a scratch in the light at the edge of the world. */
+.air-craft { width: 0; height: 0; transform: translate3d(calc(50vw - var(--S) * .265), calc(var(--rim) - var(--S) * .0085), 0) rotate(-3.2deg); }
+.air-trail {
+  position: absolute; right: 0; top: -1px; width: 15vw; height: 2px; transform-origin: 100% 50%;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / .5) 60%, rgb(255 255 255 / .92)); clip-path: polygon(0 50%, 100% 0, 100% 100%);
+  animation: drawn 16s var(--motion-ease-out) both;
+}
+.air-light { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: #d8fff8; box-shadow: 0 0 6px 1.5px rgb(45 212 191 / .9); }
+@keyframes drawn { from { transform: scaleX(.12); } }
+.air-craft.near .air-trail { top: 0; animation: none; }
 
 main { position: relative; z-index: 1; }
 
-/* ---- The top ---- */
-.top { position: absolute; z-index: 3; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: clamp(1.1rem, 3vh, 2rem) var(--edge) 0; }
-.logo { display: block; color: inherit; }
-.logo svg { display: block; height: 1.875rem; width: auto; margin-left: -.42rem; }
-.top nav { display: flex; align-items: center; gap: clamp(1.25rem, 2.4vw, 2.5rem); font-size: .9375rem; font-weight: 540; }
-.top nav a, footer nav a { text-decoration: none; }
-.top nav a:hover, footer nav a:hover { text-decoration: underline; }
-@media (max-width: 699px) { .top nav a:not(:first-child) { display: none; } }
-/* Once the first screen is gone, the way back to the code stays at the top of the window. */
-.pill {
-  position: fixed; z-index: 4; top: clamp(.9rem, 2.4vh, 1.6rem); right: var(--edge); padding: .55rem 1.05rem .6rem; border-radius: 99em;
-  background: var(--colour-signal); color: var(--colour-text-on-signal); font-size: .9375rem; font-weight: 620; line-height: 1.2; text-decoration: none; box-shadow: 0 .5rem 1.5rem -.4rem rgb(2 8 24 / .5);
-  opacity: 0; visibility: hidden; transform: translateY(-.5rem); transition: opacity var(--motion-base) linear, transform var(--motion-base) var(--motion-ease-out), visibility 0s var(--motion-base);
+/* ---- The first screen ---- */
+.hero { position: relative; min-height: var(--S); }
+.hero-in {
+  width: var(--col); margin: 0 auto; min-height: var(--S); display: grid; align-content: center;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr); column-gap: clamp(2.5rem, 7vw, 7rem);
+  padding: clamp(5.5rem, 14vh, 8rem) 0 calc(var(--S) * .16 + clamp(3.5rem, 12vh, 7rem));
 }
-.pill:hover { background: #2dd4bf; }
-.pill.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.pitch h1 { font-size: var(--head); font-weight: 560; line-height: 1.05; letter-spacing: -.024em; font-variation-settings: "opsz" 72; text-wrap: balance; }
+.pitch p { max-width: 27em; margin-top: 1.25rem; font-size: clamp(1.0625rem, 1rem + .24vw, 1.1875rem); line-height: 1.5; color: rgb(255 255 255 / .8); text-wrap: pretty; }
+.pitch .plain { display: flex; flex-wrap: wrap; gap: .3rem 0; margin-top: 1.5rem; font-size: .875rem; font-weight: 540; color: rgb(255 255 255 / .7); }
+.plain span + span::before { content: ""; display: inline-block; width: 3px; height: 3px; margin: 0 .85em; border-radius: 50%; background: var(--colour-signal); vertical-align: .22em; }
+.pitch { align-self: center; }
+form.code { align-self: center; }
 
-/* ---- What is said ---- */
-h1, h2 { font-weight: 560; line-height: 1.06; letter-spacing: -.024em; font-variation-settings: "opsz" 72; text-wrap: balance; }
-h2 { font-size: var(--head); }
-h3 { font-size: 1.3125rem; font-weight: 580; line-height: 1.2; letter-spacing: -.012em; }
-.leg-words p, .say p { font-size: clamp(1.0625rem, 1rem + .3vw, 1.1875rem); font-weight: 450; line-height: 1.55; text-wrap: pretty; }
-.leg-words > p { max-width: 29em; margin-top: 1.3em; }
-.leg-words h2 + p { margin-top: 1.5rem; }
-.leg-words .less { font-size: .9375rem; color: rgb(255 255 255 / .9); }
-.leg-words .links { display: flex; flex-wrap: wrap; gap: .4em 1.8em; margin-top: 1.3em; font-size: 1.0625rem; font-weight: 560; }
-/* A breath of the sky's own dark behind letters, for the cloud that drifts under them. */
-.fly :is(.leg-words, .say, form.code, .board, footer) { text-shadow: 0 0 1.1em rgb(var(--deep) / .5), 0 0 .3em rgb(var(--deep) / .3); }
-/* Where the flight is: the hour, the height, the place, behind a small trail with its light. */
-.leg-words .fix { display: flex; flex-wrap: wrap; align-items: center; gap: .2em 1.1em; max-width: none; margin: 0 0 1.4rem; font-size: .8125rem; font-weight: 560; font-stretch: 108%; letter-spacing: .05em; line-height: 1.4; color: #fff; }
-.fix time { display: inline-flex; align-items: center; color: #fff; }
-.fix time::before {
-  content: ""; width: 2.1em; height: .42em; margin-right: .6em;
-  background: radial-gradient(circle at right .2em center, var(--colour-signal) .19em, transparent .21em), linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / .9) 85%) left center / calc(100% - .55em) 2px no-repeat;
+/* The one sign that the page goes on, set on the edge of the world. */
+.down { position: absolute; left: 0; right: 0; top: var(--rim); height: 0; text-align: center; font-size: .8125rem; font-weight: 540; letter-spacing: .02em; }
+.down a { position: absolute; left: 50%; bottom: -3.4rem; transform: translateX(-50%); display: grid; justify-items: center; gap: 1.15rem; padding: .5rem 1rem; color: rgb(255 255 255 / .82); text-decoration: none; white-space: nowrap; text-shadow: 0 0 1em rgb(4 8 20 / .8); }
+.down a:hover { color: #fff; }
+.down svg { width: 1.75rem; height: 1.75rem; padding: .2rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .26); background: rgb(8 16 30 / .5); animation: nod 2.6s var(--motion-ease-both) infinite; }
+@keyframes nod { 50% { transform: translateY(.22rem); } }
+
+@media (max-width: 899px) {
+  .hero-in { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: clamp(2rem, 5.5vh, 3.25rem); padding-top: clamp(5.75rem, 15vh, 9rem); }
+  .pitch h1 { font-size: clamp(1.875rem, 1.2rem + 3.4vw, 2.75rem); }
 }
+@media (max-width: 899px) and (max-height: 700px) { .pitch p:not(.plain) { display: none; } }
 
 /* ---- The code ---- */
-
-form.code { --size: clamp(2.875rem, 11.5vw, 4.5rem); --ink: var(--light); width: min(100%, calc(var(--size) * 7.4)); }
+form.code { --size: clamp(2.75rem, 11.5vw, 4.25rem); width: min(100%, calc(var(--size) * 7.4)); color: #fff; }
 form.code label { display: block; font-size: clamp(1.0625rem, 1rem + .5vw, 1.375rem); font-weight: 560; letter-spacing: -.005em; }
 .code-row { display: flex; align-items: center; gap: .75rem; margin-top: .1em; }
 .code-box { position: relative; flex: 1; min-width: 0; height: calc(var(--size) * 1.3); cursor: text; }
@@ -144,33 +224,8 @@ form.code:focus-within .code-line { opacity: 1; }
 }
 .code-go:disabled { visibility: hidden; opacity: 0; transform: scale(.6); transition-delay: 0s, 0s, var(--motion-base); }
 .code-go:focus-visible { outline-color: currentColor; }
-.code-says, .code-hint { margin-top: .9em; font-size: .9375rem; line-height: 1.45; font-weight: 500; max-width: none; }
-/* The displays this browser knows: a slip of paper for each, under the code, as the page that sends has them. */
-.known { margin-top: clamp(1.5rem, 4vh, 2.5rem); }
-.known p { margin: 0; font-size: .9375rem; line-height: 1.45; font-weight: 560; }
-.known ul { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 0; padding: 0; list-style: none; }
-.known li { min-width: 0; }
-.known a {
-  display: flex; align-items: center; gap: .5rem; max-width: 100%; min-height: 2.75rem; padding: .35rem .7rem .35rem 1.05rem; border-radius: 1.375rem;
-  background: #fff; color: rgb(var(--dark)); box-shadow: 0 .5rem 1.25rem -.5rem rgb(6 16 34 / .45); text-decoration: none; text-shadow: none;
-  font-size: .9375rem; font-weight: 600; font-stretch: 106%; line-height: 1.2; overflow-wrap: anywhere;
-}
-.known svg { flex: none; color: rgb(75 98 116); }
-@media (prefers-color-scheme: dark) {
-  .known a { background: var(--colour-ink); color: var(--colour-text-on-ink); }
-  .known svg { color: var(--colour-text-on-ink-soft); }
-  /* Ink on the night sky has almost the sky's own value. It stands off a little lifted, with a hairline. */
-  .known a {
-    background: linear-gradient(rgb(255 255 255 / .08), rgb(255 255 255 / .08)), var(--colour-ink);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18), 0 .5rem 1.25rem -.5rem rgb(0 0 0 / .5);
-  }
-}
 /* Empty, it takes no room but stays where a screen reader knows it, so that what it says later is read out. */
-.code-says:empty { margin-top: 0; }
 .code-says:not(:empty) ~ .code-hint { display: none; }
-
-
-
 /* A finished code is on its way: it stays where it is with its line, which is now the trail of that way, and the rest
    of the page steps back. The page that sends begins with the same sky, the same code and the same line. */
 .flight, .arrive { position: fixed; z-index: 4; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; }
@@ -187,15 +242,61 @@ form.code:focus-within .code-line { opacity: 1; }
 .flying .code-line { opacity: 1; background: rgb(var(--ink) / .34); }
 .flying .code-line::after { opacity: 1; animation: along 1.5s var(--motion-ease-both) infinite alternate; }
 @keyframes along { from { left: 0; } to { left: calc(100% - 8px); } }
-.flying .hero :is(.code-hint, .code-says, .code-go, .known, .say), .flying .down, .flying .top nav { opacity: 0 !important; transition: opacity 240ms linear; }
 .flying .code-box { pointer-events: none; }
 .flying .code-box input { caret-color: transparent; }
 @keyframes reach { to { transform: scaleX(1); } }
 @keyframes fly { to { transform: translateX(var(--reach, 100vw)); } }
+/* An empty box shows what a code looks like, faintly, so that it is seen to be the place for one. */
+.code-box input:placeholder-shown ~ .code-shadow::after {
+  content: "K7 4M9X"; position: absolute; left: .3em; top: 50%; transform: translateY(-50%); color: rgb(255 255 255 / .17);
+  font: 640 calc(var(--size) * var(--fit, 1)) / 1 var(--font); font-stretch: 112%; font-variation-settings: "opsz" 72; letter-spacing: .03em; word-spacing: .667em; white-space: pre;
+}
+form.code .code-says, form.code .code-hint { max-width: 26em; text-wrap: balance; margin-top: .9em; font-size: .9375rem; line-height: 1.45; font-weight: 500; color: rgb(255 255 255 / .78); }
+form.code .code-says { color: #fff; }
+form.code .code-says:empty { margin-top: 0; }
+.known { margin-top: clamp(1.25rem, 3vh, 2rem); }
+.known p { font-size: .9375rem; line-height: 1.45; font-weight: 560; }
+.known ul { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 0; padding: 0; list-style: none; }
+.known li { min-width: 0; }
+.known a {
+  display: flex; align-items: center; gap: .5rem; max-width: 100%; min-height: 2.75rem; padding: .35rem .7rem .35rem 1.05rem; border-radius: 1.375rem;
+  background: linear-gradient(rgb(255 255 255 / .08), rgb(255 255 255 / .08)), var(--colour-ink); color: var(--colour-text-on-ink);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18), 0 .5rem 1.25rem -.5rem rgb(0 0 0 / .5); text-decoration: none;
+  font-size: .9375rem; font-weight: 600; font-stretch: 106%; line-height: 1.2; overflow-wrap: anywhere;
+}
+.known svg { flex: none; color: var(--colour-text-on-ink-soft); }
+.flying .hero :is(.code-hint, .code-says, .code-go, .known, .pitch, .down), .flying .top nav { opacity: 0 !important; transition: opacity 240ms linear; }
 
+/* ---- The way down ---- */
+.descent { position: relative; padding: 16vh 0 30vh; background: linear-gradient(#070d1c, #13214d 30%, #2c4687 62%, #7a7499 84%, #de8a55); }
+.descent-words { width: var(--col); margin: 0 auto; }
+.descent h2 { max-width: 15.5em; font-size: var(--head); font-weight: 560; line-height: 1.08; letter-spacing: -.022em; font-variation-settings: "opsz" 72; text-wrap: balance; text-shadow: 0 0 1.2em rgb(6 14 40 / .5); }
+.descent h2 span { display: block; }
+.descent h2 span + span { margin-top: .5em; color: rgb(255 255 255 / .86); }
+.flown .descent { height: 430vh; margin-top: -100vh; padding: 0; background: none; pointer-events: none; }
+.flown .descent-words { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: start; padding-top: clamp(6.5rem, 19vh, 11rem); }
+.flown .descent h2 { display: grid; }
+.flown .descent h2 span { grid-area: 1 / 1; margin: 0; color: #fff; }
+.flown .descent h2 span { opacity: var(--said, 0); transform: translate3d(0, var(--shift, 0), 0); will-change: opacity, transform; }
 
+/* ---- The ground: a dark, quiet page ---- */
+.ground { position: relative; background: var(--page); }
+.skyline { position: absolute; left: 0; bottom: calc(100% - 1px); width: 100%; height: clamp(3rem, 8.4vw, 7.5rem); fill: var(--page); }
+.band { width: var(--col); margin: 0 auto; padding: clamp(5rem, 15vh, 9.5rem) 0 0; }
+.band:last-child { padding-bottom: clamp(6rem, 18vh, 11rem); }
+.kicker { font-size: .8125rem; font-weight: 620; font-stretch: 106%; letter-spacing: .1em; text-transform: uppercase; color: var(--mark-2-on-ink); }
+.band h2 { margin-top: .85rem; max-width: 17em; font-size: var(--head); font-weight: 560; line-height: 1.07; letter-spacing: -.022em; font-variation-settings: "opsz" 72; text-wrap: balance; }
+.band-head > p:not(.kicker), .pair p, .notes p { color: var(--soft); text-wrap: pretty; }
+.band-head > p:not(.kicker) { max-width: 33em; margin-top: 1.35rem; font-size: clamp(1.0625rem, 1rem + .24vw, 1.1875rem); }
+.band-head a, .notes a { color: #fff; }
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.75rem clamp(2rem, 4vw, 4rem); margin-top: clamp(3rem, 8vh, 4.5rem); padding-top: 1.75rem; border-top: 1px solid var(--hair); font-size: .9375rem; line-height: 1.5; }
+.notes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.notes b { display: block; margin-bottom: .3rem; font-weight: 560; color: #fff; }
+.notes a { display: inline-block; margin-right: 1.5em; font-weight: 540; }
+@media (max-width: 767px) { .notes, .notes.two { grid-template-columns: minmax(0, 1fr); } }
 
-
+/* A display: a thin dark frame around its screen. Everything on the screen is counted in hundredths of its shorter
+   side, as the display itself counts, so the face is the real one at any size. */
 /* A display: a thin dark frame around its screen, standing in the same morning. Everything on the screen is counted
    in hundredths of its height, as the display itself counts, so the face is the real one at any size. */
 .display { --u: .5625cqw; }
@@ -206,10 +307,12 @@ form.code:focus-within .code-line { opacity: 1; }
 .screen { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: clamp(2px, .28vw, 5px); background: #000; container-type: inline-size; color: rgb(var(--dark)); text-shadow: none; }
 .screen > * { position: absolute; inset: 0; font-size: calc(2.4 * var(--u)); line-height: 1; }
 .screen p { margin: 0; max-width: none; font-size: inherit; line-height: inherit; font-weight: inherit; }
-.home { background: #cfd6df; transform-origin: 100% 100%; transition: transform 900ms var(--motion-ease-both); }
-.home > :not(.home-sky) { transition: opacity var(--motion-base) linear; }
+.home { background: #cfd6df center / cover no-repeat; transform-origin: 100% 100%; transition: transform 900ms var(--motion-ease-both); }
+.home > * { transition: opacity var(--motion-base) linear; }
 /* While the display asks, and after, its face is out of the way, so that the question covers no half of a number. */
-.leg-how:is([data-step="3"], [data-step="4"]) .home > :not(.home-sky) { opacity: 0; }
+.story:is([data-step="3"], [data-step="4"]) .home > * { opacity: 0; }
+/* The name and the clock of a display this small could not be read. It has neither, in every moment. */
+@media (max-width: 899px) { .story .screen :is(.face-name, .face-now) { display: none; } }
 .home > * { position: absolute; }
 .screen .face-name { left: calc(7 * var(--u)); top: calc(7 * var(--u)); font-weight: 560; font-stretch: 106%; letter-spacing: .012em; }
 .screen .face-now { left: calc(7 * var(--u)); bottom: calc(7 * var(--u)); display: flex; align-items: baseline; }
@@ -218,24 +321,13 @@ form.code:focus-within .code-line { opacity: 1; }
 .face-weather { align-self: center; width: calc(4.8 * var(--u)); height: calc(4.8 * var(--u)); margin: 0 calc(.8 * var(--u)) calc(-1.2 * var(--u)) calc(2.4 * var(--u)); overflow: visible; }
 .face-temp { font-size: calc(3.8 * var(--u)); font-weight: 430; }
 .face-card {
-  right: calc(7 * var(--u)); bottom: calc(7 * var(--u)); width: calc(25 * var(--u)); overflow: hidden; border-radius: calc(2.8 * var(--u));
+  right: calc(7 * var(--u)); bottom: calc(7 * var(--u)); width: calc(25 * var(--u)); padding: calc(2.22 * var(--u)); border-radius: calc(2.8 * var(--u));
   background: #fff; box-shadow: 0 calc(.15 * var(--u)) calc(.5 * var(--u)) rgb(8 18 34 / .1), 0 calc(1.2 * var(--u)) calc(3.6 * var(--u)) rgb(8 18 34 / .16);
 }
-.face-qr { display: block; width: 100%; height: auto; aspect-ratio: 1; padding: calc(2.22 * var(--u)); background: #fff; }
-.face-way { position: relative; padding: calc(1.9 * var(--u)) calc(2.22 * var(--u)) calc(2.22 * var(--u)); }
-.face-way::before { content: ""; position: absolute; inset: 0 calc(2.22 * var(--u)) auto; height: max(1px, calc(.1 * var(--u))); background: rgb(var(--dark) / .17); }
-.screen .face-how { line-height: 1.32; font-weight: 460; color: rgb(var(--dark) / .76); }
+.face-qr { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.screen .face-how { margin-top: calc(2.2 * var(--u)); padding-top: calc(1.9 * var(--u)); border-top: max(1px, calc(.1 * var(--u))) solid rgb(var(--dark) / .17); line-height: 1.32; font-weight: 460; color: rgb(var(--dark) / .76); }
 .face-how b { font-weight: 640; font-stretch: 106%; color: rgb(var(--dark)); }
 .screen .face-code { margin-top: calc(1.2 * var(--u)); font-size: calc(4.2 * var(--u)); font-weight: 640; letter-spacing: .02em; word-spacing: .56em; white-space: pre; font-variation-settings: "opsz" 72; }
-/* From dusk the face wears light ink, and the card is smoked glass under its paper, so that in a dark room only the QR code is light. */
-.home[data-ink="light"] { color: rgb(244 248 251); text-shadow: 0 0 .5em rgb(4 12 28 / .36); }
-.home[data-ink="light"] .face-time { font-weight: 300; }
-.face-card[data-ink="light"] { background: rgb(18 27 45 / .9); color: rgb(244 248 251); text-shadow: none; box-shadow: 0 calc(1.2 * var(--u)) calc(3.6 * var(--u)) rgb(2 6 12 / .3); }
-.face-card[data-ink="light"] .face-way::before { display: none; }
-.face-card[data-ink="light"] .face-how { color: rgb(244 248 251 / .76); }
-.face-card[data-ink="light"] .face-how b { color: rgb(244 248 251); }
-.face-card:not([data-ink]) { color: rgb(var(--dark)); text-shadow: none; }
-.home-sky { inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 /* The question the display asks its owner. */
 .ask { display: grid; place-items: end center; padding: calc(6 * var(--u)); background: linear-gradient(rgb(0 0 0 / .34), rgb(0 0 0 / .74)); opacity: 0; transition: opacity var(--motion-base) linear; }
@@ -281,11 +373,224 @@ form.code:focus-within .code-line { opacity: 1; }
 }
 .shared-pointer { position: absolute; left: calc(74 * var(--u)); top: calc(74 * var(--u)); width: calc(3.8 * var(--u)); height: auto; overflow: visible; }
 
+.story:is([data-step="3"], [data-step="4"]) .ask { opacity: 1; }
+.story:is([data-step="3"], [data-step="4"]) .ask-card { transform: none; }
+.story[data-step="4"] .ask-yes { transform: scale(.94); }
+.story[data-step="4"] .ask-card { transform: translateY(40%); transition: transform var(--motion-base) var(--motion-ease-in) 220ms; }
+.story[data-step="4"] .playing { opacity: 1; transition: opacity var(--motion-depart) var(--motion-ease-in) 300ms; }
+.story[data-step="4"] .playing-by { animation: named 1500ms linear 700ms both; }
+.story[data-step="4"] .shared { opacity: 1; transition: opacity var(--motion-arrive) var(--motion-ease-out) 2000ms; }
+@keyframes named { 0% { opacity: 0; } 18%, 82% { opacity: 1; } 100% { opacity: 0; } }
+/* On a small screen the first moment is close to the card, where the code is. */
+@media (max-width: 899px) { .story[data-step="1"] .home { transform: scale(1.75); } }
+/* The code somebody typed arrives as a trail, and its light is the light in the code on the card. */
+.arrive { --trail: 12 24 38; }
+.arrive .flight-trail { top: -2px; height: 4px; opacity: .6; }
+.arrive .flight-light { left: -5px; top: -5px; width: 10px; height: 10px; box-shadow: 0 0 10px 1px rgb(20 184 166 / .5); }
+.arrive.go { visibility: visible; animation: gone 1ms linear 1150ms forwards; }
+.arrive.go .flight-trail { animation: reach 820ms var(--motion-ease-both) forwards, fade 320ms linear 820ms forwards; }
+.arrive.go .flight-light { animation: fly 820ms var(--motion-ease-both) forwards, fade 200ms linear 940ms forwards; }
+.story[data-step="2"] .face-code .code-dash::after { animation: landed 700ms var(--motion-ease-out) 800ms; }
+@keyframes fade { to { opacity: 0; } }
+@keyframes gone { to { visibility: hidden; } }
+@keyframes landed { 0% { box-shadow: 0 0 0 0 rgb(20 184 166 / .55); } 100% { box-shadow: 0 0 0 1.4em rgb(20 184 166 / 0); } }
+.frame { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), 0 2.4rem 5rem -1.8rem rgb(0 0 0 / .7), 0 0 0 1px rgb(0 0 0 / .6); }
+.display { width: 100%; max-width: none; }
+.display.tall { --u: 1cqw; }
+.display.tall .screen { aspect-ratio: 9 / 16; }
 
+/* ---- How it works: the display, and the device that sends to it ---- */
+.story { padding-top: clamp(4rem, 12vh, 8rem); width: min(78rem, 100vw - 2 * var(--edge)); }
+.story-pin { display: grid; gap: clamp(2rem, 6vh, 3.5rem); }
+.story h2 { font-size: clamp(1.5rem, 6.4vw, 2.125rem); line-height: 1.14; white-space: nowrap; }
+.story h2 span { display: block; transition: color var(--motion-base) linear; }
+.story[data-step] h2 span { color: rgb(255 255 255 / .5); }
+.story[data-step="1"] h2 [data-at="1"], .story[data-step="2"] h2 [data-at="2"], .story[data-step="3"] h2 [data-at="3"], .story[data-step="4"] h2 [data-at="4"] { color: #fff; }
+.story .aside { max-width: 25em; margin-top: 1.5rem; color: var(--soft); }
+.scene { position: relative; }
+.story.lit .home, html:not([data-sky]) .story .home { background-image: url("../assets/sky-fog-wide.webp"); }
+/* The device that sends: a browser window with this page in it. */
+.hand {
+  position: relative; width: min(100%, 21rem); margin: -1.5rem 0 0 auto; overflow: hidden; border-radius: 14px;
+  background: linear-gradient(#0d1730, #101c36); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), 0 1.8rem 3.6rem -1.2rem rgb(0 0 0 / .8), 0 0 0 1px rgb(0 0 0 / .5);
+  transform: translate3d(0, var(--lift, 0), 0);
+}
+.hand-bar { display: flex; align-items: center; gap: .32rem; height: 1.9rem; padding: 0 .75rem; background: rgb(255 255 255 / .05); font-size: .6875rem; font-weight: 500; color: rgb(255 255 255 / .6); }
+.hand-bar i { width: .42rem; height: .42rem; border-radius: 50%; background: rgb(255 255 255 / .2); }
+.hand-bar span { margin: 0 auto; padding-right: 1.9rem; }
+.hand-page { position: relative; height: 10.25rem; }
+.hand-page > * { position: absolute; inset: 0; padding: 1.15rem 1.25rem; transition: opacity var(--motion-base) linear, transform var(--motion-base) var(--motion-ease-out); }
+.hand-label { font-size: .8125rem; font-weight: 560; }
+.hand-typed { --size: 2.6rem; position: relative; margin-top: .1rem; height: calc(var(--size) * 1.3); }
+.hand-typed > span:not(.code-dash) { visibility: hidden; }
+.hand-typed > i { position: absolute; left: 0; top: 19%; bottom: 17%; width: 2px; border-radius: 1px; background: #fff; animation: wait 1.2s steps(1) infinite; }
+.hand[data-typed="1"] .hand-typed > span:nth-child(-n+1), .hand[data-typed="2"] .hand-typed > span:nth-child(-n+2), .hand[data-typed="4"] .hand-typed > span:nth-child(-n+4),
+.hand[data-typed="5"] .hand-typed > span:nth-child(-n+5), .hand[data-typed="6"] .hand-typed > span:nth-child(-n+6), .hand[data-typed="7"] .hand-typed > span { visibility: visible; }
+.hand-typed .code-dash { visibility: hidden; }
+.hand:is([data-typed="4"], [data-typed="5"], [data-typed="6"], [data-typed="7"]) .code-dash { visibility: visible; }
+.hand:not([data-typed="0"]) .hand-typed > i { display: none; }
+.hand-line { display: block; height: 2px; border-radius: 1px; background: #fff; opacity: .8; }
+.hand-card { opacity: 0; transform: translate3d(0, .6rem, 0); }
+.card-title { font-size: 1.0625rem; font-weight: 600; line-height: 1.25; letter-spacing: -.008em; }
+.card-body { margin-top: .3rem; font-size: .8125rem; line-height: 1.45; color: var(--soft); }
+.card-keys { display: flex; gap: .5rem; margin-top: .95rem; }
+.card-keys span { flex: 1; display: flex; align-items: center; justify-content: center; gap: .5rem; height: 2.25rem; border-radius: 99em; background: rgb(255 255 255 / .09); font-size: .8125rem; font-weight: 560; }
+.card-keys .stop { width: .5rem; height: .5rem; border-radius: 1px; background: #f08a84; }
+.card-keys .pause { width: .5rem; height: .6rem; border: solid #fff; border-width: 0 .16rem; }
+.story:is([data-step="3"], [data-step="4"]) .hand-code { opacity: 0; transform: translate3d(0, -.6rem, 0); }
+.story[data-step="3"] .hand-ask, .story[data-step="4"] .hand-on { opacity: 1; transform: none; }
+/* Told in full where nothing is held still: every state would be one too many, so the device shows its first. */
 
+@media (min-width: 1200px) {
+  .story-pin { grid-template-columns: 25.5rem minmax(0, 1fr); column-gap: clamp(2.5rem, 5vw, 5rem); align-items: center; }
+  .scene { padding-bottom: 11.4rem; }
+  .hand { position: absolute; left: -2.5rem; bottom: 0; margin: 0; }
+}
+.told .story { padding-top: 0; height: 330vh; }
+.told .send { padding-top: 2vh; }
+.told .story-pin { position: sticky; top: 0; height: 100vh; height: 100svh; align-content: center; }
+@media (max-width: 1199px) {
+  .story .display { max-width: calc(50vh * 16 / 9); }
+  .scene { width: min(100%, calc(50vh * 16 / 9)); }
+  .told .story-pin { align-content: start; padding-top: clamp(3.5rem, 9vh, 5.5rem); gap: clamp(1.25rem, 3.5vh, 2.25rem); }
+  .told .story .aside { display: none; }
+  .hand { width: min(100%, 19rem); margin-top: .9rem; }
+}
 
+/* ---- What you can send ---- */
+.send-grid { display: grid; gap: clamp(2rem, 6vh, 3rem); margin-top: clamp(2.5rem, 7vh, 4rem); }
+.kinds { display: flex; flex-wrap: wrap; gap: .1rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+.kinds button {
+  position: relative; padding: .28rem 0; border: 0; background: none; color: rgb(255 255 255 / .56); cursor: pointer;
+  font: 560 clamp(1.25rem, 1rem + 1.1vw, 1.875rem) / 1.2 var(--font); letter-spacing: -.016em; font-variation-settings: "opsz" 72; text-align: left;
+  transition: color var(--motion-base) linear;
+}
+.kinds button:hover { color: rgb(255 255 255 / .8); }
+.kinds button[aria-pressed="true"] { color: #fff; }
+.send-show { position: relative; }
+.send-show .screen > .kind { opacity: 0; transition: opacity 420ms linear; background: #000; }
+.send-show[data-kind="screen"] .kind-screen, .send-show[data-kind="tab"] .kind-tab, .send-show[data-kind="file"] .kind-file,
+.send-show[data-kind="link"] .kind-link, .send-show[data-kind="photo"] .kind-photo, .send-show[data-kind="camera"] .kind-camera { opacity: 1; }
+.send-show .shared { opacity: 1; }
+/* A whole screen: a desk with two windows on it. */
+.kind-screen { background: linear-gradient(160deg, #20365c, #3a567f 55%, #8f8aa6) !important; }
+.win { position: absolute; border-radius: calc(1.4 * var(--u)); background: #f6f4ee; box-shadow: 0 calc(1.5 * var(--u)) calc(4 * var(--u)) rgb(4 10 24 / .4); color: #17212e; overflow: hidden; }
+.win-a { left: calc(9 * var(--u)); top: calc(10 * var(--u)); width: calc(104 * var(--u)); height: calc(70 * var(--u)); }
+.win-b { left: calc(98 * var(--u)); top: calc(28 * var(--u)); width: calc(64 * var(--u)); height: calc(60 * var(--u)); background: #fff; }
+.screen .win-bar { display: flex; gap: calc(.9 * var(--u)); height: calc(5.4 * var(--u)); padding: calc(2 * var(--u)) calc(2.2 * var(--u)); background: rgb(12 24 38 / .07); }
+.win-bar i { width: calc(1.4 * var(--u)); height: calc(1.4 * var(--u)); border-radius: 50%; background: rgb(12 24 38 / .24); }
+.screen .win-title { margin: calc(5 * var(--u)) 0 0 calc(7 * var(--u)); font-size: calc(5 * var(--u)); font-weight: 600; letter-spacing: -.02em; }
+.screen .bars { position: absolute; left: calc(7 * var(--u)); bottom: calc(8 * var(--u)); display: flex; align-items: flex-end; gap: calc(2 * var(--u)); height: calc(34 * var(--u)); }
+.bars i { width: calc(6 * var(--u)); background: #a9bdb4; }
+.bars i:nth-child(1) { height: 36%; } .bars i:nth-child(2) { height: 58%; } .bars i:nth-child(3) { height: 52%; }
+.bars i:nth-child(4) { height: 74%; } .bars i:nth-child(5) { height: 66%; } .bars i:nth-child(6) { height: 100%; background: var(--colour-signal-strong); }
+.screen .win-notes, .screen .win-lines { position: absolute; display: grid; gap: calc(2.6 * var(--u)); }
+.win-notes { right: calc(7 * var(--u)); top: calc(30 * var(--u)); width: calc(28 * var(--u)); }
+.win-lines { left: calc(6 * var(--u)); right: calc(6 * var(--u)); top: calc(12 * var(--u)); }
+.win-notes span, .win-lines span { height: calc(1.3 * var(--u)); border-radius: 1em; background: rgb(12 24 38 / .2); }
+.win-notes span:last-child, .win-lines span:nth-child(3) { width: 62%; }
+.win-lines span:first-child { width: 44%; height: calc(2.2 * var(--u)); background: rgb(12 24 38 / .5); }
+.kind-screen .shared-pointer { left: calc(84 * var(--u)); top: calc(58 * var(--u)); }
+/* A film: a picture with black over and under it, and how far it has played. */
+.still { position: absolute; inset: 11% 0; background: #cfd6df center / cover no-repeat; }
+.send.lit .kind-file .still { background-image: url("../assets/sky-gold-turned-wide.webp"); }
+.send.lit .kind-link .still { background-image: url("../assets/sky-dawn-wide.webp"); }
+.send.lit .kind-photo .still { background-image: url("../assets/sky-fog-tall.webp"); }
+.kind-photo .still { inset: 0 34.2%; }
+.screen .film-bar { position: absolute; left: calc(8 * var(--u)); right: calc(8 * var(--u)); bottom: calc(5 * var(--u)); height: max(1px, calc(.5 * var(--u))); border-radius: 1em; background: rgb(255 255 255 / .28); }
+.film-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 31%; border-radius: inherit; background: #fff; }
+.kind-link .film-bar i { width: 12%; }
+/* The camera: a table from above. */
+.desk { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #7b5a41 0 calc(7 * var(--u)), #86654a calc(7 * var(--u)) calc(14 * var(--u))); }
+.sheet { position: absolute; left: 22%; top: 20%; width: 46%; height: 58%; background: #f3efe2; transform: rotate(-7deg); box-shadow: 0 calc(1 * var(--u)) calc(3 * var(--u)) rgb(30 14 4 / .4); }
+.sheet::before { content: ""; position: absolute; left: 12%; top: 16%; width: 44%; height: 40%; box-shadow: inset 0 0 0 calc(.5 * var(--u)) #2c3e63; }
+.sheet::after { content: ""; position: absolute; right: 14%; bottom: 16%; width: 20%; aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 0 0 calc(.5 * var(--u)) #2c3e63; }
+.cup { position: absolute; right: 12%; top: 16%; width: 11%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(#3b2418 56%, #efe9dc 58% 68%, transparent 70%); }
+/* What the page that sends says about it, as its card says it. */
+.says { position: relative; width: min(100%, 21rem); margin: -1.25rem 0 0 auto; padding: 1.05rem 1.2rem 1.15rem; border-radius: 14px; background: var(--raised); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), 0 1.8rem 3.6rem -1.2rem rgb(0 0 0 / .8); min-height: 5.6rem; transform: translate3d(0, var(--lift, 0), 0); }
+.says p { display: none; font-size: .8125rem; line-height: 1.45; color: var(--soft); }
+.says b { display: block; margin-bottom: .3rem; font-size: 1.0625rem; font-weight: 600; line-height: 1.25; letter-spacing: -.008em; color: #fff; }
+.says b::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .6rem; border-radius: 50%; background: var(--colour-signal); box-shadow: 0 0 .6em rgb(20 184 166 / .8); vertical-align: .12em; }
+.send-show[data-kind="screen"] [data-for="screen"], .send-show[data-kind="tab"] [data-for="tab"], .send-show[data-kind="file"] [data-for="file"],
+.send-show[data-kind="link"] [data-for="link"], .send-show[data-kind="photo"] [data-for="photo"], .send-show[data-kind="camera"] [data-for="camera"] { display: block; }
+@media (min-width: 900px) {
+  .send-grid { grid-template-columns: minmax(0, .62fr) minmax(0, 1.38fr); column-gap: clamp(2.5rem, 5vw, 5rem); align-items: start; }
+  .kinds { display: block; }
+  .kinds button { padding: .34rem 0; }
+  .send-show { padding-bottom: 3rem; }
+  .says { position: absolute; left: -3.5rem; bottom: 0; margin: 0; }
+}
+
+/* ---- How it gets there ---- */
+.way { margin-top: clamp(2rem, 6vh, 3.5rem); }
+.way svg { display: block; width: 100%; height: auto; overflow: visible; }
+.way-stars { opacity: .5; }
+.way-land { fill: url(#way-ground); }
+.way-glow { fill: none; stroke: #fff; stroke-width: 14; stroke-linecap: round; opacity: calc(.07 * var(--sealed, 1)); filter: blur(6px); }
+.way-end rect { fill: #0a1420; stroke: rgb(255 255 255 / .34); stroke-width: 1.2; }
+.way-end .lit { fill: #1d3b63; stroke: none; }
+.way-tv .lit { fill: #ce8a5c; fill-opacity: calc(.25 + .75 * var(--arc, 1)); }
+.way-end path, .way-mid path { fill: none; stroke: rgb(255 255 255 / .34); stroke-width: 1.2; stroke-linecap: round; }
+.way-mid circle { fill: #0a1420; stroke: rgb(255 255 255 / .6); stroke-width: 1.2; }
+.way-hello { fill: none; stroke: rgb(255 255 255 / .5); stroke-width: 1.2; stroke-linecap: round; stroke-dasharray: .004 .022; opacity: var(--hello, 1); }
+.way-arc { fill: none; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: calc(1 - var(--arc, 1)); }
+.way-head { fill: var(--mark-2-on-ink); offset-path: path("M190 300Q560 -60 930 300"); offset-distance: calc(var(--arc, 1) * 100%); filter: drop-shadow(0 0 5px rgb(45 212 191 / .9)); }
+.way-words text { fill: #fff; font-size: 15px; font-weight: 540; }
+.way-words .soft { fill: var(--soft); font-weight: 450; }
+.way-words .small { font-size: 13.5px; }
+.way-says-hello { opacity: var(--hello, 1); }
+.way-says-sealed { opacity: var(--sealed, 1); }
+.way-key { display: none; }
+@media (max-width: 699px) {
+  .way-words { display: none; }
+  .way-key { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: .5rem; margin-top: .6rem; font-size: .8125rem; line-height: 1.3; font-weight: 540; text-align: center; }
+  .way-key span:first-child { text-align: left; } .way-key span:last-child { text-align: right; }
+  .way-key .soft { color: var(--soft); font-weight: 450; }
+  .way-arc { stroke-width: 5; }
+  .way-hello { stroke-width: 2.4; }
+}
+
+/* ---- The sky a display shows while it waits ---- */
+.skies { position: relative; margin-top: clamp(2.5rem, 7vh, 4rem); padding: 0 0 clamp(3.5rem, 9vw, 6rem); }
+.skies { display: grid; grid-template-columns: minmax(0, 1fr) 19.5%; column-gap: 3.2%; align-items: center; }
+.skies .display.tall { transform: translate3d(0, var(--lift, 0), 0); }
+.dial { grid-column: 1; }
+.skies .home { background: #1a2a52; overflow: hidden; }
+.hours { inset: -5% 0; transform: translate3d(0, var(--drift, 0), 0); }
+.hours i { position: absolute; inset: 0; opacity: 0; background: center / cover no-repeat; transition: opacity 1100ms linear; }
+.hours i:first-child { opacity: 1; }
+.skies[data-hour="day"] .hours i:nth-child(-n+2), .skies[data-hour="gold"] .hours i:nth-child(-n+3), .skies[data-hour="dusk"] .hours i:nth-child(-n+4), .skies[data-hour="night"] .hours i { opacity: 1; }
+.hours [data-sky="dawn"] { background-color: #445b95; } .hours [data-sky="day"] { background-color: #327cd3; } .hours [data-sky="gold"] { background-color: #a9bac6; }
+.hours [data-sky="dusk"] { background-color: #445d94; } .hours [data-sky="night"] { background-color: #0f172f; }
+.skies.lit .wide [data-sky="dawn"], html:not([data-sky]) .wide [data-sky="dawn"] { background-image: url("../assets/sky-dawn-wide.webp"); }
+.skies.lit .wide [data-sky="day"] { background-image: url("../assets/sky-day-wide.webp"); }
+.skies.lit .wide [data-sky="gold"] { background-image: url("../assets/sky-gold-wide.webp"); }
+.skies.lit .wide [data-sky="dusk"] { background-image: url("../assets/sky-dusk-wide.webp"); }
+.skies.lit .wide [data-sky="night"] { background-image: url("../assets/sky-night-wide.webp"); }
+.skies.lit .tall [data-sky="dawn"], html:not([data-sky]) .tall [data-sky="dawn"] { background-image: url("../assets/sky-dawn-tall.webp"); }
+.skies.lit .tall [data-sky="day"] { background-image: url("../assets/sky-day-tall.webp"); }
+.skies.lit .tall [data-sky="gold"] { background-image: url("../assets/sky-gold-tall.webp"); }
+.skies.lit .tall [data-sky="dusk"] { background-image: url("../assets/sky-dusk-tall.webp"); }
+.skies.lit .tall [data-sky="night"] { background-image: url("../assets/sky-night-tall.webp"); }
+.skies .screen :is(.face-name, .face-now) { color: #fff; transition: color 900ms linear; }
+.skies:is([data-hour="dawn"], [data-hour="day"], [data-hour="gold"], [data-hour="dusk"]) .face-now { color: rgb(var(--dark)); }
+/* The day, and where in it the display is. */
+.dial { position: relative; display: flex; justify-content: space-between; width: 100%; margin-top: 1.6rem; padding-top: .9rem; border-top: 1px solid var(--hair); font-size: .8125rem; font-weight: 540; color: rgb(255 255 255 / .56); }
+.dial span { transition: color var(--motion-base) linear; }
+.dial i { position: absolute; left: 0; top: -1px; width: 20%; height: 1px; background: var(--colour-signal); box-shadow: 0 0 .5rem rgb(20 184 166 / .9); transition: transform 700ms var(--motion-ease-both); transform: translate3d(calc(var(--at, 0) * 100%), 0, 0); }
+.skies[data-hour="dawn"] .dial [data-sky="dawn"], .skies[data-hour="day"] .dial [data-sky="day"], .skies[data-hour="gold"] .dial [data-sky="gold"],
+.skies[data-hour="dusk"] .dial [data-sky="dusk"], .skies[data-hour="night"] .dial [data-sky="night"] { color: #fff; }
+.skies[data-hour="day"] { --at: 1; } .skies[data-hour="gold"] { --at: 2; } .skies[data-hour="dusk"] { --at: 3; } .skies[data-hour="night"] { --at: 4; }
+@media (max-width: 699px) {
+  .skies { padding-bottom: 0; }
+  .skies { grid-template-columns: minmax(0, 1fr); }
+  .skies .display.tall { width: 46%; margin: -12% 4% 0 auto; }
+  .dial { margin-top: 2rem; }
+}
+
+/* ---- What it runs on ---- */
 /* Three lists, as a board has them: a name, and how far it is. */
-.board { --ink: var(--light); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(2.5rem, 5vw, 6rem); align-items: start; margin-top: clamp(3rem, 8vh, 4.5rem); }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(2.5rem, 5vw, 6rem); align-items: start; margin-top: clamp(3rem, 8vh, 4.5rem); }
 .where h3 { padding-bottom: .8rem; border-bottom: 1px solid rgb(var(--ink) / .2); font-size: .9375rem; font-weight: 500; line-height: 1.4; color: rgb(var(--ink) / .7); }
 .where ul { list-style: none; margin: .45rem 0 0; padding: 0; }
 .where li { display: flex; justify-content: space-between; align-items: baseline; column-gap: 1rem; padding: .42rem 0; }
@@ -307,266 +612,46 @@ form.code:focus-within .code-line { opacity: 1; }
   .board { grid-template-columns: minmax(0, 1fr); }
   .where:nth-child(2) { grid-column: auto; grid-row: auto; }
 }
+.board { --ink: var(--light); margin-top: clamp(2.5rem, 7vh, 4rem); }
+.where h3 { font-size: .8125rem; font-weight: 620; font-stretch: 106%; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); border-bottom-color: var(--hair); }
 
-/* ---- The first screen: the code, one sentence, and the rim of the world ---- */
-.hero { position: relative; min-height: 100vh; min-height: 100svh; display: grid; align-items: center; padding: 6.5rem var(--edge) 24vh; overflow: hidden; }
-.hero-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2.25rem, 6vh, 3.5rem); width: 100%; max-width: 72rem; margin: 0 auto; }
-h1 { font-size: clamp(2.25rem, 1.2rem + 3.3vw, 4rem); }
-.say p { max-width: 24em; margin-top: 1.1rem; color: rgb(255 255 255 / .9); }
-.say .plain { margin-top: 1.5rem; font-size: .9375rem; font-weight: 540; color: rgb(255 255 255 / .78); }
-@media (min-width: 900px) {
-  .hero { padding-bottom: 22vh; }
-  .hero-in { grid-template-columns: minmax(0, 27rem) minmax(0, 30rem); justify-content: space-between; align-items: center; column-gap: clamp(3rem, 7vw, 7rem); }
-  form.code { --size: clamp(3.25rem, 4.4vw, 4.25rem); }
-}
-/* Before a code is typed, the box shows what one looks like. */
-.code-ghost { position: absolute; inset: 0; pointer-events: none; opacity: 0; color: rgb(255 255 255 / .26); text-shadow: none; }
-.code-box input:placeholder-shown ~ .code-ghost { opacity: 1; }
-.code-ghost .code-dash::after { opacity: .5; }
-.code-box input:placeholder-shown ~ .code-caret { left: -.16em; }
-.code-hint { color: rgb(255 255 255 / .86); }
-
-/* Without the flight, the first screen has a rim of its own. */
-html:not(.fly) .hero { background: linear-gradient(#04060f, #07102c 52%, #132a5e 79%, #1b3877 81%); }
-html:not(.fly) .hero::after {
-  content: ""; position: absolute; left: 50%; top: 81vh; width: 294vw; height: 294vw; margin-left: -147vw; border-radius: 50%; background: radial-gradient(closest-side, #04070f 94%, #0a1630);
-  box-shadow: 0 0 0 1px rgb(200 226 255 / .6), 0 -1px 14px 1px rgb(120 190 255 / .55), 0 -10px 90px 10px rgb(50 110 230 / .35);
-}
-@media (orientation: portrait) { html:not(.fly) .hero::after { width: 200vw; height: 200vw; margin-left: -100vw; } }
-
-/* "Scroll down to learn more", written along the rim. */
-.down { position: absolute; z-index: 1; left: 50%; top: var(--rim, 81vh); width: 0; height: 0; color: rgb(255 255 255 / .84); text-decoration: none; }
-.down-arc { position: absolute; left: -300px; top: -54px; width: 600px; height: 60px; overflow: visible; }
-.down-arc text { font-size: 12.5px; font-weight: 540; font-stretch: 108%; letter-spacing: .09em; fill: currentColor; }
-.down-tip { position: absolute; left: -17px; top: 20px; width: 34px; height: 34px; padding: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3); animation: nod 2.4s var(--motion-ease-both) infinite; }
-.down:hover .down-tip { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .7); }
-.down:focus-visible { outline: none; }
-.down:focus-visible .down-tip { outline: 2px solid #fff; outline-offset: 3px; }
-@keyframes nod { 50% { transform: translateY(4px); } }
-
-/* ---- A leg of the flight: what is said at one height ---- */
-.leg { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3rem; align-content: center; width: 100%; max-width: calc(72rem + 2 * var(--edge)); min-height: 100vh; min-height: 100svh; margin: 0 auto; padding: 6rem var(--edge); }
-.fly .leg { margin-top: 42vh; }
-@media (min-width: 900px) {
-  .leg { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); column-gap: clamp(3rem, 7vw, 7rem); align-items: center; }
-  .fly .leg { margin-top: 50vh; }
-}
-/* Without the flight each leg has the colour of its hour. */
-html:not(.fly) .leg { background: var(--air); box-shadow: 0 0 0 100vmax var(--air); clip-path: inset(0 -100vmax); }
-.leg-how { --air: #1c3a76; }
-.leg-between { --air: #46587e; }
-.leg-send { --air: #1c4f9e; }
-.leg-sky { --air: #34588c; }
-.leg-where { --air: #1a2a5c; }
-.leg-open { --air: #0c1634; }
-.leg-end { --air: #0b101c; }
-/* Every part comes in once, as it is reached. */
-html.told:not(.fly) :is(.leg-words, .leg figure, .leg .board) { opacity: 0; transform: translateY(1.25rem); transition: opacity 700ms linear, transform 900ms var(--motion-ease-out); }
-html.told:not(.fly) :is(.leg-words, .leg figure, .leg .board).seen { opacity: 1; transform: none; }
-html.told:not(.fly) .leg figure { transition-delay: 120ms; }
-.fly .leg { will-change: opacity; }
-
-/* ---- Above the clouds: the four steps, on the display itself ---- */
-.pin { display: contents; }
-.steps { list-style: none; margin: 2rem 0 0; padding: 0; display: grid; gap: 1.5rem; }
-.steps p { max-width: 24em; margin-top: .35rem; font-size: 1.0625rem; }
-.stage { position: relative; width: 100%; max-width: 42rem; justify-self: center; padding: 0 0 6.6rem; }
-@media (min-width: 900px) { .stage { padding: 0 0 6.6rem 2rem; justify-self: end; } }
-/* With scripts the leg holds still while its four steps happen. */
-.told .leg-how { display: block; align-content: normal; min-height: 0; height: calc(100vh + 200vh); padding-top: 0; padding-bottom: 0; }
-.told .leg-how .pin { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; align-content: center; height: 100vh; height: 100svh; padding: 4.5rem 0 1.5rem; }
-.told .steps li { position: relative; padding-left: 1.6rem; }
-.told .steps { position: relative; gap: 1.25rem; }
-/* A trail runs down beside the steps, and its light is at the one that is happening. */
-.told .steps::before { content: ""; position: absolute; left: .19rem; top: .3rem; bottom: .3rem; width: 2px; border-radius: 1px; background: linear-gradient(rgb(255 255 255 / .1), rgb(255 255 255 / .5)); }
-.told .steps li::before { content: ""; position: absolute; left: 0; top: .5rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--colour-signal); box-shadow: 0 0 10px 1px rgb(20 184 166 / .8); opacity: 0; transform: scale(.4); transition: opacity var(--motion-base) linear, transform var(--motion-base) var(--motion-ease-out); }
-.told .steps li > * { transition: color var(--motion-base) linear; }
-.told .leg-how .steps li :is(h3, p) { color: rgb(255 255 255 / .72); }
-.told .leg-how[data-step="1"] li[data-at="1"] :is(h3, p), .told .leg-how[data-step="2"] li[data-at="2"] :is(h3, p),
-.told .leg-how[data-step="3"] li[data-at="3"] :is(h3, p), .told .leg-how[data-step="4"] li[data-at="4"] :is(h3, p) { color: #fff; }
-.told .leg-how[data-step="1"] li[data-at="1"]::before, .told .leg-how[data-step="2"] li[data-at="2"]::before,
-.told .leg-how[data-step="3"] li[data-at="3"]::before, .told .leg-how[data-step="4"] li[data-at="4"]::before { opacity: 1; transform: none; }
-@media (min-width: 900px) {
-  .told .leg-how .pin { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); column-gap: clamp(3rem, 7vw, 7rem); align-items: center; }
-}
-/* A narrow window has room for the step that is happening, under the display. */
-@media (max-width: 899px) {
-  .told .leg-how .pin { align-content: start; padding-top: 5.25rem; gap: 1.25rem; }
-  .told .leg-how .leg-words { display: contents; }
-  .told .leg-how .fix { order: 0; margin: 0; }
-  .told .leg-how h2 { order: 1; font-size: 1.75rem; }
-  .told .stage { order: 2; margin-top: .5rem; }
-  .told .steps { order: 3; display: grid; margin: 0; }
-  .told .steps::before { content: none; }
-  .told .steps li { grid-area: 1 / 1; opacity: 0; transition: opacity var(--motion-base) linear; }
-  .told .leg-how[data-step="1"] li[data-at="1"], .told .leg-how[data-step="2"] li[data-at="2"], .told .leg-how[data-step="3"] li[data-at="3"], .told .leg-how[data-step="4"] li[data-at="4"] { opacity: 1; }
-}
-
-/* The steps on the display. */
-.leg-how:is([data-step="3"], [data-step="4"]) .ask { opacity: 1; }
-.leg-how:is([data-step="3"], [data-step="4"]) .ask-card { transform: none; }
-.leg-how[data-step="4"] .ask-yes { transform: scale(.94); }
-.leg-how[data-step="4"] .ask-card { transform: translateY(40%); transition: transform var(--motion-base) var(--motion-ease-in) 220ms; }
-.leg-how[data-step="4"] .playing { opacity: 1; transition: opacity var(--motion-depart) var(--motion-ease-in) 300ms; }
-.leg-how[data-step="4"] .playing-by { animation: named 1500ms linear 700ms both; }
-.leg-how[data-step="4"] .shared { opacity: 1; transition: opacity var(--motion-arrive) var(--motion-ease-out) 2000ms; }
-@keyframes named { 0% { opacity: 0; } 18%, 82% { opacity: 1; } 100% { opacity: 0; } }
-.leg-how[data-step="2"] .face-code .code-dash::after { animation: landed 700ms var(--motion-ease-out) 900ms; }
-@keyframes landed { 0% { box-shadow: 0 0 0 0 rgb(20 184 166 / .55); } 100% { box-shadow: 0 0 0 1.4em rgb(20 184 166 / 0); } }
-
-/* The page that sends, beside the display: the same four steps from the other end. */
-.sender {
-  position: absolute; left: 0; top: calc(100% - 7.6rem); width: min(19.5rem, 78%); min-height: 8rem; display: grid; padding: 1.15rem 1.3rem 1.25rem; border-radius: 16px; text-shadow: none;
-  background: linear-gradient(#0b1022, #121c3a); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), 0 1.6rem 3rem -1rem rgb(2 6 20 / .7);
-}
-@media (max-width: 899px) { .stage { padding-bottom: 0 !important; } .sender { position: relative; left: auto; top: auto; margin: -1.1rem .75rem 0 auto; min-height: 8.4rem; } }
-.sender > * { grid-area: 1 / 1; align-self: center; transition: opacity var(--motion-base) linear; }
-.sender p { margin: 0; }
-.sender-label { font-size: .8125rem; font-weight: 560; }
-.sender-typed { position: relative; height: 3rem; margin-top: .1rem !important; font-size: 2.3rem; line-height: 3rem; font-weight: 640; font-stretch: 112%; letter-spacing: .03em; word-spacing: .667em; white-space: pre; font-variation-settings: "opsz" 72; }
-.sender-typed > span { clip-path: inset(0 100% 0 0); }
-.sender-typed > span:first-child { display: inline-block; }
-.sender-typed > span:last-of-type { display: inline-block; }
-.sender-typed i { position: absolute; left: 0; top: 18%; bottom: 16%; width: 2px; background: currentColor; animation: wait 1.2s steps(1) infinite; }
-.sender-line { display: block; height: 2px; border-radius: 1px; background: currentColor; opacity: .8; }
-.leg-how:not([data-step="1"]) .sender-typed > span { clip-path: inset(0 -1em 0 0); transition: clip-path 260ms steps(2); }
-.leg-how:not([data-step="1"]) .sender-typed > span.code-dash { transition: clip-path 120ms linear 260ms; }
-.leg-how:not([data-step="1"]) .sender-typed > span:last-of-type { transition: clip-path 480ms steps(4) 380ms; }
-.leg-how:not([data-step="1"]) .sender-typed i { display: none; }
-.leg-how:is([data-step="3"], [data-step="4"]) .sender-code, .leg-how:not([data-step="3"]) .sender-ask, .leg-how:not([data-step="4"]) .sender-on { opacity: 0; }
-.leg-how[data-step="4"] .sender-on { transition-delay: 2200ms; }
-.leg-how[data-step="4"] .sender-ask { transition-delay: 2000ms; }
-.card-title { font-size: 1.125rem; font-weight: 600; line-height: 1.25; letter-spacing: -.012em; }
-.card-says { margin-top: .3rem !important; font-size: .875rem; line-height: 1.4; color: #a9bccb; }
-.card-row { display: flex; gap: .5rem; margin-top: .8rem !important; }
-.card-row span, .card-stop { flex: 1; display: flex; align-items: center; justify-content: center; gap: .5rem; height: 2.25rem; border-radius: 99em; background: #1a2a3e; font-size: .8125rem; font-weight: 600; white-space: nowrap; }
-.stop { width: .5rem; height: .5rem; border-radius: 1px; background: #f0958c; }
-.pause { width: .5rem; height: .6rem; border: solid currentColor; border-width: 0 .17rem; }
-
-/* The code somebody typed goes to the display as a trail, and its light is the light in the code on the card. */
-.hop { position: absolute; z-index: 2; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; transform: translate(var(--x, 0), var(--y, 0)) rotate(var(--turn, 0deg)); }
-.hop i { position: absolute; }
-.hop-trail { left: 0; top: -2px; width: var(--reach, 0); height: 4px; background: linear-gradient(90deg, rgb(255 255 255 / 0), #fff 60%); clip-path: polygon(0 50%, 100% 0, 100% 100%); transform-origin: 0 50%; transform: scaleX(0); }
-.hop-light { left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--colour-signal); box-shadow: 0 0 12px 2px rgb(20 184 166 / .8); }
-.hop.go { visibility: visible; animation: gone 1ms linear 1150ms forwards; }
-.hop.go .hop-trail { animation: reach 820ms var(--motion-ease-both) forwards, fade 320ms linear 820ms forwards; }
-.hop.go .hop-light { animation: fly 820ms var(--motion-ease-both) forwards, fade 200ms linear 940ms forwards; }
-@keyframes fade { to { opacity: 0; } }
-@keyframes gone { to { visibility: hidden; } }
-
-/* ---- In the clouds: how it gets there ---- */
-.wire { width: 100%; max-width: 42rem; text-shadow: none; justify-self: center; color: #fff; }
-.wire svg { display: block; width: 100%; height: auto; overflow: visible; }
-.wire-name { font-size: 14.5px; font-weight: 580; fill: currentColor; }
-.wire-note { font-size: 13px; font-weight: 520; fill: currentColor; opacity: .92; }
-.wire-light { fill: var(--colour-signal); filter: drop-shadow(0 0 6px rgb(20 184 166 / .9)); }
-.wire svg * { transition: opacity 500ms linear, stroke-dashoffset 900ms var(--motion-ease-both), transform 900ms var(--motion-ease-both); }
-.wire-trail { transform-origin: 202px 209px; }
-.wire-note-2 { opacity: 0; }
-/* First the two ask the service for each other. Then the line is drawn between them, and the service is left out. */
-.leg-between[data-step="1"] .wire-line > * { opacity: 0; }
-.leg-between[data-step="1"] .wire-trail { transform: scaleX(0); }
-.leg-between[data-step="1"] .wire-light { transform: translateX(-196px); }
-.leg-between:is([data-step="2"], [data-step="3"], :not([data-step])) .wire-ask { opacity: .4; }
-.leg-between:is([data-step="3"], :not([data-step])) .wire-note-1 { opacity: 0; }
-.leg-between:is([data-step="3"], :not([data-step])) .wire-note-2 { opacity: .92; }
-.leg-between:is([data-step="3"], :not([data-step])) .wire-ask { opacity: .22; }
-
-/* ---- Under the clouds: what can be sent, on the page that sends ---- */
-.cards { position: relative; display: grid; grid-template-columns: minmax(0, 19.5rem); gap: 1.25rem; justify-content: center; text-shadow: none; }
-.card { padding: 1.35rem 1.35rem 1.25rem; border-radius: 22px; background: linear-gradient(rgb(17 30 46 / .97), rgb(12 22 36 / .97)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09), 0 2rem 4rem -1.5rem rgb(2 8 24 / .65); }
-.card p { margin: 0; }
-.card .card-title { font-size: 1.25rem; }
-.card .card-says { font-size: .875rem; }
-.card-main { display: flex; align-items: center; justify-content: center; gap: .55rem; height: 2.75rem; margin-top: 1.1rem !important; border-radius: 99em; background: var(--colour-signal); color: var(--colour-text-on-signal); font-size: .9375rem; font-weight: 620; }
-.card-main svg { width: 1.15rem; height: 1.15rem; }
-.card-ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin-top: .55rem !important; }
-.card-ways span { display: grid; justify-items: center; gap: .3rem; padding: .7rem 0 .6rem; border-radius: 12px; background: #1a2a3e; font-size: .8125rem; font-weight: 600; }
-.card-ways svg { width: 1.2rem; height: 1.2rem; }
-.card-foot { margin-top: 1.1rem !important; padding-top: .9rem; border-top: 1px solid rgb(255 255 255 / .1); font-size: .8125rem; color: #a9bccb; }
-.card-foot b { font-weight: 600; color: #f2f7fa; }
-.card-film { margin-top: 1.1rem !important; font-size: .9375rem; font-weight: 580; }
-.card-bar { position: relative; height: 3px; margin-top: 1.3rem !important; border-radius: 2px; background: linear-gradient(90deg, #f2f7fa 15%, rgb(255 255 255 / .2) 15%); }
-.card-bar i { position: absolute; left: 15%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: #f2f7fa; }
-.card-times { display: flex; justify-content: space-between; margin-top: .6rem !important; font-size: .75rem; color: #a9bccb; font-variant-numeric: tabular-nums; }
-.card-keys { display: flex; align-items: center; justify-content: center; gap: 1.9rem; margin-top: .3rem !important; font-size: .875rem; font-weight: 560; }
-.card-keys b { display: flex; align-items: center; justify-content: center; gap: .28rem; width: 3rem; height: 3rem; border-radius: 50%; background: #f2f7fa; }
-.card-keys b i { width: .26rem; height: .9rem; border-radius: 1px; background: var(--colour-ink); }
-.card-stop { height: 2.6rem; margin-top: 1rem !important; font-size: .875rem; }
-@media (min-width: 640px) {
-  .cards { grid-template-columns: repeat(2, minmax(0, 19rem)); gap: 1.25rem; align-items: start; }
-  .card-remote { margin-top: 4.5rem; }
-}
-@media (min-width: 900px) and (max-width: 1239px) { .cards { grid-template-columns: minmax(0, 19rem); } .card-remote { margin-top: 0; } }
-@media (min-width: 900px) { .cards { justify-content: end; } }
-
-/* ---- Over the coast: the display while it waits ---- */
-.faces { display: grid; grid-template-columns: minmax(0, 3.16fr) minmax(0, 1fr); gap: clamp(.75rem, 2vw, 1.5rem); align-items: end; width: 100%; max-width: 46rem; justify-self: center; }
-.display-tall { --u: 1cqw; }
-.display-tall .screen { aspect-ratio: 9 / 16; }
-.display-tall .frame { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .07), 0 2.2rem 4.5rem -1.2rem rgb(2 8 24 / .7); }
-@media (min-width: 900px) { .faces { justify-self: end; } }
-
-/* ---- Over the town: what it runs on ---- */
-.leg-where { align-content: center; }
-@media (min-width: 900px) { .leg-where { grid-template-columns: minmax(0, 1fr); } }
-.leg-where .board { margin-top: 0; max-width: 62rem; }
-.leg-words a { font-weight: 560; }
-
-/* ---- At the house: open, and how to build it in ---- */
-.leg-open h3 { margin-top: 3.25rem; font-size: 1.625rem; font-weight: 560; letter-spacing: -.018em; font-variation-settings: "opsz" 72; }
-.leg-open h3 + p { margin-top: .9rem; }
-figure.code { max-width: 100%; margin-top: 1.3rem; border-radius: 10px; background: rgb(6 11 24 / .78); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); text-shadow: none; }
-figure.code pre { overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: .95rem 1.15rem; font: 450 .8125rem / 1.65 "Mona Sans Mono", ui-monospace, monospace; border-radius: inherit; }
+/* ---- Open, and yours to run ---- */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.5rem clamp(2rem, 4vw, 4rem); margin-top: clamp(2.5rem, 7vh, 4rem); }
+@media (max-width: 899px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.pair > div { display: flex; flex-direction: column; min-width: 0; scroll-margin-top: 4rem; }
+.pair h3 { font-size: 1.5rem; font-weight: 560; line-height: 1.15; letter-spacing: -.016em; font-variation-settings: "opsz" 72; }
+.pair p { margin-top: .8rem; max-width: 30em; }
+.pair .links { display: flex; flex-wrap: wrap; gap: .4em 1.75em; margin-top: 1.25rem; font-weight: 540; color: #fff; }
+figure.code { order: 3; margin-top: 1.5rem; border-radius: 12px; background: #091320; box-shadow: inset 0 0 0 1px var(--hair); }
+.pair .links { order: 4; }
+figure.code pre { overflow-x: auto; padding: 1.2rem 1.35rem; font: 430 .8125rem / 1.7 var(--mono); font-variant-ligatures: none; tab-size: 2; color: #dbe6ee; }
+figure.code pre:focus-visible { outline-offset: 2px; }
 figure.code code { font: inherit; }
-figure.code .c { color: #a9bccb; }
-figure.code .s, figure.code .k { color: #5eead4; }
-figure.code .k { font-weight: 560; }
-@media (min-width: 900px) { .leg-open { grid-template-columns: minmax(0, 31rem) minmax(0, 1fr); } }
+figure.code .c { color: var(--soft); }
+figure.code .s, figure.code .k { color: var(--mark-1-on-ink); }
 
-/* ---- In the room: the display on its wall, and the code again ---- */
-.leg-end { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 0; padding-top: 16vh; padding-bottom: 0; }
-.fly .leg-end { margin-top: 40vh; }
-.wall { width: min(100%, 56rem); }
-.wall .frame { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09), 0 0 0 1px #000, 0 0 9rem 1rem rgb(70 100 190 / .2), 0 3rem 5rem -2rem rgb(0 0 0 / .8); }
-.leg-end .leg-words { width: min(100%, 56rem); margin-top: clamp(4rem, 12vh, 7rem); }
-.leg-end form.code { margin-top: 2.5rem; }
-footer { width: min(100%, 56rem); margin-top: clamp(6rem, 20vh, 10rem); padding-bottom: max(2.5rem, env(safe-area-inset-bottom)); font-size: .9375rem; }
-footer .logo svg { height: 1.75rem; }
-footer p { margin-top: 1.5rem; color: rgb(255 255 255 / .78); }
-footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5rem); margin-top: 1.25rem; font-weight: 540; }
-
-/* ---- A low window: a small phone, or a phone on its side ---- */
-@media (max-height: 700px) {
-  .hero { padding-top: 5rem; }
-  .hero-in { gap: 1.75rem; }
-  .say .plain { display: none; }
-  .say p { margin-top: .8rem; }
-}
-@media (max-height: 700px) and (max-width: 899px) {
-  .told .leg-how .pin { padding-top: 4.4rem; gap: .9rem; }
-  .told .leg-how .fix { display: none; }
-  .told .stage { margin-top: 0; }
-  .sender { min-height: 7.4rem; padding-top: .9rem; padding-bottom: 1rem; }
-  .steps p { font-size: 1rem; }
-}
-@media (max-height: 520px) and (min-width: 640px) {
-  .hero-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2.5rem; align-items: start; }
-  .say p { font-size: 1rem; }
-}
-@media (max-height: 520px) {
-  .down, .air-plane { display: none; }
-  .stage { max-width: 27rem; }
-  .hero { padding-top: 4.5rem; padding-bottom: 20vh; align-items: start; }
-  h1 { font-size: 1.875rem; }
-  form.code { --size: 2.75rem; }
-  .told .leg-how { height: auto; }
-  .told .leg-how .pin { position: static; height: auto; }
-  .told .steps li { opacity: 1 !important; grid-area: auto !important; }
-}
+/* ---- The end: the ground lets go of the sky, and the code is asked for once more ---- */
+.last { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; background: #0b1022; }
+.flown .last { background: none; }
+.ground::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 34vh; background: linear-gradient(var(--page), rgb(12 24 38 / .86) 30%, rgb(12 24 38 / .4) 70%, transparent); pointer-events: none; }
+form.code-again { position: relative; margin: auto; padding: 22vh 0 6vh; width: min(var(--col), calc(var(--size) * 7.4)); }
+.last footer { width: var(--col); margin: 0 auto; padding: 2.5rem 0 max(2rem, env(safe-area-inset-bottom)); font-size: .9375rem; border-top: 1px solid var(--hair); }
+.last footer .logo svg { height: 1.75rem; }
+.last footer p { margin-top: 1.25rem; color: rgb(255 255 255 / .74); }
+footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5rem); margin-top: 1rem; font-weight: 540; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0s !important; }
-  .told :is(.leg-words, .leg figure, .leg .board) { opacity: 1; transform: none; }
-  .down-tip, .plane-trail, .plane-light { animation: none; }
+  .code-dash::before, .code-dash::after, .code-box input:placeholder-shown ~ .code-caret, .air-trail, .down svg, .hand-typed > i { animation: none; }
+  .code-go, .code-line, .home, .home > *, .story h2 span, .hours i, .dial i, .send-show .screen > .kind, .hand-page > * { transition: none; }
+  .flying .code-line::after { animation: none; }
 }
+@media (forced-colors: active) {
+  .code-shadow { visibility: hidden; }
+  .code-line, .code-caret { background: CanvasText; opacity: 1; }
+}
+.air-shreds { left: -25% !important; top: -160% !important; width: 150%; height: 420%; opacity: 0; }
+@media (orientation: portrait) { .air-shreds { left: -150% !important; width: 400%; } }
+/* A very large window: everything a little larger, so that the page does not become a column in a field. */
+@media (min-width: 1800px) and (min-height: 1000px) { html { font-size: 112.5%; } }
+.skyline .far { fill: #0a1420; opacity: .82; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }

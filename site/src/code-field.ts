@@ -9,7 +9,6 @@ const BEFORE_LEAVING = 260
 const ON_ITS_WAY = 380
 const FINDING = 'Finding the display'
 
-/** `which` is the box: the page may have the first one again at its end. */
 export function startCode(calm: MediaQueryList, which = '#code'): void {
   const form = document.querySelector<HTMLFormElement>(which)
   const input = form?.querySelector<HTMLInputElement>('input')
