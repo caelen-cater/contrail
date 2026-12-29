@@ -45,6 +45,33 @@ export const SCENES = {
       return towers
     },
   },
+  // A grey day: rolls and flakes that nearly close, with light between them.
+  grey: {
+    across: 32000, bottom: 850, top: 1950, base: 900, grid: 320, floors: 32,
+    fill(random) {
+      const towers = Object.assign([], { least: 130 }), cell = 1000, n = this.across / cell, turn = 6.2832 / this.across
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = (i + 0.5 + (random() - 0.5)) * cell, z = (j + 0.5 + (random() - 0.5)) * cell
+        const roll = Math.sin((x * 9 + z * 4) * turn + 1.7 * Math.sin((z * 3 - x) * turn)) + 0.8 * Math.sin((x - z * 3) * turn * 2 + 2)
+        if (random() < 0.16 - 0.2 * roll) continue
+        towers.clouds = (towers.clouds ?? 0) + 1
+        for (let k = 0; k < 4; k++) towers.push({ cloud: towers.clouds, x: x + (random() - 0.5) * cell, z: z + (random() - 0.5) * cell, round: 330 + 330 * random(), high: 260 + 240 * random() + 130 * Math.max(0, roll), lean: 0.05 })
+      }
+      return towers
+    },
+  },
+  // A few scraps in a clear sky.
+  scraps: {
+    across: 32000, bottom: 1450, top: 2350, base: 1500, grid: 320, floors: 24,
+    fill(random) {
+      const towers = [], cell = 3600, n = Math.round(this.across / cell)
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = Math.floor(random() * 3.2); k > 0; k--) {
+        const small = 130 + 190 * random()
+        cumulus(towers, random, (i + random()) * this.across / n, (j + random()) * this.across / n, small, small * (0.7 + 0.5 * random()))
+      }
+      return towers
+    },
+  },
   // The same with one large cloud, to fly along.
   large: {
     across: 32000, bottom: 1150, top: 4150, base: 1200, grid: 320, floors: 64,

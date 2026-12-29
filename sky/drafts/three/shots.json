@@ -8,6 +8,8 @@
   {"name": "sun", "page": "index.html?shot=sun", "width": 1920, "height": 1080, "seconds": 3, "fps": 30, "measure": true},
   {"name": "dusk", "page": "index.html?shot=dusk", "width": 1920, "height": 1080, "seconds": 3, "fps": 30, "measure": true},
   {"name": "living", "page": "index.html?shot=living", "width": 1920, "height": 1080, "seconds": 8, "fps": 30, "measure": true},
+  {"name": "grey", "page": "index.html?shot=grey", "width": 1920, "height": 1080, "seconds": 3, "fps": 30, "measure": true},
+  {"name": "scraps", "page": "index.html?shot=scraps", "width": 1920, "height": 1080, "seconds": 3, "fps": 30, "measure": true},
   {"name": "ground-noon-good", "page": "index.html?shot=ground-noon&quality=good", "width": 1920, "height": 1080, "seconds": 2, "fps": 30, "measure": true},
   {"name": "ground-evening-good", "page": "index.html?shot=ground-evening&quality=good", "width": 1920, "height": 1080, "seconds": 2, "fps": 30, "measure": true},
   {"name": "cruise-good", "page": "index.html?shot=cruise&quality=good", "width": 1920, "height": 1080, "seconds": 2, "fps": 30, "measure": true},

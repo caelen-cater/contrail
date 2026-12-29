@@ -12,7 +12,7 @@ sky.draw({ time, view, projection, camera: { position, exposure }, night })   //
 ```
 
 `index.html?shot=cruise&play` plays a shot. The shots are in `src/shots.js`; `sun`, `dusk`, `living` (clouds that come and go,
-two minutes in a second) and `waiting` (the same as it is on a display) are more than were asked for. `sky.draw` needs nothing
+two minutes in a second), `waiting` (the same as it is on a display), `grey` and `scraps` are more than were asked for. `sky.draw` needs nothing
 from the frame before except what has gathered: it may be called for any time, forwards, backwards or standing still.
 `sky.forget()` after a jump. A page that has WebGL objects of its own has to set its own state again afterwards.
 
@@ -64,8 +64,9 @@ metres, how deep inside a cloud a place is.
 
 ## What is weak
 
-- **Weather**: one layer of cumulus, up to a deck with towers, and flat ice clouds. No layer clouds, rain, snow or storm with
-  an anvil yet. A sheet of cloud can be made of wide low towers; rain needs its own volume of streaks below the base.
+- **Weather**: one layer of thick clouds and flat ice clouds above. The scenes are `fair`, `grey` (nearly closed, with light
+  between), `scraps`, `deck` (from above) and `large`; a new one is some fifteen lines in `weather.js`. No rain, fog, storm with an
+  anvil, or two thick layers over each other yet.
 - **The sky repeats** after 32 or 48 km. With `living` clouds nobody will see it; from very high up a trained eye could.
 - **Far away** (more than 110 km) the clouds fade into the air, because the tables of the air are not exact there.
 - **Very fast flight**: where a near cloud uncovers what lies behind it by more than some ten pixels in a frame, the rim is a

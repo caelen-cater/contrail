@@ -63,6 +63,9 @@ export const SHOTS = {
     sun: towards(118, 54), wind: [8, 1.5], scene: 'fair', seed: 28, icy: 0.3, living: true,
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
+  // Other weather, from the ground.
+  grey: { sun: towards(30, 38), wind: [8, 1.5], scene: 'grey', seed: 8, icy: 0.3, exposure: 5.5, camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }) },
+  scraps: { sun: towards(118, 44), wind: [6, 1.5], scene: 'scraps', seed: 5, icy: 0.8, camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }) },
   dusk: {
     exposure: 6, sun: towards(12, 1.5), wind: [8, 1.5], scene: 'fair', seed: 5, icy: 0.4,
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
