@@ -52,7 +52,7 @@ bun scripts/attachments.ts build/touch "$pictures" touch || true
 home() { # the device, its picture's name, and how to start
   device=$1 name=$2
   shift 2
-  scripts/in-simulator.sh $app "$device" CONTRAIL_FORGET=1 CONTRAIL_SKY=pictures CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay CONTRAIL_PLACE=52.37,4.9 "CONTRAIL_NAME=Front desk" CONTRAIL_SHOWN=contrail.sh "$@" > /dev/null
+  scripts/in-simulator.sh $app "$device" CONTRAIL_FORGET=1 CONTRAIL_SKY=pictures CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay CONTRAIL_PLACE=52.37,4.9,Amsterdam "CONTRAIL_NAME=Front desk on the second floor" CONTRAIL_SHOWN=contrail.sh "$@" > /dev/null
   bun scripts/tell.ts 9104 link > /dev/null || failed=1
   # Until the two buttons that a touch brings out have gone again.
   sleep 9

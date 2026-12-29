@@ -5,7 +5,7 @@ import Network
 /// How a test starts an app, from the environment. Only debug builds look.
 ///
 /// `CONTRAIL_PUPPET` a port of this machine to take commands on (`Puppet`), `CONTRAIL_FORGET` keep nothing,
-/// `CONTRAIL_SITE`, `CONTRAIL_NAME`, `CONTRAIL_PLACE` (`41.88,-87.63`), and for pictures `CONTRAIL_WEATHER` (the code, the
+/// `CONTRAIL_SITE`, `CONTRAIL_NAME`, `CONTRAIL_PLACE` (`41.88,-87.63`, or with a name `41.88,-87.63,Chicago`), and for pictures `CONTRAIL_WEATHER` (the code, the
 /// cloud and the temperature: `2,48,14`), `CONTRAIL_HOUR`, which holds the time and the sky there, `CONTRAIL_VIEW` (`ground`,
 /// `above` or `turns`, and `ground` where an hour is held), `CONTRAIL_SKY` (`living` draws it with whatever there is, `pictures` never tries, and `moving` lets the app decide, but not by whether the system is to move less), `CONTRAIL_SHOWN` for the site on the card, `CONTRAIL_CARD` and `CONTRAIL_DETAIL`. `CONTRAIL_QUESTION` lets somebody of
 /// that name ask to share. On a Mac, `CONTRAIL_ROLE=display` makes it a display, `CONTRAIL_WINDOW` puts the panel or, with
@@ -29,7 +29,8 @@ public final class Staged {
         model.change {
             if let name = given["CONTRAIL_NAME"] { $0.name = name }
             if let site = given["CONTRAIL_SITE"] { $0.site = site }
-            if let place = given["CONTRAIL_PLACE"].flatMap(Place.init(numbers:)) { $0.place = place }
+            let at = given["CONTRAIL_PLACE"]?.split(separator: ",").map(String.init) ?? []
+            if at.count > 1, let lat = Double(at[0]), let lon = Double(at[1]) { $0.place = Place(name: at.count > 2 ? at[2] : "", lat: lat, lon: lon) }
             if let view = given["CONTRAIL_VIEW"].flatMap(DisplaySettings.View.init) ?? (hour == nil ? nil : .ground) { $0.view = view }
             if let card = given["CONTRAIL_CARD"].flatMap(DisplaySettings.CardShape.init) { $0.card = card }
             if let shown = given["CONTRAIL_DETAIL"].flatMap(DisplaySettings.WeatherShown.init) {

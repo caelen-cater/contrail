@@ -49,12 +49,15 @@ struct HomeFace: View {
     let stands: ([SkyPane]) -> Void
 
     @Environment(\.displayScale) private var scale
+    @Environment(\.displayInset) private var inset
     @State private var card = CGRect.zero
     @State private var now = CGRect.zero
 
     var body: some View {
         GeometryReader { box in
-            let vmin = min(box.size.width, box.size.height) / 100, edge = (7 * vmin * scale).rounded() / scale
+            // A phone is looked at from nearer than a television, but its hundredths make letters that nobody can read. There is not
+            // room for much larger ones beside the card.
+            let whole = min(box.size.width, box.size.height) / 100, vmin = min(whole * 1.15, max(whole, 4.6)), edge = (7 * whole * scale).rounded() / scale
             ZStack {
                 if let name = content.name, !name.isEmpty {
                     let mona = Mona(2.4 * vmin, weight: 560, width: 106, cut: 28, spacing: 0.012)
@@ -64,9 +67,10 @@ struct HomeFace: View {
                         .frame(maxWidth: min(96 * vmin, box.size.width - 2 * edge), alignment: .leading)
                         // A capital's stem starts a little inside its box: moved out, the name starts where the time starts.
                         .offset(x: -0.065 * mona.size).modifier(Entrance(isIn: isIn, from: -1 * vmin, to: -0.8 * vmin, delay: 0))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(edge)
+                        // Under the camera of a phone that is held upright, a long name would lose its middle.
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(edge).padding(.top, max(0, inset - edge))
                 }
-                NowBlock(content: content, ink: ink, vmin: vmin).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { now = $0 }
+                NowBlock(content: content, ink: ink, vmin: vmin, room: max(20 * vmin, box.size.width - 2 * edge - card.width - 3 * vmin)).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { now = $0 }
                     .modifier(Entrance(isIn: hasFoot, from: 1.2 * vmin, to: 0.8 * vmin, delay: 0.04))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(edge)
                 InviteCard(content: content, ink: ink, vmin: vmin).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { card = $0 }
@@ -90,6 +94,11 @@ struct HomeFace: View {
     }
 }
 
+extension EnvironmentValues {
+    /// How far a camera reaches down into the display.
+    @Entry public var displayInset: CGFloat = 0
+}
+
 private struct Entrance: ViewModifier {
     let isIn: Bool, from: CGFloat, to: CGFloat, delay: Double
     @Environment(\.accessibilityReduceMotion) private var isCalm
@@ -103,27 +112,37 @@ private struct Entrance: ViewModifier {
 /// The time, the weather next to it, and what else an owner can ask for.
 private struct NowBlock: View {
     let content: FaceContent, ink: FaceInk, vmin: CGFloat
+    /// How much there is beside the card.
+    let room: CGFloat
 
     var body: some View {
         let more = Mona(2.4 * vmin, weight: 500, width: 104, cut: 28, spacing: 0.012)
         TimelineView(.everyMinute) { line in
             let now = moment(line.date)
-            VStack(alignment: .leading, spacing: 0) {
-                if content.showsDate {
-                    Text(now, format: .dateTime.weekday(.wide).day().month(.wide)).capitals(more).lineLimit(1).padding(.bottom, 2.5 * vmin)
-                }
-                HStack(alignment: .lastTextBaseline, spacing: 0) {
-                    if content.showsClock { ClockText(now, size: 7 * vmin, isLight: ink.isDark, small: 2.4 * vmin) }
-                    if let weather = content.weather { weatherView(weather).padding(.leading, content.showsClock ? 2.9 * vmin : 0) }
-                }
-                if content.showsMoreWeather, let weather = content.weather {
-                    HStack(spacing: 1.5 * vmin) {
-                        if let words = WeatherMark.words(code: weather.code, isDay: weather.isDay) { Text(words).capitals(more) }
-                        let range = [weather.high.map { "\u{2191}\(degrees($0))" }, weather.low.map { "\u{2193}\(degrees($0))" }].compactMap { $0 }.joined(separator: "  ")
-                        if !range.isEmpty { Text(range).capitals(more).opacity(0.82) }
-                        if let place = content.place, !place.isEmpty { Text(place).capitals(more).opacity(0.82) }
+            Within(width: room) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if content.showsDate {
+                        Text(now, format: .dateTime.weekday(.wide).day().month(.wide)).capitals(more).lineLimit(1).padding(.bottom, 2.5 * vmin)
                     }
-                    .lineLimit(1).padding(.top, 2.6 * vmin)
+                    HStack(alignment: .lastTextBaseline, spacing: 0) {
+                        if content.showsClock { ClockText(now, size: 7 * vmin, isLight: ink.isDark, small: 2.4 * vmin) }
+                        if let weather = content.weather { weatherView(weather).padding(.leading, content.showsClock ? 2.9 * vmin : 0) }
+                    }
+                    if content.showsMoreWeather, let weather = content.weather {
+                        let range = [weather.high.map { "\u{2191}\(degrees($0))" }, weather.low.map { "\u{2193}\(degrees($0))" }].compactMap { $0 }.joined(separator: "  ")
+                        let words = Group {
+                            if let words = WeatherMark.words(code: weather.code, isDay: weather.isDay) { Text(words).capitals(more) }
+                            if !range.isEmpty { Text(range).capitals(more).opacity(0.82) }
+                        }
+                        let place = Group { if let place = content.place, !place.isEmpty { Text(place).capitals(more).opacity(0.82) } }
+                        // One line where there is room beside the card, and two on an upright display.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 1.5 * vmin) { words; place }
+                            VStack(alignment: .leading, spacing: 1.1 * vmin) { HStack(spacing: 1.5 * vmin) { words }; place }
+                            VStack(alignment: .leading, spacing: 1.1 * vmin) { words; place }
+                        }
+                        .lineLimit(1).padding(.top, 2.6 * vmin)
+                    }
                 }
             }
         }
@@ -150,6 +169,17 @@ private struct NowBlock: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([WeatherMark.words(code: weather.code, isDay: weather.isDay), degrees(weather.temperature)].compactMap { $0 }.joined(separator: ", "))
+    }
+}
+
+/// Gives something no more than so much room, and is only as wide as it is.
+private struct Within: Layout {
+    let width: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: min(width, proposal.width ?? width), height: nil)) ?? .zero
+    }
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
 

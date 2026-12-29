@@ -12,7 +12,9 @@ struct DisplayScreen: View {
     @State private var rest: Task<Void, Never>?
 
     var body: some View {
-        DisplayStage(host.model, sky: pocket.displaySky) { PlayerSurface(pocket.player) }
+        GeometryReader { box in
+            DisplayStage(host.model, sky: pocket.displaySky) { PlayerSurface(pocket.player) }.environment(\.displayInset, box.safeAreaInsets.top)
+        }
             .contentShape(Rectangle())
             .onTapGesture(perform: touch)
             .overlay(alignment: .topTrailing) {
