@@ -16,7 +16,7 @@ public final class MirrorFeed: @unchecked Sendable {
     private var held = 0, heldAt: ContinuousClock.Instant?
     /// An encoder that falls behind would collect them. Each takes several megabytes, of which the extension that sends the screen
     /// of an iPhone has few, and each makes everything after it later. So the next one is left out.
-    private static let mostHeld = 4
+    private static let mostHeld = 3
     private var resized: (@Sendable (Int, Int) -> Void)?
     /// Where the sound goes in, when there is any.
     public let sound: MirrorSound?

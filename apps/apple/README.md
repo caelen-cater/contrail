@@ -63,7 +63,7 @@ Choose the scheme `ContrailPhone`, `ContrailTV` or `ContrailMac` and press Run. 
 | In `ContrailKit/Sources` | |
 | --- | --- |
 | `ContrailKit` | The core with its sockets, clock and keychain. `DisplayModel` is a display, `SenderModel` and `DisplayLink` are somebody who shares, and `Sharing` is what they are showing, from the choice to the end. `SendView` is everything that a screen of theirs says, as one value. `Finder` and `Doorway` find each other on the network, and `FileDrawer` reads the files of the other device. `Words` has every sentence |
-| `ContrailMedia` | `ScreenPlayer` plays what is cast, with AVFoundation and WebRTC. `MirrorPeer` and `FilePeer` send, and `CameraShare` is the camera. No more than four pictures wait for the encoder, because the extension has no memory for a queue |
+| `ContrailMedia` | `ScreenPlayer` plays what is cast, with AVFoundation and WebRTC. `MirrorPeer` and `FilePeer` send, and `CameraShare` is the camera. No more than three pictures wait for the encoder, because the extension has no memory for a queue |
 | `ContrailSky` | The living sky of the home screen, drawn with Metal |
 | `ContrailLook` | Type, colours, `Paper` with the card, its buttons and its lines, `Icon`, `CodeLine` to type a code on, the face of the home screen, the question, and `DisplayStage`, which takes the display from home through black to a cast and back |
 | `contrail-probe` | The package without a screen, for tests |
@@ -132,7 +132,7 @@ None of this has been tried yet.
 | What | Result | How |
 | --- | --- | --- |
 | Delay of a mirror | 66 ms in the middle, 72 ms for 95 of 100 pictures, at 30 pictures a second | From an iPhone's simulator to an Apple TV's on one Mac with Apple's processor. Each picture of the test carries the time at which it was drawn, and the display reads it as soon as it is decoded (`TimeCode`). What a real screen takes to be captured and a television to show it comes on top |
-| Memory of the extension that sends the screen | 25 to 30 MB while it sends, and 34 MB at one moment. The core has 0.6 MB of that, and the pictures of the test about 5 MB, which on an iPhone are the system's | `scripts/try-memory.sh`, on an Intel Mac that has to encode with its processor. An iPhone has an encoder for that. The system ends the extension at about 50 MB |
+| Memory of the extension that sends the screen | 25 MB while it sends, of which the core has 0.7 MB and one picture of the test 5 MB. In the first second, before the encoder keeps up, up to 47 MB were seen, with four such pictures at once. On an iPhone they are the system's and not the extension's | `scripts/try-memory.sh`, on an Intel Mac that has to encode with its processor. An iPhone has an encoder for that. The system ends the extension at about 50 MB |
 
 ## Good to know
 
