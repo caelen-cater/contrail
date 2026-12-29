@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Some of the jobs: mac, tv, phone, sky, linux, next, threads, memory, speed. living is the sky on Apple TV. With intel, phone and sky run on the Macs that GitHub has more of'
+        description: 'Some of the jobs: mac, tv, phone, sky, window, linux, next, threads, memory, speed. living is the sky on Apple TV. With intel, phone and sky run on the Macs that GitHub has more of'
         default: ''
 
 permissions:
@@ -296,6 +296,19 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: pictures-living, path: apps/apple/build/pictures, retention-days: 7 }
+  # Only when somebody asks: gh workflow run apple.yml -f only=window. It is over in three minutes.
+  window:
+    name: The page of the sky by itself
+    if: contains(inputs.only, 'window')
+    runs-on: ${{ contains(inputs.only, 'arm') && 'macos-26' || 'macos-26-intel' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: apps/apple/scripts/try-window.sh 70 moving
+      - run: apps/apple/scripts/try-window.sh 40 living
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: pictures-window, path: apps/apple/build/pictures, retention-days: 3 }
 
   linux:
     name: Everything to a display on Linux

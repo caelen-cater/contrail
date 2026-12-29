@@ -23,8 +23,8 @@ failed=0
 
 # First the app decides by itself. Where that means pictures, it is told to draw the living sky with whatever there is.
 try() { # the name of the set, a command that takes a picture, and one that starts the app with some more settings
-  name=$1 picture=$2 begin=$3 mode=
-  $begin CONTRAIL_HOUR=17.6
+  name=$1 picture=$2 begin=$3 mode=CONTRAIL_SKY=moving
+  $begin CONTRAIL_HOUR=17.6 CONTRAIL_SKY=moving
   bun scripts/tell.ts $display link > /dev/null || failed=1
   JUDGE=1 bun scripts/sky.ts $display $sender http://127.0.0.1:$films "$name" -- $picture || mode=CONTRAIL_SKY=living
   $begin CONTRAIL_HOUR=17.6 $mode

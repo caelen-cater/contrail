@@ -17,6 +17,17 @@ public final class SkyWindow: NSObject, LivingSky {
         postMessage('', '*', [port2]);
         """
 
+    /// Whatever goes wrong in the page before it has its port, and what it complains of afterwards.
+    private static let complaints = """
+        {
+          const say = detail => webkit.messageHandlers.sky.postMessage(JSON.stringify({ what: 'trouble', detail: String(detail).slice(0, 600) }));
+          addEventListener('error', event => say(event.message ? `${event.message} ${event.filename}:${event.lineno}` : `${event.target?.src ?? event.target?.href} did not load`), true);
+          addEventListener('unhandledrejection', event => say(event.reason?.stack ?? event.reason));
+          addEventListener('securitypolicyviolation', event => say(`${event.violatedDirective} keeps ${event.blockedURI} away`));
+          for (const name of ['error', 'warn']) { const was = console[name]; console[name] = (...all) => { say(all.join(' ')); was.apply(console, all) } }
+        }
+        """
+
     private let web: Web
     private var waiting: [String]? = []
     private var isOver = false
@@ -32,6 +43,7 @@ public final class SkyWindow: NSObject, LivingSky {
         let how = WKWebViewConfiguration(), ear = Ear()
         how.setURLSchemeHandler(Shelf(folder), forURLScheme: Self.scheme)
         how.userContentController.add(ear, name: "sky")
+        how.userContentController.addUserScript(WKUserScript(source: Self.complaints, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         how.preferences.isTextInteractionEnabled = false
         how.preferences.javaScriptCanOpenWindowsAutomatically = false
         web = Web(frame: CGRect(x: 0, y: 0, width: 640, height: 360), configuration: how)

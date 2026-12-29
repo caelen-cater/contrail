@@ -14,8 +14,9 @@ public final class SkyStage {
         case quiet
     }
 
-    /// What a test wants to see: a sky that is drawn with whatever there is, or one that is never tried.
-    public enum Wish: String, Sendable { case living, pictures }
+    /// What a test wants to see: a sky that is drawn with whatever there is, one that is never tried, or one on a system that has been
+    /// told to move less, as rented Macs are.
+    public enum Wish: String, Sendable { case living, pictures, moving }
 
     /// Opens a living sky.
     ///
@@ -170,8 +171,8 @@ public final class SkyStage {
 
     /// Something that the judge goes by has changed: the battery, the heat, or what a person has asked for.
     public func reconsider() {
-        guard isThere, isFront, !isHeld, wish == nil else { return }
-        if living != nil, let why = judge?.notNow() { leave("rest", why) } else { attempt() }
+        guard isThere, isFront, !isHeld, wish != .living else { return }
+        if living != nil, let why = judge?.notNow(moves: wish == .moving) { leave("rest", why) } else { attempt() }
     }
 
     /// The system has no memory left.
@@ -193,7 +194,7 @@ public final class SkyStage {
                 guard let self else { return }
                 if isLiving { look?.sunHeight = moment.sun.height } else { await compose() }
                 if Task.isCancelled { return }
-                if wish == nil, living != nil, let why = judge?.notNow() { leave("rest", why) } else { attempt() }
+                if wish != .living, living != nil, let why = judge?.notNow(moves: wish == .moving) { leave("rest", why) } else { attempt() }
                 let wait = 60 - pace.now().truncatingRemainder(dividingBy: 60) + 0.025
                 do { try await pace.sleep(wait) } catch { return }
             }
@@ -235,7 +236,7 @@ public final class SkyStage {
                 }
                 if wish != .living, let judge {
                     Self.never = judge.never()
-                    if let why = Self.never ?? judge.notNow() {
+                    if let why = Self.never ?? judge.notNow(moves: wish == .moving) {
                         trying = nil
                         return tell("finished pictures, because \(why)")
                     }
@@ -265,7 +266,7 @@ public final class SkyStage {
         return true
     }
 
-    private var told: SkyOrder.World { SkyOrder.World(world, now: now, isForced: wish == .living) }
+    private var told: SkyOrder.World { SkyOrder.World(world, now: now, wish: wish) }
 
     /// A sky of the plainest step has fewer pixels than the finished picture, and looks worse up close.
     private var isPlain: Bool { wish != .living && step == "least" }
@@ -299,6 +300,7 @@ public final class SkyStage {
                 picture = nil
             }
         case "gone": leave(word.why ?? "failed", word.detail ?? "")
+        case "trouble": note(word.detail ?? "")
         default: break
         }
     }

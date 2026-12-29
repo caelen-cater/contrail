@@ -27,7 +27,9 @@ public protocol SkyJudge: AnyObject {
     /// Why there will be no living sky here, or nothing.
     func never() -> String?
     /// What speaks against a sky that moves just now, or nothing.
-    func notNow() -> String?
+    ///
+    /// - Parameter moves: leave out that somebody has asked for less motion.
+    func notNow(moves: Bool) -> String?
     /// The graphics card cannot keep up, which is worth remembering.
     func isTooSlow()
 }
@@ -51,10 +53,10 @@ struct SkyOrder: Encodable {
         struct Clouds: Encodable { let low, mid, high, sight, depth: Double? }
         struct Weather: Encodable { let code: Int, cloud: Double, wind: Wind, unit = "C", temp, at: Double?, sky: Clouds }
         let hour: Double?, place: Place, weather: Weather?, view: String
-        /// Given when it is to be drawn whatever it costs.
+        /// Given when a test wants something.
         let motion, quality: String?
 
-        init(_ world: SkyWorld, now: Date, isForced: Bool) {
+        init(_ world: SkyWorld, now: Date, wish: SkyStage.Wish?) {
             hour = world.hour
             let at = world.place(at: now)
             place = Place(lat: at.x, lon: at.y)
@@ -65,7 +67,9 @@ struct SkyOrder: Encodable {
                 )
             }
             view = world.outlook.rawValue
-            (motion, quality) = isForced ? ("full", "least") : (nil, nil)
+            motion = wish == .living || wish == .moving ? "full" : nil
+            // The engine finds its own step unless it is told one.
+            quality = wish == .living ? "least" : wish == .moving ? "auto" : nil
         }
     }
     struct Pane: Encodable {

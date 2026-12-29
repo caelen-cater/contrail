@@ -7,7 +7,7 @@ import Network
 /// `CONTRAIL_PUPPET` a port of this machine to take commands on (`Puppet`), `CONTRAIL_FORGET` keep nothing,
 /// `CONTRAIL_SITE`, `CONTRAIL_NAME`, `CONTRAIL_PLACE` (`41.88,-87.63`), and for pictures `CONTRAIL_WEATHER` (the code, the
 /// cloud and the temperature: `2,48,14`), `CONTRAIL_HOUR`, which holds the time and the sky there, `CONTRAIL_VIEW` (`ground`,
-/// `above` or `turns`, and `ground` where an hour is held), `CONTRAIL_SKY` (`living` draws it with whatever there is, and `pictures` never tries), `CONTRAIL_SHOWN` for the site on the card, `CONTRAIL_CARD` and `CONTRAIL_DETAIL`. `CONTRAIL_QUESTION` lets somebody of
+/// `above` or `turns`, and `ground` where an hour is held), `CONTRAIL_SKY` (`living` draws it with whatever there is, `pictures` never tries, and `moving` lets the app decide, but not by whether the system is to move less), `CONTRAIL_SHOWN` for the site on the card, `CONTRAIL_CARD` and `CONTRAIL_DETAIL`. `CONTRAIL_QUESTION` lets somebody of
 /// that name ask to share. On a Mac, `CONTRAIL_ROLE=display` makes it a display, `CONTRAIL_WINDOW` puts the panel or, with
 /// `settings`, the settings in a window, `CONTRAIL_DARK` makes them dark, and `CONTRAIL_SCENE` shows `which`, `hidden` or
 /// `blocked` in the panel. An iPhone or iPad becomes a display the same

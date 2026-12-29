@@ -73,7 +73,7 @@ private final class Time {
     private final class Ruling: SkyJudge {
         var why: String?, whyNot: String?, slow = 0
         func never() -> String? { why }
-        func notNow() -> String? { whyNot }
+        func notNow(moves: Bool) -> String? { whyNot }
         func isTooSlow() { slow += 1 }
     }
 

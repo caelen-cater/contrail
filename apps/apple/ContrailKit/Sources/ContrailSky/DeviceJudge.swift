@@ -32,13 +32,13 @@ final class DeviceJudge: SkyJudge {
         #endif
     }
 
-    func notNow() -> String? {
+    func notNow(moves: Bool) -> String? {
         #if canImport(UIKit)
         let isCalm = UIAccessibility.isReduceMotionEnabled
         #else
         let isCalm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         #endif
-        if isCalm { return "somebody has asked for less motion" }
+        if isCalm, !moves { return "somebody has asked for less motion" }
         if ProcessInfo.processInfo.isLowPowerModeEnabled { return "the battery is being saved" }
         if [.serious, .critical].contains(ProcessInfo.processInfo.thermalState) { return "the device is too hot" }
         return nil
