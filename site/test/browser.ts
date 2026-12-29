@@ -30,35 +30,40 @@ const field = (page: Page) => page.locator('#code-input')
 const arrived = (page: Page) => page.waitForURL(url => url.pathname === '/send', { timeout: 10_000 })
 const ready = (page: Page) => page.waitForFunction(() => document.documentElement.classList.contains('ready'))
 
-test('the box can be typed in before the page\'s script has run, and before the scene is fetched', async ({ page, base, requests }) => {
+test('the box can be typed in before the page\'s script has run, and before any picture of the flight is fetched', async ({ page, base, requests }) => {
   let release = (): void => {}
   const held = new Promise<void>(resolve => { release = resolve })
-  await page.route(/\/assets\/main\.[^/]+\.js$/, async route => { await held; await route.continue() })
+  await page.route(/\/assets\/land\.[^/]+\.js$/, async route => { await held; await route.continue() })
   await page.goto(base, { waitUntil: 'commit' })
   await field(page).waitFor()
   // The box is where typing goes, before any script. WebKit gives it the keyboard a moment after it is drawn.
   await page.waitForFunction(() => document.activeElement?.id === 'code-input', null, { timeout: 5000 })
   await page.keyboard.type('k74m9x')
   assert.equal(await field(page).inputValue(), 'k74m9x')
-  assert.equal(await page.locator('.code-caret').isVisible(), false, 'the stroke that waits is gone once something is typed')
-  assert.ok(!requests.some(url => url.includes('/assets/sky.')), 'the scene was asked for before the page could be used')
+  assert.equal(await page.locator('#code .code-caret').isVisible(), false, 'the stroke that waits is gone once something is typed')
+  assert.ok(!requests.some(url => url.includes('/assets/flight-')), 'a picture of the flight was asked for before the page could be used')
   release()
   await arrived(page)
   assert.equal(new URL(page.url()).hash, '#code=K74M9X')
 })
 
-test('an empty box shows that it waits, and no example that could be taken for a code', async ({ page, base }) => {
+test('an empty box shows that it waits, and the faint shape of a code that is not in it', async ({ page, base }) => {
   await page.goto(base)
   await ready(page)
   assert.equal(await field(page).inputValue(), '')
   assert.equal((await field(page).getAttribute('placeholder'))?.trim(), '')
-  assert.equal(await page.locator('.code-caret').isVisible(), true)
-  assert.equal(await page.locator('.code-go').isVisible(), false)
-  assert.equal(await page.getByRole('textbox', { name: 'Enter the code on your display' }).count(), 1)
+  assert.equal(await page.locator('#code .code-caret').isVisible(), true)
+  assert.equal(await page.locator('#code .code-go').isVisible(), false)
+  assert.equal(await page.getByRole('textbox', { name: 'Enter the code on your display' }).count(), 2, 'the box at the top and the one at the end')
+  // The shape of a code is a picture of one, faint, and gone with the first character.
+  assert.equal(await page.locator('#code .code-ghost').isVisible(), true)
+  assert.equal(await page.locator('#code .code-ghost').getAttribute('aria-hidden'), 'true')
+  await field(page).pressSequentially('k')
+  assert.equal(await page.locator('#code .code-ghost').evaluate(el => getComputedStyle(el).opacity), '0')
 })
 
 test('a typed code goes by itself when it is complete', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   await field(page).pressSequentially('k74m9', { delay: 20 })
   assert.equal(await field(page).inputValue(), 'K7 4M9')
@@ -70,7 +75,7 @@ test('a typed code goes by itself when it is complete', async ({ page, base }) =
 })
 
 test('a finished code stays where it is while it is on its way, and the rest of the page steps back', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   const at = (selector: string) => page.locator(selector).evaluate(el => { const box = el.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.top)] })
   await field(page).pressSequentially('k74m9', { delay: 20 })
@@ -89,7 +94,7 @@ test('a finished code stays where it is while it is on its way, and the rest of 
 })
 
 test('the displays this browser knows are under the code, one tap away', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   assert.equal(await page.locator('.plate-now .known').isVisible(), false, 'a list of displays for somebody who knows none')
   await page.evaluate(() => localStorage.setItem('contrail.displays', JSON.stringify([{ id: 'mfrggzdfmztwq2lknnwg', name: 'Kitchen TV' }])))
@@ -104,7 +109,7 @@ test('the displays this browser knows are under the code, one tap away', async (
 })
 
 test('a pasted code goes by itself', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   await field(page).focus()
   await page.evaluate(() => {
@@ -131,7 +136,7 @@ async function paste(page: Page, text: string): Promise<void> {
 const CLIPBOARD: Options = { context: { permissions: ['clipboard-read', 'clipboard-write'] }, only: ['chromium'] }
 
 test('the whole link from a QR code, pasted, opens that display and makes no code of itself', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   await paste(page, `${base}/c/${ID}?a=192.168.1.5:27272#${KEY}`)
   await page.waitForURL(url => url.pathname === `/c/${ID}`)
@@ -140,11 +145,11 @@ test('the whole link from a QR code, pasted, opens that display and makes no cod
 }, CLIPBOARD)
 
 test('a pasted link for the app opens the same display, and one to the page that sends gives up its code', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   await paste(page, `contrail://c/${ID}?r=contrail.sh#${KEY}`)
   await page.waitForURL(url => url.pathname === `/c/${ID}`)
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   await paste(page, 'https://contrail.sh/send#code=K74M9X')
   await arrived(page)
@@ -152,21 +157,21 @@ test('a pasted link for the app opens the same display, and one to the page that
 }, CLIPBOARD)
 
 test('a pasted address that is no link of ours is refused, and the arrow is off until it is mended', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   await paste(page, 'https://contrail.sh/apps')
   await page.waitForFunction(() => document.querySelector('#code-says')?.textContent !== '')
-  assert.equal(await page.locator('.code-go').isDisabled(), true, 'the arrow offers to send what was refused')
+  assert.equal(await page.locator('#code .code-go').isDisabled(), true, 'the arrow offers to send what was refused')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(500)
   assert.equal(new URL(page.url()).pathname, '/')
   await field(page).fill('')
   await field(page).pressSequentially('k74m9x', { delay: 20 })
-  assert.equal(await page.locator('.code-go').isDisabled(), false)
+  assert.equal(await page.locator('#code .code-go').isDisabled(), false)
 }, { ...CLIPBOARD, codeLength: null })
 
 test('letters and figures of full width are read as the code they are', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   await field(page).focus()
   await page.keyboard.insertText('\uff4b\uff17\uff14\uff4d\uff19\uff58')
@@ -175,7 +180,7 @@ test('letters and figures of full width are read as the code they are', async ({
 })
 
 test('a keyboard that composes is left alone until it has finished', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   await field(page).focus()
   const keys = await page.context().newCDPSession(page)
@@ -191,15 +196,15 @@ test('a keyboard that composes is left alone until it has finished', async ({ pa
 }, { only: ['chromium'] })
 
 test('what the box has to say is where a screen reader already knows it', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
-  assert.equal(await page.getByRole('status').count(), 1, 'the place for the message is not there while it is empty')
+  assert.equal(await page.getByRole('status').count(), 2, 'the place for the message is not there while it is empty')
   const empty = await page.locator('#code-says').evaluate(el => el.getBoundingClientRect().height)
   assert.equal(empty, 0, 'the empty message takes room')
 })
 
 test('a wrong character is refused in words, and a short code does not leave', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   await field(page).pressSequentially('k0', { delay: 20 })
   assert.equal(await field(page).inputValue(), 'K')
@@ -218,7 +223,7 @@ test('a wrong character is refused in words, and a short code does not leave', a
 })
 
 test('where the service does not say how long its codes are, six characters wait for the button', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+  await page.goto(base)
   await ready(page)
   await field(page).pressSequentially('k74m9x', { delay: 20 })
   await page.waitForTimeout(700)
@@ -228,13 +233,17 @@ test('where the service does not say how long its codes are, six characters wait
   assert.equal(new URL(page.url()).hash, '#code=K74M9X')
 }, { codeLength: null })
 
-test('whoever asked for less motion is taken there at once, and sees the display as one still picture', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+test('whoever asked for less motion is taken there at once, and reads the whole page with nothing held still', async ({ page, base }) => {
+  await page.goto(base)
   await ready(page)
-  await page.evaluate(() => scrollTo(0, document.querySelector<HTMLElement>('.plate-fog')!.offsetTop + innerHeight))
-  await page.waitForTimeout(300)
-  assert.equal(await page.locator('.plate-fog').getAttribute('data-step'), null)
-  assert.equal(await page.locator('.face-card').isVisible(), true)
+  assert.equal(await page.locator('#how').getAttribute('data-step'), null, 'the story is told step by step to somebody who asked for less motion')
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.leg.held').length > 0 && document.documentElement.classList.contains('told')), false)
+  await page.evaluate(() => scrollTo(0, document.querySelector<HTMLElement>('#how')!.offsetTop))
+  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#how .story-pin')!).opacity) === 1)
+  assert.equal(await page.locator('#how .face-card').isVisible(), true)
+  // The pictures stand still: no picture is ever drawn larger than the window, and one is exchanged for the next.
+  const moved = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.air-stills img')].map(img => img.style.transform).filter(value => value && !/^scale\(1(\.0+)?\)$/.test(value)))
+  assert.deepEqual(moved, [])
   await page.evaluate(() => scrollTo(0, 0))
   const before = Date.now()
   await field(page).pressSequentially('k74m9x')
@@ -242,136 +251,213 @@ test('whoever asked for less motion is taken there at once, and sees the display
   assert.ok(Date.now() - before < 900, 'it waited for a flight nobody saw')
 }, { context: { reducedMotion: 'reduce' } })
 
-test('the display goes through its four moments as the page is moved', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
+test('the display goes through its four moments as the page is moved, and the typed code flies to it', async ({ page, base }) => {
+  await page.goto(base)
   await ready(page)
-  const fog = page.locator('.plate-fog')
-  const top = await fog.evaluate(el => (el as HTMLElement).offsetTop)
+  const how = page.locator('#how')
+  const top = await how.evaluate(el => (el as HTMLElement).offsetTop)
   const height = page.viewportSize()!.height
   const seen: (string | null)[] = []
-  for (const past of [0.02, 0.4, 0.9, 1.4]) {
+  for (const past of [0.02, 0.5, 0.7, 0.95]) {
     await page.evaluate(y => scrollTo(0, y), top + past * height)
-    await page.waitForFunction(step => document.querySelector('.plate-fog')?.getAttribute('data-step') === step, String(seen.length + 1))
-    seen.push(await fog.getAttribute('data-step'))
+    await page.waitForFunction(step => document.querySelector('#how')?.getAttribute('data-step') === step, String(seen.length + 1))
+    seen.push(await how.getAttribute('data-step'))
+    if (seen.length === 2) assert.equal(await page.locator('.arrive').evaluate(el => el.classList.contains('go')), true, 'the code did not fly to the display')
   }
   assert.deepEqual(seen, ['1', '2', '3', '4'])
+  // One line of the four is lit at a time.
+  await page.waitForFunction(() => [...document.querySelectorAll('#how h2 span')].filter(el => getComputedStyle(el).color === 'rgb(255, 255, 255)').length === 1)
+  assert.equal(await page.locator('#how h2 span').nth(3).evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)')
   // What plays is somebody's own screen, and the one who sends is told so.
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.shared')!).opacity === '1' && getComputedStyle(document.querySelector('.sent')!).opacity === '1', null, { timeout: 8000 })
-  assert.match(await page.locator('.shared').innerText(), /Lemon drizzle cake/)
-  assert.equal(await page.locator('.sent').innerText(), 'Your screen is on Kitchen TV')
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#how .shared')!).opacity === '1' && getComputedStyle(document.querySelector('.hand-on')!).opacity === '1', null, { timeout: 8000 })
+  assert.match(await page.locator('#how .shared').innerText(), /Lemon drizzle cake/)
+  assert.match(await page.locator('.hand-on').innerText(), /Your screen is on Kitchen TV/)
   // The question covered no half of a number: the face was out of the way.
-  assert.equal(await page.locator('.face-card').evaluate(el => getComputedStyle(el).opacity), '0')
-  assert.match((await page.locator('.display figcaption').textContent()) ?? '', /contrail\.sh and enter K7 4M9X/)
-})
-
-test('the first turn of the wheel already brings the display, and one link on the first screen leads to it', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0`)
-  await ready(page)
-  const height = page.viewportSize()!.height
-  await page.evaluate(y => scrollTo(0, y), height * 0.4)
-  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.plate-fog .words')!).opacity) > 0.5)
-  await page.evaluate(() => scrollTo(0, 0))
-  await page.getByRole('link', { name: 'See how it works' }).click()
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.plate-fog .words')!).opacity === '1' && scrollY > 0)
-  assert.equal(await page.locator('.plate-fog').getAttribute('data-step'), '1')
-  assert.equal(await page.locator('.display .screen').isVisible(), true)
+  assert.equal(await page.locator('#how .face-card').evaluate(el => getComputedStyle(el).opacity), '0')
+  assert.match((await page.locator('#how figcaption').textContent()) ?? '', /contrail\.sh and enter K7 4M9X/)
 }, { context: { viewport: { width: 1440, height: 900 } } })
 
-for (const [width, height] of [[390, 844], [1024, 768], [1440, 900]] as const) {
-  test(`over the last plate the top takes no click at ${width} wide, and every row of the list is one line`, async ({ page, base }) => {
-    await page.goto(`${base}/?live=0`)
+test('the sign on the edge of the world leads down, and the way back to the code stays at hand', async ({ page, base }) => {
+  await page.goto(base)
+  await ready(page)
+  assert.equal(await page.locator('.again').isVisible(), false)
+  await page.getByRole('link', { name: 'Scroll down to learn more' }).click()
+  await page.waitForFunction(() => scrollY > innerHeight && document.querySelector('#how')!.getBoundingClientRect().top < 4)
+  assert.equal(new URL(page.url()).hash, '#how')
+  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#how .story-pin')!).opacity) > 0.9)
+  // The back button leads to where one was, and forward to where one went.
+  await page.goBack()
+  await page.waitForFunction(() => scrollY < 4 && location.hash === '')
+  await page.goForward()
+  await page.waitForFunction(() => scrollY > innerHeight && location.hash === '#how')
+  await page.getByRole('link', { name: 'Enter a code' }).click()
+  await page.waitForFunction(() => scrollY === 0 && document.activeElement?.id === 'code-input')
+}, { context: { viewport: { width: 1440, height: 900 } } })
+
+test('the six things that can be sent are buttons, and the display shows each', async ({ page, base }) => {
+  await page.goto(base)
+  await ready(page)
+  await page.locator('#send .kinds').scrollIntoViewIfNeeded()
+  const buttons = page.locator('#send .kinds button')
+  assert.deepEqual(await buttons.allInnerTexts(), ['Your screen', 'A tab', 'A file', 'A link', 'A photo', 'The camera'])
+  await page.getByRole('button', { name: 'A photo' }).click()
+  assert.equal(await page.getByRole('button', { name: 'A photo' }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('.send-show').getAttribute('data-kind'), 'photo')
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.kind-photo')!).opacity === '1')
+  assert.match(await page.locator('.says').innerText(), /Showing on Kitchen TV/)
+  // With the keyboard too.
+  await page.getByRole('button', { name: 'The camera' }).focus()
+  await page.keyboard.press('Enter')
+  assert.equal(await page.locator('.send-show').getAttribute('data-kind'), 'camera')
+  assert.match(await page.locator('#send').innerText(), /Protected video cannot be cast/)
+})
+
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`the trail from the device to the display is drawn as the page is moved, at ${width} wide`, async ({ page, base }) => {
+    await page.goto(base)
     await ready(page)
-    const first = page.locator('.where .name').first()
-    // The first row, right under where the logo and the links were.
-    await page.evaluate(() => { const row = document.querySelector('.where .name')!; scrollTo(0, scrollY + row.getBoundingClientRect().top - 40) })
-    await page.waitForFunction(() => document.querySelector('.top')!.classList.contains('gone'))
-    assert.equal(await page.locator('.top').isVisible(), false)
-    const hit = await first.evaluate(el => { const box = el.getBoundingClientRect(); return document.elementFromPoint(box.left + 8, box.top + box.height / 2) === el })
-    assert.equal(hit, true, 'something unseen lies over the list')
-    const under = await page.locator('.top a').evaluateAll(all => all.map(el => { const b = el.getBoundingClientRect(); return Boolean(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.top')) }))
-    assert.ok(!under.includes(true), 'a link that cannot be seen takes clicks')
-    const rows = await page.locator('.where li').evaluateAll(all => all.map(el => el.getBoundingClientRect().height))
-    assert.ok(Math.max(...rows) < 44, `a row of the list is ${Math.max(...rows)} px tall`)
-    await first.click()
-    await page.waitForURL(url => url.pathname === '/apps')
-    assert.equal(new URL(page.url()).hash, '#browser')
+    const shown = width < 700 ? '.way-tall' : '.way-wide'
+    assert.equal(await page.locator(shown).isVisible(), true)
+    assert.equal(await page.locator(width < 700 ? '.way-wide' : '.way-tall').isVisible(), false)
+    const cut = (): Promise<number> => page.locator(shown).evaluate(el => Number(getComputedStyle(el).getPropertyValue('--cut') || 1))
+    const top = await page.evaluate(() => { let y = 0; for (let el = document.querySelector<HTMLElement>('.way'); el; el = el.offsetParent as HTMLElement | null) y += el.offsetTop; return y })
+    await page.evaluate(y => scrollTo(0, y), top - height * 0.8)
+    await page.waitForTimeout(200)
+    const early = await cut()
+    const length = await page.evaluate(() => document.querySelector<HTMLElement>('#route')!.offsetHeight)
+    await page.evaluate(y => scrollTo(0, y), top + length * 0.5)
+    await page.waitForTimeout(200)
+    assert.ok(early < 0.5, `the trail was drawn before it was seen: ${early}`)
+    assert.ok(await cut() >= 1, 'the trail did not reach the display')
+    assert.match((await page.locator('.way-wide title').textContent()) ?? '', /none of it passes through the service/)
   }, { context: { viewport: { width, height } } })
 }
 
-for (const width of [1024, 1440, 1920]) {
-  test(`every plate says its thing at one size at ${width} wide, and the list ends at the page's margin`, async ({ page, base }) => {
-    await page.goto(`${base}/?live=0`)
+test('a display that waits goes through its day as the page is moved', async ({ page, base }) => {
+  await page.goto(base)
+  await ready(page)
+  const skies = page.locator('.skies')
+  assert.equal(await skies.getAttribute('data-hour'), 'dawn')
+  const [top, length] = await page.evaluate(() => { const leg = document.querySelector<HTMLElement>('#sky')!; return [leg.offsetTop, leg.offsetHeight] })
+  await page.evaluate(y => scrollTo(0, y), top + length - page.viewportSize()!.height)
+  await page.waitForFunction(() => document.querySelector('.skies')?.getAttribute('data-hour') === 'night')
+  assert.match(await page.locator('.skies .wide .face-now').innerText(), /^(11|23):00/)
+}, { context: { viewport: { width: 1440, height: 900 }, locale: 'en-GB' } })
+
+test('what works today is said once, and no app is made out to be in a store', async ({ page, base }) => {
+  await page.goto(base)
+  const said = await page.locator('#where').innerText()
+  assert.match(said, /From a browser to a display on a Linux PC: that is what runs today/)
+  assert.match(said, /in testing/i)
+  assert.match(said, /None of them is in a store yet/)
+  assert.equal((said.match(/in testing/gi) ?? []).length, 2, 'every line says "In testing" again')
+  assert.doesNotMatch(await page.locator('body').innerText(), /app store|play store|download the app|chromecast|airplay as|\u2014/i)
+  assert.equal(await page.getByRole('link', { name: 'What each app does, and how to build it' }).getAttribute('href'), '/apps')
+})
+
+test('the page ends in the room, with the display on the wall and the box for the code once more', async ({ page, base }) => {
+  await page.goto(base)
+  await ready(page)
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#end .leg-in')!).opacity) === 1)
+  assert.equal(await page.locator('.wall .face-code').innerText().then(text => text.replace(/\s+/g, ' ')), 'K7 4M9X')
+  // The display's face lies on the display in the picture.
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains('roomy')), true)
+  const room = await page.evaluate(() => { const img = document.querySelector<HTMLImageElement>('.air-stills img[data-station="room"]')!; return [img.currentSrc, getComputedStyle(img).opacity] })
+  assert.match(room[0]!, /flight-room-wide\./)
+  assert.equal(room[1], '1')
+  const again = page.locator('#code-again-input')
+  await again.pressSequentially('k74m9x', { delay: 20 })
+  await arrived(page)
+  assert.equal(new URL(page.url()).hash, '#code=K74M9X')
+}, { context: { viewport: { width: 1440, height: 900 } } })
+
+for (const [width, height] of [[360, 640], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 1080], [844, 390]] as const) {
+  test(`at ${width} by ${height} nothing runs out of the window, and the first screen has the code, the sentence and the way on`, async ({ page, base }) => {
+    await page.goto(base)
     await ready(page)
-    const sizes = await page.locator('.plate:not(.plate-night) h2').evaluateAll(all => all.map(el => getComputedStyle(el).fontSize))
-    assert.equal(sizes.length, 4)
-    assert.equal(new Set(sizes).size, 1, `the plates' headlines are ${sizes.join(', ')}`)
-    assert.ok(parseFloat(sizes[0]!) <= 56, 'a headline is larger than anything else on the page')
-    const edges = await page.evaluate(() => [[document.querySelector('.top nav')!], [...document.querySelectorAll('.where .state')]].map(all => Math.round(Math.max(...all.map(el => el.getBoundingClientRect().right)))))
-    assert.equal(edges[1], edges[0], 'the list does not end where the top ends')
-  }, { context: { viewport: { width, height: Math.round(width * 0.5625) } } })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the page is wider than the window')
+    const box = (await field(page).boundingBox())!
+    assert.ok(box.y > 40 && box.y + box.height < height, 'the box for the code is not on the first screen')
+    const head = (await page.locator('h1').boundingBox())!
+    assert.ok(head.y + head.height < height, 'the sentence is not on the first screen')
+    if (height > 520) {
+      const down = (await page.locator('.down-tip').boundingBox())!
+      assert.ok(down.y + down.height < height, 'the way on is under the fold')
+      const words = await page.locator('.hero-in > *').evaluateAll(all => Math.max(...all.map(el => el.getBoundingClientRect().bottom)))
+      assert.ok(words < down.y - 30, `the words of the first screen reach the edge of the world: ${words} and ${down.y}`)
+    }
+    const length = await page.evaluate(() => document.documentElement.scrollHeight / innerHeight)
+    if (width >= 1024) assert.ok(length < 13.2, `the page is ${length.toFixed(1)} windows long`)
+    for (let y = 0; y < length * height; y += height * 0.5) {
+      await page.evaluate(top => scrollTo(0, top), y)
+      await page.waitForTimeout(30)
+    }
+    const out = await page.evaluate(() => [...document.querySelectorAll('main *')].filter(el => !el.closest('pre, .air, .arrive, .down, .way-cover, .screen, .wall') && el.getBoundingClientRect().width > 0 && (el.getBoundingClientRect().right > innerWidth + 1 || el.getBoundingClientRect().left < -1)).map(el => `${el.tagName}.${el.className}`))
+    assert.deepEqual(out, [])
+  }, { context: { viewport: { width, height } } })
 }
 
-test('the hours of the day are written as the visitor writes the time', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0&hour=18.4`)
+test('every link and button of the page can be reached with the keyboard, in the order of the page', async ({ page, base }) => {
+  await page.goto(base)
   await ready(page)
-  assert.deepEqual(await page.locator('.clock time').allTextContents(), ['6:24', '12:30', '6:24', '7:12'])
-  assert.equal(await page.locator('.face-now').innerText().then(text => text.replace(/\s+/g, ' ').trim()), '7:18 am 9°')
-}, { context: { locale: 'en-US', viewport: { width: 1440, height: 900 } } })
-
-test('where the day has 24 hours, so have the clocks, and the display has no half of the day', async ({ page, base }) => {
-  await page.goto(`${base}/?live=0&hour=18.4`)
-  await ready(page)
-  assert.deepEqual(await page.locator('.clock time').allTextContents(), ['18:24', '12:30', '18:24', '19:12'])
-  assert.equal(await page.locator('.face-half').isVisible(), false)
-  // Engines differ on whether a German clock writes a nought before the seven.
-  assert.match((await page.locator('.face-time').textContent()) ?? '', /^0?7:18$/)
-}, { context: { locale: 'de-DE', viewport: { width: 1440, height: 900 } } })
-
-test('the sky of the first screen and its ink go with the hours while the page stays open', async ({ page, base }) => {
-  const at = async (hour: number, minute: number): Promise<Record<string, string | undefined>> => {
-    await page.clock.setSystemTime(new Date(Date.UTC(2026, 11, 28, hour, minute)))
-    // The page looks at the clock once a minute.
-    await page.clock.runFor(61_000)
-    return page.evaluate(() => ({ ...document.documentElement.dataset, top: document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content }))
+  const order: string[] = []
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press('Tab')
+    const now = await page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return el && el !== document.body ? `${el.tagName} ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}|${Math.round(el.getBoundingClientRect().top)}` : '' })
+    if (!now) break
+    order.push(now)
   }
-  await page.clock.install({ time: new Date(Date.UTC(2026, 11, 28, 15, 10)) })
-  await page.goto(`${base}/?live=0`)
-  await ready(page)
-  assert.deepEqual(await at(15, 10), { sky: 'gold', code: 'dark', foot: 'dark', ink: 'light', top: '#3f70a9' })
-  assert.deepEqual(await at(19, 30), { sky: 'night', code: 'light', foot: 'light', ink: 'light', top: '#0b1022' })
-  assert.deepEqual(await at(9, 15), { sky: 'gold', code: 'dark', foot: 'dark', ink: 'light', top: '#3f70a9' })
-  assert.deepEqual(await at(11, 30), { sky: 'day', code: 'light', foot: 'dark', ink: 'light', top: '#2161b8' })
-  assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('.plate-now .sky')!).backgroundImage), /sky-day-/)
-}, { context: { timezoneId: 'Europe/London', viewport: { width: 1440, height: 900 } } })
+  const names = order.map(entry => entry.split('|')[0]!)
+  const at = (name: string): number => names.findIndex(entry => entry.includes(name))
+  for (const name of ['Scroll down to learn more', 'Your screen', 'The camera', 'What is known, and by whom', 'What each app does', 'Run your own', 'Licence']) assert.ok(at(name) >= 0, `the keyboard never reaches "${name}": ${names.join(' / ')}`)
+  assert.ok(at('Scroll down') < at('Your screen') && at('The camera') < at('What is known') && at('What is known') < at('What each app does') && at('What each app does') < at('Licence'))
+  // Whatever has the keyboard is in the window, and can be seen.
+  for (const entry of order) { const top = Number(entry.split('|')[1]); assert.ok(top > -2 && top < 900, `${entry} has the keyboard and is not in the window`) }
+  const seen = await page.evaluate(() => { let el = document.activeElement as HTMLElement | null, opacity = 1; for (; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity); return opacity })
+  assert.ok(seen > 0.9, 'the last link has the keyboard and cannot be seen')
+  // Less motion, so that the page is where the keyboard is at once and not on its way there.
+}, { context: { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' } })
 
-test('the whole page under the policy of the service: the live sky, every plate, and nothing from anywhere else', async ({ page, base, requests }) => {
-  // `live=1` takes a graphics card that draws in software too, which is all a machine for tests has.
-  await page.goto(`${base}/?live=1`)
+test('the whole page under the policy of the service: every picture of the flight, and nothing from anywhere else', async ({ page, base, requests }) => {
+  await page.goto(base)
   await ready(page)
-  if (engine === 'chromium') await page.waitForFunction(() => document.querySelector('.sky-live canvas') !== null, null, { timeout: 30_000 })
-  else await page.waitForTimeout(1500)
   const length = await page.evaluate(() => document.documentElement.scrollHeight)
   for (let y = 0; y < length; y += 300) {
     await page.evaluate(top => scrollTo(0, top), y)
     await page.waitForTimeout(40)
   }
   await page.waitForLoadState('networkidle')
-  if (engine === 'chromium') assert.ok(requests.some(url => url.includes('/assets/sky.')), 'the scene was never asked for')
-  assert.ok(requests.some(url => url.includes('sky-night')), 'the last sky was never asked for')
-  const where = await page.locator('.where li').count()
-  assert.ok(where >= 10, 'the list of what exists is on the page')
+  for (const station of ['fall', 'tops', 'among', 'sea', 'dusk', 'town', 'field', 'house', 'window', 'room']) assert.ok(requests.some(url => url.includes(`/assets/flight-${station}-tall.`)), `the picture of ${station} was never asked for`)
+  assert.ok(!requests.some(url => /flight-\w+-wide\./.test(url)), 'a phone was sent the wide pictures')
+  assert.ok(!requests.some(url => url.includes('/assets/sky.')), 'the old scene was asked for')
+  assert.ok(requests.some(url => url.includes('sky-night')), 'the last sky of the display that waits was never asked for')
   for (const href of await page.locator('a[href]').evaluateAll(links => links.map(link => link.getAttribute('href')!))) {
     assert.match(href, /^(\/|#|https:\/\/github\.com\/caelen-cater\/contrail(\/|$))/, `a link leads somewhere unexpected: ${href}`)
   }
+  const ids = await page.locator('[id]').evaluateAll(all => all.map(el => el.id))
+  assert.equal(new Set(ids).size, ids.length, 'two things on the page have the same name')
+  assert.doesNotMatch(await page.evaluate(() => { const copy = document.body.cloneNode(true) as HTMLElement; for (const pre of copy.querySelectorAll('pre, code')) pre.remove(); return copy.textContent ?? '' }), /\brelay|\bpeer|pairing|\bsession|chromecast|\u2014/i)
 })
+
+test('nothing of the lower parts is fetched before the flight is near it', async ({ page, base, requests }) => {
+  await page.goto(base)
+  await ready(page)
+  await page.waitForLoadState('networkidle')
+  assert.ok(!requests.some(url => /flight-(sea|dusk|town|field|house|window|room)-/.test(url)), `pictures of the lower parts were fetched on the first screen: ${requests.filter(url => url.includes('flight-')).join(' ')}`)
+  assert.ok(!requests.some(url => /sky-(dawn|night|day|gold|dusk)-/.test(url)), 'the skies of the display that waits were fetched on the first screen')
+}, { context: { viewport: { width: 1440, height: 900 } } })
 
 test('without scripts the page reads the same, and says how to go on', async ({ page, base, requests }) => {
   await page.goto(base)
   assert.equal(await field(page).isVisible(), true)
   assert.equal(await page.locator('noscript a[href="/send"]').count(), 1)
-  assert.equal(await page.locator('.face-card').isVisible(), true)
+  assert.equal(await page.locator('#how .face-card').isVisible(), true)
   assert.equal(await page.locator('#how').isVisible(), true)
+  assert.equal(await page.locator('.way-tall').isVisible(), true)
+  assert.match((await page.locator('main').innerText()).replace(/\s+/g, ' '), /Only the two ends can see it\..*A display that waits shows the sky\..*Open, and yours to run\./)
   assert.ok(requests.some(url => url.includes('sky-fog')), 'the pictures are there without scripts')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
 }, { context: { javaScriptEnabled: false } })
 
 test('an address with nothing at it says so, with a way back', async ({ page, base }) => {
@@ -429,7 +515,7 @@ test('every link on every page leads to a page that is there, and to a place on 
   const places = new Map<string, Set<string>>()
   const links: [string, string][] = []
   for (const slug of EVERY) {
-    await page.goto(`${base}/${slug}${slug ? '' : '?live=0'}`)
+    await page.goto(`${base}/${slug}`)
     places.set(`/${slug}`, new Set(await page.locator('[id]').evaluateAll(all => all.map(el => el.id))))
     for (const href of await page.locator('a[href]').evaluateAll(all => all.map(link => link.getAttribute('href')!))) links.push([`/${slug}`, href])
   }

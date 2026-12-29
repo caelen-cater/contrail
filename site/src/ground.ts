@@ -9,9 +9,9 @@ import { ramp } from './flight.ts'
 const clamp = (value: number, low = 0, high = 1): number => Math.min(high, Math.max(low, value))
 
 /** How far the story is moved, in window heights, when each of its moments begins. Typing takes the first stretch. */
-const TYPING = [0.12, 0.56] as const
-const ASKS = 0.8
-const PLAYS = 1.1
+const TYPING = [0.08, 0.42] as const
+const ASKS = 0.6
+const PLAYS = 0.84
 /** Where the light in the code on the display's card is, as shares of its screen. */
 const CARD_LIGHT = [0.888, 0.892] as const
 const KINDS = ['screen', 'tab', 'file', 'link', 'photo', 'camera'] as const
@@ -26,6 +26,8 @@ export function startGround(calm: MediaQueryList): Ground {
   const says = send?.querySelector<HTMLElement>('.says') ?? null
   const kinds = [...document.querySelectorAll<HTMLButtonElement>('.kinds button')]
   const way = document.querySelector<HTMLElement>('.way')
+  const route = document.querySelector<HTMLElement>('.route')
+  const waits = document.querySelector<HTMLElement>('.waits')
   const skies = document.querySelector<HTMLElement>('.skies')
   const tall = skies?.querySelector<HTMLElement>('.display.tall') ?? null
   const hours = [...document.querySelectorAll<HTMLElement>('.hours')]
@@ -54,14 +56,6 @@ export function startGround(calm: MediaQueryList): Ground {
     el.style.setProperty(name, value)
   }
 
-  // Pictures are fetched when their part of the page is two windows away.
-  if ('IntersectionObserver' in window) {
-    const near = new IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add('lit'); near.unobserve(entry.target) }
-    }, { rootMargin: '200% 0px' })
-    for (const el of [story, send, skies, last]) if (el) near.observe(el)
-  } else for (const el of [story, send, skies, last]) el?.classList.add('lit')
-
   function place(el: HTMLElement): [number, number] {
     let top = 0
     for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) top += at.offsetTop
@@ -71,6 +65,12 @@ export function startGround(calm: MediaQueryList): Ground {
   const through = (el: HTMLElement, y: number): number => {
     const [top, tall] = tops.get(el) ?? [0, 1]
     return (y + height - top) / (height + tall)
+  }
+
+  /** How far a leg that is held still has been moved through: 0 as it is caught, 1 as it is let go. Elsewhere, how far its figure has crossed the window. */
+  const moved = (leg: HTMLElement | null, figure: HTMLElement, y: number, from: number, to: number): number => {
+    if (leg?.classList.contains('held')) { const [top, tall] = tops.get(leg) ?? [0, 1]; return ramp((y - top) / Math.max(1, tall - height), 0.04, 0.92) }
+    return ramp(through(figure, y), from, to)
   }
 
   function measure(): void {
@@ -106,7 +106,7 @@ export function startGround(calm: MediaQueryList): Ground {
     for (const leg of legs) {
       const [top, tall] = tops.get(leg) ?? [0, 0]
       const station = leg.dataset.station ?? ''
-      if (leg === name) list.push({ station, from: height * 0.62, to: height * 1.05 })
+      if (leg === name) list.push({ station, from: height * 0.6, to: height * 1.05 })
       else if (leg === last) {
         list.push({ station: 'house', from: top - height * 0.28, to: top + height * 0.16 })
         list.push({ station, from: (tops.get(room!)?.[0] ?? top) - height * 0.2, to: top + tall })
@@ -131,9 +131,9 @@ export function startGround(calm: MediaQueryList): Ground {
     // The two sentences about the name, one after the other, in the same place.
     if (name) {
       const at = y / height
-      const first = ramp(at, 0.5, 0.74) * (1 - ramp(at, 1.02, 1.2)), second = ramp(at, 1.22, 1.4) * (1 - ramp(at, 1.62, 1.78))
+      const first = ramp(at, 0.56, 0.68) * (1 - ramp(at, 0.9, 1)), second = ramp(at, 1.02, 1.12) * (1 - ramp(at, 1.25, 1.4))
       for (const [i, line] of lines.entries()) {
-        const said = i === 0 ? first : second, from = i === 0 ? 0.5 : 1.22
+        const said = i === 0 ? first : second, from = i === 0 ? 0.56 : 1.02
         write(line, '--said', said.toFixed(3), `line${i}`)
         write(line, '--shift', `${((from + 0.35 - at) * 26).toFixed(1)}px`, `shift${i}`)
       }
@@ -197,18 +197,18 @@ export function startGround(calm: MediaQueryList): Ground {
       const at = through(show, y)
       if (at <= 0 || at >= 1) chosen = false
       else {
-        if (!chosen && !calm.matches) choose(KINDS[Math.min(5, Math.floor(ramp(at, 0.3, 0.74) * 6))]!)
+        if (!chosen && !calm.matches) choose(KINDS[Math.min(5, Math.floor(moved(send, show, y, 0.3, 0.74) * 6))]!)
         if (says && !calm.matches) write(says, '--lift', `${((0.5 - at) * 56).toFixed(1)}px`, 'says')
       }
     }
     if (way && !calm.matches) {
-      const at = through(way, y)
-      const arc = ramp(at, 0.34, 0.6)
-      write(way, '--hello', ramp(at, 0.2, 0.32).toFixed(3), 'hello')
+      const at = moved(route, way, y, 0.2, 0.64)
+      const arc = ramp(at, 0.24, 0.84)
+      write(way, '--hello', ramp(at, 0, 0.2).toFixed(3), 'hello')
       for (const [i, part] of parts.entries()) write(part.el, '--cut', (part.from + (part.to - part.from) * arc + (arc >= 1 ? 1 : 0.004)).toFixed(4), `cut${i}`)
       write(way, '--lit', arc > 0 && arc < 1 ? '1' : '0', 'lit')
-      write(way, '--played', ramp(at, 0.58, 0.64).toFixed(3), 'played')
-      write(way, '--sealed', ramp(at, 0.56, 0.64).toFixed(3), 'sealed')
+      write(way, '--played', ramp(at, 0.84, 0.96).toFixed(3), 'played')
+      write(way, '--sealed', ramp(at, 0.8, 0.96).toFixed(3), 'sealed')
       // The light at the head of the trail, on the same curve: each drawing says where its curve begins, bends and ends.
       for (const [i, head] of heads.entries()) {
         const [x0 = 0, y0 = 0, cx = 0, cy = 0, x1 = 1, y1 = 0] = head.curve
@@ -221,7 +221,7 @@ export function startGround(calm: MediaQueryList): Ground {
     if (skies) {
       const at = through(skies, y)
       if (at > 0 && at < 1 && !calm.matches) {
-        setHour(Math.min(4, Math.floor(ramp(at, 0.28, 0.74) * 5)))
+        setHour(Math.min(4, Math.floor(moved(waits, skies, y, 0.28, 0.74) * 5)))
         for (const [i, el] of hours.entries()) write(el, '--drift', `${((0.5 - at) * 9).toFixed(2)}%`, `drift${i}`)
         if (tall) write(tall, '--lift', `${((0.5 - at) * 70).toFixed(1)}px`, 'tall')
       }

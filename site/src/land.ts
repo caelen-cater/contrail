@@ -21,6 +21,7 @@ const air = document.querySelector<HTMLElement>('.air')
 const craft = air?.querySelector<HTMLElement>('.air-craft') ?? null
 const again = document.querySelector<HTMLElement>('.again')
 const wall = document.querySelector<HTMLElement>('.wall')
+const down = document.querySelector<HTMLElement>('.down')
 const ROOM = indexOf('room')
 const ground = startGround(calm)
 let stage: Stage | null = null
@@ -78,6 +79,8 @@ function paint(): void {
     craft.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) rotate(${(start.turn - 0.06 * on).toFixed(4)}rad)`
     craft.style.opacity = (1 - ramp(at, 1.5, 1.9)).toFixed(3)
   }
+  // The sign that the page goes on has done its work with the first turn of the wheel.
+  if (down) down.style.opacity = (1 - ramp(y / height, 0.04, 0.26)).toFixed(3)
   again?.classList.toggle('on', y > height * 0.55)
   ground.paint(y)
 }

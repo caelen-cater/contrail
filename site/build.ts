@@ -168,6 +168,7 @@ const fill: Record<string, string> = {
 const filled = (name: string, text: string, more: Record<string, string> = {}): string => text
   .replace(/<pre data-lang="([a-z]+)"(?: data-from="([^"]+)")?(?: data-free="(\d)")?>([\s\S]*?)<\/pre>/g, (_, language: string, from: string | undefined, free: string | undefined, code: string) => sample(code, language, from, Number(free ?? 0)))
   .replace(/\{\{gh:([^}]+)\}\}/g, (_, path: string) => github(path))
+  .replace(/\{\{asset:([\w.-]+)\}\}/g, (_, picture: string) => asset(picture))
   .replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
     const value = more[key] ?? fill[key]
     if (value === undefined) throw new Error(`${name} asks for {{${key}}}`)
