@@ -69,8 +69,8 @@ for (const query of SCENES) {
   while ((await box())['mode'] !== 'full' && !(await box())['ended'] && Date.now() - began < 90_000) await Bun.sleep(100)
   const came = (Date.now() - began) / 1000, { mode, ended, ...begin } = await box()
   if (mode !== 'full') { console.log(`${query}: pictures after ${came.toFixed(1)} s${ended ? `, because the sky was ${ended}` : ''} (${JSON.stringify(begin)})`); await page.close(); continue }
-  const seen = say(await watch(page)), { quality, cost, answer, first, ended: later } = await box()
-  console.log(`${query}: there after ${came.toFixed(1)} s, a first frame ${first} ms; step ${quality}, ${cost} ms of the card and ${answer} until that is heard; ${seen}${later ? `; then ${later}` : ''}`)
+  const seen = say(await watch(page)), { quality, cost, first, ended: later } = await box()
+  console.log(`${query}: there after ${came.toFixed(1)} s, a first frame ${first} ms; step ${quality}, ${cost} ms of the card; ${seen}${later ? `; then ${later}` : ''}`)
   await page.close()
 }
 await bare()

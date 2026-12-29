@@ -56,8 +56,7 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
 
   // The first picture is made in slices while the sky begins, so that a cast that starts meanwhile need not wait for it
   const first = () => { const { moment } = momentAt(seconds()); report = null; return moment }
-  const wait = quality === 'auto' ? await answerTime() : 0
-  const sky = await engine.makeSky(canvas, { quality, seed, budget: BUDGET + wait, stays: true, fade: 0, first: stands() ? null : first, lap: made => { box.dataset.made = made } })
+  const sky = await engine.makeSky(canvas, { quality, seed, budget: BUDGET, stays: true, fade: 0, first: stands() ? null : first, lap: made => { box.dataset.made = made } })
   // The land takes a few seconds longer than the sky, and the hill that this display stands on is on it.
   await sky.whole
   places = sky.places
@@ -165,9 +164,9 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
   }
   let step = '', stale = 0
   /** Which step the sky has found, and what a frame of it takes, for whoever looks at the page. */
-  const note = () => { box.dataset.quality = sky.quality ?? ''; box.dataset.cost = Math.round(Math.max(0, cost() - wait) * 10) / 10; box.dataset.answer = Math.round(wait * 10) / 10 }
+  const note = () => { box.dataset.quality = sky.quality ?? ''; box.dataset.cost = Math.round(cost() * 10) / 10 }
   /** Whether the card is too busy even with the plainest step. */
-  const tooMuch = () => quality === 'auto' && cost() > MOST + wait && sky.quality === 'least'
+  const tooMuch = () => quality === 'auto' && cost() > MOST && sky.quality === 'least'
   /** Whether this computer keeps up. Only what lasts counts: every computer is busy with something else now and then. */
   function pace(now) {
     const since = now - last
@@ -224,7 +223,7 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
           if (quality === 'auto' && middle > HOPELESS) return end('slow')
         }
         if (quality === 'auto' && (i < WARM ? performance.now() - began > 2 * PROOF : took.some(ms => ms > 5 * HOPELESS))) return end('slow')
-        const found = quality !== 'auto' || (cost() > 0 && (cost() <= BUDGET + wait || sky.quality === 'least'))
+        const found = quality !== 'auto' || (cost() > 0 && (cost() <= BUDGET || sky.quality === 'least'))
         const late = performance.now() - began > PROOF
         if (i >= (late ? 12 : 40) && seen && (found || late)) break
       }
@@ -263,26 +262,8 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
 async function done(gl) {
   const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
   gl.flush()
-  while (sync && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise(rest => setTimeout(rest, 1))
+  while (sync && (gl.flush(), gl.clientWaitSync(sync, 0, 0)) === gl.TIMEOUT_EXPIRED) await new Promise(rest => setTimeout(rest, 1))
   gl.deleteSync(sync)
-}
-
-/**
- * How long it takes in this browser to hear that the card is done, when it had next to nothing to do, in ms. It comes on
- * top of whatever a frame is said to cost, and must not make a good card look like a poor one.
- */
-async function answerTime() {
-  const gl = document.createElement('canvas').getContext('webgl2'), took = []
-  if (!gl) return 0
-  for (let i = 0; i < 9; i++) {
-    await new Promise(requestAnimationFrame)
-    const from = performance.now()
-    gl.clearColor(i / 9, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT)
-    await done(gl)
-    took.push(performance.now() - from)
-  }
-  gl.getExtension('WEBGL_lose_context')?.loseContext()
-  return Math.min(12, took.sort((a, b) => a - b)[4])
 }
 
 /** The air up where aircraft fly, east and south: it carries old trails across the view, and off it above the clouds, where one could drift into the camera. */
