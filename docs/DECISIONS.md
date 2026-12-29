@@ -141,6 +141,9 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A scanned link leaves the address at once, and the tab keeps it.** It used to stay until the display remembered the browser, which a display that asks nobody never does. `sessionStorage` is gone with the tab, is not in the history and not in a screenshot, and lets a reload find the display again.
 - **The first stylesheet stays for the desktop app.** `apps/desktop/ui` imports `styles/main.css`. The page itself uses `send.css`.
 - **On a connection that carries less than 1 Mbit/s the sound gets 64 kbit/s, and 192 again above 2.** Chrome sets aside for the sound all that it may take, whether it needs it or not. At 300 kbit/s that left 50 for the picture, and a third more pictures come now.
+- **A cast that was stopped on the page is gone at once, whatever the display still says.** For a quarter of a second the page said that somebody's screen "goes on without it", which is the opposite of what they had just asked for. If the display never heard of it, its word counts again.
+- **A browser that goes by an earlier no is told from one that may not share.** Firefox keeps a cancelled question for the tab until the person reloads the page, and a reload that the page makes itself does not count, so there is no button for it.
+- **"Open in the app" is offered on phones, on pages of any other site than contrail.sh, and nowhere else.** Links of contrail.sh open the app by themselves. Most people have none, and nothing can be downloaded yet.
 
 ## Design
 
