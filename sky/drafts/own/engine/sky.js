@@ -67,7 +67,7 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', parts = [], .
       ...over.values,
     }
     const same = (a, b) => a.every((v, i) => v === b[i])
-    const still = before && same(uNow, before.uNow) && dot(values.uKey, before.uKey) > 1 - 1e-9 && same(key.light, before.uKeyLight) && haze === before.uHaze && Math.abs(time - before.uTime) < 0.5
+    const still = before && same(uNow, before.uNow) && dot(values.uKey, before.uKey) > 1 - 4e-7 && same(key.light, before.uKeyLight) && haze === before.uHaze && Math.abs(time - before.uTime) < 0.5
     if (!still) { around.draw(values); before = values }
     else Object.assign(before = { ...before }, { uTime: time })
     Object.assign(values, around.pictures, over.pictures, floor.pictures)

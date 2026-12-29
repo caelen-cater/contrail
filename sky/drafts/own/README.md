@@ -1,6 +1,6 @@
 # Sky, engine one
 
-A draft of the new sky: a renderer of our own in plain WebGL 2, without a library and without a build step. The air, the clouds, the light in them and a floor are worked out anew for every frame, in three dimensions, from the time and a seed. Nothing is fetched while it runs: every texture is made on the graphics card at the start. All of it together is about 30 KB compressed, before anybody has made it smaller.
+A draft of the new sky: a renderer of our own in plain WebGL 2, without a library and without a build step. The air, the clouds, the light in them and a floor are worked out anew for every frame, in three dimensions, from the time and a seed. Nothing is fetched while it runs: every texture is made on the graphics card at the start. All of it together is 27 KB when it is bundled and compressed.
 
 Open `index.html?shot=ground-noon&play` from any web server. The shots are in `shots.js`: `ground-noon`, `ground-evening`, `cruise`, `dive`, `close`, `night`. More words for the address: `quality=good` or `weak`, `scale=0.75` (a smaller canvas), `sun=high,around`, `place=x,z` (where in the field of clouds), `land=x,z` (over which ground), `haze=`, `seed=`, `trail` (an aircraft's trail, best with `ground-evening` after 40 seconds), `bench` (what a frame costs), `part=x,y,width` (a piece of the picture, enlarged).
 
@@ -40,7 +40,21 @@ The frame that the lead describes (matrices, sun, moon, night, exposure) maps on
 
 ## What it costs
 
-COSTS
+Measured in Chromium on GitHub's hosted Mac (an M1 as a virtual machine that others share, so the same frame differs by a third from run to run). Every frame waits for the card. A page that draws next to nothing takes 2.7 ms there, which is in all of these numbers.
+
+| Step | Canvas | Camera stands still | Camera moves |
+| --- | --- | --- | --- |
+| `full`: 1/4 of the rays, 144 steps, shafts | 1920x1080 | 21 to 29 ms | 22 to 29 ms |
+| `good`: 1/9 of the rays, a new sky every 4 frames | 1920x1080 | 5 to 9 ms on average | 15 to 20 ms |
+| `weak`: 1/9 of the rays, no shafts, every 6 frames | 1440x810 | 4 to 6 ms on average | about 10 ms |
+| `weak` | 1152x648 | 3 to 4.5 ms on average | |
+| `weak` | 960x540 | | 6 to 9 ms |
+
+Of a `full` frame about half is the march through the clouds, a third the passes at the size of the display. WebKit on the same machine is as fast (21 to 24 ms, `weak` 5 ms).
+
+**On a card with a tenth of this speed** the numbers say, and nobody has tried: `weak` at 1152x648 should need 15 to 30 ms for a frame on average while the camera stands still. That is at the edge for 30 frames a second and too much for a computer that is to stay quiet. There the display should draw 15 to 20 frames, or a smaller canvas; the wind is made up for between two skies, so fewer frames cost little. A dive on such a card needs a canvas of 960x540 or less, or a film.
+
+The first picture stands after 1.5 to 3 seconds on that Mac, shaders and volumes included. On a card with a tenth of the speed expect ten or more. `ready()` does this in small pieces, so the page stays usable.
 
 Memory on the card at 1920x1080: about 165 MB on the full step, about 80 MB on the weak one at three quarters of the size.
 
@@ -57,7 +71,7 @@ Memory on the card at 1920x1080: about 165 MB on the full step, about 80 MB on t
 
 ## For GLES 3 and Metal
 
-The shaders are plain GLSL ES 3.00: no loops that WebGL alone allows, no extension but drawing into half floats. A port needs the eleven small passes of `picture.js` and `air.js`, the march, and the making of the volumes, about as much code around the shaders as `gl.js`, `sky.js` and `grow.js` have now (some 350 lines).
+The shaders are plain GLSL ES 3.00: no extension but drawing into half floats. A port needs the small passes of `picture.js` and `air.js`, the march, and the making of the volumes, about as much code around the shaders as `gl.js`, `sky.js` and `grow.js` have now (some 350 lines).
 
 ## Licences
 
