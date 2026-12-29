@@ -98,10 +98,23 @@ public final class SkyWindow: NSObject, LivingSky {
         if !isOver { gone("failed", (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription) }
     }
 
-    /// Runs a script in the page, for a test.
+    #if DEBUG
+    /// Runs a script in the page.
     public func ask(_ script: String) async -> String {
         do { return try await web.callAsyncJavaScript(script, contentWorld: .page).map { "\($0)" } ?? "" } catch { return "\(error)" }
     }
+
+    /// What WebKit says that it shows. The screen of a Mac inside of another, as GitHub's are, leaves out whatever a page draws with
+    /// the graphics card.
+    public func picture() async -> Data? {
+        guard let image = try? await web.takeSnapshot(configuration: nil) else { return nil }
+        #if os(macOS)
+        return image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(using: .jpeg, properties: [.compressionFactor: 0.92])
+        #else
+        return image.jpegData(compressionQuality: 0.92)
+        #endif
+    }
+    #endif
 }
 
 extension SkyWindow: WKNavigationDelegate {

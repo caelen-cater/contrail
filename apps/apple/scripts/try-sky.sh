@@ -68,6 +68,12 @@ if [ -d "$app" ]; then
     printf '#!/bin/sh\nxcrun simctl io "%s" screenshot "%s/$1.png"\n' "$device" "$pictures" > build/picture-$name.sh
     chmod +x build/picture-$name.sh
     try "$name-sky" build/picture-$name.sh start_simulator
+    [ $answer = 4 ] || {
+      xcrun simctl io "$device" recordVideo --codec h264 --force "$pictures/${one%%:*}-sky.mp4" > /dev/null 2>&1 &
+      film=$!
+      sleep 14
+      kill -INT $film && wait $film || true
+    }
     # Another app in front of it for a while, and back.
     xcrun simctl launch "$device" com.apple.Preferences > /dev/null && sleep 8
     xcrun simctl launch "$device" sh.contrail.app > /dev/null

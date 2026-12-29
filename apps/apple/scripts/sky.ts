@@ -9,6 +9,7 @@
  * draw here: the Macs with Intel's processor that GitHub rents out lose what a page has of their graphics card at once. With BACK=1 the app has just
  * been in the background. With LOOK=1 it only waits for the sky and takes a picture.
  */
+import { writeFileSync } from 'node:fs'
 import { spawn, spawnSync } from 'bun'
 import { onPort, type State, until } from './puppet.ts'
 
@@ -20,6 +21,12 @@ const look = () => display.tell('state') as Promise<Shown>
 const sky = async () => (await look()).sky
 const ask = async (script: string) => ((await display.tell(`ask ${script}`)) as Shown).sky.answer
 const picture = async (name: string) => { await spawn([...camera, `${set}-${name}`], { stdout: 'ignore', stderr: 'ignore', timeout: 20_000, killSignal: 'SIGKILL' }).exited }
+/** What the page itself shows, without the words in front of it. */
+const snapshot = async (name: string) => {
+  const { answer } = ((await display.tell('snapshot').catch(() => ({ sky: {} }))) as Shown).sky
+  if (answer && answer.length > 1000) writeFileSync(`build/pictures/${set}-${name}.jpg`, Buffer.from(answer, 'base64'))
+  await ask("return ''").catch(() => {})
+}
 /** The processes of web pages on this Mac, those in its simulators included, and what they hold. */
 const pages = () => spawnSync(['sh', '-c', "ps -axo rss=,comm= | grep -E 'WebContent|WebKit.GPU' | awk '{n++; s+=$1} END {printf \"%d processes, %d MB\", n, s/1024}'"]).stdout.toString()
 /** Seconds. */
@@ -52,7 +59,7 @@ const comes = async () => {
   await until('the picture to go from in front of it', async () => !(await sky()).picture, 10)
 }
 if (process.env['LOOK']) {
-  await step('it can be seen', async () => { await comes(); await Bun.sleep(4000); await picture('living') })
+  await step('it can be seen', async () => { await comes(); await Bun.sleep(4000); await picture('living'); await snapshot('page') })
   process.exit(failed ? 1 : 0)
 }
 if (process.env['BACK']) {
@@ -72,7 +79,7 @@ await step('the living sky comes out from behind it', async () => {
   const { notes, light } = await sky()
   await Bun.sleep(4000)
   await picture('living')
-  await Bun.sleep(8000)
+  for (let i = 0; i < 4; i++) { await snapshot(`page-${i}`); await Bun.sleep(1500) }
   await picture('living-later')
   return `it is ${light?.toFixed(2)} light at the foot, ${pages()}\n      ${notes.join('\n      ')}`
 })

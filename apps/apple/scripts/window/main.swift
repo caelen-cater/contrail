@@ -1,7 +1,6 @@
 // The page of the living sky in a window of its own, for scripts/try-window.sh: it says everything that the page says, and is
 // there in two minutes, where the apps take twenty.
 import AppKit
-import WebKit
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let words = CommandLine.arguments, folder = URL(filePath: words[1]), seconds = Double(words[2]) ?? 60
@@ -50,9 +49,7 @@ Task { @MainActor in
         }
     }
     // What WebKit itself says that it shows
-    if words.count > 4, let web = sky.view.subviews.first as? WKWebView, let picture = try? await web.takeSnapshot(configuration: nil), let data = picture.tiffRepresentation {
-        try? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])?.write(to: URL(filePath: words[4]))
-    }
+    if words.count > 4 { try? await sky.picture()?.write(to: URL(filePath: words[4])) }
     exit(0)
 }
 app.run()

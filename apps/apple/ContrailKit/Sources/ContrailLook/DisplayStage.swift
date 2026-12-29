@@ -134,6 +134,7 @@ extension Puppet {
         }
         #if !os(tvOS)
         more["ask"] = { [weak self] script in self?.answer = await (stage.living as? SkyWindow)?.ask(script) ?? "there is no page" }
+        more["snapshot"] = { [weak self] _ in self?.answer = await (stage.living as? SkyWindow)?.picture()?.base64EncodedString() ?? "" }
         #endif
     }
 }
