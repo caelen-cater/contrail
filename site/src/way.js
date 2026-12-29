@@ -56,10 +56,16 @@ export function viewAt(stations, state) {
   return { u: mix(a.u, b.u, t), turn: [mix(a.turn[0], b.turn[0], t), mix(a.turn[1], b.turn[1], t)], fov: a.fov === b.fov ? a.fov : 0, fovs: a.fov === b.fov ? null : [a.fov, b.fov, t], exposure }
 }
 
-/** A place of the house in metres of the world. */
+/**
+ * A place of the house in metres of the world, where the sky draws it. The land is laid round the earth: what stands
+ * at a height is drawn a little further out from the middle of the world than the map says (11 cm at the house), and
+ * a camera that is to stand square before a wall has to know.
+ */
+const ROUND = 6371000
 export function inHouse(home, [x, y, z]) {
-  const [q, , c] = home.look
-  return [home.at[0] + x * c + z * q, home.at[1] + y, home.at[2] - x * q + z * c]
+  const [q, , c] = home.look, px = home.at[0] + x * c + z * q, pz = home.at[2] - x * q + z * c
+  const r = px * px + pz * pz, s = Math.sqrt(ROUND * ROUND - r), drop = -r / (ROUND + s), high = home.at[1] + y - drop
+  return [px * (1 + high / ROUND), drop + high * s / ROUND, pz * (1 + high / ROUND)]
 }
 
 /** The weather on the way: a closed deck below until the camera is through it, then a fair evening. */

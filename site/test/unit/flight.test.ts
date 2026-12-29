@@ -88,7 +88,11 @@ test('in the room the camera stands square before the wall, so that the display 
   const across = [b![0]! - a![0]!, b![2]! - a![2]!]
   expect(across[0]! * moment.camera.forward[0]! + across[1]! * moment.camera.forward[2]!).toBeCloseTo(0, 6)
   expect(moment.camera.forward[1]).toBeCloseTo(0, 6)
-  expect(inHouse(places.home, [0, 0, 0])).toEqual([100, 20, -300])
+  // Close to the middle of the world the map and the round earth are the same to a hair.
+  const [x, y, z] = inHouse(places.home, [0, 0, 0])
+  expect(x).toBeCloseTo(100, 2)
+  expect(y).toBeCloseTo(20, 2)
+  expect(z).toBeCloseTo(-300, 2)
 })
 
 test('the display on the wall is in the window whatever its shape, half of a wide one and most of a narrow one', () => {
