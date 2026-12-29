@@ -82,7 +82,9 @@ if (!isLinux) await step('its sound comes too', async () => {
     return (out?.['media-source.totalAudioEnergy'] ?? 0) > 0.001 && (inn?.['inbound-rtp.packetsReceived'] ?? 0) > 50 && { ...out, ...inn }
   }, 20)
   console.log(`      ${JSON.stringify(all)}`)
-  const ages = Object.entries(all).filter(([name]) => /age of the pictures|pictures a second/.test(name))
+  // The first seconds are those of a connection that is still finding its speed.
+  await Bun.sleep(10_000)
+  const ages = Object.entries((await display.tell('count')).counts as Record<string, number>).filter(([name]) => /age of the pictures|pictures a second/.test(name))
   if (ages.length) console.log(`      from the sender's hand to the display's decoder: ${ages.map(([name, value]) => `${name}: ${value}`).join(', ')}`)
 })
 await step('the mirror goes on when its connection is replaced', async () => { await sender.tell('reconnect'); await Bun.sleep(4000); await live(); if (!/mirror/.test(String((await sender.tell('state')).mine))) throw new Error('the sender has given up') })
