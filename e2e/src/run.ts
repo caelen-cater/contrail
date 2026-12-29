@@ -620,6 +620,9 @@ const tests: Record<string, Test> = {
     const said = await ana.page.evaluate(() => (window as unknown as { said: string[] }).said)
     const wrong = said.find(words => /goes on without it|Playing on|Loading on/.test(words))
     expect(!wrong, `after Stop sharing the page said: ${wrong}`)
+
+    await receiver.call('PUT', 'display', { name: 'Larder' })
+    await ana.reads(/^Share to Larder/, 3000)
   },
 
   async 'a display that loses its power while it asks is not waited for'({ world, relay, browser, media }) {
