@@ -39,7 +39,9 @@ async function step(name: string, work: () => Promise<unknown>, again?: () => Pr
     await picture(`failed-${name.replace(/\W+/g, '-')}`)
   }
 }
-const live = (state = 'playing') => until(`the display to be ${state}`, async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === state }, 45)
+/** Seconds. A Mac that has a Linux and a simulator inside of it is slow at times. */
+const patience = isLinux ? 120 : 45
+const live = (state = 'playing') => until(`the display to be ${state}`, async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === state }, patience)
 const moves = async () => {
   // A display on Linux says where it is every few seconds only.
   const before = (await look()).cast!.position
@@ -82,7 +84,7 @@ await step('the file goes on when its connection is replaced', async () => {
 })
 const mirrors = async () => {
   void sender.tell('mirror').catch(() => {})
-  await until('the mirror', async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === 'playing' && /mirror/.test(String((await sender.tell('state')).mine)) }, 45)
+  await until('the mirror', async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === 'playing' && /mirror/.test(String((await sender.tell('state')).mine)) }, patience)
 }
 const rests = async () => { await sender.tell('stop').catch(() => {}); await Bun.sleep(3000) }
 await step('a mirror shows', async () => { await mirrors(); await Bun.sleep(2500); await picture('mirror') }, isLinux ? rests : undefined)
