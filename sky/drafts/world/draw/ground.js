@@ -9,7 +9,7 @@ const VERTEX = `
 layout(location = 0) in vec2 corner; layout(location = 1) in vec4 tile; // tile: x, z, size, where the next size begins
 uniform mat4 turn; uniform vec3 eye, sunTo; uniform float lift; uniform vec2 treeRing;
 out vec2 p, q; out vec3 far; out vec2 stand;
-${EARTH} ${MAP} ${DICE} ${FIELDS} ${LANDUSE}
+${EARTH} ${MAP} ${FIELDS.replace(/struct Field[^]*$/, '')} uniform sampler2DArray woods; uniform sampler2D grain;
 void main() {
   vec2 c = corner, at = tile.xy + c * tile.z;
   float k = smoothstep(.72, .98, length(vec3(at - eye.xz, lift)) / tile.w);
@@ -17,7 +17,7 @@ void main() {
   p = at; q = bend(at); float away = length(vec3(at - eye.xz, lift)), h = heightAt(at), roof = 0.;
   // Beyond the ring of single trees a wood is a layer of crowns that stands as high as they do
   float part = smoothstep(treeRing.x * .45, treeRing.x * .95, away) * smoothstep(12000., 8000., away);
-  if (part > 0. && h > 1.) { Field f = fieldAt(q); if (useOf(f).trees) { vec4 fact = factsAt(at); vec2 g = min(f.gap.xz, f.gap.yw); roof = part * smoothstep(1., 9., min(g.x, g.y)) * smoothstep(.12, 0., fact.z) * smoothstep(2., 10., fact.x) * smoothstep(1., 6., fact.y); } }
+  if (part > 0. && h > 1.) { float w; int l = mapFor(at, 0, w); roof = textureLod(woods, onMap(l, at), 0.).r; if (w < 1.) roof = mix(textureLod(woods, onMap(l + 1, at), 0.).r, roof, w); roof *= part; }
   far = fromEye(at, h + roof * (8.5 + 3. * textureLod(grain, at / 83., 0.).g), eye); stand = vec2(h, roof);
   gl_Position = turn * vec4(far, 1.);
 }`
@@ -107,10 +107,11 @@ void main() {
     vec3 n = normalize(vec3(-lean.x, 1., -lean.y)), to = sunTo.y < -.02 ? moonTo : sunTo; float steep = length(lean), soft = max(.4, across * .3), dark = shadeAt(at), sunFlat = min(length(sunTo.xz) / max(sunTo.y, .02), 30.);
     vec3 sun = (sunAt(at) + moonAt(at) * step(sunTo.y, -.02)) / PI, sky = skyAt(at, n) / PI;
     // Close by it is worked out, in several places of a pixel when it covers many things; far away it is looked up
-    float near = 1. - smoothstep(procedural * .6, procedural, across); Stuff s = Stuff(vec3(0.), 0., 0., 0., vec2(0.));
+    int far_ = 2; float inside = 1.; for (int i = 0; i < 2; i++) { vec2 e = abs((p - wideAt[i].xy) * wideAt[i].z * 2. - 1.); inside = 1. - smoothstep(.86, .97, max(e.x, e.y)); if (inside > 0.) { far_ = i; break; } }
+    float texel = 1. / (wideAt[far_].z * wideAt[far_].w), near = 1. - smoothstep(procedural * .55, procedural, across / texel); Stuff s = Stuff(vec3(0.), 0., 0., 0., vec2(0.));
     if (near > 0.) {
       vec2 qx = dFdx(q), qy = dFdy(q), toSun = normalize(sunTo.xz + 1e-5); // the sun's direction in the bent plane
-      float area = px.x * py.y - px.y * py.x; vec2 sunward = abs(area) < 1e-12 ? toSun : normalize(qx * (toSun.x * py.y - toSun.y * py.x) / area + qy * (px.x * toSun.y - px.y * toSun.x) / area); int count = int(clamp(ceil(size / 5.), 1., taps)); vec2 each = max((abs(qx) + abs(qy)) / sqrt(float(count)), vec2(.01));
+      float area = px.x * py.y - px.y * py.x; vec2 sunward = abs(area) < 1e-12 ? toSun : normalize(qx * (toSun.x * py.y - toSun.y * py.x) / area + qy * (px.x * toSun.y - px.y * toSun.x) / area); int count = int(clamp(ceil(size / 9.), 1., taps)); vec2 each = max((abs(qx) + abs(qy)) / sqrt(float(count)), vec2(.01));
       for (int i = 0; i < count; i++) {
         vec2 j = count == 1 ? vec2(0.) : vec2((float(i) + .5) / float(count) - .5, fract(float(i) * .618034 + .31) - .5);
         Stuff t = landAt(p + px * j.x + py * j.y, q + qx * j.x + qy * j.y, each, fact, size, length(far), stand.x, steep, sunward, sunFlat);
@@ -119,8 +120,8 @@ void main() {
       float m = 1. / float(count); s.colour *= m; s.wood *= m; s.shadow *= m; s.open *= m; s.lean *= m;
     }
     if (near < 1.) {
-      vec4 k = vec4(0.); float left = 1.;
-      for (int i = 0; i < 3 && left > 0.; i++) { vec2 e = (p - wideAt[i].xy) * wideAt[i].z; vec2 d = abs(e * 2. - 1.); float in_ = i == 2 ? 1. : 1. - smoothstep(.86, .97, max(d.x, d.y)); if (in_ > 0.) { k += left * in_ * textureGrad(wideLand, vec3(e, float(i)), px * wideAt[i].z, py * wideAt[i].z); left *= 1. - in_; } }
+      vec4 k = textureGrad(wideLand, vec3((p - wideAt[far_].xy) * wideAt[far_].z, float(far_)), px * wideAt[far_].z, py * wideAt[far_].z);
+      if (inside < 1. && far_ < 2) k = mix(textureGrad(wideLand, vec3((p - wideAt[far_ + 1].xy) * wideAt[far_ + 1].z, float(far_ + 1)), px * wideAt[far_ + 1].z, py * wideAt[far_ + 1].z), k, inside);
       vec4 r = texture(crowns, p / 170.); Stuff t = Stuff(k.rgb, k.a, 0., mix(1., r.z, k.a), k.a * (r.xy - .5) * 2.6); // crowns still give a wood its grain
       s = Stuff(mix(t.colour, s.colour, near), mix(t.wood, s.wood, near), s.shadow * near, mix(t.open, s.open, near), mix(t.lean, s.lean, near));
     }
@@ -130,7 +131,9 @@ void main() {
     c = s.colour * (sun * facing * dark + sky * mix(1., .35 + .65 * s.open, wood));
     // A road narrower than a cell of the map would be a row of dots: it is drawn wider there, and paler by as much
     float cells = mix(mapAt[min(l + 1, 4)].z, mapAt[l].z, w), more = .42 * cells * step(3., cells), asphalt = between(fact.y, -30., more, max(abs(dFdx(fact.y)) + abs(dFdy(fact.y)), .02)) * 3. / (3. + more);
-    c = mix(c, vec3(.125, .122, .118) * (sun * max(dot(n, to), 0.) * dark + sky), asphalt);
+    float path = smoothstep(.2, .5, fact.z) * between(fact.y, -1.05, 0., max(across, .02)), kerb = smoothstep(.2, .5, fact.z) * between(fact.y, -1.2, -1.05, max(across, .02));
+    vec3 road = mix(mix(vec3(.112, .110, .108), vec3(.175, .168, .155), path), vec3(.21, .205, .19), kerb) * (.88 + .24 * texture(grain, p / 5.7).r);
+    c = mix(c, road * (sun * max(dot(n, to), 0.) * dark + sky), asphalt);
     c += lampLight * fact.w * vec3(.95, .56, .24) * mix(s.colour * 2.6, vec3(.32), asphalt) * (1. - .7 * wood);
     if (length(far) < 900.) c += homeGlow(at, n) * mix(s.colour, vec3(.2), asphalt);
   }

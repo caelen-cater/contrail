@@ -101,7 +101,7 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
     if (gap > 17 && (!church || score > church.score)) church = { score, x, z, yaw: Math.PI / 2 + 0.12 }
   }
   if (church) taken.box(church.x, church.z, church.yaw, 34, 44, true)
-  const built = buildHouses(local, middle, size, streets, taken, seed + 200)
+  const built = buildHouses(local, middle, size, streets, taken, seed + 200, { hedges: true })
   const houses = built.houses, trees = built.trees, lamps = [...lightStreets(streets.slice(1, -1), 27, 5.4), ...lightStreets([{ points: front, half: 6.3 }], 24, 5.4), ...evenly(harbour.quay, 21).map(([x, z]) => { const [a, b] = harbour.out; return [x - a * 1.2, z - b * 1.2, 6.2, 0] })]
   if (church) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + 0.3 * unit2(i, seed), r = 21 + 5 * unit2(i, 3); trees.push([church.x + Math.cos(a) * r, church.z + Math.sin(a) * r, 0.7 + 0.5 * unit2(i, 9), unit2(i, 11)]) }
   for (let i = 0, put = 0; i < 900 && put < 150; i++) { // trees on the greens

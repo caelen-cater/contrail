@@ -112,7 +112,7 @@ export class Taken {
 }
 
 /** Houses along the streets: [x, z, turn, width, depth, height to the eaves, look, luck]. Doors face the street. */
-export function buildHouses(land, middle, size, streets, taken, seed, { least = 0 } = {}) {
+export function buildHouses(land, middle, size, streets, taken, seed, { hedges = false } = {}) {
   const roll = dice(seed + 1), houses = [], trees = []
   for (const street of streets) taken.line(street.points, street.half + 0.7)
   for (const street of streets) for (const side of [1, -1]) {
@@ -137,6 +137,14 @@ export function buildHouses(land, middle, size, streets, taken, seed, { least = 
       const quay = land.sea.at(hx, hz) < 55, r = roll()
       const wall = quay ? (r < 0.35 ? WHITE : r < 0.5 ? CREAM : r < 0.63 ? PINK : r < 0.76 ? BLUE : r < 0.9 ? YELLOW : STONE) : tint < 0.45 ? WHITE : tint < 0.66 ? CREAM : tint < 0.88 ? STONE : tint < 0.94 ? BRICK : YELLOW
       houses.push([hx, hz, yaw, w, d, high * 2.75 + 0.3, wall, roll()])
+      if (roll() < 0.42) { // a lower part at the back
+        const long = 3.2 + 1.8 * roll(), wide = Math.min(w * 0.75, 3.4 + 2 * roll()), e = d / 2 + long / 2 - 0.3, q = (w - wide) / 2 * (roll() < 0.5 ? 1 : -1), x2 = hx + nx * e + dx * q, z2 = hz + nz * e + dz * q
+        if (!taken.box(x2 + nx, z2 + nz, yaw, wide - 1, long - 1, false)) { taken.box(x2, z2, yaw, wide, long, true); houses.push([x2, z2, yaw, wide, long, 2.55, wall, roll() * 0.4 + 0.6]) }
+      }
+      if (hedges && dense < 0.45 && roll() < 0.5) { // a hedge at the end of the garden
+        const e = d / 2 + 11 + 5 * roll(), count = Math.floor((w + 5) / 1.7)
+        if (!taken.box(hx + nx * e, hz + nz * e, yaw, w + 4, 2, false)) for (let k = 0; k < count; k++) { const q = (k / (count - 1) - 0.5) * (w + 5); trees.push([hx + nx * e + dx * q, hz + nz * e + dz * q, 0.12 + 0.05 * roll(), 2 + roll()]) }
+      }
       if (dense < 0.7 && roll() < 0.55) {
         const e = d / 2 + 7 + 8 * roll(), q = (roll() - 0.5) * w
         trees.push([hx + nx * e + dx * q, hz + nz * e + dz * q, 0.35 + 0.4 * roll(), roll()])

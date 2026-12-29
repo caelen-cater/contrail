@@ -24,6 +24,13 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); o = vec4(h(p + ivec2(1, 0)) - h(
 const USE = `in vec2 spot; out vec4 o; ${MAP} ${DICE} ${FIELDS} ${USEFUL} uniform int level;
 void main() { o = usefulFor(fieldAt(mapAt[level].xy + (gl_FragCoord.xy - .5) * mapAt[level].z)); }`
 
+// Where woods stand, for the mesh of the ground, which lifts itself to their crowns.
+const WOODS = `in vec2 spot; out vec4 o; ${MAP} ${DICE} ${FIELDS} ${LANDUSE} uniform int level;
+void main() {
+  ivec2 i = ivec2(gl_FragCoord.xy); vec2 p = mapAt[level].xy + vec2(i) * mapAt[level].z; vec4 fact = texelFetch(facts, ivec3(i, level), 0); Field f = fieldAt(bend(p)); vec2 g = min(f.gap.xz, f.gap.yw);
+  o = vec4(useOf(f).trees ? smoothstep(1., 9. + mapAt[level].z * .3, min(g.x, g.y)) * smoothstep(.12, 0., fact.z) * smoothstep(2., 10., fact.x) * smoothstep(1., 6., fact.y) : 0.);
+}`
+
 // The ground with what stands on it: houses from the map, woods where the fields say so.
 const TOPS = `in vec2 spot; out vec4 o; ${MAP} ${DICE} ${FIELDS} ${LANDUSE} uniform highp sampler2D tall; uniform int level;
 void main() {
@@ -48,11 +55,12 @@ export class World {
     Object.assign(this, { gl, air, step, seed, skip, frames: {} })
     gl.getExtension('EXT_color_buffer_half_float'); this.fine = !!gl.getExtension('EXT_color_buffer_float')
     // What a step costs and gives. 3: nothing is spared, 2: ordinary computers, 1: small ones, 0: the least that is still this place
-    this.how = { map: [512, 512, 1024, 1024][step], wide: [512, 1024, 2048, 2048][step], shade: [512, 512, 1024, 1024][step], page: [512, 512, 1024, 1024][step], waves: [128, 128, 256, 256][step], taps: [1, 1, 2, 3][step], procedural: [3, 6, 10, 15][step], reach: [1.2, 1.5, 1.8, 2.2][step] }
+    this.how = { map: [512, 512, 1024, 1024][step], wide: [512, 1024, 2048, 2048][step], shade: [512, 512, 1024, 1024][step], page: [512, 512, 1024, 1024][step], waves: [128, 128, 256, 256][step], taps: [1, 1, 2, 3][step], procedural: [0.12, 0.3, 0.6, 0.9][step], reach: [1.1, 1.3, 1.6, 2][step] }
     this.water = new Water(gl, this.how.waves)
     this.ground = new Ground(gl, air.source, WATER)
     this.leanProgram = program(gl, WHOLE, LEAN, 'lean')
     this.useProgram = program(gl, WHOLE, USE, 'use')
+    this.woodsProgram = program(gl, WHOLE, WOODS, 'woods')
     this.topsProgram = program(gl, WHOLE, TOPS, 'tops')
     this.shadeProgram = program(gl, WHOLE, SHADE, 'shade')
     this.houses = new Houses(gl, air.source)
@@ -74,7 +82,7 @@ export class World {
     this.shades = texture(gl, { width: this.how.shade, deep: MAPS, format: 'r16f' })
     this.shadeNow = [0, 1].map(() => texture(gl, { width: this.how.shade, format: 'r16f' }))
     this.surface = texture(gl, { width: n, deep: MAPS, format: this.fine ? 'r32f' : 'r16f', near: true })
-    this.grain = texture(gl, { width: 512, format: 'rgba8', data: land.grain, levels: true, repeat: true, sharp: 4 }); this.grain.mips()
+    this.grain = texture(gl, { width: 512, format: 'rgba8', data: land.grain, levels: true, repeat: true }); this.grain.mips()
     let longest = 0
     for (const [i, m] of land.maps.entries()) {
       const at = performance.now()
@@ -87,6 +95,8 @@ export class World {
     this.slopes.mips()
     this.useful = texture(gl, { width: n, deep: MAPS, format: 'rgba8', near: true })
     for (let i = 1; i < MAPS; i++) { into(gl, this.frames, this.useful, i); this.useProgram.use().set(this.maps()); gl.uniform1i(this.useProgram.at('level'), i); whole(gl) }
+    this.woods = texture(gl, { width: n, deep: MAPS, format: 'r8' })
+    for (let i = 0; i < MAPS; i++) { into(gl, this.frames, this.woods, i); this.woodsProgram.use().set(this.maps()); gl.uniform1i(this.woodsProgram.at('level'), i); whole(gl) }
     const tall = texture(gl, { width: n, format: 'r8' })
     for (const [i, m] of land.maps.entries()) {
       gl.bindTexture(gl.TEXTURE_2D, tall.texture); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RED, gl.UNSIGNED_BYTE, m.tall)
@@ -107,11 +117,11 @@ export class World {
 
   /** The picture of the land from above, in three widths, a piece at a time. */
   async paint(land) {
-    const { gl } = this, n = this.how.wide, cells = [16, 64, 256], many = [2, 4, 5, 6][this.step], pieces = 4
+    const { gl } = this, n = this.how.wide, cells = [8, 32, 128], many = [2, 4, 5, 6][this.step], pieces = 4
     this.wideLand = texture(gl, { width: n, deep: 3, format: 'srgb8', levels: true, sharp: [2, 4, 8, 8][this.step] }); this.wideAt = new Float32Array(12)
     this.ground.wide.check?.()
     for (let i = 0; i < 3; i++) {
-      const m = land.maps[Math.min(i + 2, 4)], long = cells[i] * 2048, x = m.x0 + (m.n - 1) * m.cell / 2 - long / 2, z = m.z0 + (m.n - 1) * m.cell / 2 - long / 2; this.wideAt.set([x, z, 1 / long, n], i * 4)
+      const m = land.maps[[1, 3, 3][i]], long = cells[i] * 2048, x = m.x0 + (m.n - 1) * m.cell / 2 - long / 2, z = m.z0 + (m.n - 1) * m.cell / 2 - long / 2; this.wideAt.set([x, z, 1 / long, n], i * 4)
       for (let k = 0; k < pieces * pieces; k++) {
         const a = k % pieces, b = Math.floor(k / pieces)
         into(gl, this.frames, this.wideLand, i); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND)
@@ -166,7 +176,7 @@ export class World {
     const tiles = this.ground.choose(frame, planes, this.how.reach, lift)
     const on = smooth(0.12, 0.5, frame.night), pixel = 2 * Math.tan(frame.camera.fov / 2) / frame.size[1], k = [0.5, 0.7, 1, 1][this.step] * 0.00087 / Math.max(pixel, 0.0006)
     const houseRing = [4200 * k, 5600 * k], treeRing = [900 * k, 3900 * k]
-    const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.018 * frame.camera.exposure, screen: this.screen, time: frame.time, angle: pixel, calmAt: this.calm }
+    const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, woods: this.woods, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.018 * frame.camera.exposure, screen: this.screen, time: frame.time, angle: pixel, calmAt: this.calm }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE)
     const has = name => !this.skip.includes(name)
     if (has('ground')) this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: this.how.taps, procedural: this.how.procedural, wideLand: this.wideLand, wideAt: this.wideAt }, tiles)
@@ -201,7 +211,7 @@ function planesOf(m) {
 
 /** The roof of a wood from above: crowns beside crowns. Slopes in x and y, height, and a number for each tree. */
 function crowns(gl, frames) {
-  const t = texture(gl, { width: 1024, format: 'rgba8', levels: true, repeat: true, sharp: 4 }), CELLS = 20
+  const t = texture(gl, { width: 1024, format: 'rgba8', levels: true, repeat: true, sharp: 2 }), CELLS = 20
   const p = program(gl, WHOLE, `in vec2 spot; out vec4 o; ${DICE}
   vec2 tree(vec2 p) { // height, number
     ivec2 c = ivec2(floor(p)); float best = 0., name = 0.;

@@ -11,6 +11,7 @@ ${EARTH} ${MAP}
 void main() {
   vec2 p = one.xy; float g = heightAt(p), pitch = mix(.72, .92, fract(two.w * 7.)); if (one.w > 6.5) pitch = .36;
   vec3 s = vec3(across.x * two.x + across.y, up.x * two.z + up.y * two.y * .5 * pitch + up.z, across.z * two.y + across.w);
+  if (up.w > 2.5 && two.z < 2.7) s = vec3(0., -2., 0.); // no chimneys on the low parts
   float away = length(vec3(p.x - eye.x, g - eye.y, p.y - eye.z)), here = 1. - smoothstep(houseRing.x, houseRing.y, away);
   float c = cos(one.z), q = sin(one.z); mat3 m = mat3(c, 0., -q, 0., 1., 0., q, 0., c);
   vec3 t = up.w > 1.5 && up.w < 2.5 ? normalize(vec3(0., 1., sign(face.z) * pitch)) : face;
