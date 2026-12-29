@@ -235,8 +235,9 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
     }
 
     private fun begin() {
+        val from = System.nanoTime()
         val window = try {
-            SkyWindow(context, ::hear, ::leave)
+            SkyWindow(context, ::hear, ::leave).also { Log.info("the sky: a window for it after ${(System.nanoTime() - from) / 1_000_000} ms") }
         } catch (error: RuntimeException) {
             // A WebView that is being updated, or that somebody has taken out of the system.
             Log.error("there is no WebView", error)

@@ -17,13 +17,15 @@ export class Phone {
   view: View | undefined
   /** What this device says when it is a display itself. */
   display: State | undefined
+  /** What the sky behind the screens is, and why. */
+  sky = ''
   readonly scenes: string[] = []
   readonly #log: Subprocess<'ignore', 'pipe', 'inherit'>
   #pictures = 0
 
   private constructor(readonly folder: string, readonly device: string[]) {
     mkdirSync(folder, { recursive: true })
-    this.#log = spawn(['adb', ...device, 'logcat', '-v', 'raw', '-T', '1', '-s', 'ContrailDesk:I', 'ContrailState:I'], { stdout: 'pipe', stderr: 'inherit', stdin: 'ignore' })
+    this.#log = spawn(['adb', ...device, 'logcat', '-v', 'raw', '-T', '1', '-s', 'ContrailDesk:I', 'ContrailState:I', 'ContrailSky:I'], { stdout: 'pipe', stderr: 'inherit', stdin: 'ignore' })
     void this.#listen()
   }
 
@@ -41,13 +43,14 @@ export class Phone {
       rest = lines.pop()!
       for (const line of lines) {
         if (!line.startsWith('{')) continue
-        let said: View | State | { did: number }
+        let said: View | State | { did: number } | { behind: string }
         try {
-          said = JSON.parse(line) as View | State | { did: number }
+          said = JSON.parse(line) as typeof said
         } catch {
           continue // The log cuts a line that is too long.
         }
         if ('did' in said) this.#done.add(said.did)
+        else if ('behind' in said) this.sky = said.behind
         else if ('phase' in said) this.display = said
         else {
           this.view = said
@@ -70,6 +73,7 @@ export class Phone {
       for (const permission of ['CAMERA', 'RECORD_AUDIO', 'POST_NOTIFICATIONS']) await this.shell('pm', 'grant', APP, `android.permission.${permission}`).nothrow()
     }
     this.view = undefined
+    this.sky = ''
     await this.shell('am', 'start', '-W', '-n', MAIN, ...Object.entries(settings).flatMap(([key, value]) => ['--es', key, `'${value}'`]))
     await until('the app to start', () => this.view, 60_000)
   }

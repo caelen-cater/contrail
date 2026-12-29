@@ -49,7 +49,7 @@ internal fun staged(world: World): World = hour?.let { world.copy(hour = it) } ?
 @OptIn(DelicateCoroutinesApi::class)
 internal fun staged(sky: SkyStage): SkyStage {
     sky.wish = wish
-    GlobalScope.launch { sky.said.collect { Log.i("ContrailSky", it) } }
+    GlobalScope.launch { sky.said.collect { Log.i("ContrailSky", org.json.JSONObject().put("behind", it).toString()) } }
     return sky
 }
 

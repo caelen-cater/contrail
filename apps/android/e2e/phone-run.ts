@@ -693,6 +693,34 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.shell('cmd', 'uimode', 'night', 'no')
   },
 
+  async 'the sky behind the screens, and the living one when it is told to'() {
+    await phone.open()
+    await until('a word about the sky', () => phone.sky, 90_000)
+    expect(phone.sky.startsWith('finished pictures'), `it draws with the processor: ${phone.sky}`)
+    const why = phone.sky
+    // The processor draws it here, some pictures a minute, so the phone is a small one.
+    await phone.shell('wm', 'size', '270x600')
+    await phone.shell('wm', 'density', '105')
+    try {
+      await phone.open({ sky: 'living' })
+      await until('the sky, or a word about why not', () => phone.sky, 900_000)
+      await Bun.sleep(5000)
+      await phone.picture('sky-living')
+      // What lies under the buttons takes no fingers from them.
+      await phone.tap('Settings')
+      await phone.find('Known displays')
+      await phone.picture('sky-living-settings')
+      const { stdout } = await phone.shell('dumpsys', 'package', 'com.google.android.webview', 'com.android.webview').nothrow()
+      const version = Number(/versionName=(\d+)/.exec(stdout.toString())?.[1] ?? 0)
+      expect(phone.sky.startsWith('living') || version < 99, `there is no living sky with version ${version} of the WebView: ${phone.sky}`)
+      return `${why}; then ${phone.sky}`
+    } finally {
+      await phone.shell('wm', 'size', 'reset')
+      await phone.shell('wm', 'density', 'reset')
+      await phone.open({ sky: '' })
+    }
+  },
+
   async 'the conformance suite, as a sender'() {
     const doing: [RegExp, (...found: string[]) => Promise<void>][] = [
       [/(http\S+\/c\/\S+#k=\S+)/, async link => {

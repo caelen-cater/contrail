@@ -67,6 +67,8 @@ internal class SkyWindow(context: Context, private val hear: (JSONObject) -> Uni
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             setBackgroundColor(NIGHT)
+            // Its process is worth nothing to anybody while the page is not on the screen.
+            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
             settings.apply {
                 javaScriptEnabled = true
                 // The engine remembers which step this graphics card can keep up with.
