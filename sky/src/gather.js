@@ -28,15 +28,16 @@ vec4 old4(vec2 at) {
 void main() {
   vec2 scale = full / few, p = uv * few - 0.5 - nudge; ivec2 here = ivec2(floor(p + 0.5)), most = ivec2(few) - 1;
   vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 way = view.xyz / view.w; float slant = length(way) / -way.z; vec3 ray = normalize((fromView * vec4(way, 0.0)).xyz);
-  vec4 sum = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), least = vec4(1e4), top = vec4(0.0); float all = 0.0, best = 0.0, near = 4000.0, own = 0.0, around = 0.0;
+  vec4 sum = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), least = vec4(1e4), top = vec4(0.0); float all = 0.0, best = 0.0, near = 4000.0, own = 0.0, around = 0.0, solidOwn = 0.0, solidAll = 0.0, open = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most); vec4 s = texelFetch(light, c, 0); if (!sound(s)) continue; s = press(s); float f = farOf(c, slant);
     vec2 d = (vec2(here + ivec2(x, y)) - p) * scale; float d2 = dot(d, d), k = exp(-d2 * 1.1), r = exp(-d2 * 0.5 / dot(scale, scale) * 2.0);
-    sum += s * k; all += k; best = max(best, k); own += f * k;
+    sum += s * k; all += k; best = max(best, k); own += f * k; if (f < 3999.0) { solidOwn += f * k; solidAll += k; } else open++;
     mean += s * r; square += s * s * r; around += r; least = min(least, s); top = max(top, s); near = min(near, f);
   }
   if (around == 0.0) { around = 1.0; least = vec4(0.0); }
   mean /= around; vec4 spread = sqrt(max(square / around - mean * mean, 0.0)), now = all > 1e-3 ? sum / all : mean; own = all > 1e-3 ? own / all : near;
+  if (open > 0.0 && open < 5.0) own = solidAll > 1e-3 ? solidOwn / solidAll : near; // a pixel without a depth amid solid ones is a crack between two pieces of land
   vec4 was = clipBefore * vec4(ray * near * 1000.0 + moved, 1.0); vec2 then = was.xy / was.w * 0.5 + 0.5;
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
   float hurry = lost ? 9.0 : length((then - uv) * full), calm = 1.0 - smoothstep(0.02, 0.4, hurry);
