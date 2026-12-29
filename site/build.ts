@@ -1,6 +1,5 @@
 // Makes dist/: the landing page and the pages for reading, their stylesheets and scripts, the pictures and the type,
-// all with hashed names under /assets/, and the scene of the display's home screen as it is in apps/receiver-linux,
-// made smaller.
+// all with hashed names under /assets/, and the living sky of sky/ as one file with its worker.
 //
 //   bun run build
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -56,11 +55,11 @@ const dist = join(here, 'dist')
 await rm(dist, { recursive: true, force: true })
 await mkdir(join(dist, 'assets'), { recursive: true })
 
-// Pictures, type, the scene and the first script, which the page that sends has too.
+// Pictures, type, the living sky and the first script, which the page that sends has too. The painted scene of the
+// first landing page is no longer anybody's.
 const common = await shared()
-for (const [path, body] of common.files) await Bun.write(join(dist, path), body)
+for (const [path, body] of common.files) if (!path.startsWith(`${common.sceneFolder}/`)) await Bun.write(join(dist, path), body)
 const named = common.named
-const sceneFolder = common.sceneFolder
 // The type for code is GitHub's own file, as it is, so it keeps its name.
 {
   const bytes = new Uint8Array(await Bun.file(join(here, '../design/fonts/mona-sans-mono.woff2')).arrayBuffer())
@@ -155,7 +154,6 @@ const fill: Record<string, string> = {
   key: renderKey(platforms),
   sends: renderApps(platforms, 'sends', lines => sample(lines.join('\n'), 'bash')),
   shows: renderApps(platforms, 'shows', lines => sample(lines.join('\n'), 'bash')),
-  scene: `/${sceneFolder}/scene.js`,
   logo, qr, weather, platforms: render(platforms),
   origin: ORIGIN, og: '/contrail-sky.jpg',
   ...LINKS,
@@ -215,9 +213,9 @@ const kb = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`
 const assets = await readdir(join(dist, 'assets'))
 const poster = Math.max(...await Promise.all(assets.filter(name => /^sky-(dawn|day|gold|dusk|night)-/.test(name)).map(async name => (await sent(`assets/${name}`))[0])))
 const first = await total(['index.html', fill.land!.slice(1), fill.landjs!.slice(1), fill.font!.slice(1)])
-const scene = await total(['scene.js', 'almanac.js', 'camera.js', 'noise.js', 'painted.js', 'palette.js', 'ribbons.js', 'shaders.js', 'stage.js', 'traffic.js'].map(name => `${sceneFolder}/${name}`))
+const living = await total([common.engine.slice(1), common.engine.slice(1).replace('index.js', 'make/worker.js')])
 console.log(`the first screen: ${kb(first[0])} gzip, ${kb(first[1])} brotli (page, stylesheet, scripts and type: its sky is drawn by the stylesheet)`)
-console.log(`the scene:        ${kb(scene[0])} gzip, ${kb(scene[1])} brotli`)
+console.log(`the living sky:   ${kb(living[0])} gzip, ${kb(living[1])} brotli (fetched when the page is idle, where there is a graphics card)`)
 // The box for the code has to be there within a second on a slow phone.
 const LIMIT = 150 * 1024
 void poster
