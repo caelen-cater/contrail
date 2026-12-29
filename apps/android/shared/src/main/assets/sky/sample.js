@@ -15,8 +15,8 @@ void main() {
   seen = vec4(light, through);
 }`
 const WIDE = 320, HIGH = 180
-/** A frame of the sky at its step `low` takes as long as this many of these pictures. Measured on an Apple card, see README.md of the Android apps. */
-const LIKE = 40
+/** A frame of the display's view at the step `low` takes as long as this many of these pictures. Measured on one card, a hosted Mac's (e2e/page.ts with SAMPLE=1): others will differ by half or twice as much. */
+const LIKE = 24
 
 /** @returns about how many milliseconds a frame of the step `low` will take on this card */
 export async function sample(gl) {

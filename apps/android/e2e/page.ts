@@ -95,7 +95,11 @@ const tests: Record<string, () => Promise<string | void>> = {
     const { page, said, tell } = await open({ width: 1920, height: 1080 })
     const looks = await page.evaluate(async () => {
       const { sample } = await import(`${location.origin}/sample.js`) as { sample(gl: unknown): Promise<number> }, all: number[] = []
-      for (let i = 0; i < 8; i++) all.push(await sample(document.createElement('canvas').getContext('webgl2')))
+      for (let i = 0; i < 8; i++) {
+        const gl = document.createElement('canvas').getContext('webgl2')!
+        gl.getExtension('EXT_color_buffer_float')
+        all.push(await sample(gl))
+      }
       return all.map(v => Math.round(v * 100) / 100)
     })
     // What a frame of the display's own view takes at each step: twelve in one go, less what two take

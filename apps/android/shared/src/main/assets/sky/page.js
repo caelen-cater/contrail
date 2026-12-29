@@ -9,8 +9,8 @@ import { sample } from './sample.js'
 
 /** The names that drawing with the processor goes by, those of an emulator included. */
 const SOFTWARE = /llvmpipe|softpipe|lavapipe|swiftshader|swrast|software|basic render/i
-/** So many milliseconds for a frame of the step `low`, by what the first look says, are not worth the shaders. */
-const HOPELESS = 60
+/** So many milliseconds for a frame of the step `low`, by what the first look says, are not worth the shaders: 16 are what the sky may take, and the first look can be wrong by a factor of two. */
+const HOPELESS = 48
 
 /** The canvas has no more pixels than a television. The engine draws fewer than that on a telephone at any step, and would only enlarge its picture further. */
 const MOST = 1920 * 1080
