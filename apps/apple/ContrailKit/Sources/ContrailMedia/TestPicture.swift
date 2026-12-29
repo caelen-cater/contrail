@@ -8,14 +8,18 @@ import QuartzCore
 /// A picture that moves and a tone, where no screen can be captured: in a simulator, and on a computer that nobody sits at.
 @MainActor
 public final class TestPicture {
-    private var painter: Timer?
+    private var painter: (any DispatchSourceTimer)?
+    /// Its own thread, as the system's captures have one: a Mac app that nobody looks at runs its timers when it suits the system.
+    private let queue = DispatchQueue(label: "sh.contrail.pattern", qos: .userInteractive)
     public init() {}
 
     public func start(into feed: MirrorFeed, width: Int = 1280, height: Int = 720) {
         stop()
         // Only the timer has it.
         nonisolated(unsafe) var tick = 0
-        painter = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { _ in
+        let painter = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
+        painter.schedule(deadline: .now(), repeating: .nanoseconds(33_333_333), leeway: .milliseconds(1))
+        painter.setEventHandler { @Sendable in
             var made: CVPixelBuffer?
             CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &made)
             guard let buffer = made else { return }
@@ -41,10 +45,12 @@ public final class TestPicture {
             feed.put(buffer)
             if tick % 3 == 0 { feed.sound?.hum(from: tick / 3) }
         }
+        painter.resume()
+        self.painter = painter
     }
 
     public func stop() {
-        painter?.invalidate()
+        painter?.cancel()
         painter = nil
     }
 }
