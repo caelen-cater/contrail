@@ -28,9 +28,9 @@ import { World } from './world/world.js'
  * looked at; world, trails, air: the steps of those parts; phases: over how many frames a picture is spread while the camera stands still.
  */
 export const QUALITY = {
-  best: { inner: 1, most: 3.7e6, land: 0.8, landSamples: 4, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 3, trails: 'best', glare: 7, phases: 5 },
-  good: { inner: 1, most: 2.1e6, land: 0.62, landSamples: 4, often: 4, grid: 320, steps: 96, lights: 4, shafts: 8, samples: 4, air: 3, world: 2, trails: 'good', glare: 7, phases: 6 },
-  low: { inner: 0.7, most: 1.1e6, land: 0.62, landSamples: 2, often: 4, grid: 256, steps: 72, lights: 3, shafts: 6, samples: 2, air: 2, world: 1, trails: 'plain', glare: 6, phases: 6 },
+  best: { inner: 1, most: 3.7e6, land: 0.72, landSamples: 4, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 3, trails: 'best', glare: 7, phases: 5 },
+  good: { inner: 1, most: 2.1e6, land: 0.55, landSamples: 4, often: 4, grid: 320, steps: 96, lights: 4, shafts: 8, samples: 4, air: 3, world: 2, trails: 'good', glare: 7, phases: 6 },
+  low: { inner: 0.7, most: 1.1e6, land: 0.58, landSamples: 2, often: 4, grid: 256, steps: 72, lights: 3, shafts: 6, samples: 2, air: 2, world: 1, trails: 'plain', glare: 6, phases: 6 },
   least: { inner: 1 / 2, most: 0.55e6, land: 0.6, landSamples: 0, often: 4, grid: 192, steps: 56, lights: 3, shafts: 4, samples: 2, air: 1, world: 0, trails: 'least', glare: 5, phases: 6 },
 }
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 3: [4, 0, 8, 2, 6, 1, 7, 3, 5].map(i => [i % 3, Math.floor(i / 3)]), 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
