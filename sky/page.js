@@ -14,16 +14,21 @@ const momentAt = t => {
   if (ask.has('crop')) { const [x, y] = ask.get('crop').split(',').map(Number); moment.piece = [x / 1920, y / 1080, width / 1920, height / 1080, 16 / 9] }
   return moment
 }
+const long = []
+if (ask.has('took') && globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')) new PerformanceObserver(list => { for (const one of list.getEntries()) long.push(`${Math.round(one.duration)}@${Math.round(one.startTime)}`) }).observe({ entryTypes: ['longtask'] })
 film.ready = (async () => {
   const start = performance.now(); let at = start
   film.sky = await makeSky(canvas, {
     quality: ask.get('quality') ?? 'best', fade: play ? 1500 : 0, parts: Object.fromEntries((ask.get('without') ?? '').split(',').filter(Boolean).map(name => [name, false])),
     lap: name => { film.took[name] = Math.round(performance.now() - at); at = performance.now() },
   })
+  if (ask.has('took')) { // when the first picture stands, and what holds the page up from then on
+    film.sky.draw(momentAt(0)); film.sky.gl.readPixels(0, 0, 1, 1, film.sky.gl.RGBA, film.sky.gl.UNSIGNED_BYTE, new Uint8Array(4)); film.took.first = Math.round(performance.now() - start)
+  }
   await film.sky.whole
   if (ask.has('passes')) watch(film.sky)
   film.took.all = Math.round(performance.now() - start)
-  if (ask.has('took')) console.warn(`took ${JSON.stringify(film.took)}, ${Math.round(film.sky.bytes / 1048576)} MB of textures`)
+  if (ask.has('took')) console.warn(`took ${JSON.stringify(film.took)}, ${Math.round(film.sky.bytes / 1048576)} MB of textures, held up for ${long.join(' ')}`)
 })()
 film.ready.catch(error => console.error(error))
 film.draw = t => { for (let i = Number(ask.get('each') ?? 1) - 1; i >= 0; i--) film.sky.draw(momentAt(t - i / 240)); const wrong = film.sky.gl.getError(); if (wrong) console.error(`WebGL says ${wrong} at ${t}`) }
