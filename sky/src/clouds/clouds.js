@@ -194,7 +194,7 @@ void main() {
         if (s.x < -most) jump = min(jump, (-s.x - most) * 0.85 + 25.0 * cloudForm[k].x);
         else if (s.x > e.x) { e = s; q = here; n = k; }
       }
-      if (n < 0) { before = t; t += max(max(least, jump), t * 0.006); within = -1; continue; }
+      if (n < 0) { before = t; t += max(max(least, jump), t * 0.006 * cloudForm[cloudLayers - 1].x * (1.0 + 0.03 * float(max(i - 36, 0)))); within = -1; continue; } // the farther and the longer it has been under way, the larger are its strides
       float soft, crease, d = depthAt(n, q, e, wide, true, soft, crease);
       if (d <= 0.0) { before = t; t += max(least, min(jump, -d * 0.45)); within = -1; continue; }
       if (within != n) {
@@ -239,9 +239,8 @@ void main() {
       vec3 warm = mix(sun, vec3(grey), 0.38), source = over * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(warm, dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
         + mix(mix(sky, dim, cloudOver.x), sky, over) * lit.g * 0.17 * open + under * lit.b * 0.16 * open;
       float left = exp(-dense * stride);
-      glow += through_ * (1.0 - left) * source;
+      float took = through_ * (1.0 - left); glow += took * source; far += t * took; sum += took;
       through_ *= left;
-      far += t * through_; sum += through_;
       if (through_ < 0.012) break;
       t += stride;
     }
@@ -260,7 +259,7 @@ void main() {
   }
   where.g = shade / max(weight, 1e-4);
   if (sum > 0.0) {
-    float cover = clamp((1.0 - through_) / 0.988, 0.0, 1.0), haze = 1.0 - max(smoothstep(110e3, 230e3, far), smoothstep(45e3, 90e3, eyeUp.w)); glow *= haze; cover *= haze;
+    float cover = clamp((1.0 - through_) / 0.988, 0.0, 1.0), haze = 1.0 - max(smoothstep(110e3, 230e3, far), smoothstep(45e3, 90e3, eyeUp.w)); if (eyeUp.w < cloudOver.w) haze = mix(haze, 1.0, smoothstep(0.6, 0.9, cloudOver.x)) /* a closed cover goes on to the horizon */; glow *= haze; cover *= haze;
     vec3 left, air = airTo(eye + ray * far, left);
     light = vec4(glow * left + shaded(air, left, where.g) * cover, cover); where.r = far * 0.001;
   }

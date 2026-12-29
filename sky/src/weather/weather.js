@@ -47,7 +47,7 @@ const NAMES = {
   rain: o => ({ layers: [layer('scud', { ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', o)], falls: [rain(0.55)], veil: { sight: 9000, curtains: 0.8, from: 800 }, haze: 3, wet: 1 }),
   downpour: o => ({ layers: [layer('scud', { amount: 0.8, ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', { base: 620, ...o })], falls: [rain(1)], veil: { sight: 3200, curtains: 0.9, from: 700 }, haze: 3, wet: 1 }),
   showers: o => ({ layers: [layer('cumulus', { base: 1000, amount: 0.85, tall: 2.6, rains: 0.6, ...o })], sheets: [sheet('threads', { share: 0.5 })], wet: 0.6 }),
-  snow: o => ({ layers: [layer('scud', { amount: 0.3, ...o, faster: 1.4, aside: 0.15 }), layer('nimbostratus', { base: 700, ...o, form: { deep: 11 } })], falls: [snow(0.7)], veil: { sight: 3000, curtains: 0.6, from: 800, white: 1 }, haze: 2, lying: 1 }),
+  snow: o => ({ layers: [layer('scud', { amount: 0.3, ...o, faster: 1.4, aside: 0.15 }), layer('nimbostratus', { base: 700, ...o, form: { deep: 12 }, leaks: 0.26 })], falls: [snow(0.7)], veil: { sight: 3400, curtains: 0.6, from: 800, white: 1 }, haze: 2, lying: 1 }),
   flurries: o => ({ layers: [layer('cumulus', { base: 900, amount: 0.8, tall: 1.7, rains: 0.7, ...o })], sheets: [sheet('threads', { share: 0.5 })], falls: [snow(0.2)], lying: 0.8 }),
   storm: o => ({ layers: [layer('storm', { ...o, faster: 0.3, rains: 0.2 })], sheets: [], haze: 2 }),
   deck: o => ({ layers: [layer('deck', o)], sheets: [sheet('hooks', { share: 0.3 })] }),
@@ -139,7 +139,7 @@ export function change(a, b, x) {
 export function coverOf({ layers, sheets }) {
   let open = 1, leaks = 1, low = 1e5, mean = 0
   for (const it of layers) {
-    const { cover, base, form } = KINDS[it.kind], [closed, through] = cover(it), there = closed * (1 - smooth(0, 380 * form.size, it.less ?? 0))
+    const { cover, base, form } = KINDS[it.kind], [closed, leaks_] = cover(it), through = it.leaks ?? leaks_, there = closed * (1 - smooth(0, 380 * form.size, it.less ?? 0))
     open *= 1 - there; leaks *= 1 - there * (1 - through); mean = Math.max(mean, KINDS[it.kind].mean(it) * (1 - smooth(0, 380 * form.size, it.less ?? 0))); if (there > 0.05) low = Math.min(low, it.base ?? base)
   }
   let sun = 1

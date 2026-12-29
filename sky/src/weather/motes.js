@@ -16,8 +16,8 @@ const FAR = 262144                                      // metres that the veils
  * light it holds back, `still` how much shorter than others it is looked at, `flash` for crystals that throw the sun, `veil` how many metres one sees through it.
  */
 export const KINDS = {
-  snow: { boxes: [[4, 1900, 1.1], [10, 13000, 1.8], [26, 26000, 4], [70, 24000, 10]], size: 0.0026, most: 0.0095, fall: 1.05, vary: 0.6, sway: 0.09, soft: 0.006, body: 0.95, flash: 0, veil: 3600, still: 0.3 },
-  rain: { boxes: [[4, 3000, 6], [10, 12000, 13], [28, 20000, 30], [70, 16000, 70]], size: 0.0007, most: 0.0018, fall: 7.4, vary: 2.4, sway: 0.004, soft: 0.0024, body: 0.7, flash: 0, veil: 5200, still: 1 },
+  snow: { boxes: [[4, 1900, 1.1], [10, 13000, 1.8], [26, 26000, 4], [70, 24000, 10]], size: 0.0022, most: 0.0068, fall: 1.05, vary: 0.6, sway: 0.09, soft: 0.006, body: 0.95, flash: 0, veil: 3600, still: 0.3, close: [0.6, 2.6], lift: 1.5 },
+  rain: { boxes: [[4, 3000, 6], [10, 12000, 13], [28, 20000, 30], [70, 16000, 70]], size: 0.0007, most: 0.0018, fall: 7.4, vary: 2.4, sway: 0.004, soft: 0.0024, body: 0.7, flash: 0, veil: 5200, still: 1, close: [0.35, 1.6], lift: 1.05 },
   drizzle: { boxes: [[2.5, 4000, 6], [7, 16000, 16], [18, 20000, 45]], size: 0.00028, most: 0.0006, fall: 1.7, vary: 0.9, sway: 0.03, soft: 0.002, body: 0.75, flash: 0, veil: 2400, still: 0.6 },
   mist: { boxes: [[2.5, 1500, 1], [8, 5000, 2]], size: 0.0002, most: 0.0008, fall: 0.12, vary: 0.2, sway: 0.05, soft: 0.004, body: 0.8, flash: 0, veil: 0 },
   crystals: { boxes: [[8, 2500, 1], [40, 9000, 2], [150, 12000, 5]], size: 0.0005, most: 0.0016, fall: 0.3, vary: 0.25, sway: 0.06, soft: 0.002, body: 0, flash: 1, veil: 0, still: 0.05 },
@@ -25,7 +25,7 @@ export const KINDS = {
 
 const DROP = air => `
 uniform mat4 view, projection; uniform vec3 carried, passed, mean, moves, towards; uniform vec2 grid;
-uniform float room, clock, size, most, vary, sway, soft, body, flash, shutter, pixel, seed, bold;
+uniform float room, clock, size, most, vary, sway, soft, body, flash, shutter, pixel, seed, bold, lift; uniform vec2 close; // lift: how much brighter it is shown than it is, or snow before a bright sky looks like dirt; close: where it begins and is all there
 ${air}
 out vec2 off; flat out float half_; flat out vec4 colour; flat out float far;
 uvec4 pcg(uvec4 v) {
@@ -59,11 +59,11 @@ void main() {
 
   // as much light as the drop itself would hold back or throw, spread over all that is drawn of it
   float real = r / far / pixel, share = 1.7725 * real * real / (2. * half_ * one * one);
-  share *= smoothstep(.5, .36, max(abs(p.x), max(abs(p.y), abs(p.z))) / room) * smoothstep(flash > 0. ? 1.5 : .12, flash > 0. ? 6. : .5, far) * bold;
+  share *= smoothstep(.5, .36, max(abs(p.x), max(abs(p.y), abs(p.z))) / room) * smoothstep(close.x, close.y, far) * bold;
   vec3 there = eye + p, to_ = normalize(p); float cosine = dot(to_, towards);
   vec3 sun = keyAt(there) * shadeAt(there), glow = .55 * whiteAt(there, vec3(0., 1., 0.)) + .45 * whiteAt(there, vec3(0., -1., 0.));
   float solid = min(share * body, .9);
-  colour = vec4((glow + sun * (.05 + .35 * hg(cosine, .7))) * solid, solid);
+  colour = vec4((glow + sun * (.05 + .35 * hg(cosine, .7))) * lift * solid, solid);
   if (flash > 0.) {
     // plates of ice that lie nearly level and rock: each flashes when it stands right, most often 22 degrees from the sun and right below it
     float rock = floor(${HOUR}. * (.25 + .9 * c.w)) * 6.2831853 / ${HOUR}., t = pow(max(0., sin(rock * clock + b.w * 6.2831853)), 70.);
@@ -166,7 +166,7 @@ export function makeMotes(gl, { air, grain }) {
       if (it.veil && amount > 0) veil.use().set({ ...shared, ...cubes, corner: basis(frame), mean: [steady[0], steady[1] - fall, steady[2]], carried: way, reach: it.veil, amount: amount * seam }).whole()
       gl.bindVertexArray(empty)
       for (const [room, many, stands] of [...it.boxes].reverse()) {
-        drops.use().set({ ...shared, view: turned(frame.view), projection: frame.projection, room, carried: gone.map(v => wrap(v, room)), passed: eye.map(v => wrap(v, room)), mean, shutter: shutter * (it.still ?? 1), size: it.size, most: it.most, vary: it.vary, sway: it.sway, soft: it.soft, body: it.body, flash: it.flash, seed: frame.seed, bold: bold * stands })
+        drops.use().set({ ...shared, view: turned(frame.view), projection: frame.projection, room, carried: gone.map(v => wrap(v, room)), passed: eye.map(v => wrap(v, room)), mean, shutter: shutter * (it.still ?? 1), size: it.size, most: it.most, vary: it.vary, sway: it.sway, soft: it.soft, body: it.body, flash: it.flash, lift: it.lift ?? 1, close: it.close ?? (it.flash ? [1.5, 6] : [0.12, 0.5]), seed: frame.seed, bold: bold * stands })
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(many * share * amount))
       }
       gl.bindVertexArray(null); done()

@@ -69,7 +69,7 @@ void main() {
 
   // Rain or snow everywhere: the farther away, the less is seen, and in curtains, some thicker than others.
   if (rain.x > 0.0) {
-    float was = 60.0, end = far; if (mu > 0.0) end = min(end, meets(h, mu, rain.z * 1e-3, true) * 1e3); vec3 glow = (sun * shadeAt(eye) * (0.25 * hazy(0.75, cosine) + 0.05) + 0.6 * fromSky + 0.4 * fromLand) * mix(0.92, 1.12, rain.w);
+    float was = 60.0, end = far; if (mu > 0.0) end = min(end, meets(h, mu, rain.z * 1e-3, true) * 1e3); vec3 glow = (sun * shadeAt(eye) * (0.25 * hazy(0.75, cosine) + 0.05) + 0.6 * fromSky + 0.4 * fromLand) * mix(0.92, 1.3, rain.w);
     for (int i = 0; i < 6; i++) {
       float to = min(i == 5 ? end : was * 2.6, end); if (to <= was) break; float t = sqrt(was * to); vec3 p = eye + ray * t; vec2 at = p.xz - rainWind;
       float a = swells(at, 26000.0, t * 0.5).b, b = swells(at.yx + 3000.0, 7000.0, t * 0.4).r, here = max(0.0, mix(1.0, 0.25 + 3.4 * (a - 0.33) + 1.1 * (b - 0.5), rain.y));
