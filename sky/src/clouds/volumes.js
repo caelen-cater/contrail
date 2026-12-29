@@ -246,6 +246,8 @@ export function makeVolumes(gl, billows, { grid = 320 } = {}) {
         const lives = it.plan.living && Math.abs(time - it.made), fades = Math.abs(less - it.less) > (cold ? 5 : 60 * it.plan.form.size), hidden = less > 260 * it.plan.form.size
         if (!it.now ? cold || !hidden : (cold ? lives > 0 || fades || away(it.lit, want) > 1e-4 : lives > 60 || away(it.lit, want) > 0.12)) for (const _ of all(it, { time, light: want, less, clouds: !it.now || lives > 0 }));
       }
+      // A layer that is not there yet comes first, and faster: it may be wanted in a second or two.
+      if (asked.some(({ it }) => !it.now)) pieces *= 4
       for (let i = 0; i < pieces; i++) {
         if (!work) {
           const age = it => it.plan.living ? Math.abs(time - it.made) : 0, off = it => away(it.lit, want) > 1e-4 || Math.abs(it.want - it.less) > 20 * it.plan.form.size, its = asked.map(({ it }) => it)

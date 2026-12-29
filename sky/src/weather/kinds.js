@@ -173,7 +173,7 @@ export const KINDS = {
     cover: () => [0.12, 0.2],
     mean: () => 0.3,
     shape: ({ top = 10800 }) => ({ below: 100, above: top + 500, floors: 72 }),
-    fill(random, { across, x = 0, z = -30000, top = 10800, away, anvil = 1 }) {
+    fill(random, { across, x = -19900, z = -14700, top = 10800, away = [0.15, -1], anvil = 1 }) { // seen from the hill it stands behind the town, its ice drawn out to the right
       const bodies = []
       storm(bodies, random, x, z, { top, away, anvil })
       for (let i = 0; i < 34; i++) {

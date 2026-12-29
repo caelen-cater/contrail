@@ -85,6 +85,9 @@ vec3 shaded(float shade) { return mix(vec3(1.0), mix(vec3(0.45), vec3(0.20, 0.18
 float shadeAt(vec3 at) { float high = heightOf(at), left = cloudOver.z; for (int n = 0; n < cloudLayers; n++) left *= shadeIn(n, at, high); return left; }
 `
 
+/** For whoever looks into the clouds itself. Comes after CLOUDS. */
+export const CLOUD_FORM = DEPTH
+
 /** What anything that stands in this sky asks its clouds. Comes after the text of the air. */
 export const CLOUDS = `${FORM} ${SHADE}
 uniform sampler2D cloudsLight, cloudsWhere; uniform mat4 toClip; // from the eye into the picture

@@ -1,9 +1,14 @@
 // What a sky is made of, as plain values: layers of thick cloud, thin sheets high up, what falls, and what hangs in the air.
-import { smooth } from '../math.js'
+// `weather('fair')` takes a name, `weather({ code: 61, cloud: 100, … })` the numbers of a weather service, and
+// `change(a, b, x)` is what lies between two of them.
+import { clamp, lot, mix, smooth } from '../math.js'
 import { KINDS_OF_ICE } from './ice.js'
 import { KINDS } from './kinds.js'
 
-/** A layer of thick cloud. `key` names what it is made of: the same key is the same cloud. `less` shrinks it, in metres, until it is gone. */
+/**
+ * A layer of thick cloud. `key` names what it is made of: the same key is the same cloud. `less` shrinks it, in metres,
+ * until it is gone, `rains` is how many of its tallest clouds rain. It goes with the wind of the weather, `faster` and turned `aside`.
+ */
 export function layer(kind, { less = 0, rains = 0, faster = 1, aside = 0, wind, ...more } = {}) {
   const body = { kind, seed: 11, base: KINDS[kind].base, living: false, ...more }
   return { ...body, less, rains, faster, aside, ...(wind ? { wind } : {}), key: JSON.stringify(body) }
@@ -21,35 +26,101 @@ export function wayOf(weather, { wind, faster = 1, aside = 0 }, time) {
   return [x * c - z * s, x * s + z * c]
 }
 
-/** By name: what a person would call it. */
+const rain = amount => ({ kind: 'rain', amount }), snow = amount => ({ kind: 'snow', amount })
+/** By name: what a person would call it. `o` are options for its clouds, such as `seed`, `amount`, `living` and `hero`. */
 const NAMES = {
+  clear: () => ({ sheets: [sheet('hooks', { share: 0.25 })] }),
   scraps: o => ({ layers: [layer('cumulus', { base: 1500, amount: 0.02, tall: 0.6, ...o })], sheets: [sheet('hooks', { share: 0.8 })] }),
-  fair: o => ({ layers: [layer('cumulus', { amount: 0.5, ...o })] }),
-  large: o => ({ layers: [layer('cumulus', { amount: 0.5, ...o })] }),
-  heaped: o => ({ layers: [layer('cumulus', { amount: 0.75, tall: 2.1, ...o })] }),
+  fair: o => ({ layers: [layer('cumulus', { amount: 0.5, ...o })], sheets: [sheet('hooks', { share: 0.5 })] }),
+  heaped: o => ({ layers: [layer('cumulus', { amount: 0.75, tall: 2.1, ...o })], sheets: [sheet('threads', { share: 0.35 })] }),
+  broken: o => ({ layers: [layer('stratocumulus', { amount: 0.5, ...o })], sheets: [sheet('threads', { share: 0.5 })] }),
   rolls: o => ({ layers: [layer('stratocumulus', { amount: 0.9, ...o })] }),
-  grey: o => ({ layers: [layer('stratocumulus', { amount: 1, ...o })] }),
-  broken: o => ({ layers: [layer('stratocumulus', { amount: 0.5, ...o })] }),
-  overcast: o => ({ layers: [layer('stratus', o)], sheets: [] }),
-  rain: o => ({ layers: [layer('scud', { ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', o)], sheets: [] }),
-  showers: o => ({ layers: [layer('cumulus', { base: 1000, amount: 0.85, tall: 2.6, rains: 0.6, ...o })], sheets: [sheet('threads', { share: 0.5 })] }),
-  mackerel: o => ({ layers: [layer('altocumulus', { ...o, faster: 1.8, aside: -0.4 })] }),
-  hooks: () => ({ layers: [], sheets: [sheet('hooks')] }),
-  threads: () => ({ layers: [], sheets: [sheet('threads')] }),
-  halo: () => ({ layers: [], sheets: [sheet('veil'), sheet('threads', { share: 0.4 })] }),
-  glass: () => ({ layers: [], sheets: [sheet('glass')] }),
-  storm: o => ({ layers: [layer('storm', { ...o, faster: 0.3, rains: 0.2 })], sheets: [] }),
-  deck: o => ({ layers: [layer('deck', o)] }),
+  overcast: o => ({ layers: [layer('stratus', { base: 620, ...o })], haze: 3 }),
+  mackerel: o => ({ layers: [layer('altocumulus', { faster: 1.8, aside: -0.4, ...o })], sheets: [sheet('threads', { share: 0.25 })] }),
+  hooks: () => ({ sheets: [sheet('hooks')] }),
+  threads: () => ({ sheets: [sheet('threads')] }),
+  halo: () => ({ sheets: [sheet('veil'), sheet('threads', { share: 0.4 })] }),
+  glass: o => ({ layers: [layer('cumulus', { base: 1100, amount: 0.05, tall: 0.6, ...o })], sheets: [sheet('glass')], haze: 2 }),
+  mist: o => ({ layers: [layer('cumulus', { base: 1500, amount: 0.02, tall: 0.6, ...o })], sheets: [sheet('threads', { share: 0.4 })], fog: { top: 26, uneven: 22, sight: 420, patchy: 0.8 }, haze: 5, still: 0.25 }),
+  fog: o => ({ layers: [layer('stratus', { base: 260, ...o })], fog: { top: 110, uneven: 30, sight: 900, patchy: 0.35 }, haze: 6, still: 0.25 }),
+  drizzle: o => ({ layers: [layer('stratus', { base: 380, ...o })], falls: [{ kind: 'drizzle', amount: 0.7 }], veil: { sight: 6000, curtains: 0.4, from: 420 }, haze: 4, wet: 0.7 }),
+  rain: o => ({ layers: [layer('scud', { ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', o)], falls: [rain(0.55)], veil: { sight: 9000, curtains: 0.8, from: 800 }, haze: 3, wet: 1 }),
+  downpour: o => ({ layers: [layer('scud', { amount: 0.8, ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', { base: 620, ...o })], falls: [rain(1)], veil: { sight: 3200, curtains: 0.9, from: 700 }, haze: 3, wet: 1 }),
+  showers: o => ({ layers: [layer('cumulus', { base: 1000, amount: 0.85, tall: 2.6, rains: 0.6, ...o })], sheets: [sheet('threads', { share: 0.5 })], wet: 0.6 }),
+  snow: o => ({ layers: [layer('scud', { amount: 0.3, ...o, faster: 1.4, aside: 0.15 }), layer('nimbostratus', { base: 700, ...o, form: { deep: 11 } })], falls: [snow(0.7)], veil: { sight: 3000, curtains: 0.6, from: 800, white: 1 }, haze: 2, lying: 1 }),
+  flurries: o => ({ layers: [layer('cumulus', { base: 900, amount: 0.8, tall: 1.7, rains: 0.7, ...o })], sheets: [sheet('threads', { share: 0.5 })], falls: [snow(0.2)], lying: 0.8 }),
+  storm: o => ({ layers: [layer('storm', { ...o, faster: 0.3, rains: 0.2 })], sheets: [], haze: 2 }),
+  deck: o => ({ layers: [layer('deck', o)], sheets: [sheet('hooks', { share: 0.3 })] }),
 }
+// Older names, and the clouds of the film's flights.
+Object.assign(NAMES, { grey: o => ({ layers: [layer('stratocumulus', { amount: 1, ...o })] }), large: NAMES.fair })
+export const WEATHERS = Object.keys(NAMES).filter(name => !['grey', 'large'].includes(name))
 
 const known = new Map()
+const BASIS = { layers: [], sheets: [], falls: [], fog: null, veil: null, haze: 1, wet: 0, lying: 0, lightning: 1 }
 /** A weather with everything that the sky asks for, from one that says only a part: `{ scene: 'fair', seed: 28 }`. */
 export function complete(weather = {}, seed = 7) {
-  if (weather.layers) return { wind: [8, 1.5], sheets: [], haze: 1, falls: [], ...weather }
-  const { scene = 'fair', wind = [8, 1.5], living = false, hero = null, seed: own = seed, ...rest } = weather, key = JSON.stringify([scene, living, hero, own])
+  if (weather.layers) return { wind: [8, 1.5], ...BASIS, ...weather }
+  const { scene = 'fair', wind = [8, 1.5], living = false, hero = null, seed: own = seed, ice, ...rest } = weather, key = JSON.stringify([scene, living, hero, own])
   if (!known.has(key)) { if (known.size > 40) known.clear(); known.set(key, NAMES[scene]({ seed: own, living, ...(hero ? { hero } : {}) })) }
-  const { ice, ...more } = rest
-  return { wind, haze: 1, falls: [], sheets: ice === 0 ? [] : [sheet('hooks', { share: ice ?? 0.5 })], ...known.get(key), ...more }
+  const made = known.get(key)
+  return { wind: wind.map(v => v * (made.still ?? 1)), ...BASIS, ...made, ...(ice === undefined ? {} : { sheets: ice > 0 ? [sheet('hooks', { share: ice })] : [] }), ...rest }
+}
+
+/**
+ * A weather by a name (see WEATHERS) or from the numbers of a service such as Open-Meteo.
+ * @param what a name, or { code (WMO), cloud, low, mid, high (per cent of the sky), wind: { speed km/h, from degrees }, temp, unit,
+ *   rain, snow (mm in an hour), depth (metres of snow on the ground), sight (metres) }; everything but `code` may be left out
+ * @param options seed; living: clouds that come and go; wind: metres a second to the east and south, instead of the service's
+ */
+export function weather(what, { seed = 7, living = typeof what !== 'string', wind, ...more } = {}) {
+  if (typeof what === 'string') return complete({ scene: what, seed, living, ...(wind ? { wind } : {}), ...more }, seed)
+  const { code = 0, cloud = [5, 20, 50, 100][code] ?? 95, wind: blows, temp, unit = 'C' } = what, celsius = temp === undefined ? 12 : unit === 'F' ? (temp - 32) / 1.8 : temp
+  const speed = (blows?.speed ?? 14) / 3.6 * 1.5, from = (blows?.from ?? 260) * Math.PI / 180, own = { seed, living }   // the wind of the clouds is stronger than that of the streets
+  const it = kindOf(what, code, cloud, celsius, own, lot(seed, 5)), made = { ...BASIS, ...it }
+  if (what.sight > 0 && !made.fog) made.haze = Math.max(made.haze, clamp(90 / (what.sight / 1000), 1, 14))
+  if (what.depth !== undefined) made.lying = Math.max(made.lying, smooth(0.005, 0.06, what.depth))
+  return { ...made, wind: wind ?? [-Math.sin(from) * speed * (made.still ?? 1), Math.cos(from) * speed * (made.still ?? 1)], ...more }
+}
+
+/** Which of the skies a report means. `luck` lets two days with the same numbers differ. */
+function kindOf({ low, mid, high }, code, cloud, celsius, o, luck) {
+  const named = (name, more = {}) => ({ ...NAMES[name](o), ...more })
+  if (code === 45 || code === 48) return named(cloud < 60 ? 'mist' : 'fog', code === 48 ? { lying: 0.25 } : {})
+  if (code >= 51 && code <= 57) return named('drizzle', { falls: [{ kind: 'drizzle', amount: [0.4, 0.4, 0.7, 0.7, 1, 0.5, 0.9][code - 51] }] })
+  if (code === 61 || code === 66) return named('rain', { falls: [rain(0.28)], veil: { sight: 14000, curtains: 0.8, from: 800 } })
+  if (code === 63) return named('rain')
+  if (code === 65 || code === 67) return named('downpour')
+  if (code >= 71 && code <= 77) { const much = [0.35, 0, 0.7, 0, 1, 0, 0.45][code - 71] || 0.5; return named('snow', { falls: [snow(much)], veil: { sight: mix(6500, 1500, much), curtains: 0.6, from: 800, white: 1 }, lying: celsius > 2 ? 0.45 : 1 }) }
+  if (code >= 80 && code <= 82) { const much = (code - 79) / 3; return { ...named('showers'), layers: [layer('cumulus', { base: 1000, amount: 0.75 + 0.2 * much, tall: 2.2 + 0.7 * much, rains: much, ...o })], falls: code > 80 ? [rain(0.12 * much)] : [] } }
+  if (code === 85 || code === 86) return named('flurries', { falls: [snow(code === 86 ? 0.5 : 0.2)], lying: celsius > 2 ? 0.4 : 0.9 })
+  if (code >= 95) return named('storm', { falls: code > 95 ? [rain(0.3)] : [], wet: 0.6 })
+  // Dry weather: from what lies at which height, if the service says so.
+  const layers = [], sheets = [], some = low !== undefined || mid !== undefined || high !== undefined, l = some ? low ?? 0 : cloud > 85 ? cloud : cloud * 0.75, m = some ? mid ?? 0 : luck > 0.7 && cloud < 80 ? cloud * 0.6 : 0, h = some ? high ?? 0 : cloud > 85 ? 0 : 25 + 40 * luck
+  if (l > 92) layers.push(luck < 0.35 ? layer('stratus', { base: 620, ...o }) : layer('stratocumulus', { amount: 1, ...o }))
+  else if (l > 55) layers.push(layer('stratocumulus', { amount: mix(0.45, 0.95, (l - 55) / 37), ...o }))
+  else if (l > 4) layers.push(layer('cumulus', { base: Math.round(clamp(900 + 45 * celsius, 700, 1900) / 100) * 100, amount: Math.round(clamp(l / 55) * 9) / 10, tall: celsius > 14 && l > 30 ? 1.3 : 0.9, ...o }))
+  if (m > 80) sheets.push(sheet('glass')); else if (m > 12) layers.push(layer('altocumulus', { amount: Math.round(mix(0.35, 0.9, m / 80) * 10) / 10, ...o, faster: 1.8, aside: -0.4 }))
+  if (m <= 80) { if (h > 75) sheets.push(sheet('veil'), sheet('threads', { share: 0.4 })); else if (h > 35) sheets.push(sheet('threads', { share: h / 75 })); else if (h > 3) sheets.push(sheet('hooks', { share: 0.25 + h / 45 })) }
+  return { layers, sheets, haze: l > 92 ? 3 : 1 }
+}
+
+const GONE = 430 // metres after which a cloud of size 1 is no more
+/**
+ * What lies between two weathers: at 0 it is `a`, at 1 it is `b`. Clouds dissolve while others form, sheets and rain fade,
+ * fog rises. In minutes nobody sees it happen, in seconds it is a film. For a wind that turns give `way` as well.
+ */
+export function change(a, b, x) {
+  a = complete(a); b = complete(b); if (x <= 0) return a; if (x >= 1) return b
+  const gone = smooth(0, 0.62, x), come = 1 - smooth(0.38, 1, x), has = (list, it) => list.some(o => o.key === it.key), size = it => KINDS[it.kind].form.size, less = (it, by) => ({ ...it, less: Math.max(it.less ?? 0, by * GONE * size(it)) })
+  const both = (one, two, by) => two ? { ...two, less: mix(one.less ?? 0, two.less ?? 0, by), rains: mix(one.rains ?? 0, two.rains ?? 0, by) } : null
+  const layers = [...a.layers.map(it => both(it, b.layers.find(o => o.key === it.key), x) ?? less(it, gone)), ...b.layers.filter(it => !has(a.layers, it)).map(it => less(it, come))].filter(it => (it.less ?? 0) < GONE * size(it) - 1)
+  const same = (one, two) => one.kind === two.kind, sheets = [...a.sheets.map(it => ({ ...it, share: mix(it.share, b.sheets.find(o => same(o, it))?.share ?? 0, x) })), ...b.sheets.filter(it => !a.sheets.some(o => same(o, it))).map(it => ({ ...it, share: it.share * x }))]
+  const falls = [...a.falls.map(it => ({ ...it, amount: mix(it.amount, b.falls.find(o => same(o, it))?.amount ?? 0, x) })), ...b.falls.filter(it => !a.falls.some(o => same(o, it))).map(it => ({ ...it, amount: it.amount * smooth(0.4, 1, x) }))]
+  // How far one sees changes as the light that is lost in a metre does.
+  const hang = (one, two) => !one && !two ? null : { ...(two ?? one), ...Object.fromEntries(Object.keys(two ?? one).filter(k => k !== 'sight' && one && two).map(k => [k, mix(one[k] ?? 0, two[k] ?? 0, x)])), sight: 1 / mix(one?.sight ? 1 / one.sight : 1e-6, two?.sight ? 1 / two.sight : 1e-6, x) }
+  const part = k => mix(a[k] ?? BASIS[k], b[k] ?? BASIS[k], x)
+  return { ...b, layers, sheets, falls, fog: hang(a.fog, b.fog), veil: hang(a.veil, b.veil), haze: part('haze'), wet: part('wet'), lying: part('lying'), lightning: part('lightning'), wind: [0, 1].map(i => mix(a.wind[i], b.wind[i], x)) }
 }
 
 /**
