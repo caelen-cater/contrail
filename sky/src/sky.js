@@ -330,7 +330,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
     const frame = frameOf(moment, nudge), values = give(frame)
     layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, 2, (cold || !!frame.weather.fast) && heightOf(frame.camera.position) < 9.5e4) // from the edge of space nobody sees them: they are made a little in every frame
     Object.assign(shared, lay(frame), { shell: volumes.shell, cloudLamp: volumes.lamp })
-    air.ready(frame, values, !cold && !nudge); done('air')
+    air.ready(frame, values, !cold && !nudge); shared.cloudTones = clouds.tones; clouds.light(shared); done('air')
     return frame
   }
   const sameAs = (a, b, most) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > most) return false; return true }

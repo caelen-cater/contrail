@@ -1,10 +1,9 @@
 // The clouds: one ray for every few pixels goes through the volumes (volumes.js), and what it finds is put into a picture
 // that gathers over some frames. They are drawn as if nothing else existed; whatever stands in them asks `cloudsTo` how
 // much of them lies before it. So nothing solid ever has a halo.
-import { OPEN_END } from '../air.js'
 import { EARTH } from '../math.js'
 import { FAR, FAR_CLOUDS } from '../far.js'
-import { book, program, SOUND, WHOLE } from '../gl.js'
+import { book, flat, into, program, SOUND, texture, whole, WHOLE } from '../gl.js'
 import { ICE } from '../weather/ice.js'
 
 // What a cloud is, for every shader that asks. The sky has up to MOST layers of cloud, each with a wind of its own. `airOf(n, at)`
@@ -141,8 +140,31 @@ vec3 seen(vec3 light, vec3 at) {
 }
 `
 
+// What light there is for the clouds changes slowly over the land. So it is worked out for a frame in a small table, a square
+// of places round the eye for each kind of light and each layer, finest near by. The march only looks it up, which spares it
+// a third of its text (a second or two before anything is seen on a computer with Windows) and much work besides.
+// Kinds: 0 and 1 the sun or the moon at the foot and at the top of a layer; 2 and 3 the sky there; 4 from below; 5 from
+// straight above; 6 what is left of a sunset in the west; 7 what seeps through a closed cover at the eye.
+const PLACES = 24, KINDS = 8, ROOM = 260000
+const TONES = `
+uniform sampler2D cloudTones;
+vec3 toneAt(int n, int kind, vec2 off) { vec2 s = clamp(off / ${ROOM}.0, -1.0, 1.0); s = sign(s) * sqrt(abs(s)); return textureLod(cloudTones, (vec2(kind, n) * ${PLACES}.0 + (s * 0.5 + 0.5) * ${PLACES - 1}.0 + 0.5) / vec2(${KINDS * PLACES}, ${MOST * PLACES}), 0.0).rgb; }
+`
+const TONES_MAKE = air => `${air} ${FORM} ${SHADE}
+in vec2 uv; layout(location = 0) out vec4 tone;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy), cell = p % ${PLACES}; int kind = p.x / ${PLACES}, n = p.y / ${PLACES}; tone = vec4(0.0, 0.0, 0.0, 1.0); if (n >= max(cloudLayers, 1)) return;
+  vec2 s = vec2(cell) / ${PLACES - 1}.0 * 2.0 - 1.0, off = sign(s) * s * s * ${ROOM}.0, over = eye.xz + off; float r2 = dot(over, over), R = 1.0e3 * RG;
+  vec3 level = vec3(over.x, -r2 / (R + sqrt(R * R - r2)), over.y), up = kind == 7 ? upAt(eye) : upAt(level), at = kind == 7 ? eye : level + up * (kind == 1 || kind == 3 ? cloudBox[n].z : cloudBox[n].y);
+  float high = dot(up, sunTo), gone = smoothstep(0.14, -0.03, high) * (1.0 - cloudOver.x);
+  if (kind == 6 && gone <= 0.0) return;
+  vec3 key = keyLight * lightAt(heightOf(at) * 1e-3, dot(up, keyTo)) * exposure, first = kind == 4 ? -up : kind == 6 ? normalize(sunTo - up * high + up * 0.12) : up, sky = vec3(0.0);
+  int looks = kind == 2 || kind == 3 ? 2 : 1; for (int k = 0; k < looks; k++) sky += skyAt(at, k == 0 ? first : normalize(cross(up, vec3(0.31, 0.0, 0.95)))) * (looks == 1 ? 1.0 : k == 0 ? 0.65 : 0.35);
+  tone.rgb = kind < 2 ? key : kind == 4 ? sky * mix(1.0, cloudOver.y, cloudOver.x) : kind == 6 ? sky * gone : kind == 7 ? seepFrom(eye, sky) : sky;
+}`
+
 const MARCH = air => `${air}
-${FORM} ${DEPTH} ${SHADE} ${FAR} ${FAR_CLOUDS} ${OPEN_END}
+${FORM} ${DEPTH} ${TONES} ${SHADE.replaceAll('seepAt(eye)', 'toneAt(0, 7, vec2(0.0))')} ${FAR} ${FAR_CLOUDS}
 uniform vec3 effort; // places looked at along a ray, towards the sun, and in the air
 uniform sampler2D grain, cloudsWhere; uniform float fresh, lens; uniform mat4 clipBefore; uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often, turn;
 uniform vec4 towns[6]; uniform float townLight;
@@ -150,7 +172,6 @@ layout(location = 0) out vec4 light; layout(location = 1) out vec4 where;
 
 float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
 float phase(float c, float k) { return mix(lobe(0.82 * k, c), lobe(-0.28 * k, c), 0.32); }
-vec3 keyAt(vec3 at) { return keyLight * lightAt(heightOf(at) * 1e-3, dot(upAt(at), keyTo)) * exposure; }
 
 // Where the ray is in a layer of the clouds, in metres.
 void slab(float mu, vec4 box, out float from, out float to) {
@@ -208,7 +229,7 @@ void main() {
     float tones[8]; float spread = 1.0, wane = mix(0.52, 0.44, smoothstep(0.75, 0.98, cosine));
     for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= mix(0.52, 0.70, smoothstep(0.1, 0.9, cosine)); } // thrown on a few times, light still goes mostly forwards: that is the bright rim against the sun
     // The light at the bottom and at the top of the layer, there where the ray is.
-    vec3 dim = cloudOver.x > 0.0 ? seepAt(eye) * PI * 0.9 : vec3(0.0); float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under, west; float thin_ = 1.0;
+    vec3 dim = cloudOver.x > 0.0 ? toneAt(0, 7, vec2(0.0)) * PI * 0.9 : vec3(0.0); float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under, west; float thin_ = 1.0;
 
     float t = start + luck * (within < 0 ? max(12.0, start * 0.004) : 2.5), before = start, cloud = -1.0;
     // Where the ray goes through that vapour, the nearest first.
@@ -219,7 +240,7 @@ void main() {
         float to = hangs[hung]; int which = upwards ? hung : 4 - hung; hung++; if (to <= 0.0 || to > 7e4) { i--; continue; }
         vec3 at = eye + ray * to, q = airOf(m, at, heightOf(at)); float thick = mistAt(m, q, which, to * pixel, to) * (1.0 - smoothstep(0.0, 200.0, cloudFade[m].x)) * (which < 2 ? 0.8 * below : mix(1.0, 0.22, smoothstep(0.0, -200.0, eyeUp.w - foot))) * smoothstep(0.0, 140.0, abs(eyeUp.w - foot - HANGS[which] * cloudForm[m].x)); i--; if (thick < 1e-3) { if (eyeUp.w > foot) { far += to * 1e-4 * through_; sum += 1e-4 * through_; } continue; } // its place is told even where there is none, or what gathers would tear between the two
         vec3 up = upAt(at); float a = 1.0 - exp(-thick / max(abs(dot(ray, up)), 0.12)), lit_ = lampAt(m, q).a * cloudOver.z;
-        glow += through_ * a * (keyAt(at) * mix(0.016, 0.75 * tones[0] + 0.055, lit_) + skyAt(at, up) * mix(0.05, 0.13, lit_)); far += to * through_ * a; sum += through_ * a; through_ *= 1.0 - a; continue;
+        glow += through_ * a * (toneAt(m, 0, at.xz - eye.xz) * mix(0.016, 0.75 * tones[0] + 0.055, lit_) + toneAt(m, 5, at.xz - eye.xz) * mix(0.05, 0.13, lit_)); far += to * through_ * a; sum += through_ * a; through_ *= 1.0 - a; continue;
       }
       if (t > last || i >= int(effort.x)) break;
       vec3 at = eye + ray * t, q; vec2 e = vec2(-1e9, 0.0); int n = -1;
@@ -258,16 +279,10 @@ void main() {
       }
       if (enters) { within = n; cloud = -1.0; at = eye + ray * to_; over = shadeOver(n, at, heightOf(at)); t = to_ + luck * max(fine, soft * 0.35) * mix(1.0, 0.35, smoothstep(6e3, 3e4, to_)); continue; }
       if (n != knownOf || abs(t - known) > max(1500.0, known * 0.15)) {
-        known = t; knownOf = n; vec3 up = upAt(at), low = at + up * (cloudBox[n].y - y), side = normalize(cross(up, vec3(0.31, 0.0, 0.95)));
-        for (int k = 0; k < 2 + more_; k++) { // once in the text and not twice, or Windows takes a third longer to make a program of it
-          vec3 place = k == 0 ? low : at + up * (cloudBox[n].z - y), sun_ = keyAt(place), over_ = mix(skyAt(place, up), skyAt(place, side), 0.35);
-          if (k == 0) { sunLow = sun_; overLow = over_; } else { sunHigh = sun_; overHigh = over_; }
-        }
-        under = skyAt(low, -up) * mix(1.0, cloudOver.y, cloudOver.x);
+        known = t; knownOf = n; vec2 off = at.xz - eye.xz; sunLow = toneAt(n, 0, off); sunHigh = toneAt(n, 1, off); overLow = toneAt(n, 2, off); overHigh = toneAt(n, 3, off); under = toneAt(n, 4, off); west = toneAt(n, 6, off);
+        if (townLight > 0.0) under += townsAt(at + upAt(at) * (cloudBox[n].y - y), max(y, 200.0));
         // No grey sky is one grey: where a cover is thinner, more light comes through, for miles.
         if (cloudOver.x > 0.3) { float w = dot(textureLod(billows, vec3(q.x / 32000.0, 0.21 + 0.17 * float(n), q.z / 32000.0) + vec3(0.13, 0.0, 0.41), 0.0), vec4(0.48, 0.30, 0.15, 0.07)); thin_ = mix(1.0, mix(0.60, 1.34, smoothstep(0.60, 0.86, w)), smoothstep(0.3, 0.9, cloudOver.x)); }
-        // When the sun is low or gone, the brightest light comes from the side, from where it has set.
-        float high_ = dot(up, sunTo), gone = smoothstep(0.14, -0.03, high_) * (1.0 - cloudOver.x); west = gone > 0.0 ? skyAt(low, normalize(sunTo - up * high_ + up * 0.12)) * gone : vec3(0.0); if (townLight > 0.0) under += townsAt(low, max(y, 200.0));
       }
       // Inside there are thinner places too, which one sees go by.
       float deep_ = smoothstep(10.0, 70.0, d / cloudForm[n].x), dense = cloudLook[n].x * water * smoothstep(0.0, soft, d) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), deep_)
@@ -297,7 +312,7 @@ void main() {
     }
     // A ray that skims along under a closed cover would find it at last, if it had strides enough. And far away nobody sees a gap in it.
     if (through_ > 0.012 && cloudOver.x > 0.6 && eyeUp.w < cloudOver.w) {
-      float rest = through_ * smoothstep(0.6, 0.9, cloudOver.x) * (t < last ? 1.0 : smoothstep(25e3, 55e3, start)); glow += rest * seepAt(eye) * 1.05; through_ -= rest; far += t * rest; sum += rest;
+      float rest = through_ * smoothstep(0.6, 0.9, cloudOver.x) * (t < last ? 1.0 : smoothstep(25e3, 55e3, start)); glow += rest * toneAt(0, 7, vec2(0.0)) * 1.05; through_ -= rest; far += t * rest; sum += rest;
     }
   }
   // How much of the air in front lies in the shade of clouds: the shafts of light.
@@ -428,7 +443,8 @@ void main() {
 /** `march` is of the stage 'clouds', which may come after the first pictures; until then `afar` stands in for it. */
 export function makeClouds(gl, air) {
   const own = book(gl), { stage } = own, afar = program(gl, WHOLE, AFAR(air.source), 'clouds from afar'), settle = program(gl, WHOLE, SETTLE, 'settle'), veils = program(gl, WHOLE, VEILS(air.source), 'thin sheets')
+  const tones = program(gl, WHOLE, TONES_MAKE(air.source), 'light of the clouds'), table = texture(gl, { width: KINDS * PLACES, height: MOST * PLACES, format: 'rgba16f' })
   own.stage = 'clouds'; const march = program(gl, WHOLE, MARCH(air.source), 'clouds'); own.stage = stage
-  return { march, afar, settle, veils }
+  return { march, afar, settle, veils, tones: table, /** What light there is for the clouds, in every frame before they are drawn. */ light(values) { flat(gl); into(gl, table); tones.use().set(values); whole(gl) } }
 }
 export { EARTH }
