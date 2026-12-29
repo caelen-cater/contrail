@@ -120,6 +120,8 @@ a README that says how it works.
   one to the text that all share has to take one away.
 - Windows makes its programs with a compiler that writes every function out wherever it is called. What asks for much stands in one place of a shader's text, inside a loop if need
   be, and a loop with many turns ends at `n + more_` (`OPEN_END` in `air.js`), or it is written out too. `try.mjs` with `do=shaders` says what each program takes.
+- A list that is drawn with instances stands behind a value for each corner: that one at place 0, the list after it, and the vertex array is not changed again. What is the same for a whole
+  draw is a uniform and not `vertexAttrib4f`. Otherwise Firefox on Windows gave the shader zeros, without a word, and no tree stood there.
 - Draw into no more than two half float pictures at once, or ask `together` in `gl.js` how many the card can bear.
 - `node e2e/graphics/sky.mjs chromium` draws the main views small, without a graphics card, and compares them with `test/`; `--keep` writes
   those anew. `.github/workflows/sky.yml` does it for every change, in Chromium, WebKit and Firefox.
@@ -134,7 +136,7 @@ a README that says how it works.
 ## What it costs
 
 Milliseconds of the card for one frame of 1920 by 1080 in Chromium on a hosted Mac (its card is an "Apple Paravirtual device": an M1 behind a virtual machine). Measured by `try.mjs`
-as the slope between two and twelve frames in one go, so without the wait; the card's own clock says the same.
+in December 2026 as the slope between two and twelve frames in one go, so without the wait; the card's own clock says the same.
 
 | | best | good | low | least |
 | --- | --- | --- | --- | --- |
@@ -159,15 +161,17 @@ land is kept.
 
 | | what drew | |
 | --- | --- | --- |
-| macOS 15 and 26: Chromium, Safari, Playwright's WebKit | the card (Metal) | right in all steps, sixty frames a second in `good` in WebKit |
+| macOS 15 and 26: Chromium, Playwright's WebKit | the card (Metal) | right in all steps, sixty frames a second in `good` in WebKit |
+| macOS 15 and 26: Safari | the card (Metal) | right, but it gave the card up after some jumps from view to view (the sky came back by itself). Mended after that, and not tried there since |
 | iPhone 17, simulator, Mobile Safari 26 | the Mac's card (Metal) | right, sixty frames a second |
-| Windows Server 2025: Chromium and Firefox | Direct3D 11 without a card | right; shaders as on every Windows |
+| Windows Server 2025: Chromium and Firefox | Direct3D 11 without a card | right, and both alike; shaders as on every Windows |
+| macOS 15 and 26: Firefox | probably the processor, though it says otherwise | minutes for the patterns alone. `'auto'` is meant to refuse such a browser since then, so that the page keeps its still; not tried there since |
 | Android 14 and 16, emulator, Chrome 113 and 133 | the processor | right |
 | Linux: Chromium, Firefox, WebKit, WPE and WebKitGTK | the processor | right |
 
 What only these places could show, and is mended: telephones that can draw into half floats and nothing else; cards that promise eight pictures at once and refuse them (everything but the
 sky was black in the simulator); a browser that stands still when it is asked too often whether the card is done (Firefox) or for too much in one go (Safari); shaders that Windows took six
-seconds to make.
+seconds to make; trees that were missing in Firefox on Windows and nowhere else.
 
 ## What is weak
 
