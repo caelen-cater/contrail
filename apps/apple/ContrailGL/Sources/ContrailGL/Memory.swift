@@ -33,14 +33,14 @@ final class Done: @unchecked Sendable {
     private let lock = NSCondition()
     private var fences: [Int32: Int] = [:], number = 0, finished = 0, timed: [Int32: (sum: Double, open: Int, last: Bool)] = [:]
 
-    func begins(_ buffer: MTLCommandBuffer, query: Int32, memory: Memory, log: @escaping (String) -> Void) {
+    func begins(_ buffer: MTLCommandBuffer, query: Int32, memory: Memory, refused: @escaping @Sendable (String) -> Void) {
         lock.lock()
         number += 1
         if query != 0 { timed[query, default: (0, 0, false)].open += 1 }
         lock.unlock()
         buffer.addCompletedHandler { [self] buffer in
             memory.giveBack()
-            if let error = buffer.error { log("error: the card says \(error)") }
+            if let error = buffer.error { refused("\(error)") }
             lock.lock()
             finished += 1
             worked += buffer.gpuEndTime - buffer.gpuStartTime

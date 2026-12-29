@@ -11,7 +11,7 @@ export async function collect({ engine, land, seed, steps = ['least', 'low', 'go
   globalThis.requestAnimationFrame ??= then => setTimeout(() => then(performance.now()), 1)
   const weathers = ['fair', 'overcast', 'rain', 'snow', 'fog', 'storm', 'clear', 'mackerel']
   for (const quality of steps) for (const pixel of pixels) for (const sample of samples) {
-    const card = makeCard({ limits: { samples: sample, side: 16384, pixel }, onProgram: (vertex, fragment) => found.set(`${vertex}\0${fragment}`, { vertex, fragment, name: '' }) })
+    const card = makeCard({ limits: { samples: sample, side: 16384, pixel }, onProgram: (vertex, fragment, name) => found.set(`${vertex}\0${fragment}`, { vertex, fragment, name }) })
     const canvas = new Canvas(960, 540); canvas.context = new Context(card, card.programs, canvas)
     globalThis.Worker = class { postMessage() { this.onmessage?.({ data: land }) } terminate() {} }
     const at = (time, weather, height) => ({ time, camera: { position: [6920, height, -26530], forward: engine.towards(-93, 12), up: [0, 1, 0], fov: 58, moves: [0, 0, 0] }, ...engine.almanac(Date.UTC(2026, 6, 1, 15), 48, 11), weather: engine.weather(weather, { living: true, above: height > 3000 }), flights: engine.traffic(time, { at: [6920, height, -26530], bearing: -93, seed: 11, from: height > 3000 ? 'above' : 'ground', damp: 0.6 }) })

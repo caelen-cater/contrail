@@ -36,6 +36,7 @@ public final class Machine: @unchecked Sendable {
         guard let context = JSContext() else { throw Trouble("There is no JavaScript") }
         self.context = context
         card.log = log
+        card.refused = { log("error: the card says \($0)") }
         var wrong: String?
         context.exceptionHandler = { _, error in
             let words = "error: \(error?.toString() ?? "?") \(error?.objectForKeyedSubscript("stack")?.toString() ?? "")"

@@ -15,6 +15,13 @@ public final class Card {
     private let index: [String: Int]
     /// Hears of mistakes.
     var log: (String) -> Void = { _ in }
+    /// So many passes go to the card at once.
+    public var together = 12
+    /// Hears what each command buffer was for, and how many milliseconds the card had to do with it.
+    public var each: (@Sendable (String, Double) -> Void)?
+    private var names: [String] = []
+    /// The card has given something up that it was told to draw, and may refuse all that follows. Called on a thread of Metal's.
+    public var refused: @Sendable (String) -> Void = { _ in }
 
     // What there is, by the number that JavaScript gave it.
     private var images: [Int32: Image] = [:], numbers: [Int32: Numbers] = [:], frames: [Int32: Frame] = [:], lists: [Int32: List] = [:], running: [Int32: Running] = [:]
@@ -153,7 +160,11 @@ public final class Card {
             case .offset: offset = (f[0], f[1]); i += 3
             case .frame:
                 let frame = w[1] == 0 ? canvas : self.frame(w[1])
-                if w[0] & 1 != 0 { into = frame }
+                if w[0] & 1 != 0 {
+                    // What was wiped and not drawn on may be looked at from now on.
+                    if frame !== into { flushWipe(into) }
+                    into = frame
+                }
                 if w[0] & 2 != 0 { from = frame }
                 i += 3
             case .attach:
@@ -385,7 +396,7 @@ public final class Card {
         buffer = made
         count += 1
         memory.begin()
-        done.begins(made, query: query, memory: memory, log: log)
+        done.begins(made, query: query, memory: memory, refused: refused)
         return made
     }
 
@@ -394,13 +405,20 @@ public final class Card {
         guard let buffer else { return }
         self.buffer = nil
         passes = 0
+        if let each {
+            let name = names.joined(separator: ", ")
+            buffer.label = name
+            buffer.addCompletedHandler { each($0.error == nil ? name : "FAILED \(name)", ($0.gpuEndTime - $0.gpuStartTime) * 1000) }
+            names = []
+        }
         memory.end()
         buffer.commit()
     }
 
     private func copying() -> MTLBlitCommandEncoder {
-        endPass()
         if let blit { return blit }
+        flushWipe(into)
+        endPass()
         let made = commands().makeBlitCommandEncoder()!
         blit = made
         return made
@@ -449,7 +467,7 @@ public final class Card {
         endPass(); endCopying()
         // The system takes the card away from whoever keeps it busy for seconds with one command buffer. A picture that is made
         // anew after a jump has hundreds of passes, and one of many has ten to twenty.
-        if passes >= 12 { commit() }
+        if passes >= together { commit() }
         passes += 1
         let shape = MTLRenderPassDescriptor()
         passShape = Shape()
@@ -492,6 +510,7 @@ public final class Card {
         guard let pass else { return nil }
         guard let pipeline = pipeline(program) else { return nil }
         draws += 1
+        if each != nil, names.last != own.name { names.append(own.name) }
         if told.pipeline != ObjectIdentifier(pipeline) { pass.setRenderPipelineState(pipeline); told.pipeline = ObjectIdentifier(pipeline) }
         if passShape.depth != .invalid {
             let depth = able[1] ? Int(depthFunc - 512) << 1 | (depthMask ? 1 : 0) : 7 << 1

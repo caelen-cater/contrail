@@ -2,6 +2,7 @@
 //
 //   gl-try <folder of tools/make.mjs, with try/engine.metallib> <where the pictures go> triangle
 //   gl-try … parts
+//   gl-try … each sky …, or pace: what every pass costs the card
 //   gl-try … sky <quality> <width>x<height> <shot@second,shot@second,…> [parts left out]
 //   gl-try … pace <quality> <width>x<height> <shot,shot,…> [frames]
 import ContrailGL
@@ -11,7 +12,11 @@ import Metal
 import UniformTypeIdentifiers
 
 setvbuf(stdout, nil, _IOLBF, 0)
-let words = CommandLine.arguments, folder = URL(filePath: words[1]), out = URL(filePath: words[2]), what = words[3]
+var words = CommandLine.arguments
+/// Before any of them: every pass goes to the card alone, and those that take long are named.
+let each = words.count > 3 && words[3] == "each"
+if each { words.remove(at: 3) }
+let folder = URL(filePath: words[1]), out = URL(filePath: words[2]), what = words[3]
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 func file(_ name: String) -> URL { folder.appending(path: name) }
 
@@ -21,6 +26,10 @@ print("card: \(device.name), \(families.filter { device.supportsFamily($0.1) }.m
 let card = try Card(device: device, library: device.makeLibrary(URL: file("try/engine.metallib")), programs: Data(contentsOf: file("engine/programs.json")))
 nonisolated(unsafe) var mistakes = 0
 let machine = try Machine(card: card, script: file("try/try.js")) { line in if line.hasPrefix("error") { mistakes += 1; if mistakes > 40 { return } }; print(line) }
+if each {
+    card.together = 1
+    card.each = { name, ms in if ms > 20 || name.hasPrefix("FAILED") { print(String(format: "   %7.1f ms  %@", ms, name)) } }
+}
 let programs = try String(contentsOf: file("engine/programs.json"), encoding: .utf8)
 
 func save(_ name: String) throws {

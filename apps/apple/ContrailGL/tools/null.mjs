@@ -23,10 +23,10 @@ export function makeCard({ programs = [], limits = { samples: 4, side: 16384, pi
     list: new ArrayBuffer(1 << 20), name: 'nothing', limits, programs, calls: 0, words: 0, taken: 0,
     run(n) { this.calls++; this.words += n; seen?.(this.list, n) },
     take(numbers) { this.taken += numbers.byteLength; return 0 },
-    find(vertex, fragment) {
+    find(vertex, fragment, name = '') {
       if (find) return find(vertex, fragment)
       const key = `${vertex}\0${fragment}`; let at = known.get(key)
-      if (at === undefined) { at = programs.length; known.set(key, at); programs.push(guessed([vertex, fragment])); onProgram?.(vertex, fragment, at) }
+      if (at === undefined) { at = programs.length; known.set(key, at); programs.push(guessed([vertex, fragment])); onProgram?.(vertex, fragment, name) }
       return at
     },
     passed: () => true, fetch() {}, took: () => 5e6,

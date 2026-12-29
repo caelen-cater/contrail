@@ -49,7 +49,7 @@ jobs:
       - name: Draw
         env: { ASKED: '${{ inputs.try }}' }
         run: |
-          printf '%s\n' "${ASKED:-triangle;parts;sky good 960x540 hill-noon,bay,beside}" | tr ';' '\n' | while read -r words; do echo "== $words"; .build/release/gl-try build build/pictures $words || echo "$words" >> build/failed; done
+          printf '%s\n' "${ASKED:-triangle;parts;each sky good 960x540 hill-noon;sky good 960x540 hill-noon,bay,beside}" | tr ';' '\n' | while read -r words; do echo "== $words"; .build/release/gl-try build build/pictures $words || echo "$words" >> build/failed; done
           [ ! -f build/failed ]
       - if: always()
         uses: actions/upload-artifact@v7

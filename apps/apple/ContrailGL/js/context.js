@@ -111,7 +111,7 @@ export class Context {
   getProgramInfoLog(program) { return program.wrong ?? '' }
   attachShader(program, shader) { program.shaders[shader.type === 35633 ? 0 : 1] = shader }
   linkProgram(program) {
-    const [vertex, fragment] = program.shaders, at = this.card.find(vertex.text, fragment.text), known = this.programs[at]
+    const [vertex, fragment] = program.shaders, at = this.card.find(vertex.text, fragment.text, program.called ?? ''), known = this.programs[at]
     program.shaders = []
     if (!known) { program.wrong = `nobody has translated this program (${program.called ?? 'without a name'})`; return }
     program.known = known; program.block = new Float32Array(Math.max(4, known.bytes >> 2)); program.ints = new Int32Array(program.block.buffer); program.words = program.block.length
