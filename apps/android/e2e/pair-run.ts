@@ -106,8 +106,8 @@ const steps: Record<string, () => Promise<string | void>> = {
     for (let turn = 1; turn <= 4; turn++) {
       await phone.shell('am', 'start', '-W', '-n', 'sh.contrail.app/sh.contrail.phone.PatternActivity')
       await Bun.sleep(7000)
-      one = await tv.picture(`mirror-${turn}`)
-      expect(isWhole(one), `after turn ${turn} the picture on the television has another shape than the screen of the phone`)
+      // A new view is black until the next picture, and the slowest emulators send one a second.
+      await until(`a picture in the shape of the phone's screen after turn ${turn}`, async () => isWhole(one = await tv.picture(`mirror-${turn}`)), 10_000)
       if (turn === 4) break
       await phone.press('BACK')
       await Bun.sleep(4000)
