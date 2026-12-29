@@ -78,7 +78,7 @@ Stuff landAt(vec2 at, vec2 b, vec2 w, vec4 fact, float size, float away, float h
       else if (k < 0.) shadow = max(shadow, between(g, 0., 2.9, ew) * min(1., tall * sunFlat * toSun / 3.));
     }
     vec4 k = texture(crowns, at / 97. + .4); vec3 leaf = mix(vec3(.030, .055, .018), vec3(.060, .080, .026), k.w) * (.35 + .65 * k.z);
-    c = mix(c, mix(vec3(.16, .155, .145), c, .15), road * tame); c = mix(c, leaf, cover * tame); s.shadow = shadow * tame * (1. - cover);
+    c = mix(c, mix(vec3(.16, .155, .145), c, .15), road * tame); c = mix(c, leaf, cover * tame); s.shadow = shadow * tame * (1. - cover); s.wood = max(s.wood, .6 * cover * tame);
   }
   // Rock and sand where the land meets the sea
   float bare = smoothstep(.42, .8, steep + .35 * (g3.g - .5) + .3 * (g2.g - .5)) * smoothstep(120., 60., fact.x);
@@ -132,7 +132,8 @@ void main() {
     vec3 m = normalize(n + vec3(s.lean.x, 0., s.lean.y)); float facing = max(dot(m, to), 0.), wood = s.wood;
     facing = mix(facing, max(facing * .8 + .2 * (to.y + .15), 0.) * smoothstep(.12, .7, s.open + .35 * to.y), wood);
     dark *= smoothstep(soft + wood, -soft, shade - stand.y * 10. - wood * (1. - stand.y) * 9.) * (1. - .85 * s.shadow);
-    if (lying.x + lying.y > 0.) { vec4 k1 = texture(crowns, p / 47.), k2 = texture(crowns, p.yx / 383. + .37); s.colour = weathered(s.colour, mix(1., .42, wood) * smoothstep(1.3, .55, steep), clamp(.35 * k1.r + .45 * k2.g + .3 * s.shadow, 0., 1.)); }
+    if (lying.x + lying.y > 0.) { vec4 k1 = texture(crowns, p / 47.), k2 = texture(crowns, p.yx / 383. + .37); // The wind blows it off the ridges of ploughed land and out of rough grass, and hedges and woods keep little
+      vec4 k3 = texture(grain, p / 2100. + .4); s.colour = weathered(s.colour, mix(1., .34, wood) * smoothstep(1.3, .55, steep) * (.86 + .14 * k2.g), .55 * k1.r * k2.g + .3 * s.shadow + .75 * (1. - wood) * smoothstep(.48, .72, k3.r) * smoothstep(.16, .06, s.colour.g) + .25 * wood); }
     c = s.colour * (sun * facing * dark + sky * mix(1., .35 + .65 * s.open, wood));
     // A road narrower than a cell of the map would be a row of dots: it is drawn wider there, and paler by as much
     float cells = mix(mapAt[min(l + 1, 4)].z, mapAt[l].z, w), more = .42 * cells * step(3., cells), asphalt = between(fact.y, -30., more, max(abs(dFdx(fact.y)) + abs(dFdy(fact.y)), .02)) * 3. / (3. + more);
