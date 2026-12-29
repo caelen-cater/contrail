@@ -164,7 +164,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     haste = before ? smooth(0.008, 0.025, long(less(position, before.position)) / Math.max(high - 3000, 1500)) : 0
     // Clouds that come and go within seconds are no reason to trust the pictures before them.
     const pace = paceOf(last?.weather, frame.weather); haste = Math.max(haste, 0.75 * smooth(0.3, 3, pace))
-    const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : pace > 1 ? Math.min(3, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)
+    const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : pace > 1 ? Math.min(3, q.often) : shared.cloudOver[0] > 0.97 && high < shared.cloudOver[3] ? Math.max(4, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)
     if (now !== often) { often = now; few.size(Math.ceil(cloudSize[0] / often), Math.ceil(cloudSize[1] / often)) }
     cast = { ...shared, full: cloudSize, few: [few.width, few.height], often, haste: often === 1 ? 1 : haste, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
     flat(gl); few.bind(); clouds.march.use().set(cast); whole(gl); done('clouds')
@@ -255,12 +255,13 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     if (close) { back(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); flat(gl); copy.use().set({ light: light.texture }); whole(gl) }
     if (craft && flights.length) { if (close) craft.draw(frame, flights, back); craft.shine(frame, flights) }
     if (close) near4.into(over)
+    done('compose')
     lightning?.draw(frame, scene, shared, flashes(frame.time, seed, stormsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera), weather.lightning ?? 1))
-    mist?.draw(frame, scene, shared, wayOf(weather, {}, frame.time), shaftsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera.position))
+    mist?.draw(frame, scene, shared, wayOf(weather, {}, frame.time), shaftsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera.position)); done('mist')
     // Near the ground the wind is half as strong as at the clouds. The far sheets of rain keep the lean that they began with.
     const falls = weather.falls.filter(it => it.amount > 0.01), half = ([x, z]) => [x * 0.5, 0, z * 0.5]; if (!falls.length) lean = null; else lean ??= half(weather.wind)
     if (motes) for (const it of falls) motes.fall(frame, { wind: half(weather.wind), carried: it.wind ? undefined : half(wayOf(weather, {}, frame.time)), steady: it.wind ?? lean, ...it }, scene)
-    done('compose')
+    done('motes')
   }
 
   let shine = null

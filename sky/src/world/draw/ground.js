@@ -8,7 +8,7 @@ const SIDE = 32, LEAST = 64, LEVELS = 14
 const VERTEX = `
 layout(location = 0) in vec2 corner; layout(location = 1) in vec4 tile; // tile: x, z, size, where the next size begins
 uniform mat4 turn; uniform vec3 eye, sunTo; uniform float lift; uniform vec2 treeRing;
-out vec2 p, q; out vec3 far; out vec2 stand;
+centroid out vec2 p, q; centroid out vec3 far; centroid out vec2 stand; // at a rim the middle of a pixel may lie outside, where they would be anything
 ${EARTH} ${MAP} ${FIELDS.replace(/struct Field[^]*$/, '')} uniform sampler2DArray woods; uniform sampler2D grain;
 void main() {
   vec2 c = corner, at = tile.xy + c * tile.z;
@@ -88,7 +88,7 @@ Stuff landAt(vec2 at, vec2 b, vec2 w, vec4 fact, float size, float away, float h
 `
 
 const FRAGMENT = (air, water) => `
-in vec2 p, q; in vec3 far; in vec2 stand; layout(location = 0) out vec4 o;
+centroid in vec2 p, q; centroid in vec3 far; centroid in vec2 stand; layout(location = 0) out vec4 o;
 ${EARTH} ${MAP} ${DICE} ${FIELDS} ${LANDUSE} ${air} ${HOME} ${PLOT} ${LAND}
 uniform float taps, seaTime, lampLight, procedural; uniform vec4 waveSize, wideAt[3]; uniform sampler2DArray waves, wideLand;
 ${water}
