@@ -457,10 +457,11 @@ private struct Trouble: View {
 }
 
 private extension Words.Remedy {
-    /// The page of the system's settings that this is about.
+    /// The page of the system's settings that this is about. No link leads to the one for the network (scripts/try-mac.sh asks), so
+    /// that opens the page before it, and the words over the button say where to go from there.
     func openSettings() {
-        let page = self == .openNetworkSettings ? "Privacy_LocalNetwork" : "Privacy_ScreenCapture"
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(page)") { NSWorkspace.shared.open(url) }
+        let page = self == .openNetworkSettings ? "" : "?Privacy_ScreenCapture"
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security\(page)") { NSWorkspace.shared.open(url) }
     }
 }
 

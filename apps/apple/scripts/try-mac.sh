@@ -54,8 +54,12 @@ for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1" "pan
   kill $one 2>/dev/null || true
 done
 
-# The names of the pages of the system's settings that a link can open. One that it does not know opens the page before them.
-echo "the settings know: $(grep -rhoa 'Privacy_[A-Za-z]*' /System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex 2>/dev/null | sort -u | tr '\n' ' ')"
+# The names of the pages of the system's settings that a link can open. The panel uses the second (Mac/SharePanel.swift), and would
+# use the first if there were one.
+for page in Privacy_LocalNetwork Privacy_ScreenCapture; do
+  if grep -rqa "$page" /System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex 2>/dev/null; then echo "a link opens the settings at $page"
+  else echo "no link opens the settings at $page"; [ $page = Privacy_LocalNetwork ] || failed=1; fi
+done
 
 tail -20 build/sender.log build/panel.log build/display.log
 scripts/post-mortem.sh $pids
