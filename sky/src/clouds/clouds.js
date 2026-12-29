@@ -224,7 +224,7 @@ void main() {
       }
       // Inside there are thinner places too, which one sees go by.
       float dense = denseAt(n, d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), smoothstep(10.0, 70.0, d / cloudForm[n].x))
-        * mix(0.16, 1.0, smoothstep(20.0, 900.0, t)); // close to the lens vapour is thin enough to look into it
+        * mix(0.2, 1.0, smoothstep(6.0, 90.0, t)); // close to the lens vapour is thin enough to look into it
       float stride = min(max(fine * (1.0 + float(i) * 0.012), soft * 0.35) * (1.0 + 2.0 * (1.0 - through_)), 2.5 + 0.1 * t); // short ones before the lens, or thin mist would be grain
 
       // Towards the sun: a few places near by in full detail, and then what the volume knows.

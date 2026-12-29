@@ -172,7 +172,7 @@ export class World {
 
   /** The world's own small pictures for this frame. `live` spreads the work: shadows then follow the sun a map at a time. */
   prepare(frame, live = false) {
-    if (!this.skip.includes('waves')) this.water.ready(frame.time)
+    if (!this.skip.includes('waves')) this.water.ready(frame.time, live)
     this.shadow(frame, live ? 1 : MAPS); this.trees.ready(live ? 1 : 4)
   }
 
@@ -181,7 +181,7 @@ export class World {
     const planes = planesOf(turn), lift = Math.max(eye[1] - this.stand(eye[0], eye[2])[1], 0)
     const tiles = this.ground.choose(frame, planes, this.how.reach, lift, this.rim)
     const on = smooth(0.12, 0.5, frame.night), pixel = 2 * Math.tan(frame.camera.fov / 2) / frame.size[1], k = [0.5, 0.7, 1, 1][this.step] * 0.00087 / Math.max(pixel, 0.0006)
-    const houseRing = [4200 * k, 5600 * k], treeRing = [900 * k, 3900 * k]
+    const homes = Math.min([5, 8, 8, 8][this.step] / pixel, 6500), houseRing = [homes * 0.75, homes], treeRing = [900 * k, 3900 * k]
     const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, woods: this.woods, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.018 * frame.camera.exposure, homeRoom: (smooth(0.02, 0.3, frame.night) * 0.018 + smooth(-0.06, 0.25, frame.sun.towards[1]) * 0.2) * frame.camera.exposure, screen: this.screen, time: frame.time, angle: pixel, calmAt: this.calm }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE)
     const has = name => !this.skip.includes(name)

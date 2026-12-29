@@ -22,16 +22,16 @@ import { complete, coverOf, paceOf, wayOf } from './weather/weather.js'
 import { World } from './world/world.js'
 
 /**
- * The steps. inner: how large the picture is, against the size it is shown in, and with how many pixels at the most; land: how large the land is drawn against
+ * The steps. inner: how large the picture is, against the size it is shown in, and with how many pixels at the most; clouds: how large that of the clouds is against it; land: how large the land is drawn against
  * that, before it gathers, landSamples: with how many samples for a pixel; often: rays into clouds and trails for one pixel in often times often in every frame; steps, lights,
  * shafts: places looked at along such a ray, towards the sun, and in the air; samples: how often a pixel of an aircraft is
  * looked at; world, trails, air: the steps of those parts; phases: over how many frames a picture is spread while the camera stands still.
  */
 export const QUALITY = {
-  best: { inner: 1, most: 3.7e6, land: 0.72, landSamples: 4, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 3, trails: 'best', glare: 7, phases: 5 },
-  good: { inner: 1, most: 2.1e6, land: 0.55, landSamples: 4, often: 4, grid: 320, steps: 96, lights: 4, shafts: 8, samples: 4, air: 3, world: 2, trails: 'good', glare: 7, phases: 6 },
-  low: { inner: 0.7, most: 1.1e6, land: 0.58, landSamples: 2, often: 4, grid: 256, steps: 72, lights: 3, shafts: 6, samples: 2, air: 2, world: 1, trails: 'plain', glare: 6, phases: 6 },
-  least: { inner: 1 / 2, most: 0.55e6, land: 0.6, landSamples: 0, often: 4, grid: 192, steps: 56, lights: 3, shafts: 4, samples: 2, air: 1, world: 0, trails: 'least', glare: 5, phases: 6 },
+  best: { inner: 1, most: 3.7e6, clouds: 0.85, land: 0.7, landSamples: 2, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 2, trails: 'best', glare: 7, phases: 5 },
+  good: { inner: 0.86, most: 1.55e6, clouds: 0.75, land: 0.58, landSamples: 0, often: 3, grid: 320, steps: 84, lights: 4, shafts: 7, samples: 4, air: 2, world: 1, trails: 'good', glare: 7, phases: 6 },
+  low: { inner: 0.62, most: 0.8e6, clouds: 0.72, land: 0.6, landSamples: 0, often: 3, grid: 256, steps: 64, lights: 3, shafts: 5, samples: 2, air: 1, world: 1, trails: 'plain', glare: 6, phases: 6 },
+  least: { inner: 0.45, most: 0.42e6, clouds: 0.7, land: 0.62, landSamples: 0, often: 4, grid: 192, steps: 48, lights: 2, shafts: 4, samples: 2, air: 0, world: 0, trails: 'least', glare: 5, phases: 6 },
 }
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 3: [4, 0, 8, 2, 6, 1, 7, 3, 5].map(i => [i % 3, Math.floor(i / 3)]), 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
@@ -58,7 +58,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   // What gathers has two pictures, the one of now and the one before, and a small one with the new rays of a frame.
   const few = two({ near: true }), thin = two({ near: true }), land = target(gl, ['rgba16f', 'depth32'], { near: true }), cloudy = pair(), solid = pair(), trailing = pair(), glass = target(gl, ['rgba16f', 'rgba16f'], { levels: true }), veil = two()
   const light = target(gl, ['rgba16f', 'rg16f']), scene = { width: 0, height: 0, frame: null, far: null }
-  let over = null, idle = 0, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
+  let over = null, idle = 0, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], cloudSize = [0, 0], stopped = false
   const everything = { source: common, values: () => shared }, below = { source: `${common} ${LAID}`, corners: `${common} uniform float worldThere;`, values: () => shared }
   const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null, mist = has.weather ? makeMist(gl, { source: `${common} ${FAR}` }) : null, lightning = has.weather ? makeLightning(gl, everything) : null
   const world = has.world ? new World(gl, { air: below, step: q.world, seed }) : null
@@ -89,7 +89,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
 
   /** Makes room for a picture of this size, in pixels of the canvas. */
   const resize = (width, height) => {
-    size = [width, height]; const by = Math.min(q.inner, Math.sqrt(q.most / (width * height))); inner = [width, height].map(v => Math.max(1, Math.round(v * by)))
+    size = [width, height]; const by = Math.min(q.inner, Math.sqrt(q.most / (width * height))); inner = [width, height].map(v => Math.max(1, Math.round(v * by))); cloudSize = inner.map(v => Math.max(1, Math.round(v * q.clouds)))
     const [w, h] = inner
     often = 0; glass.size(Math.ceil(w / 9), Math.ceil(h / 9)); veil.size(Math.ceil(w / 2), Math.ceil(h / 2)); land.size(Math.ceil(w * q.land), Math.ceil(h * q.land)); light.size(w, h); glare.size(w, h)
     if (over) gl.deleteFramebuffer(over)
@@ -165,14 +165,14 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     // Clouds that come and go within seconds are no reason to trust the pictures before them.
     const pace = paceOf(last?.weather, frame.weather); haste = Math.max(haste, 0.75 * smooth(0.3, 3, pace))
     const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : pace > 1 ? Math.min(3, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)
-    if (now !== often) { often = now; few.size(Math.ceil(inner[0] / often), Math.ceil(inner[1] / often)) }
-    cast = { ...shared, few: [few.width, few.height], often, haste: often === 1 ? 1 : haste, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
+    if (now !== often) { often = now; few.size(Math.ceil(cloudSize[0] / often), Math.ceil(cloudSize[1] / often)) }
+    cast = { ...shared, full: cloudSize, few: [few.width, few.height], often, haste: often === 1 ? 1 : haste, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
     flat(gl); few.bind(); clouds.march.use().set(cast); whole(gl); done('clouds')
     frames++
   }
   let cast = null
   const settleClouds = () => {
-    flat(gl); cloudy[0].size(...inner).bind(); clouds.settle.use().set({ ...cast, light: few.textures[0], where: few.textures[1], before: cloudy[1].textures[0], beforeWhere: cloudy[1].textures[1] }); whole(gl); swap(cloudy); done('settle')
+    flat(gl); cloudy[0].size(...cloudSize).bind(); clouds.settle.use().set({ ...cast, light: few.textures[0], where: few.textures[1], before: cloudy[1].textures[0], beforeWhere: cloudy[1].textures[1] }); whole(gl); swap(cloudy); done('settle')
     last ??= {}; last.clouds = cast.of; shared.cloudsLight = cloudy[1].textures[0]; shared.cloudsWhere = cloudy[1].textures[1]
   }
 
@@ -286,7 +286,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     const frame = frameOf(moment, nudge), values = give(frame)
     layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, 2, cold || !!frame.weather.fast)
     Object.assign(shared, lay(frame), { shell: volumes.shell, cloudLamp: volumes.lamp })
-    air.ready(frame, values); done('air')
+    air.ready(frame, values, !cold && !nudge); done('air')
     return frame
   }
   const sameAs = (a, b, most) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > most) return false; return true }

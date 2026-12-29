@@ -85,11 +85,13 @@ export class Water {
     })
     this.size = TILES
   }
-  ready(time) {
+  /** `live`: two of the four in every frame, the other two in the next. */
+  ready(time, live = false) {
     const { gl } = this, data = new Float32Array(48 * 4)
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND)
     this.program.use()
-    for (let t = 0; t < 4; t++) {
+    this.turn = live ? 1 - (this.turn ?? 1) : 1
+    for (let t = live ? this.turn : 0; t < 4; t += live ? 2 : 1) {
       this.lists[t].forEach((w, i) => { data[i * 4] = w[0]; data[i * 4 + 1] = w[1]; data[i * 4 + 2] = w[2]; data[i * 4 + 3] = (w[3] - w[4] * time) % 6.2831853 })
       into(gl, this.one, t)
       gl.uniform4fv(this.program.at('list'), data); gl.uniform1f(this.program.at('height'), this.lists[t].height); whole(gl)

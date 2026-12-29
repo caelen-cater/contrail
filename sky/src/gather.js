@@ -39,10 +39,12 @@ void main() {
   mean /= around; vec4 spread = sqrt(max(square / around - mean * mean, 0.0)), now = all > 1e-3 ? sum / all : mean; own = all > 1e-3 ? own / all : near;
   vec4 was = clipBefore * vec4(ray * near * 1000.0 + moved, 1.0); vec2 then = was.xy / was.w * 0.5 + 0.5;
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
-  float count = 0.0; vec4 old = mean;
+  float hurry = lost ? 9.0 : length((then - uv) * full), calm = 1.0 - smoothstep(0.02, 0.4, hurry);
+${soft ? '' : `  // One hole between leaves that this frame has hit by chance would be a spark while the camera moves. It shows the sky, and its neighbours do not.
+  now = min(now, mean + spread * mix(9.0, 0.25, (1.0 - calm) * smoothstep(0.10, 0.35, spread.a)));
+`}  float count = 0.0; vec4 old = mean;
   if (!lost) {
     vec4 o = old4(then), f = textureLod(beforeFar, then, 0.0); o.rgb *= dimmer; old = press(o); count = f.g;
-    float hurry = length((then - uv) * full), calm = 1.0 - smoothstep(0.02, 0.4, hurry);
     // What fits the neighbours of now stays. Where nothing moves they may all have missed a thin thing, so there is more room.
     vec4 room = spread * mix(1.5, 4.0, calm) + 0.012 * mean + 0.0015 * calm, low = max(mean - room, mix(least - room * 0.3, vec4(-1.0), calm)), high = min(mean + room, mix(top + room * 0.3, vec4(9.0), calm)), kept = clamp(old, min(low, now), max(high, now));
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
@@ -71,8 +73,8 @@ void main() {
   if (veilsThere > 0.5) { vec4 veil = textureLod(veilsAbove, uv, 0.0) * smoothstep(1500.0, 3900.0, place.b); back.rgb = back.rgb * (1.0 - veil.a) + veil.rgb; hidden.rgb = hidden.rgb * (1.0 - veil.a) + veil.rgb; }
   vec3 c = back.rgb * (1.0 - cloud.a * back.a) + cloud.rgb * back.a;
   if (rim) { // the two were averaged with their light pressed together, so that is how they are told apart
-    vec3 b = back.rgb / (1.0 + dot(back.rgb, GREY)), s = hidden.rgb / (1.0 + dot(hidden.rgb, GREY)), hill = max(b - s * back.a, 0.0) / (1.0 - back.a); hill = ground.a < 0.03 ? ground.rgb : min(hill / max(1.0 - dot(hill, GREY), 0.05), max(back.rgb, vec3(0.02)) * 1.5); // best of all, a neighbour is nothing but land
-    c = hill * (1.0 - back.a) + (hidden.rgb * (1.0 - cloud.a) + cloud.rgb) * back.a;
+    vec3 b = back.rgb / (1.0 + dot(back.rgb, GREY)), s = hidden.rgb / (1.0 + dot(hidden.rgb, GREY)), hill = max(b - s * back.a, 0.0) / (1.0 - back.a); hill = ground.a < 0.03 ? ground.rgb : min(hill / max(1.0 - dot(hill, GREY), 0.05), back.rgb * 1.2); // best of all, a neighbour is nothing but land
+    c = back.rgb * (1.0 - cloud.a) + (hill * (1.0 - back.a)) * cloud.a + cloud.rgb * back.a; // where no cloud is, nothing changes
   }
   if (veilsThere > 0.5) { vec4 veil = textureLod(veilsBelow, uv, 0.0); c = c * (1.0 - veil.a) + veil.rgb; }
   if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, uv, 0.0); if (trail.a > 0.0) { vec4 there = textureLod(trailsFar, uv, 0.0); float t = there.b / max(there.a, 1e-4); c = mix(c, c * (1.0 - trail.a) + trail.rgb, smoothstep(1.02, 0.98, t / max(place.b, 1e-3))); } }

@@ -13,7 +13,7 @@ import { flat, HEAD, into, program, texture, whole, WHOLE } from './gl.js'
 import { cross, EARTH, heightOf, smooth, unit, upOf } from './math.js'
 
 const MANY = [48, 32], LIGHT = [96, 40], HIGH = 14
-const size = quality => quality < 2 ? { dome: [128, 128], way: [64, 48, 24] } : { dome: [256, 192], way: [96, 64, 32] }
+const size = quality => [{ dome: [128, 96], way: [48, 40, 20], steps: 20 }, { dome: [128, 112], way: [64, 40, 20], steps: 22 }, { dome: [192, 128], way: [64, 48, 24], steps: 26 }, { dome: [224, 160], way: [80, 56, 28], steps: 32 }][Math.min(quality, 3)]
 
 const ROUND = `
 const float PI = 3.14159265, RG = ${EARTH / 1000}.0, RT = ${EARTH / 1000 + 100}.0;
@@ -142,12 +142,12 @@ void main() {
   }
   ink = vec4(log2(sum * 4.0 * PI / 128.0 + 1e-9), 1.0);
 }`
-const DOME_MAKE = grid => `${ROUND} ${LOOK} ${WALK} ${AROUND}
+const DOME_MAKE = (grid, steps) => `${ROUND} ${LOOK} ${WALK} ${AROUND}
 uniform vec3 sunOwn, moonOwn, sunShine, moonShine; in vec2 uv; out vec4 ink;
 void main() {
   bool down; vec3 v = airRay(gl_FragCoord.xy, vec2(${grid}), down), left; float h = max(eyeUp.w * 1e-3, 0.001); vec2 span = airSpan(h, v.y, down);
   if (span.y <= span.x) { ink = vec4(0.0); return; }
-  ink = vec4(walk(h, v.y, vec2(sunOwn.y, dot(v, sunOwn)), sunShine, vec2(moonOwn.y, dot(v, moonOwn)), moonShine, span.x, span.y, 48, left), 1.0);
+  ink = vec4(walk(h, v.y, vec2(sunOwn.y, dot(v, sunOwn)), sunShine, vec2(moonOwn.y, dot(v, moonOwn)), moonShine, span.x, span.y, ${steps}, left), 1.0);
 }`
 const WAY_MAKE = grid => `${ROUND} ${LOOK} ${WALK} ${AROUND}
 uniform vec3 sunOwn, moonOwn, sunShine, moonShine; uniform float slice; in vec2 uv; layout(location = 0) out vec4 ink; layout(location = 1) out vec4 kept;
@@ -155,7 +155,7 @@ void main() {
   bool down; vec3 v = airRay(gl_FragCoord.xy, vec2(${grid.slice(0, 2)}), down), left; float h = max(eyeUp.w * 1e-3, 0.001); vec2 span = airSpan(h, v.y, down);
   if (span.y <= span.x) { ink = vec4(0.0); kept = vec4(1.0); return; }
   float s = (slice + 1.0) / ${grid[2]}.0, t = span.x + (airFar(span, down) - span.x) * ((1.0 - 2.0 * airEven) * s * s + 2.0 * airEven * s);
-  ink = vec4(walk(h, v.y, vec2(sunOwn.y, dot(v, sunOwn)), sunShine, vec2(moonOwn.y, dot(v, moonOwn)), moonShine, span.x, t, 6 + int(slice) / 2, left), 1.0); kept = vec4(left, 1.0);
+  ink = vec4(walk(h, v.y, vec2(sunOwn.y, dot(v, sunOwn)), sunShine, vec2(moonOwn.y, dot(v, moonOwn)), moonShine, span.x, t, 5 + int(slice) * 2 / 5, left), 1.0); kept = vec4(left, 1.0);
 }`
 
 /**
@@ -200,8 +200,8 @@ vec4 airTo(vec3 at) { vec3 left; vec3 sum = airTo(at, left); return vec4(sum, do
 export function makeAir(gl, { step = 3 } = {}) {
   const grid = size(step), table = (width, height, more) => texture(gl, { width, height, format: 'rgba16f', ...more })
   const t = { airThrough: table(256, 64), airMany: table(...MANY), airLight: table(...LIGHT), airDome: table(...grid.dome, { wrap: 'around' }), airWay: table(grid.way[0], grid.way[1], { deep: grid.way[2], volume: true, wrap: 'around' }), airLeft: table(grid.way[0], grid.way[1], { deep: grid.way[2], volume: true, wrap: 'around' }) }
-  const make = Object.fromEntries(Object.entries({ through: THROUGH, many: MANY_MAKE, light: LIGHT_MAKE, dome: DOME_MAKE(grid.dome), way: WAY_MAKE(grid.way) }).map(([k, f]) => [k, program(gl, WHOLE, f, 'air, ' + k)]))
-  let haze = null, before = ''
+  const make = Object.fromEntries(Object.entries({ through: THROUGH, many: MANY_MAKE, light: LIGHT_MAKE, dome: DOME_MAKE(grid.dome, grid.steps), way: WAY_MAKE(grid.way) }).map(([k, f]) => [k, program(gl, WHOLE, f, 'air, ' + k)]))
+  let haze = null, before = null, late = false // late: the way still has to follow the dome
   const paint = (to, what, values, layer = 0) => { into(gl, to, layer); what.use().set(values); whole(gl) }
   const air = {
     tables: t, source: ASK(grid),
@@ -214,21 +214,21 @@ export function makeAir(gl, { step = 3 } = {}) {
         sunOwn: own(sun.towards), moonOwn: own(moon.towards), sunShine: sun.light.map(v => v * exposure), moonShine: moon.light.map(v => v * exposure),
       }
     },
-    /** Fills the tables for this frame; those that would come out the same are left as they are. */
-    ready(frame, v = air.values(frame)) {
+    /** Fills the tables for this frame; those that would come out the same are left as they are. `live`: what has hardly changed may be a frame old. */
+    ready(frame, v = air.values(frame), live = false) {
       flat(gl)
       if (haze !== v.haze) {
-        haze = v.haze; before = ''
+        haze = v.haze; before = null
         paint(t.airThrough, make.through, v); paint(t.airMany, make.many, v); paint(t.airLight, make.light, v)
       }
-      const now = [v.eyeUp, v.sunTo, v.sunLight, v.moonTo, v.moonLight, exposureOf(v)].flat().map(x => Math.fround(x)).join()
-      if (now === before) return
-      before = now
-      paint(t.airDome, make.dome, v)
-      make.way.use().set(v)
-      for (let i = 0; i < grid.way[2]; i++) { into(gl, [t.airWay, t.airLeft], i); gl.uniform1f(make.way.at('slice'), i); whole(gl) }
+      const now = Float64Array.from([...v.eyeUp, ...v.sunTo, ...v.moonTo, ...v.sunShine, ...v.moonShine])
+      const off = before ? now.reduce((most, x, i) => Math.max(most, Math.abs(x - before[i]) / (i === 3 ? x : i < 10 ? 1 : Math.max(Math.abs(x) * 0.3, 1e-9))), 0) : 1
+      const dome = () => { paint(t.airDome, make.dome, v); before = now }
+      const way = () => { make.way.use().set(v); for (let i = 0; i < grid.way[2]; i++) { into(gl, [t.airWay, t.airLeft], i); gl.uniform1f(make.way.at('slice'), i); whole(gl) } }
+      if (!live || off > 0.03) { dome(); way(); late = false }
+      else if (late) { way(); late = false }
+      else if (off > 2e-5) { dome(); late = true } // the sun of a third of a second, for a camera that stands still
     },
   }
   return air
 }
-const exposureOf = v => v.exposure

@@ -34,7 +34,7 @@ vec3 at(float x, float y) { return textureLod(small, uv + texel * vec2(x, y), 0.
 void main() { glare = vec4(mix(textureLod(light, uv, 0.0).rgb, at(0.0, 0.0) * 0.25 + (at(-1.0, 0.0) + at(1.0, 0.0) + at(0.0, -1.0) + at(0.0, 1.0)) * 0.125 + (at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0)) * 0.0625, wide), 1.0); }`
 
 export function makeGlare(gl, steps = 6) {
-  const down = program(gl, WHOLE, DOWN, 'glare, smaller'), up = program(gl, WHOLE, UP, 'glare, larger'), downs = Array.from({ length: steps }, () => target(gl, ['rgba16f'])), ups = Array.from({ length: steps - 1 }, () => target(gl, ['rgba16f']))
+  const down = program(gl, WHOLE, DOWN, 'glare, smaller'), up = program(gl, WHOLE, UP, 'glare, larger'), downs = Array.from({ length: steps }, () => target(gl, ['r11'])), ups = Array.from({ length: steps - 1 }, () => target(gl, ['r11']))
   return {
     size(w, h) { for (let i = 1; i <= steps; i++) { const a = Math.max(2, w >> i), b = Math.max(2, h >> i); downs[i - 1].size(a, b); ups[i - 1]?.size(a, b) } },
     /** The glare of a picture, and beside it the whole picture in a few pixels. */

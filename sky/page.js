@@ -32,7 +32,8 @@ film.ready = (async () => {
   if (ask.has('took')) console.warn(`took ${JSON.stringify(film.took)}, ${Math.round(film.sky.bytes / 1048576)} MB of textures, held up for ${long.join(' ')}`)
 })()
 film.ready.catch(error => console.error(error))
-film.draw = t => { for (let i = Number(ask.get('each') ?? 1) - 1; i >= 0; i--) film.sky.draw(momentAt(t - i / 240)); const wrong = film.sky.gl.getError(); if (wrong) console.error(`WebGL says ${wrong} at ${t}`) }
+const script = []
+film.draw = t => { for (let i = Number(ask.get('each') ?? 1) - 1; i >= 0; i--) { const start = performance.now(); film.sky.draw(momentAt(t - i / 240)); if (script.push(performance.now() - start) === 200 && ask.has('took')) console.warn(`script ${script.slice(20).sort((a, b) => a - b)[90].toFixed(1)} ms a frame in the middle`) } const wrong = film.sky.gl.getError(); if (wrong) console.error(`WebGL says ${wrong} at ${t}`) }
 // Looks after every pass for pixels that are no number or an endless one, and says where the first of them are.
 const listen = sky => {
   const { gl } = sky, found = {}; let frames = 0
