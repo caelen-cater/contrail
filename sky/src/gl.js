@@ -41,7 +41,7 @@ export const prepare = gl => !!(gl.getExtension('EXT_color_buffer_float') || gl.
  */
 export function program(gl, vertex, fragment, name = '', caught = [], cornersOnly = 0) {
   const make = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text.startsWith('#version') ? text : HEAD + text); gl.compileShader(s); return s }
-  const p = gl.createProgram(), shaders = [make(gl.VERTEX_SHADER, vertex), make(gl.FRAGMENT_SHADER, fragment)]
+  const p = Object.assign(gl.createProgram() ?? {}, { called: name }), shaders = [make(gl.VERTEX_SHADER, vertex), make(gl.FRAGMENT_SHADER, fragment)]
   for (const s of shaders) gl.attachShader(p, s)
   if (caught.length) gl.transformFeedbackVaryings(p, caught, gl.INTERLEAVED_ATTRIBS)
   gl.linkProgram(p)
@@ -139,6 +139,7 @@ const FORMATS = gl => ({
  * but not upwards, 'around' for a picture that repeats only from left to right. near: no mixing. levels: true for all.
  */
 export function texture(gl, { width, height = width, deep = 0, volume = false, format = 'rgba8', data = null, half = false, levels = 1, near = false, wrap = 'clamp', repeat = false, sharp = 0, compare = false }) {
+  if (format === 'r11' && !book(gl).fine) format = 'rgba16f' // some telephones can draw into half floats and into nothing smaller
   const kind = volume ? gl.TEXTURE_3D : deep ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, t = gl.createTexture(), [inner, outer, type, bytes] = FORMATS(gl)[format]
   const all = levels === true ? Math.floor(Math.log2(Math.max(width, height, volume ? deep : 0))) + 1 : levels, set = (what, value) => gl.texParameteri(kind, what, value)
   if (repeat) wrap = 'repeat'

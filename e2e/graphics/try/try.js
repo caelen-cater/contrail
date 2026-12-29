@@ -1,7 +1,7 @@
 // Tries the sky by itself, in whatever browser opens it, and sends home what it finds (../try.mjs listens). It needs no
 // other tool, so the same page runs in the browser of a telephone's simulator.
 //
-//   do      what to try, with commas: facts, start, cost, pictures, motion, auto, weeks (all but the last two if left out)
+//   do      what to try, with commas: facts, start, pictures, cost, motion (these if left out), and passes, shaders, auto
 //   steps   best, good, low, least      views   the names of sky/shots.js      size   1920x1080, in pixels of the canvas
 //   half    behave like a card that can draw into half floats only      without   parts of the sky to leave out
 import { makeSky } from '/sky/src/index.js'
@@ -42,6 +42,32 @@ async function empty() {
   for (const many of [1, 6]) { const all = []; for (let i = 0; i < 60; i++) { const from = performance.now(); for (let k = 0; k < many; k++) { gl.clearColor(i / 60, k / many, 0.5, 1); gl.clear(gl.COLOR_BUFFER_BIT) } wait(gl); all.push(performance.now() - from); if (i % 4 === 3) await frame() } took[many] = middle(all.slice(8)) }
   const intervals = []; let last = performance.now(); for (let i = 0; i < 90; i++) { await frame(); const now = performance.now(); intervals.push(now - last); last = now; gl.clearColor(i / 90, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT) }
   await say('empty', { wait: took, between: { middle: middle(intervals.slice(20)), slow: middle(intervals.slice(20), 0.95) } })
+  gl.getExtension('WEBGL_lose_context')?.loseContext()
+}
+
+/**
+ * How long each program takes by itself, from its text until the card can use it, and then until it has drawn once into
+ * as many pictures as it writes: Windows makes a program once more when it is first used for more than one.
+ */
+async function shaders(step) {
+  const P = WebGL2RenderingContext.prototype, real = { shaderSource: P.shaderSource, compileShader: P.compileShader, attachShader: P.attachShader, linkProgram: P.linkProgram }, text = new Map(), kind = new Map(), all = new Map(), parts = new Map()
+  P.shaderSource = function (s, t) { text.set(s, t) }; P.compileShader = () => {}; P.attachShader = (p, s) => parts.set(p, [...(parts.get(p) ?? []), text.get(s)]); P.linkProgram = p => all.set(p, parts.get(p))
+  try { await makeSky(canvasOf(), { quality: step }) } catch { /* nothing was made, and that is why */ }
+  Object.assign(P, real)
+  const canvas = canvasOf(), gl = canvas.getContext('webgl2'), beside = gl.getExtension('KHR_parallel_shader_compile'), took = []; gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float')
+  for (const [{ called }, [vertex, fragment]] of all) {
+    const p = gl.createProgram(), from = performance.now(), many = Math.max(1, new Set(fragment.match(/^\s*(?:layout\s*\([^)]*\)\s*)?out\s+vec4\s+\w+/gm) ?? []).size, (fragment.match(/layout\s*\(location = \d\) out/g) ?? []).length)
+    for (const [k, t] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(k); gl.shaderSource(s, `${t}\n// ${Math.random()}`); gl.compileShader(s); gl.attachShader(p, s) }
+    gl.linkProgram(p); gl.flush(); if (beside) while (!gl.getProgramParameter(p, beside.COMPLETION_STATUS_KHR)) await nap(1)
+    const good = gl.getProgramParameter(p, gl.LINK_STATUS), linked = performance.now(), frame = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+    if (good) {
+      const spots = Array.from({ length: many }, (_, i) => { gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, 2, 2); return gl.COLOR_ATTACHMENT0 + i })
+      spots.forEach(at => { gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, 2, 2); gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0) }); gl.drawBuffers(spots); gl.viewport(0, 0, 2, 2); gl.useProgram(p); gl.drawArrays(gl.POINTS, 0, 1); gl.getError(); await finished(gl)
+    } else once(`${called}: ${gl.getProgramInfoLog(p)}`)
+    took.push([called, Math.round(linked - from), Math.round(performance.now() - linked), many]); if (took.at(-1)[1] > 1000) await say('slow', { program: took.at(-1) })
+    gl.deleteProgram(p)
+  }
+  took.sort((a, b) => b[1] + b[2] - a[1] - a[2]); await say('shaders', { step, many: took.length, linked: took.reduce((s, v) => s + v[1], 0), drawn: took.reduce((s, v) => s + v[2], 0), took: took.map(v => v.join(' | ')) })
   gl.getExtension('WEBGL_lose_context')?.loseContext()
 }
 
@@ -92,6 +118,7 @@ async function auto() {
 
 try {
   if (doing.includes('facts')) await facts()
+  if (doing.includes('shaders')) for (const step of steps) await shaders(step)
   if (doing.includes('cost') || doing.includes('motion')) await empty()
   if (doing.some(it => ['start', 'pictures', 'cost', 'passes', 'motion'].includes(it))) for (const step of steps) await tryStep(step)
   if (doing.includes('auto')) await auto()
