@@ -126,7 +126,7 @@ What was measured, on 29 December 2026. No television, phone or tablet was there
 | | |
 | --- | --- |
 | The page on a hosted Mac's card, 1920 by 1080 | There after 13 s behind the picture, at the step `good` and later `best`, 30 frames a second. A frame of the display's view takes 2.1 ms at the plainest step, 3.5 at `low`, 6.7 at `good` |
-| The living sky in the WebView of Android 16, on an emulator whose processor draws, 480 by 270 | It is drawn, and it moves. The app has 181 MB in memory instead of 103, and the page's own process 139 more, which is gone when a film begins |
+| The living sky in the WebView of Android 16, on an emulator whose processor draws, 480 by 270 | It is drawn, and it moves. The app has about 180 MB in memory instead of 100, and the page's own process 130 to 140 more. That process is gone when a film begins. The app itself still had 210 MB when the picture was back after the film, and what holds them has not been looked into |
 | A WebView of version 66 (Android 9) and 83 (Android 11), on emulators | Neither can read the page. The picture stays |
 | A finished picture, on the same emulators, 1920 by 1080 | On the display 0.3 to 0.9 s after the screen came up |
 
