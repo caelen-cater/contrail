@@ -3,6 +3,7 @@
  *
  *   bun apps/android/e2e/phone-run.ts <debug apk> [folder for pictures] [release apk]
  *   ONLY=mirror bun apps/android/e2e/phone-run.ts ...     only the steps with "mirror" in their name
+ *   BEFOREHAND=1 bun apps/android/e2e/phone-run.ts ...    says yes to filming the screen before Android asks
  *
  * adb has to see one device, and it has to reach this computer by its address on the network.
  */

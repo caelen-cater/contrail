@@ -9,6 +9,8 @@ import type { State } from './tv.ts'
 
 export const APP = 'sh.contrail.app'
 const MAIN = `${APP}/sh.contrail.phone.MainActivity`
+/** Whether the system was told yes to filming the screen before it asks. The part of it that asks hangs on a slow tablet as soon as its list is opened. */
+const BEFOREHAND = Boolean(process.env['BEFOREHAND'])
 
 interface Node { text: string; label: string; typed: boolean; x: number; y: number; bounds: [number, number, number, number] }
 
@@ -72,6 +74,7 @@ export class Phone {
       // That takes back what was granted when it was installed.
       for (const permission of ['CAMERA', 'RECORD_AUDIO', 'POST_NOTIFICATIONS']) await this.shell('pm', 'grant', APP, `android.permission.${permission}`).nothrow()
     }
+    if (BEFOREHAND) await this.shell('appops', 'set', APP, 'PROJECT_MEDIA', 'allow')
     this.view = undefined
     this.sky = ''
     await this.shell('am', 'start', '-W', '-n', MAIN, ...Object.entries(settings).flatMap(([key, value]) => ['--es', key, `'${value}'`]))
@@ -192,6 +195,7 @@ export class Phone {
 
   /** Says yes to the system, which asks before anyone films the screen. The words differ from one Android to the next. With [app] it may film only that one. */
   async agreeToFilm(app?: string): Promise<void> {
+    if (BEFOREHAND) return
     const before = this.view?.scene
     for (let i = 0; i < 12; i++) {
       const nodes = await this.nodes()
