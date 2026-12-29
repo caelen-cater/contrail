@@ -89,8 +89,8 @@ export const KINDS = {
         if (luck < empty) continue
         const wide = luck > large ? 1000 + 500 * random() : luck > 0.62 - 0.34 * amount ? 480 + 420 * random() : 190 + 220 * random()
         heap(bodies, random, x, z, wide, Math.min(1350 * tall, (130 + wide * (0.6 + 0.45 * random())) * tall))
-        for (let k = Math.floor(random() * 4); k > 0; k--) {
-          const way = random() * 6.28, far = wide * 1.5 + random() * 900, small = 110 + 150 * random()
+        for (let k = Math.floor(random() * 2.8); k > 0; k--) {
+          const way = random() * 6.28, far = wide * 1.5 + random() * 900, small = 150 + 170 * random()
           heap(bodies, random, x + Math.cos(way) * far, z + Math.sin(way) * far, small, small * (0.6 + 0.4 * random()) * Math.min(1.2, tall))
         }
       }

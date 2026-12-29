@@ -68,7 +68,7 @@ float depthAt(int n, vec3 q, vec2 e, float wide, bool near, out float soft, out 
       crease += show * smoothstep(1.6, 0.6, wide) * (0.5 * f.r + 0.5 * f.g + 0.4 * f.b);
     }
   }
-  soft = max(mix(mix(60.0, 5.5, smoothstep(0.0, 380.0, y) * level + 0.6 * (1.0 - level)), 62.0, torn * torn) * cloudForm[n].z, wide * 2.0) * size;
+  soft = max(mix(mix(60.0, 5.5, smoothstep(0.0, 380.0, y) * level + 0.6 * (1.0 - level)), 62.0, torn * torn) * cloudForm[n].z * (1.0 + 0.9 * e.y * e.y), wide * 2.0) * size;
   return d * size;
 }
 float denseAt(int n, float d, float soft) { return cloudLook[n].x * smoothstep(0.0, soft, d); }
@@ -83,7 +83,7 @@ float shadeIn(int n, vec3 at, float high) {
 // The same for the layers above one of them.
 float shadeOver(int but, vec3 at, float high) { float left = cloudOver.z; for (int n = 0; n < cloudLayers; n++) if (n != but && cloudBox[n].z > cloudBox[but].z) left *= shadeIn(n, at, high); return left; }
 /** Light that has found its way through a closed cover has lost most of its colour. */
-vec3 dulled(vec3 c) { return mix(c, dot(c, vec3(0.3, 0.5, 0.2)) * vec3(0.965, 1.0, 1.04), 0.74); }
+vec3 dulled(vec3 c) { return mix(c, dot(c, vec3(0.3, 0.5, 0.2)) * mix(vec3(0.90, 1.0, 1.13), vec3(0.965, 1.0, 1.04), smoothstep(0.05, 0.35, keyFlat.y)), 0.84); }
 /** How bright everything is below a closed cover: what seeps through it. */
 vec3 seepAt(vec3 at) { vec3 up = upAt(at); vec3 all = cloudOver.y * (keyLight * lightAt(heightOf(at) * 1e-3, dot(up, keyTo)) * exposure * max(dot(up, keyTo), 0.0) + skyAt(at, up)) / PI; return dulled(all); }
 /**
@@ -236,10 +236,10 @@ void main() {
       float seeps = 0.022 * cloudLook[n].y * inside / (1.0 + 0.03 * cloud); // what comes from everywhere at last
       float rise = clamp((y - cloudBox[n].y) / (cloudBox[n].z - cloudBox[n].y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
       // Light that has been thrown about many times deep inside has lost some of the sun's colour to the sky's. Through a
-      vec3 sun = mix(sunLow, sunHigh, rise), sky = mix(overLow, overHigh, rise); sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))), 0.36); // between the heads it is thrown to and fro and loses blue
+      vec3 sun = mix(sunLow, sunHigh, rise), sky = mix(overLow, overHigh, rise); sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))), 0.15); // between the heads it is thrown to and fro and loses blue
       float grey = dot(sun, vec3(0.3, 0.5, 0.2));
       // closed cover comes all the light that falls on its top, and what hangs below another layer has what seeps through that.
-      vec3 warm = mix(sun, vec3(grey), 0.38), source = over * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(warm, dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
+      vec3 warm = mix(sun, grey * vec3(0.97, 1.0, 1.05), mix(0.38, 0.85, smoothstep(0.10, 0.45, keyFlat.y))), source = over * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(warm, dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
         + mix(mix(sky, dim, cloudOver.x), sky, over) * lit.g * 0.17 * open + under * lit.b * 0.16 * open;
       float left = exp(-dense * stride);
       float took = through_ * (1.0 - left); glow += took * source; far += t * took; sum += took;

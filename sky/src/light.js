@@ -1,5 +1,6 @@
 // What a moment means for the light: how high sun and moon stand, which of them throws the shadows, how far a camera opens.
 import { EARTH, heightOf, dot, mix, smooth, unit, upOf } from './math.js'
+import { complete, coverOf } from './weather/weather.js'
 
 /** Sunlight outside the air, on a film that is balanced for noon. All light in this sky is measured against it. */
 export const SUN = [18.6, 20, 21.8]
@@ -15,7 +16,7 @@ export function exposureFor(height) {
   return Math.exp(mix(Math.log(a[1]), Math.log(b[1]), t))
 }
 
-export function lightOf({ camera, sun, moon, exposure }) {
+export function lightOf({ camera, sun, moon, exposure, weather }) {
   const up = upOf(camera.position), high = Math.max(heightOf(camera.position), 0), dip = Math.acos(EARTH / (EARTH + high)) * DEGREES
   const over = v => Math.asin(Math.min(1, Math.max(-1, dot(unit(v), up)))) * DEGREES, sunHigh = over(sun.towards), moonHigh = moon ? over(moon.towards) : -90
   const lit = moon ? (moon.lit ?? 1) ** 1.6 : 0, moonLight = SUN.map(v => v * MOON * lit), night = smooth(0, -9, sunHigh)
@@ -24,5 +25,7 @@ export function lightOf({ camera, sun, moon, exposure }) {
   const key = sunHigh > -5.5 || lit < 0.02 || moonHigh < 0 ? sunNow : moonNow
   // From outside, the rim of the earth is what the film is opened for.
   const dark = mix(2.4, 1, Math.min(1, lit * smooth(-2, 25, moonHigh))), found = exposureFor(sunHigh + dip * mix(0.85, 0.66, smooth(2e4, 1e5, high))) * mix(1, dark, smooth(-6, -14, sunHigh)) * mix(1, 0.4, smooth(5e4, 3e5, high))
-  return { sun: sunNow, moon: moonNow, key, night, sunHigh, exposure: exposure ?? found }
+  // Under a closed cover it is dark, the more the lower the sun stands. Whoever takes pictures then opens the lens, though not by as much.
+  const { closed, leaks, low } = coverOf(complete(weather)), lift = high < low ? 1 + closed * (1 - 1.2 * leaks) * (0.25 + 0.85 * smooth(28, 2, sunHigh)) : 1
+  return { sun: sunNow, moon: moonNow, key, night, sunHigh, exposure: exposure ?? found * lift }
 }

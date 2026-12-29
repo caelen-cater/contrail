@@ -2,6 +2,7 @@
 // Their pattern is drawn once, as a picture that repeats: crystals that fall out of small tufts and stay behind in slower air.
 // Red: hooks, green: long threads, blue: the uneven thickness of a veil, alpha: where there is any.
 import { flat, into, program, texture, whole, WHOLE } from '../gl.js'
+import { lot, mix } from '../math.js'
 
 export function makeIce(gl, size = 1024) {
   const picture = texture(gl, { width: size, format: 'rgba8', levels: true, repeat: true, sharp: 8 })
@@ -57,9 +58,10 @@ const PATTERN = 46000
 export function layIce(sheets, wayOf, moved) {
   const how = new Float32Array(4 * SHEETS), made = new Float32Array(4 * SHEETS), at = new Float32Array(4 * SHEETS), go = new Float32Array(4 * SHEETS), all = [...sheets].sort((a, b) => a.high - b.high).slice(0, SHEETS)
   all.forEach((sheet, n) => {
-    const [x, z] = wayOf(sheet), turn = sheet.turn ?? 0.45, c = Math.cos(turn), s = Math.sin(turn), wrap = v => v - Math.floor(v / 100) * 100   // a hundred patterns are also a whole number of the finer and coarser ones
-    how.set([sheet.high, sheet.thick * (sheet.share ?? 1), sheet.even, sheet.ice], 4 * n); made.set([sheet.hooks, sheet.threads, sheet.waves, sheet.cover], 4 * n)
-    at.set([wrap(-(x * c + z * s) / PATTERN), wrap(-(z * c - x * s) / PATTERN), c, s], 4 * n); go.set([...moved(sheet), 0], 4 * n)
+    // Every day its threads lie another way, and another piece of the pattern is overhead.
+    const luck = k => lot(k + 7 * n, (sheet.seed ?? 11) * 53 + 5), [x, z] = wayOf(sheet), turn = sheet.turn ?? luck(1) * Math.PI, c = Math.cos(turn), s = Math.sin(turn), wrap = v => v - Math.floor(v / 100) * 100   // a hundred patterns are also a whole number of the finer and coarser ones
+    how.set([sheet.high, sheet.thick * (sheet.share ?? 1), sheet.even, sheet.ice], 4 * n); made.set([sheet.hooks, sheet.threads, sheet.waves, sheet.cover * (sheet.cover < 1 ? mix(0.75, 1.15, luck(2)) : 1)], 4 * n)
+    at.set([wrap(100 * luck(3) - (x * c + z * s) / PATTERN), wrap(100 * luck(4) - (z * c - x * s) / PATTERN), c, s], 4 * n); go.set([...moved(sheet), 0], 4 * n)
   })
   return { sheets: all.length, sheetHow: how, sheetMade: made, sheetAt: at, sheetMoved: go }
 }
