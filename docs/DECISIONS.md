@@ -147,7 +147,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 
 ## Design
 
-- **Sky is the default home screen, and board on machines with 1 GB of memory or less.** Sky is the only one of the three that shows what the name means, and the time of day changes it. But it takes 200 MB more than board, which a Raspberry Pi Zero 2 W does not have.
+- **Sky is the default home screen, and board on machines with 512 MB of memory.** Sky is the only one of the three that shows what the name means, and the time of day changes it. Its finished pictures take about 20 MB more than the board in WebKit (275 against 253 MB for the page), which a Raspberry Pi Zero 2 W may not have to spare.
 
 - **Mona Sans for everything, Mona Sans Mono for what is copied.** One family with a width axis gives a thin clock, text and wide capitals for names and codes, so the product has one voice. Both are under the Open Font License.
 - **The font files are GitHub's own, unchanged.** The licence reserves the name "Mona" for unmodified copies, and a subset is a modified copy. The kiosk overlay needs static cuts, so those are named "Contrail".
@@ -155,11 +155,14 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The sky is drawn, not photographed.** A drawn sky can follow the real hour, the moon and the weather outside, needs nothing fetched from anywhere, and aircraft can leave trails in it.
 - **The sun and the moon stand where they really are for the place.** A glance at the display then says what it is like outside, which a wallpaper cannot.
 - **The sky screen is two halves, a scene and a face.** The sky can be rebuilt without touching the clock and the card, and the face still works when the scene cannot draw.
-- **The sky is painted into a texture a few rows at a time, and the display fades from one finished sky to the next.** The shader is too slow to run on every frame of a small computer, and slow clouds need no more than that.
+- **The sky is there in three dimensions, and the painted one is gone from the display.** The first sky was one picture after another, and close to it, or in motion, that could be seen. Clouds, trails and the land below are now volumes and meshes in one light (`sky/`), and the landing page has the same ones.
+- **The display looks out over a bay, and hangs above the clouds as well.** A strip of sea and coast tells how large the sky is. Above the clouds it is always fine, also on the grey days that a display has many of.
+- **The land's north lies wherever it is wanted.** The land is made up, so the heavens turn about it a little slower or faster than outside: sunrise, sunset and the moon all come to pass in the picture. How high they stand, and when, is true to the minute.
 - **Which aircraft fly, and where their trails lie, follows from the time alone.** A display woken at any moment shows a sky that looks as if it had been there all along, old trails included.
-- **A display whose processor draws every frame gets one sky a minute.** A moving sky kept more than one core busy there at five frames a second, and the still one costs about four per cent of a core.
-- **The scene finds that out by measuring its own frames.** WebKit gives every graphics card the same name, so the name says nothing there.
-- **The glass of the card is drawn by the scene, not with `backdrop-filter`.** The scene has the sky as a texture already, where a filter over a canvas costs a blur on every frame.
+- **A display whose processor draws has finished pictures of the same sky.** The new sky is far too much for it, and one a minute would be too. All pictures of one weather show the same clouds with the sun at another height, so two of them laid over each other, by how near the hour is to each, are the light of any moment.
+- **The receiver says which computer that is, and the page finds it out for itself too.** WebKit gives every graphics card the same name. A Raspberry Pi and a Linux without a graphics card are known beforehand, and for the rest the first frames are measured behind the picture, before anybody sees them.
+- **Every display begins with a picture.** It is there in a tenth of a second, and the living sky takes some seconds to be made.
+- **The glass of the card is drawn by the scene, not with `backdrop-filter`.** The canvas is copied smaller and smaller on the card itself, which costs next to nothing, where a filter over a canvas costs a blur on every frame.
 - **The QR code is short trails on paper, with a quiet zone of four modules.** It is ours at a glance, and it read as far as squares did when we tried, because a reader looks at the middle of each module.
 - **The home screen says as little as it can.** The name, the time, the temperature and the way in: whatever else there is, an owner can ask for. The sky is the picture.
 - **The time is a fourteenth of the height of the display, and the card a seventh of its width.** The first version was three times as large, and what is read across a room is the code, whose capitals keep 3.4 per cent of the height.
@@ -309,7 +312,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The Xcode project is generated.** A generated project can be reviewed and merged, and Xcode's own file cannot.
 - **What needs no framework of Apple's is built and tested on Linux too.** A round there takes seconds and one on a rented Mac ten minutes, and the conformance suite found its first bug there.
 - **Everything of an app runs on the main actor, the core included.** A call into the core takes microseconds, and one order of events is worth more than a second thread.
-- **The sky is translated from the WebGL shader by a script, and its almanac is held to the web's by tests.** Two skies that were written twice would drift apart with the first cloud that somebody improves.
+- **The sky is translated from the WebGL shader by a script (of the painted sky, `sky/painted`), and its almanac is held to the web's by tests.** Two skies that were written twice would drift apart with the first cloud that somebody improves.
 - **WebRTC is LiveKit's build.** It is the one that also has a slice for Apple TV.
 - **Addresses of displays come from the system's DNS-SD calls, after `NWBrowser` has found their names.** The core opens its sockets by address, and `NWBrowser` gives only names.
 - **A Mac that is a display has other keys than the Mac that shares.** Both would otherwise be one device to everybody else, and it could not share to itself in a test.

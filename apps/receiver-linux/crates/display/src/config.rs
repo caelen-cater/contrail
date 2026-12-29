@@ -16,19 +16,22 @@ pub const HOME_SCREENS: [&str; 3] = ["sky", "board", "chart"];
 pub const OPEN_METEO: &str = "https://api.open-meteo.com/v1/forecast";
 pub const OPEN_METEO_PLACES: &str = "https://geocoding-api.open-meteo.com/v1/search";
 
-/// Whether this is a small computer, such as a Raspberry Pi with 1 GB. What is sold
-/// as 1 GB reports a little less, and what is sold as 2 GB a little less than that.
-pub fn little_memory() -> bool {
-    const LITTLE: u64 = 1_500_000;
-    let memory = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    let total = memory.lines().find_map(|line| {
+/// How much memory this computer has, in kilobytes. Only Linux says.
+fn memory() -> Option<u64> {
+    let known = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    known.lines().find_map(|line| {
         line.strip_prefix("MemTotal:")?
             .trim()
             .strip_suffix(" kB")?
-            .parse::<u64>()
+            .parse()
             .ok()
-    });
-    total.is_some_and(|kilobytes| kilobytes < LITTLE)
+    })
+}
+
+/// Whether this is a small computer, such as a Raspberry Pi with 1 GB. What is sold
+/// as 1 GB reports a little less, and what is sold as 2 GB a little less than that.
+fn little_memory() -> bool {
+    memory().is_some_and(|kilobytes| kilobytes < 1_500_000)
 }
 
 /// Whether this computer has no graphics card that could draw the living sky: a small
@@ -53,9 +56,11 @@ fn can_render() -> bool {
     true
 }
 
-/// Sky takes about 200 MB more than the others, which a small Raspberry Pi does not have.
+/// The sky's finished pictures take about 20 MB more than the board, and nobody has tried
+/// that on a computer as small as a Raspberry Pi Zero 2 W, with its 512 MB.
 fn default_screen() -> &'static str {
-    if little_memory() { "board" } else { "sky" }
+    let tiny = memory().is_some_and(|kilobytes| kilobytes < 700_000);
+    if tiny { "board" } else { "sky" }
 }
 
 const TEMPLATE: &str = include_str!("../../../receiver.example.toml");
