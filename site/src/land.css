@@ -273,7 +273,9 @@ form.code .code-says:empty { margin-top: 0; }
 
 /* With the flight the legs stand in the air, apart from each other, and their words come and go with the camera's
    holds (--said, from land.ts). A leg whose content fits the window is held still for a while. */
-.flown .leg { padding: 0; background: none; margin-top: var(--gap, -40vh); }
+.flown .leg { padding: 0; background: none; margin-top: var(--gap, 14vh); }
+/* Two parts that are both held still overlap: the words of the second come as the camera arrives, and no stretch between them is without words for long. */
+.told .story + .leg.held, .flown .leg.held + .leg.held { --gap: -40vh; }
 .flown .leg.off { pointer-events: none; }
 .send { --hold: 40vh; }
 .route { --hold: 45vh; }
@@ -666,6 +668,8 @@ footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5
 /* Shade under the column of words and nowhere else, without an edge: it comes and goes with them. */
 .flown .leg.held > .leg-in::before, .told .story-pin::before, .flown .leg.name .leg-in::before, .flown .approach-in::before {
   content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(50% - 50vw); width: 100vw; pointer-events: none;
+  /* It has no edge above or below either, for the moments in which the part comes into the window and leaves it. */
+  -webkit-mask-image: linear-gradient(transparent, #000 15vh, #000 calc(100% - 5vh), transparent); mask-image: linear-gradient(transparent, #000 15vh, #000 calc(100% - 5vh), transparent);
   background: linear-gradient(90deg, rgb(4 8 20 / var(--shade, .5)), rgb(4 8 20 / calc(var(--shade, .5) * .7)) 40%, rgb(4 8 20 / 0) 78%), linear-gradient(rgb(4 8 20 / calc(var(--shade, .5) * .5)), rgb(4 8 20 / 0) 42%), linear-gradient(0deg, rgb(4 8 20 / var(--foot, 0)), rgb(4 8 20 / 0) 34%);
 }
 .flown .leg.held > .leg-in, .told .story-pin, .flown .leg.name .leg-in, .flown .approach-in { position: sticky; isolation: isolate; }
