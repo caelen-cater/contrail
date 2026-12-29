@@ -101,3 +101,12 @@ test('the display on the wall is in the window whatever its shape, half of a wid
     expect(w).toBeGreaterThanOrEqual(aspect > 2.3 ? 0.44 : aspect >= 1.4 ? 0.479 : 0.58)
   }
 })
+
+test('between a station with an angle of its own and one with the journey\'s, the camera never looks through a keyhole', () => {
+  const keys = keysOf(holds)
+  for (let y = 100; y <= 500; y += 10) {
+    const moment = momentOf(viewAt(stations, stateAt(keys, y, false)), lib, null) as { camera: { fov: number } }
+    expect(moment.camera.fov).toBeGreaterThanOrEqual(34)
+    expect(moment.camera.fov).toBeLessThanOrEqual(51)
+  }
+})

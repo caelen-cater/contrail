@@ -6,7 +6,7 @@
 /**
  * @typedef {{ id: string, u: number, drift: number, turn: { wide: [number, number], tall: [number, number] }, fov: { wide: number, tall: number }, exposure?: number }} Station
  * @typedef {{ from: number, to: number, mix: number, through(station: number): number, tall: boolean }} State
- * @typedef {{ u: number, turn: [number, number], fov: number, exposure: number }} View
+ * @typedef {{ u: number, turn: [number, number], fov: number, fovs?: [number, number, number] | null, exposure: number }} View
  */
 
 const mix = (a, b, t) => a + (b - a) * t
@@ -52,7 +52,8 @@ export function viewAt(stations, state) {
   const a = one(state.from), b = one(state.to), t = state.mix
   // A camera that sets its own light and one that is told how bright to be do not mix: the told one holds until the other is there.
   const exposure = a.exposure && b.exposure ? Math.exp(mix(Math.log(a.exposure), Math.log(b.exposure), t)) : t < 0.5 ? a.exposure : b.exposure
-  return { u: mix(a.u, b.u, t), turn: [mix(a.turn[0], b.turn[0], t), mix(a.turn[1], b.turn[1], t)], fov: mix(a.fov, b.fov, t), exposure }
+  // An angle of 0 stands for the journey's own, which is only known where the moment is made: both ends go along.
+  return { u: mix(a.u, b.u, t), turn: [mix(a.turn[0], b.turn[0], t), mix(a.turn[1], b.turn[1], t)], fov: a.fov === b.fov ? a.fov : 0, fovs: a.fov === b.fov ? null : [a.fov, b.fov, t], exposure }
 }
 
 /** A place of the house in metres of the world. */
@@ -110,9 +111,10 @@ function flightsAt(lib, places, u, clock) {
 export function momentOf(view, lib, places, { clock = 0, aspect = 16 / 9 } = {}) {
   const u = clamp(view.u, 0, 2), on = lib.journey(Math.min(u, 1), places, { time: 100 + clock })
   let { position, forward, fov } = on.camera
+  const angle = view.fovs ? mix(view.fovs[0] || fov, view.fovs[1] || fov, view.fovs[2]) : view.fov || fov
   if (u > 1 && places) {
     // From in front of the house through its window to the place in the room, in one straight line.
-    const t = smooth(u - 1), home = places.home, to = inHouse(home, roomCamera(aspect, view.fov || fov)), into = [-home.look[0], 0, -home.look[2]]
+    const t = smooth(u - 1), home = places.home, to = inHouse(home, roomCamera(aspect, view.fovs ? view.fovs[1] || fov : view.fov || fov)), into = [-home.look[0], 0, -home.look[2]]
     position = position.map((v, i) => mix(v, to[i], t))
     const k = smooth(clamp((u - 1) / 0.6))
     forward = forward.map((v, i) => mix(v, into[i], k))
@@ -121,7 +123,7 @@ export function momentOf(view, lib, places, { clock = 0, aspect = 16 / 9 } = {})
   const bearing = Math.atan2(forward[0], -forward[2]) * 180 / Math.PI + view.turn[0], height = Math.atan2(forward[1], far) * 180 / Math.PI + view.turn[1]
   const moment = {
     time: on.time, sun: on.sun, moon: on.moon,
-    camera: { position, forward: lib.towards(bearing, height), up: [0, 1, 0], fov: view.fov || fov },
+    camera: { position, forward: lib.towards(bearing, height), up: [0, 1, 0], fov: angle },
     weather: weatherAt(lib, u),
     flights: flightsAt(lib, places, u, clock),
   }

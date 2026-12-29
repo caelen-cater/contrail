@@ -1,5 +1,5 @@
 import type { Station, State } from './flight.ts'
-export interface View { u: number; turn: [number, number]; fov: number; exposure: number }
+export interface View { u: number; turn: [number, number]; fov: number; fovs?: [number, number, number] | null; exposure: number }
 export interface Lib { journey: Function; towards: Function; weather: Function; change: Function; traffic: Function }
 export function roomCamera(aspect: number, fov: number): [number, number, number]
 export function displayIn(aspect: number, fov: number): [number, number, number, number]

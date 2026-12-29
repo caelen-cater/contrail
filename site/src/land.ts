@@ -27,7 +27,7 @@ const face = wall?.querySelector<HTMLImageElement>('img.home-sky') ?? null
 const ROOM = indexOf('room')
 const words = document.querySelector<HTMLElement>('.last-words')
 const lit = air?.querySelector<HTMLElement>('.air-room') ?? null
-let wordsLeft = 0, roomEnd = Infinity
+let wordsLeft = 0, roomEnd = Infinity, lift = 0
 const ground = startGround(calm)
 let stage: Living | null = null
 let now: State | null = null
@@ -116,6 +116,9 @@ function paint(): void {
   if (down) down.style.opacity = (1 - ramp(y / height, 0.04, 0.26)).toFixed(3)
   again?.classList.toggle('on', y > height * 0.55)
   root.classList.toggle('away', y > height * 0.55)
+  // At the foot of the page the room goes up with the page, and the ground under it comes into the window.
+  const lifted = Math.max(0, Math.round(y + height - roomEnd))
+  if (air && lifted !== lift) { lift = lifted; air.style.transform = lifted ? `translate3d(0, ${-lifted}px, 0)` : '' }
   ground.paint(y)
   if (y > 4) stage?.start()
 }

@@ -2,9 +2,9 @@
 // scroll puts it (way.js). It is fetched and started only when the page asks, makes its first picture in slices, and
 // shows nothing until that picture and the land below are there: until then, and wherever it cannot run or is too
 // slow, the stills stand. While nobody scrolls it goes on drawing, more slowly, so that wind, water and traffic live.
-import { stations, type State } from './flight.ts'
+import { ramp, stations, type State } from './flight.ts'
 import type { Stage } from './stage.ts'
-import type { Stills } from './stills.ts'
+import { IN, type Stills } from './stills.ts'
 import { displayCorners, momentOf, viewAt, type Lib } from './way.js'
 
 interface Sky {
@@ -50,6 +50,7 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
   let state: State | null = null, drawn = '', clock = 0, last = 0, frame = 0, slow = 0
   let width = innerWidth, height = innerHeight
   let before: number[] | null = null
+  let shown = 0
   let hook: (() => void) | null = null
 
   const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true
@@ -89,7 +90,7 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
 
   function draw(now: number): void {
     frame = requestAnimationFrame(draw)
-    if (!sky || !state || document.hidden || covered) { last = 0; return }
+    if (!sky || !state || document.hidden || covered || (shown <= 0 && drawn)) { last = 0; return }
     const key = `${state.from} ${state.to} ${state.mix.toFixed(5)} ${state.through(state.from).toFixed(5)} ${state.tall}`
     const moving = key !== drawn
     if (!moving && now - last < AT_REST) return
@@ -105,6 +106,14 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
     hook?.()
     // The plainest step and still too dear: this computer is better off with the stills.
     if (force === null && sky.quality === 'least' && sky.cost > BUDGET * 1.6) { if (++slow > 240) giveUp('slow') } else slow = Math.max(0, slow - 1)
+  }
+
+  function paint(next: State): void {
+    state = next
+    stills.paint(next)
+    // The first screen is the stylesheet's own edge of the world. It goes out into the dark, and the sky comes out of that dark.
+    shown = next.from > 0 ? 1 : next.to > 0 ? ramp(next.mix, IN[0], IN[1]) : 0
+    if (canvas && live) { const value = shown.toFixed(3); if (canvas.style.opacity !== value) canvas.style.opacity = value }
   }
 
   async function begin(): Promise<void> {
@@ -134,7 +143,9 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
       draw(now)
       stills.rest(true)
       root.classList.add('living')
-      if (state) stills.paint(state)
+      if (state) paint(state)
+      // It comes in softly once, over the still of the same place, and follows the page at once from then on.
+      setTimeout(() => canvas?.classList.add('flying'), 1000)
     })
   }
 
@@ -153,10 +164,7 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
       begin().catch((error: Error & { why?: string }) => giveUp(error.why ?? 'failed'))
     },
     cover(hidden) { covered = hidden },
-    paint(next) {
-      state = next
-      stills.paint(next)
-    },
+    paint,
     display(at) {
       if (!live || !sky || !lib) return stills.display(at)
       const corners = displayCorners(sky.places).map(corner => sky!.where(corner))

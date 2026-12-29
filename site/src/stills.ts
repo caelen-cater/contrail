@@ -9,10 +9,10 @@ import { displayIn } from './way.js'
 /** How many stations ahead a picture is fetched. */
 const AHEAD = 2
 /** The share of the way between two stations at which the first has gone, and at which the second is there. */
-const OUT = [0.36, 0.5] as const, IN = [0.5, 0.64] as const
+export const OUT = [0.36, 0.5] as const, IN = [0.5, 0.64] as const
 
 export interface Stills extends Stage {
-  /** The living sky has taken over, or has given up again. */
+  /** The living sky has taken over, or has given up again. The first screen stays the page's own drawing either way. */
   rest(on: boolean): void
 }
 
@@ -58,7 +58,7 @@ export function makeStills(air: HTMLElement): Stills {
       write(img, 'transform', `scale(${grown(index, state).toFixed(4)})`, `t${index}`)
     }
     // The first station is the page's own drawing: the edge of the world comes up, grows flat and is gone.
-    if (rim && !resting) {
+    if (rim) {
       const gone = state.from === 0 ? ramp(leaving, 0, OUT[1]) : 1
       write(rim, 'opacity', (1 - gone).toFixed(3), 'rim')
       write(rim, 'visibility', gone < 1 ? 'visible' : 'hidden', 'rim')
@@ -85,6 +85,6 @@ export function makeStills(air: HTMLElement): Stills {
   return {
     paint, display,
     size(w, h) { width = w; height = h; written.clear() },
-    rest(on) { resting = on; written.clear(); if (rim) { rim.style.opacity = ''; rim.style.transform = ''; rim.style.visibility = '' } },
+    rest(on) { resting = on; written.clear() },
   }
 }
