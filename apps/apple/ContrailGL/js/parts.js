@@ -9,7 +9,10 @@ const TEXTS = {
   flat: pass('uniform vec4 tone; out vec4 o; void main() { o = tone; }'),
   copy: pass('uniform sampler2D source; uniform float level; out vec4 o; void main() { o = textureLod(source, uv, level); }'),
   pick: pass('uniform sampler2D source; uniform ivec2_ at; out vec4 o; void main() { o = texelFetch(source, ivec2(at), 0); }').map(text => text.replace('uniform ivec2_ at', 'uniform vec2 at')),
-  layer: pass('uniform sampler2DArray stack; uniform float n; out vec4 o; void main() { o = texture(stack, vec3(uv, n)); }'),
+  layer: pass('uniform sampler2DArray stack; uniform float n, by; out vec4 o; void main() { o = vec4(texture(stack, vec3(uv, n)).rgb * by, 1.0); }'),
+  /** Heights of a map, looked up by a corner and by a pixel. */
+  corner: [`${HEAD}uniform sampler2DArray heights, facts; out vec2 uv; flat out vec4 seen; void main() { uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); seen = vec4(texelFetch(heights, ivec3(1, 2, 1), 0).r / 1000.0, texelFetch(heights, ivec3(3, 0, 0), 0).r / 1000.0, textureLod(facts, vec3(0.625, 0.375, 1.0), 0.0).ra); gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0); }`, `${HEAD}flat in vec4 seen; out vec4 o; void main() { o = seen; }`],
+  pixel: pass('uniform sampler2DArray heights, facts; out vec4 o; void main() { o = vec4(texelFetch(heights, ivec3(1, 2, 1), 0).r / 1000.0, texelFetch(heights, ivec3(3, 0, 0), 0).r / 1000.0, textureLod(facts, vec3(0.625, 0.375, 1.0), 0.0).ra); }'),
   deep: pass('uniform sampler3D volume; out vec4 o; void main() { o = texture(volume, vec3(uv, 0.5)); }'),
   two: pass('layout(location = 0) out vec4 a; layout(location = 1) out vec4 b; void main() { a = vec4(1.0, 0.0, 0.0, 1.0); b = vec4(0.0, 1.0, 0.0, 1.0); }'),
   slope: pass('out vec4 o; void main() { o = vec4(dFdy(gl_FragCoord.y) * 0.5 + 0.5, dFdx(gl_FragCoord.x) * 0.5 + 0.5, gl_FrontFacing ? 1.0 : 0.0, 1.0); }'),
@@ -19,6 +22,14 @@ const TEXTS = {
   point: [`${HEAD}void main() { gl_PointSize = 2.0; gl_Position = vec4(0.5, 0.5, 0.0, 1.0); }`, `${HEAD}out vec4 o; void main() { o = vec4(gl_PointCoord, 1.0, 1.0); }`],
 }
 export const EXTRA = Object.entries(TEXTS).map(([name, [vertex, fragment]]) => ({ vertex, fragment, name: `part: ${name}` }))
+
+/** The maps of the land as pictures, in rows: those of `names`, each with its layers from the smallest land to the largest. */
+export function maps(gl, world, names = { heights: 0.004, facts: 0.02, slopes: 2, useful: 1, woods: 1, surface: 0.004, shades: 0.1 }) {
+  const p = gl.createProgram(); for (const [i, type] of [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].entries()) { const s = gl.createShader(type); gl.shaderSource(s, TEXTS.layer[i]); gl.compileShader(s); gl.attachShader(p, s) }
+  gl.linkProgram(p); gl.useProgram(p); const at = name => gl.getUniformLocation(p, name), list = Object.entries(names), w = gl.drawingBufferWidth / 5, h = gl.drawingBufferHeight / list.length
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true); gl.bindVertexArray(null); gl.uniform1i(at('stack'), 0); gl.activeTexture(gl.TEXTURE0)
+  list.forEach(([name, by], row) => { for (let n = 0; n < 5; n++) { gl.viewport(Math.round(n * w), Math.round((list.length - 1 - row) * h), Math.round(w), Math.round(h)); gl.bindTexture(gl.TEXTURE_2D_ARRAY, world[name].texture); gl.uniform1f(at('n'), n); gl.uniform1f(at('by'), by); gl.drawArrays(gl.TRIANGLES, 0, 3) } })
+}
 
 /** @returns {{ name: string, got: string, wanted: string }[]} what is not as it should be */
 export function parts(gl) {
@@ -67,7 +78,13 @@ export function parts(gl) {
   into(d); is('the second of two', read(0, 0), [0, 255, 0, 255])
   const stack = make(gl.RGBA8, 4, 4, { deep: 3 }), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); at = use('flat')
   for (let i = 0; i < 3; i++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, stack, 0, i); gl.uniform4f(at('tone'), i / 2, 0, 0, 1); whole() }
-  into(b); at = use('layer'); gl.uniform1i(at('stack'), 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, stack); gl.uniform1f(at('n'), 2); whole(); is('a layer of a stack', read(0, 0), [255, 0, 0, 255])
+  into(b); at = use('layer'); gl.uniform1i(at('stack'), 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, stack); gl.uniform1f(at('n'), 2); gl.uniform1f(at('by'), 1); whole(); is('a layer of a stack', read(0, 0), [255, 0, 0, 255])
+  const land = new ArrayBuffer(4096), heights = make(gl.R32F, 4, 4, { deep: 2 }), facts = gl.createTexture()
+  for (const i of [0, 1]) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, 4, 4, 1, gl.RED, gl.FLOAT, new Float32Array(land, 128 + i * 64, 16).map((_, k) => (i + 1) * 100 + k * 10))
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, facts); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA16F, 4, 4, 2); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+  for (const i of [0, 1]) { const own = new Uint16Array(land, 1024 + i * 128, 64); for (let k = 0; k < 64; k++) own[k] = k % 4 === 3 ? 0x3c00 : i ? 0x3800 : 0x3400; gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, 4, 4, 1, gl.RGBA, gl.HALF_FLOAT, own) }
+  for (const who of ['pixel', 'corner']) { at = use(who); gl.uniform1i(at('heights'), 0); gl.uniform1i(at('facts'), 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, heights); gl.activeTexture(gl.TEXTURE0 + 1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, facts); whole(); is(`a ${who} looks into a map`, read(0, 0), [74, 33, 128, 255]) }
+  gl.activeTexture(gl.TEXTURE0)
   const volume = make(gl.RGBA8, 4, 4, { deep: 2, kind: gl.TEXTURE_3D, near: false }); into(a); gl.bindTexture(gl.TEXTURE_3D, volume); gl.copyTexSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, 0, 0, 4, 4); into(d); gl.copyTexSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 1, 0, 0, 4, 4)
   into(b); at = use('deep'); gl.uniform1i(at('volume'), 0); whole(); is('between two layers of a volume', read(1, 0), [48, 143, 16, 255], 3)
 

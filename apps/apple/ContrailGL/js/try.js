@@ -2,7 +2,7 @@
 import { makeSky, SHOTS } from './sky.js'
 import { Context } from './context.js'
 import { Canvas, install as host } from './host.js'
-import { EXTRA as PARTS, parts } from './parts.js'
+import { EXTRA as PARTS, maps, parts } from './parts.js'
 import { opened } from '../../../../sky/src/world/make/keep.js'
 
 export function install(native) { const it = host(native); globalThis.document = { hidden: false, timeline: null, createElement: () => new Canvas() }; globalThis.location = { search: '' }; globalThis.URLSearchParams = class { get() { return null } has() { return false } }; return it }
@@ -36,4 +36,4 @@ export function begin(card, programs, width, height, quality, land, note, withou
 }
 export const state = () => JSON.stringify({ ready, failed, laps })
 /** One picture of a shot, at a second of it. */
-export function draw(shot, t) { sky.draw(SHOTS[shot](t, sky)); canvas.context.show() }
+export function draw(shot, t) { if (shot === 'maps') { maps(sky.gl, sky.world); return canvas.context.show() } sky.draw(SHOTS[shot](t, sky)); canvas.context.show() }
