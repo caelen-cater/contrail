@@ -31,7 +31,7 @@ const rain = amount => ({ kind: 'rain', amount }), snow = amount => ({ kind: 'sn
 const NAMES = {
   clear: o => ({ sheets: [sheet('hooks', { seed: o.seed, share: 0.3, cover: 0.12 })] }),
   scraps: o => ({ layers: [layer('cumulus', { base: 1500, amount: 0.02, tall: 0.6, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.8 })] }),
-  fair: o => ({ layers: [layer('cumulus', { amount: 0.62, tall: 1.12, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.24, cover: 0.42 })] }),
+  fair: o => ({ layers: [layer('cumulus', { amount: 0.55, tall: 1.12, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.24, cover: 0.42 })] }),
   heaped: o => ({ layers: [layer('cumulus', { amount: 0.75, tall: 2.1, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.35 })] }),
   broken: o => ({ layers: [layer('stratocumulus', { amount: 0.5, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.5 })] }),
   rolls: o => ({ layers: [layer('stratocumulus', { amount: 0.9, ...o })] }),
