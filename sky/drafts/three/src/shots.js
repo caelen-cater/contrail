@@ -1,4 +1,6 @@
 // The shots that both engines film. Metres, y up, north is -z, east is +x.
+import { weather } from './weather/index.js'
+
 const RADIANS = Math.PI / 180
 export const towards = (azimuth, elevation) => {
   const a = azimuth * RADIANS, e = elevation * RADIANS
@@ -22,19 +24,19 @@ export const along = (t, points) => {
 
 export const SHOTS = {
   'ground-noon': {
-    sun: towards(118, 54), wind: [8, 1.5], scene: 'fair', seed: 28, icy: 0.3,
+    sun: towards(118, 54), weather: { ...weather('fair', { seed: 28 }), icy: 0.3 },
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   'ground-evening': {
-    exposure: 8.5, sun: towards(78, 4), wind: [8, 1.5], scene: 'fair', seed: 31, icy: 0.3,
+    exposure: 8.5, sun: towards(78, 4), weather: { ...weather('fair', { seed: 31 }), icy: 0.3 },
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   cruise: {
-    sun: towards(62, 14), wind: [8, 1.5], scene: 'deck',
+    sun: towards(62, 14), weather: weather('deck'),
     camera: t => ({ position: [0, 10600, -240 * t], azimuth: 0, pitch: -9, fov: 55 }),
   },
   dive: {
-    sun: towards(62, 24), wind: [8, 1.5], scene: 'deck', hero: { x: 0, z: -7600, wide: 1700, tall: 2700, seed: 8 },
+    sun: towards(62, 24), weather: weather('deck', { hero: { x: 0, z: -7600, wide: 1700, tall: 2700, seed: 8 } }),
     camera(t) {
       return {
         position: [0, along(t, [[0, 10600], [1.7, 6300], [3, 3950], [4.4, 1850], [6, 900]]), along(t, [[0, 0], [1.7, -4000], [3, -6850], [4.4, -9200], [6, -11200]])],
@@ -43,35 +45,37 @@ export const SHOTS = {
     },
   },
   close: {
-    sun: towards(96, 32), wind: [0, 0], scene: 'large', hero: { x: 0, z: -3000, wide: 1500, tall: 2700, seed: 5 },
+    sun: towards(96, 32), weather: weather('large', { wind: [0, 0], hero: { x: 0, z: -3000, wide: 1500, tall: 2700, seed: 5 } }),
     // Along the flank of the large cloud, 150 m away from it at the start.
     prepare(depth) { let z = 0; while (depth(0, 2300, z) < -150 && z > -4000) z -= 5; this.z = z },
     camera(t) { return { position: [-60 + 30 * t, 2300, this.z ?? 0], azimuth: 24, pitch: 6, fov: 55 } },
   },
   // Two more than were asked for: into the sun, and the sun setting ahead.
   sun: {
-    exposure: 3.6, sun: towards(8, 27), wind: [8, 1.5], scene: 'fair', seed: 7, icy: 0.3,
+    exposure: 3.6, sun: towards(8, 27), weather: { ...weather('fair', { seed: 7 }), icy: 0.3 },
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   // Clouds that come and go: two minutes in every second.
   living: {
-    sun: towards(118, 54), wind: [0.4, 0.1], scene: 'fair', seed: 28, icy: 0.3, living: true, haste: 120,
+    sun: towards(118, 54), weather: { ...weather('fair', { seed: 28, wind: [0.4, 0.1], living: true }), icy: 0.3 }, haste: 120,
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   // The same, as it is on a display that waits.
   waiting: {
-    sun: towards(118, 54), wind: [8, 1.5], scene: 'fair', seed: 28, icy: 0.3, living: true,
+    sun: towards(118, 54), weather: { ...weather('fair', { seed: 28, living: true }), icy: 0.3 },
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   // Other weather, from the ground.
-  grey: { sun: towards(30, 38), wind: [8, 1.5], scene: 'grey', seed: 8, icy: 0.3, exposure: 5.5, camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }) },
-  scraps: { sun: towards(118, 44), wind: [6, 1.5], scene: 'scraps', seed: 5, icy: 0.8, camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }) },
+  grey: { sun: towards(30, 38), weather: weather('rolls', { seed: 8 }), exposure: 5.5, camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }) },
+  scraps: { sun: towards(118, 44), weather: { ...weather('scraps', { seed: 5 }), icy: 0.8 }, camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }) },
   dusk: {
-    exposure: 6, sun: towards(12, 1.5), wind: [8, 1.5], scene: 'fair', seed: 5, icy: 0.4,
+    exposure: 6, sun: towards(12, 1.5), weather: { ...weather('fair', { seed: 5 }), icy: 0.4 },
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
   night: {
-    sun: towards(300, -40), moon: towards(18, 34), night: 1, exposure: 0.8, wind: [8, 1.5], scene: 'fair', seed: 7, icy: 0.3,
+    sun: towards(300, -40), moon: towards(18, 34), night: 1, exposure: 0.8, weather: { ...weather('fair', { seed: 7 }), icy: 0.3 },
     camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }),
   },
+  // Any weather, from the ground: ?shot=any&sky=mackerel&sun=118,54&seed=3
+  any: { sun: towards(118, 54), weather: weather('fair'), camera: () => ({ position: [0, 40, 0], azimuth: 0, ...HOME }) },
 }

@@ -3,13 +3,16 @@ import { facing, lens } from './card.js'
 import { makeBall } from './example.js'
 import { SHOTS, towards } from './shots.js'
 import { makeSky } from './sky.js'
+import { weather } from './weather/index.js'
 
 const ask = new URLSearchParams(location.search), canvas = document.querySelector('canvas')
 const shot = SHOTS[ask.get('shot') ?? 'ground-noon'], night = shot.night ?? 0
 const width = Number(ask.get('w') ?? innerWidth * (ask.has('play') ? devicePixelRatio : 1)), height = Number(ask.get('h') ?? innerHeight * (ask.has('play') ? devicePixelRatio : 1))
 canvas.width = width; canvas.height = height
 const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
-if (ask.has('seed')) shot.seed = Number(ask.get('seed'))
+if (ask.has('sky')) shot.weather = weather(ask.get('sky'), JSON.parse(ask.get('with') ?? '{}'))
+if (ask.has('sun')) shot.sun = towards(...ask.get('sun').split(',').map(Number))
+if (ask.has('high')) { const { camera } = shot, high = Number(ask.get('high')); shot.camera = t => ({ ...camera(t), position: [0, high, 0] }) }
 
 // What one frame is, in the terms that every part of the sky understands.
 function frameAt(t) {
@@ -29,7 +32,7 @@ let sky, ball, last = -9, since = 0, frames = 0
 film.ready = (async () => {
   const start = performance.now(); let at = start
   const pause = () => new Promise(next => setTimeout(next))
-  sky = await makeSky(gl, { pause, weather: shot, sun: night ? shot.moon : shot.sun, quality: ask.get('quality') ?? 'best', air: ask.has('files') ? await loadAir(gl, 'node_modules/@takram/three-atmosphere/assets') : null, lap: ask.has('took') ? name => { wait(); film.took[name] = Math.round(performance.now() - at); at = performance.now() } : undefined })
+  sky = await makeSky(gl, { pause, weather: shot.weather, sun: night ? shot.moon : shot.sun, quality: ask.get('quality') ?? 'best', air: ask.has('files') ? await loadAir(gl, 'node_modules/@takram/three-atmosphere/assets') : null, lap: ask.has('took') ? name => { wait(); film.took[name] = Math.round(performance.now() - at); at = performance.now() } : undefined })
   shot.prepare?.(sky.depth)
   sky.size(width, height)
   if (ask.has('ball')) ball = makeBall(sky, ask.get('ball').split(',').map(Number))

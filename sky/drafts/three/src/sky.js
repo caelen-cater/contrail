@@ -1,10 +1,9 @@
 import { EARTH, fillAir } from './air.js'
 import { facing, invert, makeTarget, makeTexture, multiply, Pass, prepare } from './card.js'
-import { cloudShader, makeClouds, makeSettle } from './clouds.js'
+import { cloudShader, makeClouds, makeSettle, MOST } from './clouds.js'
 import { blueNoise } from './noise.js'
 import { makeCirrus, makeFilm, makeGlare, makePicture, makeVeil } from './picture.js'
 import { depthIn, makeVolumes } from './volumes.js'
-import { makeTowers, SCENES } from './weather.js'
 
 // The steps. inner: how large the picture is drawn, against the size it is shown in; often: rays for one pixel in often
 // times often in every frame; steps, lights, shafts: places looked at along a ray, towards the sun, and in the air;
@@ -24,26 +23,26 @@ const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += 
 // of each piece when it is done, air: tables that are there already.
 export async function makeSky(gl, { weather, sun, quality = 'best', air = null, pause = () => {}, lap = () => {} }) {
   if (!prepare(gl)) throw new Error('This browser cannot draw into half floats')
-  const q = typeof quality === 'string' ? QUALITY[quality] : quality, { wind = [0, 0] } = weather
-  const scene = typeof weather.scene === 'string' ? SCENES[weather.scene] : weather.scene
+  const q = typeof quality === 'string' ? QUALITY[quality] : quality
   if (!air) {
     const making = fillAir(gl, { haze: weather.haze, orders: q.orders }); let step
     while (!(step = making.next()).done) await pause()
     air = step.value
   }
   lap('air')
-  const plan = makeTowers(scene, weather.seed, weather.hero, weather.living), volumes = makeVolumes(gl, plan)
-  lap('towers'); await pause()
-  volumes.all(weather.time ?? 0, sun); lap('volumes'); await pause()
+  const volumes = makeVolumes(gl)
+  for (const layer of weather.layers) { volumes.get(layer, 0, sun, true); await pause() }
+  lap('volumes')
   const grain = makeTexture(gl, { width: 64, height: 64, format: 'r8', data: Uint8Array.from(blueNoise(), v => v >> 4), smooth: false, wrap: 'repeat' })
 
   // What more than one shader asks for. The origin of the shaders lies on the ground under the eye: numbers stay small
   // there, wherever on earth it is. Clouds stand still in the air, and `drift` is where that air has got to.
   const u = {
-    shell: { get value() { return volumes.shell } }, billows: volumes.billows, lamp: { get value() { return volumes.lamp } }, box: [scene.across, scene.bottom, scene.top, scene.base], thick: 0.15, sunTowards: { value: sun },
-    fromClip: { value: null }, fromView: { value: null }, eye: { value: [0, 0, 0] }, drift: { value: [0, 0] }, full: { value: [1, 1] },
+    shell: { get value() { return volumes.shell } }, billows: volumes.billows, lamp: { get value() { return volumes.lamp } }, sunTowards: { value: sun },
+    layers: { value: 0 }, ...Object.fromEntries(['boxes', 'parts', 'forms', 'looks', 'winds', 'fades', 'moves'].map(name => [name, { value: new Float32Array(4 * MOST) }])), albedo: { value: 0.16 }, murk: { value: [0.45, 0.45, 0.45] },
+    fromClip: { value: null }, fromView: { value: null }, eye: { value: [0, 0, 0] }, full: { value: [1, 1] },
     grain, few: { value: [1, 1] }, nudge: { value: [0, 0] }, often: q.often, turn: { value: 0 },
-    clipBefore: { value: null }, moved: { value: [0, 0, 0] }, fresh: { value: 1 }, light: { value: null }, where: { value: null }, before: { value: null }, beforeWhere: { value: null },
+    clipBefore: { value: null }, fresh: { value: 1 }, light: { value: null }, where: { value: null }, before: { value: null }, beforeWhere: { value: null },
   }
   const clouds = makeClouds(air, u, q), settle = makeSettle(u), veil = makeVeil(air, u), picture = makePicture(air, true, u), film = makeFilm(), glare = makeGlare(gl, q.glare ?? 6)
   for (const p of [clouds, settle, veil, picture, film]) p.start(gl)
@@ -52,12 +51,29 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
   for (const p of [clouds, settle, veil, picture, film]) { p.link(gl); await pause() }
   lap('shaders')
 
-  let coming = null, haste = 2, few, now, old, veils, light, shown = [0, 0], frames = 0, last = null
-  const wrap = x => ((x % scene.across) + scene.across) % scene.across
+  let haste = 2, few, now, old, veils, light, shown = [0, 0], frames = 0, last = null
+  const wrap = (x, across) => ((x % across) + across) % across, WAVES = 61000
+  // The layers of a weather as the shaders want them, from the lowest to the highest.
+  function lay(now, t, position, all) {
+    const list = now.layers.map(layer => ({ layer, it: volumes.get(layer, t, u.sunTowards.value, all) })).filter(({ it }) => it.now).sort((a, b) => a.it.plan.scene.bottom - b.it.plan.scene.bottom).slice(0, MOST), ways = new Map()
+    list.forEach(({ layer: { wind, less = 0, key }, it: { plan: { scene, form, kind } } }, n) => {
+      const put = (name, ...values) => u[name].value.set(values, 4 * n), way = [wind[0] * t, wind[1] * t], x = position[0] - way[0], z = position[2] - way[1], before = last?.ways.get(key) ?? way
+      put('boxes', scene.across, scene.bottom, scene.top, scene.base); put('parts', ...volumes.parts(list[n].it)); put('forms', form.size, form.push, form.soft, form.torn); put('looks', form.thick, form.deep, form.flat, form.wide)
+      put('winds', wrap(x, scene.across), wrap(z, scene.across), wrap(x, WAVES), wrap(z, WAVES)); put('fades', less, 0.5 / scene.floors, 1, 0)
+      put('moves', ...(last ? [position[0] - last.position[0] - way[0] + before[0], position[1] - last.position[1], position[2] - last.position[2] - way[1] + before[1]] : [0, 0, 0]), 0)
+      ways.set(key, way)
+    })
+    u.layers.value = list.length
+    return { list, ways }
+  }
   const sky = {
     quality: q,
     // How deep a place lies inside a cloud, in metres, at the time that is shown.
-    depth: (x, y, z) => depthIn(plan, x, y, z),
+    depth(x, y, z, t = last?.time ?? 0, now = weather) {
+      let most = -420
+      for (const layer of now.layers) { const { plan } = volumes.get(layer, t, u.sunTowards.value, true), { bottom, top } = plan.scene; if (y > bottom - 450 && y < top + 450) most = Math.max(most, depthIn(plan, x - layer.wind[0] * t, y, z - layer.wind[1] * t) - (layer.less ?? 0)) }
+      return most
+    },
     size(width, height) {
       const [w, h] = [width, height].map(x => Math.round(x * q.inner))
       for (const t of [few, now, old, veils, light]) t?.dispose()
@@ -74,32 +90,34 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
     forget() { last = null },
     // The sun has moved on. The sky follows at once, the shade inside the clouds some frames later: its volume is made anew
     // beside the pictures, `pieces` of it in every frame.
-    turnTo(towards, pieces = 2) { u.sunTowards.value = towards; coming = towards; haste = pieces },
+    turnTo(towards, pieces = 2) { u.sunTowards.value = towards; haste = pieces },
 
     // frame: { time, view, projection (lists of 16), camera: { position, exposure }, night }. `then` draws what else is in the sky into
     // the light, before the glare and the film; `whole`: living clouds as they are at this very moment, for time that runs
     // fast; `done` is told when a pass is over.
     draw(frame, { target = null, then = null, whole = false, done = () => {} } = {}) {
-      const { time: t, camera: { position, exposure = 5 }, night = 0 } = frame, way = [wind[0] * t, wind[1] * t]
-      if (plan.living && t !== volumes.made && (whole || Math.abs(t - volumes.made) > 40)) { volumes.all(t, u.sunTowards.value); coming = null }
-      else if (coming || (plan.living && t - volumes.made > 1)) { if (volumes.some(t, u.sunTowards.value, haste)) coming = null }
+      const { time: t, camera: { position, exposure = 5 }, night = 0 } = frame, now2 = frame.weather ?? weather
+      const { list, ways } = lay(now2, t, position, true)
+      for (const { it } of list) if (it.plan.living && t !== it.made && (whole || Math.abs(t - it.made) > 40)) volumes.whole(it, t, u.sunTowards.value)
+      volumes.some(t, u.sunTowards.value, haste)
+      const dark = now2.cover ?? 0; u.murk.value = [0.45 - 0.27 * dark, 0.45 - 0.28 * dark, 0.45 - 0.3 * dark]
       const turn = Float64Array.from(frame.view); turn[12] = turn[13] = turn[14] = 0
       u.fromClip.value = invert(frame.projection); u.fromView.value = invert(turn)
-      u.eye.value = [0, position[1], 0]; u.drift.value = [wrap(position[0] - way[0]), wrap(position[2] - way[1])]
+      u.eye.value = [0, position[1], 0]
       const clip = multiply(frame.projection, turn)
       u.fresh.value = last ? 0 : 1; u.clipBefore.value = last?.clip ?? clip
-      u.moved.value = last ? [position[0] - way[0] - last.position[0] + last.way[0], position[1] - last.position[1], position[2] - way[1] - last.position[2] + last.way[1]] : [0, 0, 0]
       const spots = NUDGES[q.often], spot = spots[frames % spots.length], round = 1 + Math.floor(frames / spots.length) % 16
       u.nudge.value = [spot[0] + halton(round, 2), spot[1] + halton(round, 3)]; u.turn.value = frames % 1024
       clouds.draw(gl, few); done('clouds')
       ;[u.light.value, u.where.value] = few.textures; [u.before.value, u.beforeWhere.value] = old.textures
       settle.draw(gl, now); done('settle')
       ;[now, old] = [old, now]
-      last = { position: [...position], way, clip }; frames++
+      const step = last ? position.map((v, i) => v - last.position[i]) : [0, 0, 0]
+      last = { position: [...position], ways, clip, time: t }; frames++
 
       // Within a cloud vapour passes the lens; the eye has begun to open before that.
-      const deep = position[1] < scene.bottom - 450 || position[1] > scene.top + 450 ? -420 : sky.depth(position[0] - way[0], position[1], position[2] - way[1]), rise = (a, b) => { const s = Math.min(1, Math.max(0, (deep - a) / (b - a))); return s * s * (3 - 2 * s) }, within = rise(-10, 100), eye = rise(-380, 80)
-      Object.assign(picture.given, { cloudsLight: old.textures[0], cloudsWhere: old.textures[1], place: [position[0], position[2]], high: [9500, (22 * t / 62000) % 1], night, within, gone: u.moved.value })
+      const deep = sky.depth(...position, t, now2), rise = (a, b) => { const s = Math.min(1, Math.max(0, (deep - a) / (b - a))); return s * s * (3 - 2 * s) }, within = rise(-10, 100), eye = rise(-380, 80)
+      Object.assign(picture.given, { cloudsLight: old.textures[0], cloudsWhere: old.textures[1], place: [position[0], position[2]], high: [9500, (22 * t / 62000) % 1], night, within, gone: step })
       veil.draw(gl, veils); done('veil')
       picture.draw(gl, light); done('picture')
       then?.(light, old.textures)
@@ -112,12 +130,12 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
     parts: {
       defines: air.defines, given: { ...air.given, ...u, cloudsLight: { get value() { return old.textures[0] } }, cloudsWhere: { get value() { return old.textures[1] } }, stand: { get value() { return last.position } } },
       shader: `${air.shader}${cloudShader}
-uniform vec3 eye, stand; uniform vec2 drift; uniform sampler2D cloudsLight, cloudsWhere;
+uniform vec3 eye, stand; uniform sampler2D cloudsLight, cloudsWhere;
 vec3 fromCentre(vec3 at) { return (vec3(at.x - stand.x, at.y + EARTH, at.z - stand.z)) * 0.001; }
 vec3 sunAt(vec3 at) { vec3 sky; return GetSunAndSkyScalarIrradiance(fromCentre(at), sunTowards, sky); }
 vec3 skyAt(vec3 at, vec3 normal) { vec3 sky; GetSunAndSkyIrradiance(fromCentre(at), normal, sunTowards, sky); return sky; }
 vec4 airTo(vec3 at) { vec3 left; vec3 air = GetSkyRadianceToPoint(vec3(0.0, eye.y + EARTH, 0.0) * 0.001, fromCentre(at), 0.0, sunTowards, left); return vec4(air, dot(left, vec3(0.3, 0.5, 0.2))); }
-float shadeAt3(vec3 at) { return shadeAt(vec3(at.x - stand.x + drift.x, at.y, at.z - stand.z + drift.y)); }
+float shadeAt3(vec3 at) { return shadeAt(vec3(at.x - stand.x, at.y, at.z - stand.z)); }
 float cloudsBefore(vec2 uv, vec3 at) { float far = distance(vec3(at.x - stand.x, at.y, at.z - stand.z), eye) * 0.001; return texture(cloudsWhere, uv).a < far ? texture(cloudsLight, uv).a : 0.0; }
 `,
     },

@@ -1,0 +1,225 @@
+// The kinds of thick cloud. A layer of cloud is a list of bodies, all measured in metres, in a piece of sky that repeats
+// itself after `across` metres; some layers are a sheet besides. The card makes a volume of depths from them (volumes.js).
+//
+// A body is a tower: a cylinder with a round top that stands on the layer's base. If it has a `low` it is a cushion that
+// hangs in the air between `low` and `high`, with its rim rounded by `edge`.
+
+export const chance = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+const TURN = 6.283185307, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), slope = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
+
+// A cloud is a low plate with an uneven edge, and on it towers in groups, the highest near the middle.
+function heap(bodies, random, x, z, wide, tall, { least = 110, lean = 0.12 } = {}) {
+  const turn = random() * Math.PI, long = 1 + random() * 0.8
+  const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1
+  const put = (u, v, round, high) => bodies.push({ cloud, x: x + u * Math.cos(turn) - v * Math.sin(turn), z: z + u * Math.sin(turn) + v * Math.cos(turn), round, high, lean })
+  const plate = Math.round(5 + wide / 130)
+  for (let i = 0; i < plate; i++) {
+    const out = Math.sqrt(random()), way = random() * TURN, round = Math.max(least, wide * (0.22 + 0.2 * random()))
+    put(Math.cos(way) * out * wide * 1.05 * long, Math.sin(way) * out * wide * 1.05 / long, round, Math.min(tall * 0.5, round * (0.55 + 0.5 * random())))
+  }
+  const groups = Math.max(1, Math.round(wide / 330 * (0.7 + 0.6 * random())))
+  for (let g = 0; g < groups; g++) {
+    const out = g ? 0.25 + 0.55 * random() : 0.12, way = random() * TURN, cu = Math.cos(way) * out * wide * long, cv = Math.sin(way) * out * wide / long
+    const high = tall * (g ? 0.4 + 0.45 * random() : 1), across = Math.max(least * 1.2, wide * (0.28 + 0.16 * random()), high * 0.34)
+    for (let i = 0, many = Math.round(3 + across / 70); i < many; i++) {
+      const o = Math.sqrt(random()), w = random() * TURN, round = Math.max(least, across * (0.4 + 0.3 * random()) * (1.05 - 0.4 * o))
+      put(cu + Math.cos(w) * o * across, cv + Math.sin(w) * o * across, round, Math.max(round * 0.7, high * (1 - 0.55 * o * o) * (0.72 + 0.28 * random())))
+    }
+  }
+}
+
+// A thunderstorm: a pillar of towers that climb on each other's shoulders to ten kilometres and more, the ice that
+// spreads out under the warm air above and is carried off by the wind there, a wide dark foot, and young towers in line.
+function storm(bodies, random, x, z, { top = 10800, wide = 5200, lean = 0.1, away = [1, 0.25], anvil = 1 } = {}) {
+  const long = Math.hypot(...away), ax = away[0] / long, az = away[1] / long, sx = -az, sz = ax
+  const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1
+  const put = (u, v, round, high, more = {}) => bodies.push({ cloud, x: x + u * ax + v * sx, z: z + u * az + v * sz, round, high, lean, ...more })
+  // The foot, which reaches farther where the new towers rise, on the side the wind comes from.
+  for (let i = 0; i < 46; i++) { const out = Math.sqrt(random()), way = random() * TURN; put(Math.cos(way) * out * wide * 1.25 - wide * 0.35, Math.sin(way) * out * wide * 0.95, 700 + 700 * random(), 700 + 1100 * random()) }
+  for (let i = 0; i < 26; i++) { const back = random(); put(-wide * (0.7 + 1.1 * back) + (random() - 0.5) * 1500, (random() - 0.5) * wide * (1.5 - 0.6 * back), 520 + 560 * random(), (1400 + 4200 * random()) * (1 - 0.62 * back)) }
+  // The pillar: thick columns, narrower and closer to the middle the higher they reach.
+  for (let i = 0; i < 90; i++) {
+    const o = Math.sqrt(random()), way = random() * TURN, high = (top - 700) * clamp(1.06 - 0.72 * o * o - 0.26 * random()), round = (0.55 + 0.5 * random()) * (1500 - 620 * high / top)
+    put(Math.cos(way) * o * wide * 0.62, Math.sin(way) * o * wide * 0.56, round, high)
+  }
+  if (anvil) {
+    // It spreads in a fan with the wind, thick near the pillar and thin at the end, and a little against the wind too.
+    const under = top - 1700, reach = wide * 4.2 * anvil
+    for (let i = 0; i < 70; i++) {
+      const s = random() ** 0.8, u = -wide * 0.95 + s * (reach + wide), fan = wide * (0.72 + 0.95 * Math.sqrt(s)), v = (random() + random() - 1) * fan, thin = 1 - 0.72 * s, round = wide * (0.32 + 0.24 * random()) * (1 - 0.25 * s)
+      const high = top - 60 - 520 * random() * thin - 240 * s, low = Math.max(under - 500 * thin + 700 * s, high - (420 + 1500 * thin * (0.6 + 0.4 * random())))
+      put(u, v, round, high, { lean: 0, low, edge: Math.min(round, (high - low) * 0.5), weak: 0.12 + 0.85 * slope(0.25, 0.95, s) })
+    }
+    // Where the pillar has shot through it.
+    for (let i = 0; i < 9; i++) { const w = random() * TURN, o = random() * wide * 0.3; put(Math.cos(w) * o, Math.sin(w) * o, 700 + 500 * random(), top + 700 * random() * (1 - o / wide * 2), { lean: 0, low: top - 1500, edge: 700 }) }
+  }
+}
+
+// How closed the sky is at a place, from waves that fit into the piece that repeats.
+const swell = (across, a = 0) => { const t = TURN / across; return (x, z) => (Math.sin(x * t * 2 + 1 + a + 1.3 * Math.sin(z * t * 3)) + Math.sin(z * t * 3 + 2 + 1.6 * Math.sin(x * t * 2 + 4 + a)) + 0.8 * Math.sin((x + 2 * z) * t * 3 + a)) / 2.8 }
+
+/**
+ * Every kind: how large the piece of sky is, where the layer lies above its base, how many floors its volume has, and
+ * `form`: `size` of its heads against those of a fair cumulus, `push` how far they stand out, `soft` its rims, `torn` how
+ * much it is in shreds, `thick` how much light it takes in a metre, `deep` how well light seeps through all of it,
+ * `flat` whether it stands on a level base, `wide` how many metres the large waves of the sky take from it here and there.
+ */
+export const KINDS = {
+  // Fair weather. amount: from a few scraps (0) to a sky that is half covered (1); tall: 0.5 flat, 1 fair, 2 heaped up.
+  cumulus: {
+    base: 1200, across: 32000, form: { size: 1, push: 1, soft: 1, torn: 0, thick: 0.15, deep: 1, flat: 1, wide: 60 },
+    shape: ({ tall = 1 }) => ({ below: 50, above: Math.round(1550 * Math.max(0.6, tall)), floors: Math.round(40 * Math.max(0.6, tall)) }),
+    fill(random, { across, amount = 0.5, tall = 1 }) {
+      const bodies = [], cell = 3200, n = across / cell, empty = 0.62 - 0.84 * amount, large = 0.98 - 0.28 * amount
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = (i + 0.5 + (random() - 0.5) * 0.9) * cell, z = (j + 0.5 + (random() - 0.5) * 0.9) * cell, luck = random()
+        if (luck < empty) continue
+        const wide = luck > large ? 1000 + 500 * random() : luck > 0.62 - 0.34 * amount ? 480 + 420 * random() : 190 + 220 * random()
+        heap(bodies, random, x, z, wide, Math.min(1350 * tall, (130 + wide * (0.6 + 0.45 * random())) * tall))
+        for (let k = Math.floor(random() * 4); k > 0; k--) {
+          const way = random() * 6.28, far = wide * 1.5 + random() * 900, small = 110 + 150 * random()
+          heap(bodies, random, x + Math.cos(way) * far, z + Math.sin(way) * far, small, small * (0.6 + 0.4 * random()) * Math.min(1.2, tall))
+        }
+      }
+      return bodies
+    },
+  },
+  // Rolls and flakes with light between them. amount 0.5: a broken field, 1: nearly closed.
+  stratocumulus: {
+    base: 900, across: 32000, form: { size: 1, push: 0.85, soft: 1, torn: 0, thick: 0.15, deep: 1.7, flat: 1, wide: 40 },
+    shape: () => ({ below: 50, above: 1050, floors: 32 }),
+    fill(random, { across, amount = 0.8 }) {
+      const bodies = [], cell = 1000, n = across / cell, turn = TURN / across, open = swell(across, 2)
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = (i + 0.5 + (random() - 0.5)) * cell, z = (j + 0.5 + (random() - 0.5)) * cell
+        const roll = Math.sin((x * 9 + z * 4) * turn + 1.7 * Math.sin((z * 3 - x) * turn)) + 0.8 * Math.sin((x - z * 3) * turn * 2 + 2)
+        if (random() < 0.16 - 0.2 * roll + (1 - amount) * (0.75 + 0.6 * open(x, z))) continue
+        const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1
+        for (let k = 0; k < 4; k++) bodies.push({ cloud, x: x + (random() - 0.5) * cell, z: z + (random() - 0.5) * cell, round: 330 + 330 * random(), high: 260 + 240 * random() + 130 * Math.max(0, roll), lean: 0.05 })
+      }
+      return bodies
+    },
+  },
+  // A low grey ceiling without a gap. amount: how even it is.
+  stratus: {
+    base: 420, across: 32000, form: { size: 1, push: 0.3, soft: 2.2, torn: 0.25, thick: 0.06, deep: 5, flat: 0, wide: 0 },
+    shape: () => ({ below: 170, above: 560, floors: 24 }), sheet: { low: 0, high: 380, uneven: 95, swell: 130, cells: [2, 5, 11] },
+  },
+  // The cloud of a rainy day: thick, dark, and only its underside is ever seen.
+  nimbostratus: {
+    base: 750, across: 32000, form: { size: 1, push: 0.5, soft: 2.6, torn: 0.35, thick: 0.05, deep: 6, flat: 0, wide: 0 },
+    shape: () => ({ below: 260, above: 1500, floors: 32 }), sheet: { low: 0, high: 1250, uneven: 170, swell: 300, cells: [2, 5, 9] },
+  },
+  // Shreds that a wet wind drives along below a rain cloud.
+  scud: {
+    base: 330, across: 32000, form: { size: 1, push: 1, soft: 2.4, torn: 0.9, thick: 0.035, deep: 4, flat: 0, wide: 90 },
+    shape: () => ({ below: 130, above: 420, floors: 20 }),
+    fill(random, { across, amount = 0.5 }) {
+      const bodies = [], cell = 1600, n = across / cell, open = swell(across, 5)
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = (i + random()) * cell, z = (j + random()) * cell
+        if (random() > amount * (0.75 + 0.7 * open(x, z))) continue
+        const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1, turn = random() * 0.9, long = 260 + 620 * random()
+        for (let k = Math.round(4 + 6 * random()); k > 0; k--) { const o = random() * 2 - 1, u = o * long, v = (random() - 0.5) * 260, round = (120 + 130 * random()) * (1.1 - 0.5 * o * o), low = 60 * random() - 50; bodies.push({ cloud, x: x + u * Math.cos(turn) - v * Math.sin(turn), z: z + u * Math.sin(turn) + v * Math.cos(turn), round, low, high: low + 90 + 190 * random(), edge: 60, lean: 0.35, weak: 0.75 + 0.25 * random() }) }
+      }
+      return bodies
+    },
+  },
+  // A mackerel sky: thousands of flakes in ripples, in patches with blue between.
+  altocumulus: {
+    base: 3800, across: 16000, form: { size: 0.25, push: 0.9, soft: 1.5, torn: 0.1, thick: 0.05, deep: 2.5, flat: 0, wide: 210 },
+    shape: () => ({ below: 60, above: 330, floors: 20 }),
+    fill(random, { across, amount = 0.6 }) {
+      const bodies = [], step = 320, row = 400, n = Math.round(across / step), m = Math.round(across / row), open = swell(across, 1), t = TURN / across
+      for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+        let x = (i + 0.5 * (j % 2) + (random() - 0.5) * 0.5) * across / n, z = (j + (random() - 0.5) * 0.34) * across / m
+        const gap = open(x, z), size = clamp(0.35 + 1.05 * (amount - 0.42) + 0.5 * gap + 0.3 * (random() - 0.5), 0, 1)
+        if (size < 0.22) continue
+        // The ripples bend with the wind.
+        z += 340 * Math.sin(x * t * 2 + 1) + 190 * Math.sin(x * t * 5 + z * t * 2)
+        x += 260 * Math.sin(z * t * 3)
+        const round = 95 + 95 * size, cloud = bodies.clouds = (bodies.clouds ?? 0) + 1, high = 95 + 120 * size
+        for (let k = 0; k < 2; k++) bodies.push({ cloud, x: x + (k - 0.5) * round * 1.1, z: z + (random() - 0.5) * 60, round: round * (0.8 + 0.3 * random()), low: 10 + 30 * random(), high: high * (0.8 + 0.4 * random()), edge: 70, lean: 0, weak: 0.55 - 0.5 * size })
+      }
+      return bodies
+    },
+  },
+  // Thunderstorms, with fair clouds about them.
+  storm: {
+    base: 900, across: 64000, form: { size: 2, push: 1, soft: 1, torn: 0, thick: 0.12, deep: 1.4, flat: 1, wide: 0 },
+    shape: ({ top = 10800 }) => ({ below: 100, above: top + 500, floors: 72 }),
+    fill(random, { across, x = 0, z = -30000, top = 10800, away, anvil = 1 }) {
+      const bodies = []
+      storm(bodies, random, x, z, { top, away, anvil })
+      for (let i = 0; i < 34; i++) {
+        const u = random() * across, v = random() * across, half = across / 2, far = Math.hypot(((u - x) % across + across * 1.5) % across - half, ((v - z) % across + across * 1.5) % across - half)
+        if (far < 9000) continue
+        const wide = 900 + 1500 * random() ** 2
+        heap(bodies, random, u, v, wide, wide * (0.7 + 0.9 * random()), { least: 260 })
+      }
+      return bodies
+    },
+  },
+  // A broken deck with high tops, to fly above.
+  deck: {
+    base: 1600, across: 48000, form: { size: 1, push: 1, soft: 1, torn: 0, thick: 0.15, deep: 1, flat: 1, wide: 0 },
+    shape: () => ({ below: 50, above: 3550, floors: 48 }),
+    fill(random, { across }) {
+      const bodies = [], cell = 2400, n = across / cell, open = swell(across), more = { least: 150 }
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = (i + 0.5 + (random() - 0.5)) * cell, z = (j + 0.5 + (random() - 0.5)) * cell, luck = random(), gap = open(x, z) * 2.8
+        if (luck < 0.18 + 0.27 * gap) { if (random() < 0.35) heap(bodies, random, x, z, 260 + 260 * random(), 220 + 250 * random(), more); continue }
+        const large = luck > 0.93 - 0.05 * gap, wide = large ? 1300 + 700 * random() : 700 + 900 * random()
+        heap(bodies, random, x, z, wide, large ? 1900 + 1400 * random() : 420 + wide * (0.35 + 0.45 * random()), { ...more, lean: 0.16 })
+      }
+      return bodies
+    },
+  },
+}
+
+// Bodies flow into each other: what is added up for a place is e to the power of the depth in each of them. For clouds of size 1.
+export const MELT = 35, FAR = 420, LESS = 22
+const girth = (round, high, y) => round * (1 + 0.15 * Math.exp(-((y - 0.25 * high) ** 2) / (0.06 * high * high + 1)))
+
+/**
+ * What a layer is made of. `layer`: { kind, seed, base, amount, tall, living, hero, … }; `hero` is a cloud that has to be
+ * in a certain place, for a camera that flies along it. Where the layer is `living`, every cloud grows, stands and
+ * dissolves in its own time, a quarter of an hour to three quarters.
+ */
+export function makePlan(layer) {
+  const kind = KINDS[layer.kind], { seed = 11, hero = null, living = false } = layer, across = layer.across ?? kind.across, base = layer.base ?? kind.base, form = { ...kind.form, ...layer.form }
+  const { below, above, floors } = kind.shape(layer), scene = { across, base, bottom: base - below, top: base + Math.max(above, hero ? hero.tall * 1.12 + 100 : 0), floors: Math.round(floors * Math.max(1, hero ? (hero.tall * 1.12 + 100) / above : 1)) }, size = form.size
+  const bodies = (kind.fill?.(chance(seed), { across, ...layer }) ?? []).filter(b => !hero || Math.hypot(b.x - hero.x, b.z - hero.z) > hero.wide * 1.5 + 300)
+  if (hero) heap(bodies, chance(hero.seed ?? 5), hero.x, hero.z, hero.wide, hero.tall, { lean: hero.lean ?? 0.1 })
+  const wrap = v => ((v % across) + across) % across, luck = chance(seed * 31 + 7), lives = Array.from({ length: (bodies.clouds ?? 0) + 2 }, () => [900 + 1800 * luck(), luck()])
+  for (const b of bodies) { b.x = wrap(b.x); b.z = wrap(b.z) }
+  const plan = {
+    layer, kind: layer.kind, scene, form, bodies, living, sheet: kind.sheet ? { ...kind.sheet, ...layer.sheet } : null, seed,
+    // What the bodies are at a time: `r` and `h` are round and high as they are then, `weak` how torn.
+    at(time) {
+      for (const b of bodies) {
+        b.r = b.round; b.h = b.high; b.torn = b.weak ?? 1 - slope(160 * size, 420 * size, b.high)
+        if (living) {
+          const [long, start] = lives[b.cloud], x = (time / long + start) % 1, strong = slope(0, 0.32, x) * (1 - slope(0.6, 1, x)), less = 260 * size
+          b.r = (b.round + less) * Math.sqrt(strong) - less; b.h = (b.low ?? 0) + (b.high - (b.low ?? 0)) * (0.3 + 0.7 * strong)
+          b.torn = Math.max(b.torn, x > 0.5 ? 1 - strong : 0.6 * (1 - strong))
+        }
+      }
+      return plan
+    },
+    // How deep a place lies inside a cloud, before the shell is bent.
+    straight(x, y, z) {
+      y -= base; let sum = 0; const melt = MELT * size, far = FAR * size
+      for (const b of bodies) {
+        if (y > b.h + far) continue
+        const half = across / 2, dx = wrap(x - b.x - b.lean * Math.max(0, y) + half) - half, dz = wrap(z - b.z + half) - half, out = Math.hypot(dx, dz)
+        let d
+        if (b.low === undefined) { const up = Math.max(0, y - Math.max(0, b.h - Math.max(0, b.r))); d = girth(b.r, b.h, y) - Math.sqrt(out * out + up * up * 1.05) }
+        else { const e = b.edge, a = out - b.r + e, v = Math.abs(y - (b.low + b.h) / 2) - (b.h - b.low) / 2 + e; d = e - Math.hypot(Math.max(a, 0), Math.max(v, 0)) - Math.min(Math.max(a, v), 0) }
+        if (d > -far) sum += Math.exp(Math.min(d, 300 * size) / melt)
+      }
+      return sum > 0 ? melt * Math.log(sum) - LESS * size : -far
+    },
+  }
+  return plan.at(0)
+}

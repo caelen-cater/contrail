@@ -1,5 +1,5 @@
 import { makeTarget, makeTexture, Pass } from './card.js'
-import { FAR, LESS, MELT } from './weather.js'
+import { FAR, LESS, makePlan, MELT } from './weather/kinds.js'
 
 // Round cells in four sizes, 1/4, 1/8, 1/16 and 1/32 of the tile, one in each channel: 1 in the middle of a cell, less
 // towards the creases between them. This is what makes a cauliflower.
@@ -44,76 +44,80 @@ function cellsAt(x, y, z) {
   })
 }
 
-// The shell before it is bent: every tower draws a rectangle on every floor, and the card adds them up.
-// r: the sum over the towers, g: the same, but of how torn each is.
-function makeShell(gl, { scene, towers }) {
-  const { across, bottom, top, base } = scene, list = []
-  for (const t of towers) {
-    const reach = t.round * 1.15 + FAR
-    for (const ox of [-across, 0, across]) for (const oz of [-across, 0, across]) {
-      const x = t.x + ox, z = t.z + oz
-      if (x + reach + t.lean * t.high > 0 && x - reach < across && z + reach > 0 && z - reach < across) list.push([t, x, z])
-    }
-  }
-  const rows = Math.ceil(list.length / 256) * 2, data = new Float32Array(256 * rows * 4), texture = makeTexture(gl, { width: 256, height: rows, format: 'rgba32f', data, smooth: false })
-  const pass = new Pass('Shell', `
-    uniform vec4 box; uniform float layer; flat in vec4 one; flat in vec2 two; in vec2 at; layout(location = 0) out vec4 sum;
+// The shell before it is bent: every body draws a rectangle on every floor, and the card adds them up.
+// r: the sum over the bodies, g: the same, but of how torn each is.
+const makeShell = list => new Pass('Shell', `
+    uniform vec4 box; uniform float height, size; flat in vec4 one, two; in vec2 at; layout(location = 0) out vec4 sum;
     void main() {
-      float y = mix(box.y, box.z, layer) - box.w, high = one.w, above = max(0.0, y - max(0.0, high - max(0.0, one.z))), low = y - 0.25 * high;
-      float girth = one.z * (1.0 + 0.15 * exp(-low * low / (0.06 * high * high + 1.0)));
-      float depth = girth - sqrt(dot(at, at) + above * above * 1.05);
-      if (depth < -${FAR}.0) discard;
-      float share = exp(min(depth, 300.0) / ${MELT}.0);
+      float y = height - box.w, high = one.w, depth;
+      if (two.z < -1e4) {
+        float above = max(0.0, y - max(0.0, high - max(0.0, one.z))), low = y - 0.25 * high;
+        float girth = one.z * (1.0 + 0.15 * exp(-low * low / (0.06 * high * high + 1.0)));
+        depth = girth - sqrt(dot(at, at) + above * above * 1.05);
+      } else {
+        vec2 out2 = vec2(length(at) - one.z, abs(y - 0.5 * (two.z + high)) - 0.5 * (high - two.z)) + two.w;
+        depth = two.w - length(max(out2, 0.0)) - min(max(out2.x, out2.y), 0.0);
+      }
+      if (depth < -${FAR}.0 * size) discard;
+      float share = exp(min(depth, 300.0 * size) / (${MELT}.0 * size));
       sum = vec4(share, share * two.y, 0.0, 0.0);
-    }`, { list: texture, box: [across, bottom, top, base], layer: 0 }, {}, {
-    many: list.length,
-    vertex: `
-    uniform sampler2D list; uniform vec4 box; uniform float layer; flat out vec4 one; flat out vec2 two; out vec2 at;
+    }`, { list, box: null, height: 0, size: 1 }, {}, {
+  many: 1,
+  vertex: `
+    uniform sampler2D list; uniform vec4 box; uniform float height, size; flat out vec4 one, two; out vec2 at;
     void main() {
       ivec2 i = ivec2(gl_InstanceID & 255, (gl_InstanceID >> 8) * 2);
-      one = texelFetch(list, i, 0); two = texelFetch(list, i + ivec2(0, 1), 0).xy;
-      float y = mix(box.y, box.z, layer) - box.w, reach = y > one.w + ${FAR}.0 ? 0.0 : max(0.0, one.z * 1.15 + ${FAR}.0);
+      one = texelFetch(list, i, 0); two = texelFetch(list, i + ivec2(0, 1), 0);
+      float y = height - box.w, far = ${FAR}.0 * size, reach = y > one.w + far || y < two.z - far ? 0.0 : max(0.0, one.z * 1.15 + far);
       at = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0) * reach;
       gl_Position = vec4((one.xy + vec2(two.x * max(0.0, y), 0.0) + at) / box.x * 2.0 - 1.0, 0.0, 1.0);
     }`,
-  })
-  return {
-    write() { list.forEach(([t, x, z], i) => { const k = ((i >> 8) * 512 + (i & 255)) * 4; data[k] = x; data[k + 1] = z; data[k + 2] = t.r; data[k + 3] = t.h; data[k + 1024] = t.lean; data[k + 1025] = t.weak }); texture.write(data) },
-    draw(target, floor) { pass.given.layer = (floor + 0.5) / target.depth; target.clear(floor); Pass.adding = true; pass.draw(gl, target, floor); Pass.adding = false },
-    dispose() { pass.dispose(gl); texture.dispose() },
-  }
-}
+})
 
-// Bends the shell, so that no cloud looks like the cylinders it was built from, and tears some of its sides.
-const BEND = 8000, STRENGTH = [330, 210, 120, 60], OFF = [[0, 0, 0], [0.31, 0.47, 0.11], [0.73, 0.19, 0.59]]
-const makeBend = ({ across, bottom, top, base }, shell, billows) => new Pass('Bend', `
-    uniform sampler3D shell, billows; uniform float layer, base; uniform vec3 box; layout(location = 0) out vec4 bent;
-    float push(vec3 at, vec3 off) { return dot(textureLod(billows, at / ${BEND}.0 + off, 0.0) - 0.74, vec4(${STRENGTH.map(x => x.toFixed(1)).join(', ')})); }
+// A closed ceiling: how deep a place lies between its two uneven faces.
+const makeSheet = billows => new Pass('Sheet', `
+    uniform sampler3D billows; uniform vec4 box, face; uniform vec3 cells; uniform float height, size, seed; layout(location = 0) out vec4 sum;
+    vec4 look(float often, float at) { return textureLod(billows, vec3(uv * often + seed * 0.37, at).xzy, 0.0) - 0.62; }
     void main() {
-      vec3 at = vec3(uv.x * box.x, mix(box.y, box.z, layer), uv.y * box.x);
+      float y = height - box.w;
+      vec4 a = look(cells.x, 0.13), b = look(cells.y, 0.57), c = look(cells.z, 0.31);
+      float below = face.x - face.z * (1.5 * a.r + 1.1 * b.r + 0.9 * b.g + 0.6 * c.g), above = face.y + face.w * (1.4 * a.g + b.r + 0.6 * c.r);
+      float depth = min(y - below, above - y);
+      sum = vec4(exp(clamp(depth, -${FAR}.0 * size, 300.0 * size) / (${MELT}.0 * size)) * vec2(1.0, clamp(0.35 - depth / 260.0, 0.0, 0.8)), 0.0, 0.0);
+    }`, { billows, box: null, face: null, cells: null, height: 0, size: 1, seed: 0 })
+
+// Bends the shell, so that no cloud looks like the bodies it was built from, and tears some of its sides.
+const BEND = 8000, STRENGTH = [330, 210, 120, 60], OFF = [[0, 0, 0], [0.31, 0.47, 0.11], [0.73, 0.19, 0.59]]
+const makeBend = billows => new Pass('Bend', `
+    uniform sampler3D shell, billows; uniform vec4 box; uniform float height, size, level, share; layout(location = 0) out vec4 bent; // share: how much of the volume the layer fills
+    float push(vec3 at, vec3 off) { return size * dot(textureLod(billows, at / (${BEND}.0 * size) + off, 0.0) - 0.74, vec4(${STRENGTH.map(x => x.toFixed(1)).join(', ')})); }
+    void main() {
+      vec3 at = vec3(uv.x * box.x, height, uv.y * box.x);
       vec3 way = vec3(push(at, vec3(0.0)), push(at, vec3(${OFF[1].join(', ')})), push(at, vec3(${OFF[2].join(', ')})));
-      way.y *= 0.8 * smoothstep(0.0, 500.0, at.y - base);
-      vec3 from = at + way; vec2 s = textureLod(shell, vec3(from.xz / box.x, (from.y - box.y) / (box.z - box.y)), 0.0).rg;
-      s = vec2(max(-${FAR}.0, ${MELT}.0 * log(max(s.r, 1e-6)) - ${LESS}.0), s.r > 1e-6 ? s.g / s.r : 0.5);
-      float sides = textureLod(billows, at / ${BEND}.0 + vec3(0.55, 0.23, 0.87), 1.0).g;
+      way.y *= level > 0.5 ? 0.8 * smoothstep(0.0, 500.0 * size, at.y - box.w) : 0.35;
+      vec3 from = at + way; vec2 s = textureLod(shell, vec3(from.xz / box.x, min((from.y - box.y) / (box.z - box.y) * share, share)), 0.0).rg;
+      s = vec2(size * max(-${FAR}.0, ${MELT}.0 * log(max(s.r, 1e-6)) - ${LESS}.0), s.r > 1e-6 ? s.g / s.r : 0.5);
+      float sides = textureLod(billows, at / (${BEND}.0 * size) + vec3(0.55, 0.23, 0.87), 1.0).g;
       s.g = clamp(s.g + 0.75 * smoothstep(0.62, 0.35, sides) , 0.0, 1.0);
-      s.r = min(s.r, (at.y - base) * 1.1 + 25.0);
+      if (level > 0.5) s.r = min(s.r, (at.y - box.w) * 1.1 + 25.0 * size);
       bent = vec4(s, 0.0, 1.0);
-    }`, { shell, billows, layer: 0, box: [across, bottom, top], base })
+    }`, { shell: null, billows, box: null, height: 0, size: 1, level: 1, share: 1 })
 
 // How deep a place lies inside a cloud, as the volume says it, for a camera's path.
 export function depthIn(plan, x, y, z) {
-  const { base } = plan.scene, mod = v => v - Math.floor(v), rise = Math.min(1, Math.max(0, (y - base) / 500))
-  const push = off => cellsAt(mod(x / BEND + off[0]), mod(y / BEND + off[1]), mod(z / BEND + off[2])).reduce((sum, c, k) => sum + (c - 0.74) * STRENGTH[k], 0)
-  return Math.min((y - base) * 1.1 + 25, plan.straight(x + push(OFF[0]), y + push(OFF[1]) * 0.8 * rise * rise * (3 - 2 * rise), z + push(OFF[2])))
+  const { scene: { base }, form: { size, flat } } = plan, mod = v => v - Math.floor(v), rise = Math.min(1, Math.max(0, (y - base) / (500 * size))), bend = BEND * size
+  const push = off => size * cellsAt(mod(x / bend + off[0]), mod(y / bend + off[1]), mod(z / bend + off[2])).reduce((sum, c, k) => sum + (c - 0.74) * STRENGTH[k], 0)
+  const depth = plan.straight(x + push(OFF[0]), y + push(OFF[1]) * (flat ? 0.8 * rise * rise * (3 - 2 * rise) : 0.35), z + push(OFF[2]))
+  return flat ? Math.min((y - base) * 1.1 + 25 * size, depth) : depth
 }
 
 // The light that is known beforehand, in a volume as large as the shell. r: how much cloud lies towards the sun,
 // g: how much of the sky is seen, b: how much of the ground is seen, a: how much sunlight is left.
-const makeLamp = ({ across, bottom, top }) => new Pass('Lamp', `
-    uniform sampler3D shell; uniform float layer; uniform vec3 sunTowards; uniform vec4 box; uniform float thick; // box: across, bottom, top
+const makeLamp = () => new Pass('Lamp', `
+    uniform sampler3D shell; uniform float height; uniform vec4 box; uniform vec3 part, sunTowards, soft; // part: where the layer's floors are in the shell; soft: from which depth to which, and how thick it is
+    vec3 inPart(vec3 at) { return vec3(at.xz / box.x, part.x + clamp((at.y - box.y) / (box.z - box.y), part.z, 1.0 - part.z) * part.y); }
     layout(location = 0) out vec4 lamp;
-    float dense(vec3 at) { float e = textureLod(shell, vec3(at.xz / box.x, (at.y - box.y) / (box.z - box.y)), 0.0).r; return thick * smoothstep(-35.0, 70.0, e); }
+    float dense(vec3 at) { return soft.z * smoothstep(soft.x, soft.y, textureLod(shell, inPart(at), 0.0).r); }
     float along(vec3 at, vec3 way, float far, int steps) {
       float sum = 0.0, last = 0.0;
       for (int i = 0; i < steps; i++) {
@@ -125,49 +129,130 @@ const makeLamp = ({ across, bottom, top }) => new Pass('Lamp', `
       return sum;
     }
     void main() {
-      vec3 at = vec3(uv.x * box.x, mix(box.y, box.z, layer), uv.y * box.x);
-      float far = min(14000.0, (box.z - at.y) / max(0.02, sunTowards.y) + 60.0);
+      vec3 at = vec3(uv.x * box.x, height, uv.y * box.x);
+      float far = min(max(14000.0, (box.z - box.y) * 2.5), (box.z - at.y) / max(0.02, sunTowards.y) + 60.0);
       float sun = along(at, sunTowards, far, 28);
-      float sky = 0.0, height = box.z - at.y + 60.0;
-      sky += 0.28 * exp(-0.22 * along(at, vec3(0, 1, 0), height, 7));
-      for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472 + 0.3; sky += 0.12 * exp(-0.22 * along(at, normalize(vec3(cos(a), 0.75, sin(a))), min(2600.0, height * 1.67), 6)); }
+      float sky = 0.0, high = box.z - at.y + 60.0, wide = max(2600.0, (box.z - box.y) * 0.6);
+      sky += 0.28 * exp(-0.22 * along(at, vec3(0, 1, 0), high, 7));
+      for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472 + 0.3; sky += 0.12 * exp(-0.22 * along(at, normalize(vec3(cos(a), 0.75, sin(a))), min(wide, high * 1.67), 6)); }
       float ground = 0.0, depth = at.y - box.y + 60.0;
       ground += 0.4 * exp(-0.22 * along(at, vec3(0, -1, 0), depth, 5));
       for (int i = 0; i < 3; i++) { float a = float(i) * 2.0944; ground += 0.2 * exp(-0.22 * along(at, normalize(vec3(cos(a), -0.8, sin(a))), min(2000.0, depth * 1.6), 5)); }
       lamp = vec4(sun, sky, ground, exp(-0.45 * sun));
-    }`, { shell: null, layer: 0, sunTowards: null, box: [across, bottom, top, 0], thick: 0.065 })
+    }`, { shell: null, height: 0, sunTowards: null, soft: null, box: null, part: null })
 
-// Shell and lamp, and how they are made anew beside the pictures while the sun moves and the clouds live.
-export function makeVolumes(gl, plan) {
-  const { scene } = plan, { grid, floors } = scene, shape = { depth: floors, wrap: 'sides' }
-  const wide = () => makeTarget(gl, { ...shape, width: grid, height: grid, format: 'rg16f' }), small = () => makeTarget(gl, { ...shape, width: grid / 2, height: grid / 2 })
-  const billows = makeBillows(gl), towers = makeShell(gl, plan), lamp = makeLamp(scene)
-  let straight = wide(), bend = makeBend(scene, straight.texture, billows), now = { shell: wide(), lamp: small() }, next = {}, work = null, made = 0
-  // One piece of work is one floor of one volume.
-  function* make(time, sun, clouds, into) {
-    if (clouds) {
-      plan.at(time); towers.write()
-      for (let i = 0; i < floors; i++) { towers.draw(straight, i); yield }
-      for (let i = 0; i < floors; i++) { bend.given.layer = (i + 0.5) / floors; bend.draw(gl, into.shell, i); yield }
-    }
-    lamp.given.sunTowards = sun; lamp.given.shell = (clouds ? into : now).shell.texture
-    for (let i = 0; i < floors; i++) { lamp.given.layer = (i + 0.5) / floors; lamp.draw(gl, into.lamp, i); yield }
-  }
+// Floors of one volume, shared out among the layers. When they do not suffice, the volume becomes higher.
+function makeStack(gl, shape) {
+  const pieces = new Set(); let target = null
   return {
-    billows, get shell() { return now.shell.texture }, get lamp() { return now.lamp.texture },
-    // All of it at once, at the start and after a jump in time.
-    all(time, sun) { for (const _ of make(time, sun, true, now)); work = null; made = time; if (!plan.living) { straight.dispose(); towers.dispose(); straight = null } },
-    // A few pieces in every frame. True when it is all done and shown.
-    some(time, sun, pieces) {
-      if (!work) { const clouds = plan.living; next.lamp ??= small(); if (clouds) next.shell ??= wide(); work = make(time, sun, clouds, next); work.time = time; work.sun = sun; work.clouds = clouds }
-      for (let i = 0; i < pieces; i++) if (work.next().done) {
-        const was = { ...now }; now = { shell: work.clouds ? next.shell : now.shell, lamp: next.lamp }; next = { shell: work.clouds ? was.shell : null, lamp: was.lamp }
-        made = work.time; const done = work.sun === sun; work = null
-        return done
+    get target() { return target },
+    place(floors) {
+      let first = 0
+      for (const p of [...pieces].sort((a, b) => a.first - b.first)) { if (p.first - first >= floors) break; first = p.first + p.floors }
+      if (!target || first + floors > target.depth) {
+        const old = target; target = makeTarget(gl, { ...shape, depth: first + floors })
+        if (old) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, old.buffer); gl.bindTexture(gl.TEXTURE_3D, target.texture.texture)
+          for (const p of pieces) for (let i = p.first; i < p.first + p.floors; i++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, old.texture.texture, 0, i); gl.copyTexSubImage3D(gl.TEXTURE_3D, 0, 0, 0, i, 0, 0, old.width, old.height) }
+          gl.bindTexture(gl.TEXTURE_3D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); old.dispose()
+        }
       }
-      return false
+      const piece = { first, floors }; pieces.add(piece)
+      return piece
     },
-    get made() { return made },
-    dispose() { billows.dispose(); towers.dispose(); for (const t of [straight, now.shell, now.lamp, next.shell, next.lamp]) t?.dispose(); bend.dispose(gl); lamp.dispose(gl) },
+    free(piece) { pieces.delete(piece) },
+    // The first floor and how many, as shares of the volume.
+    part: p => [p.first / target.depth, p.floors / target.depth],
+    dispose() { target?.dispose() },
+  }
+}
+
+/**
+ * The volumes of all layers, and how they are made anew beside the pictures while the sun moves and the clouds live: a
+ * layer gets a second set of floors, and the shaders are told when all of it is ready.
+ */
+export function makeVolumes(gl, { grid = 320 } = {}) {
+  const billows = makeBillows(gl), list = { value: null }, shellPass = makeShell(list), sheetPass = makeSheet(billows), bendPass = makeBend(billows), lampPass = makeLamp()
+  const shape = { width: grid, height: grid, wrap: 'sides' }, shells = makeStack(gl, { ...shape, format: 'rg16f' }), lamps = makeStack(gl, { ...shape, width: grid / 2, height: grid / 2 }), layers = new Map()
+  let straight = null, work = null
+
+  // The bodies as the shader reads them: once more on the other side where they reach over the seam.
+  function makeList({ scene: { across }, form, bodies }) {
+    const all = [], far = FAR * form.size
+    for (const b of bodies) {
+      const reach = b.round * 1.15 + far
+      for (const ox of [-across, 0, across]) for (const oz of [-across, 0, across]) {
+        const x = b.x + ox, z = b.z + oz
+        if (x + reach + b.lean * b.high > 0 && x - reach < across && z + reach > 0 && z - reach < across) all.push([b, x, z])
+      }
+    }
+    const rows = Math.max(1, Math.ceil(all.length / 256)) * 2, data = new Float32Array(256 * rows * 4), texture = makeTexture(gl, { width: 256, height: rows, format: 'rgba32f', data, smooth: false })
+    return {
+      texture, many: all.length, dispose: () => texture.dispose(),
+      write() { all.forEach(([b, x, z], i) => { const k = ((i >> 8) * 512 + (i & 255)) * 4; data[k] = x; data[k + 1] = z; data[k + 2] = b.r; data[k + 3] = b.h; data[k + 1024] = b.lean; data[k + 1025] = b.torn; data[k + 1026] = b.low ?? -1e5; data[k + 1027] = b.edge ?? 0 }); texture.write(data) },
+    }
+  }
+
+  // One piece of work is one floor of one volume. `into` becomes the layer's new { shell, lamp }.
+  function* make(it, time, sun, clouds, into) {
+    const { plan: { scene, form, sheet, seed }, plan, list: own } = it, { floors, across, bottom, top, base } = scene, box = [across, bottom, top, base], { size } = form, heightOf = i => bottom + (i + 0.5) / floors * (top - bottom)
+    if (clouds) {
+      if (!straight || straight.depth < floors) { straight?.dispose(); straight = makeTarget(gl, { ...shape, depth: floors, format: 'rg16f' }) }
+      into.shell = shells.place(floors)
+      plan.at(time); own.write()
+      for (let i = 0; i < floors; i++) {
+        straight.clear(i); Pass.adding = true
+        if (sheet) { Object.assign(sheetPass.given, { box, size, face: [sheet.low, sheet.high, sheet.uneven, sheet.swell], cells: sheet.cells, seed: seed % 97, height: heightOf(i) }); sheetPass.draw(gl, straight, i) }
+        if (own.many) { list.value = own.texture; shellPass.many = own.many; Object.assign(shellPass.given, { box, size, height: heightOf(i) }); shellPass.draw(gl, straight, i) }
+        Pass.adding = false; yield
+      }
+      for (let i = 0; i < floors; i++) { Object.assign(bendPass.given, { shell: straight.texture, box, size, level: form.flat, share: floors / straight.depth, height: heightOf(i) }); bendPass.draw(gl, shells.target, into.shell.first + i); yield }
+    }
+    into.lamp = lamps.place(floors)
+    const soft = [-35 * size * form.soft, 70 * size * form.soft, form.thick * 0.4333]
+    for (let i = 0; i < floors; i++) {
+      Object.assign(lampPass.given, { shell: shells.target.texture, sunTowards: sun, soft, box, part: [...shells.part((into.shell ?? it.now.shell)), 0.5 / floors], height: heightOf(i) })
+      lampPass.draw(gl, lamps.target, into.lamp.first + i); yield
+    }
+  }
+  const drop = ({ shell, lamp }) => { if (shell) shells.free(shell); if (lamp) lamps.free(lamp) }
+  function finish({ it, time, sun, into }) {
+    const was = it.now
+    it.now = { shell: into.shell ?? was.shell, lamp: into.lamp }
+    if (was) drop({ shell: into.shell && was.shell, lamp: was.lamp })
+    if (into.shell) it.made = time
+    it.sun = sun
+  }
+
+  return {
+    billows, get shell() { return shells.target.texture }, get lamp() { return lamps.target.texture },
+    // The layer with this key. It is made at once if it is not there and `now` says so, else beside the next pictures.
+    get(layer, time, sun, now) {
+      let it = layers.get(layer.key)
+      if (!it) { const plan = makePlan(layer); it = { plan, list: makeList(plan), now: null, made: 0, sun: null }; layers.set(layer.key, it) }
+      if (!it.now && now) this.whole(it, time, sun)
+      it.asked = true
+      return it
+    },
+    whole(it, time, sun) {
+      if (work?.it === it) { drop(work.into); work = null }
+      const into = {}; for (const _ of make(it, time, sun, true, into)); finish({ it, time, sun, into })
+    },
+    // A few pieces of work in every frame, for the layer that needs it most.
+    some(time, sun, count) {
+      for (let i = 0; i < count; i++) {
+        if (!work) {
+          const all = [...layers.values()].filter(it => it.asked), age = it => Math.abs(time - it.made), it = all.find(it => !it.now) ?? all.find(it => it.sun !== sun) ?? all.filter(it => it.plan.living && age(it) > 1).sort((a, b) => age(b) - age(a))[0]
+          if (!it) return
+          const into = {}; work = { it, time, sun, into, job: make(it, time, sun, it.plan.living || !it.now, into) }
+        }
+        if (work.job.next().done) { finish(work); work = null }
+      }
+    },
+    // Where the layer's floors are in the shell and in the lamp.
+    parts: it => [...shells.part(it.now.shell), ...lamps.part(it.now.lamp)],
+    // What nobody has asked for since the last time gives its floors back.
+    tidy() { for (const [key, it] of layers) { if (!it.asked && work?.it !== it) { if (it.now) drop(it.now); it.list.dispose(); layers.delete(key) } it.asked = false } },
+    dispose() { billows.dispose(); for (const it of layers.values()) it.list.dispose(); straight?.dispose(); shells.dispose(); lamps.dispose(); for (const p of [shellPass, sheetPass, bendPass, lampPass]) p.dispose(gl) },
   }
 }

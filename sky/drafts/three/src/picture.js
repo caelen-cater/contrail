@@ -58,7 +58,7 @@ export const makePicture = (air, clouds, shared) => new Pass('Picture', `
 ${air.shader}
 ${clouds ? cloudShader : 'uniform vec3 sunTowards; const float EARTH = 6371000.0; float shadeAt(vec3 q) { return 1.0; }'}
 ${groundShader}
-uniform sampler2D cloudsLight, cloudsWhere, cirrus, veilSky, veilAir, veilLeft, veilMirror; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 drift, place, full, high; uniform float night, icy, spin, within; uniform vec3 gone;
+uniform sampler2D cloudsLight, cloudsWhere, cirrus, veilSky, veilAir, veilLeft, veilMirror; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 place, full, high; uniform float night, icy, spin, within; uniform vec3 gone, murk;
 layout(location = 0) out vec4 light;
 float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
 
@@ -86,14 +86,14 @@ void main() {
   float b = ray.y * (EARTH + eye.y), c = eye.y * (2.0 * EARTH + eye.y), d = b * b - c;
   vec4 clouds = texture(cloudsLight, uv);
   if (clouds.a > 0.997 && within == 0.0) { light = vec4(clouds.rgb, 1.0); return; } // nothing to be seen behind it
-  float shaft = 1.0 - 0.55 * ${clouds ? 'texture(cloudsWhere, uv).g' : '0.0'};
+  vec3 shaft = mix(vec3(1.0), murk, ${clouds ? 'texture(cloudsWhere, uv).g' : '0.0'});
   vec3 through, back;
   float hit = d > 0.0 && b < 0.0 ? -b - sqrt(d) : -1.0;
   if (hit > 0.0) {
     vec3 at = eye + ray * hit, normal = normalize(at + centre);
     float slope = max(0.02, -dot(ray, normal)), wide = hit * pixel / sqrt(slope);
     vec4 ground = groundAt(at.xz + place, wide);
-    float shade = shadeAt(vec3(at.x + drift.x, 0.0, at.z + drift.y));
+    float shade = shadeAt(vec3(at.x, 0.0, at.z));
     vec3 sky, sun = GetSunAndSkyIrradiance((at + centre) * METER_TO_LENGTH_UNIT, normal, sunTowards, sky) * mix(shade, 1.0, 0.04);
     back = mix(ground.rgb * (sun + sky), vec3(0.008, 0.02, 0.03) * (sun + sky), ground.a) / PI;
     // The sea: a mirror of the sky, rough with waves.
@@ -105,7 +105,7 @@ void main() {
     back += ground.a * (mirror * above + sun * glint * 0.02 / (4.0 * slope + 0.1));
     back = back * texture(veilLeft, uv).rgb + texture(veilAir, uv).rgb * shaft;
   } else {
-    back = texture(veilSky, uv).rgb * mix(1.0, shaft, 0.7);
+    back = texture(veilSky, uv).rgb * mix(vec3(1.0), shaft, 0.7);
     float r = length(from); through = GetTransmittanceToTopAtmosphereBoundary(ATMOSPHERE, transmittance_texture, r, dot(from, ray) / r);
     float angle = acos(clamp(cosine, -1.0, 1.0));
     float disc = smoothstep(0.004675 + pixel, 0.004675 - pixel, angle);
@@ -129,7 +129,7 @@ ${clouds ? '' : '}\n/*'}
     float mist = 0.0, all = 0.0;
     for (int k = 0; k < 3; k++) {
       float far = k == 0 ? 7.0 : k == 1 ? 17.0 : 38.0, w = k == 0 ? 0.7 : 1.0;
-      vec3 q = eye + ray * far; q.xz += drift;
+      vec3 q = airAt(0, eye + ray * far);
       for (int i = 0; i < 6; i++) {
         vec4 b = textureLod(billows, (q - gone * (float(i) + 0.5) / 12.0) * (k == 0 ? 984.0 : k == 1 ? 492.0 : 164.0) / 32000.0, 1.0);
         mist += w * (b.r + 0.6 * b.g + 0.35 * b.b - 1.44); all += w;
@@ -139,7 +139,7 @@ ${clouds ? '' : '}\n/*'}
   }
 }${clouds ? '' : '*/'}`, {
   ...air.given, ...shared, cloudsLight: null, cloudsWhere: null, cirrus: null, veilSky: null, veilAir: null, veilLeft: null, veilMirror: null, night: 0, icy: 0, spin: 0, high: [9500, 0], place: [0, 0], within: 0, gone: [0, 0, 0],
-}, air.defines)
+}, { ...air.defines, MOST: 4 })
 
 // The glare of a lens: the light once more, smaller and smaller, and back up again.
 export function makeGlare(gl, steps = 6) {
