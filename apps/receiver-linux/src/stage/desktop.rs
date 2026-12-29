@@ -298,6 +298,9 @@ fn page(url: &str, tell: impl Fn(bool) + 'static) -> webkit::WebView {
     view
 }
 
+/// For the tests, which have no graphics card: the way that people with one have.
+const ALWAYS_GL: &str = "CONTRAIL_ALWAYS_GL";
+
 struct PaintableOutput {
     layer: glib::SendWeakRef<video_layer::VideoLayer>,
 }
@@ -308,9 +311,8 @@ impl VideoOutput for PaintableOutput {
         let make = move || -> anyhow::Result<gst::Element> {
             let sink = gst::ElementFactory::make("gtk4paintablesink").build()?;
             let paintable = sink.property::<gdk::Paintable>("paintable");
-            let has_gl = paintable
-                .property::<Option<gdk::GLContext>>("gl-context")
-                .is_some();
+            let gl = paintable.property::<Option<gdk::GLContext>>("gl-context");
+            let has_gl = gl.is_some_and(|gl| draws_fast(&gl));
             if let Some(layer) = layer.upgrade() {
                 layer.take(paintable);
             }
@@ -327,7 +329,44 @@ impl VideoOutput for PaintableOutput {
     }
 }
 
-/// Without OpenGL the picture has to be converted before GTK can take it.
+/// Whether a graphics card does the drawing. Where the processor does it, GTK waits behind
+/// everything that OpenGL has to do for the pictures to come, and the window stayed black for
+/// seconds while the film was playing.
+fn draws_fast(context: &gdk::GLContext) -> bool {
+    if std::env::var_os(ALWAYS_GL).is_some() {
+        return true;
+    }
+    context.make_current();
+    let renderer = renderer();
+    gdk::GLContext::clear_current();
+    tracing::debug!(?renderer, "what draws");
+    let is_software = |renderer: &String| {
+        ["llvmpipe", "softpipe", "swrast", "software"]
+            .iter()
+            .any(|name| renderer.to_lowercase().contains(name))
+    };
+    !renderer.as_ref().is_some_and(is_software)
+}
+
+/// What the OpenGL of this thread calls itself.
+fn renderer() -> Option<String> {
+    const GL_RENDERER: u32 = 0x1f01;
+    type GetString = unsafe extern "C" fn(u32) -> *const std::ffi::c_char;
+    // SAFETY: GTK draws through epoxy, which has a variable of this name with the function of
+    // OpenGL in it, or with one that looks it up first. What that gives is text, or null.
+    unsafe {
+        let variable = libc::dlsym(libc::RTLD_DEFAULT, c"epoxy_glGetString".as_ptr());
+        let get = variable.cast::<Option<GetString>>().as_ref()?.as_ref()?;
+        let text = get(GL_RENDERER);
+        (!text.is_null()).then(|| {
+            std::ffi::CStr::from_ptr(text)
+                .to_string_lossy()
+                .into_owned()
+        })
+    }
+}
+
+/// Without a graphics card the picture is converted before GTK takes it.
 fn with_converter(sink: &gst::Element) -> anyhow::Result<gst::Element> {
     let bin = gst::Bin::new();
     let convert = gst::ElementFactory::make("videoconvert").build()?;

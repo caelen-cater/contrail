@@ -41,10 +41,10 @@ class Tv {
     this.screen = screen
   }
 
-  static async start({ world, relay }: Stage, name: string, settings = GUESTS, home = ''): Promise<Tv> {
+  static async start({ world, relay }: Stage, name: string, settings = GUESTS, home = '', env: Record<string, string> = {}): Promise<Tv> {
     const screen = await Screen.start(world)
     // The board draws nothing that moves, which leaves the processor to the films.
-    const receiver = await world.receiver(name, relay, `${settings}[home]\nscreen = "board"\n${home}`, {}, screen)
+    const receiver = await world.receiver(name, relay, `${settings}[home]\nscreen = "board"\n${home}`, env, screen)
     await until('the window', async () => (await screen.windows('Contrail')).length > 0)
     return new Tv(receiver, screen)
   }
@@ -118,9 +118,34 @@ const tests: Tests = {
     })
   },
 
+  async 'a film is there to see as soon as it plays'(stage) {
+    const film = join(stage.media.folder, 'large.mp4')
+    await $`ffmpeg -loglevel error -y -f lavfi -i color=c=0x${hex('violet')}:size=1920x1080:rate=30 -vf noise=alls=12:allf=t -t 30 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags +faststart ${film}`
+    const tv = await Tv.start(stage, 'Cinema')
+    const waits: number[] = []
+    await withBrowser(async browser => {
+      const sam = await Person.arrive(browser)
+      await sam.scan(tv.receiver)
+      for (let time = 0; time < 4; time++) {
+        await sam.playLink(`${stage.media.origin}/large.mp4`)
+        await tv.receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+        const from = performance.now()
+        await tv.shows('violet', 1)
+        waits.push(Math.round(performance.now() - from) - 1000)
+        await sam.click(/^Stop/)
+        await tv.receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+        await Bun.sleep(1000)
+      }
+    })
+    // It took up to nine seconds from the third time on when the processor did the work of a graphics card.
+    expect(Math.max(...waits) < 4000, `the display says that it plays, and shows it ${waits.join(', ')} ms later`)
+    return `seen ${waits.join(', ')} ms after it was said to play`
+  },
+
   async 'a link after a file, and a file after a link'(stage) {
     await paint(stage.media)
-    const tv = await Tv.start(stage, 'Studio')
+    // The way that a picture takes with a graphics card, which none of the computers for tests has.
+    const tv = await Tv.start(stage, 'Studio', GUESTS, '', { CONTRAIL_ALWAYS_GL: '1' })
     await withBrowser(async browser => {
       const { origin, folder } = stage.media
       const ana = await Person.arrive(browser)

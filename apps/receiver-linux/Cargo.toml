@@ -11,7 +11,7 @@ publish.workspace = true
 default = ["airplay", "desktop"]
 # A window on a normal desktop: GTK 4, WebKitGTK and video composited together. Windows
 # always has its own.
-desktop = ["dep:gtk", "dep:webkit", "dep:gst-plugin-gtk4"]
+desktop = ["dep:gtk", "dep:libc", "dep:webkit", "dep:gst-plugin-gtk4"]
 # Full screen on a small computer without a desktop, under labwc. See packaging/.
 kiosk = ["dep:gst-video", "dep:resvg", "dep:rustix", "dep:smithay-client-toolkit"]
 # Starts the owner's own UxPlay, once the owner has switched that on. Linux only. A build
@@ -36,6 +36,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 gst-plugin-gtk4 = { version = "0.15", features = ["dmabuf", "gtk_v4_14", "static", "waylandegl", "x11egl"], optional = true }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"], optional = true }
+libc = { version = "0.2", optional = true }
 resvg = { version = "0.51", default-features = false, features = ["memmap-fonts", "system-fonts"], optional = true }
 rustix = { version = "1", features = ["process"], optional = true }
 smithay-client-toolkit = { version = "0.21", features = ["system"], optional = true }

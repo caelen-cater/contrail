@@ -116,4 +116,4 @@ Debian, Fedora and Raspberry Pi OS need none of this.
 cargo test -p contrail-receiver
 ```
 
-The end-to-end test in [`e2e/`](../../e2e) runs the real thing with real browsers. `CONTRAIL_FRAMES_TO=<file>` makes the headless display write down a small copy of every picture, which is how that test measures delay. `bun src/window.ts` there looks at the colours of the real window, on a desktop that nobody sees (Xvfb). `tests/kiosk/run.sh` does the same for the kiosk, in a container.
+The end-to-end test in [`e2e/`](../../e2e) runs the real thing with real browsers. `CONTRAIL_FRAMES_TO=<file>` makes the headless display write down a small copy of every picture, which is how that test measures delay. `bun src/window.ts` there looks at the colours of the real window, on a desktop that nobody sees (Xvfb). One of its tests sets `CONTRAIL_ALWAYS_GL=1`, which sends the pictures through OpenGL even where no graphics card draws. `tests/kiosk/run.sh` does the same for the kiosk, in a container.
