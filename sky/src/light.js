@@ -1,0 +1,27 @@
+// What a moment means for the light: how high sun and moon stand, which of them throws the shadows, how far a camera opens.
+import { EARTH, heightOf, dot, mix, smooth, unit, upOf } from './math.js'
+
+/** Sunlight outside the air, on a film that is balanced for noon. All light in this sky is measured against it. */
+export const SUN = [18.6, 20, 21.8]
+/** The full moon is 400,000 times fainter. Eyes that are used to the dark make up for some of that, and so does this. */
+const MOON = 1 / 20000
+const DEGREES = 180 / Math.PI
+
+/** How a camera opens for the light that a sun at this height over the horizon leaves, in degrees. */
+const OPEN = [[-90, 150], [-18, 150], [-12, 96], [-8, 48], [-4.2, 17], [-2, 5.2], [0, 1.6], [3, 0.72], [8, 0.42], [14, 0.31], [30, 0.25], [90, 0.24]]
+export function exposureFor(height) {
+  let i = 1; while (OPEN[i][0] < height && i < OPEN.length - 1) i++
+  const [a, b] = [OPEN[i - 1], OPEN[i]], t = Math.min(1, Math.max(0, (height - a[0]) / (b[0] - a[0])))
+  return Math.exp(mix(Math.log(a[1]), Math.log(b[1]), t))
+}
+
+export function lightOf({ camera, sun, moon, exposure }) {
+  const up = upOf(camera.position), high = Math.max(heightOf(camera.position), 0), dip = Math.acos(EARTH / (EARTH + high)) * DEGREES
+  const over = v => Math.asin(Math.min(1, Math.max(-1, dot(unit(v), up)))) * DEGREES, sunHigh = over(sun.towards), moonHigh = moon ? over(moon.towards) : -90
+  const lit = moon ? (moon.lit ?? 1) ** 1.6 : 0, moonLight = SUN.map(v => v * MOON * lit), night = smooth(0, -9, sunHigh)
+  const sunNow = { towards: unit(sun.towards), light: SUN }, moonNow = { towards: unit(moon?.towards ?? [0, -1, 0]), light: night > 0 && moonHigh > -8 ? moonLight : [0, 0, 0] }
+  // The clouds and everything that throws a shadow follow one of the two. They change places when neither shines on a cloud.
+  const key = sunHigh > -5.5 || lit < 0.02 || moonHigh < 0 ? sunNow : moonNow
+  const dark = mix(2.4, 1, Math.min(1, lit * smooth(-2, 25, moonHigh))), found = exposureFor(sunHigh + dip * 0.85) * mix(1, dark, smooth(-6, -14, sunHigh))
+  return { sun: sunNow, moon: moonNow, key, night, sunHigh, exposure: exposure ?? found }
+}

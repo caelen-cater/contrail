@@ -1,0 +1,81 @@
+// From the parts to a picture: what stands behind everything, the glare of a lens, and the film.
+import { flat, program, target, whole, WHOLE } from './gl.js'
+import { HEAVEN } from './weather/heaven.js'
+
+// Behind everything solid: heaven, air, and where the world has no maps, open sea. Clouds and ice lie over it.
+const BEHIND = air => `${air} ${HEAVEN}
+in vec2 uv; layout(location = 0) out vec4 ink; uniform mat4 fromClip, fromView; uniform vec2 full;
+void main() {
+  vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz), light = vec3(0.0);
+  float h = max(eyeUp.w * 1e-3, 0.001), mu = dot(ray, eyeUp.xyz), pixel = 2.0 * fromClip[1][1] / full.y; vec4 cloud = textureLod(cloudsLight, uv, 0.0);
+  if (mu < edgeOf(h)) {
+    vec3 at = eye + ray * meets(h, mu, 0.0, false) * 1e3, up = upAt(at), left, before = airTo(at, left); float slope = max(-dot(ray, up), 0.01);
+    vec3 sun = sunAt(at) + moonAt(at), to = sunLight.g * lightAt(0.0, dot(up, sunTo)).g > moonLight.g ? sunTo : moonTo, half_ = normalize(to - ray); float facing = max(dot(half_, up), 0.0), rough = 0.05, shade = shadeAt(at);
+    float lean = (1.0 - facing * facing) / (facing * facing + 1e-4), glint = exp(-lean / rough) / (PI * rough * pow(facing, 4.0) + 1e-3), mirror = 0.02 + 0.98 * pow(1.0 - slope, 5.0) * 0.55;
+    vec3 bounce = reflect(ray, up); bounce = normalize(bounce + up * 0.12);
+    light = vec3(0.0045, 0.0165, 0.024) * (sun * max(dot(up, to), 0.0) * shade + skyAt(at, up)) / PI + mirror * skyIn(bounce) + sun * shade * glint * 0.02 / (4.0 * slope + 0.1);
+    light = light * left + before;
+  } else light = textureLod(airDome, airSpot(ray, vec2(textureSize(airDome, 0))), 0.0).rgb + airGlow() + heavenTo(ray, pixel);
+  ink = vec4(light * (1.0 - cloud.a) + cloud.rgb, 1.0);
+}`
+
+// The light once more, smaller and smaller, and back up again.
+const DOWN = `in vec2 uv; uniform sampler2D light; uniform vec2 texel; uniform float first; layout(location = 0) out vec4 glare;
+vec3 at(float x, float y) { vec3 c = textureLod(light, uv + texel * vec2(x, y), 0.0).rgb; return first > 0.5 ? c / (1.0 + 0.01 * max(c.r, max(c.g, c.b))) : c; }
+void main() { glare = vec4(at(0.0, 0.0) * 0.25 + (at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0)) * 0.125 + (at(-2.0, 0.0) + at(2.0, 0.0) + at(0.0, -2.0) + at(0.0, 2.0)) * 0.0625, 1.0); }`
+const UP = `in vec2 uv; uniform sampler2D small, light; uniform vec2 texel; uniform float wide; layout(location = 0) out vec4 glare;
+vec3 at(float x, float y) { return textureLod(small, uv + texel * vec2(x, y), 0.0).rgb; }
+void main() { glare = vec4(mix(textureLod(light, uv, 0.0).rgb, at(0.0, 0.0) * 0.25 + (at(-1.0, 0.0) + at(1.0, 0.0) + at(0.0, -1.0) + at(0.0, 1.0)) * 0.125 + (at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0)) * 0.0625, wide), 1.0); }`
+
+export function makeGlare(gl, steps = 6) {
+  const down = program(gl, WHOLE, DOWN, 'glare, smaller'), up = program(gl, WHOLE, UP, 'glare, larger'), downs = Array.from({ length: steps }, () => target(gl, ['rgba16f'])), ups = Array.from({ length: steps - 1 }, () => target(gl, ['rgba16f']))
+  return {
+    size(w, h) { for (let i = 1; i <= steps; i++) { const a = Math.max(2, w >> i), b = Math.max(2, h >> i); downs[i - 1].size(a, b); ups[i - 1]?.size(a, b) } },
+    /** The glare of a picture, and beside it the whole picture in a few pixels. */
+    draw(light) {
+      let from = light
+      flat(gl)
+      downs.forEach((t, i) => { t.bind(); down.use().set({ light: from, first: i ? 0 : 1, texel: [1 / from.width, 1 / from.height] }); whole(gl); from = t.texture })
+      for (let i = steps - 2; i >= 0; i--) { const small = (i === steps - 2 ? downs[steps - 1] : ups[i + 1]).texture; ups[i].bind(); up.use().set({ small, light: downs[i].texture, texel: [1 / small.width, 1 / small.height], wide: 0.6 }); whole(gl) }
+      return { glare: ups[0].texture, few: downs[steps - 1].texture }
+    },
+  }
+}
+
+// The eye gets used to what it sees, a little: worked out from this very picture, so that it can never lag behind.
+const FILM_CORNERS = `uniform sampler2D few; uniform vec2 adapt; out vec2 uv; flat out float open_;
+void main() {
+  float sum = 0.0;
+  for (int y = 0; y < 5; y++) for (int x = 0; x < 9; x++) sum += log2(0.002 + dot(textureLod(few, (vec2(x, y) + 0.5) / vec2(9.0, 5.0), 0.0).rgb, vec3(0.21, 0.72, 0.07)));
+  open_ = clamp(pow(adapt.x / exp2(sum / 45.0), adapt.y), 0.4, 3.0);
+  uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+}`
+const FILM = `in vec2 uv; flat in float open_; uniform sampler2D light, glare; uniform float night, larger; uniform vec2 inner; layout(location = 0) out vec4 colour;
+vec3 film(vec3 c) {
+  // Colours that are far too bright run into each other before the curve, as they do on film, so that nothing turns neon.
+  const mat3 mixIn = mat3(0.88, 0.06, 0.06, 0.07, 0.87, 0.06, 0.05, 0.05, 0.90), mixOut = mat3(1.156, -0.078, -0.078, -0.091, 1.168, -0.077, -0.065, -0.065, 1.13);
+  c = mixIn * c;
+  c = c * (2.35 * c + 0.06) / (c * (2.25 * c + 0.78) + 0.12);
+  return clamp(mixOut * c, 0.0, 1.0);
+}
+vec3 seen(vec2 at) {
+  if (larger < 1.01) return min(texelFetch(light, ivec2(gl_FragCoord.xy), 0).rgb, 60.0);
+  // Catmull and Rom's curve, in nine looks.
+  vec2 p = at * inner, m = floor(p - 0.5) + 0.5, f = p - m;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w = w1 + w2;
+  vec2 a = (m - 1.0) / inner, b = (m + w2 / w) / inner, c = (m + 2.0) / inner;
+  #define AT(x, y) min(textureLod(light, vec2(x, y), 0.0).rgb, 8.0)
+  return max(AT(b.x, b.y) * w.x * w.y + AT(b.x, a.y) * w.x * w0.y + AT(a.x, b.y) * w0.x * w.y + AT(c.x, b.y) * w3.x * w.y + AT(b.x, c.y) * w.x * w3.y
+    + AT(a.x, a.y) * w0.x * w0.y + AT(c.x, a.y) * w3.x * w0.y + AT(a.x, c.y) * w0.x * w3.y + AT(c.x, c.y) * w3.x * w3.y, 0.0);
+}
+void main() {
+  vec3 c = mix(seen(uv), textureLod(glare, uv, 0.0).rgb, 0.05) * open_;
+  // Eyes see little colour in the dark, and that is blue.
+  float bright = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(c, bright * vec3(0.62, 0.86, 1.32), 0.5 * night * (1.0 - smoothstep(0.02, 0.6, bright)));
+  c = film(c);
+  c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  colour = vec4(c + (grain - 0.5) / 255.0, 1.0);
+}`
+
+export const makePicture = (gl, air) => ({ behind: program(gl, WHOLE, BEHIND(air.source), 'behind everything'), film: program(gl, FILM_CORNERS, FILM, 'film') })

@@ -1,0 +1,234 @@
+// The whole sky in one picture: air, clouds, land and sea, aircraft and their trails, weather, and the camera that sees it.
+import { makeAir } from './air.js'
+import { BLUE } from './blue.js'
+import { CLOUDS, makeClouds } from './clouds/clouds.js'
+import { depthIn, makeBillows, makeVolumes } from './clouds/volumes.js'
+import { makeAircraft } from './flights/aircraft.js'
+import { makeGrain } from './flights/grain.js'
+import { makeTrails, QUALITY as TRAILS } from './flights/trail.js'
+import { allLinked, book, flat, prepare, program, target, texture, whole, WHOLE } from './gl.js'
+import { lightOf } from './light.js'
+import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
+import { makeGlare, makePicture } from './picture.js'
+import { makeIce } from './weather/ice.js'
+import { makeMotes } from './weather/motes.js'
+import { makeTowers, SCENES } from './weather/scenes.js'
+import { World } from './world/world.js'
+
+/**
+ * The steps. inner: how large the picture is drawn, against the size it is shown in; often: rays into the clouds for one
+ * pixel in often times often in every frame; steps, lights, shafts: places looked at along such a ray, towards the sun, and
+ * in the air; samples: how often a pixel of anything solid is looked at; world, trails: the steps of those parts.
+ */
+export const QUALITY = {
+  best: { inner: 1, often: 2, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 3, trails: 'best', glare: 7 },
+  good: { inner: 1, often: 4, steps: 96, lights: 4, shafts: 8, samples: 4, air: 3, world: 2, trails: 'good', glare: 7 },
+  low: { inner: 2 / 3, often: 4, steps: 72, lights: 3, shafts: 6, samples: 2, air: 2, world: 1, trails: 'plain', glare: 6 },
+  least: { inner: 1 / 2, often: 4, steps: 56, lights: 3, shafts: 4, samples: 0, air: 1, world: 0, trails: 'least', glare: 5 },
+}
+const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
+const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
+const breath = () => new Promise(done => setTimeout(done))
+const FAR = 6e5
+const COPY = 'uniform sampler2D light; layout(location = 0) out vec4 ink; void main() { ink = texelFetch(light, ivec2(gl_FragCoord.xy), 0); }'
+
+export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, pause = breath, lap = () => {} } = {}) {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
+  if (!gl) throw new Error('This browser has no WebGL 2')
+  if (!prepare(gl)) throw new Error('This browser cannot draw into half floats')
+  const has = { world: true, flights: true, weather: true, ...parts }, name = quality === 'auto' ? 'good' : quality, q = QUALITY[name], kept = book(gl)
+  gl.disable(gl.DITHER)
+
+  // Everything asks for its shaders first, so that the card can make them beside the page.
+  const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`
+  const clouds = makeClouds(gl, air, q), picture = makePicture(gl, { source: common }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), billows = makeBillows(gl), ice = makeIce(gl), noise = makeGrain(gl)
+  const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
+  const scene = { width: 0, height: 0, near: 1, far: FAR, frame: null }, few = target(gl, ['rgba16f', 'rgba16f'], { near: true }), light = target(gl, ['rgba16f']), deep = target(gl, ['depth32'], { near: true })
+  let now = target(gl, ['rgba16f', 'rgba16f']), old = target(gl, ['rgba16f', 'rgba16f']), many = null, volumes = null, plan = null, sceneKey = '', shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
+
+  const everything = { source: common, values: () => shared }
+  const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null
+  const world = has.world ? new World(gl, { air: everything, step: q.world, seed }) : null
+  let there = 0
+  if (world) world.ready.then(() => { there = 1 })
+  lap('asked'); await pause()
+  await allLinked(gl, pause); lap('shaders')
+  ice.make(); await pause()
+  for (const _ of billows.make()) await pause()
+  for (const _ of noise.make()) await pause()
+  lap('noise')
+
+  /** The clouds of a weather. */
+  const skyOf = weather => {
+    const { scene: which = 'fair', seed: luck = seed, hero = null, living = false } = weather, key = JSON.stringify([which, luck, hero, living])
+    if (key === sceneKey) return null
+    sceneKey = key
+    return makeTowers(typeof which === 'string' ? SCENES[which] : which, luck, hero, living)
+  }
+
+  /** Makes room for a picture of this size, in pixels of the canvas. */
+  const resize = (width, height) => {
+    size = [width, height]; inner = [width, height].map(v => Math.max(1, Math.round(v * q.inner))); last = null
+    const [w, h] = inner
+    few.size(Math.ceil(w / q.often), Math.ceil(h / q.often)); now.size(w, h); old.size(w, h); light.size(w, h); deep.size(w, h); glare.size(w, h)
+    if (many) { gl.deleteFramebuffer(many.frame); for (const b of many.buffers) gl.deleteRenderbuffer(b) }
+    many = { frame: gl.createFramebuffer(), buffers: [] }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, many.frame)
+    for (const [format, point] of [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT32F, gl.DEPTH_ATTACHMENT]]) {
+      const b = gl.createRenderbuffer(); many.buffers.push(b); gl.bindRenderbuffer(gl.RENDERBUFFER, b)
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, Math.min(q.samples, gl.getParameter(gl.MAX_SAMPLES)), format, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, b)
+    }
+    Object.assign(scene, { width: w, height: h, frame: light.frame, depth: deep.texture })
+  }
+
+  /** A moment in the terms that every part understands. `piece` is a part of the picture, for a close look. */
+  const frameOf = (moment, nudge = null) => {
+    const { time = 0, camera, weather = {}, flights = [], piece } = moment, { position, forward, up = [0, 1, 0], fov = 50, moves = [0, 0, 0] } = camera, [w, h] = inner, lit = lightOf(moment)
+    const ground = world?.land ? position[1] - world.stand(position[0], position[2])[1] : heightOf(position), nearest = flights.reduce((d, f) => f.unseen ? d : Math.min(d, long(less(f.position, position)) - 45), 1e9)
+    const near = camera.near ?? clamp(Math.min(ground * 0.04, nearest * 0.8), 0.4, 2e4), angle = fov * Math.PI / 180
+    const view = looking(position, forward, up), projection = perspective(angle, piece ? piece[4] : w / h, near, FAR + Math.min(1.9e6, 6 * heightOf(position)), piece)
+    if (nudge) { projection[8] += nudge[0] * 2 / w; projection[9] += nudge[1] * 2 / h }
+    const ahead = unit(forward)
+    return {
+      gl, time, step: 1 / 30, seed, view, projection, size: inner, ...lit, haze: weather.haze ?? 1, weather, flights,
+      camera: { position, forward: ahead, up, fov: 2 * Math.atan(1 / projection[5]), near, far: FAR + Math.min(1.9e6, 6 * heightOf(position)), exposure: lit.exposure, moves },
+    }
+  }
+
+  /** What every shader is given: the air, the clouds, the camera. */
+  const give = frame => {
+    const { time: t, camera: { position }, view, projection, weather, key } = frame, wind = weather.wind ?? [8, 1.5], turn = turned(view), of = plan.scene, own = air.values(frame)
+    const up = upOf(position), east = unit([1 - up[0] * up[0], -up[0] * up[1], -up[0] * up[2]]), south = [east[1] * up[2] - east[2] * up[1], east[2] * up[0] - east[0] * up[2], east[0] * up[1] - east[1] * up[0]]
+    return Object.assign(shared, own, {
+      keyTo: key.towards, keyLight: key.light, keyFlat: [dot(key.towards, east), dot(key.towards, up), dot(key.towards, south)], keyIsMoon: key === frame.moon ? 1 : 0,
+      shell: volumes.shell, billows: volumes.billows, cloudLamp: volumes.lamp, cloudBox: [of.across, of.bottom, of.top, of.base], cloudThick: 0.15, cloudDrift: [wrap(-wind[0] * t, of.across), wrap(-wind[1] * t, of.across)],
+      fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, few: [few.width, few.height], often: q.often,
+      grain: undefined, ice: ice.picture, iceAt: [weather.ice ?? 0.3, 9500, wind[0] * 2.4 * t, wind[1] * 2.4 * t], moonSun: moonSunOf(frame), starTurn: weather.stars ?? 0,
+      way: [wind[0] * t, wind[1] * t],
+    })
+  }
+
+  /** The clouds of this frame: some new rays, put into what has gathered. */
+  const drawClouds = frame => {
+    const { position } = frame.camera, { way, toClip } = shared, spots = NUDGES[q.often], spot = spots[frames % spots.length], round = 1 + Math.floor(frames / spots.length) % 16
+    const more = {
+      ...shared, grain: blue, nudge: [spot[0] + halton(round, 2), spot[1] + halton(round, 3)], turn: frames % 1024, fresh: last ? 0 : 1, clipBefore: last?.clip ?? toClip, dimmer: last ? frame.camera.exposure / last.exposure : 1,
+      moved: last ? [position[0] - way[0] - last.position[0] + last.way[0], position[1] - last.position[1], position[2] - way[1] - last.position[2] + last.way[1]] : [0, 0, 0],
+    }
+    flat(gl); few.bind(); clouds.march.use().set(more); whole(gl)
+    now.bind(); clouds.settle.use().set({ ...more, light: few.textures[0], where: few.textures[1], before: old.textures[0], beforeWhere: old.textures[1] }); whole(gl)
+    ;[now, old] = [old, now]
+    shared.cloudsLight = old.textures[0]; shared.cloudsWhere = old.textures[1]
+    last = { position: [...position], way: [...way], clip: toClip, exposure: frame.camera.exposure, time: frame.time, forward: frame.camera.forward }; frames++
+  }
+
+  /** Everything that is not a cloud, into `light`. */
+  const drawScene = (frame, cold) => {
+    const [w, h] = inner, { flights, weather } = frame, seen = world && there > 0
+    if (seen) world.prepare(frame, !cold)
+    const back = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, many.frame); gl.viewport(0, 0, w, h) }
+    back(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)
+    flat(gl); picture.behind.use().set(shared); whole(gl)
+    if (seen) world.draw(frame)
+    if (craft && flights.length) { craft.draw(frame, flights, back); craft.shine(frame, flights) }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many.frame)
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, light.frame); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, deep.frame); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST)
+    scene.near = frame.camera.near; scene.far = frame.camera.far
+    if (trails && flights.length) trails.draw(frame, flights.map(f => frame.night && !f.unseen ? { ...f, flash: craft.glow(frame, f) } : f), scene)
+    if (motes) for (const it of weather.falls ?? []) motes.fall(frame, it, scene)
+  }
+
+  const finish = (frame, from = light.texture) => {
+    const { glare: soft, few: small } = glare.draw(from)
+    flat(gl); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, ...size)
+    picture.film.use().set({ light: from, glare: soft, few: small, night: frame.night, larger: size[0] / inner[0], inner, adapt: frame.weather.adapt ?? [mix(0.20, 0.10, frame.night), 0.4] }); whole(gl)
+  }
+
+  const able = () => {
+    if (stopped || gl.isContextLost() || !canvas.width || !canvas.height) return false
+    if (size[0] !== canvas.width || size[1] !== canvas.height) resize(canvas.width, canvas.height)
+    return true
+  }
+  /** Air, volumes and values for a moment. */
+  const begin = (moment, cold, nudge = null) => {
+    const weather = moment.weather ?? {}, next = skyOf(weather)
+    if (next) { plan = next; volumes = makeVolumes(gl, plan, billows); for (const _ of volumes.start(moment.time ?? 0, lightOf(moment).key.towards)); last = null }
+    if (cold) last = null
+    const frame = frameOf(moment, nudge), values = give(frame)
+    volumes.follow(frame.time, values.keyFlat, 2, cold || weather.fast)
+    Object.assign(shared, { shell: volumes.shell, cloudLamp: volumes.lamp })
+    air.ready(frame, values)
+    return frame
+  }
+  const cameFar = ({ time, camera: { position, forward } }) => !last || Math.abs(time - last.time) > 0.6 || long(less(position, last.position)) > Math.max(400, 0.2 * heightOf(position)) || dot(unit(forward), last.forward) < 0.92
+
+  const sky = {
+    gl, canvas, quality: name, cost: 0, there: () => there,
+    /** Fulfilled when the world below is there too. */
+    whole: world ? world.ready : Promise.resolve(),
+    get places() { return world?.land ? placesOf(world) : null },
+    size(width, height) { if (width > 0 && height > 0 && (width !== size[0] || height !== size[1])) { canvas.width = width; canvas.height = height; resize(width, height) } },
+    draw(moment) {
+      if (!able()) return
+      const cold = cameFar(moment), frame = begin(moment, cold)
+      for (let i = cold ? q.often * q.often : 1; i > 0; i--) drawClouds(frame)
+      drawScene(frame, cold)
+      finish(frame)
+    },
+    /** The same picture, finished with many passes that each look a little beside the last, a slice at a time. */
+    async still(moment, { passes = 16, budget = 12, signal } = {}) {
+      if (!able()) return
+      begin(moment, true)
+      let from = performance.now()
+      const rest = async () => { gl.flush(); if (performance.now() - from > budget) { await pause(); from = performance.now() } return able() && !signal?.aborted }
+      const sum = target(gl, ['rgba16f']).size(...inner)
+      for (let i = 0; i < passes; i++) {
+        const frame = begin(moment, false, [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5])
+        for (let k = i ? 1 : q.often * q.often; k > 0; k--) { drawClouds(frame); if (!await rest()) return sum.forget() }
+        drawScene(frame, i === 0)
+        sum.bind(); flat(gl, 'over'); gl.blendColor(0, 0, 0, 1 / (i + 1)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
+        copy.use().set({ light: light.texture }); whole(gl)
+        if (!await rest()) return sum.forget()
+      }
+      finish(frameOf(moment), sum.texture); sum.forget(); last = null
+    },
+    /** How deep a place lies in a cloud, in metres, for a camera that looks for its way. */
+    depth: (moment, [x, y, z]) => { const wind = moment.weather?.wind ?? [8, 1.5]; return plan ? depthIn(plan, x - wind[0] * moment.time, heightOf([x, y, z]), z - wind[1] * moment.time) : -1e3 },
+    /** Where a place is in the picture: x and y in shares of it from the top left, how far away, and whether it lies ahead at all. */
+    where(point) {
+      const m = shared.toClip, v = less(point, shared.eye ?? [0, 0, 0]); if (!m) return null
+      const [x, y, , w] = [0, 1, 2, 3].map(r => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r])
+      return { x: x / w * 0.5 + 0.5, y: 0.5 - y / w * 0.5, ahead: w > 0, far: long(v) }
+    },
+    /** What the display in the house shows: anything that a texture can be made of. */
+    screen(source) { if (!world?.land || !source) return; const t = world.screen; gl.bindTexture(gl.TEXTURE_2D, t.texture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.width, t.height, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D) },
+    stop() { stopped = true; kept.drop() },
+    get bytes() { return kept.bytes }, world,
+  }
+  return sky
+}
+
+// Two more questions that flights and weather ask: the light of sun or moon, whichever is the brighter, and how bright the
+// surroundings are in a direction, which paint mirrors.
+const MORE = `
+uniform vec3 keyTo, keyLight;
+vec3 keyAt(vec3 at) { return keyLight * lightAt(heightOf(at) * 1e-3, dot(upAt(at), keyTo)) * exposure; }
+/** How bright a white, matt surface is that faces n, in the light of everything but the sun. */
+vec3 whiteAt(vec3 at, vec3 n) { return skyAt(at, n) / PI; }
+vec3 skyTo(vec3 at, vec3 way) {
+  vec3 c = skyIn(way); float mu = dot(way, eyeUp.xyz), h = eyeUp.w * 1e-3;
+  if (mu < edgeOf(h)) { vec3 up = eyeUp.xyz; float far = meets(h, mu, 0.0, false); c += (keyAt(eye - up * eyeUp.w) * max(dot(keyTo, up), 0.0) + skyAt(eye - up * eyeUp.w, up)) / PI * 0.07 * through(0.0, -mu); }
+  return c;
+}
+`
+/** Which way the lit side of the moon looks, in its own right, up and depth. */
+function moonSunOf({ sun, moon }) {
+  const m = moon.towards, s = sun.towards, side = unit([m[2], 0, -m[0]]), up = [m[1] * side[2] - m[2] * side[1], m[2] * side[0] - m[0] * side[2], m[0] * side[1] - m[1] * side[0]]
+  return unit([dot(s, side), dot(s, up), dot(s, m)])
+}
+/** The places of the world, each with its position in metres and, where it has one, the way that it looks. */
+function placesOf(world) {
+  const { land } = world, at = (p, above = 0) => world.stand(p.x, p.z, above)
+  return { hill: { at: at(land.hill, 40) }, home: { at: world.stand(land.home.x, land.home.z, 0, land.home.y), look: [land.home.look[0], 0, land.home.look[1]], window: (([x, y, z]) => world.stand(x, z, 0, y))(world.home?.window ?? [land.home.x, land.home.y + 1.7, land.home.z]) }, town: { at: at(land.town) }, bay: { at: at({ x: land.town.x - 1700, z: land.town.z + 350 }) } }
+}

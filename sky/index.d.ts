@@ -1,0 +1,38 @@
+export type Vector = readonly [number, number, number] | number[]
+export type Quality = 'best' | 'good' | 'low' | 'least'
+
+export interface Camera { position: Vector; forward: Vector; up?: Vector; /** degrees, from top to bottom */ fov?: number; /** metres a second */ moves?: Vector; near?: number }
+export interface Flight {
+  position: Vector; forward: Vector; speed?: number; seed?: number
+  /** seconds behind the aircraft at which its trail begins and ends */
+  from?: number; until?: number; life?: number
+  turning?: number; bold?: number; strength?: number; shear?: [number, number]; wind?: Vector; unseen?: boolean; flown?: number
+}
+export interface Falling { kind: 'rain' | 'snow' | 'drizzle' | 'crystals' | 'mist'; amount?: number; wind?: Vector; carried?: Vector; steady?: Vector; bold?: number }
+export interface Weather { scene?: string | object; seed?: number; wind?: [number, number]; ice?: number; haze?: number; living?: boolean; hero?: object | null; falls?: Falling[]; stars?: number }
+export interface Moment {
+  time?: number; camera: Camera; sun: { towards: Vector }; moon?: { towards: Vector; lit?: number }
+  weather?: Weather; flights?: Flight[]; exposure?: number
+  /** x, y, width, height in shares of the whole picture from the top left, and the whole picture's width over its height */
+  piece?: [number, number, number, number, number]
+}
+export interface Place { at: Vector; look?: Vector; window?: Vector }
+export interface Sky {
+  readonly quality: Quality
+  /** milliseconds a frame, as measured */
+  readonly cost: number
+  /** fulfilled when the world below is there too */
+  readonly whole: Promise<unknown>
+  readonly places: { hill: Place; home: Place; town: Place; bay: Place } | null
+  size(width: number, height: number): void
+  draw(moment: Moment): void
+  still(moment: Moment, how?: { passes?: number; budget?: number; signal?: AbortSignal }): Promise<void>
+  where(point: Vector): { x: number; y: number; ahead: boolean; far: number } | null
+  depth(moment: Moment, point: Vector): number
+  screen(source: TexImageSource): void
+  stop(): void
+}
+export interface Options { quality?: Quality | 'auto'; seed?: number; parts?: { world?: boolean; flights?: boolean; weather?: boolean }; lap?: (name: string) => void }
+export function makeSky(canvas: HTMLCanvasElement, options?: Options): Promise<Sky>
+/** A direction by its bearing (0 north, 90 east) and its height over the horizon, in degrees. */
+export function towards(bearing: number, height: number): [number, number, number]

@@ -1,0 +1,277 @@
+// The clouds: one ray for every few pixels goes through the volumes (volumes.js), and what it finds is put into a picture
+// that gathers over some frames. They are drawn as if nothing else existed; whatever stands in them asks `cloudsTo` how
+// much of them lies before it. So nothing solid ever has a halo.
+import { EARTH } from '../math.js'
+import { program, WHOLE } from '../gl.js'
+
+// What a cloud is, for every shader that asks. A place q has metres of air to the east and south in x and z (the air
+// moves with the wind, so clouds stand still in it) and the height above the round earth in y.
+const FORM = `
+uniform sampler3D cloudLamp;
+uniform vec4 cloudBox; // how wide the sky is until it repeats, the bottom and the top of the layer, the base of the clouds
+uniform float cloudThick; uniform vec3 keyFlat; uniform vec2 cloudDrift; // the sun or the moon as it stands over the eye, and how far the air has come
+const float REACH = 130.0; // the billows move the surface by no more than this
+vec3 inBox(vec3 q) { return vec3(q.xz / cloudBox.x, (q.y - cloudBox.y) / (cloudBox.z - cloudBox.y)); }
+vec3 inAir(vec3 at) { return vec3(at.x + cloudDrift.x, heightOf(at), at.z + cloudDrift.y); }
+`
+// How deep a place lies inside a cloud, in metres, and over how many metres its rim becomes cloudThick. 'wide' is what one
+// pixel covers there: finer cells are not drawn. Large clouds are crisp above and soft below, small ones are torn.
+const DEPTH = `
+uniform sampler3D shell, billows;
+vec2 shellAt(vec3 q) { return textureLod(shell, inBox(q), 0.0).rg; }
+float depthAt(vec3 q, vec2 e, float wide, bool near, out float soft, out float crease) {
+  float y = q.y - cloudBox.w, calm = mix(0.3, 1.0, smoothstep(0.0, mix(260.0, 110.0, e.y), y));
+  vec4 b = textureLod(billows, q * (20.0 / 32000.0), log2(max(wide, 1.0) / 12.5)) - 0.74;
+  float torn = clamp(e.y + b.r * 1.4 + 0.25 - 0.35 * smoothstep(0.0, 700.0, y), 0.0, 1.0);
+  crease = calm * (b.g + 0.7 * b.b) - 0.1 * (1.0 - calm);
+  float knobs = 0.62 + 0.62 * smoothstep(-0.5, 0.2, b.r); // some sides are smoother than others
+  float d = e.x + calm * dot(b, vec4(190.0, 135.0, 84.0 * knobs, 40.0 * knobs)) - torn * 28.0;
+  // The finer cells add no more than 20 metres, so outside they need not be asked.
+  if (near && wide < 12.0 && d > -20.0) {
+    vec3 swirl = (b.gba) * mix(14.0, 60.0, torn);
+    vec4 s = textureLod(billows, (q.zyx + vec3(31.0, 7.0, 13.0) + swirl) * (164.0 / 32000.0), log2(max(wide, 0.05) / 1.52)) - 0.74;
+    float show = mix(0.2, 1.0, calm) * smoothstep(12.0, 6.0, wide);
+    crease += show * (0.7 * s.r + 0.65 * s.g + 0.55 * s.b + 0.4 * s.a);
+    d += show * (dot(s, vec4(24.0, 15.5, 10.5, 7.0)) - torn * 34.0 * (s.g + s.b));
+    if (wide < 1.6) {
+      vec4 f = textureLod(billows, (q.yxz + s.gba * 9.0 + swirl * 0.4) * (1804.0 / 32000.0), log2(max(wide, 0.02) / 0.139)) - 0.74;
+      d += show * smoothstep(1.6, 0.6, wide) * dot(f, vec4(6.5, 4.6, 2.9, 1.7)) * mix(1.0, -1.6, torn);
+      crease += show * smoothstep(1.6, 0.6, wide) * (0.5 * f.r + 0.5 * f.g + 0.4 * f.b);
+    }
+  }
+  soft = max(mix(mix(60.0, 5.5, smoothstep(0.0, 380.0, y)), 62.0, torn * torn), wide * 2.0);
+  return d;
+}
+float denseAt(float d, float soft) { return cloudThick * smoothstep(0.0, soft, d); }
+`
+const SHADE = `
+/** How much of the sun, or of the moon, reaches a place past the clouds. */
+float shadeOf(vec3 q) {
+  if (q.y > cloudBox.z) return 1.0;
+  if (q.y < cloudBox.y) q += keyFlat * ((cloudBox.y - q.y) / max(0.03, keyFlat.y));
+  return textureLod(cloudLamp, inBox(q), 0.0).a;
+}
+float shadeAt(vec3 at) { return shadeOf(inAir(at)); }
+`
+
+/** What anything that stands in this sky asks its clouds. Comes after the text of the air. */
+export const CLOUDS = `${FORM} ${SHADE}
+uniform sampler2D cloudsLight, cloudsWhere; uniform mat4 toClip; // from the eye into the picture
+/** The clouds before a place: their light, with the air in front of them, and how much they hide. */
+vec4 cloudsTo(vec3 at) {
+  vec4 clip = toClip * vec4(at - eye, 1.0); vec2 spot = clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5;
+  vec4 cloud = textureLod(cloudsLight, spot, 0.0); if (cloud.a < 1e-4) return vec4(0.0);
+  float far = textureLod(cloudsWhere, spot, 0.0).a, here = distance(at, eye) * 1e-3;
+  return cloud * smoothstep(0.94, 1.06, here / max(far, 1e-3));
+}
+float cloudsLeave(vec3 at) { return 1.0 - cloudsTo(at).a; }
+/** The light of something at a place, as it comes to the eye through the air and the clouds before it. */
+vec3 seen(vec3 light, vec3 at) { vec3 left, air = airTo(at, left); vec4 cloud = cloudsTo(at); return (light * left + air) * (1.0 - cloud.a) + cloud.rgb; }
+`
+
+const MARCH = (air, { steps, lights, shafts }) => `${air}
+${FORM} ${DEPTH} ${SHADE}
+#define STEPS ${steps}
+#define LIGHTS ${lights}
+#define SHAFTS ${shafts}
+uniform sampler2D grain, ice; uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often, turn;
+uniform vec3 keyTo, keyLight; uniform vec4 iceAt; // how much ice there is, how high it hangs, how far it has come
+layout(location = 0) out vec4 light; layout(location = 1) out vec4 where;
+
+float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
+float phase(float c, float k) { return mix(lobe(0.82 * k, c), lobe(-0.28 * k, c), 0.32); }
+vec3 keyAt(vec3 at) { return keyLight * lightAt(heightOf(at) * 1e-3, dot(upAt(at), keyTo)) * exposure; }
+
+// Where the ray is in the layer of the clouds, in metres.
+void slab(float mu, out float from, out float to) {
+  float h = eyeUp.w * 1e-3, low = cloudBox.y * 1e-3, high = cloudBox.z * 1e-3; bool ground = mu < edgeOf(h);
+  from = 0.0; to = -1.0;
+  if (h < low) { if (ground) return; from = meets(h, mu, low, true); to = meets(h, mu, high, true); }
+  else if (h < high) { float down = mu < 0.0 ? meets(h, mu, low, false) : -1.0; to = down > 0.0 ? down : meets(h, mu, high, true); }
+  else { from = meets(h, mu, high, false); if (from < 0.0) { from = 0.0; return; } float down = meets(h, mu, low, false); to = down > 0.0 ? down : meets(h, mu, high, true); }
+  from *= 1000.0; to *= 1000.0;
+}
+// Thin ice high up: threads that a slow wind has combed and bent. Light, and how much is hidden.
+vec4 iceTo(vec3 ray, float mu, float cosine, float pixel, out float far) {
+  far = 0.0; if (iceAt.x <= 0.0) return vec4(0.0);
+  float h = eyeUp.w * 1e-3, high = iceAt.y * 1e-3; bool above = h > high;
+  if (!above && mu < edgeOf(h)) return vec4(0.0);
+  float t = meets(h, mu, high, !above); if (t <= 0.0) return vec4(0.0); far = t * 1000.0;
+  vec3 at = eye + ray * far; float slant = max(abs(dot(ray, upAt(at))), 0.03); vec2 p = mat2(0.83, 0.56, -0.56, 0.83) * (at.xz - iceAt.zw) / 62000.0;
+  float level = log2(max(far * pixel / slant * 0.35, 1.0) / 60.5); vec4 a = textureLod(ice, p, max(level, 0.0)), b = textureLod(ice, p * 3.0 + 0.4, max(level + 1.6, 0.0));
+  float dense = iceAt.x * a.r * (0.55 + 0.9 * b.b) * min(1.0 / slant, 3.2) * smoothstep(0.0, 500.0, abs(eyeUp.w - iceAt.y));
+  vec3 sun = keyAt(at), up = upAt(at), glow = sun * (0.5 * lobe(0.78, cosine) + 1.1 * lobe(0.1, cosine)) + (skyAt(at, up) + skyAt(at, -up)) * 0.14, left, air = airTo(at, left);
+  float cover = (1.0 - exp(-dense)) * (1.0 - smoothstep(4e5, 9e5, far));
+  return vec4(glow * left * cover + air * cover, cover);
+}
+
+void main() {
+  vec2 spot = (floor(gl_FragCoord.xy) * often + nudge) / full;
+  vec4 view = fromClip * vec4(spot * 2.0 - 1.0, 1.0, 1.0);
+  vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
+  float pixel = 2.0 * fromClip[1][1] / full.y, mu = dot(ray, eyeUp.xyz), cosine = dot(ray, keyTo);
+  float luck = fract(texelFetch(grain, ivec2(gl_FragCoord.xy) & 63, 0).r + turn * 0.6180339887);
+  float luck2 = fract(texelFetch(grain, (ivec2(gl_FragCoord.xy) + ivec2(29, 13)) & 63, 0).r + turn * 0.7548776662);
+
+  float from, to; slab(mu, from, to);
+  light = vec4(0.0); where = vec4(400.0, 0.0, 0.0, 0.0);
+  float through_ = 1.0, far = 0.0, sum = 0.0; vec3 glow = vec3(0.0);
+  if (to > from) {
+    to = min(to, 260000.0);
+    float hs, hc, depthHere = -1.0;
+    if (eyeUp.w > cloudBox.y && eyeUp.w < cloudBox.z) { vec3 q = inAir(eye); depthHere = depthAt(q, shellAt(q), 0.1, true, hs, hc); }
+    float tones[8]; float spread = 1.0;
+    for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= 0.52; }
+    // The light at the bottom and at the top of the layer, there where the ray is.
+    float known = -1e9; vec3 sunLow, sunHigh, overLow, overHigh, under;
+
+    bool outside = eyeUp.w < cloudBox.y || eyeUp.w > cloudBox.z || depthHere <= 0.0;
+    float t = from + luck * (outside ? max(12.0, from * 0.004) : 2.5), before = from, cloud = -1.0;
+    for (int i = 0; i < STEPS; i++) {
+      if (t > to) break;
+      vec3 q = inAir(eye + ray * t);
+      float y = q.y, wide = t * pixel, least = max(3.0, t * 0.0035) * (1.0 + float(i) * 0.012);
+      vec2 e = shellAt(q);
+      if (e.x < -REACH) { t += max(least, (-e.x - REACH) * 0.85 + 25.0); continue; }
+      float soft, crease, d = depthAt(q, e, wide, true, soft, crease);
+      if (d <= 0.0) { before = t; t += max(least, -d * 0.45); outside = true; continue; }
+      if (outside) {
+        // Back to where the cloud begins, so that every ray goes in from its very surface.
+        float a = max(before, from), b = t;
+        for (int k = 0; k < 3; k++) {
+          float m = 0.5 * (a + b); vec3 g = inAir(eye + ray * m); float gs, gc;
+          if (depthAt(g, shellAt(g), wide, true, gs, gc) > 0.0) b = m; else a = m;
+        }
+        outside = false; t = b + luck * max(least, soft * 0.35); continue;
+      }
+      if (abs(t - known) > max(1500.0, known * 0.15)) {
+        known = t; vec3 at = eye + ray * t, up = upAt(at), low = at + up * (cloudBox.y - y), high = at + up * (cloudBox.z - y);
+        sunLow = keyAt(low); sunHigh = keyAt(high); vec3 side = normalize(cross(up, vec3(0.31, 0.0, 0.95)));
+        overLow = mix(skyAt(low, up), skyAt(low, side), 0.35); overHigh = mix(skyAt(high, up), skyAt(high, side), 0.35); under = skyAt(low, -up);
+      }
+      // Inside there are thinner places too, which one sees go by.
+      float dense = denseAt(d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), smoothstep(10.0, 70.0, d));
+      float stride = min(max(least, soft * 0.35) * (1.0 + 2.0 * (1.0 - through_)), 2.5 + 0.1 * t); // short ones before the lens, or thin mist would be grain
+
+      // Towards the sun: a few places near by in full detail, and then what the volume knows.
+      if (through_ > 0.12 || cloud < 0.0) {
+        float way = 0.0, reach_ = max(1.0, wide * 0.12); cloud = 0.0;
+        for (int k = 0; k < LIGHTS; k++) {
+          float next = way + reach_ * (LIGHTS == 5 ? 11.0 : 18.0) * exp2(float(k) * 1.1), middle = 0.5 * (way + next);
+          vec3 s = q + keyFlat * middle; vec2 se = shellAt(s);
+          if (se.x > -REACH) { float ss, sc, sd = depthAt(s, se, max(wide, 1.6 + middle * 0.1), k < 2, ss, sc), blur = 0.4 * (next - way); cloud += cloudThick * smoothstep(-blur, ss + blur, sd) * (next - way); }
+          way = next;
+        }
+        cloud += textureLod(cloudLamp, inBox(q + keyFlat * way), 0.0).r;
+      }
+      vec4 lit = textureLod(cloudLamp, inBox(q), 0.0);
+      float a = 1.0, b = 1.0, first = 0.0, deep = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(0.66, 1.06, smoothstep(-0.7, 0.3, crease));
+      for (int n = 0; n < 8; n++) { float l = a * tones[n] * exp(-b * cloud); if (n < 3) first += l * (n == 0 ? 1.0 : inside); else deep += l * inside; a *= 0.76; b *= 0.52; }
+      deep += 0.022 * inside / (1.0 + 0.03 * cloud);
+      float rise = clamp((y - cloudBox.y) / (cloudBox.z - cloudBox.y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
+      vec3 source = mix(sunLow, sunHigh, rise) * (first + deep) + (mix(overLow, overHigh, rise) * lit.g + under * lit.b) * 0.13 * open;
+      float left = exp(-dense * stride);
+      glow += through_ * (1.0 - left) * source;
+      through_ *= left;
+      far += t * through_; sum += through_;
+      if (through_ < 0.012) break;
+      t += stride;
+    }
+  }
+  // How much of the air in front lies in the shade of clouds: the shafts of light.
+  if (sum > 0.0) far /= sum;
+  float end = through_ < 0.5 ? min(far, 60000.0) : 60000.0, ground = mu < edgeOf(eyeUp.w * 1e-3) ? meets(eyeUp.w * 1e-3, mu, 0.0, false) * 1e3 : 1e9; end = min(end, ground);
+  float shade = 0.0, weight = 0.0;
+  if (eyeUp.w < 6e4) for (int i = 0; i < SHAFTS; i++) {
+    float s = (float(i) + luck2) / float(SHAFTS), t = end * s * s, w = s * exp(-t / 22000.0);
+    shade += w * (1.0 - shadeOf(inAir(eye + ray * t))); weight += w;
+  }
+  where.g = shade / max(weight, 1e-4);
+  if (sum > 0.0) {
+    float cover = clamp((1.0 - through_) / 0.988, 0.0, 1.0), haze = 1.0 - smoothstep(130000.0, 240000.0, far); glow *= haze; cover *= haze;
+    vec3 left, air = airTo(eye + ray * far, left);
+    light = vec4(glow * left + air * cover * (1.0 - 0.55 * where.g), cover); where.r = far * 0.001;
+  }
+  float away; vec4 thin = iceTo(ray, mu, cosine, pixel, away);
+  if (thin.a > 0.001) {
+    bool before = eyeUp.w > iceAt.y; if (light.a < 0.02 || (before && thin.a > 0.3)) where.r = away * 0.001;
+    light = before ? light * (1.0 - thin.a) + thin : light + thin * (1.0 - light.a);
+  }
+}`
+
+// Puts the few pixels of this frame into the picture that has gathered so far, there where the clouds have moved to.
+const SETTLE = `
+in vec2 uv; uniform sampler2D light, where, before, beforeWhere;
+uniform mat4 fromClip, fromView, clipBefore; uniform vec3 moved; uniform vec2 full, few, nudge; uniform float often, fresh, dimmer; // dimmer: this frame's exposure over that of the last
+layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
+const float KEEP = 14.0;
+// Bright light is pressed together before it is averaged, or a few pixels would outshine all others. The light is that of
+// the cloud alone, without its cover, or the rims would turn dark.
+vec4 flat4(vec4 c) { float l = 1.0 + 1.2 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 1e-4); return vec4(c.rgb / l, c.a); }
+vec4 full4(vec4 c) { float l = 1.0 - 1.2 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 1e-4); return vec4(c.rgb / max(l, 0.02), c.a); }
+// No light without cover, which the curve below can make up.
+vec4 tame(vec4 c) { float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); c.a = clamp(c.a, 0.0, 1.0); return vec4(c.rgb * min(1.0, 0.80 * c.a / max(l, 1e-6)), c.a); }
+vec4 sharp(sampler2D map, vec2 at, vec2 size) {
+  vec2 p = at * size, m = floor(p - 0.5) + 0.5, f = p - m;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w = w1 + w2, o = w2 / w, a = (m - 1.0) / size, b = (m + o) / size, c = (m + 2.0) / size;
+  vec4 sum = textureLod(map, vec2(b.x, a.y), 0.0) * w.x * w0.y + textureLod(map, vec2(a.x, b.y), 0.0) * w0.x * w.y + textureLod(map, b, 0.0) * w.x * w.y + textureLod(map, vec2(c.x, b.y), 0.0) * w3.x * w.y + textureLod(map, vec2(b.x, c.y), 0.0) * w.x * w3.y;
+  // The curve swings over beside an edge, and frame after frame that would grow into a second edge.
+  ivec2 i = ivec2(m - 0.5), top = ivec2(size) - 1;
+  #define NEAR(x, y) texelFetch(map, clamp(i + ivec2(x, y), ivec2(0), top), 0)
+  vec4 p0 = NEAR(0, 0), p1 = NEAR(1, 0), p2 = NEAR(0, 1), p3 = NEAR(1, 1);
+  return clamp(sum / (w.x * w0.y + w0.x * w.y + w.x * w.y + w3.x * w.y + w.x * w3.y), min(min(p0, p1), min(p2, p3)), max(max(p0, p1), max(p2, p3)));
+}
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy / often), most = ivec2(few) - 1;
+  vec4 sum = vec4(0.0), rough = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), least = vec4(1e4), top = vec4(0.0), spot = vec4(1e4, 0.0, 0.0, 0.0);
+  float all = 0.0, allRough = 0.0, best = 0.0, shade = 0.0, way = 0.0, covered = 1e-5;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most);
+    vec4 s = flat4(texelFetch(light, c, 0)), w = texelFetch(where, c, 0);
+    vec2 off = (vec2(here + ivec2(x, y)) * often + nudge) - gl_FragCoord.xy; float d2 = dot(off, off);
+    float k = exp(-d2 * (often > 2.5 ? 0.6 : 1.4)), r = exp(-d2 * 0.7 / (often * often));
+    sum += s * k; all += k; best = max(best, k); rough += s * r; allRough += r; shade += w.g * r;
+    float near = (0.02 * r + k) * s.a; way += near * w.r; covered += near;
+    mean += s; square += s * s; least = min(least, s); top = max(top, s);
+    if (w.r < spot.r) spot = w;
+  }
+  mean /= 9.0; vec4 spread = sqrt(max(square / 9.0 - mean * mean, 0.0));
+  rough /= allRough; shade /= allRough;
+  float distant = covered > 1e-4 ? way / covered : 400.0; // of the cloud that is seen here, for what is drawn among the clouds
+  vec4 now = all > 1e-3 ? sum / all : rough;
+  vec2 uvHere = gl_FragCoord.xy / full;
+  vec4 view = fromClip * vec4(uvHere * 2.0 - 1.0, 1.0, 1.0);
+  vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
+  vec4 was = clipBefore * vec4(ray * spot.r * 1000.0 + moved, 1.0);
+  vec2 then = was.xy / was.w * 0.5 + 0.5;
+  bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
+  float count = 0.0; vec4 old = rough;
+  if (!lost) {
+    vec4 oldPlace = textureLod(beforeWhere, then, 0.0), then4 = sharp(before, then, full); then4.rgb *= dimmer;
+    old = flat4(then4);
+    count = oldPlace.b;
+    // Something else was there before, if it was much nearer or farther. That only happens when the camera has come a long way.
+    float before2 = length(ray * spot.r * 1000.0 + moved) * 0.001, apart = abs(oldPlace.r - before2) / max(min(oldPlace.r, before2), 0.03);
+    float other = smoothstep(0.35, 0.8, apart) * smoothstep(0.003, 0.02, length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01));
+    vec4 middle = mean, room = spread * 1.6 + 0.02 * mean + 0.002;
+    // With few rays the edge of a cloud may lie between them.
+    vec4 kept = often > 2.5 ? clamp(old, min(least, middle - room), max(top, middle + room)) : clamp(old, min(least, middle - room), middle + room);
+    // Where hardly anything moves, near or far, what has gathered is right even if this frame's rays have missed a small cloud.
+    float parallax = length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01) * full.y / (2.0 * fromClip[1][1]);
+    kept = mix(old, kept, smoothstep(0.1, 0.5, max(parallax, 0.3 * length((then - uvHere) * full))));
+    float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
+    old = mix(tame(kept), rough, other); count *= clamp(1.0 - off * 2.0, 0.15, 1.0) * (1.0 - other);
+    shade = mix(shade, oldPlace.g, 0.9 * (1.0 - other));
+    if (oldPlace.a < 390.0 && covered > 1e-4) distant = mix(distant, oldPlace.a, (1.0 - other) * (1.0 - 0.6 * best));
+  }
+  // Until enough has gathered, what lies round about helps out.
+  float share = best / (count + best);
+  vec4 seen = mix(rough, now, clamp(count * 0.5, 0.0, 1.0) * step(0.02, best));
+  if (count < 0.5) share = 1.0;
+  result = full4(tame(mix(old, seen, share)));
+  place = vec4(spot.r, shade, min(count + best, KEEP), distant);
+}`
+
+export const makeClouds = (gl, air, quality) => ({ march: program(gl, WHOLE, MARCH(air.source, quality), 'clouds'), settle: program(gl, WHOLE, SETTLE, 'settle') })
+export { EARTH }
