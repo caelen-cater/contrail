@@ -1,0 +1,53 @@
+name: Slow network
+
+# Mirrors over a poor network, many times in a row on a machine that is not ours. Only by hand:
+#   gh workflow run slow-network.yml -f link='loss: 0.02'
+# The link is what `throughPoorNetwork` in e2e/src/poor.ts takes: `rate` in kbit/s, `loss` as a share.
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: What the network is like
+        default: 'loss: 0.02'
+      rounds:
+        description: How often three mirrors run at once
+        default: '10'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_VERSION: 1.100.1
+
+jobs:
+  measure:
+    name: ${{ inputs.link }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --target wasm32-unknown-unknown && rustup default $RUST_VERSION
+      - uses: actions/cache@v6
+        with:
+          path: ~/debs
+          key: debs-receiver-2-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt apps/receiver-linux/packaging/run-packages.txt) ffmpeg coturn bubblewrap xvfb openbox dbus xdotool imagemagick
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: core/build-wasm.sh
+      - run: cargo build --locked -p contrail-receiver
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile && bun run --cwd apps/web build
+      - run: bunx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Three at once, one round after the other
+        working-directory: e2e
+        env:
+          LINK: ${{ inputs.link }}
+          ROUNDS: ${{ inputs.rounds }}
+        run: bun src/often.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: mirrors, path: e2e/mirrors, if-no-files-found: ignore, retention-days: 7 }
