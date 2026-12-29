@@ -45,6 +45,8 @@ const under = name => (t, sky) => {
 
 export const SHOTS = {
   ...Object.fromEntries(WEATHERS.map(name => ['w-' + name, under(name)])),
+  /** All of them after each other, a second for each: for a sheet. */
+  'w-all': (t, sky) => under(WEATHERS[Math.floor(t) % WEATHERS.length])(t, sky),
   heaven,
   /** From the edge of space, before the sun is there. */
   rim: t => ({ time: t, camera: { position: [0, 4e5, 0], forward: towards(70, -17.5 + 0.15 * t), fov: 50 }, sun: { towards: towards(66, -23) }, moon: MOON, weather: DECK }),
