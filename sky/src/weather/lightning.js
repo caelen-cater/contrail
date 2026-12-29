@@ -31,12 +31,18 @@ uniform mat4 fromClip, fromView; uniform vec4 flash; uniform float power; // whe
 void main() {
   vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
   vec4 cloud = textureLod(cloudsLight, uv, 0.0); if (cloud.a < 0.01) discard;
-  float t = textureLod(cloudsWhere, uv, 0.0).a * 1e3; vec3 at = eye + ray * t, to = flash.xyz - at; float far = length(to), wide = flash.w; if (far > wide * 6.0) discard;
-  // Beside an edge the distance is a mean of two clouds: a place in the empty air between them.
-  float solid = 0.0, up_ = heightOf(at); for (int n = 0; n < cloudLayers; n++) solid = max(solid, smoothstep(-420.0, -180.0, shellAt(n, airOf(n, at, up_)).r / cloudForm[n].x));
+  // Beside an edge the distance is a mean of two clouds, a place in the empty air between them: then a pixel a little further on knows better.
+  vec3 at = eye, to = vec3(1e9); float solid = 0.0; vec2 one = 3.0 / vec2(textureSize(cloudsWhere, 0));
+  for (int i = 0; i < 5 && solid < 0.5; i++) {
+    vec2 off = i == 0 ? vec2(0.0) : i == 1 ? vec2(one.x, 0.0) : i == 2 ? vec2(-one.x, 0.0) : i == 3 ? vec2(0.0, one.y) : vec2(0.0, -one.y);
+    vec3 p = eye + ray * textureLod(cloudsWhere, uv + off, 0.0).a * 1e3; float high = heightOf(p), here = 0.0;
+    for (int n = 0; n < cloudLayers; n++) here = max(here, smoothstep(-420.0, -180.0, shellAt(n, airOf(n, p, high)).r / cloudForm[n].x));
+    if (here > solid) { solid = here; at = p; }
+  }
+  to = flash.xyz - at; float far = length(to), wide = flash.w; if (solid <= 0.0 || far > wide * 6.0) discard;
   // How much cloud lies between the light and the place where one looks at the cloud.
   float dense = 0.0; for (int i = 0; i < 5; i++) { vec3 p = at + to * (float(i) + 0.4) / 5.0; float high = heightOf(p); for (int n = 0; n < cloudLayers; n++) if (high > cloudBox[n].y && high < cloudBox[n].z) dense += smoothstep(-60.0, 260.0, shellAt(n, airOf(n, p, high)).r / cloudForm[n].x) * far / 5.0; }
-  float glow = exp(-dense / wide * 0.9) / (1.0 + 1.6 * pow(far / wide, 2.0)) + 0.10 * exp(-far / wide);
+  float glow = exp(-dense / wide * 0.9) / (1.0 + 1.6 * pow(far / wide, 2.0)) + 0.10 * exp(-far / wide); glow *= smoothstep(6.0, 2.5, far / wide);
   vec3 left, air = airTo(at, left);
   ink = vec4(mix(vec3(0.72, 0.80, 1.0), vec3(1.0), glow) * left * glow * power * cloud.a * solid, 0.0);
 }`
