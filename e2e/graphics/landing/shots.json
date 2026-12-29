@@ -73,7 +73,7 @@
  },
  {
   "name": "dusk-wide",
-  "page": "world/index.html?film=1&shot=free&at=-1075,260,2746&look=35,17&fov=50&sun=305,-5&exposure=45&near=20",
+  "page": "world/index.html?film=1&shot=free&at=-1075,260,2746&look=35,17&fov=50&sun=305,-3.5&exposure=16&near=20",
   "width": 1920,
   "height": 1080,
   "stills": [
@@ -82,7 +82,7 @@
  },
  {
   "name": "dusk-tall",
-  "page": "world/index.html?film=1&shot=free&at=-1075,260,2746&look=35,19&fov=78&sun=305,-5&exposure=45&near=20",
+  "page": "world/index.html?film=1&shot=free&at=-1075,260,2746&look=35,19&fov=78&sun=305,-3.5&exposure=16&near=20",
   "width": 1080,
   "height": 1920,
   "stills": [
