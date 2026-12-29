@@ -55,7 +55,7 @@
  },
  {
   "name": "sea-wide",
-  "page": "world/index.html?film=1&shot=free&at=-2432,1500,8746&look=20,-32&fov=50&sun=300,1&exposure=2.6&near=60",
+  "page": "world/index.html?film=1&shot=free&at=-2432,1500,8746&look=42,-38&fov=50&sun=300,2.5&exposure=2.6&near=60",
   "width": 1920,
   "height": 1080,
   "stills": [
@@ -64,7 +64,7 @@
  },
  {
   "name": "sea-tall",
-  "page": "world/index.html?film=1&shot=free&at=-2432,1500,8746&look=20,-36&fov=78&sun=300,1&exposure=2.6&near=60",
+  "page": "world/index.html?film=1&shot=free&at=-2432,1500,8746&look=20,-50&fov=78&sun=300,2.5&exposure=2.6&near=60",
   "width": 1080,
   "height": 1920,
   "stills": [
@@ -82,7 +82,7 @@
  },
  {
   "name": "dusk-tall",
-  "page": "world/index.html?film=1&shot=free&at=-1075,260,2746&look=35,19&fov=78&sun=305,-3.5&exposure=16&near=20",
+  "page": "world/index.html?film=1&shot=free&at=-1075,260,2746&look=35,30&fov=78&sun=305,-3.5&exposure=16&near=20",
   "width": 1080,
   "height": 1920,
   "stills": [
@@ -172,7 +172,7 @@
  },
  {
   "name": "room-tall",
-  "page": "world/index.html?film=1&shot=free&at=643.9,0.75,290.8&look=51.8,0&fov=76&sun=312,-6.5&exposure=40&near=0.2",
+  "page": "world/index.html?film=1&shot=free&at=645.71,0.9,289.32&look=51.8,0&fov=88&sun=312,-6.5&exposure=40&near=0.2",
   "width": 1080,
   "height": 1920,
   "stills": [
