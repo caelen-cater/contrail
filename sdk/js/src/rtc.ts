@@ -25,6 +25,9 @@ interface Hooks {
   readonly policy: RTCIceTransportPolicy
 }
 
+/** How often in a row a browser may refuse its own offer. */
+const REFUSALS = 3
+
 /**
  * A certificate for a connection. Chromium sometimes makes its offer a moment before the connection has one of its own,
  * and then refuses it: "Fingerprint provided but no identity available".
@@ -52,6 +55,7 @@ abstract class MediaLink {
   #certificate: RTCCertificate | null = null
   #offering = false
   #again = false
+  #refusals = 0
   #timer: ReturnType<typeof setTimeout> | undefined
   #checks: ReturnType<typeof setInterval> | undefined
   #late: ReturnType<typeof setTimeout> | undefined
@@ -123,7 +127,7 @@ abstract class MediaLink {
         })
       }
       peer.onconnectionstatechange = () => peer === this.#peer && this.#changed(peer.connectionState)
-      await peer.setLocalDescription()
+      if (!(await this.#describe(peer))) return
       const answer = await this.driver.request('rtc.offer', { sid: this.sid, gen: generation, sdp: peer.localDescription!.sdp })
       if (peer !== this.#peer || this.#over) return
       await peer.setRemoteDescription({ type: 'answer', sdp: this.adjust(String(answer.body['sdp'])) })
@@ -134,6 +138,21 @@ abstract class MediaLink {
     } finally {
       this.#offering = false
       if (this.#again) void this.#offer()
+    }
+  }
+
+  /**
+   * Has the browser make its offer and take it. False when another connection has to try: Chromium loses the certificate
+   * now and then when a connection follows on another one. It does so less often when it is asked for the offer first.
+   */
+  async #describe(peer: RTCPeerConnection): Promise<boolean> {
+    try {
+      await peer.setLocalDescription(await peer.createOffer())
+      this.#refusals = 0
+      return true
+    } catch (thrown) {
+      if (peer !== this.#peer || this.#over || ++this.#refusals >= REFUSALS) throw thrown
+      return !(this.#again = true)
     }
   }
 

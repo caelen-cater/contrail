@@ -8,6 +8,8 @@ import { MirrorLink } from '../src/rtc.ts'
 class Peer {
   static readonly all: Peer[] = []
   static generateCertificate = async () => 'made before'
+  /** What the browser says about its own offers, one after the other. */
+  static refuses: (Error | undefined)[] = []
   /** What the connection can carry, in bit/s, as the browser estimates it. */
   static carries: number | undefined
   /** The most that each sender may send, in the order they were added. */
@@ -25,7 +27,13 @@ class Peer {
     const setParameters = async ({ encodings }: { encodings: { maxBitrate?: number }[] }) => { this.limits[at] = encodings[0]! }
     return { sender: { getParameters: () => ({ encodings: [{ ...this.limits[at] }] }), setParameters, replaceTrack: async () => {} } }
   }
-  async setLocalDescription() {}
+  async createOffer() {
+    return { type: 'offer', sdp: 'v=0' }
+  }
+  async setLocalDescription() {
+    const refused = Peer.refuses.shift()
+    if (refused) throw refused
+  }
   async setRemoteDescription() {}
   async getStats() {
     const pair = { id: 'pair', type: 'candidate-pair', availableOutgoingBitrate: Peer.carries }
@@ -56,6 +64,7 @@ beforeEach(() => {
   vi.stubGlobal('RTCPeerConnection', Peer)
   Peer.all.length = 0
   Peer.carries = undefined
+  Peer.refuses = []
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -85,6 +94,25 @@ it('mends a connection that comes back, without a word', async () => {
   await vi.advanceTimersByTimeAsync(60_000)
   expect([failed, Peer.all.length]).toEqual([[], 2])
   link.stop()
+})
+
+const refused = () => new DOMException("Failed to execute 'setLocalDescription' on 'RTCPeerConnection'", 'OperationError')
+
+it('tries another connection when the browser refuses its own offer, and gives up when it goes on doing that', async () => {
+  Peer.refuses = [refused(), undefined, refused(), refused()]
+  const { link, failed } = await start(yes, yes)
+  await vi.advanceTimersByTimeAsync(0)
+  expect([Peer.all.length, failed]).toEqual([2, []])
+  Peer.all[1]!.is('connected')
+  Peer.all[1]!.is('failed')
+  await vi.advanceTimersByTimeAsync(0)
+  expect([Peer.all.length, failed]).toEqual([5, []])
+  link.stop()
+
+  Peer.refuses = [refused(), refused(), refused()]
+  const other = await start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect([Peer.all.length, other.failed.length]).toEqual([8, 1])
 })
 
 it('gives each connection its certificate, and does without where the browser makes none', async () => {
