@@ -24,6 +24,8 @@ const wall = document.querySelector<HTMLElement>('.wall')
 const down = document.querySelector<HTMLElement>('.down')
 const face = wall?.querySelector<HTMLImageElement>('img.home-sky') ?? null
 const ROOM = indexOf('room')
+const words = document.querySelector<HTMLElement>('.last-words')
+let wordsLeft = 0
 const ground = startGround(calm)
 let stage: Stage | null = null
 let keys: Key[] = []
@@ -44,6 +46,7 @@ function measure(): void {
     const m = new DOMMatrixReadOnly(getComputedStyle(craft).transform)
     start = { x: m.e, y: m.f, turn: Math.atan2(m.b, m.a) }
   }
+  if (words) { words.style.maxWidth = ''; wordsLeft = words.getBoundingClientRect().left }
   curve()
   paint()
 }
@@ -73,6 +76,9 @@ function paint(): void {
       const [x, top, wide] = stage.where(ROOM, screen, state)
       root.classList.add('roomy')
       wall.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) scale(${(wide / 320).toFixed(4)})`
+      // Beside the display, never under it.
+      const room = state.tall ? '' : `${Math.max(200, Math.round((x - wordsLeft - 36) / 8) * 8)}px`
+      if (words && words.style.maxWidth !== room) words.style.maxWidth = room
     } else root.classList.remove('roomy')
   }
   if (craft && start) {

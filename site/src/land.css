@@ -402,7 +402,7 @@ form.code .code-says:empty { margin-top: 0; }
 .story-pin { opacity: var(--said, 1); display: grid; gap: clamp(2rem, 6vh, 3.5rem); }
 .story h2 { font-size: clamp(1.5rem, 6.4vw, 2.125rem); line-height: 1.14; white-space: nowrap; }
 .story h2 span { display: block; transition: color var(--motion-base) linear; }
-.story[data-step] h2 span { color: rgb(255 255 255 / .66); }
+.story[data-step] h2 span { color: rgb(255 255 255 / .72); }
 .story[data-step="1"] h2 [data-at="1"], .story[data-step="2"] h2 [data-at="2"], .story[data-step="3"] h2 [data-at="3"], .story[data-step="4"] h2 [data-at="4"] { color: #fff; }
 .story .aside { max-width: 25em; margin-top: 1.5rem; color: var(--soft); }
 .scene { position: relative; }
@@ -445,6 +445,8 @@ form.code .code-says:empty { margin-top: 0; }
 }
 .told .story { --gap: 0vh; height: 190vh; }
 .told .story-pin { position: sticky; top: 0; height: 100vh; height: 100svh; align-content: center; }
+/* A little above the middle, where the sky is deep. */
+@media (min-width: 1200px) { .told .story-pin { padding-bottom: 12vh; } }
 @media (max-width: 1199px) {
   .story .display { max-width: calc(50vh * 16 / 9); }
   .scene { width: min(100%, calc(50vh * 16 / 9)); }
@@ -453,7 +455,7 @@ form.code .code-says:empty { margin-top: 0; }
   .hand { width: min(100%, 19rem); margin-top: .9rem; }
 }
 .story h2 { max-width: none; }
-.story .aside { color: rgb(255 255 255 / .84); }
+.story .aside { color: rgb(255 255 255 / .92); }
 
 /* ---- What you can send ---- */
 .send-grid { display: grid; gap: clamp(1.5rem, 4vh, 2.5rem); margin-top: clamp(1.75rem, 4.5vh, 3rem); }

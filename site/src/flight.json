@@ -33,7 +33,7 @@
       "wide": { "at": [0, 6200, 0], "look": [0, 11], "fov": 55 },
       "tall": { "at": [0, 6200, 0], "look": [0, 17], "fov": 80 },
       "focus": { "wide": [0.5, 0.66], "tall": [0.5, 0.7] },
-      "dim": { "wide": 0, "tall": 0 },
+      "dim": { "wide": 0.12, "tall": 0.12 },
       "travel": 0.14,
       "says": "Above the clouds in the last sun. The upper two thirds are deep, calm sky: the name is explained there, and the display and the page that sends stand in it."
     },
