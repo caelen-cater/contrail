@@ -252,8 +252,13 @@ const steps: Record<string, () => Promise<string | void>> = {
     // This display has no buttons to press, so it may show a number.
     await phone.scene('approve', 'number')
     await tv.waitFor('the question', ({ approval }) => approval !== null, 60_000)
-    await notifications('Putting your screen on Kitchen TV')
-    await Bun.sleep(800)
+    // The keyboard for the number comes up at about the same time, and can take them away once more.
+    const asking = 'Putting your screen on Kitchen TV'
+    for (let i = 0; i < 3; i++) {
+      await notifications(asking)
+      await Bun.sleep(1500)
+      if ((await phone.nodes()).some(node => node.text === asking)) break
+    }
     await phone.picture('notification-asking')
     if (!(await phone.nodes()).some(node => /^Stop$/i.test(node.text))) await phone.tap(/^Expand/i).catch(() => {})
     await phone.tap(/^Stop$/i)

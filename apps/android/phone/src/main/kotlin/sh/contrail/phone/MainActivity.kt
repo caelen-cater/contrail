@@ -54,8 +54,8 @@ class MainActivity : ComponentActivity() {
         // The sky goes on behind the buttons of the system, without a white bar under them.
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         phone = Phone.get(this)
-        sky = staged(SkyStage(this, quiet = true))
         prepareForTests(this, intent)
+        sky = staged(SkyStage(this, quiet = true))
         if (savedInstanceState == null) {
             // What the system asked for an earlier one has no answer any more, if that one was ended in the meantime.
             phone.desk.choseNothing()

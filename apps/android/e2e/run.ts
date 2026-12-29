@@ -119,7 +119,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     // The processor draws it here, some pictures a minute, so the display is a small one.
     await tv.size('480x270', '80')
     try {
-      await tv.open({ hour: '16.0', sky: 'living' })
+      await tv.open({ hour: '16.0', weather: '2,40,14,240,14', sky: 'living' })
       await painted()
       const before = await tv.memory()
       const { why, living } = await tv.waitFor('the sky, or a word about why not', state => state.living || state.why, 900_000)
@@ -128,7 +128,7 @@ const steps: Record<string, () => Promise<string | void>> = {
         const version = Number(/versionName=(\d+)/.exec(await $`adb shell dumpsys package com.android.webview com.google.android.webview`.quiet().nothrow().text())?.[1] ?? 0)
         expect(version < 99, `there is no living sky with version ${version} of the WebView: ${why}`)
         await tv.picture('living-refused')
-        return `version ${version} of the WebView: ${why}`
+        return `an old WebView: ${why}`
       }
       await Bun.sleep(8000)
       const one = await tv.picture('living')
@@ -147,6 +147,7 @@ const steps: Record<string, () => Promise<string | void>> = {
       await tv.press('MEDIA_STOP')
       await tv.waitFor('home', home, 30_000)
       await tv.waitFor('a finished picture again', state => state.sky && !state.living, 20_000)
+      await Bun.sleep(2500)
       await tv.picture('living-after-the-film')
       await ana.leave()
       return `${why}; MB in memory with a picture: ${before}; living: ${during}; during a film: ${film}`
