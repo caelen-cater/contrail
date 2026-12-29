@@ -1,6 +1,7 @@
 // The clouds: one ray for every few pixels goes through the volumes (volumes.js), and what it finds is put into a picture
 // that gathers over some frames. They are drawn as if nothing else existed; whatever stands in them asks `cloudsTo` how
 // much of them lies before it. So nothing solid ever has a halo.
+import { OPEN_END } from '../air.js'
 import { EARTH } from '../math.js'
 import { FAR, FAR_CLOUDS } from '../far.js'
 import { program, SOUND, WHOLE } from '../gl.js'
@@ -141,7 +142,7 @@ vec3 seen(vec3 light, vec3 at) {
 `
 
 const MARCH = air => `${air}
-${FORM} ${DEPTH} ${SHADE} ${FAR} ${FAR_CLOUDS}
+${FORM} ${DEPTH} ${SHADE} ${FAR} ${FAR_CLOUDS} ${OPEN_END}
 uniform vec3 effort; // places looked at along a ray, towards the sun, and in the air
 uniform sampler2D grain, cloudsWhere; uniform float fresh, lens; uniform mat4 clipBefore; uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often, turn;
 uniform vec4 towns[6]; uniform float townLight;
@@ -245,9 +246,11 @@ void main() {
         within = n; cloud = -1.0; at = eye + ray * b; over = shadeOver(n, at, heightOf(at)); t = b + luck * max(fine, soft * 0.35) * mix(1.0, 0.35, smoothstep(6e3, 3e4, b)); continue;
       }
       if (n != knownOf || abs(t - known) > max(1500.0, known * 0.15)) {
-        known = t; knownOf = n; vec3 up = upAt(at), low = at + up * (cloudBox[n].y - y), high = at + up * (cloudBox[n].z - y);
-        sunLow = keyAt(low); sunHigh = keyAt(high); vec3 side = normalize(cross(up, vec3(0.31, 0.0, 0.95)));
-        overLow = mix(skyAt(low, up), skyAt(low, side), 0.35); overHigh = mix(skyAt(high, up), skyAt(high, side), 0.35);
+        known = t; knownOf = n; vec3 up = upAt(at), low = at + up * (cloudBox[n].y - y), side = normalize(cross(up, vec3(0.31, 0.0, 0.95)));
+        for (int k = 0; k < 2 + more_; k++) { // once in the text and not twice, or Windows takes a third longer to make a program of it
+          vec3 place = k == 0 ? low : at + up * (cloudBox[n].z - y), sun_ = keyAt(place), over_ = mix(skyAt(place, up), skyAt(place, side), 0.35);
+          if (k == 0) { sunLow = sun_; overLow = over_; } else { sunHigh = sun_; overHigh = over_; }
+        }
         under = skyAt(low, -up) * mix(1.0, cloudOver.y, cloudOver.x); if (townLight > 0.0) under += townsAt(low, max(y, 200.0));
       }
       // Inside there are thinner places too, which one sees go by.
