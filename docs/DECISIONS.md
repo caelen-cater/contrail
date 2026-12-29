@@ -333,7 +333,10 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The Xcode project is generated.** A generated project can be reviewed and merged, and Xcode's own file cannot.
 - **What needs no framework of Apple's is built and tested on Linux too.** A round there takes seconds and one on a rented Mac ten minutes, and the conformance suite found its first bug there.
 - **Everything of an app runs on the main actor, the core included.** A call into the core takes microseconds, and one order of events is worth more than a second thread.
-- **The sky is translated from the WebGL shader by a script (of the painted sky, `sky/painted`), and its almanac is held to the web's by tests.** Two skies that were written twice would drift apart with the first cloud that somebody improves.
+- **The sky is the display's own finished pictures at once, and a page in a web view draws the living one behind them.** The engine is written once, in WebGL, and WebKit runs it as it is. A copy for Metal was what the apps had, and it stayed at the sky of a week ago. Which picture belongs to an hour is written once more in Swift, and held to the answers of the display for Linux by tests.
+- **The page of the sky reads one folder of the app and nothing else.** It is served by the app itself under an address of its own, with a policy that forbids everything else, so a web view brings no web along.
+- **The app's own screens on an iPhone, an iPad and a Mac keep to pictures.** The sky is what words and a card stand on there. A device in the hand has better uses for its battery, and one that sends its screen needs its graphics card for that. As a display, the same device draws the living sky.
+- **The sky's window is closed for a cast, and when nobody has seen it for a while.** Its process and what it holds of the graphics card are worth more to a film than a sky that is there again two seconds sooner.
 - **WebRTC is LiveKit's build.** It is the one that also has a slice for Apple TV.
 - **Addresses of displays come from the system's DNS-SD calls, after `NWBrowser` has found their names.** The core opens its sockets by address, and `NWBrowser` gives only names.
 - **A Mac that is a display has other keys than the Mac that shares.** Both would otherwise be one device to everybody else, and it could not share to itself in a test.

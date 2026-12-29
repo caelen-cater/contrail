@@ -55,10 +55,9 @@ const dist = join(here, 'dist')
 await rm(dist, { recursive: true, force: true })
 await mkdir(join(dist, 'assets'), { recursive: true })
 
-// Pictures, type, the living sky and the first script, which the page that sends has too. The painted scene of the
-// first landing page is no longer anybody's.
+// Pictures, type, the living sky and the first script, which the page that sends has too.
 const common = await shared()
-for (const [path, body] of common.files) if (!path.startsWith(`${common.sceneFolder}/`)) await Bun.write(join(dist, path), body)
+for (const [path, body] of common.files) await Bun.write(join(dist, path), body)
 const named = common.named
 // The type for code is GitHub's own file, as it is, so it keeps its name.
 {

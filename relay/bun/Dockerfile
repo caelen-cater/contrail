@@ -44,7 +44,6 @@ COPY sdk/js sdk/js
 COPY site/shared.ts site/shared.ts
 COPY site/src/first.ts site/src/hours.ts site/src/wear.ts site/src/veil.css site/src/
 COPY site/assets site/assets
-COPY sky/painted sky/painted
 COPY sky/src sky/src
 COPY apps/receiver-linux/ui/screens/sky/scene apps/receiver-linux/ui/screens/sky/scene
 COPY --from=wasm /src/core/contrail-wasm/pkg core/contrail-wasm/pkg

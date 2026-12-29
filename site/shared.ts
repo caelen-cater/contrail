@@ -9,7 +9,6 @@ import { mkdir, readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 const here = import.meta.dir
-const scenes = join(here, '../sky/painted')
 const root = join(here, '..')
 const home = join(root, 'apps/receiver-linux/ui/screens/sky/scene')
 
@@ -26,9 +25,6 @@ export interface Shared {
   named: Map<string, string>
   /** The script that runs before the first picture. */
   first: string
-  /** The scene's own file. Its parts lie beside it. */
-  scene: string
-  sceneFolder: string
   /** The living sky: `engine` is sky/src/index.js, and `home` the scene of the display's home screen, which runs on it. */
   engine: string
   home: string
@@ -47,18 +43,10 @@ export async function shared(): Promise<Shared> {
     files.set(named.get(name)!.slice(1), bytes)
   }
 
-  // The scene, file by file: it fetches some of its parts only on a display that needs them, by name.
-  const sources = (await readdir(scenes)).filter(name => name.endsWith('.js')).sort()
-  const transpiler = new Bun.Transpiler({ loader: 'js', minifyWhitespace: true, target: 'browser' })
-  const small = new Map<string, string>()
-  for (const name of sources) small.set(name, transpiler.transformSync(await Bun.file(join(scenes, name)).text()))
-  const sceneFolder = `assets/sky.${hashOf(...[...small].flat())}`
-  for (const [name, code] of small) files.set(`${sceneFolder}/${name}`, code)
-
   // The living sky as one file, and the maker of its land as another, because that runs in a worker, where the engine
   // looks for it. The scene of the home screen lies beside them as it does on the display. The finished pictures that
   // a display has do not come along: a page has a first picture of its own.
-  const living = new Map<string, string>()
+  const living = new Map<string, string>(), transpiler = new Bun.Transpiler({ loader: 'js', minifyWhitespace: true, target: 'browser' })
   const engine = await Bun.build({ entrypoints: [join(root, 'sky/src/index.js')], minify: true, target: 'browser' })
   const maker = await Bun.build({ entrypoints: [join(root, 'sky/src/world/make/worker.js')], minify: true, target: 'browser' })
   if (!engine.success || !maker.success) throw new AggregateError([...engine.logs, ...maker.logs], 'the sky did not build')
@@ -77,7 +65,7 @@ export async function shared(): Promise<Shared> {
   files.set(first.slice(1), code)
 
   return {
-    files, named, first, scene: `/${sceneFolder}/scene.js`, sceneFolder,
+    files, named, first,
     engine: `/${skyFolder}/sky/index.js`, home: `/${skyFolder}/screens/sky/scene/scene.js`, skyFolder,
   }
 }
