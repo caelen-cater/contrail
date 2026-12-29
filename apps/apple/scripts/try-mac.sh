@@ -54,11 +54,15 @@ for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1" "pan
   kill $one 2>/dev/null || true
 done
 
-# Whether the buttons that lead to the system's settings lead to the right page is for somebody to look at.
-for page in LocalNetwork ScreenCapture; do
-  open "x-apple.systempreferences:com.apple.preference.security?Privacy_$page" || true
-  sleep 25
-  build/picture.sh "system-$page" 2>/dev/null
+# The pages of the system's settings that the panel's buttons open, by the names that the system has for them.
+open 'x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork' || true
+sleep 20
+osascript -e 'tell application "System Settings" to get name of anchors of pane id "com.apple.settings.PrivacySecurity.extension"' > build/anchors.txt 2>&1 &
+one=$!
+sleep 15
+kill $one 2>/dev/null || true
+for page in Privacy_LocalNetwork Privacy_ScreenCapture; do
+  if grep -q $page build/anchors.txt; then echo "pass  the settings have a page $page"; else echo "not seen: a page $page in the settings. $(head -c 300 build/anchors.txt)"; fi
 done
 
 tail -20 build/sender.log build/panel.log build/display.log
