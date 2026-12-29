@@ -1051,7 +1051,8 @@ impl App {
                 "code": self.offer.code.as_ref().map(|code| format!("{}{}", code.public_half(), code.secret_half())),
                 "url": self.offer.url,
             },
-            "cast": to_json(&Body::Status(self.status.clone()).to_map()),
+            // Senders count on from the last one they were told. Whoever asks here cannot.
+            "cast": to_json(&Body::Status(self.parts.engine.status(self.now())).to_map()),
             "approval": self.prompt.as_ref().map(|prompt| json!({
                 "id": prompt.id.to_string(),
                 "name": prompt.name,

@@ -747,7 +747,9 @@ const tests: Record<string, Test> = {
     await check('while it asks')
     await ana.see(/type the number/i)
     await ana.page.keyboard.type(approval!.number!)
-    await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+    const { cast } = await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing')
+    // The display tells its senders only every nine seconds, and they count on by themselves.
+    await receiver.waitFor('the position of now', status => status.cast.media!.position > cast.media!.position + 1000, 4000)
     await receiver.show(`${media.origin}/`, 60)
     await check('with a page over a film')
   },
