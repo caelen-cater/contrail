@@ -48,9 +48,11 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
 }
 ```
 
-- **weather**: `scene` is a name in `src/weather/weather.js` (`fair`, `scraps`, `heaped`, `rolls`, `grey`, `broken`, `overcast`, `rain`, `mackerel`, `storm`, `deck`, `large`), `wind`
-  metres a second to the east and to the south, `ice` 0 to 1 for the thin clouds high up, `haze` 1 for clean air and 3 for a
-  dull day, `living` clouds that come and go, `falls` a list of `{ kind: 'rain' | 'snow' | 'drizzle' | 'crystals' | 'mist', amount, wind }`.
+- **weather** is what `weather('mackerel')`, `weather({ code: 61, cloud: 100, wind, temp, … })` (the numbers of a weather service) or
+  `change(from, to, share)` give, or a short form of it: `scene` is a name (`WEATHERS`: clear, scraps, fair, heaped, broken, rolls, overcast, mackerel, hooks, threads,
+  halo, glass, mist, fog, drizzle, rain, downpour, showers, snow, flurries, storm, deck), `wind` metres a second to the east and to the south, `ice` 0 to 1 for the
+  thin clouds high up, `haze` 1 for clean air and 3 for a dull day, `living` clouds that come and go, `falls` a list of `{ kind: 'rain' | 'snow' | 'drizzle' |
+  'crystals' | 'mist', amount, wind }`. `src/weather/README.md` says what else there is and how it is drawn.
 - **flights**: an aircraft now, and the trail that it has left. `from` and `until`: how many seconds behind it the trail begins and
   ends; `life`: after how many it is gone; `unseen`: the aircraft itself is long past; `bold`: a wider trail for a view from the ground.
 - **journey(u, sky.places)** gives camera, sun, moon and time for the landing page's flight, u from 0 (the edge of space, before sunrise) to 1

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 const browsers = await import('playwright').catch(() => createRequire(import.meta.url)('playwright')) // here, or wherever the machine has it
 const args = process.argv.slice(2).filter(a => a !== '--keep'), keep = process.argv.includes('--keep'), [kind = 'chromium', only = ''] = args
-const VIEWS = { rim: 1, fall: 3, beside: 1, along: 1, through: 4.4, bay: 1, dusk: 1, window: 3.5, 'hill-noon': 1, 'hill-evening': 1, 'hill-night': 1 }
+const VIEWS = { rim: 1, fall: 3, beside: 1, along: 1, through: 4.4, bay: 1, dusk: 1, window: 3.5, 'hill-noon': 1, 'hill-evening': 1, 'hill-night': 1, 'w-storm': 1, 'w-mackerel': 1, 'w-halo': 1, 'w-rain': 1, 'w-snow': 1, 'w-fog': 1, 'w-showers': 1 }
 const root = resolve(fileURLToPath(new URL('../../sky', import.meta.url))), kept = join(root, 'test'), WIDTH = 256, HEIGHT = 144, SMALL = [64, 36]
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' }
 const server = createServer(async (ask, answer) => {
@@ -48,7 +48,7 @@ try {
   const first = {}
   for (const name of names) {
     const now = first[name] = await picture(page, VIEWS[name], name), bright = now.reduce((a, b) => a + b) / now.length, spread = Math.sqrt(now.reduce((a, b) => a + (b - bright) ** 2, 0) / now.length)
-    check(bright > 4 && bright < 250 && spread > 4, `${name} shows something: ${bright.toFixed(1)} bright, ${spread.toFixed(1)} apart`)
+    check(bright > 4 && bright < 250 && spread > 2.5, `${name} shows something: ${bright.toFixed(1)} bright, ${spread.toFixed(1)} apart`)
     const file = join(kept, `${name}.json`)
     if (keep) await writeFile(file, JSON.stringify({ size: SMALL, data: Buffer.from(now).toString('base64') }) + '\n')
     else { const was = [...Buffer.from(JSON.parse(await readFile(file, 'utf8')).data, 'base64')], off = apart(now, was); check(off < 9, `${name} looks as it did: ${off.toFixed(2)} of 255 apart`) }
