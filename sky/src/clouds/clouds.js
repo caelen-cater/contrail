@@ -4,6 +4,7 @@
 import { EARTH } from '../math.js'
 import { FAR, FAR_CLOUDS } from '../far.js'
 import { program, WHOLE } from '../gl.js'
+import { ICE, SHEETS } from '../weather/ice.js'
 
 // What a cloud is, for every shader that asks. The sky has up to MOST layers of cloud, each with a wind of its own. `airOf(n, at)`
 // is a place in the air of layer n, in which its clouds stand still: metres to the east and south in x and z, and the
@@ -109,8 +110,8 @@ ${FORM} ${DEPTH} ${SHADE} ${FAR} ${FAR_CLOUDS}
 #define STEPS ${steps}
 #define LIGHTS ${lights}
 #define SHAFTS ${shafts}
-uniform sampler2D grain, ice; uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often, turn;
-uniform vec3 keyTo, keyLight; uniform vec4 towns[6]; uniform float townLight; uniform vec4 iceAt; // how much ice there is, how high it hangs, how far it has come
+uniform sampler2D grain; uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often, turn;
+uniform vec3 keyTo, keyLight; uniform vec4 towns[6]; uniform float townLight;
 layout(location = 0) out vec4 light; layout(location = 1) out vec4 where;
 
 float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
@@ -126,20 +127,7 @@ void slab(float mu, vec4 box, out float from, out float to) {
   else { from = meets(h, mu, high, false); if (from < 0.0) { from = 0.0; return; } float down = meets(h, mu, low, false); to = down > 0.0 ? down : meets(h, mu, high, true); }
   from *= 1000.0; to *= 1000.0;
 }
-// Thin ice high up: threads that a slow wind has combed and bent. Light, and how much is hidden.
-vec4 iceTo(vec3 ray, float mu, float cosine, float pixel, out float far) {
-  far = 0.0; if (iceAt.x <= 0.0) return vec4(0.0);
-  float h = eyeUp.w * 1e-3, high = iceAt.y * 1e-3; bool above = h > high;
-  if (!above && mu < edgeOf(h)) return vec4(0.0);
-  float t = meets(h, mu, high, !above); if (t <= 0.0) return vec4(0.0); far = t * 1000.0;
-  vec3 at = eye + ray * far; float slant = max(abs(dot(ray, upAt(at))), 0.03); vec2 p = mat2(0.83, 0.56, -0.56, 0.83) * (at.xz - iceAt.zw) / 62000.0;
-  float level = log2(max(far * pixel / slant * 0.35, 1.0) / 60.5); vec4 a = textureLod(ice, p, max(level, 0.0)), b = textureLod(ice, p * 3.0 + 0.4, max(level + 1.6, 0.0));
-  float dense = iceAt.x * a.r * (0.55 + 0.9 * b.b) * min(1.0 / slant, 3.2) * smoothstep(0.0, 500.0, abs(eyeUp.w - iceAt.y));
-  vec3 sun = keyAt(at), up = upAt(at), glow = sun * (0.5 * lobe(0.78, cosine) + 1.1 * lobe(0.1, cosine)) + (skyAt(at, up) + skyAt(at, -up)) * 0.14, left, air = airTo(at, left);
-  float cover = (1.0 - exp(-dense)) * (1.0 - smoothstep(4e5, 9e5, far));
-  return vec4(glow * left * cover + air * cover, cover);
-}
-
+${ICE}
 // Towns shine at the clouds above them: each is a round field of lamps. (x, z, radius, how bright)
 vec3 townsAt(vec3 at, float y) {
   float sum = 0.0; for (int i = 0; i < 6; i++) { vec2 d = at.xz - towns[i].xy; float r = towns[i].z, l = dot(d, d) + y * y; sum += towns[i].w * r * r * y * y / (l * (l + r * r)); }
@@ -246,17 +234,20 @@ void main() {
   }
   float away; vec4 pattern = farClouds(ray, mu, pixel, mix(cloudBox[0].w, cloudBox[0].z, 0.45) * 1e-3, away);
   if (pattern.a > 0.0) { if (light.a < 0.02) where.r = away * 0.001; light += pattern * (1.0 - light.a); }
-  vec4 thin = iceTo(ray, mu, cosine, pixel, away);
-  if (thin.a > 0.001) {
-    bool before = eyeUp.w > iceAt.y; if (light.a < 0.02 || (before && thin.a > 0.3)) where.r = away * 0.001;
-    light = before ? light * (1.0 - thin.a) + thin : light + thin * (1.0 - light.a);
+  // The thin sheets, from the nearest to the farthest: some lie before the clouds, some behind them.
+  vec4 front = vec4(0.0); float to = light.a < 0.02 ? 1e9 : where.r * 1e3;
+  for (int k = 0; k < sheets; k++) {
+    int n = eyeUp.w > sheetHow[sheets - 1].x ? sheets - 1 - k : k; vec4 thin = sheetTo(n, ray, mu, cosine, pixel, shaded(where.g), away); if (thin.a <= 0.0) continue;
+    if (away < to) front += thin * (1.0 - front.a); else light += thin * (1.0 - light.a);
+    if (light.a + front.a < 0.02 || (away < to && front.a > 0.3) || to > 9e8) where.r = min(where.r, away * 0.001);
   }
+  light = light * (1.0 - front.a) + front;
 }`
 
 // Puts the few pixels of this frame into the picture that has gathered so far, there where the clouds have moved to.
 const SETTLE = `
 in vec2 uv; uniform sampler2D light, where, before, beforeWhere;
-uniform mat4 fromClip, fromView, clipBefore; uniform vec4 cloudBox[${MOST}], cloudMoved[${MOST}], iceMoved, eyeUp; uniform int cloudLayers; uniform vec2 full, few, nudge; uniform float often, fresh, dimmer; // dimmer: this frame's exposure over that of the last
+uniform mat4 fromClip, fromView, clipBefore; uniform vec4 cloudBox[${MOST}], cloudMoved[${MOST}], sheetHow[${SHEETS}], sheetMoved[${SHEETS}], eyeUp; uniform int cloudLayers, sheets; uniform vec2 full, few, nudge; uniform vec3 still; uniform float often, fresh, dimmer; // still: how far the camera has come, for what stands still; dimmer: this frame's exposure over that of the last
 layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
 const float KEEP = 14.0;
 // Bright light is pressed together before it is averaged, or a few pixels would outshine all others. The light is that of
@@ -298,8 +289,9 @@ void main() {
   vec4 view = fromClip * vec4(uvHere * 2.0 - 1.0, 1.0, 1.0);
   vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
   // The camera and the wind have moved on since the picture before, and every layer has a wind of its own.
-  float across = spot.r * 1000.0, high = eyeUp.w + dot(ray, eyeUp.xyz) * across + across * across * (1.0 - dot(ray, eyeUp.xyz) * dot(ray, eyeUp.xyz)) / 12742000.0, nearest = abs(high - iceMoved.w); vec3 moved = iceMoved.xyz;
+  float across = spot.r * 1000.0, high = eyeUp.w + dot(ray, eyeUp.xyz) * across + across * across * (1.0 - dot(ray, eyeUp.xyz) * dot(ray, eyeUp.xyz)) / 12742000.0, nearest = 1e9; vec3 moved = still;
   for (int n = 0; n < cloudLayers; n++) { float off = max(max(cloudBox[n].y - high, high - cloudBox[n].z), 0.0); if (off <= nearest) { nearest = off; moved = cloudMoved[n].xyz; } }
+  for (int n = 0; n < sheets; n++) { float off = abs(high - sheetHow[n].x); if (off < nearest) { nearest = off; moved = sheetMoved[n].xyz; } }
   vec4 was = clipBefore * vec4(ray * spot.r * 1000.0 + moved, 1.0);
   vec2 then = was.xy / was.w * 0.5 + 0.5;
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));

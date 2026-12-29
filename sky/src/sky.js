@@ -11,7 +11,7 @@ import { allLinked, book, flat, prepare, program, target, texture, whole, WHOLE 
 import { lightOf } from './light.js'
 import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
 import { makeGlare, makePicture } from './picture.js'
-import { makeIce } from './weather/ice.js'
+import { layIce, makeIce } from './weather/ice.js'
 import { makeMotes } from './weather/motes.js'
 import { complete, coverOf, wayOf } from './weather/weather.js'
 import { World } from './world/world.js'
@@ -77,7 +77,8 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
       put('cloudMoved', ...(last ? [x - last.position[0] - way[0] + before[0], y - last.position[1], z - last.position[2] - way[1] + before[1]] : [0, 0, 0]), 0)
     })
     const { closed, leaks, sun, low, mean } = coverOf(weather), way = wayOf(weather, {}, t), ROUND = 64000 * 173
-    return { ...arrays, cloudLayers: layers.length, cloudOver: [closed, leaks, sun, low], cloudMean: mean, cloudDrift: [wrap(-way[0], ROUND), wrap(-way[1], ROUND)] }
+    const from = last, go = sheet => { const w = wayOf(weather, sheet, t), b = wayOf(from?.weather ?? weather, sheet, from?.time ?? t); return from ? [x - from.position[0] - w[0] + b[0], y - from.position[1], z - from.position[2] - w[1] + b[1]] : [0, 0, 0] }
+    return { ...arrays, ...layIce(weather.sheets, sheet => wayOf(weather, sheet, t), go), cloudLayers: layers.length, cloudOver: [closed, leaks, sun, low], cloudMean: mean, cloudDrift: [wrap(-way[0], ROUND), wrap(-way[1], ROUND)] }
   }
 
   /** Makes room for a picture of this size, in pixels of the canvas. */
@@ -118,14 +119,14 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   }
   /** What every shader is given: the air, the clouds, the camera. */
   const give = frame => {
-    const { time: t, camera: { position }, view, projection, weather, key } = frame, wind = weather.wind, turn = turned(view), own = air.values(frame)
+    const { camera: { position }, view, projection, weather, key } = frame, turn = turned(view), own = air.values(frame)
     const up = upOf(position), east = unit([1 - up[0] * up[0], -up[0] * up[1], -up[0] * up[2]]), south = [east[1] * up[2] - east[2] * up[1], east[2] * up[0] - east[0] * up[2], east[0] * up[1] - east[1] * up[0]]
     return Object.assign(shared, own, {
       keyTo: key.towards, keyLight: key.light, keyFlat: [dot(key.towards, east), dot(key.towards, up), dot(key.towards, south)], keyIsMoon: key === frame.moon ? 1 : 0,
       billows: billows.volume, ...far.values, worldThere: coming(), worldRim: world?.rim ? (world.rim[2] - world.rim[0]) / 2 : 1,
       towns: glows(position), townLight: smooth(0.1, 0.8, frame.night) * 0.0042 * frame.camera.exposure,
       fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, few: [few.width, few.height], often: q.often,
-      grain: undefined, ice: ice.picture, iceAt: [weather.ice ?? 0.3, 9500, wind[0] * 2.4 * t, wind[1] * 2.4 * t], moonSun: moonSunOf(frame), starTurn: weather.stars ?? 0,
+      grain: undefined, ice: ice.picture, moonSun: moonSunOf(frame), starTurn: weather.stars ?? 0,
     })
   }
 
@@ -134,13 +135,13 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     const { position } = frame.camera, { toClip } = shared, spots = NUDGES[q.often], spot = spots[frames % spots.length], round = 1 + Math.floor(frames / spots.length) % 16
     const more = {
       ...shared, grain: blue, nudge: [spot[0] + halton(round, 2), spot[1] + halton(round, 3)], turn: frames % 1024, fresh: last ? 0 : 1, clipBefore: last?.clip ?? toClip, dimmer: last ? frame.camera.exposure / last.exposure : 1,
-      iceMoved: last ? [position[0] - last.position[0], position[1] - last.position[1], position[2] - last.position[2], 9500] : [0, 0, 0, 9500],
+      still: last ? less(position, last.position) : [0, 0, 0],
     }
     flat(gl); few.bind(); clouds.march.use().set(more); whole(gl)
     now.bind(); clouds.settle.use().set({ ...more, light: few.textures[0], where: few.textures[1], before: old.textures[0], beforeWhere: old.textures[1] }); whole(gl)
     ;[now, old] = [old, now]
     shared.cloudsLight = old.textures[0]; shared.cloudsWhere = old.textures[1]
-    last = { position: [...position], ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])), clip: toClip, exposure: frame.camera.exposure, time: frame.time, forward: frame.camera.forward }; frames++
+    last = { position: [...position], ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])), clip: toClip, exposure: frame.camera.exposure, weather: frame.weather, time: frame.time, forward: frame.camera.forward }; frames++
   }
 
   /** Everything that is not a cloud, into `light`. */
