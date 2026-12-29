@@ -62,9 +62,14 @@ void main() {
 
 export const GROUND = `
 uniform sampler2D uLand, uForms; uniform vec3 uPlace;
+// The light volume is coarse, and a field in the sun shows its corners: five looks beside each other make them round.
+float shadowOn(vec3 at) {
+  float wide = 0.62 / (uField.x * float(textureSize(uLit, 0).x));
+  return (shadeAt(at) * 1.4 + shadeAt(at + vec3(wide, 0.0, wide * 0.35)) + shadeAt(at + vec3(-wide, 0.0, -wide * 0.35)) + shadeAt(at + vec3(-wide * 0.35, 0.0, wide)) + shadeAt(at + vec3(wide * 0.35, 0.0, -wide))) / 5.4;
+}
 vec3 groundAt(vec3 at, vec3 ray, float far) {
   vec3 up = upAt(at), sun = sunAt(at), sky = skyAt(at, up);
-  float slant = max(-dot(ray, up), 0.02), px = far * uPlace.z / sqrt(slant), shade = shadeAt(at), over = max(dot(up, uKey), 0.0);
+  float slant = max(-dot(ray, up), 0.02), px = far * uPlace.z / sqrt(slant), shade = shadowOn(at), over = max(dot(up, uKey), 0.0);
   vec2 spot = at.xz + uPlace.xy;
   float fine = log2(px / 90.0), wide = log2(px / 460.0), field = log2(px / 9.0);
   vec4 shapes = textureLod(uForms, spot / 471e3, max(0.0, wide)), small = textureLod(uForms, spot.yx / 92e3 + 0.37, max(0.0, fine));
