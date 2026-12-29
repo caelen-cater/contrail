@@ -219,7 +219,9 @@ void main() {
     vec3 at = uEye + ray * t;
     // Who creeps along the flank of a cloud for long has to hurry in the end, or the flank would show holes.
     float late = creeping / float(STEPS), h = heightOf(at), px = t * uPixel, fine = max(4.0, t * uStride) * (1.0 + 1.6 * float(i) / float(STEPS) + late * (2.0 + late * late * 40.0));
-    if (h > roof + 1.0 && t > 1.0 && dot(ray, upAt(at)) > 0.0) break;
+    float climbs = dot(ray, upAt(at));
+    if (h > roof + 1.0 && t > 1.0 && climbs > 0.0) break;
+    if (h < uField.w - 26.0 && climbs < 0.0) break;             // under all of them, on the way down
     vec2 s = shapeAt(at, h, max(0.0, log2(px / uGrain.x)));
     if (s.x > 0.0) {
       wasAt = t; wasOut = s.x; open = true;
@@ -271,7 +273,7 @@ void main() {
     if (left < 0.015) { left = 0.0; break; }
     t += width;
   }
-  if (i >= STEPS && t < end && creeping > 0.15 * float(STEPS)) {
+  if (i >= STEPS && t < end && creeping > 0.15 * float(STEPS) && heightOf(uEye + ray * t) > uField.w + 60.0) {
     // Out of steps in the folds of a flank: what lies behind them is cloud, lit as far as the coarse volume knows.
     if (ways < 0.1) {
       vec3 at = uEye + ray * t; float h = heightOf(at), depthTo = litSun(textureLod(uLit, inField(at + uKey * 120.0, h + uKey.y * 120.0), 0.0)); vec4 lit = textureLod(uLit, inField(at, h), 0.0);
