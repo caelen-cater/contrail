@@ -12,6 +12,11 @@ public final class MirrorFeed: @unchecked Sendable {
     private var last: Shot?
     private struct Shot { var buffer: CVPixelBuffer, sentAt: ContinuousClock.Instant, crop: CGRect?, turn: LKRTCVideoRotation }
     private var size = (width: 0, height: 0)
+    /// How many pictures are on their way through the encoder, and when the last one went there.
+    private var held = 0, heldAt: ContinuousClock.Instant?
+    /// An encoder that falls behind would collect them. Each takes several megabytes, of which the extension that sends the screen
+    /// of an iPhone has few, and each makes everything after it later. So the next one is left out.
+    private static let mostHeld = 4
     private var resized: (@Sendable (Int, Int) -> Void)?
     /// Where the sound goes in, when there is any.
     public let sound: MirrorSound?
@@ -83,17 +88,36 @@ public final class MirrorFeed: @unchecked Sendable {
         return size
     }
 
+    private func letGo() {
+        lock.lock()
+        held -= 1
+        lock.unlock()
+    }
+
     private func send(_ shot: Shot, at time: CMTime?) {
+        lock.lock()
+        // Somebody who keeps pictures for another reason must not hold up the rest for ever.
+        let isTooMuch = held >= Self.mostHeld && heldAt.map { $0.duration(to: .now) < .milliseconds(500) } == true
+        if !isTooMuch { (held, heldAt) = (held + 1, .now) }
+        lock.unlock()
+        if isTooMuch { return }
         let time = time.map { CMTimeGetSeconds($0) } ?? CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()))
         let buffer = shot.crop.map { crop in
-            LKRTCCVPixelBuffer(
+            HeldPicture(
                 pixelBuffer: shot.buffer, adaptedWidth: Int32(crop.width), adaptedHeight: Int32(crop.height),
                 cropWidth: Int32(crop.width), cropHeight: Int32(crop.height), cropX: Int32(crop.minX), cropY: Int32(crop.minY)
             )
-        } ?? LKRTCCVPixelBuffer(pixelBuffer: shot.buffer)
+        } ?? HeldPicture(pixelBuffer: shot.buffer)
+        buffer.gone = { [weak self] in self?.letGo() }
         let frame = LKRTCVideoFrame(buffer: buffer, rotation: shot.turn, timeStampNs: Int64(time * 1_000_000_000))
         source.capturer(capturer, didCapture: frame)
     }
+}
+
+/// A picture that says when nobody needs it any more.
+private final class HeldPicture: LKRTCCVPixelBuffer {
+    var gone: (@Sendable () -> Void)?
+    deinit { gone?() }
 }
 
 private extension CGRect {

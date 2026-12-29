@@ -50,6 +50,7 @@ if (port) {
   await sender.tell('pictures go')
   const all = await most(20)
   say(`at most with both. Without the pictures themselves ${(all - (drawing - connected)).toFixed(1)} MB`, all)
+  say('the most that it was at any moment since it began, all in all', ((await sender.tell('memory')).counts as Record<string, number>)['most memory in MB']!)
   // What it is, for whoever wants to make it less.
   for (const command of [['footprint', String(sender.id)], ['vmmap', '-summary', String(sender.id)], ['heap', '-s', String(sender.id)]]) {
     const run = spawn(command, { stdout: 'pipe', stderr: 'ignore', timeout: 40_000 }), text = await new Response(run.stdout).text()

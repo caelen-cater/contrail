@@ -36,7 +36,7 @@ public final class Puppet {
         if let own = more[word] { return try await own(rest) }
         switch word {
         case "state": break
-        case "memory": counts["memory in MB"] = memoryInUse
+        case "memory": (counts["memory in MB"], counts["most memory in MB"]) = memoryInUse
         case "input": display?.input()
         case "allow", "deny":
             guard let display, let question = display.question else { throw Unable() }

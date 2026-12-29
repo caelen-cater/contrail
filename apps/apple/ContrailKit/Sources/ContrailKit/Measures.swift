@@ -56,18 +56,20 @@ public struct Ages: Sendable {
     }
 }
 
-/// The memory that the system holds against this program, in megabytes: on Apple's systems the number that ends an extension.
-public var memoryInUse: Double {
+/// The memory that the system holds against this program, in megabytes, and the most that it ever was: on Apple's systems the
+/// number that ends an extension.
+public var memoryInUse: (now: Double, most: Double) {
     #if canImport(Darwin)
     var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
     let status = withUnsafeMutablePointer(to: &info) { info in
         info.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
     }
-    return status == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+    return status == KERN_SUCCESS ? (Double(info.phys_footprint) / 1_048_576, Double(info.ledger_phys_footprint_peak) / 1_048_576) : (0, 0)
     #else
     let status = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
     let line = status.split(separator: "\n").first { $0.hasPrefix("RssAnon:") }?.split(whereSeparator: \.isWhitespace)
-    return (line.flatMap { $0.count > 1 ? Double($0[1]) : nil } ?? 0) / 1_024
+    let now = (line.flatMap { $0.count > 1 ? Double($0[1]) : nil } ?? 0) / 1_024
+    return (now, now)
     #endif
 }
 #endif
