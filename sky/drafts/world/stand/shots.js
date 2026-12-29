@@ -8,8 +8,10 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 /** Bearing from north (-z) through east (+x), and height, both in degrees. */
 export const towards = (bearing, height) => [Math.sin(bearing * R) * Math.cos(height * R), Math.sin(height * R), -Math.cos(bearing * R) * Math.cos(height * R)]
 
+/** `look` is a direction as somebody would name it who stands upright at that place. */
 export function frameOf({ time, position, look, fov = 50, near = 1, far = 6e5, exposure = 1, sun, moon = [150, 35], moonStrength = 0, size }) {
-  const forward = unit(look), side = unit(cross(forward, [0, 1, 0])), up = cross(side, forward), f = 1 / Math.tan(fov * R / 2)
+  // Up is where the earth's middle is not: 26 km from the origin that is a quarter of a degree off, and a horizon shows it
+  const down = [position[0], position[1] + 6371e3, position[2]], plumb = unit(down), lean = dot([plumb[0], 0, plumb[2]], look), forward = unit([look[0] + plumb[0] * look[1], look[1] - lean, look[2] + plumb[2] * look[1]]), side = unit(cross(forward, plumb)), up = cross(side, forward), f = 1 / Math.tan(fov * R / 2)
   const view = new Float32Array([side[0], up[0], -forward[0], 0, side[1], up[1], -forward[1], 0, side[2], up[2], -forward[2], 0, -dot(side, position), -dot(up, position), dot(forward, position), 1])
   const projection = new Float32Array([f * size[1] / size[0], 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0])
   const height = sun[1], night = smooth(0, -9, height)
@@ -27,7 +29,7 @@ export function exposureFor(height) {
 const bearingOf = (x, z) => Math.atan2(x, -z) / R
 const strip = (sun, more = {}) => (t, world, size) => {
   const { hill, town } = world.land, at = world.stand(hill.x, hill.z, 40)
-  return frameOf({ time: 700 + t, position: at, look: towards(bearingOf(town.x - hill.x, town.z - hill.z) + 6, 25.8), fov: 56, near: 4, exposure: exposureFor(sun[1]), sun, size, ...more })
+  return frameOf({ time: 700 + t, position: at, look: towards(bearingOf(town.x - hill.x, town.z - hill.z) + 6, 23.7), fov: 56, near: 4, exposure: exposureFor(sun[1]), sun, size, ...more })
 }
 
 /** From the start of a flight, 10,600 m up, to the window of the house. `u` runs from 0 to 1, and as well backwards. */
