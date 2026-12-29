@@ -10,7 +10,7 @@ export function buildSolids(solid, land, heightAt) {
   const { harbour, church, town } = land, anchor = [town.x, 0, town.z], local = line => line.map(([x, z]) => [x - town.x, z - town.z]), s = new Shape()
   const seaward = line => { const m = line.length >> 1, a = line[m - 1], b = line[m]; return -(b[1] - a[1]) * harbour.out[0] + (b[0] - a[0]) * harbour.out[1] > 0 }
   const quay = local(harbour.quay), q = seaward(harbour.quay)
-  s.along(quay, q ? 7.5 : 0.5, q ? 0.5 : 7.5, -2, harbour.top + 0.12, STONE, STUFF.stone, STUFF.paving, PAVE)
+  s.along(quay, q ? 7.5 : 2.7, q ? 2.7 : 7.5, -2, harbour.top + 0.12, STONE, STUFF.stone, STUFF.paving, PAVE)
   const pier = local(harbour.pier), flip = (() => { const m = Math.floor(pier.length * 0.3), a = pier[m], b = pier[m + 1], n = [-(b[1] - a[1]), b[0] - a[0]]; return n[0] * harbour.quay[0][0] + n[1] * harbour.quay[0][1] - n[0] * harbour.pier[m][0] - n[1] * harbour.pier[m][1] > 0 })()
   s.along(pier, 3.4, 3.4, -3, 2.9, STONE, STUFF.stone, STUFF.paving, PAVE)
   s.along(pier, flip ? 3.4 : -2.6, flip ? -2.6 : 3.4, 2.8, 4.1, STONE, STUFF.stone, STUFF.stone)
