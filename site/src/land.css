@@ -243,7 +243,7 @@ form.code .code-says:empty { margin-top: 0; }
 .known svg { flex: none; color: var(--colour-text-on-ink-soft); }
 .flying .hero :is(.code-hint, .code-says, .code-go, .known, .say, .down), .flying .top nav { opacity: 0 !important; transition: opacity 240ms linear; }
 /* An empty box shows what a code looks like, faintly, with the small trail between its halves, so that it is seen to be the place for one. */
-.code-ghost { position: absolute; inset: 0; pointer-events: none; opacity: 0; color: rgb(255 255 255 / .2); }
+.code-ghost { position: absolute; inset: 0; pointer-events: none; opacity: 0; color: rgb(255 255 255 / .3); }
 .code-box input:placeholder-shown ~ .code-ghost { opacity: 1; }
 .code-ghost .code-dash::after { opacity: .62; }
 .code-ghost .code-dash::before { opacity: .8; }
@@ -273,7 +273,8 @@ form.code .code-says:empty { margin-top: 0; }
 
 /* With the flight the legs stand in the air, apart from each other, and their words come and go with the camera's
    holds (--said, from land.ts). A leg whose content fits the window is held still for a while. */
-.flown .leg { padding: 0; background: none; margin-top: var(--gap, 14vh); }
+.flown .leg { padding: 0; background: none; margin-top: var(--gap, -40vh); }
+.flown .leg.off { pointer-events: none; }
 .send { --hold: 40vh; }
 .route { --hold: 45vh; }
 .waits { --hold: 50vh; }
@@ -288,7 +289,7 @@ form.code .code-says:empty { margin-top: 0; }
 .leg.name h2 { max-width: 15.5em; }
 .leg.name h2 span { display: block; }
 .leg.name h2 span + span { margin-top: .5em; color: rgb(255 255 255 / .86); }
-.flown .leg.name { height: 152vh; margin-top: -70vh; pointer-events: none; }
+.flown .leg.name { height: 130vh; margin-top: -70vh; pointer-events: none; }
 .flown .leg.name .leg-in { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: start; padding-top: clamp(5.5rem, 14vh, 9rem); opacity: 1; }
 .flown .leg.name h2 { text-shadow: 0 0 1.4em rgb(10 22 60 / .55); }
 .flown .leg.name h2 span { color: #fff; opacity: var(--said, 0); transform: translate3d(0, var(--shift, 0), 0); will-change: opacity, transform; }
@@ -521,7 +522,11 @@ form.code .code-says:empty { margin-top: 0; }
 .way-ground { stroke: rgb(255 255 255 / .22); stroke-width: 1; }
 .way-end rect { fill: #0a1220; stroke: rgb(255 255 255 / .5); stroke-width: 1.2; }
 .way-end .lit { fill: #1d3b63; stroke: none; }
-.way-tv .lit { fill: #d59a6c; opacity: calc(.2 + .8 * var(--played, 1)); }
+.way-tv .lit { fill: #d59a6c; opacity: calc(.16 + .84 * var(--played, 1)); }
+.way-wide .way-tv .lit { fill: url(#way-sky-wide); }
+.way-tall .way-tv .lit { fill: url(#way-sky-tall); }
+.way-end .way-streak { stroke: #fff; stroke-width: 2.2; opacity: calc(.9 * var(--played, 1)); }
+.way-tall .way-streak { stroke-width: 1.4; }
 .way-end path, .way-mid path { fill: none; stroke: rgb(255 255 255 / .5); stroke-width: 1.2; stroke-linecap: round; }
 .way-mid circle { fill: #0a1220; stroke: rgb(255 255 255 / .7); stroke-width: 1.2; }
 .way-hello { fill: none; stroke: rgb(255 255 255 / .62); stroke-width: 1.3; stroke-linecap: round; stroke-dasharray: 1 7; opacity: var(--hello, 1); }
@@ -631,7 +636,8 @@ figure.code .s, figure.code .k { color: var(--mark-1-on-ink); }
 .flown.roomy .wall { visibility: visible; }
 .flown .wall .frame { padding: 0; border-radius: 0; background: none; box-shadow: 0 0 0 1px #05070c, 0 0 46px 6px rgb(96 140 255 / .2), 0 0 150px 30px rgb(80 120 230 / .14); }
 .flown .wall .screen { border-radius: 0; }
-.flown .last-words { width: min(100%, 27rem); }
+.flown .last-words { width: min(100%, 31.5rem); }
+.flown:not(.under) .last form.code { --size: clamp(2.25rem, calc(var(--beside, 27rem) / 7.4), 4.25rem); }
 .flown.under .last .leg-in { align-content: start; justify-items: center; padding-top: calc(var(--under, 60vh) + clamp(1.25rem, 4vh, 2.5rem)); }
 .flown.under .last-words { width: min(100%, 30rem); }
 @media (max-height: 760px) { .flown.under .last .code-hint { display: none; } }
@@ -652,17 +658,17 @@ footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5
 .living .air-sky { opacity: 1; }
 /* The hour, the height and the place, beside the name of each part. */
 .story .pos { display: block; margin: .7rem 0 0 1.45em; }
-.pos { margin-left: 1.4em; font: 430 .75rem / 1 var(--mono); letter-spacing: .02em; text-transform: none; color: rgb(255 255 255 / .74); white-space: nowrap; }
+.pos { margin-left: 1.4em; font: 430 .75rem / 1 var(--mono); letter-spacing: .02em; text-transform: none; color: rgb(255 255 255 / .9); white-space: nowrap; }
 @media (max-width: 599px) { .pos { display: block; margin: .7rem 0 0 1.45em; } }
 /* Shade under the column of words and nowhere else, without an edge: it comes and goes with them. */
 .flown .leg.held > .leg-in::before, .told .story-pin::before, .flown .leg.name .leg-in::before, .flown .approach-in::before {
   content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(50% - 50vw); width: 100vw; pointer-events: none;
-  background: linear-gradient(90deg, rgb(4 8 20 / var(--shade, .5)), rgb(4 8 20 / calc(var(--shade, .5) * .62)) 38%, rgb(4 8 20 / 0) 72%);
+  background: linear-gradient(90deg, rgb(4 8 20 / var(--shade, .5)), rgb(4 8 20 / calc(var(--shade, .5) * .7)) 40%, rgb(4 8 20 / 0) 78%), linear-gradient(rgb(4 8 20 / calc(var(--shade, .5) * .5)), rgb(4 8 20 / 0) 42%);
 }
 .flown .leg.held > .leg-in, .told .story-pin, .flown .leg.name .leg-in, .flown .approach-in { position: sticky; isolation: isolate; }
 .flown .leg.name .leg-in::before { opacity: var(--shaded, 0); --shade: .3; }
-.told .story-pin::before { --shade: .34; }
-.send { --shade: .46; } .route { --shade: .5; } .waits { --shade: .5; }
+.told .story-pin::before { --shade: .44; }
+.send { --shade: .56; } .route { --shade: .6; } .waits { --shade: .62; }
 .flown .approach-in::before { --shade: .55; background: linear-gradient(0deg, rgb(4 8 20 / .6), rgb(4 8 20 / 0) 60%); }
 /* A leg that is read while it moves, as on a phone, has the shade under all of it. */
 .flown .leg:not(.held, .story, .name, .last) > .leg-in { position: relative; isolation: isolate; }

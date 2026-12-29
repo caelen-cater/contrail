@@ -17,8 +17,9 @@ const SIZES = {
   nojs: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, javaScriptEnabled: false },
 }
 mkdirSync(out, { recursive: true })
-const browser = await chromium.launch()
-const context = await browser.newContext(SIZES[size])
+// On a Mac with a graphics card: CARD=1, and the query sky=auto waits for the living sky as a visitor's computer would choose it.
+const browser = await chromium.launch(process.env.CARD ? { args: ['--ignore-gpu-blocklist', '--enable-gpu', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] } : {})
+const context = await browser.newContext({ ...SIZES[size], bypassCSP: true })
 const page = await context.newPage()
 page.on('console', m => { if (m.type() === 'error') console.log('console:', m.text()) })
 page.on('pageerror', e => console.log('error:', String(e)))
@@ -27,8 +28,9 @@ if (size !== 'nojs') await page.waitForFunction(() => document.documentElement.c
 await page.addStyleTag({ content: 'html { scroll-behavior: auto !important }' }).catch(() => {})
 await page.waitForTimeout(1800)
 // With ?sky=low and the like the living sky is asked for, also where there is no graphics card: wait until it flies.
-const living = /sky=(best|good|low|least)/.test(query)
+const living = /sky=(auto|best|good|low|least)/.test(query)
 if (living) { await page.evaluate(() => window.flight.stage.start()); await page.waitForFunction(() => window.flight.stage.live || /slow|failed|webgl|software|small|halffloat/.test(window.flight.stage.said), null, { timeout: 240_000 }); console.log('the sky is', await page.evaluate(() => window.flight.stage.said)) }
+const pace = () => page.evaluate(() => JSON.stringify(window.flight.stage.pace))
 const h = SIZES[size].viewport.height
 const total = await page.evaluate(() => document.documentElement.scrollHeight)
 let ys
@@ -42,4 +44,5 @@ for (let y of ys) {
   await page.waitForTimeout(size === 'nojs' ? 200 : living ? Number(process.env.SETTLE ?? 2500) : 900)
   await page.screenshot({ path: `${out}/${name}-${String(i++).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 86 })
 }
+if (living) console.log('at the end:', await pace())
 await browser.close()

@@ -85,7 +85,7 @@ function hang(): void {
   root.classList.toggle('under', under)
   if (under) root.style.setProperty('--under', `${Math.round(down + high)}px`)
   const room = under ? '' : `${Math.round(beside / 8) * 8}px`
-  if (words && words.style.maxWidth !== room) words.style.maxWidth = room
+  if (words && words.style.maxWidth !== room) { words.style.maxWidth = room; words.style.setProperty('--beside', room || '100%') }
 }
 
 function paint(): void {

@@ -30,7 +30,10 @@ export interface Living extends Stage {
   /** Draws the picture of this state at once and waits for the card: for the tools that film the page. */
   shoot(state: State, clock: number): void
   readonly live: boolean
+  /** How far it is: waiting, fetching, starting, living, or why it is not there. */
   readonly said: string
+  /** The step the sky runs at, and the milliseconds of the card that a frame costs there, as far as it says. */
+  readonly pace: { step: string; cost: number; size: [number, number] } | null
 }
 
 /** How many pixels the picture may have: the engine draws its dear parts smaller still, by its own step. */
@@ -140,6 +143,7 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
   return {
     get live() { return live },
     get said() { return said },
+    get pace() { return sky && canvas ? { step: sky.quality, cost: sky.cost, size: [canvas.width, canvas.height] as [number, number] } : null },
     get ondraw() { return hook },
     set ondraw(listener) { hook = listener },
     start() {

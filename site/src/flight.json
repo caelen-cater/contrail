@@ -83,11 +83,11 @@
       "turn": {
         "wide": [
           0,
-          10
+          13
         ],
         "tall": [
           0,
-          18
+          20
         ]
       },
       "fov": {
@@ -106,8 +106,8 @@
         ]
       },
       "dim": {
-        "wide": 0.12,
-        "tall": 0.16
+        "wide": 0.14,
+        "tall": 0.2
       },
       "travel": 0.12,
       "where": "8:10 am · 10,900 m · Above the clouds",
@@ -180,8 +180,8 @@
         ]
       },
       "dim": {
-        "wide": 0.1,
-        "tall": 0.2
+        "wide": 0.16,
+        "tall": 0.24
       },
       "travel": 0.12,
       "where": "2:30 pm · 1,000 m · The coast",
@@ -217,8 +217,8 @@
         ]
       },
       "dim": {
-        "wide": 0.1,
-        "tall": 0.2
+        "wide": 0.2,
+        "tall": 0.26
       },
       "travel": 0.12,
       "where": "6:50 pm · 230 m · The harbour town",
@@ -254,8 +254,8 @@
         ]
       },
       "dim": {
-        "wide": 0.1,
-        "tall": 0.2
+        "wide": 0.2,
+        "tall": 0.26
       },
       "travel": 0.12,
       "where": "8:05 pm · 50 m · Over the fields",

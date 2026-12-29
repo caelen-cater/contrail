@@ -21,6 +21,16 @@ on:
       - 'design/fonts/**'
       - '.github/workflows/site.yml'
   workflow_dispatch:
+    inputs:
+      look:
+        description: 'Instead of the tests: pictures and films of the landing page with the living sky, on a machine with a graphics card'
+        type: boolean
+        default: false
+      machine:
+        description: 'The machine that looks'
+        type: choice
+        options: [macos-15, macos-26, macos-14]
+        default: macos-15
 
 permissions:
   contents: read
@@ -32,6 +42,7 @@ concurrency:
 jobs:
   engines:
     name: Site in ${{ matrix.browser }}
+    if: ${{ !inputs.look }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -55,3 +66,39 @@ jobs:
         working-directory: site
         env:
           BROWSER: ${{ matrix.browser }}
+
+  # Started by hand: gh workflow run site.yml -f look=true. The pictures and the films are in the artifact "look".
+  look:
+    name: The landing page on ${{ inputs.machine }}
+    if: ${{ inputs.look }}
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+        working-directory: site
+      - run: npx playwright install chromium
+        working-directory: site
+      - name: Pictures at forty places, and films of the scroll
+        working-directory: site
+        env: { CARD: '1' }
+        run: |
+          export PLAYWRIGHT="$PWD/"
+          bun tools/serve.ts 4400 &
+          sleep 3
+          base=http://127.0.0.1:4400
+          node tools/film.mjs $base look/film-desk 1280 720 sky=auto 6
+          node tools/film.mjs $base look/film-phone 390 844 sky=auto 6
+          SETTLE=1200 node tools/shots.mjs $base look/desk desk p n:40 sky=auto
+          SETTLE=1200 node tools/shots.mjs $base look/wide wide p n:40 sky=auto
+          SETTLE=1200 node tools/shots.mjs $base look/phone phone1 p n:40 sky=auto
+          node tools/contrast.mjs $base 1440 900 60 look/contrast-desk sky=auto
+          node tools/contrast.mjs $base 390 844 60 look/contrast-phone sky=auto
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: look, path: site/look, retention-days: 3, compression-level: 0 }
