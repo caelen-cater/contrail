@@ -80,7 +80,7 @@ The sky is drawn by [`sky/src`](../../../../../sky/README.md), which `../../sky`
 | `scene/outlook.js` | From the state to a moment: the view, the lens, the kind of weather |
 | `scene/bearing.js` | Which way the display looks |
 | `scene/glass.js`, `scene/look.js` | The frosted glass, and what the picture is like behind the words |
-| `stills/` | The finished pictures, made by `apps/receiver-linux/stills` |
+| `stills/` | The finished pictures, made by `apps/receiver-linux/stills`: every one for a display that lies and for one that stands upright (`-tall`) |
 
 **From the ground** the display stands on a hill over a bay, under the weather there is. The sun, the moon and the stars are as high as they are at that place at that time. Their bearing is another matter. The land is made up, so its north may lie anywhere, and the heavens turn about the hill a little slower or faster than they do outside: that way sunrise, sunset and the moon all come to pass in the picture, and not behind it.
 

@@ -11,7 +11,7 @@ const { kindOf, whenAndWhere } = await import(new URL('scene/outlook.js', screen
 const { placeOfZone, sunAt } = await import(new URL('scene/bearing.js', screen))
 const { mixtureOf } = await import(new URL('scene/pictures.js', screen))
 const { readLook } = await import(new URL('scene/look.js', screen))
-const { default: stills } = await import(new URL('stills/list.js', screen))
+const stills = (await import(new URL('stills/list.js', screen))).default.filter(still => still.shape !== 'tall') // which shape a display has says nothing of the hours
 
 const round = v => Math.round(v * 1e6) / 1e6
 const PLACES = [[41.88, -87.63], [60.17, 24.94], [-33.87, 151.21], [1.35, 103.8], [78.2, 15.6]]

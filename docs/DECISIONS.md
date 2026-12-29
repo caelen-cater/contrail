@@ -178,6 +178,10 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The accent colour is the teal of the mark.** It was orange before there was a mark, and the two together looked like two brands.
 - **`design/tokens.json` is the one tokens file**, and `design/tokens.css` is made from it, so that native apps can read the same source.
 - **The receiver UI is plain modules with no framework or build step.** It has to start fast on a Raspberry Pi Zero 2 W.
+- **The sky is judged by whether its pictures come when the screen wants them, and only then by what they cost.** A page that rests draws less often on purpose, a screen may have fifty turns a second, and a card with little to do slows down: each of these was once taken for a slow card, and the sky went down to its coarsest step while somebody read.
+- **A step of the sky says how many pixels it draws, not which share of the window.** A small window used to be drawn at a third of its pixels on a card that could draw all of them.
+- **A fair day has little high cloud.** Fibres over the whole sky are striking once. They were in nearly every picture of the display, and there they look like a painted effect.
+- **A display that stands upright has finished pictures of its own.** The wide ones were enlarged to nearly twice their size on it. They take 5 MB more in the program.
 
 ## Hosted relay
 
@@ -322,6 +326,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **A cast gets a new media connection when an address that it went out from is gone.** WebRTC moves to another network by itself, but the displays for Linux and Windows go on answering on the old one, and their picture stood still for ever.
 - **The service that films the screen ends itself, and nothing else ends it.** Android ends an app whose service is stopped before it could show its notification.
 - **On Android 10 to 13 a cast holds the older lock on the Wi-Fi.** The one for low latency works only while the app is in front, and a mirror is mostly of another app. From Android 14 on there is none for that.
+- **The whole suite runs every night as well.** The apps carry the engine of the sky and its pictures, which change more often than anything in `apps/android`, and starting twelve emulators for each of those changes would keep everybody waiting.
 
 ## Apple
 

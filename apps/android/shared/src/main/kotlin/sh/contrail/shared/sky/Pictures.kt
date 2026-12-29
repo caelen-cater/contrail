@@ -63,12 +63,13 @@ class Pictures(private val assets: AssetManager, private val pack: Pack = Pack.D
             Still(
                 row.getString("file"), row.getString("view") == "above", Kind.entries.single { it.word == row.getString("weather") }, row.getDouble("height"),
                 when (row.optString("side")) { "rising" -> Still.Side.RISING; "setting" -> Still.Side.SETTING; else -> null },
+                row.optString("shape") == "tall",
             )
         })
     }
 
     private fun mixture(moment: Moment, width: Int, height: Int): List<Pair<Still, Double>> = when (pack) {
-        Pack.DISPLAY -> display.mixture(moment)
+        Pack.DISPLAY -> display.mixture(moment, tall = height > width)
         Pack.QUIET -> quiet(if (height > width) "tall" else "wide").mixture(moment.copy(above = false, kind = Kind.FAIR))
     }
 

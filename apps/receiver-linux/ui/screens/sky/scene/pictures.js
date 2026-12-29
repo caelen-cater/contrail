@@ -13,8 +13,10 @@ const INSTEAD = { thunder: 'rain', rain: 'overcast', snow: 'overcast', fog: 'ove
 /** Degrees the sun goes round before and after its highest and its lowest place, in which morning turns into afternoon. */
 const TURN = 7
 
-/** Which pictures make the sky of a moment, and by which share: [[still, share], …]. */
-export function mixtureOf({ view, weather, height, past }, stills = STILLS) {
+/** Which pictures make the sky of a moment, and by which share: [[still, share], …]. `tall`: for a display that stands upright. */
+export function mixtureOf({ view, weather, height, past, tall = false }, stills = STILLS) {
+  const shaped = stills.filter(still => (still.shape === 'tall') === tall)
+  if (shaped.length) stills = shaped
   let kind = weather
   while (!stills.some(still => still.view === view && still.weather === kind) && INSTEAD[kind]) kind = INSTEAD[kind]
   let all = stills.filter(still => still.view === view && still.weather === kind)
@@ -113,7 +115,7 @@ export function makePictures(box) {
      * @returns whether there is a picture on the display now
      */
     async show(moment, { softly = 0, steps = 0 } = {}) {
-      const next = mixtureOf(moment), key = JSON.stringify([next.map(([still, share]) => [still.file, Math.round(share * 60)]), box.clientWidth, box.clientHeight])
+      const next = mixtureOf({ ...moment, tall: box.clientHeight > box.clientWidth }), key = JSON.stringify([next.map(([still, share]) => [still.file, Math.round(share * 60)]), box.clientWidth, box.clientHeight])
       if (!next.length || !box.clientWidth) return false
       if (key === shown) return true
       const mine = ++turn, images = await Promise.all(next.map(async ([still, share]) => [await load(still), share])).catch(() => null)

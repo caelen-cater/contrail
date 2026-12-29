@@ -23,14 +23,14 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: { part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }
+      matrix: { part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with: { node-version: 24 }
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
         working-directory: e2e/graphics
-      - run: node shoot.mjs shots --part "$PART/12" --only "$ONLY" --size "$SIZE" --quality "$QUALITY" --list "$LIST"
+      - run: node shoot.mjs shots --part "$PART/16" --only "$ONLY" --size "$SIZE" --quality "$QUALITY" --list "$LIST"
         working-directory: apps/receiver-linux/stills
         env: { PLAYWRIGHT: '${{ github.workspace }}/e2e/graphics/', PART: '${{ matrix.part }}', ONLY: '${{ inputs.only }}', SIZE: '${{ inputs.size }}', QUALITY: '${{ inputs.quality }}', LIST: "${{ inputs.list == 'web' && '../../web/tools/skies.mjs' || inputs.list == 'docs' && '../../../docs/home-screens/pictures.mjs' || './stills.mjs' }}" }
       - if: always()

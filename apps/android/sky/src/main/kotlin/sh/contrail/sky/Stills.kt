@@ -4,8 +4,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** A finished picture of the sky, drawn beforehand by the engine in `sky/`. A picture without a [side] is good for the morning and the evening. */
-data class Still(val file: String, val above: Boolean, val kind: Kind, val height: Double, val side: Side? = null) {
+/** A finished picture of the sky, drawn beforehand by the engine in `sky/`. A picture without a [side] is good for the morning and the evening, and a [tall] one is for displays that stand upright. */
+data class Still(val file: String, val above: Boolean, val kind: Kind, val height: Double, val side: Side? = null, val tall: Boolean = false) {
     enum class Side { RISING, SETTING }
 }
 
@@ -18,8 +18,9 @@ data class Still(val file: String, val above: Boolean, val kind: Kind, val heigh
  */
 class Stills(private val all: List<Still>) {
     /** Which pictures make the sky of a moment, and by which share. The shares add up to one. */
-    fun mixture(moment: Moment): List<Pair<Still, Double>> {
-        val here = all.filter { it.above == moment.above }.ifEmpty { all }
+    fun mixture(moment: Moment, tall: Boolean = false): List<Pair<Still, Double>> {
+        val shaped = all.filter { it.tall == tall }.ifEmpty { all }
+        val here = shaped.filter { it.above == moment.above }.ifEmpty { shaped }
         var kind: Kind? = moment.kind
         while (kind != null && here.none { it.kind == kind }) kind = INSTEAD[kind]
         val good = if (kind == null) here else here.filter { it.kind == kind }

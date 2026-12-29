@@ -64,6 +64,16 @@ class SameSkyTest {
     }
 
     @Test
+    fun `a display that stands upright has pictures of its own, and those of the others while there are none`() {
+        val noon = Moment(false, Kind.CLEAR, 40.0, 0.0)
+        val wide = Still("wide", false, Kind.CLEAR, 40.0)
+        val tall = Still("tall", false, Kind.CLEAR, 40.0, tall = true)
+        assertEquals(listOf(tall), Stills(listOf(wide, tall)).mixture(noon, tall = true).map { it.first })
+        assertEquals(listOf(wide), Stills(listOf(wide, tall)).mixture(noon).map { it.first })
+        assertEquals(listOf(wide), Stills(listOf(wide)).mixture(noon, tall = true).map { it.first })
+    }
+
+    @Test
     fun `the same pictures are mixed by the same shares`() {
         for (row in rows("mixtures")) {
             val mixture = stills.mixture(Moment(row.text(0) == "above", kind(row.text(1)), row.number(2), row.number(3)))

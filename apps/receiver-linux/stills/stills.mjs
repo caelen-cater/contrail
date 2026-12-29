@@ -33,7 +33,10 @@ function hourFor(height, rising) {
   return Math.round(low % 24 * 1000) / 1000
 }
 
-export const STILLS = ROWS.flatMap(({ view, weather, ask, t, at }) => at.split(' ').map(name => {
+// Every one twice: for displays that lie, and for those that stand upright, which would enlarge a third of the other to their height.
+const SHAPES = [{ end: '' }, { end: '-tall', shape: 'tall', size: [1080, 1920] }]
+
+export const STILLS = SHAPES.flatMap(({ end, ...shape }) => ROWS.flatMap(({ view, weather, ask, t, at }) => at.split(' ').map(name => {
   const [height, side] = SUN[name], hour = name === 'night' ? 21.6 : hourFor(height, side === 'rising')      // the night has the moon up
-  return { file: `${view}-${weather}-${name}.webp`, view, weather, height, ...(side && { side }), ask: `${ask}&view=${view}&hour=${hour}&t=${t}` }
-}))
+  return { file: `${view}-${weather}-${name}${end}.webp`, ...shape, view, weather, height, ...(side && { side }), ask: `${ask}&view=${view}&hour=${hour}&t=${t}` }
+})))

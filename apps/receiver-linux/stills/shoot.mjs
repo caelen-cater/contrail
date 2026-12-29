@@ -44,7 +44,7 @@ for (const still of wanted) {
       pen.imageSmoothingQuality = 'high'; pen.translate(0, copy.height); pen.scale(1, -1); pen.drawImage(image, 0, 0, copy.width, copy.height)
       return readLook(pen.getImageData(0, 0, copy.width, copy.height))
     }, `data:image/png;base64,${png.toString('base64')}`)
-    const { ask, ...known } = still
+    const { ask, size, ...known } = still
     await writeFile(join(out, `${name}.json`), JSON.stringify({ ...known, look }, (_, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)))
     console.log(`${name}: ${Math.round((Date.now() - began) / 1000)} s`)
   } catch (error) { failed++; console.log(`${name}: ${String(error).split('\n')[0]}`) }

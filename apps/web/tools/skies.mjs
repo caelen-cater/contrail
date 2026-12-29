@@ -5,7 +5,7 @@
 //   python3 apps/web/tools/skies.py <folder>
 //
 // Without a graphics card that takes a minute or more for each, so .github/workflows/stills.yml does it too (-f list=web).
-const SHAPES = { wide: [1920, 1080], tall: [780, 1688] }
+const SHAPES = { wide: [1920, 1080], tall: [1080, 2338] }
 // `hour` is an hour of the scene's model day, with the sun up from 6.1 to 18.9, and `t` the second that its clouds are held at.
 // The page's own sky is a quiet one (WEATHER in apps/web/src/ui/sky.ts): some small clouds, and next to nothing over them.
 const QUIET = '&weather=few&low=16&mid=0&high=5'
