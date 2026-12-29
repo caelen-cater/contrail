@@ -158,7 +158,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   /** For whoever wants to know what each piece of a frame costs. */
   const done = name => sky.watch?.(name)
   const swap = list => list.push(list.shift())
-  let often = 0, haste = 0, turn = 0, apart = 1
+  let often = 0, haste = 0, turn = 0, apart = 1, lens = 90 // lens: how many metres ahead of the camera vapour is thinner
   const spotOf = (n, often) => { const spots = NUDGES[often], spot = spots[n % spots.length], round = 1 + Math.floor(n / spots.length) % 16; return [spot[0] + halton(round, 2), spot[1] + halton(round, 3)] }
 
   /** From below, a closed cover is soft and has no sun in it: that asks for less. */
@@ -168,6 +168,8 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     const { position } = frame.camera, before = last?.clouds, high = heightOf(position)
     // On a fast way down from far above, or up there, what was before is of little use, and there is little else to draw: more rays then.
     haste = before ? smooth(0.008, 0.025, long(less(position, before.position)) / apart / Math.max(high - 3000, 1500)) : 0
+    // Who is fast goes into a cloud and out of it by degrees and not within one picture.
+    lens = before ? mix(lens, clamp(90 + 7 * long(less(position, before.position)) / apart, 90, 1100), 0.2) : 90; shared.lens = lens
     // Clouds that come and go within seconds are no reason to trust the pictures before them.
     const pace = paceOf(last?.weather, frame.weather); haste = Math.max(haste, 0.75 * smooth(0.3, 3, pace))
     const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : pace > 1 ? Math.min(3, q.often) : covered() ? Math.max(4, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)

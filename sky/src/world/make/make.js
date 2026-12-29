@@ -5,6 +5,7 @@ import { clamp, dice, mix, noise, smooth, unit2 } from './noise.js'
 import { distances, evenly, lengthOf, rounded, toStretch, trace } from './lines.js'
 import { findRivers, layFloors } from './rivers.js'
 import { findPlaces, joinPlaces } from './roads.js'
+import { journey } from '../../journey.js'
 import { Taken, buildHarbour, buildHouses, findHarbour, layStreets, lightStreets } from './town.js'
 
 /** Cells of each map, from the town outwards. A map has `n` by `n` of them, and each is four times as coarse as the one before. */
@@ -177,6 +178,10 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
     const s = close.slope(x, z, 80), score = h * 0.012 - Math.max(free, -20) * 0.05 - Math.hypot(...s) * 3 - west * 1.1 - Math.abs(r - 2600) * 0.0004
     if (!hill || score > hill.score) hill = { score, x, z, look: Math.atan2(look[0], look[1]), h }
   }
+
+  // Nothing grows where the flight to the house comes down
+  const way = Array.from({ length: 60 }, (_, i) => journey(0.87 + 0.13 * i / 59, { home: { at: [home.x, 0, home.z], look: [home.look[0], 0, home.look[1]] }, town: { at: [middle[0], 0, middle[1]] } }).camera.position)
+  for (let i = trees.length - 1; i >= 0; i--) { const [x, z] = trees[i], near = way.findIndex(p => Math.hypot(p[0] - x, p[2] - z) < 11); if (near >= 0) trees.splice(i, 1) }
 
   // The maps, from the town outwards
   const halfway = [(middle[0] + home.x) / 2 + harbour.out[0] * 160, (middle[1] + home.z) / 2 + harbour.out[1] * 160]
