@@ -1,0 +1,182 @@
+[
+ {
+  "name": "fall-wide",
+  "page": "three/index.html?film=1&shot=cruise&sun=250,6&high=10600&fov=55&turn=0&pitch=-7&light=7",
+  "width": 1920,
+  "height": 1080,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "fall-tall",
+  "page": "three/index.html?film=1&shot=cruise&sun=250,6&high=10600&fov=80&turn=0&pitch=-12&light=7",
+  "width": 1080,
+  "height": 1920,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "tops-wide",
+  "page": "three/index.html?film=1&shot=cruise&sun=250,4&high=6200&fov=55&turn=0&pitch=7&light=9",
+  "width": 1920,
+  "height": 1080,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "tops-tall",
+  "page": "three/index.html?film=1&shot=cruise&sun=250,4&high=6200&fov=80&turn=0&pitch=14&light=9",
+  "width": 1080,
+  "height": 1920,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "among-wide",
+  "page": "three/index.html?film=1&shot=cruise&sun=250,4&high=3900&fov=55&turn=0&pitch=-8&light=9",
+  "width": 1920,
+  "height": 1080,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "among-tall",
+  "page": "three/index.html?film=1&shot=cruise&sun=250,4&high=3900&fov=80&turn=0&pitch=-8&light=9",
+  "width": 1080,
+  "height": 1920,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "sea-wide",
+  "page": "world/index.html?film=1&shot=free&at=-2432,1500,8746&look=20,-10&fov=50&sun=300,5&exposure=2.3&near=60",
+  "width": 1920,
+  "height": 1080,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "sea-tall",
+  "page": "world/index.html?film=1&shot=free&at=-2432,1500,8746&look=20,-14&fov=78&sun=300,5&exposure=2.3&near=60",
+  "width": 1080,
+  "height": 1920,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "dusk-wide",
+  "page": "world/index.html?film=1&shot=free&at=-1075,420,2746&look=35,-4&fov=50&sun=305,-1.5&exposure=18&near=20",
+  "width": 1920,
+  "height": 1080,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "dusk-tall",
+  "page": "world/index.html?film=1&shot=free&at=-1075,420,2746&look=35,-6&fov=78&sun=305,-1.5&exposure=18&near=20",
+  "width": 1080,
+  "height": 1920,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "town-wide",
+  "page": "world/index.html?film=1&shot=free&at=-202,160,1137&look=45,-6&fov=50&sun=308,-4&exposure=100&near=8",
+  "width": 1920,
+  "height": 1080,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "town-tall",
+  "page": "world/index.html?film=1&shot=free&at=-202,160,1137&look=45,-9&fov=78&sun=308,-4&exposure=100&near=8",
+  "width": 1080,
+  "height": 1920,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "field-wide",
+  "page": "world/index.html?film=1&shot=free&at=447,22,456&look=50,-3&fov=50&sun=310,-5.5&exposure=135&near=1",
+  "width": 1920,
+  "height": 1080,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "field-tall",
+  "page": "world/index.html?film=1&shot=free&at=447,22,456&look=50,-5&fov=78&sun=310,-5.5&exposure=135&near=1",
+  "width": 1080,
+  "height": 1920,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "house-wide",
+  "page": "world/index.html?film=1&shot=free&at=611,3.2,317&look=51.8,0&fov=42&sun=312,-6.5&exposure=150&near=0.5",
+  "width": 1920,
+  "height": 1080,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "house-tall",
+  "page": "world/index.html?film=1&shot=free&at=611,3.2,317&look=51.8,0&fov=62&sun=312,-6.5&exposure=150&near=0.5",
+  "width": 1080,
+  "height": 1920,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "window-wide",
+  "page": "world/index.html?film=1&shot=free&at=639.4,2.6,294.3&look=51.8,0&fov=42&sun=312,-6.5&exposure=150&near=0.3",
+  "width": 1920,
+  "height": 1080,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "window-tall",
+  "page": "world/index.html?film=1&shot=free&at=639.4,2.6,294.3&look=51.8,0&fov=62&sun=312,-6.5&exposure=150&near=0.3",
+  "width": 1080,
+  "height": 1920,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "room-wide",
+  "page": "world/index.html?film=1&shot=free&at=643.7,2.4,290.9&look=51.8,0&fov=50&sun=312,-6.5&exposure=150&near=0.2",
+  "width": 1920,
+  "height": 1080,
+  "stills": [
+   0.5
+  ]
+ },
+ {
+  "name": "room-tall",
+  "page": "world/index.html?film=1&shot=free&at=643.7,2.4,290.9&look=51.8,0&fov=70&sun=312,-6.5&exposure=150&near=0.2",
+  "width": 1080,
+  "height": 1920,
+  "stills": [
+   0.5
+  ]
+ }
+]
