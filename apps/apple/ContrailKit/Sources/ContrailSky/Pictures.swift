@@ -23,14 +23,14 @@ public struct SkyPicture: Sendable {
 /// Mixes the sky of an hour from the finished pictures that come with the app (scripts/sky.sh): those of the receiver for Linux,
 /// or the quiet ones of the page that sends. It happens a few times an hour, and nothing runs in between.
 struct Pictures: SkyPainter {
-    let folder: URL, stills: Stills
+    let folder: URL, stills: SkyStills
 
     /// - Parameter folder: `sky`, among the resources of the app.
     init(_ pack: SkyStage.Pack, in folder: URL) throws {
         switch pack {
         case .display:
             self.folder = folder.appendingPathComponent("stills")
-            stills = try Stills(list: Data(contentsOf: self.folder.appendingPathComponent("list.js")))
+            stills = try SkyStills(list: Data(contentsOf: self.folder.appendingPathComponent("list.js")))
         case .quiet:
             self.folder = folder.appendingPathComponent("quiet")
             stills = .quiet

@@ -53,10 +53,9 @@ private struct Finished: View {
     var body: some View {
         GeometryReader { box in
             ZStack {
-                let look = stage.guess, foot = Color(.sRGB, red: look.ground.x, green: look.ground.y, blue: look.ground.z)
+                let look = stage.guess, sky = colour(look.ground), land = colour(look.ground * 0.55)
                 LinearGradient(stops: [
-                    .init(color: Color(.sRGB, red: look.top.x, green: look.top.y, blue: look.top.z), location: 0), .init(color: foot, location: 0.9),
-                    .init(color: foot.mixed(0.55, look.ground), location: 0.9), .init(color: foot.mixed(0.55, look.ground), location: 1),
+                    .init(color: colour(look.top), location: 0), .init(color: sky, location: 0.9), .init(color: land, location: 0.9), .init(color: land, location: 1),
                 ], startPoint: .top, endPoint: .bottom)
                 if let before { layer(before, box.size) }
                 if let now { layer(now, box.size).opacity(coming) }
@@ -100,10 +99,7 @@ private struct Finished: View {
     }
 }
 
-private extension Color {
-    /// So much of a colour, and black.
-    func mixed(_ part: Double, _ of: SIMD3<Double>) -> Color { Color(.sRGB, red: of.x * part, green: of.y * part, blue: of.z * part) }
-}
+private func colour(_ of: SIMD3<Double>) -> Color { Color(.sRGB, red: of.x, green: of.y, blue: of.z) }
 
 #if canImport(UIKit)
 private struct Living: UIViewRepresentable {

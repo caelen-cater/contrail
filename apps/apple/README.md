@@ -64,7 +64,7 @@ Choose the scheme `ContrailPhone`, `ContrailTV` or `ContrailMac` and press Run. 
 | --- | --- |
 | `ContrailKit` | The core with its sockets, clock and keychain. `DisplayModel` is a display, `SenderModel` and `DisplayLink` are somebody who shares, and `Sharing` is what they are showing, from the choice to the end. `SendView` is everything that a screen of theirs says, as one value. `Finder` and `Doorway` find each other on the network, and `FileDrawer` reads the files of the other device. `Words` has every sentence |
 | `ContrailMedia` | `ScreenPlayer` plays what is cast, with AVFoundation and WebRTC. `MirrorPeer` and `FilePeer` send, and `CameraShare` is the camera. No more than three pictures wait for the encoder, because the extension has no memory for a queue |
-| `ContrailSky` | The living sky of the home screen, drawn with Metal |
+| `ContrailSky` | The sky: which finished pictures make an hour, what the words in front of them wear, and when the living sky comes out from behind them. See [The sky](#the-sky) |
 | `ContrailLook` | Type, colours, `Paper` with the card, its buttons and its lines, `Icon`, `CodeLine` to type a code on, the face of the home screen, the question, and `DisplayStage`, which takes the display from home through black to a cast and back |
 | `contrail-probe` | The package without a screen, for tests |
 
@@ -81,14 +81,26 @@ These are in the repository.
 | Script | Makes | From |
 | --- | --- | --- |
 | `scripts/tokens.mjs` | `ContrailLook/Tokens.swift` | `design/tokens.json` |
-| `scripts/sky-shader.mjs` | `ContrailSky/Resources/Sky.metal` | The WebGL shaders of the painted sky, `sky/painted` |
-| `scripts/sky-fixtures.mjs` | What the tests hold the sky against | Its almanac, palette, flights and noise |
 | `scripts/icons.cjs` | The app icons | `design/icons` |
 | `scripts/licences.sh` | `ContrailLook/Resources/Licences.txt` | The core's crates, WebRTC and Mona Sans |
 
 `project.yml` takes the names and the team from `Signing.xcconfig`. The apps' parts are in `Phone/`, `Broadcast/`, `Share/`, `TV/` and `Mac/`.
 
-The sky is the one of the receiver for Linux, so a change to it belongs there. Then run the two scripts. `scripts/sky-preview/preview.sh` paints it on a machine without Metal, by compiling the shader as C++.
+## The sky
+
+It is the one of every other display, and nothing of it is kept here. `scripts/sky.sh` copies it into the apps while Xcode builds them.
+
+| | Where it is from | Where it is seen |
+| --- | --- | --- |
+| Finished pictures of a display, for every weather and from two places | `apps/receiver-linux/ui/screens/sky/stills` | On every display, at once |
+| Quiet pictures of a fair sky | `apps/web/skies` | Behind the app's own screens on an iPhone and an iPad, and in the small picture of a display on both and on a Mac. They stay pictures: words and a card stand on them, and a device in the hand has better uses for its battery |
+| The living sky: a page, the scene that all displays have, and the engine | `apps/android/shared/src/main/assets/sky`, `apps/receiver-linux/ui/screens/sky/scene` and `sky/src` | On an iPhone, an iPad and a Mac as a display, a few seconds after the picture |
+
+`SkyStage` decides, and `SkyView` shows. The living sky comes out from behind its picture when the device has 3 GB of memory, is neither saving its battery nor too hot, when nobody has asked for less motion, and when its graphics card keeps up, which the page finds out by itself. When one of these changes the picture comes back first, and then the page is closed. It is closed for a cast as well, and when the app is in the background. A card that was too slow is not asked again until the app or the system is another one.
+
+`SkyWindow` is the web view. It is given one folder of the app under an address of its own, with a policy that forbids everything else, so it has no way to a network. It takes no touches and no keys, and talks to the app over one message port, in the words of `page.js`.
+
+The numbers of the finished pictures (`Sun`, `SkyWorld`, `SkyStills`, `SkyLook`, `Ink`) are held to the display for Linux by `ContrailSkyTests`, which reads the answers that `node apps/android/tools/sky.mjs` has written down.
 
 ## Test
 
@@ -107,6 +119,8 @@ apps/apple/scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator' && ap
 They run the conformance suite against the apps, cast an MP4, a stream, a picture, a file and a mirror with sound from one to the other, break the connection in the middle of a file and of a mirror, and leave pictures in `apps/apple/build/pictures`. The second also presses the buttons of the remote (`TVTests`). The third does the same with an iPhone and an iPad, touches the app as a person would (`PhoneTests`), sends a film from the system's share sheet, and photographs every scene (`Phone/Gallery.swift`) by day and by night, with very large type and on its side. They want [Bun](https://bun.sh), and films in `build/media`, which `bun scripts/media.ts make build/media` makes with ffmpeg. The second and the third want the Mac app built as well, because it is at the other end.
 
 `scripts/try-linux.sh <contrail-receiver>` casts all of that to the [receiver for Linux](../receiver-linux), from the Mac app, from an iPhone's simulator and from the page that sends, and lets two of them control one film. GitHub's Macs are too small for a simulator beside a Linux, and the part with the iPhone passes there on some days only, so it runs when somebody asks for it: `gh workflow run apple.yml -f only=linux`. The display is a Linux inside of your Mac, for which it wants [Lima](https://lima-vm.io), and the program is one that was built on Ubuntu 24.04 for the same processor. `scripts/try-memory.sh` measures what the extension in `Broadcast/` takes, in a program of its own.
+
+`scripts/try-sky.sh` is for the living sky, which all the others leave out: on the Mac, an iPad and an iPhone it waits until the sky is there, tries to reach a network and other files from its page, sees that it is gone while a film plays, and that it comes back.
 
 Debug builds take commands on a port of their own machine when they are started with `CONTRAIL_PUPPET=9100`: `bun scripts/tell.ts 9100 state`. `Staged.swift` lists what else can be set, such as `CONTRAIL_HOUR=18.5` for a home screen in the evening. Release builds have none of it.
 

@@ -15,8 +15,8 @@ import Testing
     private func number(_ of: Any) -> Double { (of as! NSNumber).doubleValue }
     private func isNear(_ a: Double, _ b: Double, _ within: Double = 1e-5) -> Bool { abs(a - b) <= within }
 
-    private var stills: Stills {
-        Stills(rows("stills").map { Still($0[0] as! String, isAbove: $0[1] as! String == "above", kind: SkyKind(rawValue: $0[2] as! String)!, height: number($0[3]), side: Still.Side(rawValue: $0[4] as! String)) })
+    private var stills: SkyStills {
+        SkyStills(rows("stills").map { SkyStill($0[0] as! String, isAbove: $0[1] as! String == "above", kind: SkyKind(rawValue: $0[2] as! String)!, height: number($0[3]), side: SkyStill.Side(rawValue: $0[4] as! String)) })
     }
 
     @Test func theSunStandsWhereItDoesThere() {
@@ -77,18 +77,18 @@ import Testing
 
     @Test func theListOfThePicturesIsRead() throws {
         let folder = Self.repository.appending(path: "apps/receiver-linux/ui/screens/sky/stills")
-        let all = try Stills(list: Data(contentsOf: folder.appending(path: "list.js"))).all
+        let all = try SkyStills(list: Data(contentsOf: folder.appending(path: "list.js"))).all
         #expect(all.count > 50 && all.contains { $0.isTall } && all.contains { !$0.isTall } && all.contains { $0.isAbove })
         for still in all { #expect(FileManager.default.fileExists(atPath: folder.appending(path: still.file).path)) }
-        for still in Stills.quiet.all { #expect(FileManager.default.fileExists(atPath: Self.repository.appending(path: "apps/web/skies/\(still.file)").path)) }
+        for still in SkyStills.quiet.all { #expect(FileManager.default.fileExists(atPath: Self.repository.appending(path: "apps/web/skies/\(still.file)").path)) }
     }
 
     @Test func aDisplayThatStandsUprightHasPicturesOfItsOwnAndThoseOfTheOthersWhileThereAreNone() {
         let noon = SkyMoment(isAbove: false, kind: .clear, sun: Sun(height: 40, past: 0))
-        let wide = Still("wide", kind: .clear, height: 40), tall = Still("tall", kind: .clear, height: 40, isTall: true)
-        #expect(Stills([wide, tall]).mixture(noon, isTall: true).map(\.still) == [tall])
-        #expect(Stills([wide, tall]).mixture(noon).map(\.still) == [wide])
-        #expect(Stills([wide]).mixture(noon, isTall: true).map(\.still) == [wide])
+        let wide = SkyStill("wide", kind: .clear, height: 40), tall = SkyStill("tall", kind: .clear, height: 40, isTall: true)
+        #expect(SkyStills([wide, tall]).mixture(noon, isTall: true).map(\.still) == [tall])
+        #expect(SkyStills([wide, tall]).mixture(noon).map(\.still) == [wide])
+        #expect(SkyStills([wide]).mixture(noon, isTall: true).map(\.still) == [wide])
     }
 
     @Test func aPictureFillsADisplayOfAnySizeUpToItsEdges() {

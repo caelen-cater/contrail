@@ -1,7 +1,7 @@
 import Foundation
 
 /// A finished picture of the sky, drawn beforehand by the engine in `sky/`.
-public struct Still: Hashable, Sendable {
+public struct SkyStill: Hashable, Sendable {
     public enum Side: String, Codable, Sendable { case rising, setting }
     public var file: String
     public var isAbove: Bool, kind: SkyKind
@@ -27,24 +27,24 @@ public struct Still: Hashable, Sendable {
 /// All pictures of one weather show the same clouds from the same place, with the sun at different heights: laid over each
 /// other by their share they are one sky, whose light changes with the hours. This is `pictures.js` of the home screen of
 /// the receiver for Linux, and a test holds it to that.
-public struct Stills: Sendable {
-    public var all: [Still]
-    public init(_ all: [Still]) { self.all = all }
+public struct SkyStills: Sendable {
+    public var all: [SkyStill]
+    public init(_ all: [SkyStill]) { self.all = all }
 
     /// The pictures of a display: `list.js` is a module of JavaScript for everyone else who shows them, and JSON after its first two words.
     public init(list: Data) throws {
-        struct Row: Decodable { let file, view: String, weather: SkyKind, height: Double, side: Still.Side?, shape: String? }
+        struct Row: Decodable { let file, view: String, weather: SkyKind, height: Double, side: SkyStill.Side?, shape: String? }
         guard let start = list.firstIndex(of: UInt8(ascii: "[")), let end = list.lastIndex(of: UInt8(ascii: "]")) else { throw CocoaError(.fileReadCorruptFile) }
         all = try JSONDecoder().decode([Row].self, from: Data(list[start...end])).map {
-            Still($0.file, isAbove: $0.view == "above", kind: $0.weather, height: $0.height, side: $0.side, isTall: $0.shape == "tall")
+            SkyStill($0.file, isAbove: $0.view == "above", kind: $0.weather, height: $0.height, side: $0.side, isTall: $0.shape == "tall")
         }
     }
 
     /// The quiet skies of the page that sends (apps/web/skies), with the height of the sun in each. The one in the evening light
     /// does for the morning as well.
-    public static let quiet = Stills([true, false].flatMap { isTall in
-        [("dawn", -3.7, .rising), ("day", 27, nil), ("gold", 8.6, nil), ("dusk", -3.7, .setting), ("night", -30, nil)].map { (name: String, height: Double, side: Still.Side?) in
-            Still("sky-\(name)-\(isTall ? "tall" : "wide").webp", kind: .fair, height: height, side: side, isTall: isTall)
+    public static let quiet = SkyStills([true, false].flatMap { isTall in
+        [("dawn", -3.7, .rising), ("day", 27, nil), ("gold", 8.6, nil), ("dusk", -3.7, .setting), ("night", -30, nil)].map { (name: String, height: Double, side: SkyStill.Side?) in
+            SkyStill("sky-\(name)-\(isTall ? "tall" : "wide").webp", kind: .fair, height: height, side: side, isTall: isTall)
         }
     })
 
@@ -54,8 +54,8 @@ public struct Stills: Sendable {
     private static let turn = 7.0
 
     /// Which pictures make the sky of a moment, and by which share. The shares add up to one.
-    public func mixture(_ moment: SkyMoment, isTall: Bool = false) -> [(still: Still, share: Double)] {
-        func some(_ of: [Still], _ fits: (Still) -> Bool) -> [Still] {
+    public func mixture(_ moment: SkyMoment, isTall: Bool = false) -> [(still: SkyStill, share: Double)] {
+        func some(_ of: [SkyStill], _ fits: (SkyStill) -> Bool) -> [SkyStill] {
             let found = of.filter(fits)
             return found.isEmpty ? of : found
         }
@@ -65,8 +65,8 @@ public struct Stills: Sendable {
         let good = here.filter { kind == nil || $0.kind == kind }, past = moment.sun.past, height = moment.sun.height
 
         let setting = abs(past) < 90 ? smooth(-Self.turn, Self.turn, past) : 1 - smooth(180 - Self.turn, 180 + Self.turn, modulo(past, 360))
-        var shares: [(still: Still, share: Double)] = []
-        for (side, share) in [(Still.Side.rising, 1 - setting), (.setting, setting)] where share > 0 {
+        var shares: [(still: SkyStill, share: Double)] = []
+        for (side, share) in [(SkyStill.Side.rising, 1 - setting), (.setting, setting)] where share > 0 {
             let row = good.filter { $0.side == nil || $0.side == side }.sorted { $0.height < $1.height }
             if row.isEmpty { continue }
             let at = row.firstIndex { $0.height > height } ?? row.count, under = row[max(0, at - 1)], over = row[min(row.count - 1, at)]
