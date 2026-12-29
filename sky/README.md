@@ -60,7 +60,8 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   ends; `life`: after how many it is gone; `unseen`: the aircraft itself is long past; `bold`: a wider trail for a view from the ground.
 - **journey(u, sky.places)** gives camera, sun, moon and time for the landing page's flight, u from 0 (the edge of space, before sunrise) to 1
   (the window of the house, at dusk). It is a function of u alone: it hangs on a scroll bar, stands still anywhere, goes backwards. `STATIONS`
-  says where on the way what is. Weather and flights are the page's own.
+  says where on the way what is. Weather and flights are the page's own; the shot `journey` takes a deck of cloud that opens over the coast,
+  `change(weather('deck'), weather('fair'), (u - 0.5) / 0.1)`, so that the evening sun reaches town and fields.
 - **makeSky rejects** with `error.why`: 'webgl', 'halffloat', 'small', and for quality 'auto' also 'software' (no graphics card). Show a still then.
 - **The earth is round.** The origin lies on the sea's level; the town is 26 km away and 54 m lower. `sky.places` and
   `sky.world.stand(x, z, above)` give places in metres of the picture; `fallAt(x, z)` in `src/math.js` how far the sea has fallen away.

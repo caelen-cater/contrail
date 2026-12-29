@@ -43,8 +43,8 @@ const under = name => (t, sky) => {
   }
 }
 
-// Above, a deck of cloud; once one is below it, it opens for the sun of the evening.
-const opening = u => change(weather('deck', { seed: 11 }), weather('fair', { seed: 28 }), Math.min(1, Math.max(0, (u - 0.53) / 0.15)))
+// Above, a deck of cloud; while one comes out of it, it opens for the sun of the evening.
+const opening = u => change(weather('deck', { seed: 11 }), weather('fair', { seed: 28 }), Math.min(1, Math.max(0, (u - 0.5) / 0.1)))
 let closest = null
 export const SHOTS = {
   ...Object.fromEntries(WEATHERS.map(name => ['w-' + name, under(name)])),
