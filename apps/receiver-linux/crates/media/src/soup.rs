@@ -170,7 +170,9 @@ unsafe extern "C" fn give_up(source: *mut GstBaseSrc) -> glib::gboolean {
 
     let done = Arc::new((Mutex::new(None), Condvar::new()));
     let (answer, address) = (done.clone(), source as usize);
-    let asked = gst::glib::idle_source_new(None, gst::glib::Priority::HIGH, move || {
+    // After everything that is ready: an answer that has been read and not been handed over
+    // yet is one of the bad moments, and it comes before this.
+    let asked = gst::glib::idle_source_new(None, gst::glib::Priority::LOW, move || {
         let (done, changed) = &*answer;
         let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
         if done.is_none() {
