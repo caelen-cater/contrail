@@ -418,6 +418,8 @@ public final class Card {
         }
         memory.end()
         buffer.commit()
+        // A long queue would count against the time that the system gives each of them, and nobody but the script waits here.
+        done.wait(for: 4)
     }
 
     private func copying() -> MTLBlitCommandEncoder {

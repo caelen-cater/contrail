@@ -58,7 +58,7 @@ jobs:
       - name: Draw
         env: { ASKED: '${{ inputs.try }}' }
         run: |
-          printf '%s\n' "${ASKED:-triangle;parts;sky good 640x360 hill-noon,beside,w-rain world;each sky low 640x360 hill-noon,bay;nojit page 480x270 above:2,48,14:17.6}" | tr ';' '\n' | while read -r words; do echo "== $words"; .build/release/gl-try build build/pictures $words || echo "$words" >> build/failed; done
+          printf '%s\n' "${ASKED:-triangle;parts;sky good 640x360 hill-noon,beside,w-rain world;each sky least 320x180 hill-noon,bay,window;nojit page 320x180 above:2,48,14:17.6}" | tr ';' '\n' | while read -r words; do echo "== $words"; .build/release/gl-try build build/pictures $words || echo "$words" >> build/failed; done
           [ ! -f build/failed ]
       - name: For Apple TV
         if: success() || failure()
