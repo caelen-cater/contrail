@@ -15,7 +15,7 @@ public final class Card {
     private let index: [String: Int]
     /// Hears of mistakes.
     var log: (String) -> Void = { _ in }
-    /// So many passes go to the card at once.
+    /// So many passes go to the card at once. With 0 every single thing that is drawn goes alone, for a card so slow that a whole pass would be too much.
     public var together = 12
     /// Hears what each command buffer was for, and how many milliseconds the card had to do with it.
     public var each: (@Sendable (String, Double) -> Void)?
@@ -42,7 +42,7 @@ public final class Card {
 
     // The pass that is being drawn, and what it has been told already.
     private var buffer: MTLCommandBuffer?, pass: MTLRenderCommandEncoder?, passFrame: Frame?, blit: MTLBlitCommandEncoder?
-    private var passShape = Shape(), passSize = (0, 0), passes = 0, count = 0, told = Told()
+    private var passShape = Shape(), passSize = (0, 0), passes = 0, drawn = false, count = 0, told = Told()
     private struct Told { var pipeline: ObjectIdentifier?, depth: Int = -1, images = [ObjectIdentifier?](repeating: nil, count: 64), samplers = [ObjectIdentifier?](repeating: nil, count: 64), viewport: MTLViewport?, scissor: MTLScissorRect?, offset: (Float, Float) = (0, 0), cull = false, blend: (Float, Float, Float, Float)? }
 
     // What is kept.
@@ -507,6 +507,8 @@ public final class Card {
     private func begin() -> MTLRenderCommandEncoder? {
         guard let program else { return nil }
         let own = program.program
+        if together == 0, pass != nil, drawn { commit() }
+        drawn = true
         if passFrame !== into || pass == nil {
             // A triangle that covers everything needs nothing of what was there before.
             let whole = own.covers && !able[0] && !able[1] && !able[3] && colourMask == 15 && viewport.originX == 0 && viewport.originY == 0 && covers(into)
