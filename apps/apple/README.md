@@ -132,7 +132,7 @@ None of this has been tried yet.
 | What | Result | How |
 | --- | --- | --- |
 | Delay of a mirror | Between 18 and 66 ms in four runs, at 30 pictures a second, and from the Mac app 30 ms. In a fifth the simulator stumbled at the start, and the picture stayed half a second behind, because WebRTC keeps it together with a sound that comes late | From an iPhone's simulator to an Apple TV's on one Mac with Apple's processor. Each picture of the test carries the time at which it was drawn, and the display reads it as soon as it is decoded (`TimeCode`). What a real screen takes to be captured and a television to show it comes on top |
-| The same from the Mac app to the receiver for Linux | Between 31 and 54 ms at a dozen pictures a second, and 566 ms at two dozen | With `scripts/try-linux.sh`. The Intel Mac encodes, decodes and runs the Linux with four cores, and that is as much as they can do. The two clocks are compared first |
+| The same from the Mac app to the receiver for Linux | 38 ms in the middle in the latest run, at 26 pictures a second, and up to 566 ms in others | With `scripts/try-linux.sh`. An Intel Mac encodes, decodes and runs the Linux with four cores, and at times that is more than they can do. The two clocks are compared first |
 | Memory of the extension that sends the screen | 25 MB while it sends, of which the core has 0.7 MB and one picture of the test 5 MB. At one moment, before the encoder kept up, it was between 34 and 47 MB, with several such pictures at once. On an iPhone they are the system's and not the extension's | `scripts/try-memory.sh`, on an Intel Mac that has to encode with its processor. An iPhone has an encoder for that. The system ends the extension at about 50 MB |
 
 ## Good to know
