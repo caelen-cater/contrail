@@ -12,6 +12,7 @@ import { $, spawn } from 'bun'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import type { PNG } from 'pngjs'
 import { Person } from '../../../e2e/src/browser.ts'
 import { serveMedia } from '../../../e2e/src/media.ts'
 import { type Receiver, type Relay, ROOT, until, World } from '../../../e2e/src/world.ts'
@@ -61,6 +62,12 @@ await $`adb install -r -g ${apk}`.quiet()
 
 const home = (state: { phase: string; url?: string; problem?: string }) => state.phase === 'HOME' && state.url && !state.problem
 
+/** Whether the code on a picture is that of this display. Its addresses at home may have changed since: a network can come up a little later. */
+const reads = (picture: PNG) => {
+  const plain = (link?: string | null) => link?.replace(/&a=[^#]*/, '')
+  return Boolean(tv.state.url) && plain(scan(picture)) === plain(tv.state.url)
+}
+
 /** The emulator has no graphics card, and takes its time over a sky. */
 const painted = () => tv.waitFor('a painted sky', state => state.sky, 90_000).then(() => Bun.sleep(2500))
 
@@ -79,7 +86,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     expect(state.site === relay.host || state.site === relay.origin, `the site is ${state.site}`)
     await painted()
     const picture = await tv.picture('home-day')
-    expect(scan(picture) === tv.state.url, `the QR code on the picture says ${scan(picture)}`)
+    expect(reads(picture), `the QR code on the picture says ${scan(picture)}`)
     expect(look(picture, [0.3, 0.05, 0.7, 0.4]).light > 0.15, 'there is no sky')
     return `a code after ${took} ms`
   },
@@ -98,7 +105,7 @@ const steps: Record<string, () => Promise<string | void>> = {
       await tv.waitFor('a link', home, 60_000)
       await painted()
       const picture = await tv.picture(name)
-      expect(scan(picture) === tv.state.url, `the QR code of ${name} cannot be read`)
+      expect(reads(picture), `the QR code of ${name} cannot be read`)
       expect(look(picture, [0.25, 0.05, 0.75, 0.9]).varied > 0.01, `there is no sky in ${name}`)
     }
     await tv.open({ hour: '13.0', weather: '2,40,14,240,21', card: 'TALL', detail: 'SIMPLE', date: 'false', view: 'GROUND' })
@@ -378,7 +385,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     const took = Math.round(performance.now() - began)
     await painted()
     const picture = await tv.picture('home-again')
-    expect(scan(picture) === tv.state.url, 'the code cannot be read after coming back')
+    expect(reads(picture), 'the code cannot be read after coming back')
     return `a code ${took} ms after it was opened again`
   },
 
