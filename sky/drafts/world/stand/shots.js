@@ -18,7 +18,7 @@ export function frameOf({ time, position, look, fov = 50, near = 1, far = 6e5, e
 
 /** How a camera would open for the light that a sun at this height leaves. */
 export function exposureFor(height) {
-  const table = [[-90, 260], [-18, 260], [-12, 230], [-8, 170], [-4.2, 88], [-2, 22], [0, 6], [3, 3], [8, 1.7], [14, 1.08], [30, 0.86], [90, 0.8]]
+  const table = [[-90, 420], [-18, 420], [-12, 300], [-8, 170], [-4.2, 88], [-2, 22], [0, 6], [3, 3], [8, 1.7], [14, 1.08], [30, 0.86], [90, 0.8]]
   let i = 1; while (table[i][0] < height) i++
   const [a, b] = [table[i - 1], table[i]], t = (height - a[0]) / (b[0] - a[0])
   return Math.exp(mix(Math.log(a[1]), Math.log(b[1]), t))
@@ -55,8 +55,8 @@ export const shots = {
     return frameOf({ time: 400 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 42, near: 0.5, exposure: exposureFor(-4.4), sun: [288, -4.4], size })
   },
   night: (t, world, size) => {
-    const { town } = world.land, at = world.stand(town.x - 2500 + 60 * t, town.z + 1050 - 19 * t, 1500, 0), to = world.stand(town.x + 900, town.z - 250, 360, 0)
-    return frameOf({ time: 500 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 46, near: 30, exposure: exposureFor(-20) * 2.6, sun: [320, -20], moonStrength: 6, moon: [76, 21], size })
+    const { town } = world.land, at = world.stand(town.x - 2150 + 60 * t, town.z + 940 - 20 * t, 1500, 0), to = world.stand(town.x + 900, town.z - 250, 300, 0)
+    return frameOf({ time: 500 + t, position: at, look: [to[0] - at[0], to[1] - at[1], to[2] - at[2]], fov: 46, near: 30, exposure: exposureFor(-20) * 2.2, sun: [320, -20], moonStrength: 8, moon: [76, 21], size })
   },
   'strip-noon': strip([178, 56]),
   'strip-evening': strip([244, 1.6]),

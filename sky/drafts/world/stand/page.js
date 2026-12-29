@@ -10,6 +10,8 @@ const scale = +(ask.get('scale') ?? 1), width = canvas.width = Math.round(innerW
 gl.getExtension('EXT_color_buffer_float')
 const air = new Air(gl), world = new World(gl, { air, step, skip: (ask.get('skip') ?? '').split(',') })
 
+for (const [k, v] of new URLSearchParams((ask.get('how') ?? '').replaceAll(',', '&').replaceAll(':', '='))) world.how[k] = +v
+
 // The engine's picture: many samples for each pixel, high dynamic range, with depth
 canvas.addEventListener('webglcontextlost', () => console.error('context lost'))
 const frames = {}, samples = step >= 2 ? Math.min(4, gl.getParameter(gl.MAX_SAMPLES)) : 0, colour = gl.createRenderbuffer(), deep = gl.createRenderbuffer(), many = gl.createFramebuffer(), picture = texture(gl, { width, height, format: 'rgba16f', near: true })

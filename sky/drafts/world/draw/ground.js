@@ -98,6 +98,10 @@ void main() {
   float w; int l = mapFor(p, 0, w); vec3 uv = onMap(l, p), uv2 = onMap(l + 1, p); vec4 fact = textureLod(facts, uv, 0.); vec2 lean = texture(slopes, uv).xy; float shade = textureLod(shades, uv, 0.).r;
   if (w < 1.) { fact = mix(textureLod(facts, uv2, 0.), fact, w); lean = mix(texture(slopes, uv2).xy, lean, w); shade = mix(textureLod(shades, uv2, 0.).r, shade, w); }
   float edge = max(abs(dFdx(fact.x)) + abs(dFdy(fact.x)), 1e-3), wet = clamp(.5 - fact.x / edge, 0., 1.);
+  if (size > 5. && abs(fact.x) < size * 1.3) { // a river may be narrower than a far pixel is long: look at several places of it
+    vec2 far_ = length(px) > length(py) ? px : py; float w4 = max(across + size * .25, .5), dry = max(128., 2.18 * mapAt[l].z); wet = 0.; // the maps count no further than `dry`
+    for (int i = 0; i < 4; i++) { float f = textureLod(facts, onMap(l, p + far_ * (float(i) * .25 - .375)), 0.).x; if (f < dry) wet += .25 * clamp(.5 - f / w4, 0., 1.); }
+  }
   vec3 c = vec3(0.);
   if (wet < 1.) {
     vec3 n = normalize(vec3(-lean.x, 1., -lean.y)), to = sunTo.y < -.02 ? moonTo : sunTo; float steep = length(lean), soft = max(.4, across * .3), dark = shadeAt(at), sunFlat = min(length(sunTo.xz) / max(sunTo.y, .02), 30.);

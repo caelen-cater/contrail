@@ -74,33 +74,29 @@ const SKY = `in vec2 spot; out vec4 o; ${COMMON} ${LIGHT} ${WALK} ${TURN} unifor
 void main() { vec3 v = fromSky(spot), at = vec3(0., max(length(eye + vec3(0., R, 0.)) - R, 5.), 0.); float r = R + at.y; o = vec4(walk(at, v, hits(r, v.y) ? toLand(r, v.y) : toTop(r, v.y), 40, true).rgb, 1.); }`
 const WAY = `in vec2 spot; out vec4 o; ${COMMON} ${LIGHT} ${WALK} uniform vec3 eye; uniform vec4 lens; uniform vec3 ahead, aside, above; uniform float slice;
 void main() { vec2 p = spot * 2. - 1.; vec3 v = normalize(ahead + aside * p.x * lens.x + above * p.y * lens.y); o = walk(vec3(0., max(length(eye + vec3(0., R, 0.)) - R, 1.), 0.), v, max(slice * slice * lens.z, 1.), 14, false); }`
-// The sky's light on a surface, as nine numbers that say how it depends on where the surface faces (spherical harmonics)
-const ROUND = `out vec4 o; uniform sampler2D airSky; ${COMMON} ${TURN}
+// The sky's light on a surface, for every way that it may face: a small round picture (octahedral)
+const OCTA = `
+vec3 facing(vec2 p) { p = p * 2. - 1.; vec3 v = vec3(p.x, 1. - abs(p.x) - abs(p.y), p.y); if (v.y < 0.) v.xz = (1. - abs(v.zx)) * vec2(v.x < 0. ? -1. : 1., v.z < 0. ? -1. : 1.); return normalize(v); }
+vec2 placeOn(vec3 v) { v /= abs(v.x) + abs(v.y) + abs(v.z); vec2 p = v.y < 0. ? (1. - abs(v.zx)) * vec2(v.x < 0. ? -1. : 1., v.z < 0. ? -1. : 1.) : v.xz; return (p * .5 + .5) * (15. / 16.) + .5 / 16.; }
+`
+const ROUND = `in vec2 spot; out vec4 o; uniform sampler2D airSky; ${COMMON} ${TURN} ${OCTA}
 void main() {
-  int k = int(gl_FragCoord.x); vec3 sum = vec3(0.);
-  for (int j = 0; j < 24; j++) for (int i = 0; i < 32; i++) {
-    float y = (float(j) + .5) / 12. - 1., a = (float(i) + .5) / 16. * PI, q = sqrt(1. - y * y); vec3 v = vec3(q * sin(a), y, -q * cos(a)), l = texture(airSky, placeSky(v)).rgb;
-    float b = k == 0 ? .282095 : k == 1 ? .488603 * v.y : k == 2 ? .488603 * v.z : k == 3 ? .488603 * v.x : k == 4 ? 1.092548 * v.x * v.y : k == 5 ? 1.092548 * v.y * v.z : k == 6 ? .315392 * (3. * v.z * v.z - 1.) : k == 7 ? 1.092548 * v.x * v.z : .546274 * (v.x * v.x - v.y * v.y);
-    sum += l * b;
-  }
-  o = vec4(sum * 4. * PI / 768. * (k == 0 ? PI : k < 4 ? 2.094395 : .785398), 1.);
+  vec3 n = facing((floor(spot * 16.)) / 15.), sum = vec3(0.);
+  for (int j = 0; j < 16; j++) for (int i = 0; i < 24; i++) { float y = (float(j) + .5) / 8. - 1., a = (float(i) + .5) / 12. * PI, q = sqrt(1. - y * y); vec3 v = vec3(q * sin(a), y, -q * cos(a)); sum += texture(airSky, placeSky(v)).rgb * max(dot(v, n), 0.); }
+  o = vec4(sum * 4. * PI / 384., 1.);
 }`
 
 /** What the parts of the world use. */
-export const AIR = `${COMMON} ${LIGHT} ${TURN}
+export const AIR = `${COMMON} ${LIGHT} ${TURN} ${OCTA}
+uniform vec4 airUp;
 uniform sampler2D airSky, airRound, airCloud; uniform sampler3D airWay; uniform vec4 lens; uniform vec3 ahead, aside, above, eye; uniform float exposure, airTime, cloudy;
 vec3 sunAt(vec3 at) { return sunLight * through(at, sunTo) * smoothstep(-.012, .004, dot(normalize(at + vec3(0., R, 0.)), sunTo) + sqrt(max(at.y, 0.) * 2. / R)) * exposure; }
 vec3 moonAt(vec3 at) { return moonLight * through(at, moonTo) * exposure; }
 vec3 glow() { return vec3(.45, .62, 1.) * 4.5e-6; }
-vec3 skyAt(vec3 at, vec3 n) {
-  vec3 l = .282095 * texelFetch(airRound, ivec2(0, 0), 0).rgb + .488603 * (n.y * texelFetch(airRound, ivec2(1, 0), 0).rgb + n.z * texelFetch(airRound, ivec2(2, 0), 0).rgb + n.x * texelFetch(airRound, ivec2(3, 0), 0).rgb);
-  l += 1.092548 * (n.x * n.y * texelFetch(airRound, ivec2(4, 0), 0).rgb + n.y * n.z * texelFetch(airRound, ivec2(5, 0), 0).rgb + n.x * n.z * texelFetch(airRound, ivec2(7, 0), 0).rgb);
-  l += .315392 * (3. * n.z * n.z - 1.) * texelFetch(airRound, ivec2(6, 0), 0).rgb + .546274 * (n.x * n.x - n.y * n.y) * texelFetch(airRound, ivec2(8, 0), 0).rgb;
-  return (max(l, 0.) + glow() * PI) * exposure;
-}
+vec3 skyAt(vec3 at, vec3 n) { return (texture(airRound, placeOn(n)).rgb + glow() * PI) * exposure; }
 /** A direction as somebody at the eye would name it: there, up is not quite the origin's up. */
-vec3 level(vec3 v) { vec3 u = normalize(eye + vec3(0., R, 0.)); return normalize(vec3(v.xz - u.xz * v.y, dot(v, u)).xzy); }
-float eyeHigh() { return max(length(eye + vec3(0., R, 0.)) - R, 1.); }
+vec3 level(vec3 v) { return normalize(vec3(v.x - airUp.x * v.y, dot(v, airUp.xyz), v.z - airUp.z * v.y)); }
+float eyeHigh() { return airUp.w; }
 vec3 skyIn(vec3 v) { return (texture(airSky, placeSky(level(v))).rgb + glow()) * exposure; }
 vec4 airTo(vec3 at) {
   vec3 v = at - eye; float z = max(dot(v, ahead), 1e-3), d = length(v), s = sqrt(clamp(d / lens.z, 0., 1.)) * 32.;
@@ -146,7 +142,7 @@ export class Air {
   constructor(gl, { haze = 0.9, cloudy = 0 } = {}) {
     Object.assign(this, { gl, haze, cloudy, source: AIR, frames: {} })
     const table = (width, height, more = {}) => texture(gl, { width, height, format: 'rgba16f', ...more })
-    this.t = table(256, 64); this.many = table(32, 32); this.sky = table(256, 256); this.round = table(9, 1, { near: true }); this.way = table(32, 32, { deep: 32, volume: true })
+    this.t = table(256, 64); this.many = table(32, 32); this.sky = table(256, 256); this.round = table(16, 16); this.way = table(32, 32, { deep: 32, volume: true })
     this.cloud = this.noise()
     this.parts = Object.fromEntries(Object.entries({ through: THROUGH, many: MANY, sky: SKY, way: WAY, round: ROUND, behind: BEHIND, draw: DRAW }).map(([k, f]) => [k, program(gl, WHOLE, f, 'air ' + k)]))
     this.fresh = true
@@ -166,8 +162,9 @@ export class Air {
     const { camera: c, sun, moon } = frame, tall = Math.tan(c.fov / 2), f = c.forward, u = c.up
     const side = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]], l = Math.hypot(...side), aside = side.map(v => v / l)
     const above = [aside[1] * f[2] - aside[2] * f[1], aside[2] * f[0] - aside[0] * f[2], aside[0] * f[1] - aside[1] * f[0]]
+    const from = [c.position[0], c.position[1] + 6371e3, c.position[2]], far = Math.hypot(...from)
     return {
-      airT: this.t, airMany: this.many, airSky: this.sky, airRound: this.round, airWay: this.way, airCloud: this.cloud, haze: this.haze, cloudy: this.cloudy, airTime: frame.time,
+      airUp: [...from.map(v => v / far), Math.max(far - 6371e3, 1)], airT: this.t, airMany: this.many, airSky: this.sky, airRound: this.round, airWay: this.way, airCloud: this.cloud, haze: this.haze, cloudy: this.cloudy, airTime: frame.time,
       sunTo: sun.towards, sunLight: sun.light, moonTo: moon.towards, moonLight: moon.light, night: frame.night, eye: c.position, exposure: c.exposure,
       lens: [tall * frame.size[0] / frame.size[1], tall, 420e3, 0], ahead: f, aside, above,
     }

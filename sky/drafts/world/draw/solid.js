@@ -131,7 +131,8 @@ void main() {
   float c = cos(one.w), s = sin(one.w), a = two.z * sin(time * 1.1 + one.x), b = two.z * .6 * sin(time * .83 + one.z); vec3 v = p * two.x; bool thin = look.a > 12.9; if (thin) v.xz += uv * max(fract(look.a) * two.x, .15 * angle * length(one.xz - eye.xz));
   v = vec3(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a), v.z); v = vec3(v.x, v.y * cos(b) - v.z * sin(b), v.y * sin(b) + v.z * cos(b));
   float ground = two.w > .5 ? heightAt(one.xz) : one.y; mat3 r = mat3(c, 0., -s, 0., 1., 0., s, 0., c); v = r * v; m = r * n; high = p.y;
-  uint h = uint(two.y * 16777216.); vec3 paint = mix(vec3(unit(again(h)), unit(again(h + 1u)), unit(again(h + 2u))) * .35 + .03, vec3(unit(again(h + 3u))) * .55 + .03, step(.35, unit(again(h + 4u))));
+  uint h = uint(two.y * 16777216.); float k = unit(again(h)), g = unit(again(h + 1u));
+  vec3 paint = k < .20 ? vec3(.03, .05, .12) : k < .34 ? vec3(.28, .04, .03) : k < .44 ? vec3(.03, .10, .07) : k < .56 ? vec3(.04, .16, .18) : k < .62 ? vec3(.40, .25, .07) : vec3(.04 + .5 * g * g); paint *= .8 + .4 * g;
   tone = look.r < 0. ? paint : look.rgb; glow_ = thin ? 0. : fract(look.a); rel = fromEye(one.xz + v.xz, ground + v.y, eye); gl_Position = turn * vec4(rel, 1.);
 }`
 const THING_F = air => `

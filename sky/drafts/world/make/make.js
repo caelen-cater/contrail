@@ -104,6 +104,11 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
   const built = buildHouses(local, middle, size, streets, taken, seed + 200)
   const houses = built.houses, trees = built.trees, lamps = [...lightStreets(streets.slice(1, -1), 27, 5.4), ...lightStreets([{ points: front, half: 6.3 }], 24, 5.4), ...evenly(harbour.quay, 21).map(([x, z]) => { const [a, b] = harbour.out; return [x - a * 1.2, z - b * 1.2, 6.2, 0] })]
   if (church) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + 0.3 * unit2(i, seed), r = 21 + 5 * unit2(i, 3); trees.push([church.x + Math.cos(a) * r, church.z + Math.sin(a) * r, 0.7 + 0.5 * unit2(i, 9), unit2(i, 11)]) }
+  for (let i = 0, put = 0; i < 900 && put < 150; i++) { // trees on the greens
+    const a = unit2(i, 21) * 6.283, r = size * Math.sqrt(unit2(i, 22)), x = middle[0] + Math.cos(a) * r, z = middle[1] + Math.sin(a) * r
+    if (sea.at(x, z) < 14 || taken.box(x, z, 0, 9, 9, false)) continue
+    trees.push([x, z, 0.6 + 0.6 * unit2(i, 23), unit2(i, 24)]); put++
+  }
   // The garden of the house: trees that frame it, and a hedge round three of its sides
   const garden = (x, z, size, look) => { const [a, b] = home.look; trees.push([home.x + a * z + b * x, home.z + b * z - a * x, size, look]) }
   for (const [x, z, size, look] of [[-13.5, 1, 0.85, 0.2], [-10, -15, 1.15, 0.6], [5, -17, 1.05, 0.1], [17, -13, 1.2, 0.45], [19, 8, 0.7, 0.72], [-16.5, 16, 0.6, 0.3]]) garden(x, z, size, look)
@@ -204,10 +209,12 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
       }
     }
     // Rivers: the surface is the water's, and the bank is where it ends
-    for (const line of level < 3 ? rivers : level === 3 ? [...rivers, ...beyond] : beyond) trace(map, line, a => a[3] + Math.max(24, 2.2 * step), (k, d, s, t) => {
+    const bank = Math.max(130, 2.2 * step) // no distance is larger than this: a jump would look like a shore from afar
+    for (const line of level < 3 ? rivers : level === 3 ? [...rivers, ...beyond] : beyond) trace(map, line, a => a[3] * 1.3 + bank, (k, d, s, t) => {
       const w = line[s][3] + (line[s + 1][3] - line[s][3]) * t, surface = line[s][2] + (line[s + 1][2] - line[s][2]) * t, off = d - w * (1 + (level < 3 ? 0.25 * noise(map.x(k % n) / 60, map.z((k / n) | 0) / 60, seed + 81) : 0))
       if (off < water[k]) { water[k] = off; if (off < step * 0.35 && height[k] > 0) height[k] = Math.min(height[k], surface) }
     })
+    for (let k = 0; k < size2; k++) if (water[k] > bank) water[k] = bank
     for (let k = 0; k < size2; k++) if (water[k] < 0 && height[k] < 0.5) height[k] = 0; else if (height[k] < 0.25 && water[k] >= 0) height[k] = 0.25
     // What is paved
     const paved = new Float32Array(size2).fill(400)
@@ -222,6 +229,7 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
     if (level < 4) {
       const reach = Math.max(34, step * 1.5)
       for (const h of houses) splat(h[0], h[1], reach, (k, d) => { lived[k] = Math.max(lived[k], smooth(reach, 12, d)) })
+      if (step < 20) for (const h of built.houses) splat(h[0], h[1], 84, (k, d) => { lived[k] = Math.max(lived[k], 0.56 * smooth(84, 50, d)) }) // greens between the streets, not corn
       const pool = Math.max(34, step * 1.4), even = Math.min(1, (26 / step) ** 2)
       for (const l of lamps) splat(l[0], l[1], pool, (k, d) => { lit[k] += (step > 10 ? even * Math.max(0, 1 - d / pool) : Math.max(0, 1 - d / pool) ** 1.5 / (1 + (d / 12) ** 2)) * (l[3] ? 0.6 : 1) })
     }
