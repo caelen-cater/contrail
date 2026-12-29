@@ -17,8 +17,8 @@ export interface Station {
   fov: { wide: number; tall: number }
   /** How bright the camera is told to be. Left out, it finds its own light. */
   exposure?: number
-  /** The colour that stands in until the picture has come. */
-  tone: string
+  /** The colour of the air there. It stands in until the picture has come, and between two stills the page passes through it. */
+  haze: string
   /** The place in the still that the camera is going to, as shares of its width and height. */
   focus: { wide: [number, number]; tall: [number, number] }
   /** How much darker the whole picture is while words stand on it. */

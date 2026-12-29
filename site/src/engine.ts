@@ -215,7 +215,6 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
       const give = (): void => { if (!sky) return; const small = document.createElement('canvas'); small.width = 256; small.height = 144; small.getContext('2d')?.drawImage(face, 0, 0, 256, 144); sky?.screen(small) }
       if (face.dataset.src) { face.src = face.dataset.src; delete face.dataset.src }
       if (face.complete && face.naturalWidth) give(); else face.addEventListener('load', give, { once: true })
-      sky.onagain(give)
     }
     // The stations from the foot of the flight upwards, and the middle of the change of weather over the coast.
     const cloud = indexOf('cloud')

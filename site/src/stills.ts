@@ -1,7 +1,8 @@
 // A stage made of stills: one picture of the living sky for every station of the flight (flight.json), wide and
 // tall, drawn by that sky at exactly the station's camera. A still grows a little while it is in the window, as if
-// the camera went on into it. Two stills are never laid over each other: the one that is left goes out into the
-// colour of the air between them, and the next one comes out of it. Only transforms and opacities change.
+// the camera went on into it. Between two stations the camera pushes on into the one that is left, which thins out
+// into the haze of the air there, and the next one comes out of that haze: a way through
+// thin air, never an empty or a dark window. Only transforms, opacities and one colour change.
 import { ramp, stations, type State } from './flight.ts'
 import type { Stage } from './stage.ts'
 import { displayIn } from './way.js'
@@ -9,7 +10,12 @@ import { displayIn } from './way.js'
 /** How many stations ahead a picture is fetched. */
 const AHEAD = 2
 /** The share of the way between two stations at which the first has gone, and at which the second is there. */
-export const OUT = [0.36, 0.5] as const, IN = [0.5, 0.64] as const
+export const OUT = [0.3, 0.58] as const, IN = [0.42, 0.7] as const
+/** How much further the camera pushes into a still as it is left. */
+const PUSH = 0.34
+
+const parts = (colour: string): [number, number, number] => [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16)) as [number, number, number]
+const hazes = stations.map(station => parts(station.haze))
 
 export interface Stills extends Stage {
   /** The living sky has taken over, or has given up again. The first screen stays the page's own drawing either way. */
@@ -46,9 +52,9 @@ export function makeStills(air: HTMLElement): Stills {
     // The one behind is fetched too, for whoever goes back up the page from where a jump has put them.
     for (let i = Math.max(0, state.from - 1); i <= Math.min(stations.length - 1, Math.max(state.to, state.from) + AHEAD); i++) fetch(i, state.tall)
     const leaving = state.from === state.to ? 0 : state.mix
-    // What is between two pictures: the white of the cloud where one of them is in it, the dark of the hour elsewhere.
-    const between = stations[state.to]!.id === 'cloud' ? state.to : stations[state.from]!.id === 'cloud' ? state.from : state.mix < 0.5 ? state.from : state.to
-    write(air, 'backgroundColor', stations[between]!.tone, 'air')
+    // What is between two pictures: the air of the one, turning into the air of the other.
+    const a = hazes[state.from]!, b = hazes[state.to]!
+    write(air, 'backgroundColor', `rgb(${a.map((v, i) => Math.round(v + (b[i]! - v) * leaving)).join(' ')})`, 'air')
     for (const [index, img] of pictures) {
       const shown = resting ? 0 : index === state.from ? 1 - ramp(leaving, OUT[0], OUT[1]) : index === state.to ? ramp(leaving, IN[0], IN[1]) : 0
       write(img, 'opacity', shown.toFixed(3), `o${index}`)
@@ -56,7 +62,8 @@ export function makeStills(air: HTMLElement): Stills {
       if (shown <= 0) continue
       const [x, y] = stations[index]!.focus[form]
       write(img, 'transformOrigin', `${x * 100}% ${y * 100}%`, `p${index}`)
-      write(img, 'transform', `scale(${grown(index, state).toFixed(4)})`, `t${index}`)
+      const pushed = index === state.from ? 1 + PUSH * ramp(leaving, OUT[0], OUT[1]) ** 2 : 1
+      write(img, 'transform', `scale(${(grown(index, state) * pushed).toFixed(4)})`, `t${index}`)
     }
     // The first station is the page's own drawing: the edge of the world comes up, grows flat and is gone.
     if (rim) {
@@ -66,8 +73,8 @@ export function makeStills(air: HTMLElement): Stills {
       write(rim, 'transform', `translate3d(0, ${(-gone * 12).toFixed(2)}%, 0) scale(${(1 + gone * 0.7).toFixed(4)}, ${(1 + gone * 0.2).toFixed(4)})`, 'rim')
     }
     if (dim) {
-      const a = stations[state.from]!.dim[form], b = stations[state.to]!.dim[form]
-      write(dim, 'opacity', (a + (b - a) * state.mix).toFixed(3), 'dim')
+      const from = stations[state.from]!.dim[form], to = stations[state.to]!.dim[form]
+      write(dim, 'opacity', (from + (to - from) * state.mix).toFixed(3), 'dim')
     }
   }
 

@@ -355,6 +355,8 @@ test('what works today is said once, and no app is made out to be in a store', a
   assert.match(said, /Any browser sends today/)
   assert.match(said, /None of them is in a store yet/)
   // The board says of every part how far it is, as platforms.json has it: one works today, the others are being tested.
+  // It says so with one mark and once in words under the board. The words of each state are there for a screen reader.
+  assert.deepEqual(await page.locator('#where .marks span').allInnerTexts(), ['Works today', 'In testing'])
   const states = await page.locator('#where .where li').evaluateAll(rows => rows.map(row => `${row.querySelector('.name')!.textContent}: ${row.querySelector('.state')!.textContent}`))
   assert.ok(states.length > 12, `the board has ${states.length} rows`)
   assert.deepEqual(states.filter(row => /Works today/.test(row)), ['A browser: Works today'])

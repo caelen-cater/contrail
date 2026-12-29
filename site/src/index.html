@@ -327,37 +327,39 @@
       <div class="band-head">
         <p class="kicker">Where it works</p>
         <h2 id="where-title">Any browser sends today.</h2>
-        <p>There is nothing to install on the thing you send from. The apps and the displays below are being tested. None of them is in a store yet: each is built from source, and <a href="{{apps}}">Apps</a> says how.</p>
+        <p>There is nothing to install on the thing you send from. The apps and the displays are being tested. None of them is in a store yet: each is built from source, and <a href="{{apps}}">Apps</a> says how.</p>
       </div>
       <div class="board">
 {{platforms}}
       </div>
+      <p class="marks" aria-hidden="true">{{marks}}</p>
     </section>
     <section class="solid open" aria-labelledby="open-title">
       <div class="band-head">
         <p class="kicker">Open source</p>
         <h2 id="open-title">Open, and yours to&nbsp;run.</h2>
-        <p>Apache-2.0, no accounts, no trackers, no cookies.</p>
+        <p>Apache-2.0. No accounts, no trackers, no cookies.</p>
+        <p class="links"><a href="{{source}}" rel="noopener">Read the source</a></p>
       </div>
       <div class="pair">
         <div id="own">
-          <h3>Run your own.</h3>
-          <p>The service in the middle is small. It introduces two devices to each other and passes their sealed messages. Run it yourself with Docker, or on Cloudflare.</p>
           <pre data-lang="bash" data-from="relay/bun/README.md">
 docker compose up -d
 docker compose logs relay
 </pre>
+          <h3>Run your own.</h3>
+          <p>The service in the middle is small: it introduces two devices and passes their sealed messages.</p>
           <p class="links"><a href="{{own}}#docker">With Docker</a><a href="{{own}}#cloudflare">On Cloudflare</a></p>
         </div>
         <div id="build">
-          <h3>Build it in.</h3>
-          <p>A button and a JavaScript library for your own pages, so that what is on them can be sent to a display. The protocol is written down, with tests for anyone who makes another app.</p>
           <pre data-lang="html" data-from="sdk/js/README.md">
 <script type="module" src="/contrail/button.js"></script>
 
 <contrail-button src="https://example.org/film.mp4" title="Film"></contrail-button>
 </pre>
-          <p class="links"><a href="{{developers}}">The button and the library</a><a href="{{developers}}#protocol">The protocol</a><a href="{{source}}" rel="noopener">Read the source</a></p>
+          <h3>Build it in.</h3>
+          <p>A button and a library put what is on your own pages on a display. The protocol is written down, with tests.</p>
+          <p class="links"><a href="{{developers}}">The button and the library</a><a href="{{developers}}#protocol">The protocol</a></p>
         </div>
       </div>
     </section>

@@ -13,7 +13,7 @@ import flight from './src/flight.json'
 import { stars } from './src/stars.ts'
 import { highlight, isLanguage } from './src/highlight.ts'
 import { PAGES } from './src/pages.ts'
-import { escaped, problems, render, renderApps, renderKey, type Platforms } from './src/platforms.ts'
+import { escaped, problems, render, renderApps, renderKey, renderMarks, type Platforms } from './src/platforms.ts'
 import { hashOf, shared } from './shared.ts'
 
 /** Where the site lives. Only what other sites read needs the whole address: the picture for links, and the sitemap. */
@@ -154,7 +154,7 @@ const fill: Record<string, string> = {
   key: renderKey(platforms),
   sends: renderApps(platforms, 'sends', lines => sample(lines.join('\n'), 'bash')),
   shows: renderApps(platforms, 'shows', lines => sample(lines.join('\n'), 'bash')),
-  logo, qr, weather, platforms: render(platforms),
+  logo, qr, weather, platforms: render(platforms), marks: renderMarks(platforms),
   origin: ORIGIN, og: '/contrail-sky.jpg',
   ...LINKS,
 }

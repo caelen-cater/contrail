@@ -86,7 +86,7 @@ test('a change of state is a change of one word in one file', () => {
   expect(render(lifted)).toMatch(/<li data-state="today">\s*<a class="name"[^>]*>Roku<\/a>/)
 })
 
-test('the list on the landing page is a name and a state on one line, and leads to where the rest is said', () => {
+test('the list on the landing page is a name with its state, and leads to where the rest is said', () => {
   const html = render(platforms)
   expect(html.match(/<li /g)).toHaveLength(platforms.platforms.length)
   for (const item of platforms.platforms) expect(html).not.toContain(item.note)

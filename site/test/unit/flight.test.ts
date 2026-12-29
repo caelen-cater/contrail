@@ -19,7 +19,7 @@ test('every station of the flight says what it shows and lies further along the 
   expect(stations.at(-1)!.u).toBe(2)
   for (const station of stations) {
     expect(station.says.length).toBeGreaterThan(20)
-    expect(station.tone).toMatch(/^#[0-9a-f]{6}$/)
+    expect(station.haze).toMatch(/^#[0-9a-f]{6}$/)
     for (const form of ['wide', 'tall'] as const) {
       expect(station.dim[form]).toBeGreaterThanOrEqual(0)
       expect(station.dim[form]).toBeLessThan(0.8)

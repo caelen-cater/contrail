@@ -99,7 +99,18 @@ export const address = (data: Platforms, item: Platform): string => item.get ?? 
 /** Where an entry is told about on this site. */
 export const place = (item: Platform): string => (item.builds ? '/developers' : `/apps#${item.id}`)
 
-/** The list on the landing page: a name and how far it is, one line each. What it does and how to build it stand at its place on /apps. */
+/** A small drawing for each list: the thing one sends from, the display with the three streaks of the mark, and a page of one's own. */
+const DRAWN: Record<string, string> = {
+  'Send from': '<path d="M6.5 7.5h19v12.5h-19zM3 24h26"/><path d="M12 15.8l8-3.3M17 11.9l3 .6-1.3 2.7"/>',
+  'Show on': '<path d="M4 6.5h24v15h-24zM12 26h8M16 21.5v4.5"/><path d="M10 17.6l11-4.2M9 15l8-3M11.5 19.3l7-2.7"/>',
+  'Build with': '<path d="M12 9.5l-6.5 6.5 6.5 6.5M20 9.5l6.5 6.5-6.5 6.5M17.8 7l-3.6 18"/>',
+}
+
+/**
+ * The board on the landing page: three lists of names. How far each is, is said once above the board and by one
+ * mark: lit for what works today. The words of the state are there for whoever does not see the mark. What it does
+ * and how to build it stand at its place on /apps.
+ */
 export function render(data: Platforms): string {
   const row = (item: Platform): string => {
     const name = item.code ? `<code>${escaped(item.name)}</code>` : escaped(item.name)
@@ -107,13 +118,19 @@ export function render(data: Platforms): string {
   }
   return groups(data).map(group => [
     '          <div class="where">',
-    `            <h3>${escaped(group.title)}</h3>`,
+    `            <h3><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">${DRAWN[group.title] ?? ''}</svg>${escaped(group.title)}</h3>`,
     '            <ul>',
     ...group.items.map(row),
     '            </ul>',
     '          </div>',
   ].join('\n')).join('\n')
 }
+
+/** Under the board: what its marks mean, for the states that are on it. */
+export const renderMarks = (data: Platforms): string => ORDER
+  .filter(state => data.platforms.some(item => item.state === state))
+  .map(state => `<span data-state="${state}">${escaped(data.states[state])}</span>`)
+  .join('')
 
 /** What the lights on /apps mean, for those that are lit there. */
 export const renderKey = (data: Platforms): string => ORDER

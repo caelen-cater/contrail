@@ -1,5 +1,5 @@
 {
-  "about": "The score of the landing page's flight. `u` is how far along the sky's own journey a station lies (sky/src/journey.js): 0 at the edge of space before sunrise, 1 in front of the house at nightfall, and from there to 2 through its window into the room. `drift` is how much of that way the camera goes on while the station is in the window. `turn` turns the camera from the journey's own direction, in degrees to the right and upwards, so that the words stand on calm ground. `fov` is the angle from the top of the window to its foot, 0 for the journey's own. `where` is the small line beside the kicker.",
+  "about": "The score of the landing page's flight. `u` is how far along the sky's own journey a station lies (sky/src/journey.js): 0 at the edge of space before sunrise, 1 in front of the house at nightfall, and from there to 2 through its window into the room. `drift` is how much of that way the camera goes on while the station is in the window. `turn` turns the camera from the journey's own direction, in degrees to the right and upwards, so that the words stand on calm ground. `fov` is the angle from the top of the window to its foot, 0 for the journey's own. `haze` is the colour of the air there: it stands in until a picture has come, and between two stills the page passes through the haze of both. `where` is the small line beside the kicker.",
   "stations": [
     {
       "id": "rim",
@@ -20,7 +20,7 @@
         "wide": 35,
         "tall": 60
       },
-      "tone": "#04070d",
+      "haze": "#04070d",
       "focus": {
         "wide": [
           0.5,
@@ -57,7 +57,7 @@
         "wide": 0,
         "tall": 76
       },
-      "tone": "#0b1226",
+      "haze": "#131a36",
       "focus": {
         "wide": [
           0.5,
@@ -94,7 +94,7 @@
         "wide": 0,
         "tall": 76
       },
-      "tone": "#2a5596",
+      "haze": "#5f7fb0",
       "focus": {
         "wide": [
           0.5,
@@ -131,7 +131,7 @@
         "wide": 0,
         "tall": 76
       },
-      "tone": "#9aa0a8",
+      "haze": "#b9c0c8",
       "focus": {
         "wide": [
           0.5,
@@ -168,7 +168,7 @@
         "wide": 0,
         "tall": 76
       },
-      "tone": "#1d3d63",
+      "haze": "#6f8698",
       "focus": {
         "wide": [
           0.6,
@@ -205,7 +205,7 @@
         "wide": 0,
         "tall": 76
       },
-      "tone": "#263a52",
+      "haze": "#7d8a86",
       "focus": {
         "wide": [
           0.5,
@@ -242,7 +242,7 @@
         "wide": 0,
         "tall": 76
       },
-      "tone": "#2b2a3c",
+      "haze": "#8f7f86",
       "focus": {
         "wide": [
           0.5,
@@ -279,7 +279,7 @@
         "wide": 0,
         "tall": 62
       },
-      "tone": "#11131f",
+      "haze": "#2a2c44",
       "focus": {
         "wide": [
           0.5,
@@ -316,7 +316,7 @@
         "wide": 44,
         "tall": 62
       },
-      "tone": "#0a0f1e",
+      "haze": "#0a0f1e",
       "focus": {
         "wide": [
           0.68,
