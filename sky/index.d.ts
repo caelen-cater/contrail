@@ -38,11 +38,11 @@ export interface Moment {
 export interface Place { at: Vector; /** degrees from north through east */ bearing?: number; look?: Vector; window?: Vector }
 export interface Sky {
   readonly quality: Quality
-  /** for how many milliseconds a frame keeps the card busy, as measured; 0 unless the quality is 'auto' */
+  /** for how many milliseconds a frame keeps the card busy, as measured; 0 unless the quality is 'auto', and while nothing is known */
   readonly cost: number
   /** what its pictures and volumes take on the card */ readonly bytes: number
   /** the name of the card, as far as the browser tells it */ readonly card: string
-  /** fulfilled when the world below is there too */
+  /** fulfilled when everything is there: aircraft and trails, rain and storms, and the world below, which come after the first picture. Rejects if the land cannot be made */
   readonly whole: Promise<unknown>
   readonly places: { hill: Place; above: Place; home: Place; town: Place; bay: Place } | null
   size(width: number, height: number): void

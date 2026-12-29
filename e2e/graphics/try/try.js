@@ -5,6 +5,7 @@
 //   steps   best, good, low, least      views   the names of sky/shots.js      size   1920x1080, in pixels of the canvas
 //   only    the shaders with these words in their names      loops   try them with loops of unknown length
 //   strict  asks after every call whether something was wrong with it
+//   poke    a piece of script that is given sky and gl, as base64      name      what the pictures' names end with
 //   card    another name for the card, so that software is not refused      budget   milliseconds for a frame, for `auto`
 //   half    behave like a card that can draw into half floats only      without   parts of the sky to leave out
 import { makeSky } from '/sky/src/index.js'
@@ -142,6 +143,7 @@ async function tryStep(step) {
   const { gl } = sky; await finished(gl); const first = Math.round(performance.now() - start)
   await Promise.race([sky.whole, nap(240_000)]); const whole = Math.round(performance.now() - start); await nap(300)
   if (doing.includes('start')) await say('start', { step, view: views[0], first, whole, laps: took, programs: Object.fromEntries(Object.entries(book(gl).took).sort((a, b) => b[1] - a[1]).slice(0, 14)), stalls: stop(), world: sky.world?.took, megabytes: Math.round(sky.bytes / 1048576) }); else stop()
+  if (ask.has('poke')) new Function('sky', 'gl', atob(ask.get('poke')))(sky, gl) // something tried out on the spot, as base64
   for (const view of views) {
     // A frame that holds the page up for a second or more tells where: the passes that nothing came after for long.
     let t = 0; const draw = () => { const marks = [['begin', performance.now()]]; if (!gauging) sky.watch = name => marks.push([name, performance.now()]); sky.draw(moment(view, t += 1 / 60, sky)); marks.push(['end', performance.now()]); if (marks.at(-1)[1] - marks[0][1] > 1000) say('held', { view, step, t: round(t), ms: Math.round(marks.at(-1)[1] - marks[0][1]), before: marks.slice(1).map(([name, at], i) => [Math.round(at - marks[i][1]), name]).filter(([ms]) => ms > 200) }) }, wrong = () => { const e = gl.getError(); if (e) once(`WebGL says ${e} in ${view}, ${step}: ${blame(gl, draw)}`) }
@@ -149,7 +151,7 @@ async function tryStep(step) {
     if (doing.includes('pictures')) {
       for (let i = 0; i < 26; i++) { draw(); if (i % 3 === 2) await finished(gl) }
       draw(); const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9)); wrong()
-      await fetch(`/picture?name=${view}-${step}`, { method: 'POST', body: blob }).catch(() => {}); await say('picture', { view, step, bytes: blob?.size })
+      await fetch(`/picture?name=${view}-${step}${ask.get('name') ?? ''}`, { method: 'POST', body: blob }).catch(() => {}); await say('picture', { view, step, bytes: blob?.size })
     }
     if (doing.includes('look')) { draw(); for (const [name, what] of Object.entries(look(sky))) await say('look', { view, step, name, what }) }
     if (doing.includes('cost')) {
