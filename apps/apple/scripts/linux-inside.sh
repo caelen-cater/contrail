@@ -14,7 +14,7 @@ name=contrail port=27990
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 if ! limactl list --quiet 2>/dev/null | grep -qx $name; then
   # Whatever listens in there can be reached here too. The site and the films must not be, or they would lead to themselves.
-  limactl start --name=$name --tty=false --vm-type=vz --cpus=3 --memory=4 --disk=20 --mount-none --containerd=none \
+  limactl start --name=$name --tty=false --vm-type=vz --cpus=2 --memory=3 --disk=20 --mount-none --containerd=none \
     --set ".portForwards = [{\"guestPort\": $site, \"ignore\": true}, {\"guestPort\": $films, \"ignore\": true}]" template:ubuntu-24.04 >&2
 fi
 inside() { limactl shell --workdir / $name "$@"; }
