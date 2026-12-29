@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Some of the jobs: mac, tv, phone, sky, linux, next, threads, memory, speed'
+        description: 'Some of the jobs: mac, tv, phone, sky, linux, next, threads, memory, speed. With intel, phone and sky run on the Macs that GitHub has more of'
         default: ''
 
 permissions:
@@ -153,8 +153,9 @@ jobs:
     name: The app for iPhone and iPad in simulators
     if: ${{ !inputs.only || contains(inputs.only, 'phone') }}
     needs: [core, media, web]
-    # On Intel a simulator of an iPhone takes half a minute for a picture, and is too slow to send one that moves.
-    runs-on: macos-26
+    # On Intel a simulator of an iPhone is slow, and too slow to send a picture that moves.
+    runs-on: ${{ contains(inputs.only, 'intel') && 'macos-26-intel' || 'macos-26' }}
+    env: { ARCHS: "${{ contains(inputs.only, 'intel') && 'x86_64' || 'arm64' }}" }
     timeout-minutes: 90
     concurrency: { group: 'apple-phone-${{ github.ref }}-${{ inputs.only }}', cancel-in-progress: false }
     defaults:
@@ -198,7 +199,8 @@ jobs:
     name: The living sky
     if: ${{ !inputs.only || contains(inputs.only, 'sky') }}
     needs: [core, media]
-    runs-on: macos-26
+    runs-on: ${{ contains(inputs.only, 'intel') && 'macos-26-intel' || 'macos-26' }}
+    env: { ARCHS: "${{ contains(inputs.only, 'intel') && 'x86_64' || 'arm64' }}" }
     timeout-minutes: 60
     concurrency: { group: 'apple-sky-${{ github.ref }}-${{ inputs.only }}', cancel-in-progress: false }
     defaults:

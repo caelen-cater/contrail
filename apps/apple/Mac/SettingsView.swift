@@ -34,13 +34,16 @@ struct SettingsView: View {
                         Text("Devices it knows").tag(DisplaySettings.Approval.known)
                     }
                 }
-                Section {
-                    Picker("View of the sky", selection: $desk.asDisplay.view) { ForEach(DisplaySettings.View.allCases, id: \.self) { Text($0.title) } }
+                Section("Home screen") {
+                    Picker(selection: $desk.asDisplay.view) { ForEach(DisplaySettings.View.allCases, id: \.self) { Text($0.title) } } label: {
+                        Text("View of the sky")
+                        Text(desk.asDisplay.view.words)
+                    }
                     Toggle("Name", isOn: $desk.asDisplay.showsName)
                     Toggle("Clock", isOn: $desk.asDisplay.showsClock)
                     Toggle("Date", isOn: $desk.asDisplay.showsDate)
                     Picker("Card with the code", selection: $desk.asDisplay.card) { ForEach(DisplaySettings.CardShape.allCases, id: \.self) { Text($0.rawValue.capitalized) } }
-                } header: { Text("Home screen") } footer: { Text(desk.asDisplay.view.words).foregroundStyle(.secondary) }
+                }
                 Section {
                     if let place = desk.asDisplay.place {
                         LabeledContent(place.name.isEmpty ? "\(place.lat), \(place.lon)" : place.name) { Button("Forget") { desk.asDisplay.place = nil } }
