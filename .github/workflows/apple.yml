@@ -25,20 +25,34 @@ env:
 #
 # The core changes often, and a job that is nearly done says more than one that has just begun. So the next one waits.
 jobs:
-  core:
-    name: The core
-    runs-on: macos-26-intel
-    timeout-minutes: 60
-    concurrency: { group: 'apple-core-${{ github.ref }}-${{ inputs.only }}', cancel-in-progress: false }
+  # Macs are scarce, and handing out a core that has been made before needs none.
+  kept:
+    name: Is there a core?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs: { key: '${{ steps.made.outputs.cache-primary-key }}', on: "${{ steps.made.outputs.cache-hit == 'true' && 'ubuntu-24.04' || 'macos-26-intel' }}" }
     steps:
       - uses: actions/checkout@v7
       # The lock file changes with every other program too, so it is asked for what this one uses.
-      - run: cargo tree --locked -p contrail-ffi -e normal,build --target all --prefix none -f '{p} {f}' | sed 's/ (\/[^)]*)//' | sort -u > needs.txt
+      - run: cargo tree --locked -p contrail-ffi -e normal,build --target all --prefix none -f '{p} {f}' | sed 's/ (\/[^)]*)//' | LC_ALL=C sort -u > needs.txt
       - id: made
         uses: actions/cache/restore@v6
         with:
           path: core/contrail-ffi/generated/apple
           key: apple-core-3-${{ hashFiles('core/build-bindings.sh', 'core/contrail-core/src/**', 'core/contrail-core/Cargo.toml', 'core/contrail-ffi/src/**', 'core/contrail-ffi/*.toml', 'needs.txt') }}
+          lookup-only: true
+
+  core:
+    name: The core
+    needs: kept
+    runs-on: ${{ needs.kept.outputs.on }}
+    timeout-minutes: 60
+    concurrency: { group: 'apple-core-${{ github.ref }}-${{ inputs.only }}', cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v7
+      - id: made
+        uses: actions/cache/restore@v6
+        with: { path: core/contrail-ffi/generated/apple, key: '${{ needs.kept.outputs.key }}' }
       - if: steps.made.outputs.cache-hit != 'true'
         run: rustup toolchain install $RUST_VERSION --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-tvos,aarch64-apple-tvos-sim,aarch64-apple-darwin,x86_64-apple-darwin && rustup default $RUST_VERSION
       - if: steps.made.outputs.cache-hit != 'true'
