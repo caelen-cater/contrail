@@ -19,11 +19,11 @@ export function book(gl) {
   // Asked once, before the first shader: later an answer would wait for all of them.
   const made = new Map(), more = gl.getExtension('EXT_texture_filter_anisotropic'), beside = gl.getExtension('KHR_parallel_shader_compile'), it = {
     more, sharpest: more ? gl.getParameter(more.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1, room: gl.getParameter(gl.MAX_DRAW_BUFFERS), fine: !!gl.getExtension('EXT_color_buffer_float'),
-    beside, took: {}, hold: false, stage: '', order: [], waiting: [], asked: new Set(), life: 0, bytes: 0, frame: null, attached: 0,
+    beside, took: {}, fresh: 0, quiet: 0, hold: false, stage: '', order: [], waiting: [], asked: new Set(), life: 0, bytes: 0, frame: null, attached: 0,
     /** The card has been taken away and everything with it. */
     again() { for (const name of ['EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile']) gl.getExtension(name); it.clear() },
     drop() { for (const [thing, kind] of made) gl['delete' + kind]?.(thing); it.clear() },
-    clear() { it.life++; const left = [...it.waiting]; made.clear(); it.hold = false; it.waiting = []; it.asked.clear(); it.bytes = 0; it.frame = null; it.attached = 0; for (const one of left) one.tell(lost()) },
+    clear() { it.life++; const left = [...it.waiting]; made.clear(); it.hold = false; it.fresh = it.quiet = 0; it.waiting = []; it.asked.clear(); it.bytes = 0; it.frame = null; it.attached = 0; for (const one of left) one.tell(lost()) },
   }
   for (const kind of ['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'Program', 'Shader', 'VertexArray']) {
     const create = gl['create' + kind].bind(gl), remove = gl['delete' + kind].bind(gl)
@@ -44,7 +44,7 @@ export const prepare = gl => !!(gl.getExtension('EXT_color_buffer_float') || gl.
  */
 export function program(gl, vertex, fragment, name = '', caught = [], cornersOnly = 0) {
   const own = book(gl), make = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text.startsWith('#version') ? text : HEAD + text); gl.compileShader(s); return s }
-  let p = null, shaders = [], fence = null, since = 0, tell
+  let p = null, shaders = [], fence = null, since = 0, under = 1, used = false, tell
   const done = new Promise((yes, no) => { tell = wrong => wrong ? no(wrong) : yes() }); done.catch(() => {}) // whoever uses it is told as well
   let writes = null, places = null, images = []
   const it = {
@@ -53,7 +53,7 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
     ask() {
       if (p || it.gone || gl.isContextLost()) return it
       if (!(p = gl.createProgram())) return it
-      since = performance.now()
+      since = performance.now(); under = Math.min(4, own.asked.size + 1)
       p.called = name; shaders = [make(gl.VERTEX_SHADER, vertex), make(gl.FRAGMENT_SHADER, fragment)]; vertex = fragment = ''
       for (const s of shaders) gl.attachShader(p, s)
       if (caught.length) gl.transformFeedbackVaryings(p, caught, gl.INTERLEAVED_ATTRIBS)
@@ -97,7 +97,7 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
       tell()
       return it
     },
-    use() { if (!writes) it.check(); gl.useProgram(p); return it },
+    use() { if (!writes) it.check(); if (!used) { used = true; own.fresh += (own.took[name] ?? 0) / under } gl.useProgram(p); return it },
     at: key => places?.get(key) ?? null,
     set(values) {
       if (!writes) return it
@@ -125,7 +125,7 @@ async function tend(gl) {
   await null // whoever asks for one asks for more
   while (own.life === life && own.waiting.length) {
     if (gl.isContextLost()) break
-    const start = performance.now()
+    const start = performance.now(); if (start < own.quiet) { await later(20); continue }
     for (const one of [...own.asked]) if (one.there) { own.asked.delete(one); try { one.check() } catch (wrong) { one.tell(wrong) } own.waiting = own.waiting.filter(other => other !== one); if (performance.now() - start > 8) break }
     while (!own.hold && own.asked.size < most && performance.now() - start < 8) {
       const place = one => { const at = own.order.indexOf(one.stage); return at < 0 ? own.order.length : at }, next = own.waiting.reduce((best, one) => own.asked.has(one) || (best && place(best) <= place(one)) ? best : one, null)
@@ -146,7 +146,17 @@ export async function allLinked(gl, which = () => true) { await Promise.all(book
 export const passed = (gl, fence) => { gl.flush(); return gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED }
 /** What `make` asks for belongs to this stage: programs that may come later than others, see `tend`. */
 export const staged = (gl, stage, make) => { const own = book(gl), was = own.stage; own.stage = stage; const made = make(); own.stage = was; return made }
-const later = () => new Promise(done => setTimeout(done, 1))
+const later = (ms = 1) => new Promise(done => setTimeout(done, ms))
+
+/**
+ * What a program is first used for takes the card about as long as making it did. Safari answers no question before that is
+ * done, whoever asks stands still, and the page with it. So nobody asks for so long. Elsewhere this is over at once.
+ */
+const PATIENT = /Apple/.test(globalThis.navigator?.vendor ?? '')
+export async function breather(gl) {
+  const own = book(gl), rest = Math.min(own.fresh, 2500); own.fresh = 0; if (!PATIENT || rest < 40) return
+  own.quiet = performance.now() + rest; await later(rest)
+}
 
 /**
  * For long work in many pieces: called after each. It lets the card have a few of them at a time, more as long as that is
@@ -158,6 +168,7 @@ export function pacer(gl) {
   const here = () => { if (own.life !== life) throw lost() } // nobody goes on for a sky that has been stopped
   const breathe = async () => { if (performance.now() - since > 6) { await later(); since = performance.now(); here() } } // the processor has work of its own between them
   return async () => {
+    if (own.fresh > 40) { await breather(gl); here() }
     if (++done < some) return breathe()
     done = 0; under.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush()
     if (under.length < 3) return breathe()

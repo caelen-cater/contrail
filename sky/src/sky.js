@@ -9,7 +9,7 @@ import { makeAircraft } from './flights/aircraft.js'
 import { makeGather } from './gather.js'
 import { makeGrain } from './flights/grain.js'
 import { makeTrails, QUALITY as TRAILS } from './flights/trail.js'
-import { allLinked, book, flat, lost as taken, pacer, passed, prepare, program, staged, target, texture, whole, WHOLE } from './gl.js'
+import { allLinked, book, breather, flat, lost as taken, pacer, passed, prepare, program, staged, target, texture, whole, WHOLE } from './gl.js'
 import { lightOf } from './light.js'
 import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
 import { makeGlare, makePicture } from './picture.js'
@@ -57,7 +57,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
   // every picture, and then the stages, each of which is only drawn once it is there.
   const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`, list = book(gl); list.stage = 'pattern'
   const far = makeFar(gl, q.world, seed), billows = makeBillows(gl), ice = makeIce(gl), stage = (it, make) => staged(gl, it, make); list.stage = ''
-  const clouds = makeClouds(gl, air), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), gather = makeGather(gl, common), heaven = makeHeaven(gl, { source: common }), volumes = makeVolumes(gl, billows, { grid: q.grid })
+  const clouds = makeClouds(gl, air), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = staged(gl, 'flights', () => program(gl, WHOLE, COPY, 'copy')), gather = makeGather(gl, common), heaven = makeHeaven(gl, { source: common }), volumes = makeVolumes(gl, billows, { grid: q.grid })
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const two = more => target(gl, ['rgba16f', 'rgba16f'], more), pair = () => [two(), two()]
   // What gathers has two pictures, the one of now and the one before, and a small one with the new rays of a frame.
@@ -71,7 +71,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
   const world = has.world ? stage('world', () => new World(gl, { air: below, step: q.world, seed })) : null
   const since = {} // when a stage was there; it takes a second and a half to come in
   const there = name => since[name] !== undefined, coming = name => !there(name) ? 0 : fade > 0 ? smooth(0, fade, performance.now() - since[name]) : 1
-  world?.ready.then(() => { since.world = performance.now() }).catch(() => {})
+  const wholeWorld = world?.ready.then(async () => { if (gently) await rehearse(building()); since.world = performance.now() }); wholeWorld?.catch(() => {})
   lap('asked')
 
   const linked = (...stages) => allLinked(gl, it => stages.includes(it.stage)), paced = async makers => { const pace = pacer(gl); for (const make of makers) for (const _ of make()) await pace() }
@@ -79,7 +79,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
   const stages = {
     async clouds() { await linked('clouds'); since.clouds = performance.now(); lap('clouds') },
     grain: () => grained ??= linked('grain').then(() => paced([noise.make])),
-    async flights() { await stages.grain(); await linked('flights'); await paced([craft.make]); since.flights = performance.now(); lap('flights') },
+    async flights() { await stages.grain(); await linked('flights'); await paced([craft.make]); if (gently) await rehearse(flying()); since.flights = performance.now(); lap('flights') },
     async weather() { await stages.grain(); await linked('weather'); since.weather = performance.now(); lap('weather') },
   }
   /** Which stages a picture cannot do without: clouds, unless one looks down from the edge of space, an aircraft close by, rain, fog, a storm. */
@@ -322,6 +322,28 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     picture.film.use().set({ light: from, glare: soft, few: small, night: frame.night, golden: frame.golden, larger: size[0] / inner[0], inner, adapt: frame.weather.adapt ?? [mix(0.20 - 0.025 * frame.golden, 0.10, frame.night), mix(0.4, 0.14, smooth(5e4, 3e5, heightOf(frame.camera.position)))] }); whole(gl); done('film')
   }
 
+  /**
+   * Draws everything once where nobody sees it, a thing at a time. The card gets ready for a program when it is first used,
+   * which takes a tenth of a second or two, and all of the land together would hold the page up for a second or more.
+   */
+  async function rehearse(scenes) { const pace = pacer(gl); for (const scene of scenes) { if (!able()) return; const kept = { ...shared }; scene(); Object.assign(shared, kept); await breather(gl); await pace() } }
+  const corner = () => [target(gl, ['rgba16f', 'depth32']).size(4, 4), sampled(() => q.landSamples), sampled(() => q.samples), two().size(4, 4)]
+  /** Some 40 m beside the house, after sunset: there is a little of everything there. */
+  const nearHome = () => { const { home } = world.land, at = world.stand(home.x + 32, home.z + 26, 5), frame = frameOf({ camera: { position: at, forward: unit(less(world.stand(home.x, home.z, 3), at)), fov: 60 }, sun: { towards: last?.sun ?? [0.9, 0.3, 0.3] } }); give(frame); return { ...frame, night: 1, size: [4, 4] } }
+  const building = () => {
+    const parts = ['ground', 'trees', 'houses', 'solid', 'grass', 'lights'], kept = world.skip, [plain, many, , pair] = corner()
+    return [() => world.prepare(nearHome(), true), ...parts.map(part => () => {
+      const frame = nearHome(), into = q.landSamples > 1 ? many.size(4, 4) : plain; world.skip = [...kept, ...parts.filter(other => other !== part)]
+      into.bind(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); world.draw(frame, () => {}); world.skip = kept
+    }), () => { plain.forget(); many.forget(); pair.forget() }]
+  }
+  const flying = () => {
+    const [plain, , many, pair] = corner(), box = two({ near: true }).size(4, 4), position = [0, 10000, 0], flight = { position: [0, 9990, -90], forward: [1, 0, 0], speed: 236, seed: 1, from: 0.1, until: 60 }
+    const frame = () => { const it = frameOf({ camera: { position, forward: [0, 0, -1], fov: 50 }, sun: { towards: last?.sun ?? [0.9, 0.3, 0.3] }, flights: [flight] }); give(it); return { ...it, size: [400, 300] } }, back = () => many.size(4, 4).bind()
+    return [() => { const it = frame(); back(); craft.draw(it, [flight], back) }, () => { const it = frame(); back(); craft.shine(it, [flight]) }, () => { const it = frame(); trails.draw(it, [flight], { into: box, often: 3, nudge: [0.5, 0.5] }) },
+      () => { frame(); flat(gl); pair.bind(true); gather.soft.use().set({ ...shared, light: box.textures[0], away: box.textures[1], before: box.textures[0], beforeFar: box.textures[1], few: [4, 4], nudge: [0, 0], deep: [1, 1], keep: 1, fresh: 1, clipBefore: shared.toClip, dimmer: 1, moved: [0, 0, 0] }); whole(gl) }, () => { for (const it of [plain, many, pair, box]) it.forget() }]
+  }
+
   let still = null
   /** How far the wind has carried the clouds since their picture was made. */
   const blownSince = frame => { const before = last?.clouds, one = layers[0]?.layer; if (!before || !one) return [0, 0, 0]; const a = before.ways.get(one.key), b = wayOf(frame.weather, one, frame.time); return a ? [b[0] - a[0], 0, b[1] - a[1]] : [0, 0, 0] }
@@ -357,7 +379,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     },
     prepare: getReady,
     /** Fulfilled when the world below is there too, and all that flies and falls. */
-    get whole() { return Promise.all([world?.ready, rest]) },
+    get whole() { return Promise.all([wholeWorld, rest]) },
     get places() { return world?.land ? places ??= placesOf({ ...world.land, town: { ...world.land.town, y: world.heightAt(world.land.town.x, world.land.town.z) }, window: world.home?.window ?? [world.land.home.x, world.land.home.y + 1.7, world.land.home.z] }) : seed === 7 ? placesOf() : null },
     draw(moment) {
       if (!able()) return

@@ -167,8 +167,9 @@ async function tryStep(step) {
 
 /** As a page has it: the sky chooses its step by itself. */
 async function auto() {
-  const canvas = canvasOf(); let sky
-  try { sky = await makeSky(canvas, { budget: Number(ask.get('budget') ?? 11), first: own => SHOTS[views[0]](0, own) }) } catch (error) { return say('auto', { refused: error.why ?? String(error) }) }
+  const canvas = canvasOf(), began = performance.now(), laps = {}, stop = gaps(); let sky, whole = 0
+  try { sky = await makeSky(canvas, { lap: name => { laps[name] = Math.round(performance.now() - began) }, budget: Number(ask.get('budget') ?? 11), first: own => SHOTS[views[0]](0, own) }) } catch (error) { return say('auto', { refused: error.why ?? String(error) }) }
+  const there = Math.round(performance.now() - began); sky.whole.then(() => { whole = Math.round(performance.now() - began); setTimeout(() => say('auto start', { view: views[0], there, whole, laps, stalls: stop(), world: sky.world?.took }), 2500) })
   const way = [], from = performance.now(); let frames = 0, last = from; const all = []
   while (performance.now() - from < 25_000) { await frame(); const now = performance.now(), t = (now - from) / 1000; all.push(now - last); last = now; frames++; sky.draw(SHOTS[views[Math.floor(t / 6) % views.length]](t % 6, sky)); const { inner } = sky; if (way.at(-1)?.[2] !== inner?.join('x')) way.push([round(t), sky.quality, inner?.join('x'), round(sky.cost)]) }
   // A page that scrolls and stops, again and again: what the change from one size of picture to the other takes.
