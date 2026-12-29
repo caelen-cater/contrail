@@ -13,8 +13,8 @@ export function prepared(seed, n = 1024) {
 }
 
 if (typeof document === 'undefined' && typeof postMessage === 'function') onmessage = async ({ data: { seed, n } }) => {
-  const name = `${VERSION} ${seed} ${n}`, small = n <= 512, kept = small ? await find(name) : null, world = kept ?? prepared(seed, n), copy = small && !kept ? pressed(structuredClone(world)) : null
+  const name = `${VERSION} ${seed} ${n}`, small = n <= 512, kept = small ? await find(name) : null, world = kept ?? prepared(seed, n), copy = small && !kept ? pressed(world) : null
   const buffers = new Set(); JSON.stringify(world, (key, v) => ArrayBuffer.isView(v) ? void buffers.add(v.buffer) : v); postMessage(world, [...buffers])
   if (copy) await keep(name, copy)
-  close()
+  postMessage('done')
 }

@@ -10,12 +10,12 @@ const done = (store, what) => new Promise((yes, no) => { const ask = what(store)
 const through = (stream, by) => new Response(stream.pipeThrough(by))
 const KINDS = { Float32Array, Uint32Array, Uint16Array, Uint8Array }
 
-/** All typed arrays behind each other, and a note of where each of them stood. */
+/** Copies of all typed arrays, which are handed to the page meanwhile, to stand behind each other, and a note of where each of them stands. */
 export function pressed(land) {
   const pieces = []; let at = 0
   const note = JSON.stringify(land, (key, v) => {
     if (!ArrayBuffer.isView(v)) return v
-    const spot = { kind_: v.constructor.name, at, length: v.length }; pieces.push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); at += v.byteLength
+    const spot = { kind_: v.constructor.name, at, length: v.length }; pieces.push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice()); at += v.byteLength
     if (at % 8) { pieces.push(new Uint8Array(8 - at % 8)); at += 8 - at % 8 }
     return spot
   })
@@ -31,7 +31,8 @@ export async function find(name) {
 }
 export async function keep(name, { note, pieces }) {
   try {
-    const body = await through(new Blob(pieces).stream(), new CompressionStream('gzip')).blob(), store = await open(), all = store.transaction(STORE, 'readwrite').objectStore(STORE)
+    const whole = new Blob(pieces); pieces.length = 0
+    const body = await through(whole.stream(), new CompressionStream('gzip')).blob(), store = await open(), all = store.transaction(STORE, 'readwrite').objectStore(STORE)
     await done(all, it => it.clear()); await done(all, it => it.put({ note, body }, name)); store.close()
   } catch { /* then it is made again the next time */ }
 }

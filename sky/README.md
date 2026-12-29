@@ -66,8 +66,9 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
 - **The earth is round.** The origin lies on the sea's level; the town is 26 km away and 54 m lower. `sky.places` and
   `sky.world.stand(x, z, above)` give places in metres of the picture; `fallAt(x, z)` in `src/math.js` how far the sea has fallen away.
 - **Give makeSky the `first` moment.** Without it the first `draw` makes the volumes of its clouds in one go, which holds a page up for a second.
-- A page that hides the canvas simply does not call `draw`. After more than half a second, or a far jump, a picture is built
-  anew within the call, which takes as long as several frames.
+- A page that hides the canvas simply does not call `draw`. After more than half a second, or a far jump, a picture is built anew: with 'auto' (or `gently: true`) it begins
+  blurred and is sharp ten frames later; otherwise it is whole within the call, which takes as long as a dozen frames.
+- **How often to draw**: in every frame while the camera moves; thirty times a second at the most while it rests, half of that when nobody has touched the page for a while.
 
 ## How it is one picture
 
@@ -157,7 +158,7 @@ longer than 90 ms. On a first visit it took 4 to 9 s, with several stretches of 
 - Beyond 110 to 230 km, and from above 45 to 90 km, clouds are a pattern on the earth and no longer bodies.
 - `journey` and its stations were made for seed 7. Other seeds give other lands, with places that are only known once the world is there.
 - The first visit waits for the shaders. Give a still until `makeSky` is done.
-- Tried in Chromium (Metal on a Mac, and in software), WebKit and Firefox (in software). Not on a telephone and not on Windows.
+- Never seen on a PC with a real graphics card, on a real telephone or on a television: see below what was tried.
 
 ## Licences
 

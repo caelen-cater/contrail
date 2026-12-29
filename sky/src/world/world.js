@@ -248,11 +248,13 @@ function crowns(gl, p) {
   return t
 }
 
+const working = new Set() // a browser ends a worker that nobody holds on to
 function inWorker(seed, n) {
   return new Promise((done, fail) => {
     const worker = new Worker(new URL('./make/worker.js', import.meta.url), { type: 'module' })
-    worker.onmessage = ({ data }) => done(data) // it goes on for a moment, to keep what it has made, and ends by itself
-    worker.onerror = event => { fail(new Error(event.message)); worker.terminate() }
+    // It goes on for a moment, to keep what it has made, and says when it has nothing more to do.
+    working.add(worker); worker.onmessage = ({ data }) => { if (data !== 'done') return done(data); worker.terminate(); working.delete(worker) }
+    worker.onerror = event => { fail(new Error(event.message)); worker.terminate(); working.delete(worker) }
     worker.postMessage({ seed, n })
   })
 }
