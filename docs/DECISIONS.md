@@ -342,6 +342,8 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **What is lent is good for two minutes and one start, and names the cast that it may replace.** The system can start the extension from Control Centre, without the app and without anybody having looked at the display.
 - **The apps say nothing about encryption in their `Info.plist`.** App Store Connect then asks, and the answer is the owner's.
 - **A typed code is looked up on the network and at the site, also when the first has found it.** Two displays can have the same first half, and only a person can say which one the code was read from. The site gets three seconds, because a display at home has to work without the internet.
+- **No more than three pictures of a mirror wait for the encoder, and the next one is left out.** Each takes several megabytes, of which the extension has fifty, and each makes everything after it later.
+- **The receiver for Linux is tried from the Apple apps in a Linux inside of a rented Mac.** Two rented machines have no way to each other for pictures without a TURN server, and a Mac with a virtual machine has one.
 - **Colours that are no tokens are read out of the style sheets that have them, by the script that writes the tokens.** It fails when a style sheet no longer says what it wants.
 - **Everything about signing is in `Signing.xcconfig`.** One line is enough to sign the apps, their extensions and their shared keychain.
 - **Debug builds take commands on a port of their own machine.** A test then presses the same buttons in the simulator, on a Mac and in the program for Linux, and release builds contain none of it.
