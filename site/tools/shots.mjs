@@ -10,6 +10,7 @@ const SIZES = {
   small: { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   tablet: { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 1 },
   laptop: { viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1 },
+  side: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   desk: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
   desk2: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
   wide: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },

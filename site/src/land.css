@@ -639,10 +639,11 @@ figure.code .s, figure.code .k { color: var(--mark-1-on-ink); }
 .flown .wall .frame { padding: 0; border-radius: 0; background: none; box-shadow: 0 0 0 1px #05070c, 0 0 46px 6px rgb(96 140 255 / .2), 0 0 150px 30px rgb(80 120 230 / .14); }
 .flown .wall .screen { border-radius: 0; }
 .flown .last-words { width: min(100%, 31.5rem); }
-.flown:not(.under) .last form.code { --size: clamp(2.25rem, calc(var(--beside, 27rem) / 7.4), 4.25rem); }
+.flown:not(.under) .last form.code { --size: clamp(1.9rem, calc(var(--beside, 27rem) / 7.4), 4.25rem); }
 .flown.under .last .leg-in { align-content: start; justify-items: center; padding-top: calc(var(--under, 60vh) + clamp(1.25rem, 4vh, 2.5rem)); }
 .flown.under .last-words { width: min(100%, 30rem); }
-@media (max-height: 760px) { .flown.under .last .code-hint { display: none; } }
+@media (max-height: 820px) { .flown.under .last .code-hint { display: none; } }
+.flown.under .last form.code { --size: clamp(2.5rem, 9vw, 3.5rem); }
 .air-stills img[data-station="room"] { object-position: 89.5% 50%; }
 @media (max-aspect-ratio: 4 / 5) { .air-stills img[data-station="room"] { object-position: 50% 50%; } }
 /* The room is the navy of the first screen, lit by the display and one lamp: the air between the wall and the eye. */
@@ -670,16 +671,24 @@ footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5
 .flown .leg.held > .leg-in, .told .story-pin, .flown .leg.name .leg-in, .flown .approach-in { position: sticky; isolation: isolate; }
 .flown .leg.name .leg-in::before { opacity: var(--shaded, 0); --shade: .3; }
 .told .story-pin::before { --shade: .44; }
-.send { --shade: .56; --foot: .6; } .route { --shade: .6; } .waits { --shade: .62; }
+.send { --shade: .56; --foot: .6; } .route { --shade: .6; } .waits { --shade: .68; }
+.flown .leg .band-head > p:not(.kicker) { color: #fff; }
 .flown .approach-in::before { --shade: .55; background: linear-gradient(0deg, rgb(4 8 20 / .6), rgb(4 8 20 / 0) 60%); }
+/* Where the story is read as a page, because the window is too low or too narrow to hold it still, it has shade under all of it. */
+.flown:not(.told) .story-pin { position: relative; isolation: isolate; }
+.flown:not(.told) .story-pin::before { content: ""; position: absolute; z-index: -1; inset: -10vh calc(50% - 50vw); pointer-events: none; background: rgb(4 8 20 / .66); -webkit-mask-image: linear-gradient(transparent, #000 10vh, #000 calc(100% - 10vh), transparent); mask-image: linear-gradient(transparent, #000 10vh, #000 calc(100% - 10vh), transparent); }
+/* A low window, as a phone on its side: the sentences about the name are smaller, so that they stay in the dark above the sunrise. */
+@media (max-height: 520px) { .flown .leg.name h2 { font-size: 1.375rem; max-width: 22em; } .flown .leg.name .leg-in { padding-top: 4.25rem; } }
+/* In a narrow window the words go right across, and so does the shade. */
+@media (max-width: 899px) { .flown .leg.held > .leg-in::before, .told .story-pin::before { background: linear-gradient(rgb(4 8 20 / calc(var(--shade, .5) + .1)), rgb(4 8 20 / calc(var(--shade, .5) + .1)) 60%, rgb(4 8 20 / var(--shade, .5))); } }
 /* A leg that is read while it moves has the shade under all of it: to the left in a wide window, right across a narrow one. */
 .flown .leg:not(.held, .story, .name, .last) > .leg-in { position: relative; isolation: isolate; }
 .flown .leg:not(.held, .story, .name, .last) > .leg-in::before {
   content: ""; position: absolute; z-index: -1; inset: -12vh calc(50% - 50vw); pointer-events: none;
-  background: linear-gradient(90deg, rgb(4 8 20 / .66), rgb(4 8 20 / .5) 45%, rgb(4 8 20 / .3) 85%);
+  background: linear-gradient(90deg, rgb(4 8 20 / .74), rgb(4 8 20 / .58) 45%, rgb(4 8 20 / .3) 85%);
   -webkit-mask-image: linear-gradient(transparent, #000 12vh, #000 calc(100% - 12vh), transparent); mask-image: linear-gradient(transparent, #000 12vh, #000 calc(100% - 12vh), transparent);
 }
-@media (max-width: 899px) { .flown .leg:not(.held, .story, .name, .last) > .leg-in::before { background: rgb(4 8 20 / .62); } }
+@media (max-width: 899px) { .flown .leg:not(.held, .story, .name, .last) > .leg-in::before { background: rgb(4 8 20 / .74); } }
 /* Under the way back to the code a narrow window has a band of dusk, so that no headline ever stands against the pill. */
 @media (max-width: 899px) {
   .flown main::before { content: ""; position: fixed; z-index: 3; left: 0; right: 0; top: 0; height: 5.5rem; pointer-events: none; background: linear-gradient(rgb(4 7 13 / .94), rgb(4 7 13 / .84) 50%, rgb(4 7 13 / 0)); opacity: 0; transition: opacity var(--motion-base) linear; }

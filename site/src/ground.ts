@@ -46,7 +46,7 @@ export function startGround(calm: MediaQueryList): Ground {
     return Math.abs(p) < 1e-6 ? -r / q : (-q + Math.sqrt(Math.max(0, q * q - 4 * p * r))) / (2 * p)
   }
   const parts = [...(way?.querySelectorAll<HTMLElement>('[data-from]') ?? [])].map(el => ({ el, from: Number(el.dataset.from), to: Number(el.dataset.to) }))
-  let height = 1
+  let height = 1, heroEnd = 0
   let told = false
   let step = 0, typed = -1
   let chosen = false
@@ -106,6 +106,8 @@ export function startGround(calm: MediaQueryList): Ground {
       const inner = leg.querySelector<HTMLElement>('.leg-in')
       if (flown && inner && leg.offsetHeight <= height + 1) leg.classList.add('held')
     }
+    const said = document.querySelector<HTMLElement>('.hero .say')
+    heroEnd = said ? said.getBoundingClientRect().bottom + scrollY : 0
     tops.clear()
     for (const el of [...legs, show, way, skies, room, approach, solid]) if (el) tops.set(el, place(el))
     written.clear()
@@ -157,8 +159,10 @@ export function startGround(calm: MediaQueryList): Ground {
     // The two sentences about the name, one after the other, and gone together before the story comes.
     if (name) {
       const at = y / height, gone = 1 - ramp(at, 1.2, 1.28)
+      // In a low window the words of the first screen are still on their way out when the sentences would come.
+      const late = Math.min(0.3, Math.max(0, heroEnd / height - 0.5))
       for (const [i, line] of lines.entries()) {
-        const from = i === 0 ? 0.54 : 0.66
+        const from = (i === 0 ? 0.54 : 0.66) + late
         write(line, '--said', (ramp(at, from, from + 0.08) * gone).toFixed(3), `line${i}`)
         write(line, '--shift', `${((1 - ramp(at, from, from + 0.12)) * 14).toFixed(1)}px`, `shift${i}`)
       }

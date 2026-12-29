@@ -81,7 +81,7 @@ function hang(): void {
   root.classList.add('roomy')
   wall.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) scale(${(wide / 320).toFixed(4)})`
   // Beside the display where the wall has room for the box, and under it elsewhere.
-  const beside = x - wordsLeft - 40, under = state.tall || beside < 300
+  const beside = x - wordsLeft - 40, under = state.tall || beside < 230
   root.classList.toggle('under', under)
   if (under) root.style.setProperty('--under', `${Math.round(down + high)}px`)
   const room = under ? '' : `${Math.round(beside / 8) * 8}px`
