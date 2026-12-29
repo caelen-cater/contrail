@@ -1,5 +1,5 @@
-// What the landing page and the page that sends both show: the still skies, the live scene of the display's home
-// screen, the type, and the script that picks the sky of this hour before the first picture. Both builds take them
+// What the landing page and the page that sends both show: the still skies, the living sky (sky/src) with the scene of
+// the display's home screen on it, the type, and the script that picks the sky of this hour before the first picture. Both builds take them
 // from here under the same hashed names, so a browser that has been on one page has them at hand on the other, and
 // the service's bundle (relay/cloudflare/tools/build.ts) finds one file where both builds have one.
 //
@@ -10,6 +10,8 @@ import { dirname, join } from 'node:path'
 
 const here = import.meta.dir
 const scenes = join(here, '../sky/painted')
+const root = join(here, '..')
+const home = join(root, 'apps/receiver-linux/ui/screens/sky/scene')
 
 export const hashOf = (...parts: (string | Uint8Array)[]): string => {
   const hash = createHash('sha256')
@@ -27,6 +29,10 @@ export interface Shared {
   /** The scene's own file. Its parts lie beside it. */
   scene: string
   sceneFolder: string
+  /** The living sky: `engine` is sky/src/index.js, and `home` the scene of the display's home screen, which runs on it. */
+  engine: string
+  home: string
+  skyFolder: string
 }
 
 export async function shared(): Promise<Shared> {
@@ -49,13 +55,31 @@ export async function shared(): Promise<Shared> {
   const sceneFolder = `assets/sky.${hashOf(...[...small].flat())}`
   for (const [name, code] of small) files.set(`${sceneFolder}/${name}`, code)
 
+  // The living sky as one file, and the maker of its land as another, because that runs in a worker, where the engine
+  // looks for it. The scene of the home screen lies beside them as it does on the display. The finished pictures that
+  // a display has do not come along: a page has a first picture of its own.
+  const living = new Map<string, string>()
+  const engine = await Bun.build({ entrypoints: [join(root, 'sky/src/index.js')], minify: true, target: 'browser' })
+  const maker = await Bun.build({ entrypoints: [join(root, 'sky/src/world/make/worker.js')], minify: true, target: 'browser' })
+  if (!engine.success || !maker.success) throw new AggregateError([...engine.logs, ...maker.logs], 'the sky did not build')
+  living.set('sky/index.js', await engine.outputs[0]!.text())
+  living.set('sky/make/worker.js', await maker.outputs[0]!.text())
+  if (!living.get('sky/index.js')!.includes('./make/worker.js')) throw new Error('the sky looks for the maker of its land in another place now')
+  for (const name of (await readdir(home)).filter(name => name.endsWith('.js')).sort()) living.set(`screens/sky/scene/${name}`, transpiler.transformSync(await Bun.file(join(home, name)).text()))
+  living.set('screens/sky/stills/list.js', 'export default []\n')
+  const skyFolder = `assets/living.${hashOf(...[...living].flat())}`
+  for (const [name, code] of living) files.set(`${skyFolder}/${name}`, code)
+
   const built = await Bun.build({ entrypoints: [join(here, 'src/first.ts')], minify: true, target: 'browser' })
   if (!built.success) throw new AggregateError(built.logs, 'the first script did not build')
   const code = await built.outputs[0]!.text()
   const first = `/assets/first.${hashOf(code)}.js`
   files.set(first.slice(1), code)
 
-  return { files, named, first, scene: `/${sceneFolder}/scene.js`, sceneFolder }
+  return {
+    files, named, first, scene: `/${sceneFolder}/scene.js`, sceneFolder,
+    engine: `/${skyFolder}/sky/index.js`, home: `/${skyFolder}/screens/sky/scene/scene.js`, skyFolder,
+  }
 }
 
 /** The skies that stand in for the live one, which is all the page that sends shows of them. */
