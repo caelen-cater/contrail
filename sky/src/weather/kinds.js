@@ -100,7 +100,7 @@ export const KINDS = {
   // Rolls and flakes with light between them. amount 0.5: a broken field, 1: nearly closed.
   stratocumulus: {
     base: 900, across: 32000, form: { size: 1, push: 0.85, soft: 1, torn: 0, thick: 0.15, deep: 1.7, flat: 1, wide: 40 },
-    cover: ({ amount = 0.8 }) => [slope(0.35, 1, amount) * 0.9, 0.3],
+    cover: ({ amount = 0.8 }) => [slope(0.35, 1, amount) * 0.9, 0.24],
     mean: ({ amount = 0.8 }) => 0.35 + 0.5 * amount,
     shape: () => ({ below: 50, above: 1050, floors: 32 }),
     fill(random, { across, amount = 0.8 }) {
@@ -117,15 +117,15 @@ export const KINDS = {
   },
   // A low grey ceiling without a gap. amount: how even it is.
   stratus: {
-    base: 420, across: 32000, form: { size: 1, push: 0.3, soft: 2.2, torn: 0.25, thick: 0.06, deep: 5, flat: 0, wide: 0 },
-    cover: () => [1, 0.3],
+    base: 420, across: 32000, form: { size: 1, push: 0.3, soft: 2.2, torn: 0.25, thick: 0.06, deep: 6.2, flat: 0, wide: 0 },
+    cover: () => [1, 0.27],
     mean: () => 1,
     shape: () => ({ below: 170, above: 560, floors: 24 }), sheet: { low: 0, high: 380, uneven: 95, swell: 130, cells: [2, 5, 11] },
   },
   // The cloud of a rainy day: thick, dark, and only its underside is ever seen.
   nimbostratus: {
-    base: 750, across: 32000, form: { size: 1, push: 0.5, soft: 2.6, torn: 0.35, thick: 0.05, deep: 6, flat: 0, wide: 0 },
-    cover: () => [1, 0.12],
+    base: 750, across: 32000, form: { size: 1, push: 0.5, soft: 2.6, torn: 0.35, thick: 0.05, deep: 3.6, flat: 0, wide: 0 },
+    cover: () => [1, 0.155],
     mean: () => 1,
     shape: () => ({ below: 260, above: 1500, floors: 32 }), sheet: { low: 0, high: 1250, uneven: 170, swell: 300, cells: [2, 5, 9] },
   },

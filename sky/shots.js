@@ -1,6 +1,6 @@
 // The views that the sky is judged by. Each turns a second into a moment. Bearings: 0 is north (-z), 90 east (+x).
 import { journey } from './src/journey.js'
-import { add, along, fallAt, less, mix, smooth, times, towards } from './src/math.js'
+import { add, along, fallAt, less, mix, smooth, times, towards, upOf } from './src/math.js'
 import { almanac } from './src/weather/almanac.js'
 import { change, weather, WEATHERS } from './src/weather/weather.js'
 
@@ -38,7 +38,7 @@ const under = name => (t, sky) => {
   const ask = new URLSearchParams(location.search), { hill } = sky.places ?? { hill: { at: [7316, 66, -27393], bearing: -103 } }, sun = ask.has('sun') ? ask.get('sun').split(',').map(Number) : HOURS[ask.get('hour') ?? 'noon'], look = ask.has('look') ? ask.get('look').split(',').map(Number) : [hill.bearing + 6, 13]
   const options = { seed: +(ask.get('seed') ?? 28), living: ask.has('living') }, one = weather(ask.has('report') ? JSON.parse(ask.get('report')) : ask.get('kind') ?? name, options)
   return {
-    time: +(ask.get('time') ?? 700) + t, camera: { position: hill.at, forward: towards(...look), fov: +(ask.get('fov') ?? 56) }, sun: { towards: towards(...sun) }, moon: MOON,
+    time: +(ask.get('time') ?? 700) + t, camera: { position: hill.at, up: upOf(hill.at), forward: towards(...look), fov: +(ask.get('fov') ?? 56) }, sun: { towards: towards(...sun) }, moon: MOON,
     weather: ask.has('to') ? change(one, weather(ask.get('to'), options), smooth(0.3, 3.7, t)) : one,
   }
 }
