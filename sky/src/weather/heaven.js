@@ -79,10 +79,10 @@ void main() {
   vec3 to = starsTurn * where.xyz; vec2 at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0; float h = eyeUp.w * 1e-3, mu = dot(to, eyeUp.xyz);
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0); off = vec2(0.0); light = vec4(0.0);
   vec4 clip = toClip * vec4(to, 0.0); if (clip.w <= 0.0 || mu < edgeOf(h) || textureLod(worldFar, clip.xy / clip.w * 0.5 + 0.5, 0.0).b < 3900.0) return;
-  float flux = pow(10.0, -0.4 * where.w), low = 1.0 - smoothstep(0.0, 0.75, mu), size = larger * (0.72 + 0.62 * smoothstep(3.0, -1.5, where.w));
+  float flux = pow(10.0, -0.4 * where.w), low = 1.0 - smoothstep(0.0, 0.75, mu), space = smoothstep(5e4, 2e5, eyeUp.w), size = larger * (0.72 + 0.62 * smoothstep(3.0, -1.5, where.w)) * mix(1.0, 1.3, space);
   // Unsteady air makes them glimmer, most of all the low ones.
   float glimmer = 1.0 + what.a * (0.05 + 0.30 * low * low) * sin(clock * (5.0 + 7.0 * fract(where.x * 917.0)) + where.y * 311.0) * sin(clock * (2.1 + 3.0 * fract(where.z * 733.0)) + where.x * 577.0) * (1.0 - smoothstep(2e3, 9e3, eyeUp.w));
-  float shown = pow(flux, 0.72) * 2.4 * small * mix(exposure, max(exposure, 140.0), smoothstep(5e4, 2e5, eyeUp.w)) / 150.0 / (size * size) * larger * larger;
+  float shown = pow(flux, mix(0.72, 0.6, space)) * mix(2.4, 5.5, space) * small * mix(exposure, max(exposure, 140.0), smoothstep(5e4, 2e5, eyeUp.w)) / 150.0 / (size * size) * larger * larger;
   light = vec4(mix(vec3(1.0), what.rgb, 0.85) * through(h, mu) * shown * glimmer * night * (1.0 - textureLod(cloudsLight, clip.xy / clip.w * 0.5 + 0.5, 0.0).a) * (1.0 - veilsThere * textureLod(veilsAbove, clip.xy / clip.w * 0.5 + 0.5, 0.0).a), 1.0); off = at * 3.0;
   gl_Position = vec4(clip.xy / clip.w + at * 3.0 * size * 2.0 / full, 0.0, 1.0);
 }`
