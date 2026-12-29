@@ -33,13 +33,14 @@ in vec3 n; in vec2 q; in vec4 k; in float depth; layout(location = 0) out vec4 c
 void main() { if (k.y > .5 && leafAt(q, k.z) < 0.) discard; vec3 m = normalize(n); colour = vec4(k.x, k.z, k.y, 1.); way = vec4(m * .5 + .5, depth * .5 + .5); }`
 
 const SHEET_V = (body, shadow = false) => `${shadow ? '#define SHADOW' : ''}
+${body === LISTED ? 'layout(location = 0) in float nth; layout(location = 1) in vec4 one;' : '#define nth gl_VertexID'}
 uniform mat4 turn; uniform vec3 sunTo; uniform vec3 eye; uniform float time; uniform vec2 nearTree; vec2 near_ = vec2(-2., -1.); flat out float shown;
 flat out vec4 kind; out vec2 u0, u1, u2; flat out vec3 part, f0, f1, f2; out vec3 rel; flat out vec2 yaw; flat out float base;
 ${EARTH} ${MAP} ${DICE} ${FIELDS} ${OCTA}
 #ifdef SHADOW
 /** The shadow: the side that the sun sees, laid on the ground away from it. */
 void show(vec2 p, float ground, float tall, float wide, float turned, float look, float luck) {
-  float flat_ = length(sunTo.xz), far = min(tall * flat_ / max(sunTo.y, .02), 90.), c = cos(turned), s = sin(turned); vec2 away = -sunTo.xz / flat_, side = vec2(-away.y, away.x), corner = vec2(float(gl_VertexID & 1) * 2. - 1., float(gl_VertexID >> 1) * 1.12 - .06);
+  float flat_ = length(sunTo.xz), far = min(tall * flat_ / max(sunTo.y, .02), 90.), c = cos(turned), s = sin(turned); vec2 away = -sunTo.xz / flat_, side = vec2(-away.y, away.x), corner = vec2(float(int(nth) & 1) * 2. - 1., float(int(nth) >> 1) * 1.12 - .06);
   vec2 at = p + side * corner.x * wide * .62 + away * corner.y * far; rel = fromEye(at, heightAt(at) + .06, eye); mat3 m = mat3(c, 0., -s, 0., 1., 0., s, 0., c); vec2 e = clamp(floor(placeOf(normalize(sunTo * m)) * ${SIDES}.), vec2(0.), vec2(${SIDES - 1}.));
   u0 = vec2(corner.x * .5 + .5, (corner.y - .5) * flat_ / 1.24 + .5); u1 = u2 = u0; f0 = f1 = f2 = vec3(e, look); part = vec3(1., 0., 0.); kind = vec4(look, luck, tall, length(rel)); yaw = p; base = 0.; shown = 1.; gl_Position = turn * vec4(rel, 1.);
 }
@@ -50,7 +51,7 @@ void show(vec2 p, float ground, float tall, float wide, float turned, float look
   vec2 e = placeOf(normalize(local)) * ${SIDES}. - .5; e = clamp(e, vec2(0.), vec2(${SIDES - 1}.) - 1e-3); vec2 i = floor(e), f = e - i; bool low = f.x + f.y < 1.;
   vec2 a = low ? i : i + 1., b = i + vec2(1., 0.), g = i + vec2(0., 1.); part = low ? vec3(1. - f.x - f.y, f.x, f.y) : vec3(f.x + f.y - 1., 1. - f.y, 1. - f.x);
   f0 = vec3(a, look); f1 = vec3(b, look); f2 = vec3(g, look);
-  vec3 r = normalize(cross(vec3(0., 1., 1e-4), to)), u = cross(to, r); vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2. - 1.;
+  vec3 r = normalize(cross(vec3(0., 1., 1e-4), to)), u = cross(to, r); vec2 corner = vec2(float(int(nth) & 1), float(int(nth) >> 1)) * 2. - 1.;
   vec3 v = r * corner.x * wide * .62 + u * corner.y * mix(tall, wide, abs(to.y)) * .62; v.xz += .014 * tall * smoothstep(-.2, 1., corner.y) * vec2(sin(time * 1.3 + p.x * .05), cos(time * 1.7 + p.y * .06)) * .35;
   rel = at + v; vec3 here = (v * m) / scale, from = local * d / scale, ray = here - from; vec2 uv[3]; vec2 cells[3] = vec2[3](a, b, g);
   for (int k = 0; k < 3; k++) { vec3 n = sideOf((cells[k] + .5) / ${SIDES}.), x, y; axes(n, x, y); vec3 q = from + ray * dot(-from, n) / dot(ray, n); uv[k] = vec2(dot(q, x), dot(q, y)) / .62 * .5 + .5; }
@@ -68,7 +69,7 @@ void main() {
   p.xz += a.y * a.y * size.y * vec2(sin(time * 1.3 + one.x * .05), cos(time * 1.7 + one.y * .06)) * .005; p += b.w * .012 * size.y * a.w * vec3(sin(time * 3.1 + a.x * 40. + a.y * 23.), sin(time * 3.7 + a.z * 37.), cos(time * 2.9 + a.y * 41.)) * .35;
   rel = fromEye(one.xy + p.xz, h + p.y, eye); q = c.xy; k = vec4(a.w, b.w, c.z, a.y); float d = length(fromEye(one.xy, h + size.y * .5, eye)); vec2 e = nearTree * (bush > .5 ? .45 : 1.); kind = vec4(one.w, size.y, 1. - smoothstep(mix(e.x, e.y, .5), e.y, d), 0.); base = eye.y + fromEye(one.xy, h, eye).y; gl_Position = turn * vec4(rel, 1.);
 }`
-const LISTED = `layout(location = 0) in vec4 one; void main() { float r = fract(one.w * 7.31); bool bush = one.w >= 2.; near_ = nearTree * (bush ? .45 : 1.); show(one.xy, heightAt(one.xy), one.z * (bush ? 9. : 11.), one.z * (bush ? 13. : mix(9., 11.5, r)), one.w * 40., bush ? 3. : r < .55 ? 0. : r < .8 ? 1. : 2., one.w); }`
+const LISTED = `void main() { float r = fract(one.w * 7.31); bool bush = one.w >= 2.; near_ = nearTree * (bush ? .45 : 1.); show(one.xy, heightAt(one.xy), one.z * (bush ? 9. : 11.), one.z * (bush ? 13. : mix(9., 11.5, r)), one.w * 40., bush ? 3. : r < .55 ? 0. : r < .8 ? 1. : 2., one.w); }`
 // Every square of a grid around the eye asks the fields what grows there
 const FOUND = `uniform vec4 patch_, ring; ${LANDUSE}
 void main() {
@@ -177,9 +178,10 @@ export class Trees {
     this.growProgram = program(gl, GROW_V, GROW_F, 'grow')
     this.near = program(gl, NEAR_V, NEAR_F(air), 'near trees'); this.listed = program(gl, SHEET_V(LISTED), SHEET_F(air), 'trees'); this.listedShadow = program(gl, SHEET_V(LISTED, true), SHADOW_F(air), 'tree shadows'); this.foundShadow = program(gl, SHEET_V(FOUND, true), SHADOW_F(air), 'found shadows'); this.found = program(gl, SHEET_V(FOUND), SHEET_F(air), 'trees found')
     this.book = texture(gl, { width: page, deep: KINDS, format: 'rgba8', levels: Math.log2(page / SIDES) - 1, sharp: 2 }); this.ways = texture(gl, { width: page, deep: KINDS, format: 'rgba8', levels: Math.log2(page / SIDES) - 1, sharp: 2 })
-    // Neither of the two is changed again: where the same place is read now from a list and now not, Firefox on Windows read nothing at all.
+    // A value for each corner first, and the list behind it. With the list alone, and with gl.vertexAttrib4f, Firefox on Windows gave the shader nothing but zeros.
     this.array = gl.createVertexArray(); this.none = gl.createVertexArray(); this.buffer = gl.createBuffer(); this.left = [0, 1, 2, 3]; this.grown = []
-    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(0, 1); gl.bindVertexArray(null)
+    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 1, 2, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(1, 1); gl.bindVertexArray(null)
   }
   set(list) { this.list = list; this.some = new Float32Array(list.length) }
   /** Draws the pages that are still empty. One tree takes a few milliseconds. */
