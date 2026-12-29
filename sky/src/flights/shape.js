@@ -87,11 +87,11 @@ const core = lathe([[-5.6, 1.06], [-4.4, 1.02], [-3.4, 0.86], [-2.55, 0.64], [-2
 const plug = lathe([[-3.3, 0.44], [-2.7, 0.4], [-2.1, 0.22], [-1.62, 0.03], [-1.6, 0.001]])
 const cone = lathe([[-7.9, 0.44], [-8.25, 0.36], [-8.62, 0.18], [-8.74, 0.05], [-8.75, 0.001]])
 
-/** Builds the aircraft. `detail` 1 for close by; 0.4 and 0.16 for further off. */
-export function build(detail = 1) {
-  const corners = [], faces = []
+/** Builds the aircraft, a sheet at a time, and gives it at the end. `detail` 1 for close by; 0.4 and 0.16 for further off. */
+export function* build(detail = 1) {
+  const corners = [], faces = [], sheets = [], sheet = (...it) => sheets.push(it)
   /** A curved sheet: `at(u, v)` gives [x, y, z, ...paint]. Normals come from its neighbours on the sheet. */
-  const sheet = (at, nu, nv, skin, { around = false, flip = false, least = 3, us = null } = {}) => {
+  const make = (at, nu, nv, skin, { around = false, flip = false, least = 3, us = null } = {}) => {
     nu = Math.max(least, Math.round(nu * detail)); nv = Math.max(least + 1, Math.round(nv * detail))
     const first = corners.length / FLOATS, e = 1e-3
     for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
@@ -108,7 +108,7 @@ export function build(detail = 1) {
       if (flip) faces.push(a, a + 1, b, b, a + 1, b + 1); else faces.push(a, b, a + 1, a + 1, b, b + 1)
     }
   }
-  const both = make => { make(1); make(-1) }
+  const both = side => { side(1); side(-1) }
 
   sheet(body, 110, 88, SKIN.body, { around: true, least: 10 })
   // the end of the body, with the small engine's pipe
@@ -147,6 +147,7 @@ export function build(detail = 1) {
   })
   sheet((u, v) => onFin(u * 10.35, v), 34, 44, SKIN.fin, { around: true, flip: true, least: 6 })
   sheet((u, v) => { const p = onFin(10.35, v); return [p[0] * (1 - u), p[1] + 0.05 * u, mix(p[2], 29.2, u), p[3], p[4]] }, 2, 20, SKIN.fin, { around: true, flip: true, least: 2 })
+  for (const it of sheets) { make(...it); yield }
   return { corners: new Float32Array(corners), faces: new Uint32Array(faces) }
 }
 

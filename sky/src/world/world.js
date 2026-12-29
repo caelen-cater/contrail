@@ -67,14 +67,14 @@ export class World {
     this.houses = new Houses(gl, air.source)
     this.trees = new Trees(gl, air.source, { page: this.how.page })
     this.solid = new Solid(gl, air.source); this.things = new Things(gl, air.source); this.wakes = new Wakes(gl, air.source); this.lights = new Lights(gl, air.source, WATER, air.corners)
-    this.grass = new Grass(gl, air.source); this.screen = eveningPicture(gl)
+    this.grass = new Grass(gl, air.source)
     this.crownsProgram = program(gl, WHOLE, CROWNS, 'crowns')
     this.took = {}
     this.ready = this.build(make); this.ready.catch(() => {}) // whoever waits for it is told as well
   }
 
   async build(make) {
-    const { gl } = this, start = performance.now(), { stage } = book(gl)
+    const { gl } = this, start = performance.now(), { stage } = book(gl), breath = () => new Promise(done => setTimeout(done, 0)) // between any two things, so that the page goes on
     const land = this.land = await (make ?? inWorker)(this.seed, this.how.map), n = land.maps[0].n
     this.took.make = performance.now() - start
     await allLinked(gl, it => it.stage === stage)
@@ -94,26 +94,29 @@ export class World {
       into(gl, this.slopes, i); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND)
       this.leanProgram.use().set({ heights: this.heights, cell: m.cell }); gl.uniform1i(this.leanProgram.at('level'), i); whole(gl)
       longest = Math.max(longest, performance.now() - at)
-      await new Promise(done => setTimeout(done, 0))
+      await breath()
     }
     this.slopes.mips()
     this.useful = texture(gl, { width: n, deep: MAPS, format: 'rgba8', near: true })
     for (let i = 1; i < MAPS; i++) { into(gl, this.useful, i); this.useProgram.use().set(this.maps()); gl.uniform1i(this.useProgram.at('level'), i); whole(gl) }
+    await breath()
     this.woods = texture(gl, { width: n, deep: MAPS, format: 'r8' })
     for (let i = 0; i < MAPS; i++) { into(gl, this.woods, i); this.woodsProgram.use().set(this.maps()); gl.uniform1i(this.woodsProgram.at('level'), i); whole(gl) }
+    await breath()
     const tall = texture(gl, { width: n, format: 'r8' })
     for (const [i, m] of land.maps.entries()) {
       gl.bindTexture(gl.TEXTURE_2D, tall.texture); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RED, gl.UNSIGNED_BYTE, m.tall)
-      into(gl, this.surface, i); this.topsProgram.use().set({ ...this.maps(), tall }); gl.uniform1i(this.topsProgram.at('level'), i); whole(gl)
+      into(gl, this.surface, i); this.topsProgram.use().set({ ...this.maps(), tall }); gl.uniform1i(this.topsProgram.at('level'), i); whole(gl); await breath()
     }
     tall.drop()
-    this.houses.set(land.houses); this.trees.set(land.trees)
+    this.houses.set(land.houses); this.trees.set(land.trees); await breath()
     const wet = (x, z) => this.waterAt(x, z), high = (x, z) => this.heightAt(x, z)
-    const made = buildSolids(this.solid, land, high); this.beacon = made.lamp
+    const made = buildSolids(this.solid, land, high); this.beacon = made.lamp; await breath()
     this.calm = [land.town.x + land.harbour.out[0] * 120, land.town.z + land.harbour.out[1] * 120, 620, 0]
-    buildThings(this.things); this.traffic = new Traffic(land, wet, high, made.berths, [30, 60, 120, 170][this.step]); this.lights.set(land, wet)
+    buildThings(this.things); await breath(); this.traffic = new Traffic(land, wet, high, made.berths, [30, 60, 120, 170][this.step]); await breath(); this.lights.set(land, wet); await breath()
     this.crowns = crowns(gl, this.crownsProgram)
-    this.home = addHome(this.solid, land.home, land.shapes)
+    this.home = addHome(this.solid, land.home, land.shapes); await breath(); this.screen = eveningPicture(gl); await breath()
+    while (this.trees.left.length) { this.trees.ready(1); await breath() }
     await this.paint(land)
     this.took.longest = longest; this.took.whole = performance.now() - start
   }

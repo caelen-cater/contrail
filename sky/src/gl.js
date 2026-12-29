@@ -147,15 +147,17 @@ const later = () => new Promise(done => setTimeout(done, 1))
  * quickly done and fewer when it is not, so that a page can go on drawing and the card always has something to do.
  */
 export function pacer(gl) {
-  const under = []; let some = 1, done = 0
+  const under = []; let some = 1, done = 0, since = performance.now()
+  const breathe = async () => { if (performance.now() - since > 6) { await later(); since = performance.now() } } // the processor has work of its own between them
   return async () => {
-    if (++done < some) return
+    if (++done < some) return breathe()
     done = 0; under.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush()
-    if (under.length < 3) return
+    if (under.length < 3) return breathe()
     const one = under.shift(), start = performance.now(); if (!one) return
     while (!gl.isContextLost() && performance.now() - start < 4000 && gl.clientWaitSync(one, 0, 0) === gl.TIMEOUT_EXPIRED) await later()
     gl.deleteSync(one); const took = performance.now() - start
     if (took < 6) { some = Math.min(some * 2, 32); await later() } else if (took > 16) some = Math.max(1, some >> 1)
+    since = performance.now()
   }
 }
 

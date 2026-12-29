@@ -3,8 +3,10 @@
 //
 //   do      what to try, with commas: facts, start, pictures, cost, motion (these if left out), and passes, shaders, auto
 //   steps   best, good, low, least      views   the names of sky/shots.js      size   1920x1080, in pixels of the canvas
+//   only    the shaders with these words in their names      loops   try them with loops of unknown length
 //   half    behave like a card that can draw into half floats only      without   parts of the sky to leave out
 import { makeSky } from '/sky/src/index.js'
+import { book } from '/sky/src/gl.js'
 import { SHOTS } from '/sky/shots.js'
 
 const ask = new URLSearchParams(location.search), list = (name, or) => (ask.get(name) ?? or).split(',').filter(Boolean)
@@ -52,10 +54,13 @@ async function empty() {
 async function shaders(step) {
   const P = WebGL2RenderingContext.prototype, real = { shaderSource: P.shaderSource, compileShader: P.compileShader, attachShader: P.attachShader, linkProgram: P.linkProgram }, text = new Map(), kind = new Map(), all = new Map(), parts = new Map()
   P.shaderSource = function (s, t) { text.set(s, t) }; P.compileShader = () => {}; P.attachShader = (p, s) => parts.set(p, [...(parts.get(p) ?? []), text.get(s)]); P.linkProgram = p => all.set(p, parts.get(p))
-  try { await makeSky(canvasOf(), { quality: step }) } catch { /* nothing was made, and that is why */ }
+  const first = canvasOf(); try { await makeSky(first, { quality: step, lap: () => { for (const one of [...book(first.getContext('webgl2')).waiting]) one.ask(); throw new Error('that is all') } }) } catch { /* only their texts were wanted */ }
   Object.assign(P, real)
   const canvas = canvasOf(), gl = canvas.getContext('webgl2'), beside = gl.getExtension('KHR_parallel_shader_compile'), took = []; gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float')
-  for (const [{ called }, [vertex, fragment]] of all) {
+  for (let [{ called }, [vertex, fragment]] of all) {
+    if (ask.has('only') && !list('only', '').some(word => called.includes(word))) continue
+    // Whether loops that end nobody knows when are made faster than those that may be written out one turn after the other.
+    if (ask.has('loops')) fragment = fragment.replace(/for \(int (\w+) = (-?\d+); \1 (<=?) (\d+);/g, 'for (int $1 = $2; $1 $3 $4 + nought_;').replace(/\n/, '\nuniform highp int nought_;\n')
     const p = gl.createProgram(), from = performance.now(), many = Math.max(1, new Set(fragment.match(/^\s*(?:layout\s*\([^)]*\)\s*)?out\s+vec4\s+\w+/gm) ?? []).size, (fragment.match(/layout\s*\(location = \d\) out/g) ?? []).length)
     for (const [k, t] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(k); gl.shaderSource(s, `${t}\n// ${Math.random()}`); gl.compileShader(s); gl.attachShader(p, s) }
     gl.linkProgram(p); gl.flush(); if (beside) while (!gl.getProgramParameter(p, beside.COMPLETION_STATUS_KHR)) await nap(1)

@@ -77,7 +77,7 @@ function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   let grained = null
   const stages = {
     grain: () => grained ??= linked('grain').then(() => paced([noise.make])),
-    async flights() { await stages.grain(); await linked('flights'); craft.make(); since.flights = performance.now(); lap('flights') },
+    async flights() { await stages.grain(); await linked('flights'); await paced([craft.make]); since.flights = performance.now(); lap('flights') },
     async weather() { await stages.grain(); await linked('weather'); since.weather = performance.now(); lap('weather') },
   }
   /** Which stages a picture cannot do without: an aircraft close by, rain, fog, a storm. */

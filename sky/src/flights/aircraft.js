@@ -196,15 +196,15 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
     return it
   }
   const shadow = map(SHADOW, true), small = map(SMALL, false)
-  const shapes = details.map(detail => {
-    const { corners, faces } = build(detail), it = { count: faces.length, points: corners.length / FLOATS, list: gl.createVertexArray() }
+  const shapes = [], shapeOf = function* (detail) {
+    const { corners, faces } = yield* build(detail), it = { count: faces.length, points: corners.length / FLOATS, list: gl.createVertexArray() }
     gl.bindVertexArray(it.list)
     gl.bindBuffer(gl.ARRAY_BUFFER, it.a = gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW)
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, it.b = gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW)
     for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, FLOATS * 4, i * 12) }
     gl.bindVertexArray(null)
     return it
-  })
+  }
   /** The whole aircraft seen from very far away in one direction, in its own places. */
   const flat = towards => {
     const f = unit(towards), r = unit(cross(Math.abs(f[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], f)), u = cross(f, r), c = [0, 0, 2.5], k = 1 / REACH
@@ -215,8 +215,9 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT)
     depth.use().set({ lens, flex }); gl.bindVertexArray(shape.list); gl.drawElements(gl.TRIANGLES, shape.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null)
   }
-  /** Works out how much of the sky each corner sees, as soon as the shaders are there. */
-  const make = () => {
+  /** Builds the aircraft and works out how much of the sky each corner sees, as soon as the shaders are there. */
+  const make = function* () {
+    for (const detail of details) { shapes.push(yield* shapeOf(detail)) }
     for (const shape of shapes) {
       const grid = [WIDE, Math.ceil(shape.points / WIDE)], sum = target(gl, ['rgba16f'], { near: true }).size(...grid)
       sum.bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
@@ -227,7 +228,7 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
         look.use().set({ lens, towards, grid, depth: small.depth, flex: 0 }); gl.bindVertexArray(shape.list); gl.drawArrays(gl.POINTS, 0, shape.points); gl.bindVertexArray(null)
       }
       gl.disable(gl.BLEND)
-      shape.open = sum.textures[0]
+      shape.open = sum.textures[0]; yield
     }
     gl.deleteFramebuffer(small.frame); small.depth.drop(); look.forget()
   }

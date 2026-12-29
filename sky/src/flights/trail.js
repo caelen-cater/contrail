@@ -143,24 +143,21 @@ vec4 grainAt(vec3 q, float size, vec3 off) {
   float level = log2(max(fine_ / size * 128., 1.)), x = drawn / size;
   if (x < .04) return textureLod(grain, at, level);
   float half_ = max(level - 1., 0.);
-  // one look into the cube that fits, two only where one gives way to the next
+  // one look into the cube that fits, two only where one gives way to the next. Every cube is asked in as few places of
+  // this text as can be: this is copied into itself a dozen times, and Windows took six seconds to make a program of it.
   float k = x < ${DRAWN[1]} ? smoothstep(.4, .85, x / ${DRAWN[1]}) : x < ${DRAWN[2]} ? 1. + smoothstep(.25, .75, (x - ${DRAWN[1]}) / ${(DRAWN[2] - DRAWN[1]).toFixed(3)}) : 2. + smoothstep(.1, .5, (x - ${DRAWN[2]}) / ${(DRAWN[3] - DRAWN[2]).toFixed(3)});
-  if (k <= 0.) return textureLod(grain, at, level);
-  if (k < 1.) return mix(textureLod(grain, at, level), textureLod(grain1, at, half_), k);
-  if (k == 1.) return textureLod(grain1, at, half_);
-  if (k < 2.) return mix(textureLod(grain1, at, half_), textureLod(grain2, at, half_), k - 1.);
-  if (k == 2.) return textureLod(grain2, at, half_);
-  return mix(textureLod(grain2, at, half_), textureLod(grain3, at, half_), k - 2.);
+  vec4 one = k < 1. ? textureLod(grain, at, level) : k < 2. ? textureLod(grain1, at, half_) : textureLod(grain2, at, half_);
+  if (k <= 0. || k == 1. || k == 2.) return one;
+  return mix(one, k < 1. ? textureLod(grain1, at, half_) : k < 2. ? textureLod(grain2, at, half_) : textureLod(grain3, at, half_), k - min(floor(k), 2.));
 }
 // Grain that fits something \`size\` metres big: as that grows, one cube gives way to the next, twice as wide.
 vec4 grainFor(vec3 q, float size, vec3 off) {
   float k = log2(size), f = fract(k), s = exp2(floor(k));
   f = smoothstep(.25, .75, f);
   off += .37 * floor(k);                                // every size begins elsewhere, always at the same place
-  if (f < .01) return grainAt(q, s, off);
-  if (f > .99) return grainAt(q, s * 2., off + .37);
-  vec4 g = mix(grainAt(q, s, off), grainAt(q, s * 2., off + .37), f);
-  return (g - .5) / sqrt(f * f + (1. - f) * (1. - f)) + .5;
+  vec4 g = vec4(0.); int last = f < .01 ? 1 : 2;
+  for (int i = f > .99 ? 1 : 0; i < last; i++) g += grainAt(q, i == 0 ? s : s * 2., i == 0 ? off : off + .37) * (last == 1 || f > .99 ? 1. : i == 0 ? 1. - f : f);
+  return f < .01 || f > .99 ? g : (g - .5) / sqrt(f * f + (1. - f) * (1. - f)) + .5;
 }
 float level_(float x) { x = clamp(x, -3., 3.); return x * (27. + x * x) / (27. + 9. * x * x); }   // tanh, for a fraction of its price
 float normalBelow(float x) { return .5 + .5 * level_(1.2 * x); }
@@ -192,8 +189,11 @@ float tubeField(vec3 q, float side, vec3 t, out float r) {
   float a = side * (a1.z - 1.1 * (1. - exp(-.3 * a1.z)) * (1. - .7 * a1.y) * min(r, 1.4)), c = cos(a), s = sin(a);
   vec3 at_ = vec3(along, c * l.x + s * l.y, c * l.y - s * l.x), off = side < 0. ? vec3(.13, .57, .31) : vec3(0.); vec4 g = vec4(0.);
   // lumps that rush past are longer than others, so that some of them are left when they have been drawn out
-  if (ride < 1.) g += (1. - ride) * grainFor(at_, 4.2 * t.z, off);
-  if (ride > 0.) { drawn *= LONGER; g += ride * grainFor(at_ * vec3(LONGER, 1., 1.), 4.2 * t.z, off + .2); drawn /= LONGER; }
+  for (int i = ride < 1. ? 0 : 1; i < (ride > 0. ? 2 : 1); i++) {
+    if (i == 1) drawn *= LONGER;
+    g += (i == 0 ? 1. - ride : ride) * grainFor(i == 0 ? at_ : at_ * vec3(LONGER, 1., 1.), 4.2 * t.z, i == 0 ? off : off + .2);
+    if (i == 1) drawn /= LONGER;
+  }
   float d = mark - along;
   // the first ice forms where the exhaust meets the cold, which is at its skin
   float set = smoothstep(0., 1., (d - 38.) / 60.);
