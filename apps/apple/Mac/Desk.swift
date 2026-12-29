@@ -184,7 +184,7 @@ final class Desk {
         }
         puppet.more["count"] = { [weak self, weak puppet] _ in
             guard let self else { return }
-            puppet?.counts = host == nil ? await MirrorPeer.latest?.soundCounts() ?? [:] : await player.soundCounts()
+            puppet?.counts = host == nil ? await MirrorPeer.latest?.soundCounts() ?? [:] : await player.counts()
         }
         puppet.more["looking"] = { [weak self, weak puppet] _ in
             self?.look()

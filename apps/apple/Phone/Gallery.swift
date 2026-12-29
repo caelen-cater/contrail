@@ -3,6 +3,48 @@ import ContrailKit
 import ContrailLook
 import SwiftUI
 
+/// Says when the screen shows a scene and nothing on it moves any more, however slow the simulator is. A picture that is
+/// taken before that is one of the scene before.
+@MainActor
+final class Rest: NSObject {
+    private struct Restless: Error, CustomStringConvertible { let description: String }
+
+    private var isKeyboardUp = false
+    private var steady = 0, last = 0.0
+
+    override init() {
+        super.init()
+        let post = NotificationCenter.default
+        post.addObserver(self, selector: #selector(up), name: UIResponder.keyboardDidShowNotification, object: nil)
+        post.addObserver(self, selector: #selector(down), name: UIResponder.keyboardDidHideNotification, object: nil)
+    }
+
+    @objc private func up() { isKeyboardUp = true }
+    @objc private func down() { isKeyboardUp = false }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        steady = link.timestamp - last < 0.35 ? steady + 1 : 0
+        last = link.timestamp
+    }
+
+    func wait(isDrawn: () -> Bool, hasKeyboard: () -> Bool) async throws {
+        let link = CADisplayLink(target: self, selector: #selector(tick)), end = Date().addingTimeInterval(35)
+        link.add(to: .main, forMode: .common)
+        defer { link.invalidate() }
+        while !isDrawn() || isKeyboardUp != hasKeyboard() {
+            if Date() > end { throw Restless(description: isDrawn() ? "the keyboard did not \(hasKeyboard() ? "come" : "go")" : "it was not drawn") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        // The longest move of a card takes less than half a second, and then several pictures come one after the other.
+        try await Task.sleep(for: .milliseconds(700))
+        steady = 0
+        while steady < 8 {
+            if Date() > end { throw Restless(description: "it does not come to rest") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+}
+
 /// Every scene of the app without a display, for pictures: the command `scene <name>` of the puppet shows one.
 @MainActor
 enum Gallery {

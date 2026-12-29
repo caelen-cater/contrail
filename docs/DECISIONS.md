@@ -326,6 +326,10 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **What several of our apps do to show something is one class, `Sharing`, and what a screen says is one value, `SendView`.** The value can be made without a display, which is how every scene is photographed.
 - **"Send to Contrail" sends by itself and does not open the app.** iOS gives such an extension no way to open its app that Apple supports. So a file plays for as long as the sheet is open, and says so, and a link plays on without it.
 - **The entitlement `com.apple.developer.screen-recording` is left out, although a sample of Apple's has it.** It is in none of Apple's lists, Xcode cannot get a profile with it, and others report that capture works without it.
+- **What is lent is good for two minutes and one start, and names the cast that it may replace.** The system can start the extension from Control Centre, without the app and without anybody having looked at the display.
+- **The apps say nothing about encryption in their `Info.plist`.** App Store Connect then asks, and the answer is the owner's.
+- **A typed code is looked up on the network and at the site, also when the first has found it.** Two displays can have the same first half, and only a person can say which one the code was read from. The site gets three seconds, because a display at home has to work without the internet.
+- **Colours that are no tokens are read out of the style sheets that have them, by the script that writes the tokens.** It fails when a style sheet no longer says what it wants.
 - **Everything about signing is in `Signing.xcconfig`.** One line is enough to sign the apps, their extensions and their shared keychain.
 - **Debug builds take commands on a port of their own machine.** A test then presses the same buttons in the simulator, on a Mac and in the program for Linux, and release builds contain none of it.
 

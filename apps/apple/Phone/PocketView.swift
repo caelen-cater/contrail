@@ -21,6 +21,9 @@ struct PocketView: View {
                 .background { GeometryReader { box in Backdrop(pocket: pocket, room: Room(box)) }.ignoresSafeArea() }
                 .onChange(of: BarLook(isLight: isLight, isHidden: false), initial: true) { _, look in pocket.bar = look }
                 .onChange(of: pocket.scene.look, initial: true) { _, look in if let look { ink.see(look) } }
+                #if DEBUG
+                .onChange(of: pocket.stagedScene, initial: true) { _, scene in pocket.drawnScene = scene }
+                #endif
                 .task {
                     while !Task.isCancelled {
                         pocket.scene.set(SkyWorld(hour: pocket.hour))

@@ -157,7 +157,9 @@ final class PatternScreen: ScreenSource {
     private let picture = TestPicture()
 
     func choose() async throws -> Bool {
-        picture.start(into: feed, width: 590, height: 1_280)
+        // A display on Linux reads the time in it only when the picture has its own shape.
+        let isWide = ProcessInfo.processInfo.environment["CONTRAIL_PATTERN"] == "wide"
+        picture.start(into: feed, width: isWide ? 1_280 : 590, height: isWide ? 720 : 1_280)
         return true
     }
     func stop() {

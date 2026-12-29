@@ -36,6 +36,7 @@ public final class Puppet {
         if let own = more[word] { return try await own(rest) }
         switch word {
         case "state": break
+        case "memory": counts["memory in MB"] = memoryInUse
         case "input": display?.input()
         case "allow", "deny":
             guard let display, let question = display.question else { throw Unable() }
@@ -72,6 +73,7 @@ public final class Puppet {
             state["code"] = display.invitation.code?.joined()
             state["question"] = display.question.map { ["name": $0.name, "number": $0.number ?? ""] }
             state["notice"] = display.notice
+            state["volume"] = display.settings.volume
             state["cast"] = display.cast.map { ["by": $0.by, "state": "\($0.state)", "position": display.progress.position] as [String: Any] }
         }
         if let sender {
@@ -85,6 +87,9 @@ public final class Puppet {
                 state["status"] = link.status.map { "\($0.state)" }
                 state["ended"] = link.ended?.reason.rawValue
                 state["mine"] = link.mine.map { "\($0.mode)" }
+                state["owner"] = link.session?.ownerName
+                state["position"] = link.position()
+                state["volume"] = link.status.map { Int($0.volume.level) }
             }
         }
         return state

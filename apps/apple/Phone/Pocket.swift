@@ -42,6 +42,10 @@ final class Pocket {
     private(set) var stagedBackdrop: String?
     #if DEBUG
     private let staged = Staged(), pattern = TestPicture()
+    private(set) var stagedScene = ""
+    /// The scene that the views have drawn last.
+    @ObservationIgnored var drawnScene = ""
+    @ObservationIgnored private let rest = Rest()
     #endif
 
     static let isPad = UIDevice.current.userInterfaceIdiom == .pad
@@ -321,7 +325,7 @@ final class Pocket {
         puppet.more["camera"] = { [weak self] _ in self?.share(.camera) }
         puppet.more["count"] = { [weak self, weak puppet] _ in
             guard let self else { return }
-            puppet?.counts = host == nil ? await MirrorPeer.latest?.soundCounts() ?? [:] : await player.soundCounts()
+            puppet?.counts = host == nil ? await MirrorPeer.latest?.soundCounts() ?? [:] : await player.counts()
         }
         puppet.more["file"] = { [weak self] address in
             guard let url = URL(string: address) else { return }
@@ -330,7 +334,11 @@ final class Pocket {
             self?.show(file: file)
         }
         if let address = staged.value("SHARE").flatMap(URL.init) { offer(address) }
-        puppet.more["scene"] = { [weak self] name in self?.stage(name) }
+        puppet.more["scene"] = { [weak self] name in
+            guard let self else { return }
+            stage(name)
+            try await rest.wait { self.drawnScene == name } hasKeyboard: { name == "number" }
+        }
         puppet.more["turn"] = { way in
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: way == "across" ? .landscapeRight : .portrait))
@@ -353,10 +361,12 @@ final class Pocket {
     private func stage(_ name: String) {
         guard let staged = Gallery.view(name) else {
             stagedView = nil
+            stagedScene = name
             page = .main
             return
         }
         stagedView = staged.view
+        stagedScene = name
         page = staged.page
         stagedBackdrop = staged.backdrop
         code.stage(staged.code, problem: staged.problem)

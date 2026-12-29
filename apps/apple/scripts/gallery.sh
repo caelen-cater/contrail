@@ -8,7 +8,7 @@ shift 7
 cd "$(dirname "$0")/.."
 pictures=$PWD/build/pictures
 mkdir -p "$pictures"
-[ $# -gt 0 ] || set -- start home code code-typed code-wrong finding-code finding scan ready address approve number sending replace mirror mirror-held camera remote remote-theirs photo trouble trouble-code dropped settings displays name about
+[ $# -gt 0 ] || set -- start home code code-typed code-wrong finding-code finding which hidden scan ready address approve number sending replace mirror mirror-held camera remote remote-theirs photo trouble trouble-code trouble-network dropped settings displays name about
 xcrun simctl bootstatus "$device" -b > /dev/null
 xcrun simctl ui "$device" appearance "$look"
 xcrun simctl ui "$device" content_size "$size"
@@ -17,11 +17,19 @@ scripts/in-simulator.sh "$app" "$device" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=9103 
 bun scripts/tell.ts 9103 state > /dev/null
 [ "$way" = across ] && bun scripts/tell.ts 9103 turn across > /dev/null
 sleep 6
+last=
 for scene in "$@"; do
-  # An app that does not answer has ended, and will not for the scenes after this one either.
+  # The app answers when the scene is there and nothing moves any more. One that does not answer has ended, or shows
+  # something else, and pictures under a wrong name are worse than none.
   bun scripts/tell.ts 9103 "scene $scene" > /dev/null || { echo "$set: no answer to $scene"; exit 1; }
-  # The first keyboard of a simulator takes its time.
-  case $scene in number) sleep "${KEYBOARD:-3}" ;; *) sleep 1.6 ;; esac
-  xcrun simctl io "$device" screenshot "$pictures/$set-$scene.png" > /dev/null 2>&1
+  picture=$pictures/$set-$scene.png tries=0
+  while :; do
+    sleep 0.4
+    xcrun simctl io "$device" screenshot "$picture" > /dev/null 2>&1
+    { [ -n "$last" ] && cmp -s "$last" "$picture"; } || break
+    tries=$((tries + 1))
+    [ $tries -lt 20 ] || { echo "$set: $scene looks like the scene before it"; exit 1; }
+  done
+  last=$picture
 done
 echo "$set: $# scenes"

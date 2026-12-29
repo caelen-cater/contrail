@@ -61,6 +61,8 @@ PICTURE
   start
   scripts/in-simulator.sh $built/Debug-iphonesimulator/Contrail.app "$(scripts/simulator.sh iOS 'iPhone 17')" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9102 CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
   bun scripts/cast.ts 9102 $display http://127.0.0.1:$films -- build/picture-phone.sh || failed=1
+  echo '== the two together'
+  bun scripts/two.ts $sender 9102 $display http://127.0.0.1:$films || failed=1
 fi
 
 rm -rf build/remote.xcresult build/remote

@@ -6,8 +6,10 @@ import PackageDescription
 // machine (scripts/linux-core.sh).
 #if os(macOS)
 let core = "../../../core/contrail-ffi/generated/apple"
+let onMac: [Target.Dependency] = ["ContrailMedia"]
 #else
 let core = "../../../core/contrail-ffi/generated/linux"
+let onMac: [Target.Dependency] = []
 #endif
 
 let package = Package(
@@ -21,7 +23,7 @@ let package = Package(
     targets: [
         .target(name: "ContrailKit", dependencies: [.product(name: "ContrailCore", package: "ContrailCore")]),
         .target(name: "ContrailSky", resources: [.process("Resources")]),
-        .executableTarget(name: "contrail-probe", dependencies: ["ContrailKit", "ContrailSky"]),
+        .executableTarget(name: "contrail-probe", dependencies: ["ContrailKit", "ContrailSky"] + onMac),
         .testTarget(name: "ContrailKitTests", dependencies: ["ContrailKit"]),
         .testTarget(name: "ContrailSkyTests", dependencies: ["ContrailSky"], resources: [.copy("Fixtures")]),
     ]

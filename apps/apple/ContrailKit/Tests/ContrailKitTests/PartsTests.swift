@@ -150,3 +150,22 @@ import Testing
         #expect(count == 4 && at == CGPoint(x: 15, y: 5))
     }
 }
+
+@Suite struct MeasureTests {
+    @Test func theTimeInAPictureIsRead() {
+        for time in [1, 0xFF_FFFF, 0xA5_5A3C, TimeCode.now] {
+            let blocks = TimeCode.blocks(time)
+            func isLight(_ x: Double, _ y: Double) -> Bool { blocks[(0..<32).first { TimeCode.block($0).contains(CGPoint(x: x, y: y)) }!] }
+            #expect(TimeCode.read(isLight) == time)
+            #expect(TimeCode.read { x, y in isLight(x, y) != TimeCode.block(5).contains(CGPoint(x: x, y: y)) } == nil, "one wrong block is noticed")
+        }
+        #expect(TimeCode.read { _, _ in false } == nil, "a black picture has no time")
+    }
+
+    @Test func agesAreCounted() {
+        var ages = Ages()
+        for i in 0..<100 { ages.add(40 + i % 10, at: Double(i) / 30) }
+        #expect(ages.counts["age of the pictures, median ms"] == 45 && ages.counts["pictures a second"] == 30)
+        #expect(memoryInUse > 1)
+    }
+}

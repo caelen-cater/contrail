@@ -3,17 +3,18 @@ name: Apple
 on:
   push:
     branches: [main]
-    paths: ['apps/apple/**', 'sky/painted/**', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
+    paths: ['apps/apple/**', '!apps/apple/**/*.md', 'apps/receiver-linux/ui/lib/shared.css', 'sky/painted/**', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
   workflow_dispatch:
     inputs:
       only:
-        description: 'Some of the jobs: mac, tv, phone, next'
+        description: 'Some of the jobs: mac, tv, phone, linux, next, threads'
         default: ''
 
 permissions:
   contents: read
 
 env:
+  LIMA_VERSION: 2.3.2
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_VERSION: 1.100.1
@@ -107,6 +108,9 @@ jobs:
           probe=$(swift build --package-path apps/apple/ContrailKit --show-bin-path)/contrail-probe
           bun apps/apple/scripts/conformance.ts receiver --media https://example.org/film.mp4 -- "$probe"
           bun apps/apple/scripts/conformance.ts sender -- "$probe"
+      - if: success() || failure()
+        name: What the extension that sends the screen takes
+        run: apps/apple/scripts/try-memory.sh
 
   tv:
     name: The Apple TV app in a simulator
@@ -190,6 +194,64 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: logs-phone, path: apps/apple/build/*.log, retention-days: 3 }
 
+  linux:
+    name: Everything to a display on Linux
+    if: ${{ !inputs.only || contains(inputs.only, 'linux') }}
+    needs: [core, media, web, receiver]
+    # The Macs with Apple's processors that GitHub rents out are guests themselves, and a guest has none of its own.
+    runs-on: macos-26-intel
+    timeout-minutes: 80
+    concurrency: { group: 'apple-linux-${{ github.ref }}', cancel-in-progress: false }
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v7
+      - name: A Linux inside of this Mac
+        working-directory: .
+        run: |
+          sysctl kern.hv_support hw.ncpu hw.memsize
+          curl -fsSL --retry 3 "https://github.com/lima-vm/lima/releases/download/v$LIMA_VERSION/lima-$LIMA_VERSION-Darwin-x86_64.tar.gz" | sudo tar -xzf - -C /usr/local
+          limactl --version
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
+      - uses: actions/download-artifact@v8
+        with: { name: media, path: apps/apple/build/media }
+      - uses: actions/download-artifact@v8
+        with: { name: web, path: apps/web/dist }
+      - uses: actions/download-artifact@v8
+        with: { name: receiver, path: apps/apple/build/receiver }
+      - run: scripts/ci-tools.sh
+      - run: scripts/generate.sh
+      - run: ARCHS=x86_64 scripts/build.sh ContrailMac generic/platform=macOS
+      - run: ARCHS=x86_64 scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bunx playwright install chromium
+        working-directory: e2e
+      - name: Cast to it
+        run: scripts/try-linux.sh build/receiver/contrail-receiver
+
+  receiver:
+    name: The receiver for Linux
+    if: ${{ !inputs.only || contains(inputs.only, 'linux') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/debs
+          key: debs-receiver-2-${{ hashFiles('apps/receiver-linux/packaging/*-packages.txt', '.github/install.sh') }}
+      - run: .github/install.sh $(cat apps/receiver-linux/packaging/build-packages.txt)
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked -p contrail-receiver
+      - uses: actions/upload-artifact@v7
+        with: { name: receiver, path: target/debug/contrail-receiver, retention-days: 1 }
+
   # Only this Xcode knows how an iPhone sends its screen from iOS 27, and only it is to make what people get. Its machines have
   # Apple's processors, and are the scarcest of all.
   next:
@@ -227,7 +289,7 @@ jobs:
 
   web:
     name: The page that sends, to cast from
-    if: ${{ !inputs.only || contains(inputs.only, 'tv') || contains(inputs.only, 'phone') }}
+    if: ${{ !inputs.only || contains(inputs.only, 'tv') || contains(inputs.only, 'phone') || contains(inputs.only, 'linux') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

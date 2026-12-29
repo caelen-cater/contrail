@@ -14,7 +14,21 @@ One Xcode project, made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) fro
 
 ## Build
 
-You need a Mac with Xcode 26.6 or later, [Rust](https://rustup.rs), and `brew install xcodegen`. The first line takes a few minutes, and only has to run again when `core/` changes.
+You need a Mac with Xcode 26.6 or later, [Rust](https://rustup.rs) and [Homebrew](https://brew.sh). Once, these fetch XcodeGen, the compiler for Metal, which a new Xcode does not have, and the parts of Rust for each of Apple's systems:
+
+```bash
+brew install xcodegen
+```
+
+```bash
+xcodebuild -downloadComponent MetalToolchain
+```
+
+```bash
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-tvos aarch64-apple-tvos-sim aarch64-apple-darwin x86_64-apple-darwin
+```
+
+Then build the core, which takes a few minutes and only has to be done again when `core/` changes, and open the project:
 
 ```bash
 core/build-bindings.sh apple
@@ -26,13 +40,23 @@ apps/apple/scripts/generate.sh && open apps/apple/Contrail.xcodeproj
 
 Choose the scheme `ContrailPhone`, `ContrailTV` or `ContrailMac` and press Run. A simulator needs nothing else.
 
-### On a device, and for the stores
+### On a device
 
 1. Put the ID of your team into `Signing.xcconfig`. It is the only line to change: the apps, their extensions and the keychain they share take their names from that file.
-2. `scripts/signing.sh` says which names Apple's site needs with which capabilities, which Xcode sets up by itself when it signs, and what the server has to say so that links open in the app.
-3. Generate the project again and run it on the device, or `scripts/archive.sh ContrailPhone` for an archive that Xcode's Organizer sends to TestFlight.
+2. Run `scripts/signing.sh`. It says which names Apple's site needs with which capabilities, which Xcode sets up by itself when it signs, and what the server has to say so that links open in the app.
+3. Generate the project again, because a signed app for the Mac asks for the keychain that never leaves it (`Signed.yml`), and run it on the device.
 
-Make archives of the app for iPhone with Xcode 27 or later. An older one builds it as well, but without the part that sends the screen from inside the app.
+### For the stores
+
+`scripts/archive.sh ContrailPhone` makes an archive that Xcode's Organizer sends to TestFlight. `ContrailTV` and `ContrailMac` work the same way. Make the one for iPhone with Xcode 27 or later: an older one builds it as well, but without the part that sends the screen from inside the app.
+
+| Before the first upload | |
+| --- | --- |
+| **Encryption** | App Store Connect asks about it with every version, and only you can answer. Contrail brings encryption of its own, beside the system's: the Noise protocol with X25519 and ChaCha20-Poly1305 in the core, and DTLS-SRTP in WebRTC. All of it is standard and published, and the source is open. Whether that is exempt depends on where you offer the apps, and [Apple says how to find out](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations). To answer once and for all, put `ITSAppUsesNonExemptEncryption` with your answer into `project.yml`, beside `NSBonjourServices` |
+| **The background mode `screen-capture`** | It is new with iOS 27, and App Store Connect refused uploads that have it when it was new. Others report that this has been put right. An upload to TestFlight shows it, and nothing else does. If it is refused, take `UIBackgroundModes` out of `project.yml` and send the screen with the extension until it is not |
+| **The texts of the questions** | `project.yml` has them: the network, the camera and the screen. A reviewer reads whether each says what it is for |
+| **Notes for the reviewer** | An app that shares needs a display. Say that the app for Mac or iPad is one, under *Use this Mac as a display* and *Use this iPad as a display*, and that nobody needs an account. The app for Apple TV shows its code by itself. Any browser can share to it from [contrail.sh](https://contrail.sh) |
+| **Privacy** | No data is collected, which `Shared/PrivacyInfo.xcprivacy` says too. The weather asks Open-Meteo for the town that the owner of a display has typed |
 
 ## What is where
 
@@ -80,7 +104,9 @@ apps/apple/scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator' && apps
 apps/apple/scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator' && apps/apple/scripts/try-phone.sh
 ```
 
-They run the conformance suite against the apps, cast an MP4, a stream, a picture, a file and a mirror with sound from one to the other, and leave pictures in `apps/apple/build/pictures`. The second also presses the buttons of the remote (`TVTests`). The third does the same with an iPhone and an iPad, touches the app as a person would (`PhoneTests`), sends a film from the system's share sheet, and photographs every scene (`Phone/Gallery.swift`) by day and by night, with very large type and on its side. They want [Bun](https://bun.sh), and films in `build/media`, which `bun scripts/media.ts make build/media` makes with ffmpeg. The second and the third want the Mac app built as well, because it is at the other end.
+They run the conformance suite against the apps, cast an MP4, a stream, a picture, a file and a mirror with sound from one to the other, break the connection in the middle of a file and of a mirror, and leave pictures in `apps/apple/build/pictures`. The second also presses the buttons of the remote (`TVTests`). The third does the same with an iPhone and an iPad, touches the app as a person would (`PhoneTests`), sends a film from the system's share sheet, and photographs every scene (`Phone/Gallery.swift`) by day and by night, with very large type and on its side. They want [Bun](https://bun.sh), and films in `build/media`, which `bun scripts/media.ts make build/media` makes with ffmpeg. The second and the third want the Mac app built as well, because it is at the other end.
+
+`scripts/try-linux.sh <contrail-receiver>` casts all of that to the [receiver for Linux](../receiver-linux), from the Mac app, from an iPhone's simulator and from the page that sends, and lets two of them control one film. The display is a Linux inside of your Mac, for which it wants [Lima](https://lima-vm.io), and the program is one that was built on Ubuntu 24.04 for the same processor. `scripts/try-memory.sh` measures what the extension in `Broadcast/` takes, in a program of its own.
 
 Debug builds take commands on a port of their own machine when they are started with `CONTRAIL_PUPPET=9100`: `bun scripts/tell.ts 9100 state`. `Staged.swift` lists what else can be set, such as `CONTRAIL_HOUR=18.5` for a home screen in the evening. Release builds have none of it.
 

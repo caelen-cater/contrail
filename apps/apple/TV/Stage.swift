@@ -44,7 +44,7 @@ final class Stage {
         host.model.input()
         #if DEBUG
         let puppet = Puppet(display: host.model)
-        puppet.more["count"] = { [player, weak puppet] _ in puppet?.counts = await player.soundCounts() }
+        puppet.more["count"] = { [player, weak puppet] _ in puppet?.counts = await player.counts() }
         staged.obey(puppet)
         #endif
     }

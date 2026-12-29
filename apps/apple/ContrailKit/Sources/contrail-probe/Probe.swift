@@ -1,5 +1,8 @@
 import ContrailCore
 import ContrailKit
+#if canImport(ContrailMedia)
+import ContrailMedia
+#endif
 import ContrailSky
 import Foundation
 
@@ -7,9 +10,10 @@ import Foundation
 ///
 ///     contrail-probe receiver http://localhost:8080
 ///     contrail-probe sender
+///     contrail-probe extension                     what sends the screen of an iPhone, on a Mac, for scripts/memory.ts
 ///     contrail-probe sky <file> <moon.rgba> [hour=18.5] [code=2] ...      for scripts/sky-preview
 ///
-/// The first two read commands from standard input and write one answer a line, see `Puppet`.
+/// The first three read commands from standard input and write one answer a line, see `Puppet`.
 @main
 struct Probe {
     @MainActor
@@ -45,6 +49,17 @@ struct Probe {
                 guard let link = sender.display else { return }
                 try await link.mirror { _, _ in PretendPeer() }
             }
+            #if canImport(ContrailMedia)
+            if words.dropFirst().first == "extension" {
+                let screen = PretendScreen()
+                puppet.more["pictures"] = { _ in screen.start(sends: false) }
+                puppet.more["mirror"] = { _ in
+                    screen.start(sends: true)
+                    let feed = screen.feed
+                    try await sender.display?.mirror { try MirrorPeer(feed, servers: $0, capabilities: $1) }
+                }
+            }
+            #endif
         }
         let lines = AsyncStream<String> { lines in
             Thread.detachNewThread {

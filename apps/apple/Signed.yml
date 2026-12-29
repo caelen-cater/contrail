@@ -1,0 +1,8 @@
+# scripts/generate.sh adds this to project.yml once Signing.xcconfig names a team: the system starts no app that claims these
+# without a signature that allows them.
+targets:
+  ContrailMac:
+    entitlements:
+      properties:
+        # Opens the keychain that stays on this Mac (ContrailKit/Vault.swift).
+        keychain-access-groups: [$(AppIdentifierPrefix)$(CONTRAIL_ID)]

@@ -1,6 +1,8 @@
 #if DEBUG
+import ContrailKit
 import CoreVideo
 import Foundation
+@preconcurrency import LiveKitWebRTC
 import QuartzCore
 
 /// A picture that moves and a tone, where no screen can be captured: in a simulator, and on a computer that nobody sits at.
@@ -26,6 +28,12 @@ public final class TestPicture {
                 context?.setFillColor(CGColor(red: column & 4 == 0 ? 0.1 : 0.9, green: column & 2 == 0 ? 0.2 : 0.8, blue: column & 1 == 0 ? 0.3 : 0.9, alpha: 1))
                 context?.fill([CGRect(x: column * width / 8, y: 0, width: width / 8, height: height)])
             }
+            for (i, isLight) in TimeCode.blocks(TimeCode.now).enumerated() {
+                let block = TimeCode.block(i), value: CGFloat = isLight ? 1 : 0
+                context?.setFillColor(CGColor(red: value, green: value, blue: value, alpha: 1))
+                // Here the foot of a picture is nought.
+                context?.fill([CGRect(x: block.minX * Double(width), y: (1 - block.maxY) * Double(height), width: block.width * Double(width), height: block.height * Double(height))])
+            }
             context?.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
             context?.fillEllipse(in: CGRect(x: tick * 6 % width - 60, y: height / 2 - 60, width: 120, height: 120))
             CVPixelBufferUnlockBaseAddress(buffer, [])
@@ -39,5 +47,24 @@ public final class TestPicture {
         painter?.invalidate()
         painter = nil
     }
+}
+
+/// Reads the time that `TestPicture` draws, as each picture comes out of the decoder. When both ends are on one machine, that
+/// is how long it was on its way: encoded, sent, received in order and decoded.
+final class PictureClock: NSObject, LKRTCVideoRenderer, @unchecked Sendable {
+    private let lock = NSLock()
+    private var ages = Ages()
+
+    func setSize(_: CGSize) {}
+    func renderFrame(_ frame: LKRTCVideoFrame?) {
+        let now = CACurrentMediaTime()
+        guard let picture = frame?.buffer.toI420() else { return }
+        let width = Int(picture.width), height = Int(picture.height), stride = Int(picture.strideY), luma = picture.dataY
+        guard let time = TimeCode.read({ x, y in luma[Int(y * Double(height)) * stride + Int(x * Double(width))] > 128 }) else { return }
+        let age = TimeCode.age(time)
+        lock.withLock { ages.add(age, at: now) }
+    }
+
+    var counts: [String: Double] { lock.withLock { ages.counts } }
 }
 #endif

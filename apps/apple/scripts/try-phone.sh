@@ -53,11 +53,11 @@ scripts/gallery.sh $app "$phone" phone 13 light large upright || failed=1
 scripts/gallery.sh $app "$phone" phone-dark 18.5 dark large upright || failed=1
 scripts/gallery.sh $app "$phone" phone-night 23 dark large upright start code-typed ready || failed=1
 scripts/gallery.sh $app "$phone" phone-huge 13 light accessibility-large upright start home code-typed ready number mirror remote settings trouble || failed=1
-scripts/gallery.sh $app "$phone" phone-across 13 light large across start home code-typed scan ready number mirror remote camera photo settings || failed=1
+scripts/gallery.sh $app "$phone" phone-across 13 light large across start home code-typed which scan ready number mirror remote camera photo settings || failed=1
 xcrun simctl shutdown "$phone"
 
 small=$(scripts/simulator.sh iOS 'iPhone SE (3rd generation)')
-KEYBOARD=14 scripts/gallery.sh $app "$small" small 13 light large upright start home code-typed scan ready address approve number mirror remote photo settings trouble || failed=1
+scripts/gallery.sh $app "$small" small 13 light large upright start home code-typed scan ready address approve number mirror remote photo settings trouble || failed=1
 xcrun simctl shutdown "$small"
 
 step 'an iPad'
@@ -68,7 +68,7 @@ turn() {
     ARCHS="${ARCHS:-arm64}" CODE_SIGN_IDENTITY=- > build/turn.log 2>&1 || { tail -20 build/turn.log; failed=1; }
 }
 turn Across
-scripts/gallery.sh $app "$pad" pad-across 18.5 light large upright start home code-typed finding-code scan ready approve number mirror camera remote photo settings || failed=1
+scripts/gallery.sh $app "$pad" pad-across 18.5 light large upright start home code-typed finding-code which scan ready approve number mirror camera remote photo settings || failed=1
 scripts/gallery.sh $app "$pad" pad-dark 23 dark large upright start home code ready remote settings || failed=1
 
 step 'the conformance suite against the iPad as a display'

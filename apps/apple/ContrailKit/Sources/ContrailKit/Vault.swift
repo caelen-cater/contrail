@@ -31,15 +31,29 @@ public final class Shelf: Vault {
 
 #if canImport(Security)
 /// The keychain, for this device only: nothing in it goes into a backup or to another device.
+///
+/// A Mac has two. The one that keeps that promise is open to apps with a signature that allows it (Signed.yml). An app that
+/// nobody has signed, as in tests, has to make do with the old one, a file that is copied along with everything else.
 @MainActor
 public final class KeychainVault: Vault {
     private let service: String
     /// The keychain group that the app shares with its extensions.
     private let group: String?
+    #if os(macOS)
+    /// Whether this is the keychain that stays on this Mac.
+    public private(set) var isBound = false
+    #endif
 
     public init(service: String = "sh.contrail", group: String? = nil) {
         self.service = service
         self.group = group
+        #if os(macOS)
+        isBound = true
+        // Only writing says whether the app may. Reading finds nothing, and does not say why.
+        let status = SecItemAdd(query("probe").merging([kSecValueData: Data()]) { $1 } as CFDictionary, nil)
+        isBound = status == errSecSuccess || status == errSecDuplicateItem
+        if isBound { write(nil, "probe") }
+        #endif
     }
 
     private func query(_ name: String) -> [CFString: Any] {
@@ -47,6 +61,9 @@ public final class KeychainVault: Vault {
             kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: name,
         ]
         if let group { query[kSecAttrAccessGroup] = group }
+        #if os(macOS)
+        if isBound { query[kSecUseDataProtectionKeychain] = true }
+        #endif
         return query
     }
 

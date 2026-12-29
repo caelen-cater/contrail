@@ -21,6 +21,9 @@ final class IncomingPeer {
     private let connection: LKRTCPeerConnection
     private var video: LKRTCVideoTrack?
     private let eye = FirstLook()
+    #if DEBUG
+    private let clock = PictureClock()
+    #endif
     private var isAnswered = false
     private var held: [LKRTCIceCandidate] = []
     var volume = 1.0 { didSet { sound?.source.volume = volume } }
@@ -38,6 +41,9 @@ final class IncomingPeer {
                 eye.seen = { [weak self] in self?.seen?(track) }
                 eye.resized = { [weak self] in self?.resized?($0) }
                 track.add(eye)
+                #if DEBUG
+                track.add(clock)
+                #endif
             } else if let track = track as? LKRTCAudioTrack {
                 sound = track
                 track.source.volume = volume
@@ -71,10 +77,16 @@ final class IncomingPeer {
         if isAnswered { connection.add(candidate) { _ in } } else { held.append(candidate) }
     }
 
-    func soundCounts() async -> [String: Double] { await connection.soundCounts() }
+    #if DEBUG
+    /// What has come in, for a test.
+    func counts() async -> [String: Double] { await connection.soundCounts().merging(clock.counts) { $1 } }
+    #endif
 
     func close() {
         video?.remove(eye)
+        #if DEBUG
+        video?.remove(clock)
+        #endif
         connection.close()
     }
 }

@@ -1,7 +1,7 @@
 /** Pulls the strings that debug builds of the apps have (ContrailKit/Sources/ContrailKit/Puppet.swift). */
 import { spawn } from 'bun'
 
-export interface State { link?: string; question?: { name: string; number: string }; status?: string; approval?: string; failure?: string; [key: string]: unknown }
+export interface State { link?: string | undefined; question?: { name: string; number: string } | undefined; status?: string; approval?: string; failure?: string; [key: string]: unknown }
 
 interface Answer { to: number; ok: boolean; error?: string; state: State }
 /** Something that obeys commands: one numbered line there, one line back. */
@@ -56,6 +56,40 @@ export async function onPort(port: number): Promise<Puppet> {
     return { tell: talking.tell, close: () => socket.end() }
   }, 90)
 }
+
+/**
+ * The receiver for Linux in the place of an app that is a display: the same commands, over the interface that it has for the
+ * computer that it runs on. `where` is its address and its key, as in `http://127.0.0.1:27272#<key>`.
+ */
+function linux(where: string): Puppet {
+  const [address, key] = where.split('#')
+  interface Status {
+    showing: string
+    pairing: { code: string | null; url: string | null }
+    cast: { state: string; session?: { owner: { name: string } }; media?: { position: number }; volume: { level: number }; error?: { message: string } }
+    approval: { id: string; name: string; number?: string } | null
+  }
+  const call = async (path: string, body?: unknown): Promise<Status> => {
+    const answer = await fetch(`${address}/v1/${path}`, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${key}` }, ...(body !== undefined && { body: JSON.stringify(body) }) })
+    if (!answer.ok) throw new Error(`${path}: ${answer.status} ${await answer.text()}`)
+    return answer.json() as Promise<Status>
+  }
+  const tell = async (command: string): Promise<State> => {
+    let status = await call('status')
+    if (command === 'allow' && status.approval) status = await call('approval', { id: status.approval.id, allow: true })
+    else if (command === 'end') status = await call('session/end', {})
+    const { cast, approval, pairing } = status, isOn = status.showing === 'cast'
+    return {
+      link: pairing.url ?? undefined, code: pairing.code ?? undefined, phase: isOn ? 'live' : 'home', video: isOn, notice: cast.error?.message,
+      cast: cast.session && { state: cast.state, position: cast.media?.position ?? 0, by: cast.session.owner.name }, volume: cast.volume.level,
+      question: approval ? { name: approval.name, number: approval.number ?? '' } : undefined,
+    }
+  }
+  return { tell, close() {} }
+}
+
+/** An app by the port that it listens on, or a display on Linux by its address and key. */
+export const reach = (where: string): Promise<Puppet> => where.startsWith('http') ? until('the display on Linux', async () => { const there = linux(where); await there.tell('state'); return there }, 60) : onPort(Number(where))
 
 export function overPipe(command: string[]): Puppet {
   const run = spawn(command, { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' })

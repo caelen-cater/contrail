@@ -1,6 +1,7 @@
 # The Xcode project, for XcodeGen: https://github.com/yonaskolb/XcodeGen
 #   apps/apple/scripts/generate.sh writes Contrail.xcodeproj, which is not in the repository.
 name: Contrail
+include: [{ path: Signed.yml, enable: "${CONTRAIL_SIGNED}" }]
 options:
   bundleIdPrefix: sh.contrail
   createIntermediateGroups: true
@@ -55,9 +56,8 @@ targets:
         CFBundleDisplayName: Contrail
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        ITSAppUsesNonExemptEncryption: false
         NSBonjourServices: [_contrail._tcp]
-        NSLocalNetworkUsageDescription: Contrail finds displays on your network and shares to them directly.
+        NSLocalNetworkUsageDescription: Devices on your network find this display and share to it directly.
         NSAppTransportSecurity:
           # Devices on the same network talk without a certificate. What they say is encrypted all the same.
           NSAllowsLocalNetworking: true
@@ -90,6 +90,7 @@ targets:
       path: Mac/Info.plist
       properties:
         <<: *info
+        NSLocalNetworkUsageDescription: &both Contrail finds displays on your network and shares to them directly. When this device is a display itself, others find it the same way.
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.utilities
         CFBundleURLTypes: [{ CFBundleURLName: sh.contrail.link, CFBundleURLSchemes: [contrail] }]
@@ -115,6 +116,7 @@ targets:
       path: Phone/Info.plist
       properties:
         <<: *info
+        NSLocalNetworkUsageDescription: *both
         LSRequiresIPhoneOS: true
         UILaunchScreen: { UIColorName: Launch }
         UISupportedInterfaceOrientations: &around [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown]
