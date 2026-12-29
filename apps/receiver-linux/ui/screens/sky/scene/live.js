@@ -14,6 +14,9 @@ const LOOK = 4000                    // how often the face hears what is behind 
 const RENEW = 180_000                // how often a sky that stands still is made again
 const GLASS = 0.034                  // how far frosted glass blurs, as a share of the display's shorter side
 const ROWS = 2160
+const BUDGET = 14                    // milliseconds of each frame's 33 that the graphics card may spend on the sky: the fan stays quiet
+const MOST = 30                      // and what is too much even for the plainest sky
+const PROOF = 15_000                 // how long the sky may look for its step before anybody sees it
 const TOO_SLOW = 58, WINDOW = 45, STRIKES = 4        // milliseconds from frame to frame, over so many frames, so many times
 
 const smooth = t => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x) }
@@ -34,7 +37,7 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
   const end = why => { if (!ended) { ended = true; onEnd(why) } }
   canvas.addEventListener('webglcontextlost', () => end('lost'))
   size()
-  const sky = await engine.makeSky(canvas, { quality, seed })
+  const sky = await engine.makeSky(canvas, { quality, seed, budget: BUDGET })
   // The land takes a few seconds longer than the sky, and the hill that this display stands on is on it.
   await sky.whole
   const glass = makeGlass(canvas.getContext('webgl2'))
@@ -142,6 +145,8 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
     draw(now)
     hear()
   }
+  /** Whether the card is too busy even with the plainest step. */
+  const tooMuch = () => quality === 'auto' && sky.quality === 'least' && sky.cost > MOST
   /** Whether this computer keeps up. Only what lasts counts: every computer is busy with something else now and then. */
   function pace(now) {
     const since = now - last
@@ -151,7 +156,7 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
     if (gaps.length < WINDOW) return
     const middle = gaps.sort((a, b) => a - b)[WINDOW >> 1]
     gaps = []
-    strikes = middle > TOO_SLOW ? strikes + 1 : 0
+    strikes = middle > TOO_SLOW || tooMuch() ? strikes + 1 : 0
     box.dataset.pace = Math.round(middle); box.dataset.quality = sky.quality ?? ''; box.dataset.cost = Math.round((sky.cost ?? 0) * 10) / 10
     if (strikes >= STRIKES) end('slow')
   }
@@ -175,8 +180,23 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
   return {
     canvas,
     set(next) { world = next },
-    /** The first picture, before anybody sees it. */
-    async first() { if (stands()) await still(false); else { draw(performance.now()); for (let i = 0; i < 40 && !seen; i++) { await new Promise(requestAnimationFrame); draw(performance.now()); hear() } } },
+    /**
+     * The first pictures, before anybody sees them. A sky that has yet to find out how finely this card can draw does so
+     * here, behind the finished picture. One that is too much for it is never shown.
+     * @param wanted says whether the display still wants a sky: a cast may have begun
+     */
+    async first(wanted) {
+      if (stands()) return still(false)
+      const began = performance.now()
+      for (let i = 0; !ended; i++) {
+        await new Promise(requestAnimationFrame)
+        if (!wanted()) return
+        draw(performance.now()); hear()
+        const found = quality !== 'auto' || (sky.cost > 0 && (sky.cost <= BUDGET || sky.quality === 'least'))
+        if (i >= 40 && seen && (found || performance.now() - began > PROOF)) break
+      }
+      if (!ended && tooMuch()) end('slow')
+    },
     start() {
       running = true; gaps = []; last = due = 0
       if (frozen()) return

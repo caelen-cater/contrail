@@ -97,8 +97,8 @@ export default function scene(host, { lite: small = false, onLook = null, stills
         live = made
       }
       live.set({ ...world, motion: wants() }); live.gap(gap); live.frost(panes)
-      await live.first()
-      if (mine !== turn || !running) return
+      await live.first(() => running && mine === turn)
+      if (mine !== turn || !live || !running) return
       show()
     })()
     try { await making } catch (error) { console.warn('sky: only pictures,', error.why ?? error.stack ?? error); if (mine === turn) over('failed') }
@@ -122,11 +122,15 @@ export default function scene(host, { lite: small = false, onLook = null, stills
     note('ended', why)
     const now = performance.now()
     losses = why === 'lost' ? [...losses.filter(at => now - at < PATIENCE[1]), now] : Array(PATIENCE[0]).fill(Infinity)
-    dispose()
     onShown?.(false)
-    if (!running) return
+    if (!running) { dispose(); return }
     note('mode', 'pictures')
-    picture(false).then(minute)
+    // A sky that is only too slow stays until there is a picture under it
+    shown = false; live?.stop()
+    const gone = live
+    live = null; turn++; making = null
+    if (why !== 'slow') gone?.destroy()
+    picture(false).then(() => { if (why === 'slow') gone?.destroy(); minute() })
     tell()
     clearTimeout(wait)
     if (why === 'lost') wait = setTimeout(enliven, AGAIN)
