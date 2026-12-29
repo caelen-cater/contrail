@@ -163,7 +163,7 @@
  },
  {
   "name": "room-wide",
-  "page": "world/index.html?film=1&shot=free&at=644.6,2.5,290.2&look=40,1&fov=44&sun=312,-6.5&exposure=40&near=0.2",
+  "page": "world/index.html?film=1&shot=free&at=643.84,2.2,289.52&look=51.8,0&fov=44&sun=312,-6.5&exposure=40&near=0.2",
   "width": 1920,
   "height": 1080,
   "stills": [
@@ -172,7 +172,7 @@
  },
  {
   "name": "room-tall",
-  "page": "world/index.html?film=1&shot=free&at=643.9,2.5,290.8&look=51.8,-12&fov=70&sun=312,-6.5&exposure=40&near=0.2",
+  "page": "world/index.html?film=1&shot=free&at=643.9,1.3,290.8&look=51.8,0&fov=70&sun=312,-6.5&exposure=40&near=0.2",
   "width": 1080,
   "height": 1920,
   "stills": [
