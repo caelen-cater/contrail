@@ -88,8 +88,8 @@ use; most of the difference is probably the card, but that was not tried separat
 | crystals (12 seconds behind it, 60 m away) | 45, 50 | 18, 22 | 13, 14 | 13, 12 |
 | along (2 minutes old, 400 m away, all of the picture) | 107, 146 | 44, 69 | 25, 27 | 18, 20 |
 
-These are middles. One frame in twenty took up to twice as long, and single ones far longer, also with nothing but the
-stand-in to draw. In step best: above 19 and 20, evening 24 and 25, night 19, snow, rain and drizzle 15, inside a cloud 35
+These are middles. The slowest twentieth of the frames took up to six times as long, also with nothing but the stand-in to
+draw, so on this card nothing can be said about how even the frames come. In step best: above 19 and 20, evening 24 and 25, night 19, snow, rain and drizzle 15, inside a cloud 35
 and 36. An earlier version was measured in WebKit on the same Mac too: good, along 54, behind 17, ground 14. Everything is
 ready after 1.1 to 1.8 seconds, the first picture and the stand-in included. By their sizes the aircraft's meshes take
 3 MB on the card and the grain 13 MB.
