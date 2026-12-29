@@ -231,10 +231,17 @@ export default function face(host, first, { frost } = {}) {
     const height = seen?.sunHeight
     // A scene that does not say how high the sun is still gives its tone.
     const night = Number.isFinite(height) ? height < DUSK + (dark == null ? 0 : dark ? 0.3 : -0.3) : seen?.tone !== 'day'
-    // A storm at noon can be darker than dusk. Under about half, white digits need less help than dark ones.
-    storm = !night && seen?.light < (storm ? 0.56 : 0.5)
+    // A storm at noon can be darker than dusk. Under about half, white digits need less help than dark ones. Clouds that
+    // drift by must not turn the ink to and fro, so the way back is longer.
+    storm = !night && brightness() < (storm ? 0.6 : 0.5)
     return night || storm
   }
+
+  /**
+   * How bright the foot of the picture is for the eye. Above the clouds it is white cloud with a dark sea between: there
+   * the cloud counts, however much sea there is.
+   */
+  const brightness = () => Math.max(clamp(seen?.light ?? 1, 0, 1), behind('left').max * 0.75)
 
   /** The darkest, the brightest and the middle of the sky behind some words, as the scene gives them or as a guess. */
   function behind(place) {
@@ -278,7 +285,7 @@ export default function face(host, first, { frost } = {}) {
     set(name, '--shade-by', step(clamp(deep ? 1 - 0.5 / Math.max(top.max, 0.01) : (0.56 - top.min) * 1.6, 0, 0.55), 0.05).toFixed(2))
     set(name, '--halo-by', step(clamp((deep ? 0.36 : 0.5) + cloudy * 0.4, 0, 0.7), 0.05).toFixed(2))
     // Paper by day, and the same paper by moonlight: never the brightest thing in a dark room.
-    set(card, '--paper', mix(DIM, WHITE, smooth(0.2, 0.7, seen?.light ?? 1)).map(v => step(v, 3)).join(' '))
+    set(card, '--paper', mix(DIM, WHITE, smooth(0.2, 0.7, brightness())).map(v => step(v, 3)).join(' '))
     set(card, '--glass', frosted ? '.78' : '.9')
     frostSoon()
   }

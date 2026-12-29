@@ -61,10 +61,12 @@ export function turned({ sun, moon, stars, planets }, by) {
 /** A level direction of this length. */
 export const outOf = (bearing, long) => [Math.sin(bearing * RAD) * long, 0, -Math.cos(bearing * RAD) * long]
 const bearingOf = ([x, , z]) => Math.atan2(x, -z) / RAD
+const ABOVE = 6200
 /** Where each view is taken from, and which way it looks. */
 export function standAt(view, { hill, town, above }) {
   const bearing = hill.bearing ?? bearingOf(town.at.map((v, i) => v - hill.at[i])) + 6
   if (view === 'ground') return { at: hill.at, bearing }
-  return { at: above?.at ?? [hill.at[0], 10600 + hill.at[1], hill.at[2]], bearing: above?.bearing ?? bearing }
+  // Lower than aircraft fly: the towers stand close by, and the thin clouds and the trails lie overhead
+  return { at: [above.at[0], ABOVE, above.at[2]], bearing: above.bearing }
 }
 export { bearingAt }

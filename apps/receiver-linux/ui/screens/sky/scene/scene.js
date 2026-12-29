@@ -35,7 +35,7 @@ function capable() {
  * @param lite a computer that is known not to be able to draw the living sky
  * @param onLook called when look() has something new to say
  * @param stills false where whoever asks has a first picture of its own, as a web page has: then there is a living sky or nothing
- * @param onShown called when the living sky is what is seen
+ * @param onShown called with true when the living sky has taken over, and with false when it has gone again
  * @param engine where the living sky comes from
  */
 export default function scene(host, { lite: small = false, onLook = null, stills = true, onShown = null, engine = () => import('../../../sky/index.js') } = {}) {
@@ -114,7 +114,7 @@ export default function scene(host, { lite: small = false, onLook = null, stills
     canvas.style.opacity = 1
     clearTimeout(timer)
     timer = setTimeout(() => shown && pictures.clear(), ms + 200)
-    tell(); onShown?.()
+    tell(); onShown?.(true)
   }
   function dispose() { turn++; live?.destroy(); live = null; making = null; shown = false }
   /** The card has gone, or is too slow, or could not begin: the pictures take the place of the living sky. */
@@ -123,6 +123,7 @@ export default function scene(host, { lite: small = false, onLook = null, stills
     const now = performance.now()
     losses = why === 'lost' ? [...losses.filter(at => now - at < PATIENCE[1]), now] : Array(PATIENCE[0]).fill(Infinity)
     dispose()
+    onShown?.(false)
     if (!running) return
     note('mode', 'pictures')
     picture(false).then(minute)

@@ -9,7 +9,7 @@ const LIVES = [260, 620, 1250, 2100]
 /**
  * The airways, as seen from the camera. `aside`: where on the horizon the middle of the way lies, in degrees to the right
  * of the way the camera looks, `far`: how far away that is, `way`: where the aircraft fly to, in the same degrees,
- * `high`: over the sea, or over the camera (`over`), `every`: seconds between two chances of an aircraft, `chance`.
+ * `high`: over the sea, `every`: seconds between two chances of an aircraft, `chance`.
  */
 const WAYS = {
   ground: [
@@ -19,9 +19,9 @@ const WAYS = {
     { aside: -4, far: 27000, way: 212, high: 10050, every: 2300, chance: 0.5, bold: 1.25 },
   ],
   above: [
-    { aside: 9, far: 7600, way: 76, over: 520, every: 1500, chance: 0.66, bold: 1 },
-    { aside: 21, far: 9000, way: 9, over: -430, every: 1980, chance: 0.6, bold: 1 },
-    { aside: -12, far: 34000, way: 284, over: 900, every: 1300, chance: 0.5, bold: 1.1 },
+    { aside: 9, far: 15000, way: 76, high: 10400, every: 1500, chance: 0.66, bold: 1.2 },
+    { aside: 17, far: 17500, way: 7, high: 9900, every: 1980, chance: 0.6, bold: 1.2 },
+    { aside: -12, far: 34000, way: 284, high: 10900, every: 1300, chance: 0.5, bold: 1.2 },
   ],
 }
 
@@ -46,8 +46,8 @@ function luck(...numbers) {
  */
 export function traffic(time, { at, bearing, seed = 7, from = 'ground', wind = [0, 0], damp = 0.6, most = 3 }) {
   const flights = []
-  WAYS[from].forEach(({ aside, far, way, high, over = 0, every, chance, bold }, n) => {
-    const out = towards(bearing + aside, 0), x = at[0] + out[0] * far, z = at[2] + out[2] * far, middle = [x, fallAt(x, z) + (high ?? at[1] - fallAt(at[0], at[2]) + over), z]
+  WAYS[from].forEach(({ aside, far, way, high, every, chance, bold }, n) => {
+    const out = towards(bearing + aside, 0), x = at[0] + out[0] * far, z = at[2] + out[2] * far, middle = [x, fallAt(x, z) + high, z]
     const forward = towards(bearing + way, 0), longest = LIVES.at(-1) + SEEN / SPEED
     for (let k = Math.floor((time - longest) / every) - 1; k <= Math.ceil((time + SEEN / SPEED) / every); k++) {
       if (luck(seed, n, k, 1) > chance) continue
