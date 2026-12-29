@@ -9,18 +9,13 @@ import SwiftUI
 final class Rest: NSObject {
     private struct Restless: Error, CustomStringConvertible { let description: String }
 
-    private var isKeyboardUp = false
     private var steady = 0, last = 0.0
 
-    override init() {
-        super.init()
-        let post = NotificationCenter.default
-        post.addObserver(self, selector: #selector(up), name: UIResponder.keyboardDidShowNotification, object: nil)
-        post.addObserver(self, selector: #selector(down), name: UIResponder.keyboardDidHideNotification, object: nil)
+    /// Where the keyboard is and not what was said about it, which can be about another one.
+    private var isKeyboardUp: Bool {
+        let front = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        return (front?.rootViewController?.view.keyboardLayoutGuide.layoutFrame.height ?? 0) > 150
     }
-
-    @objc private func up() { isKeyboardUp = true }
-    @objc private func down() { isKeyboardUp = false }
 
     @objc private func tick(_ link: CADisplayLink) {
         steady = link.timestamp - last < 0.35 ? steady + 1 : 0

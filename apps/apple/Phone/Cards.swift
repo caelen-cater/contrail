@@ -153,8 +153,11 @@ private struct AskingCard: View {
     @State private var digits = DigitEntry()
     @Environment(\.dynamicTypeSize) private var type
 
-    /// What the keyboard leaves is not always enough for the picture, and half of one is worse than none.
-    private var isPlain: Bool { hasNumber && (type.isAccessibilitySize || room.most < (Pocket.isPad ? 470 : 404)) }
+    /// What the keyboard leaves is not always enough for the picture and the sentence over it, and half a picture is worse than
+    /// none. This goes by the screen and not by what is free on it: another layout has another field, which would take the
+    /// keyboard away and make room for the first one again.
+    private var isPlain: Bool { hasNumber && (room.whole.height < (Pocket.isPad ? 1_100 : type > .large ? 920 : 840) || type.isAccessibilitySize) }
+    private var isTight: Bool { hasNumber && !Pocket.isPad && room.whole.height < 870 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -162,7 +165,7 @@ private struct AskingCard: View {
                 if room.isLow { Heading(Words.heading(view).title) } else { Heading(view) }
                 Digits(digits, line: Paper.track, wrong: Paper.problem, answer: answer).padding(.horizontal, margin).padding(.top, room.isLow ? 6 : 12)
             } else {
-                Heading(view)
+                if isTight { Heading(Words.heading(view).title) } else { Heading(view) }
                 AskPicture(view: view, sky: pocket.scene.backdrop.map { Color($0) }, until: until, digits: hasNumber ? digits : nil, answer: answer).padding(.horizontal, margin).padding(.top, 18)
                 // Over the keyboard of a phone there is no room for it, and the way back is at the top.
                 if !hasNumber || Pocket.isPad { Button("Cancel") { pocket.leave() }.buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 14) }

@@ -60,6 +60,11 @@ small=$(scripts/simulator.sh iOS 'iPhone SE (3rd generation)')
 scripts/gallery.sh $app "$small" small 13 light large upright start home code-typed scan ready address approve number mirror remote photo settings trouble || failed=1
 xcrun simctl shutdown "$small"
 
+# Between the smallest and the largest, where the keyboard leaves just enough.
+middle=$(scripts/simulator.sh iOS 'iPhone 16e')
+scripts/gallery.sh $app "$middle" middle 13 light large upright start number || failed=1
+xcrun simctl shutdown "$middle"
+
 step 'an iPad'
 pad=$(scripts/simulator.sh iOS 'iPad Air 11-inch (M4)')
 scripts/gallery.sh $app "$pad" pad 13 light large upright || failed=1

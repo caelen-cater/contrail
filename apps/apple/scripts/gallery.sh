@@ -21,7 +21,11 @@ last=
 for scene in "$@"; do
   # The app answers when the scene is there and nothing moves any more. One that does not answer has ended, or shows
   # something else, and pictures under a wrong name are worse than none.
-  bun scripts/tell.ts 9103 "scene $scene" > /dev/null || { echo "$set: no answer to $scene"; exit 1; }
+  bun scripts/tell.ts 9103 "scene $scene" > /dev/null || {
+    echo "$set: no answer to $scene"
+    xcrun simctl io "$device" screenshot "$pictures/failed-$set-$scene.png" > /dev/null 2>&1
+    exit 1
+  }
   picture=$pictures/$set-$scene.png tries=0
   while :; do
     sleep 0.4
