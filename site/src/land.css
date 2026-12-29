@@ -446,7 +446,7 @@ form.code .code-says:empty { margin-top: 0; }
 .told .story { --gap: 0vh; height: 190vh; }
 .told .story-pin { position: sticky; top: 0; height: 100vh; height: 100svh; align-content: center; }
 /* A little above the middle, where the sky is deep. */
-@media (min-width: 1200px) { .told .story-pin { padding-bottom: 12vh; } }
+@media (min-width: 1200px) { .told .story-pin { padding-bottom: 20vh; } }
 @media (max-width: 1199px) {
   .story .display { max-width: calc(50vh * 16 / 9); }
   .scene { width: min(100%, calc(50vh * 16 / 9)); }
@@ -455,7 +455,7 @@ form.code .code-says:empty { margin-top: 0; }
   .hand { width: min(100%, 19rem); margin-top: .9rem; }
 }
 .story h2 { max-width: none; }
-.story .aside { color: rgb(255 255 255 / .92); }
+.story .aside { color: #fff; }
 
 /* ---- What you can send ---- */
 .send-grid { display: grid; gap: clamp(1.5rem, 4vh, 2.5rem); margin-top: clamp(1.75rem, 4.5vh, 3rem); }
@@ -533,7 +533,7 @@ form.code .code-says:empty { margin-top: 0; }
   .route .band-head { position: relative; z-index: 1; justify-self: center; align-self: start; margin-top: calc(var(--way) * .136); width: min(34rem, 50%); text-align: center; }
   .route .band-head h2 { max-width: 9em; margin: 0 auto; font-size: clamp(1.625rem, 1.1rem + 1.5vw, 2.375rem); }
   .route .kicker { display: none; }
-  .route .band-head > p:not(.kicker) { margin-top: .9rem; font-size: 1.0625rem; }
+  .route .band-head > p:not(.kicker) { margin-top: .9rem; font-size: 1.0625rem; color: #fff; }
   .route .links { justify-content: center; margin-top: .9rem; }
 }
 .way svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -628,6 +628,8 @@ figure.code .s, figure.code .k { color: var(--mark-1-on-ink); }
 .flown .wall .screen { border-radius: 1px; }
 .flown .last .leg-in { justify-items: start; align-content: center; }
 .flown .last-words { width: min(100%, 29rem); }
+/* A low phone: the display, the sentence and the box, and nothing that could be left out. */
+@media (orientation: portrait) and (max-height: 720px) { .flown .last .code-hint, .flown .last footer p { display: none; } .flown .last h2 { font-size: 1.375rem; } }
 @media (orientation: portrait) { .flown .last .leg-in { align-content: end; padding-bottom: 1.25rem; } .flown .last footer { padding-top: 1.25rem; } .flown .last footer p { margin-top: .75rem; } .flown .last form.code { margin-top: 1.1rem; } }
 .last footer { width: var(--col); margin: 0 auto; padding: 2.25rem 0 max(2rem, env(safe-area-inset-bottom)); font-size: .9375rem; }
 .flown .last footer { opacity: var(--said, 1); }
