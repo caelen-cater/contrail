@@ -268,7 +268,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     mist?.draw(frame, scene, shared, wayOf(weather, {}, frame.time), shaftsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera.position)); done('mist')
     // Near the ground the wind is half as strong as at the clouds. The far sheets of rain keep the lean that they began with.
     const falls = weather.falls.filter(it => it.amount > 0.01), half = ([x, z]) => [x * 0.5, 0, z * 0.5]; if (!falls.length) lean = null; else lean ??= half(weather.wind)
-    if (motes) for (const it of falls) motes.fall(frame, { veiled: !!weather.veil, wind: half(weather.wind), carried: it.wind ? undefined : half(wayOf(weather, {}, frame.time)), steady: it.wind ?? lean, ...it }, scene)
+    if (motes) for (const it of falls) motes.fall(frame, { veiled: !!weather.veil || it.amount < 0.4, share: clamp(h / 1080, 0.4, 1), wind: half(weather.wind), carried: it.wind ? undefined : half(wayOf(weather, {}, frame.time)), steady: it.wind ?? lean, ...it }, scene)
     done('motes')
   }
 

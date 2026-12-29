@@ -52,6 +52,27 @@ A plain object. Nobody has to write one by hand, but whoever wants to may.
 - **Change**: clouds that go shrink, those that come grow, sheets and rain fade, and how far one sees changes as the light that is lost in a metre does. The
   volumes of the coming clouds are made beside the pictures while nothing of them is to be seen yet.
 
+## What it costs
+
+Milliseconds a frame at 1920 by 1080 on a hosted Mac with an M-series chip and a shared, virtual card (December 2026), with the world below and a camera that
+stands still, six frames in one go and divided by six. The same machine varies by a quarter from run to run.
+
+| | best | good | low | least |
+| --- | --- | --- | --- | --- |
+| fair | 10.3 | 6.7 | 4.3 | 2.7 |
+| rolls | 9.8 | 5.9 | 4.0 | 2.6 |
+| mackerel | 10.6 | 5.1 | 3.7 | 2.3 |
+| storm | 12.2 | 7.0 | 5.5 | 2.9 |
+| showers | 14.4 | 9.2 | 6.0 | 3.4 |
+| rain | 22.7 | 12.2 | 8.0 | 5.4 |
+| snow | 19.7 | 12.5 | 9.0 | 6.1 |
+
+Every kind at the step `good`: hooks 4.3, clear 4.5, overcast 4.7, threads 4.7, mackerel 5.1, halo 5.1, scraps 5.6, glass 5.8, rolls 5.9, heaped 6.6, fair 6.7, mist 6.7, deck 6.9, storm 7.0, fog 7.8, broken 8.3, showers 9.2, drizzle 11.2, rain 12.2, snow 12.5, downpour 12.9, flurries 17.5.
+
+What makes a wet day dear is what lies over the whole picture: curtains and drops in the air (about two and a half times a fair day's cost in all). Closed covers
+are cast with fewer rays and without looking for the sun, and water does not mirror them. During a change both weathers are drawn, so for that while it
+costs about as much as the two together.
+
 `node --test sky/test/*.test.js` checks names, reports, changes, lightning and almanac without a graphics card.
 
 ## Where things come from

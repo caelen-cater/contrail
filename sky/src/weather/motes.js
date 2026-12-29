@@ -55,11 +55,11 @@ void main() {
   half_ = max(long_ / one, .02);
   off = vec2(k == 1 || k == 4 || k == 5 ? 1. : -1., k == 2 || k == 3 || k == 5 ? 1. : -1.) * vec2(half_ + 2.1, 2.1);
   vec2 spot = (s0 + s1) * .5 + (along * off.x + vec2(-along.y, along.x) * off.y) * one;
-  gl_Position = vec4(spot / grid * 2., 0., 1.);
-
   // as much light as the drop itself would hold back or throw, spread over all that is drawn of it
   float real = r / far / pixel, share = 1.7725 * real * real / (2. * half_ * one * one);
   share *= smoothstep(.5, .36, max(abs(p.x), max(abs(p.y), abs(p.z))) / room) * smoothstep(close.x, close.y, far) * bold;
+  if (share * max(body, flash) < .002 || any(greaterThan(abs(s0 + s1) / grid, vec2(1.) + (half_ + 3.) * one * 2. / grid))) return; // nobody sees it: most of them end here, before the dear questions
+  gl_Position = vec4(spot / grid * 2., 0., 1.);
   vec3 there = eye + p, to_ = normalize(p); float cosine = dot(to_, towards);
   vec3 sun = keyAt(there) * shadeAt(there), glow = .55 * whiteAt(there, vec3(0., 1., 0.)) + .45 * whiteAt(there, vec3(0., -1., 0.));
   float solid = min(share * body, .9);
