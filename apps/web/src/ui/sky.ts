@@ -25,7 +25,7 @@ const HAD_SKY = 'contrail.sky'
  * The weather over this page: some small clouds near the horizon and next to nothing over them, because words stand there.
  * Nobody is asked for it. The still skies have the same (site/tools/skies.mjs).
  */
-const WEATHER = { code: 1, cloud: 20, temp: 16, unit: 'C', wind: { speed: 14, from: 240 }, sky: { low: 22, mid: 0, high: 5 } }
+const WEATHER = { code: 1, cloud: 20, temp: 16, unit: 'C', wind: { speed: 14, from: 240 }, sky: { low: 16, mid: 0, high: 5 } }
 
 const root = document.documentElement
 
