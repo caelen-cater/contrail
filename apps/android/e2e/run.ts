@@ -156,8 +156,9 @@ const steps: Record<string, () => Promise<string | void>> = {
       await tv.waitFor('a finished picture again', state => state.sky && !state.living, 20_000)
       await Bun.sleep(2500)
       await tv.picture('living-after-the-film')
+      const after = await tv.memory()
       await ana.leave()
-      return `${why}; MB in memory with a picture: ${before}; living: ${during}; during a film: ${film}`
+      return `${why}; MB in memory with a picture: ${before}; living: ${during}; during a film: ${film}; with a picture again: ${after}`
     } finally {
       await tv.size()
       await tv.open({ hour: '13.0', approval: 'ONSCREEN', sky: '' })

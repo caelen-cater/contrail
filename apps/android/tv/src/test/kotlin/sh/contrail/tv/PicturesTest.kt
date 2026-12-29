@@ -95,6 +95,11 @@ class PicturesTest {
     @Test
     fun `home at night`() = picture("home-night") { Home(21.4, home.copy(weather = fair.copy(isDay = false))) }
 
+    /** Many cheap televisions draw their apps with these. */
+    @Test
+    @Config(qualifiers = "en-rUS-w960dp-h540dp-land-tvdpi")
+    fun `home on a television with 720 lines`() = picture("home-720") { Home(14.2) }
+
     @Test
     fun `home above the clouds`() {
         for ((name, hour) in mapOf("day" to 15.4, "evening" to 18.55, "night" to 21.6)) picture("above-$name") { Home(hour, from = Outlook.ABOVE) }
