@@ -1,7 +1,7 @@
 /**
  * The sky home screen of a display, by itself in a browser: that it is there at once and can be read under every weather
  * and at every hour, that a computer without a graphics card is given finished pictures and no work, and that the living
- * sky gives way to a cast, survives the loss of its graphics card and comes back.
+ * sky gives way to a cast, survives the loss of its graphics card, sleep and another resolution, and comes back.
  *
  *   bun src/home.ts            everything, or only the tests with some word in their name
  *   SHOTS=<folder> bun src/home.ts     keeps a picture of every sky that was read
@@ -162,6 +162,34 @@ const tests: Record<string, (browser: Browser) => Promise<void>> = {
     await page.evaluate(() => (window as unknown as { preview: { end(): void } }).preview.end())
     await until('frames again', async () => await drawn() > before, 60)
     expect((await box(page))['painted'] === 'sky', 'the living sky is not back')
+    expect(!wrong.length, wrong.join('\n'))
+    await page.close()
+  },
+
+  async 'a display that is turned, and one that slept for hours, show their sky at once'(browser) {
+    const { page, wrong } = await open(browser, 'motion=full&quality=least&hour=16', SMALL)
+    await until('the living sky', async () => (await box(page))['mode'] === 'full', 240)
+    const size = (): Promise<number[]> => page.evaluate(() => { const { width, height } = document.querySelector<HTMLCanvasElement>('.sky-scene-sky')!; return [width, height] })
+    for (const [width, height] of [[SMALL.height, SMALL.width], [SMALL.width, SMALL.height]] as const) {
+      await page.setViewportSize({ width, height })
+      await until(`${width} by ${height}`, async () => { const [w, h] = await size(); return w === width && h === height }, 30)
+      expect((await box(page))['painted'] === 'sky', 'the picture has come back')
+    }
+    // Asleep: frames that are asked for do not come, and the clock has gone on when they do
+    await page.evaluate(() => {
+      const counted = window as unknown as { drawn: number }, { drawArrays } = WebGL2RenderingContext.prototype
+      const next = window.requestAnimationFrame.bind(window), { now } = Date, held: FrameRequestCallback[] = []
+      window.requestAnimationFrame = callback => held.push(callback)
+      setTimeout(() => {
+        counted.drawn = 0
+        WebGL2RenderingContext.prototype.drawArrays = function (...how) { counted.drawn++; drawArrays.apply(this, how) }
+        Date.now = () => now() + 5 * 3_600_000
+        window.requestAnimationFrame = next
+        held.forEach(next)
+      }, 1500)
+    })
+    await until('frames after waking', () => page.evaluate(() => (window as unknown as { drawn?: number }).drawn! > 200), 90)
+    expect((await box(page))['mode'] === 'full', 'the living sky has given up')
     expect(!wrong.length, wrong.join('\n'))
     await page.close()
   },

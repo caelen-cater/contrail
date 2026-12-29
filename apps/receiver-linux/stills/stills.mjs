@@ -9,7 +9,7 @@ const SUN = {
   day: [40], low: [8], twilight: [-4],
 }
 const ROWS = [
-  { view: 'ground', weather: 'fair', ask: 'weather=2&cloud=52', t: 4220, at: 'night first-light dawn sunrise morning forenoon noon afternoon evening sunset dusk nightfall' },
+  { view: 'ground', weather: 'fair', ask: 'weather=2&cloud=40', t: 4240, at: 'night first-light dawn sunrise morning forenoon noon afternoon evening sunset dusk nightfall' },
   { view: 'ground', weather: 'clear', ask: 'weather=0&cloud=4', t: 860, at: 'night dawn sunrise morning day evening sunset dusk' },
   { view: 'ground', weather: 'overcast', ask: 'weather=3&cloud=100', t: 40, at: 'night twilight low day' },
   { view: 'ground', weather: 'rain', ask: 'weather=63&cloud=100', t: 40, at: 'night twilight low day' },
