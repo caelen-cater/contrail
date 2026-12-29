@@ -38,7 +38,7 @@ func size(_ word: String) -> (Int, Int) { let parts = word.split(separator: "x")
 func begin(_ quality: String, _ size: (Int, Int), without: String = "") throws {
     let from = Date()
     try machine.queue.sync {
-        let land = try Data(contentsOf: file("land.bin"), options: .alwaysMapped), note = try String(contentsOf: file("land.json"), encoding: .utf8)
+        let land = try Data(contentsOf: file("land-7.bin"), options: .alwaysMapped), note = try String(contentsOf: file("land-7.json"), encoding: .utf8)
         machine.inside { $0.call("begin", card: true, [programs, size.0, size.1, quality, $0.reads(land), note, without]) }
     }
     while true {

@@ -13,6 +13,16 @@ public final class Machine: @unchecked Sendable {
     /// Milliseconds that the script has worked, and the Swift side of the card in them.
     public private(set) var worked = (script: 0.0, card: 0.0)
 
+    /// From when on the picture that was kept goes, and in how many seconds.
+    private var fade = (from: Date.distantPast, seconds: 0.0)
+    /// How much of the picture that was kept is still seen before the one that is there now.
+    public var before: Double {
+        guard card.kept != nil else { return 0 }
+        let gone = fade.seconds > 0 ? Date().timeIntervalSince(fade.from) / fade.seconds : 1, left = gone <= 0 ? 1 : gone >= 1 ? 0 : 1 - gone * gone * (3 - 2 * gone)
+        if left == 0 { card.kept = nil }
+        return left
+    }
+
     let context: JSContext
     private let began = DispatchTime.now().uptimeNanoseconds, list: UnsafeMutableRawPointer, room = 1 << 20
     private var host: JSValue?, stopped = false
@@ -49,6 +59,12 @@ public final class Machine: @unchecked Sendable {
         }
         let log = self.log
         let say: @convention(block) (String) -> Void = { log($0) }
+        let fade: @convention(block) (Double, Double) -> Void = { [weak self] delay, ms in self?.fade = (Date(timeIntervalSinceNow: delay / 1000), ms / 1000) }
+        let stored: @convention(block) (String) -> String? = { UserDefaults.standard.string(forKey: $0) }
+        let store: @convention(block) (String, String) -> Void = { UserDefaults.standard.set($1, forKey: $0) }
+        own.setObject(fade, forKeyedSubscript: "fade" as NSString)
+        own.setObject(stored, forKeyedSubscript: "stored" as NSString)
+        own.setObject(store, forKeyedSubscript: "store" as NSString)
         own.setObject(now, forKeyedSubscript: "now" as NSString)
         own.setObject(later, forKeyedSubscript: "later" as NSString)
         own.setObject(say, forKeyedSubscript: "log" as NSString)

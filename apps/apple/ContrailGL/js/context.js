@@ -9,7 +9,7 @@
 /** The words of the list. Sources/ContrailGL/Word.swift is made from this (tools/words.mjs). */
 export const WORDS = ['end', 'use', 'block', 'unit', 'image', 'viewport', 'scissor', 'able', 'blend', 'equation', 'blendColour', 'depthMask', 'depthFunc', 'colourMask', 'clearColour', 'clearDepth', 'clear',
   'offset', 'frame', 'attach', 'attachBuffer', 'drawBuffers', 'texture', 'parameter', 'pixels', 'mips', 'copy', 'drop', 'array', 'attribute', 'enableAttribute', 'divisor', 'elements', 'data', 'subData',
-  'renderbuffer', 'blit', 'draw', 'drawElements', 'fence', 'read', 'beginQuery', 'endQuery', 'screen', 'shown']
+  'renderbuffer', 'blit', 'draw', 'drawElements', 'fence', 'read', 'beginQuery', 'endQuery', 'screen', 'shown', 'keep', 'fresh']
 const W = Object.fromEntries(WORDS.map((word, i) => [word, i]))
 export const KINDS = ['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'Program', 'Shader', 'VertexArray', 'Query', 'Sync']
 
@@ -44,7 +44,8 @@ export class Context {
   constructor(card, programs, canvas) {
     this.card = card; this.programs = programs; this.canvas = canvas
     this.i = new Int32Array(card.list); this.f = new Float32Array(card.list); this.at = 0; this.full = this.i.length - 64
-    this.next = 1; this.program = null; this.unit = 0; this.images = [null, null, null]; this.array = null; this.buffer = null; this.pack = null; this.renderbuffer = null; this.frame = null; this.reading = null; this.own = { buffers: [] }; this.gone = false
+    this.next = 1; this.program = null; this.unit = 0; this.images = [null, null, null]; this.array = null; this.buffer = null; this.pack = null; this.renderbuffer = null; this.frame = null; this.reading = null; this.gone = false; this.drawn = false
+    this.w0(W.fresh); this.resized() // whoever had the card before has let go of it
   }
   get drawingBufferWidth() { return this.canvas.width }
   get drawingBufferHeight() { return this.canvas.height }
@@ -84,7 +85,7 @@ export class Context {
   deleteSync(t) { this.remove(t) }
 
   // --- what there is
-  getExtension(name) { return EXTENSIONS[name] ?? null }
+  getExtension(name) { return name === 'WEBGL_lose_context' ? { loseContext: () => { this.at = 0; this.gone = true }, restoreContext() {} } : EXTENSIONS[name] ?? null }
   getParameter(what) {
     const { limits, name } = this.card
     switch (what) {
@@ -210,12 +211,12 @@ export class Context {
   depthMask(on) { this.w1(W.depthMask, on ? 1 : 0) }
   depthFunc(how) { this.w1(W.depthFunc, how) }
   colorMask(r, g, b, a) { this.w1(W.colourMask, (r ? 1 : 0) | (g ? 2 : 0) | (b ? 4 : 0) | (a ? 8 : 0)) }
-  clear(what) { this.w1(W.clear, what) }
+  clear(what) { if (!this.frame) this.drawn = true; this.w1(W.clear, what) }
   blitFramebuffer(x0, y0, x1, y1, X0, Y0, X1, Y1, what, how) { this.many(W.blit, x0, y0, x1, y1, X0, Y0, X1, Y1, what, how) }
 
   /** What the program has been told since it last drew. */
   tell() {
-    const { program } = this; if (!program.dirty) return
+    const { program } = this; if (!this.frame) this.drawn = true; if (!program.dirty) return
     program.dirty = false; const n = program.words
     this.room(n + 8); this.i[this.at] = W.block; this.i[this.at + 1] = n; this.f.set(program.block, this.at + 2); this.at += n + 2
   }
@@ -240,6 +241,8 @@ export class Context {
   // --- the canvas
   resized() { this.w2(W.screen, this.canvas.width, this.canvas.height) }
   /** The picture on the canvas is done, and is to be seen. */
-  show() { this.w0(W.shown); this.send() }
+  show() { this.drawn = false; this.w0(W.shown); this.send() }
+  /** The picture on the canvas is kept, to stand before the next ones. */
+  keep() { this.w0(W.keep); this.send() }
 }
 Object.assign(Context.prototype, CONSTANTS)

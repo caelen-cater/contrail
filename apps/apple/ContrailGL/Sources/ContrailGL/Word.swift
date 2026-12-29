@@ -47,4 +47,6 @@ enum Word: Int32 {
     case endQuery
     case screen
     case shown
+    case keep
+    case fresh
 }

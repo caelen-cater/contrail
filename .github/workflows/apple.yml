@@ -3,7 +3,7 @@ name: Apple
 on:
   push:
     branches: [main]
-    paths: ['apps/apple/**', '!apps/apple/**/*.md', 'apps/receiver-linux/ui/lib/shared.css', 'apps/android/shared/src/main/assets/sky/**', 'apps/android/sky/src/test/resources/sky.json', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
+    paths: ['apps/apple/**', '!apps/apple/**/*.md', '!apps/apple/ContrailGL/**', 'apps/receiver-linux/ui/lib/shared.css', 'apps/android/shared/src/main/assets/sky/**', 'apps/android/sky/src/test/resources/sky.json', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
   workflow_dispatch:
     inputs:
       only:

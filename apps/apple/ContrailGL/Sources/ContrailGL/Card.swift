@@ -221,11 +221,40 @@ public final class Card {
                 shown(screen.texture!, buffer)
                 commit()
                 i += 1
+            case .keep: keep(); i += 1
+            case .fresh: fresh(); i += 1
             }
         }
     }
 
     // MARK: - Things
+
+    /// Somebody new draws here, and whoever did before has let go of it.
+    private func fresh() {
+        endPass()
+        endCopying()
+        (images, numbers, frames, lists, running, taken) = ([:], [:], [:], [:], [:], [:])
+        units = [[Image?]](repeating: [nil, nil, nil], count: 32)
+        (program, list, into, from) = (nil, plain, canvas, canvas)
+        plain.attributes = [List.Attribute](repeating: List.Attribute(), count: 8)
+        plain.elements = nil
+        able = [false, false, false, false, false]
+        (factors, equation, colourMask, depthMask, depthFunc) = ([1, 0, 1, 0], 32774, 15, true, 513)
+        (blendColour, clearColour, clearDepth, offset) = ((0, 0, 0, 0), MTLClearColor(), 1, (0, 0))
+    }
+
+    /// The picture on the canvas as it is now, to stand before what is drawn from now on.
+    private func keep() {
+        guard let texture = screen.texture else { return }
+        let shape = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: texture.pixelFormat, width: texture.width, height: texture.height, mipmapped: false)
+        shape.usage = .shaderRead
+        shape.storageMode = .private
+        guard let copy = device.makeTexture(descriptor: shape) else { return }
+        copying().copy(from: texture, to: copy)
+        kept = copy
+    }
+    /// The picture that `keep` has kept, until somebody takes it away.
+    public var kept: MTLTexture?
 
     private func image(_ id: Int32) -> Image { images[id] ?? { let made = Image(); images[id] = made; return made }() }
     private func frame(_ id: Int32) -> Frame { frames[id] ?? { let made = Frame(); frames[id] = made; return made }() }
