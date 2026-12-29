@@ -79,7 +79,7 @@ void main() {
   if (rain.x > 0.0) {
     float was = 240.0, end = far, level = max(length(ray - eyeUp.xyz * mu), 0.05); if (mu > 0.0) end = min(end, meets(h, mu, rain.z * 1e-3, true) * 1e3); vec3 glow = (sun * shadeAt(eye) * (0.25 * hazy(0.75, cosine) + 0.05) + 0.6 * fromSky + 0.4 * fromLand) * mix(0.92, 1.3, rain.w);
     // The cover is thinner towards the sun, and low over the horizon there one looks out under its edge.
-    float gap = (1.0 - 0.6 * rain.w) * exp(-max(mu, 0.0) * 7.0) * mix(0.4, 1.0, pow(0.5 + 0.5 * dot(level > 0.06 ? normalize(ray - eyeUp.xyz * mu) : keyTo, normalize(keyTo - eyeUp.xyz * dot(keyTo, eyeUp.xyz) + 1e-4)), 2.0));
+    float gap = (1.0 - 0.6 * rain.w) * exp(-max(mu, 0.0) * 7.0) * smoothstep(-0.012, 0.01, mu) * mix(0.4, 1.0, pow(0.5 + 0.5 * dot(level > 0.06 ? normalize(ray - eyeUp.xyz * mu) : keyTo, normalize(keyTo - eyeUp.xyz * dot(keyTo, eyeUp.xyz) + 1e-4)), 2.0));
     for (int i = 0; i < 6; i++) {
       // One curtain behind the other, each at its own distance, so that they hang straight down, and lean as the wind has it.
       float next = was * 2.2, to = min(i == 5 ? end : next, end); if (to <= was || left < 0.02) break; float ring = was * 1.48 / level, y = eyeUp.w + mu * ring; vec2 at = (eye + ray * ring).xz - rainWind + rainLean * y;
