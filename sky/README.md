@@ -84,7 +84,7 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   gathered, there where wind and camera have moved it. Whatever is solid writes down how much of the clouds lies before it, for each of
   its samples, and they are laid over it afterwards. So nothing in front of a cloud has a halo, and a hill can stand in one.
 - **Land with few pixels** (`gather.js`). Land and sea are drawn with a third to a half of the pixels, every frame a little beside the last, and
-  gathered the same way. Masts, lamps and hedges stand still, and the dearest part has less to do. What covers a third of a pixel (leaves,
+  gathered the same way. What they are made of is looked up as finely as the finished picture shows it (`finer`), not as finely as this one is. Masts, lamps and hedges stand still, and the dearest part has less to do. What covers a third of a pixel (leaves,
   the rim of the maps, the world while it comes in) is drawn in a third of the frames.
 - **Trails** are gathered like clouds; far ones, which are threads, get a ray for every pixel. **Aircraft** come last, at full size with four
   samples, and ask what clouds and trails lie before them.
@@ -97,7 +97,8 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   picture, so it never lags; glare; a curve in which bright colours run into each other.
 - **Clouds and land take turns** while the camera moves: one of the two is drawn in a frame, the other is moved to where the camera is now, by its
   own distances. When everything rushes by, both are drawn.
-- **On a fast way down** what was before is of little use: then more rays are sent, and nothing is looked back at.
+- **On a fast way down**, and when a page is scrolled with one turn of the wheel, what was before is of little use: then more rays are sent, and nothing is looked back at. Anything that still takes from the
+  last picture then shows the edges of that picture in the new one.
 - **What a frame has missed stays**: a hull a kilometre away is lower than a pixel. What has gathered at the same distance is kept, whatever the
   neighbours of this frame say. While the light changes quickly, as at a sunset, every pixel of a cloud learns it at the same time.
 - **A camera that stands still** gets a new picture of clouds and land over five or six frames, a part of it in each. Aircraft go on in every

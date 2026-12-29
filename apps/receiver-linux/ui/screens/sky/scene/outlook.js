@@ -7,6 +7,8 @@ export const VIEWS = ['ground', 'above']
 
 /** How each view is taken: the height of the picture in degrees. */
 const FOV = { ground: 58, above: 50 }
+/** Under a closed sky there is little to see overhead. The camera looks lower then, by these shares of the height: at the land, and at what falls between it and the clouds. */
+const LOWER = { overcast: 0.14, rain: 0.2, snow: 0.2, fog: 0.16 }
 
 /** The sky's name for a WMO weather code. */
 export function kindOf(report) {
@@ -26,10 +28,10 @@ export function whenAndWhere(world, aspect, gap = null) {
   const given = world.place && Number.isFinite(world.place.lat) && Number.isFinite(world.place.lon) ? { lat: world.place.lat, lon: world.place.lon } : null
   const { place, at } = model ? modelMoment(world.hour, given?.lat < 0) : { place: given ?? placeOfZone(now), at: now.getTime() }
   const view = VIEWS.includes(world.view) ? world.view : world.view === 'turns' ? VIEWS[Math.floor(now.getTime() / HALF_HOUR) % 2] : 'ground'
-  const { fov, horizon } = lensOf(view, aspect)
+  const { fov, horizon } = lensOf(view, aspect), weather = kindOf(world.weather)
   // The low sun stands in the gap that the face leaves, and the camera looks as far beside it as that takes
   const aside = Math.atan((0.5 - (gap ?? gapOf(aspect))) * 2 * Math.tan(fov * RAD / 2) * aspect) / RAD
-  return { at, place, view, fov, horizon, aside, sun: sunAt(at, place), weather: kindOf(world.weather) }
+  return { at, place, view, fov, horizon: horizon + (view === 'ground' ? (LOWER[weather] ?? 0) * Math.min(1, aspect) : 0), aside, sun: sunAt(at, place), weather }
 }
 
 /**

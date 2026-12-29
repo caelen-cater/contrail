@@ -47,6 +47,7 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
   let running = false, raf = 0, due = 0, timer = 0, asked = 0, heard = 0, last = 0, gaps = [], strikes = 0
   let report = null                  // { from, to, since }: the weather, and the one it comes from
   let way = null                     // how far the wind has carried the clouds
+  let tilt = 0                       // where the horizon lies just now, as a share of the height
   let view = '', kept = null, drawn = false, shown = null, places = NEAR
 
   const frozen = () => world.freeze !== null && world.freeze !== undefined
@@ -81,9 +82,10 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
       const to = weatherOf(engine, world.weather, day, when.view === 'above', bearing), at = world.weather?.at ?? 0
       // A sky that moves goes there slowly. Another view or another place is shown as it is.
       const glides = report && !frozen() && report.view === when.view && (day !== report.day || Math.abs(at - report.at) > ASKED * 1000)
-      report = { said, to, at, day, view: when.view, since: t, from: glides ? report.now : null, now: to }
+      report = { said, to, at, day, view: when.view, since: t, from: glides ? report.now : null, now: to, stood: glides ? tilt : when.horizon }
     }
     const share = report.from ? smooth((t - report.since) / GLIDE) : 1
+    tilt = report.stood + (when.horizon - report.stood) * share // the camera looks up or down with the weather
     if (share >= 1) report.from = null
     const now = report.now = report.from ? engine.change(report.from, report.to, share) : report.to
     // The clouds are carried on from where they are: a wind that turns must not throw them across the sky
@@ -102,7 +104,7 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
       when,
       moment: {
         time: t, weather, flights: world.craft === false ? flights.filter(flight => flight.unseen || flight.since > 260) : flights,
-        camera: { position: at, forward: engine.towards(bearing, pitchFor(when.fov, when.horizon)), up: [0, 1, 0], fov: when.fov, moves: [0, 0, 0] },
+        camera: { position: at, forward: engine.towards(bearing, pitchFor(when.fov, tilt)), up: [0, 1, 0], fov: when.fov, moves: [0, 0, 0] },
         ...turned(engine.almanac(when.at, when.place.lat, when.place.lon), by),
       },
     }
