@@ -37,9 +37,12 @@ export function makeClock(gl) {
         const at = performance.now(); watch([fence()], nothing => { if (nothing) { quiet.push(nothing[0] - at); if (quiet.length > 7) quiet.shift() } const least = Math.min(...quiet, 12); heard(Math.max(0.1, took - least), { gap, exact: false }) })
       })
     },
-    /** Called with every frame: looks whether the card's own clock has an answer, and listens to the rhythm of the page. */
-    tick() {
-      const now = performance.now(), gap = now - last; last = now; if (gap < 60 && beats.push(gap) > 40) beats.shift(); else if (gap >= 60) beats = []
+    /**
+     * Called with every frame: looks whether the card's own clock has an answer, and listens to the rhythm of the page.
+     * `rests`: the camera stands still and the page draws as rarely as it likes, which says nothing of what the card can do.
+     */
+    tick(rests = false) {
+      const now = performance.now(), gap = now - last; last = now; if (rests || gap >= 60) beats = []; else if (beats.push(gap) > 40) beats.shift()
       if (!wait?.query) return
       const { query, heard } = wait
       if (gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) { const off = gl.getParameter(timer.GPU_DISJOINT_EXT), took = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(query); wait = null; if (!off && took > 0) heard(took, { gap: rhythm(), exact: true }) }

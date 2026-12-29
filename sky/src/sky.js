@@ -522,7 +522,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     size(width, height) { if (width > 0 && height > 0 && (width !== canvas.width || height !== canvas.height)) { canvas.width = width; canvas.height = height } },
     draw(moment) {
       shown = moment; if (!alive()) return
-      clock?.tick(); const measured = clock && count++ % 7 === 0 && !document.hidden && clock.begin()
+      clock?.tick(core.resting && !stays); const measured = clock && count++ % 7 === 0 && !document.hidden && clock.begin()
       core.draw(moment); if (measured) clock.end(hear(core.resting))
     },
     async still(moment, how) { shown = moment; if (alive()) await core.still(moment, how) },
