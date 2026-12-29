@@ -1,146 +1,339 @@
 {
-  "about": "The flight of the landing page, in the metres of the real world (sky/drafts/world): x east and z south of the harbour town, height above the ground there. Bearings run from north through east. Above the clouds (sky/drafts/three) the place is the eye above the sea. One evening: the sun goes down on the way.",
-  "house": { "at": [646.5, 288.7], "faces": 231.8, "window": "5 m in front of the middle of the house, 2.5 m above its floor" },
+  "about": "The score of the landing page's flight. `u` is how far along the sky's own journey a station lies (sky/src/journey.js): 0 at the edge of space before sunrise, 1 in front of the house at nightfall, and from there to 2 through its window into the room. `drift` is how much of that way the camera goes on while the station is in the window. `turn` turns the camera from the journey's own direction, in degrees to the right and upwards, so that the words stand on calm ground. `fov` is the angle from the top of the window to its foot, 0 for the journey's own. `where` is the small line beside the kicker.",
   "stations": [
     {
       "id": "rim",
-      "draft": "page",
+      "own": true,
+      "u": 0,
+      "drift": 0.03,
+      "turn": {
+        "wide": [
+          0,
+          9.3
+        ],
+        "tall": [
+          0,
+          17
+        ]
+      },
+      "fov": {
+        "wide": 35,
+        "tall": 60
+      },
       "tone": "#04070d",
-      "focus": { "wide": [0.5, 0.84], "tall": [0.5, 0.84] },
-      "dim": { "wide": 0, "tall": 0 },
+      "focus": {
+        "wide": [
+          0.5,
+          0.84
+        ],
+        "tall": [
+          0.5,
+          0.84
+        ]
+      },
+      "dim": {
+        "wide": 0,
+        "tall": 0
+      },
       "travel": 0,
-      "says": "The edge of the world from very high, almost black above, with the thin light of the air on it and one warm place where the sun has gone. Drawn by the stylesheet, so that it is there before any script."
+      "where": "4:40 am · 400 km · The edge of space",
+      "says": "The edge of the world from very high, before sunrise: almost black, the thin light of the air on the rim, the lights of towns below. The stylesheet draws the same rim before any script, and the sky takes over where it stands."
     },
     {
-      "id": "fall",
-      "draft": "three",
-      "tone": "#2c4a86",
-      "sun": [250, 6],
-      "exposure": 7,
-      "wide": { "at": [0, 10600, 0], "look": [0, -7], "fov": 55 },
-      "tall": { "at": [0, 10600, 0], "look": [0, -12], "fov": 80 },
-      "focus": { "wide": [0.5, 0.42], "tall": [0.5, 0.45] },
-      "dim": { "wide": 0, "tall": 0.24 },
-      "travel": 0.16,
-      "says": "From 10,600 m: the clouds far below, in the evening sun, and the horizon still a little round. The first sentence about the name stands in the sky."
+      "id": "dawn",
+      "u": 0.205,
+      "drift": 0.03,
+      "turn": {
+        "wide": [
+          0,
+          8
+        ],
+        "tall": [
+          0,
+          14
+        ]
+      },
+      "fov": {
+        "wide": 0,
+        "tall": 76
+      },
+      "tone": "#0b1226",
+      "focus": {
+        "wide": [
+          0.5,
+          0.6
+        ],
+        "tall": [
+          0.5,
+          0.6
+        ]
+      },
+      "dim": {
+        "wide": 0,
+        "tall": 0.1
+      },
+      "travel": 0.14,
+      "where": "5:55 am · 60 km · Sunrise",
+      "says": "Sunrise over red cloud tops, the sky above still dark. The two sentences about the name stand in that dark."
     },
     {
       "id": "tops",
-      "draft": "three",
-      "tone": "#31457c",
-      "sun": [250, 4],
-      "exposure": 9,
-      "wide": { "at": [0, 6200, 0], "look": [0, 11], "fov": 55 },
-      "tall": { "at": [0, 6200, 0], "look": [0, 17], "fov": 80 },
-      "focus": { "wide": [0.5, 0.66], "tall": [0.5, 0.7] },
-      "dim": { "wide": 0.22, "tall": 0.16 },
-      "travel": 0.14,
-      "says": "Above the clouds in the last sun. The upper two thirds are deep, calm sky: the name is explained there, and the display and the page that sends stand in it."
-    },
-    {
-      "id": "among",
-      "draft": "three",
-      "tone": "#5a6288",
-      "sun": [250, 4],
-      "exposure": 9,
-      "wide": { "at": [0, 3900, 0], "look": [0, -8], "fov": 55 },
-      "tall": { "at": [0, 3900, 0], "look": [0, -8], "fov": 80 },
-      "focus": { "wide": [0.5, 0.5], "tall": [0.5, 0.5] },
-      "dim": { "wide": 0, "tall": 0 },
-      "travel": 0.35,
-      "says": "Down among the tops of the clouds, and through them. Nothing is said."
-    },
-    {
-      "id": "sea",
-      "draft": "world",
-      "tone": "#4a4f78",
-      "sun": [300, 2.5],
-      "exposure": 2.6,
-      "wide": { "at": [-2432, 1500, 8746], "look": [42, -38], "fov": 50, "near": 60 },
-      "tall": { "at": [-2432, 1500, 8746], "look": [20, -50], "fov": 78, "near": 60 },
-      "focus": { "wide": [0.52, 0.5], "tall": [0.5, 0.42] },
-      "dim": { "wide": 0, "tall": 0.3 },
+      "u": 0.35,
+      "drift": 0.03,
+      "turn": {
+        "wide": [
+          0,
+          10
+        ],
+        "tall": [
+          0,
+          18
+        ]
+      },
+      "fov": {
+        "wide": 0,
+        "tall": 76
+      },
+      "tone": "#2a5596",
+      "focus": {
+        "wide": [
+          0.5,
+          0.7
+        ],
+        "tall": [
+          0.5,
+          0.72
+        ]
+      },
+      "dim": {
+        "wide": 0.12,
+        "tall": 0.16
+      },
       "travel": 0.12,
-      "says": "Out under the clouds, the estuary ahead and the sea below in the evening light. The sea is the dark, calm part."
+      "where": "8:10 am · 10,900 m · Above the clouds",
+      "says": "White towers of cloud in full morning light, and two thirds of deep blue sky above them, where the four lines stand beside the display."
     },
     {
-      "id": "dusk",
-      "draft": "world",
-      "tone": "#3b2f52",
-      "sun": [305, -3.5],
-      "exposure": 16,
-      "wide": { "at": [-1075, 260, 2746], "look": [35, 17], "fov": 50, "near": 20 },
-      "tall": { "at": [-1075, 260, 2746], "look": [35, 30], "fov": 78, "near": 20 },
-      "focus": { "wide": [0.55, 0.48], "tall": [0.5, 0.45] },
-      "dim": { "wide": 0.18, "tall": 0.3 },
+      "id": "cloud",
+      "u": 0.5,
+      "drift": 0.02,
+      "turn": {
+        "wide": [
+          0,
+          0
+        ],
+        "tall": [
+          0,
+          0
+        ]
+      },
+      "fov": {
+        "wide": 0,
+        "tall": 76
+      },
+      "tone": "#9aa0a8",
+      "focus": {
+        "wide": [
+          0.5,
+          0.5
+        ],
+        "tall": [
+          0.5,
+          0.5
+        ]
+      },
+      "dim": {
+        "wide": 0,
+        "tall": 0
+      },
+      "travel": 0.3,
+      "where": "",
+      "says": "Inside the cloud. Nothing is said, and it is short."
+    },
+    {
+      "id": "coast",
+      "u": 0.61,
+      "drift": 0.03,
+      "turn": {
+        "wide": [
+          10,
+          -12
+        ],
+        "tall": [
+          4,
+          -16
+        ]
+      },
+      "fov": {
+        "wide": 0,
+        "tall": 76
+      },
+      "tone": "#1d3d63",
+      "focus": {
+        "wide": [
+          0.6,
+          0.4
+        ],
+        "tall": [
+          0.5,
+          0.36
+        ]
+      },
+      "dim": {
+        "wide": 0.1,
+        "tall": 0.2
+      },
       "travel": 0.12,
-      "says": "Low over the water at sunset, the town across it. The trail from the device to the display is drawn over this horizon."
+      "where": "2:30 pm · 1,000 m · The coast",
+      "says": "Out under the clouds: the sunlit coast and its fields to the right, the deep blue sea below and to the left, where the six things to send stand."
     },
     {
-      "id": "town",
-      "draft": "world",
-      "tone": "#2c2440",
-      "sun": [308, -6],
-      "exposure": 125,
-      "wide": { "at": [-202, 160, 1137], "look": [52, -15], "fov": 50, "near": 8 },
-      "tall": { "at": [-202, 160, 1137], "look": [52, -18], "fov": 78, "near": 8 },
-      "focus": { "wide": [0.55, 0.45], "tall": [0.5, 0.42] },
-      "dim": { "wide": 0, "tall": 0 },
+      "id": "gold",
+      "u": 0.79,
+      "drift": 0.03,
+      "turn": {
+        "wide": [
+          0,
+          -8
+        ],
+        "tall": [
+          0,
+          -10
+        ]
+      },
+      "fov": {
+        "wide": 0,
+        "tall": 76
+      },
+      "tone": "#263a52",
+      "focus": {
+        "wide": [
+          0.5,
+          0.42
+        ],
+        "tall": [
+          0.5,
+          0.4
+        ]
+      },
+      "dim": {
+        "wide": 0.1,
+        "tall": 0.2
+      },
       "travel": 0.12,
-      "says": "Over the town as its lamps come on."
+      "where": "6:50 pm · 230 m · The harbour town",
+      "says": "Golden evening over the town and the water in front of it. The trail from your device to the display is drawn over the water."
     },
     {
-      "id": "field",
-      "draft": "world",
-      "tone": "#17131f",
-      "sun": [310, -5.5],
-      "exposure": 135,
-      "wide": { "at": [447, 22, 456], "look": [78, -1], "fov": 50, "near": 1 },
-      "tall": { "at": [447, 22, 456], "look": [78, -4], "fov": 78, "near": 1 },
-      "focus": { "wide": [0.5, 0.4], "tall": [0.5, 0.36] },
-      "dim": { "wide": 0, "tall": 0 },
-      "travel": 0.14,
-      "says": "The dark field under the house at the edge of the town. The quiet parts stand on this ground."
+      "id": "rose",
+      "u": 0.875,
+      "drift": 0.03,
+      "turn": {
+        "wide": [
+          0,
+          3
+        ],
+        "tall": [
+          0,
+          6
+        ]
+      },
+      "fov": {
+        "wide": 0,
+        "tall": 76
+      },
+      "tone": "#2b2a3c",
+      "focus": {
+        "wide": [
+          0.5,
+          0.42
+        ],
+        "tall": [
+          0.5,
+          0.4
+        ]
+      },
+      "dim": {
+        "wide": 0.1,
+        "tall": 0.2
+      },
+      "travel": 0.12,
+      "where": "8:05 pm · 50 m · Over the fields",
+      "says": "A rose sky, the lamps of the town coming on, dark fields below. The displays that wait stand on the fields."
     },
     {
       "id": "house",
-      "draft": "world",
-      "tone": "#0d0c14",
-      "sun": [312, -6.5],
-      "exposure": 150,
-      "wide": { "at": [611, 3.2, 317], "look": [51.8, 3], "fov": 42, "near": 0.5 },
-      "tall": { "at": [611, 3.2, 317], "look": [51.8, 4], "fov": 62, "near": 0.5 },
-      "focus": { "wide": [0.5, 0.44], "tall": [0.5, 0.47] },
-      "dim": { "wide": 0, "tall": 0 },
-      "travel": 0.5,
-      "says": "The house at nightfall, one window lit. The camera goes to that window."
-    },
-    {
-      "id": "window",
-      "draft": "world",
-      "tone": "#3a2f22",
-      "sun": [312, -6.5],
-      "exposure": 150,
-      "wide": { "at": [639.4, 2.6, 294.3], "look": [51.8, 0], "fov": 42, "near": 0.3 },
-      "tall": { "at": [639.4, 2.6, 294.3], "look": [51.8, 0], "fov": 62, "near": 0.3 },
-      "focus": { "wide": [0.5, 0.6], "tall": [0.5, 0.55] },
-      "dim": { "wide": 0, "tall": 0 },
+      "u": 0.978,
+      "drift": 0.04,
+      "turn": {
+        "wide": [
+          0,
+          0
+        ],
+        "tall": [
+          0,
+          0
+        ]
+      },
+      "fov": {
+        "wide": 0,
+        "tall": 62
+      },
+      "tone": "#11131f",
+      "focus": {
+        "wide": [
+          0.5,
+          0.5
+        ],
+        "tall": [
+          0.5,
+          0.5
+        ]
+      },
+      "dim": {
+        "wide": 0,
+        "tall": 0
+      },
       "travel": 0.6,
-      "says": "At the glass: the room, and the display on its far wall."
+      "where": "8:40 pm · 4 m · One house",
+      "says": "Nightfall. One house at the edge of the town, one window lit, and a display on the wall behind it."
     },
     {
       "id": "room",
-      "draft": "world",
-      "tone": "#2a2118",
-      "sun": [312, -6.5],
-      "exposure": 40,
-      "wide": { "at": [643.84, 2.2, 289.52], "look": [51.8, 0], "fov": 44, "near": 0.2 },
-      "tall": { "at": [645.71, 0.9, 289.32], "look": [51.8, 0], "fov": 88, "near": 0.2 },
-      "focus": { "wide": [0.5, 0.5], "tall": [0.5, 0.4] },
-      "dim": { "wide": 0, "tall": 0 },
-      "travel": 0.05,
-      "screen": { "wide": [0.4833, 0.3972, 0.3161, 0.3222], "tall": [0.1472, 0.1984, 0.6435, 0.2052] },
-      "says": "Indoors. The display on the wall shows its code, and the box for the code stands under it."
+      "u": 2,
+      "drift": 0,
+      "turn": {
+        "wide": [
+          0,
+          0
+        ],
+        "tall": [
+          0,
+          0
+        ]
+      },
+      "fov": {
+        "wide": 44,
+        "tall": 62
+      },
+      "tone": "#0a0f1e",
+      "focus": {
+        "wide": [
+          0.68,
+          0.5
+        ],
+        "tall": [
+          0.5,
+          0.5
+        ]
+      },
+      "dim": {
+        "wide": 0,
+        "tall": 0
+      },
+      "travel": 0,
+      "where": "8:45 pm · Indoors",
+      "says": "In through the window. The display on the wall shows its code, and the box for the code stands beside it, under it on a phone."
     }
   ]
 }

@@ -25,10 +25,11 @@
 <script type="module" src="{{landjs}}"></script>
 </head>
 <body>
-<div class="air" aria-hidden="true">
+<div class="air" aria-hidden="true" data-sky="{{engine}}">
   <div class="air-rim"><i class="air-stars"></i><i class="air-glow"></i><i class="air-limb"></i></div>
   <div class="air-stills">{{stills}}</div>
   <i class="air-dim"></i>
+  <i class="air-room"></i>
   <i class="air-craft"><i class="air-trail"></i><i class="air-light"></i></i>
 </div>
 <header class="top">
@@ -76,7 +77,7 @@
     </a>
   </section>
 
-  <section class="leg name" data-station="fall" aria-labelledby="name">
+  <section class="leg name" data-station="dawn" aria-labelledby="name">
     <div class="leg-in">
       <h2 id="name"><span>A contrail is the line an aircraft draws across the sky.</span> <span>This one goes from your device to a display.</span></h2>
     </div>
@@ -85,7 +86,7 @@
     <section class="leg story" id="how" data-station="tops" aria-labelledby="how-title">
       <div class="story-pin">
         <div class="story-words">
-          <p class="kicker">How it works</p>
+          <p class="kicker">How it works<span class="pos">{{where:tops}}</span></p>
           <h2 id="how-title"><span data-at="1">The display shows a code.</span> <span data-at="2">You type it.</span> <span data-at="3">Its owner says yes.</span> <span data-at="4">It plays.</span></h2>
           <p class="aside">All you need is a browser. There is nothing to install on the thing you send from, and no account to make.</p>
         </div>
@@ -93,9 +94,9 @@
           <div class="display">
         <div class="frame"><div class="screen" aria-hidden="true">
           <div class="home">
-            <img class="home-sky" src="{{asset:sky-fog-wide.webp}}" alt="" loading="lazy" decoding="async">
+            <img class="home-sky" data-src="{{asset:home-noon-wide.webp}}" alt="" decoding="async"><noscript><img class="home-sky" src="{{asset:home-noon-wide.webp}}" alt="" loading="lazy" decoding="async"></noscript>
             <p class="face-name">Kitchen TV</p>
-            <p class="face-now"><span class="face-time">7:18</span><span class="face-half">am</span>{{weather}}<span class="face-temp">9°</span></p>
+            <p class="face-now"><span class="face-time">12:30</span><span class="face-half">pm</span>{{weather}}<span class="face-temp">9°</span></p>
             <div class="face-card">
               <img class="face-qr" src="{{qr}}" alt="" width="64" height="64">
               <p class="face-how">Go to <b>contrail.sh</b><br>and enter</p>
@@ -111,7 +112,6 @@
             </div>
           </div>
           <div class="playing">
-            <p class="playing-by">Sam’s laptop</p>
             <div class="shared">
               <p class="shared-tab"><span>Lemon drizzle cake</span></p>
               <div class="shared-page">
@@ -139,23 +139,33 @@
                 <p class="card-keys"><span>Cancel</span></p>
               </div>
               <div class="hand-card hand-on">
-                <p class="card-title">Your screen is on Kitchen TV</p>
-                <p class="card-body">Keep this page open. You can use other windows.</p>
+                <div class="hand-now"><div class="display mini"><div class="screen"><div class="shared">
+              <p class="shared-tab"><span>Lemon drizzle cake</span></p>
+              <div class="shared-page">
+                <p class="shared-title">Lemon drizzle cake</p>
+                <p>Butter, sugar, eggs, flour and two lemons.</p>
+                <p>Bake until a skewer comes out clean. Pour the juice over while it is still warm.</p>
+              </div>
+              <i class="shared-lemon"></i>
+              <svg class="shared-pointer" viewBox="0 0 12 18" aria-hidden="true"><path d="M1 1v13.2l3.3-3 2.3 5.3 2-.9-2.3-5.2H11z" fill="#0c1826" stroke="#fff" stroke-width="1" stroke-linejoin="round"/></svg>
+                </div></div></div>
+                <div><p class="card-title">Your screen is on Kitchen TV</p>
+                <p class="card-body">Keep this page open.</p></div></div>
                 <p class="card-keys"><span><i class="stop"></i>Stop sharing</span><span><i class="pause"></i>Pause</span></p>
               </div>
             </div>
           </div>
-          <figcaption class="unseen">A Contrail display. Its home screen is the sky of a foggy morning, with its name, the time and the weather, and a small card with a QR code and the words: go to contrail.sh and enter K7 4M9X. When somebody types that code, the display asks: Sam’s laptop wants to share here. Allow, just this once, or don’t allow. After Allow, the screen of Sam’s laptop is on the display: a recipe for lemon drizzle cake. The laptop says: Your screen is on Kitchen TV.</figcaption>
+          <figcaption class="unseen">A Contrail display. Its home screen is the sky at noon with an aircraft trail across it, with its name, the time and the weather, and a small card with a QR code and the words: go to contrail.sh and enter K7 4M9X. When somebody types that code, the display asks: Sam’s laptop wants to share here. Allow, just this once, or don’t allow. After Allow, the screen of Sam’s laptop is on the display: a recipe for lemon drizzle cake. The laptop says: Your screen is on Kitchen TV.</figcaption>
         </figure>
       </div>
       <i class="arrive" aria-hidden="true"><i class="arrive-trail"></i><i class="arrive-light"></i></i>
     </section>
 
     
-    <section class="leg send" id="send" data-station="sea" aria-labelledby="what">
+    <section class="leg send" id="send" data-station="coast" aria-labelledby="what">
       <div class="leg-in">
       <div class="band-head">
-        <p class="kicker">What you can send</p>
+        <p class="kicker">What you can send<span class="pos">{{where:coast}}</span></p>
         <h2 id="what">Whatever is in front of&nbsp;you.</h2>
       </div>
       <div class="send-grid">
@@ -187,9 +197,9 @@
                 <i class="shared-lemon"></i>
               </div>
             </div>
-            <div class="kind kind-file"><img class="still" data-src="{{asset:sky-gold-turned-wide.webp}}" alt="" decoding="async"><noscript><img class="still" src="{{asset:sky-gold-turned-wide.webp}}" alt="" loading="lazy" decoding="async"></noscript><p class="film-bar"><i></i></p></div>
-            <div class="kind kind-link"><img class="still" data-src="{{asset:sky-dawn-wide.webp}}" alt="" decoding="async"><noscript><img class="still" src="{{asset:sky-dawn-wide.webp}}" alt="" loading="lazy" decoding="async"></noscript><p class="film-bar"><i></i></p></div>
-            <div class="kind kind-photo"><img class="still" data-src="{{asset:sky-fog-tall.webp}}" alt="" decoding="async"><noscript><img class="still" src="{{asset:sky-fog-tall.webp}}" alt="" loading="lazy" decoding="async"></noscript></div>
+            <div class="kind kind-file"><img class="still" data-src="{{asset:home-dawn-wide.webp}}" alt="" decoding="async"><noscript><img class="still" src="{{asset:home-dawn-wide.webp}}" alt="" loading="lazy" decoding="async"></noscript><p class="film-bar"><i></i></p></div>
+            <div class="kind kind-link"><img class="still" data-src="{{asset:home-evening-wide.webp}}" alt="" decoding="async"><noscript><img class="still" src="{{asset:home-evening-wide.webp}}" alt="" loading="lazy" decoding="async"></noscript><p class="film-bar"><i></i></p></div>
+            <div class="kind kind-photo"><img class="still" data-src="{{asset:home-noon-tall.webp}}" alt="" decoding="async"><noscript><img class="still" src="{{asset:home-noon-tall.webp}}" alt="" loading="lazy" decoding="async"></noscript></div>
             <div class="kind kind-camera"><i class="desk"><i class="sheet"></i><i class="cup"></i></i></div>
           </div></div></div>
           <div class="says" aria-hidden="true">
@@ -212,35 +222,35 @@
     </section>
 
 
-    <section class="leg route" id="route" data-station="dusk" aria-labelledby="private">
+    <section class="leg route" id="route" data-station="gold" aria-labelledby="private">
       <div class="leg-in">
       <div class="band-head">
-        <p class="kicker">How it gets there</p>
+        <p class="kicker">How it gets there<span class="pos">{{where:gold}}</span></p>
         <h2 id="private">Only the two ends can&nbsp;see&nbsp;it.</h2>
         <p>What you send is encrypted between your device and the display. Video goes straight from one to the other, and the service in the middle cannot look inside.</p>
         <p class="links"><a href="{{privacy}}">What is known, and by whom</a></p>
       </div>
       <figure class="way">
-        <div class="way-wide" data-from="0.1683" data-to="0.8350">
-        <svg viewBox="0 0 1200 590" role="img" aria-labelledby="way-says">
-          <title id="way-says">Your device and the display stand on the land at dusk. Thin dotted lines lead from each down to a small service between them, which only introduces them. A bright trail then arcs straight from your device to the display, high over the land, and none of it passes through the service.</title>
-          <path class="way-ground" d="M0 470h1200"/>
-          <path class="way-hello" d="M262 496Q430 536 590 534"/><path class="way-hello" d="M940 496Q770 536 610 534"/>
-          <g class="way-mid"><circle cx="600" cy="534" r="5"/></g>
-          <g class="way-end way-you"><rect x="160" y="416" width="84" height="52" rx="6"/><rect class="lit" x="166" y="422" width="72" height="40" rx="2.500"/><path d="M144 470h116"/></g>
-          <g class="way-end way-tv"><rect x="928" y="388" width="148" height="82" rx="5"/><rect class="lit" x="933" y="393" width="138" height="72" rx="2"/></g>
+        <div class="way-wide" data-from="0.1667" data-to="0.8167">
+        <svg viewBox="0 0 1200 400" role="img" aria-labelledby="way-says">
+          <title id="way-says">Your device and the display stand on the shore in the evening. Thin dotted lines lead from each down to a small service between them, which only introduces them. A bright trail then arcs straight from your device to the display, high over the water, and none of it passes through the service.</title>
+          <path class="way-ground" d="M40 300h1120"/>
+          <path class="way-hello" d="M200 318Q400 372 588 372"/><path class="way-hello" d="M980 318Q800 372 612 372"/>
+          <g class="way-mid"><circle cx="600" cy="372" r="6"/></g>
+          <g class="way-end way-you"><rect x="112" y="190" width="176" height="110" rx="9"/><rect class="lit" x="122" y="200" width="156" height="90" rx="4"/><path d="M84 302h232"/></g>
+          <g class="way-end way-tv"><rect x="840" y="140" width="280" height="160" rx="8"/><rect class="lit" x="849" y="149" width="262" height="142" rx="3"/></g>
           <g class="way-words">
-          <text x="202" y="501" text-anchor="middle">Your device</text>
-          <text x="1002" y="501" text-anchor="middle">The display</text>
-          <text class="soft small" x="600" y="568" text-anchor="middle">The service in the middle only introduces them</text>
-          <text class="small way-says-sealed" x="600" y="40" text-anchor="middle">Encrypted, and straight from one to the other</text>
+          <text x="200" y="340" text-anchor="middle">Your device</text>
+          <text x="980" y="340" text-anchor="middle">The display</text>
+          <text class="soft small" x="600" y="342" text-anchor="middle">The service in the middle only introduces them</text>
+          <text class="small way-says-sealed" x="600" y="78" text-anchor="middle">Encrypted, and straight from one to the other</text>
           </g>
-          <circle class="way-head" r="5.5" data-curve="202 410 600 -270 1002 384"/>
+          <circle class="way-head" r="6" data-curve="200 184 600 -110 980 134"/>
         </svg>
-        <div class="way-cover" aria-hidden="true"><div><svg viewBox="0 0 1200 590">
-          <defs><linearGradient id="way-trail-wide" gradientUnits="userSpaceOnUse" x1="202" x2="1002" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".5" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
-          <path class="way-glow" d="M202 410Q600 -270 1002 384"/>
-          <path class="way-arc" d="M202 410Q600 -270 1002 384" stroke="url(#way-trail-wide)"/>
+        <div class="way-cover" aria-hidden="true"><div><svg viewBox="0 0 1200 400">
+          <defs><linearGradient id="way-trail-wide" gradientUnits="userSpaceOnUse" x1="200" x2="980" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".25"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+          <path class="way-glow" d="M200 184Q600 -110 980 134"/>
+          <path class="way-arc" d="M200 184Q600 -110 980 134" stroke="url(#way-trail-wide)"/>
         </svg></div></div>
         </div>
         <div class="way-tall" data-from="0.1795" data-to="0.7821">
@@ -271,17 +281,17 @@
       </div>
     </section>
 
-    <section class="leg waits" id="sky" data-station="town" aria-labelledby="sky-title">
+    <section class="leg waits" id="sky" data-station="rose" aria-labelledby="sky-title">
       <div class="leg-in">
       <div class="band-head">
-        <p class="kicker">While it waits</p>
+        <p class="kicker">While it waits<span class="pos">{{where:rose}}</span></p>
         <h2 id="sky-title">A display that waits shows&nbsp;the&nbsp;sky.</h2>
         <p>Tell it where it is, and the sun, the moon and the stars stand where they really are, and the clouds follow the weather. Now and then an aircraft crosses and leaves a trail, which is where the name comes from.</p>
       </div>
       <figure class="skies" data-hour="dawn">
         <div class="display wide"><div class="frame"><div class="screen" aria-hidden="true">
           <div class="home">
-            <i class="hours"><img data-sky="dawn" data-src="{{asset:sky-dawn-wide.webp}}" alt="" decoding="async"><img data-sky="day" data-src="{{asset:sky-day-wide.webp}}" alt="" decoding="async"><img data-sky="gold" data-src="{{asset:sky-gold-wide.webp}}" alt="" decoding="async"><img data-sky="dusk" data-src="{{asset:sky-dusk-wide.webp}}" alt="" decoding="async"><img data-sky="night" data-src="{{asset:sky-night-wide.webp}}" alt="" decoding="async"><noscript><img data-sky="dawn" src="{{asset:sky-dawn-wide.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="day" src="{{asset:sky-day-wide.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="gold" src="{{asset:sky-gold-wide.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="dusk" src="{{asset:sky-dusk-wide.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="night" src="{{asset:sky-night-wide.webp}}" alt="" loading="lazy" decoding="async"></noscript></i>
+            <i class="hours"><img data-sky="dawn" data-src="{{asset:home-dawn-wide.webp}}" alt="" decoding="async"><img data-sky="day" data-src="{{asset:home-noon-wide.webp}}" alt="" decoding="async"><img data-sky="gold" data-src="{{asset:home-evening-wide.webp}}" alt="" decoding="async"><img data-sky="dusk" data-src="{{asset:home-dusk-wide.webp}}" alt="" decoding="async"><img data-sky="night" data-src="{{asset:home-night-wide.webp}}" alt="" decoding="async"><noscript><img data-sky="dawn" src="{{asset:home-dawn-wide.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="day" src="{{asset:home-noon-wide.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="gold" src="{{asset:home-evening-wide.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="dusk" src="{{asset:home-dusk-wide.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="night" src="{{asset:home-night-wide.webp}}" alt="" loading="lazy" decoding="async"></noscript></i>
             <p class="face-name">Kitchen TV</p>
             <p class="face-now"><span class="face-time">6:10</span><span class="face-half">am</span>{{weather}}<span class="face-temp">9°</span></p>
             <div class="face-card">
@@ -293,7 +303,7 @@
         </div></div></div>
         <div class="display tall"><div class="frame"><div class="screen" aria-hidden="true">
           <div class="home">
-            <i class="hours"><img data-sky="dawn" data-src="{{asset:sky-dawn-tall.webp}}" alt="" decoding="async"><img data-sky="day" data-src="{{asset:sky-day-tall.webp}}" alt="" decoding="async"><img data-sky="gold" data-src="{{asset:sky-gold-tall.webp}}" alt="" decoding="async"><img data-sky="dusk" data-src="{{asset:sky-dusk-tall.webp}}" alt="" decoding="async"><img data-sky="night" data-src="{{asset:sky-night-tall.webp}}" alt="" decoding="async"><noscript><img data-sky="dawn" src="{{asset:sky-dawn-tall.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="day" src="{{asset:sky-day-tall.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="gold" src="{{asset:sky-gold-tall.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="dusk" src="{{asset:sky-dusk-tall.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="night" src="{{asset:sky-night-tall.webp}}" alt="" loading="lazy" decoding="async"></noscript></i>
+            <i class="hours"><img data-sky="dawn" data-src="{{asset:home-dawn-tall.webp}}" alt="" decoding="async"><img data-sky="day" data-src="{{asset:home-noon-tall.webp}}" alt="" decoding="async"><img data-sky="gold" data-src="{{asset:home-evening-tall.webp}}" alt="" decoding="async"><img data-sky="dusk" data-src="{{asset:home-dusk-tall.webp}}" alt="" decoding="async"><img data-sky="night" data-src="{{asset:home-night-tall.webp}}" alt="" decoding="async"><noscript><img data-sky="dawn" src="{{asset:home-dawn-tall.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="day" src="{{asset:home-noon-tall.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="gold" src="{{asset:home-evening-tall.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="dusk" src="{{asset:home-dusk-tall.webp}}" alt="" loading="lazy" decoding="async"><img data-sky="night" src="{{asset:home-night-tall.webp}}" alt="" loading="lazy" decoding="async"></noscript></i>
             <p class="face-name">Front desk</p>
             <p class="face-now"><span class="face-time">6:10</span><span class="face-half">am</span>{{weather}}<span class="face-temp">9°</span></p>
             <div class="face-card">
@@ -310,36 +320,60 @@
     </section>
 
 
-    <section class="leg works" id="where" data-station="field" aria-labelledby="where-title">
-      <div class="leg-in">
-      <div class="works-part">
+  <div class="ground">
+    <section class="solid works" id="where" aria-labelledby="where-title">
+      <div class="band-head">
         <p class="kicker">Where it works</p>
         <h2 id="where-title">Any browser sends today.</h2>
-        <p>From a browser to a display on a Linux PC: that is what runs today. There is nothing to install on the thing you send from.</p>
-        {{tested}}
-        <p class="links"><a href="{{apps}}">What each app does, and how to build it</a></p>
+        <p>There is nothing to install on the thing you send from. The apps and the displays below are being tested. None of them is in a store yet: each is built from source, and <a href="{{apps}}">Apps</a> says how.</p>
       </div>
-      <div class="works-part" id="own">
-        <p class="kicker">Open source</p>
-        <h2 id="open-title">Open, and yours to&nbsp;run.</h2>
-        <p>Apache-2.0, no accounts, no trackers. The service in the middle is small: run it yourself with Docker, or on Cloudflare. A button and a JavaScript library put sending on your own pages.</p>
-        <pre data-lang="bash" data-from="relay/bun/README.md">
-docker compose up -d
-</pre>
-        <p class="links"><a href="{{own}}">Run your own</a><a href="{{developers}}">Build it in</a><a href="{{source}}" rel="noopener">Read the source</a></p>
-      </div>
+      <div class="board">
+{{platforms}}
       </div>
     </section>
+    <section class="solid open" aria-labelledby="open-title">
+      <div class="band-head">
+        <p class="kicker">Open source</p>
+        <h2 id="open-title">Open, and yours to&nbsp;run.</h2>
+        <p>Apache-2.0, no accounts, no trackers, no cookies.</p>
+      </div>
+      <div class="pair">
+        <div id="own">
+          <h3>Run your own.</h3>
+          <p>The service in the middle is small. It introduces two devices to each other and passes their sealed messages. Run it yourself with Docker, or on Cloudflare.</p>
+          <pre data-lang="bash" data-from="relay/bun/README.md">
+docker compose up -d
+docker compose logs relay
+</pre>
+          <p class="links"><a href="{{own}}#docker">With Docker</a><a href="{{own}}#cloudflare">On Cloudflare</a></p>
+        </div>
+        <div id="build">
+          <h3>Build it in.</h3>
+          <p>A button and a JavaScript library for your own pages, so that what is on them can be sent to a display. The protocol is written down, with tests for anyone who makes another app.</p>
+          <pre data-lang="html" data-from="sdk/js/README.md">
+<script type="module" src="/contrail/button.js"></script>
+
+<contrail-button src="https://example.org/film.mp4" title="Film"></contrail-button>
+</pre>
+          <p class="links"><a href="{{developers}}">The button and the library</a><a href="{{developers}}#protocol">The protocol</a><a href="{{source}}" rel="noopener">Read the source</a></p>
+        </div>
+      </div>
+    </section>
+  </div>
 
   <section class="leg last" id="end" data-station="room" aria-labelledby="end-title">
-    <div class="approach" aria-hidden="true"></div>
+    <div class="approach">
+      <div class="approach-in">
+        <p class="kicker">One house<span class="pos">{{where:house}}</span></p>
+        <h2 id="end-title">Somewhere a display is showing its&nbsp;code.</h2>
+      </div>
+    </div>
     <div class="end">
-    <div class="leg-in">
       <figure class="wall" aria-label="A Contrail display on the wall of a lit room at nightfall. Its home screen shows a sky, the name Living room, the time, and a card with a QR code and the code K7 4M9X.">
         <div class="display" aria-hidden="true"><div class="frame"><div class="screen">
           <div class="home home-wall">
-            <img class="home-sky" data-src="{{asset:sky-dusk-wide.webp}}" alt="" decoding="async">
-            <noscript><img class="home-sky" src="{{asset:sky-dusk-wide.webp}}" alt="" loading="lazy"></noscript>
+            <img class="home-sky" data-src="{{asset:home-dusk-wide.webp}}" alt="" decoding="async">
+            <noscript><img class="home-sky" src="{{asset:home-dusk-wide.webp}}" alt="" loading="lazy"></noscript>
             <p class="face-name">Living room</p>
             <p class="face-now"><span class="face-time">8:25</span><span class="face-half">pm</span>{{weather}}<span class="face-temp">12°</span></p>
             <div class="face-card">
@@ -350,8 +384,8 @@ docker compose up -d
           </div>
         </div></div></div>
       </figure>
+    <div class="leg-in">
       <div class="last-words">
-        <h2 id="end-title">Somewhere a display is showing its&nbsp;code.</h2>
         <form class="code" id="code-again" novalidate>
         <label id="code-again-label" for="code-again-input">Enter the code on your display</label>
         <div class="code-row">
@@ -373,21 +407,21 @@ docker compose up -d
       </form>
       </div>
     </div>
-    <footer>
-      <a class="logo" href="/" aria-label="Contrail, home">{{logo}}</a>
-      <p>Open source under Apache-2.0. No accounts, no trackers, no cookies.</p>
-      <nav aria-label="More">
-        <a href="{{apps}}">Apps</a>
-        <a href="{{own}}">Run your own</a>
-        <a href="{{developers}}">Developers</a>
-        <a href="{{privacy}}">Privacy</a>
-        <a href="{{status}}">Status</a>
-        <a href="{{source}}" rel="noopener">Source</a>
-        <a href="{{licence}}" rel="noopener">Licence</a>
-      </nav>
-    </footer>
     </div>
   </section>
+  <footer class="foot">
+    <a class="logo" href="/" aria-label="Contrail, home">{{logo}}</a>
+    <p>Open source under Apache-2.0. No accounts, no trackers, no cookies.</p>
+    <nav aria-label="More">
+      <a href="{{apps}}">Apps</a>
+      <a href="{{own}}">Run your own</a>
+      <a href="{{developers}}">Developers</a>
+      <a href="{{privacy}}">Privacy</a>
+      <a href="{{status}}">Status</a>
+      <a href="{{source}}" rel="noopener">Source</a>
+      <a href="{{licence}}" rel="noopener">Licence</a>
+    </nav>
+  </footer>
 </main>
 </body>
 </html>

@@ -258,7 +258,7 @@ test('the display goes through its four moments as the page is moved, and the ty
   const top = await how.evaluate(el => (el as HTMLElement).offsetTop)
   const height = page.viewportSize()!.height
   const seen: (string | null)[] = []
-  for (const past of [0.02, 0.5, 0.7, 0.95]) {
+  for (const past of [0.02, 0.44, 0.62, 0.9]) {
     await page.evaluate(y => scrollTo(0, y), top + past * height)
     await page.waitForFunction(step => document.querySelector('#how')?.getAttribute('data-step') === step, String(seen.length + 1))
     seen.push(await how.getAttribute('data-step'))
@@ -269,8 +269,11 @@ test('the display goes through its four moments as the page is moved, and the ty
   await page.waitForFunction(() => [...document.querySelectorAll('#how h2 span')].filter(el => getComputedStyle(el).color === 'rgb(255, 255, 255)').length === 1)
   assert.equal(await page.locator('#how h2 span').nth(3).evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)')
   // What plays is somebody's own screen, and the one who sends is told so.
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('#how .shared')!).opacity === '1' && getComputedStyle(document.querySelector('.hand-on')!).opacity === '1', null, { timeout: 8000 })
-  assert.match(await page.locator('#how .shared').innerText(), /Lemon drizzle cake/)
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#how .display .shared')!).opacity === '1' && getComputedStyle(document.querySelector('.hand-on')!).opacity === '1', null, { timeout: 8000 })
+  assert.match(await page.locator('#how .frame .shared').innerText(), /Lemon drizzle cake/)
+  // The one who sends sees the same window, small.
+  assert.equal(await page.locator('.hand-on .shared').isVisible(), true)
+  assert.match(await page.locator('.hand-on .shared').innerText(), /Lemon drizzle cake/)
   assert.match(await page.locator('.hand-on').innerText(), /Your screen is on Kitchen TV/)
   // The question covered no half of a number: the face was out of the way.
   assert.equal(await page.locator('#how .face-card').evaluate(el => getComputedStyle(el).opacity), '0')
@@ -349,18 +352,27 @@ test('a display that waits goes through its day as the page is moved', async ({ 
 test('what works today is said once, and no app is made out to be in a store', async ({ page, base }) => {
   await page.goto(base)
   const said = await page.locator('#where').innerText()
-  assert.match(said, /From a browser to a display on a Linux PC: that is what runs today/)
-  assert.match(said, /in testing/i)
+  assert.match(said, /Any browser sends today/)
   assert.match(said, /None of them is in a store yet/)
-  assert.equal((said.match(/in testing/gi) ?? []).length, 2, 'every line says "In testing" again')
+  // The board says of every part how far it is, as platforms.json has it: one works today, the others are being tested.
+  const states = await page.locator('#where .where li').evaluateAll(rows => rows.map(row => `${row.querySelector('.name')!.textContent}: ${row.querySelector('.state')!.textContent}`))
+  assert.ok(states.length > 12, `the board has ${states.length} rows`)
+  assert.deepEqual(states.filter(row => /Works today/.test(row)), ['A browser: Works today'])
+  assert.ok(states.includes('Linux PC: In testing') && states.includes('Roku: In testing'), states.join(' / '))
+  assert.deepEqual(await page.locator('#where .where h3').allInnerTexts().then(all => all.map(text => text.toLowerCase())), ['send from', 'show on', 'build with'])
   assert.doesNotMatch(await page.locator('body').innerText(), /app store|play store|download the app|chromecast|airplay as|\u2014/i)
-  assert.equal(await page.getByRole('link', { name: 'What each app does, and how to build it' }).getAttribute('href'), '/apps')
+  assert.equal(await page.locator('#where .band-head a').getAttribute('href'), '/apps')
+  // Open, with both samples: the service in a container, and the button for a page of one's own.
+  const open = await page.locator('.open').innerText()
+  assert.match(open, /docker compose up -d/)
+  assert.match(open, /<contrail-button src=/)
 })
 
 test('the page ends in the room, with the display on the wall and the box for the code once more', async ({ page, base }) => {
   await page.goto(base)
   await ready(page)
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  await page.evaluate(() => { const end = document.querySelector<HTMLElement>('.end')!; let y = 0; for (let el: HTMLElement | null = end; el; el = el.offsetParent as HTMLElement | null) y += el.offsetTop; scrollTo(0, y + end.offsetHeight - innerHeight - 40) })
   await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#end .leg-in')!).opacity) === 1)
   assert.equal(await page.locator('.wall .face-code').innerText().then(text => text.replace(/\s+/g, ' ')), 'K7 4M9X')
   // The display's face lies on the display in the picture.
@@ -368,6 +380,10 @@ test('the page ends in the room, with the display on the wall and the box for th
   const room = await page.evaluate(() => { const img = document.querySelector<HTMLImageElement>('.air-stills img[data-station="room"]')!; return [img.currentSrc, getComputedStyle(img).opacity] })
   assert.match(room[0]!, /flight-room-wide\./)
   assert.equal(room[1], '1')
+  // The display takes about half of the window, the box stands beside it, and neither covers the other.
+  const display = (await page.locator('.wall .screen').boundingBox())!, box = (await page.locator('#code-again').boundingBox())!
+  assert.ok(display.width > 1440 * 0.45 && display.x + display.width < 1440 - 40, `the display is ${Math.round(display.width)} wide at ${Math.round(display.x)}`)
+  assert.ok(box.x + box.width < display.x - 16, 'the box for the code runs under the display')
   const again = page.locator('#code-again-input')
   await again.pressSequentially('k74m9x', { delay: 20 })
   await arrived(page)
@@ -390,7 +406,7 @@ for (const [width, height] of [[360, 640], [390, 844], [768, 1024], [1024, 768],
       assert.ok(words < down.y - 30, `the words of the first screen reach the edge of the world: ${words} and ${down.y}`)
     }
     const length = await page.evaluate(() => document.documentElement.scrollHeight / innerHeight)
-    if (width >= 1024) assert.ok(length < 13.2, `the page is ${length.toFixed(1)} windows long`)
+    if (width >= 1024) assert.ok(length < 16, `the page is ${length.toFixed(1)} windows long`)
     for (let y = 0; y < length * height; y += height * 0.5) {
       await page.evaluate(top => scrollTo(0, top), y)
       await page.waitForTimeout(30)
@@ -404,7 +420,7 @@ test('every link and button of the page can be reached with the keyboard, in the
   await page.goto(base)
   await ready(page)
   const order: string[] = []
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 90; i++) {
     await page.keyboard.press('Tab')
     const now = await page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return el && el !== document.body ? `${el.tagName} ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}|${Math.round(el.getBoundingClientRect().top)}` : '' })
     if (!now) break
@@ -412,8 +428,8 @@ test('every link and button of the page can be reached with the keyboard, in the
   }
   const names = order.map(entry => entry.split('|')[0]!)
   const at = (name: string): number => names.findIndex(entry => entry.includes(name))
-  for (const name of ['Scroll down to learn more', 'Your screen', 'The camera', 'What is known, and by whom', 'What each app does', 'Run your own', 'Licence']) assert.ok(at(name) >= 0, `the keyboard never reaches "${name}": ${names.join(' / ')}`)
-  assert.ok(at('Scroll down') < at('Your screen') && at('The camera') < at('What is known') && at('What is known') < at('What each app does') && at('What each app does') < at('Licence'))
+  for (const name of ['Scroll down to learn more', 'Your screen', 'The camera', 'What is known, and by whom', 'A browser', 'With Docker', 'Licence']) assert.ok(at(name) >= 0, `the keyboard never reaches "${name}": ${names.join(' / ')}`)
+  assert.ok(at('Scroll down') < at('Your screen') && at('The camera') < at('What is known') && at('What is known') < at('A browser') && at('A browser') < at('With Docker') && at('With Docker') < at('Licence'))
   // Whatever has the keyboard is in the window, and can be seen.
   for (const entry of order) { const top = Number(entry.split('|')[1]); assert.ok(top > -2 && top < 900, `${entry} has the keyboard and is not in the window`) }
   const seen = await page.evaluate(() => { let el = document.activeElement as HTMLElement | null, opacity = 1; for (; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity); return opacity })
@@ -430,10 +446,10 @@ test('the whole page under the policy of the service: every picture of the fligh
     await page.waitForTimeout(40)
   }
   await page.waitForLoadState('networkidle')
-  for (const station of ['fall', 'tops', 'among', 'sea', 'dusk', 'town', 'field', 'house', 'window', 'room']) assert.ok(requests.some(url => url.includes(`/assets/flight-${station}-tall.`)), `the picture of ${station} was never asked for`)
+  for (const station of ['dawn', 'tops', 'cloud', 'coast', 'gold', 'rose', 'house', 'room']) assert.ok(requests.some(url => url.includes(`/assets/flight-${station}-tall.`)), `the picture of ${station} was never asked for`)
   assert.ok(!requests.some(url => /flight-\w+-wide\./.test(url)), 'a phone was sent the wide pictures')
   assert.ok(!requests.some(url => url.includes('/assets/sky.')), 'the old scene was asked for')
-  assert.ok(requests.some(url => url.includes('sky-night')), 'the last sky of the display that waits was never asked for')
+  assert.ok(requests.some(url => url.includes('home-night')), 'the last sky of the display that waits was never asked for')
   for (const href of await page.locator('a[href]').evaluateAll(links => links.map(link => link.getAttribute('href')!))) {
     assert.match(href, /^(\/|#|https:\/\/github\.com\/caelen-cater\/contrail(\/|$))/, `a link leads somewhere unexpected: ${href}`)
   }
@@ -442,12 +458,50 @@ test('the whole page under the policy of the service: every picture of the fligh
   assert.doesNotMatch(await page.evaluate(() => { const copy = document.body.cloneNode(true) as HTMLElement; for (const pre of copy.querySelectorAll('pre, code')) pre.remove(); return copy.textContent ?? '' }), /\brelay|\bpeer|pairing|\bsession|chromecast|\u2014/i)
 })
 
+test('where the living sky is asked for it flies under the policy of the service, and the display\'s face lies on the display in it', async ({ page, base, requests, trouble }) => {
+  // A machine that tests has no graphics card, and the page would keep to its stills there: ?sky=least asks for the plainest living sky all the same.
+  await page.goto(`${base}/?sky=least`)
+  await ready(page)
+  assert.ok(!requests.some(url => url.includes('/assets/living.')) || await page.evaluate(() => document.readyState === 'complete'), 'the sky was fetched before the page had loaded')
+  await page.waitForFunction(() => (window as unknown as { flight: { stage: { live: boolean; said: string } } }).flight.stage.live, null, { timeout: 280_000 })
+  assert.ok(requests.some(url => /\/assets\/living\.[^/]+\/sky\/index\.js$/.test(url)) && requests.some(url => url.endsWith('/sky/make/worker.js')), 'the sky and the maker of its land are two files of this site')
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.air-sky')!).opacity === '1')
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.air-stills img')].some(img => getComputedStyle(img).visibility === 'visible')), false, 'a still lies under the living sky')
+  // It draws on while nobody scrolls: the picture of a later moment is another picture.
+  const picture = (): Promise<string> => page.evaluate(() => new Promise<string>(done => requestAnimationFrame(() => requestAnimationFrame(() => done(document.querySelector<HTMLCanvasElement>('.air-sky')!.toDataURL('image/jpeg', 0.3).slice(-4000))))))
+  await page.evaluate(() => scrollTo(0, innerHeight * 0.8))
+  await page.waitForTimeout(600)
+  const first = await picture()
+  await page.waitForTimeout(1500)
+  assert.notEqual(await picture(), first, 'the sky stands still while nobody scrolls')
+  // In the room the face of the display is where the sky has drawn the display.
+  await page.evaluate(() => { const end = document.querySelector<HTMLElement>('.end')!; let y = 0; for (let el: HTMLElement | null = end; el; el = el.offsetParent as HTMLElement | null) y += el.offsetTop; scrollTo(0, y + end.offsetHeight - innerHeight - 40) })
+  await page.waitForFunction(() => document.documentElement.classList.contains('roomy'), null, { timeout: 30_000 })
+  await page.waitForTimeout(800)
+  const display = (await page.locator('.wall .screen').boundingBox())!, size = page.viewportSize()!
+  assert.ok(display.width > size.width * 0.44 && display.width < size.width * 0.52 && display.x > size.width * 0.3 && display.x + display.width < size.width - 20, `the display is ${Math.round(display.width)} wide at ${Math.round(display.x)}`)
+  assert.ok(Math.abs(display.width / display.height - 16 / 9) < 0.03, 'the display is no longer a display')
+  assert.deepEqual(trouble, [])
+}, { context: { viewport: { width: 640, height: 360 } }, only: ['chromium'] })
+
+test('whoever asks for no living sky is given none, and nothing of it is fetched', async ({ page, base, requests }) => {
+  await page.goto(`${base}/?sky=off`)
+  await ready(page)
+  await page.evaluate(() => scrollTo(0, innerHeight))
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(400)
+  assert.equal(await page.evaluate(() => (window as unknown as { flight: { stage: { said: string } } }).flight.stage.said), 'waiting')
+  assert.ok(!requests.some(url => url.includes('/assets/living.')))
+  assert.equal(await page.locator('.air-sky').count(), 0)
+})
+
 test('nothing of the lower parts is fetched before the flight is near it', async ({ page, base, requests }) => {
   await page.goto(base)
   await ready(page)
   await page.waitForLoadState('networkidle')
-  assert.ok(!requests.some(url => /flight-(sea|dusk|town|field|house|window|room)-/.test(url)), `pictures of the lower parts were fetched on the first screen: ${requests.filter(url => url.includes('flight-')).join(' ')}`)
-  assert.ok(!requests.some(url => /sky-(dawn|night|day|gold|dusk)-/.test(url)), 'the skies of the display that waits were fetched on the first screen')
+  assert.ok(!requests.some(url => /flight-(coast|gold|rose|house|room)-/.test(url)), `pictures of the lower parts were fetched on the first screen: ${requests.filter(url => url.includes('flight-')).join(' ')}`)
+  assert.ok(!requests.some(url => /home-(night|dusk|evening)-/.test(url)), 'the skies of the display that waits were fetched on the first screen')
+  assert.ok(!requests.some(url => url.includes('/assets/living.')), 'this computer draws in software, and the living sky was fetched all the same')
 }, { context: { viewport: { width: 1440, height: 900 } } })
 
 test('without scripts the page reads the same, and says how to go on', async ({ page, base, requests }) => {
@@ -457,8 +511,8 @@ test('without scripts the page reads the same, and says how to go on', async ({ 
   assert.equal(await page.locator('#how .face-card').isVisible(), true)
   assert.equal(await page.locator('#how').isVisible(), true)
   assert.equal(await page.locator('.way-tall').isVisible(), true)
-  assert.match((await page.locator('main').innerText()).replace(/\s+/g, ' '), /Only the two ends can see it\..*A display that waits shows the sky\..*Open, and yours to run\./)
-  assert.ok(requests.some(url => url.includes('sky-fog')), 'the pictures are there without scripts')
+  assert.match((await page.locator('main').innerText()).replace(/\s+/g, ' '), /Only the two ends can see it\..*A display that waits shows the sky\..*Any browser sends today\..*Open, and yours to run\..*Somewhere a display is showing its code\./)
+  assert.ok(requests.some(url => url.includes('home-noon')), 'the pictures are there without scripts')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
 }, { context: { javaScriptEnabled: false } })
 

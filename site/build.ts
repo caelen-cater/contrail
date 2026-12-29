@@ -143,17 +143,12 @@ function sample(code: string, language: string, from?: string, free = 0): string
 }
 
 // The pictures of the flight, without an address yet: the page fetches each when the flight comes near it.
-const stills = (flight.stations as { id: string; draft: string }[]).filter(station => station.draft !== 'page')
+const stations = flight.stations as { id: string; own?: boolean; where: string }[]
+const stills = stations.filter(station => !station.own)
   .map(station => `<img alt="" data-station="${station.id}" data-wide="${asset(`flight-${station.id}-wide.webp`)}" data-tall="${asset(`flight-${station.id}-tall.webp`)}">`).join('')
-// What is being tested, by name, in two calm lines.
-const names = (which: 'sends' | 'shows'): string => {
-  const list = platforms.platforms.filter(item => item[which] && item.state === 'testing').map(item => escaped(item.name))
-  return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
-}
-const tested = `<ul class="tested"><li><b>Apps that send, in testing:</b> ${names('sends')}.</li><li><b>Displays, in testing:</b> ${names('shows')}.</li><li>None of them is in a store yet. Each is built from source.</li></ul>`
 
 const fill: Record<string, string> = {
-  stills, tested,
+  stills, engine: common.engine,
   css: made('site'), first: common.first, land: madeAs('land', '.css'), landjs: madeAs('land', '.js'),
   paper: made('paper'), reading: made('reading'), lost: made('lost'),
   font: asset('contrail-sans.woff2'),
@@ -169,6 +164,11 @@ const filled = (name: string, text: string, more: Record<string, string> = {}): 
   .replace(/<pre data-lang="([a-z]+)"(?: data-from="([^"]+)")?(?: data-free="(\d)")?>([\s\S]*?)<\/pre>/g, (_, language: string, from: string | undefined, free: string | undefined, code: string) => sample(code, language, from, Number(free ?? 0)))
   .replace(/\{\{gh:([^}]+)\}\}/g, (_, path: string) => github(path))
   .replace(/\{\{asset:([\w.-]+)\}\}/g, (_, picture: string) => asset(picture))
+  .replace(/\{\{where:(\w+)\}\}/g, (_, id: string) => {
+    const station = stations.find(one => one.id === id)
+    if (!station) throw new Error(`${name} asks where ${id} is, and the flight has no such station`)
+    return escaped(station.where)
+  })
   .replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
     const value = more[key] ?? fill[key]
     if (value === undefined) throw new Error(`${name} asks for {{${key}}}`)

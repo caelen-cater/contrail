@@ -26,6 +26,9 @@ await page.goto(`${base}/?${query}`)
 if (size !== 'nojs') await page.waitForFunction(() => document.documentElement.classList.contains('ready'))
 await page.addStyleTag({ content: 'html { scroll-behavior: auto !important }' }).catch(() => {})
 await page.waitForTimeout(1800)
+// With ?sky=low and the like the living sky is asked for, also where there is no graphics card: wait until it flies.
+const living = /sky=(best|good|low|least)/.test(query)
+if (living) { await page.evaluate(() => window.flight.stage.start()); await page.waitForFunction(() => window.flight.stage.live || /slow|failed|webgl|software|small|halffloat/.test(window.flight.stage.said), null, { timeout: 240_000 }); console.log('the sky is', await page.evaluate(() => window.flight.stage.said)) }
 const h = SIZES[size].viewport.height
 const total = await page.evaluate(() => document.documentElement.scrollHeight)
 let ys
@@ -36,7 +39,7 @@ let i = 0
 for (let y of ys) {
   if (typeof y === 'object') y = (await page.evaluate(() => document.documentElement.scrollHeight) - h) * y.share / h
   await page.evaluate(top => scrollTo(0, top), Math.round(y * h))
-  await page.waitForTimeout(size === 'nojs' ? 200 : 900)
+  await page.waitForTimeout(size === 'nojs' ? 200 : living ? Number(process.env.SETTLE ?? 2500) : 900)
   await page.screenshot({ path: `${out}/${name}-${String(i++).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 86 })
 }
 await browser.close()

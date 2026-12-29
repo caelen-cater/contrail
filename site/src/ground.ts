@@ -2,16 +2,16 @@
 // takes, and the sky of a display that waits. Places are measured when the window changes, never while it moves.
 import { clockParts } from './hours.ts'
 
-export interface Ground { paint(scrollY: number): void; measure(): void; holds(): { station: string; from: number; to: number }[] }
+export interface Ground { paint(scrollY: number): void; measure(): void; holds(): { station: string; from: number; to: number }[]; covered(scrollY: number): boolean }
 
 import { ramp } from './flight.ts'
 
 const clamp = (value: number, low = 0, high = 1): number => Math.min(high, Math.max(low, value))
 
 /** How far the story is moved, in window heights, when each of its moments begins. Typing takes the first stretch. */
-const TYPING = [0.08, 0.42] as const
-const ASKS = 0.6
-const PLAYS = 0.84
+const TYPING = [0.06, 0.36] as const
+const ASKS = 0.52
+const PLAYS = 0.74
 /** Where the light in the code on the display's card is, as shares of its screen. */
 const CARD_LIGHT = [0.888, 0.892] as const
 const KINDS = ['screen', 'tab', 'file', 'link', 'photo', 'camera'] as const
@@ -32,10 +32,12 @@ export function startGround(calm: MediaQueryList): Ground {
   const tall = skies?.querySelector<HTMLElement>('.display.tall') ?? null
   const hours = [...document.querySelectorAll<HTMLElement>('.hours')]
   const legs = [...document.querySelectorAll<HTMLElement>('.leg')]
-  const name = document.querySelector<HTMLElement>('.name')
+  const name = document.querySelector<HTMLElement>('.leg.name')
   const lines = [...(name?.querySelectorAll<HTMLElement>('h2 span') ?? [])]
   const last = document.querySelector<HTMLElement>('.last')
-  const room = last?.querySelector<HTMLElement>('.leg-in') ?? null
+  const room = last?.querySelector<HTMLElement>('.end') ?? null
+  const approach = last?.querySelector<HTMLElement>('.approach') ?? null
+  const solid = document.querySelector<HTMLElement>('.ground')
 
   const heads = [...document.querySelectorAll<SVGElement>('.way-head')].map(el => ({ el: el as unknown as HTMLElement, curve: (el.dataset.curve ?? '').split(' ').map(Number) }))
   /** The place on a curve of the second degree that lies at `x`, where x only grows along it. */
@@ -62,8 +64,8 @@ export function startGround(calm: MediaQueryList): Ground {
     const near = new IntersectionObserver(entries => {
       for (const entry of entries) if (entry.isIntersecting) { fetch(entry.target); near.unobserve(entry.target) }
     }, { rootMargin: '150% 0px' })
-    for (const el of [send, skies]) if (el) near.observe(el)
-  } else for (const el of [send, skies]) if (el) fetch(el)
+    for (const el of [story, send, skies]) if (el) near.observe(el)
+  } else for (const el of [story, send, skies]) if (el) fetch(el)
 
   function place(el: HTMLElement): [number, number] {
     let top = 0
@@ -105,7 +107,7 @@ export function startGround(calm: MediaQueryList): Ground {
       if (flown && inner && leg.offsetHeight <= height + 1) leg.classList.add('held')
     }
     tops.clear()
-    for (const el of [...legs, show, way, skies, room]) if (el) tops.set(el, place(el))
+    for (const el of [...legs, show, way, skies, room, approach, solid]) if (el) tops.set(el, place(el))
     written.clear()
   }
 
@@ -117,37 +119,51 @@ export function startGround(calm: MediaQueryList): Ground {
       const station = leg.dataset.station ?? ''
       if (leg === name) list.push({ station, from: height * 0.6, to: height * 1.05 })
       else if (leg === last) {
-        list.push({ station: 'house', from: top - height * 0.28, to: top + height * 0.16 })
-        list.push({ station, from: (tops.get(room!)?.[0] ?? top) - height * 0.2, to: top + tall })
-      } else if (leg.classList.contains('held') || (leg === story && told)) list.push({ station, from: top - height * (leg === story ? 0.5 : 0.22), to: top + tall - height * 0.9 })
+        // The house is held while its sentence stands, then the camera goes to the window and through it.
+        const [from, long] = tops.get(approach!) ?? [top, height], [to, stay] = tops.get(room!) ?? [top + long, height]
+        list.push({ station: 'house', from: from - height * 0.3, to: from + Math.max(0, long - height) * 0.4 })
+        list.push({ station, from: to - height * 0.04, to: to + stay })
+      } else if (leg.classList.contains('held') || (leg === story && told)) list.push({ station, from: top - height * (leg === story ? 0.3 : 0.22), to: top + tall - height * 0.9 })
       // A leg that is read while it moves keeps its picture from when its words come in until they have gone out.
       else list.push({ station, from: top - height * 0.62, to: top + tall - height * 0.6 })
     }
     return list
   }
 
-  /** The words of a leg come when its picture is nearly there, and are gone before the next one comes. */
+  /** The words of a leg come when its picture is nearly there, and are gone before the next one comes. Quickly: nobody should stop at a paragraph that is half there. */
   function say(y: number): void {
     for (const leg of legs) {
       if (leg === name) continue
       const [top, tall] = tops.get(leg) ?? [0, 0]
       const upper = (top - y) / height, lower = (top + tall - y) / height
       const held = leg.classList.contains('held') || (leg === story && told)
-      let said = held ? ramp(upper, leg === story ? 0.3 : 0.5, leg === story ? 0.02 : 0.08) * (1 - ramp(lower, 0.92, 0.55)) : ramp(upper, 0.6, 0.4) * (1 - ramp(lower, 0.62, 0.42))
-      if (leg === last) said = ramp(((tops.get(room!)?.[0] ?? top) - y) / height, 0.16, 0.02)
+      let said = held ? ramp(upper, 0.3, 0.22) * (1 - ramp(lower, 0.8, 0.72)) : ramp(upper, 0.6, 0.52) * (1 - ramp(lower, 0.5, 0.42))
+      if (leg === last) {
+        const [from, long] = tops.get(approach!) ?? [top, height], [to] = tops.get(room!) ?? [top, 0]
+        said = ramp((to - y) / height, 0.1, 0.02)
+        const stay = Math.max(0, long - height) * 0.4
+        if (approach) write(approach, '--said', (ramp((from - y) / height, 0.3, 0.22) * (1 - ramp(y - from, stay, stay + height * 0.08))).toFixed(3), 'approach')
+      }
       write(leg, '--said', said.toFixed(3), `said${top}`)
       const off = said <= 0
       if (leg.classList.contains('off') !== off) leg.classList.toggle('off', off)
     }
     // The two sentences about the name, one after the other, and gone together before the story comes.
     if (name) {
-      const at = y / height, gone = 1 - ramp(at, 0.9, 1.02)
+      const at = y / height, gone = 1 - ramp(at, 0.94, 1.02)
       for (const [i, line] of lines.entries()) {
-        const from = i === 0 ? 0.54 : 0.68
-        write(line, '--said', (ramp(at, from, from + 0.12) * gone).toFixed(3), `line${i}`)
-        write(line, '--shift', `${((1 - ramp(at, from, from + 0.16)) * 14).toFixed(1)}px`, `shift${i}`)
+        const from = i === 0 ? 0.54 : 0.66
+        write(line, '--said', (ramp(at, from, from + 0.08) * gone).toFixed(3), `line${i}`)
+        write(line, '--shift', `${((1 - ramp(at, from, from + 0.12)) * 14).toFixed(1)}px`, `shift${i}`)
       }
     }
+  }
+
+  /** Whether the window is wholly on the solid ground, where nothing of the sky is seen. */
+  function covered(y: number): boolean {
+    if (!solid || !root.classList.contains('flown')) return false
+    const [top, tall] = tops.get(solid) ?? [0, 0], edge = height * 0.2
+    return y >= top + edge && y + height <= top + tall - edge
   }
 
   /** The typed code crosses to the display as a trail, and its light is the light in the code on the card. */
@@ -239,5 +255,5 @@ export function startGround(calm: MediaQueryList): Ground {
   }
 
   setHour(0)
-  return { paint, measure, holds }
+  return { paint, measure, holds, covered }
 }
