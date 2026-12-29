@@ -43,7 +43,7 @@ scripts/try-nearby.sh "$app" http://127.0.0.1:$films || failed=1
 
 # The panel once more, and the settings, in both appearances.
 kill $panel 2>/dev/null || true
-for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1" "panel-which 1 0 which" "panel-hidden 1 0 hidden" "panel-blocked 1 0 blocked"; do
+for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1" "settings-display settings 0 display" "panel-which 1 0 which" "panel-hidden 1 0 hidden" "panel-blocked 1 0 blocked"; do
   set -- $look
   dark=${3:-0}
   [ "$dark" = 1 ] || dark=

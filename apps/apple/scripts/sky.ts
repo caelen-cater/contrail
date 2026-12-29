@@ -5,7 +5,8 @@
  *
  *   bun apps/apple/scripts/sky.ts <port of the display> <port of a sender> <films> <name of the pictures> -- <a command that takes a picture and is given its name>
  *
- * With JUDGE=1 it only says what the app decides by itself, and with BACK=1 the app has just been in the background.
+ * With JUDGE=1 it only says what the app decides by itself, and answers 3 when that is pictures. With BACK=1 the app has just
+ * been in the background. With LOOK=1 it only waits for the sky and takes a picture.
  */
 import { spawn, spawnSync } from 'bun'
 import { onPort, type State, until } from './puppet.ts'
@@ -38,16 +39,20 @@ async function step(name: string, work: () => Promise<string | void>): Promise<v
 
 if (process.env['JUDGE']) {
   await until('what the app thinks', async () => (await sky()).said, 120).catch(() => {})
-  await Bun.sleep(20_000)
+  // It takes some seconds until the graphics card has found its step.
+  await Bun.sleep(25_000)
   const { said, living, notes } = await sky()
   console.log(`info  ${set}: by itself ${living ? 'it draws the living sky' : 'it shows pictures'}: ${said}\n      ${notes.join('\n      ')}\n      ${pages()}`)
   await picture('by-itself')
-  process.exit(0)
+  process.exit(living ? 0 : 3)
 }
-
 const comes = async () => {
   await until('the living sky', async () => { const now = await sky(); if (/failed|webgl|halffloat|nothing/.test(now.said)) throw new Error(now.said); return now.living }, patience)
   await until('the picture to go from in front of it', async () => !(await sky()).picture, 10)
+}
+if (process.env['LOOK']) {
+  await step('it can be seen', async () => { await comes(); await Bun.sleep(4000); await picture('living') })
+  process.exit(failed ? 1 : 0)
 }
 if (process.env['BACK']) {
   await step('it was closed in the background, and comes again', async () => {

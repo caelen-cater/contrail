@@ -244,7 +244,7 @@ final class Desk {
     private func showWindow(isDisplay: Bool) {
         if staged.value("DARK") != nil { NSApp.appearance = NSAppearance(named: .darkAqua) }
         let view: NSView = isDisplay ? NSHostingView(rootView: DisplayWindow(desk: self))
-            : staged.value("WINDOW") == "settings" ? NSHostingView(rootView: SettingsView(desk: self)) : NSHostingView(rootView: SharePanel(desk: self))
+            : staged.value("WINDOW") == "settings" ? NSHostingView(rootView: SettingsView(desk: self, tab: staged.value("SCENE") == "display" ? .display : .sharing)) : NSHostingView(rootView: SharePanel(desk: self))
         view.setFrameSize(isDisplay ? NSSize(width: 1280, height: 720) : view.fittingSize)
         let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view

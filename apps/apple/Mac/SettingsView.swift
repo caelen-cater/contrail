@@ -3,13 +3,15 @@ import ContrailLook
 import SwiftUI
 
 struct SettingsView: View {
+    enum Tab { case sharing, display, about }
     let desk: Desk
+    @State var tab = Tab.sharing
 
     var body: some View {
-        TabView {
-            Sharing(desk: desk).frame(height: 380).tabItem { Label("Sharing", systemImage: "rectangle.on.rectangle") }
-            AsDisplay(desk: desk).frame(height: 560).tabItem { Label("As a display", systemImage: "display") }
-            About().frame(height: 380).tabItem { Label("About", systemImage: "info.circle") }
+        TabView(selection: $tab) {
+            Sharing(desk: desk).frame(height: 380).tabItem { Label("Sharing", systemImage: "rectangle.on.rectangle") }.tag(Tab.sharing)
+            AsDisplay(desk: desk).frame(height: 560).tabItem { Label("As a display", systemImage: "display") }.tag(Tab.display)
+            About().frame(height: 380).tabItem { Label("About", systemImage: "info.circle") }.tag(Tab.about)
         }
         .frame(width: 480)
     }
