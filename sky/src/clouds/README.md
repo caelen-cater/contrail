@@ -26,3 +26,9 @@ The clouds stand still in the air, and the air moves with the wind: nothing morp
 Ideas from papers and talks: the sum of ever weaker scatterings (Wrenninge, Kulla and Lundqvist 2013), clouds as distances with noise on them (Schneider, Nubis, 2022 and 2023), blue
 noise by void and cluster (Ulichney 1993). An earlier try with a ready-made library for clouds showed why this is written by hand: a flat map with noise eaten into it has rims of grain
 and nothing to show from close by, and its upscaling was a swarm of dots in motion.
+
+**What it costs.** Three things that were measured on Macs, where counting looks into volumes said otherwise. A table inside of a program (`float hangs[5]`) that a loop looks into cost one
+to two milliseconds a frame, more than all the vapour that it was for: there is none in the march any more. Rays run in groups of 32 that wait for each other, so the longest of them counts.
+And a thing that a ray does at every second step only saves little, because its neighbour does it at the others. The work on looks of December 2026 left most views as dear as they were
+(milliseconds, `good`, 1920 by 1080, both on one machine; before, now): the display's hill 9.7, 9.6; a fair day 5.8, 5.9; beside an aircraft 19.0, 19.4; down through a deck 13.8, 15.1;
+the bay 11.1, 12.5. `sky/tools/before.sh` sets ten older skies beside the one of now, to see with which of them a view became dearer.
