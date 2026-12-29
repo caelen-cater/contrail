@@ -17,9 +17,11 @@ import { makeSky, towards } from '…/sky/src/index.js'
 
 const sky = await makeSky(canvas, { quality: 'auto', seed: 7, parts: { world: true, flights: true, weather: true } })
                           // 'auto' | 'best' | 'good' | 'low' | 'least'. Rejects where a browser cannot draw it: show a still then.
+                          // `budget: 22` for 'auto' on a page with 30 pictures a second (11 ms a frame otherwise); `fade: 0` for a world that is there at once
 sky.size(width, height)   // in pixels of the canvas (it sets canvas.width and height)
 sky.draw(moment)          // one frame, for any moment in any order: forwards, backwards, standing still, after a jump
 await sky.still(moment, { passes, budget, signal })   // the same picture finished with many passes, in slices of `budget` ms
+sky.onagain(listener)     // told when all was made again after the browser took the card away; the last moment has been drawn then
 await sky.whole           // fulfilled when the world below is there too; until then there is open sea, then it fades in
 sky.where(point)          // { x, y (shares of the picture, from the top left), ahead, far (metres) } in the last frame
 sky.places                // known from the start for seed 7, for others null until the world is there: hill and above (the display's two views), home, town, bay, each { at: [x, y, z], bearing?, look? }
@@ -70,13 +72,13 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   `skyAt(place, normal)`, `skyIn(direction)`, `shadeAt(place)`, `airTo(place)`, `cloudsTo(place)`. All light is written times `exposure`, because
   a moonlit field is a hundred thousand times darker than a sunlit one.
 - **One air** (`air.js`, after Hillaire 2020): what it lets through and what it throws on, for sun and moon at once, from the ground to
-  400 km. Its tables take a millisecond, so haze and sun may change in every frame. They lie round the true horizon of the camera, and
+  400 km. Its tables are small and are drawn anew whenever haze, sun or height change, so these may change in every frame. They lie round the true horizon of the camera, and
   nothing mixes across it: sky, sea, land and clouds meet in one line at every height.
 - **Clouds first** (`clouds/`). They are drawn as if nothing else existed: a ray for every ninth or sixteenth pixel, put into what has
   gathered, there where wind and camera have moved it. Whatever is solid writes down how much of the clouds lies before it, for each of
   its samples, and they are laid over it afterwards. So nothing in front of a cloud has a halo, and a hill can stand in one.
-- **Land with few pixels** (`gather.js`). Land and sea are drawn at 0.6 to 0.8 of the size, every frame a little beside the last, and gathered
-  the same way. Masts, lamps and hedges stand still, and the dearest part costs less than half. What covers a third of a pixel (leaves,
+- **Land with few pixels** (`gather.js`). Land and sea are drawn with a third to a half of the pixels, every frame a little beside the last, and
+  gathered the same way. Masts, lamps and hedges stand still, and the dearest part has less to do. What covers a third of a pixel (leaves,
   the rim of the maps, the world while it comes in) is drawn in a third of the frames.
 - **Trails** are gathered like clouds; far ones, which are threads, get a ray for every pixel. **Aircraft** come last, at full size with four
   samples, and ask what clouds and trails lie before them.
@@ -108,7 +110,7 @@ cloud, ice, mist, what falls, sun, moon and stars; `world/` the land and what st
 
 ## What it costs
 
-Being measured.
+Not measured on a graphics card yet since the parts were joined.
 
 ## Licences
 

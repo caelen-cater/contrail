@@ -38,8 +38,10 @@ export interface Moment {
 export interface Place { at: Vector; /** degrees from north through east */ bearing?: number; look?: Vector; window?: Vector }
 export interface Sky {
   readonly quality: Quality
-  /** milliseconds a frame, as measured */
+  /** for how many milliseconds a frame keeps the card busy, as measured; 0 unless the quality is 'auto' */
   readonly cost: number
+  /** what its pictures and volumes take on the card */ readonly bytes: number
+  /** the name of the card, as far as the browser tells it */ readonly card: string
   /** fulfilled when the world below is there too */
   readonly whole: Promise<unknown>
   readonly places: { hill: Place; above: Place; home: Place; town: Place; bay: Place } | null
@@ -49,9 +51,18 @@ export interface Sky {
   where(point: Vector): { x: number; y: number; ahead: boolean; far: number } | null
   depth(moment: Moment, point: Vector): number
   screen(source: TexImageSource): void
+  /** Told whenever everything has been made again after the browser took the card away. */
+  onagain(listener: () => void): void
   stop(): void
 }
-export interface Options { quality?: Quality | 'auto'; seed?: number; parts?: { world?: boolean; flights?: boolean; weather?: boolean }; lap?: (name: string) => void }
+export interface Options {
+  quality?: Quality | 'auto'; seed?: number; parts?: { world?: boolean; flights?: boolean; weather?: boolean }
+  /** for 'auto': how many milliseconds a frame may keep the card busy, 11 unless told otherwise; 22 for a page that draws 30 pictures a second */ budget?: number
+  /** in how many milliseconds the world below comes in once it is there, 1500 unless told otherwise */ fade?: number
+  /** told the name of each piece of the start */ lap?: (name: string) => void
+}
+/** Rejects with a reason where a browser cannot draw it. */
+export type Refusal = Error & { why: 'webgl' | 'halffloat' | 'small' | 'software' }
 export function makeSky(canvas: HTMLCanvasElement, options?: Options): Promise<Sky>
 /** A direction by its bearing (0 north, 90 east) and its height over the horizon, in degrees. */
 export function towards(bearing: number, height: number): [number, number, number]
