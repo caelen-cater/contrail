@@ -162,7 +162,7 @@ const tests: Record<string, (browser: Browser) => Promise<void>> = {
     await Bun.sleep(3000)
     expect(await drawn() === before, 'it goes on drawing behind a cast')
     await page.evaluate(() => (window as unknown as { preview: { end(): void } }).preview.end())
-    await until('frames again', async () => await drawn() > before, 180)
+    await until('frames again', async () => await drawn() > before, 180).catch(async (error: Error) => { throw new Error(`${error.message}, and the scene says ${JSON.stringify(await box(page))}`) })
     expect((await box(page))['painted'] === 'sky', 'the living sky is not back')
     expect(!wrong.length, wrong.join('\n'))
     await page.close()
