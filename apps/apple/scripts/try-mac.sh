@@ -54,6 +54,22 @@ for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1" "pan
   kill $one 2>/dev/null || true
 done
 
+# The home screen of a Mac as a display, at some hours and in some weathers.
+home() {
+  name=$1
+  shift
+  env CONTRAIL_PUPPET=9102 CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_SKY=pictures CONTRAIL_NAME="Meeting room" CONTRAIL_PLACE=52.37,4.9 CONTRAIL_SHOWN=contrail.sh "$@" "$app" > /dev/null 2>&1 &
+  one=$!
+  bun scripts/tell.ts 9102 link > /dev/null || failed=1
+  sleep 3
+  build/picture.sh "home-$name" 2>/dev/null
+  kill $one 2>/dev/null || true
+}
+home day CONTRAIL_HOUR=13 CONTRAIL_WEATHER=2,48,14
+home evening CONTRAIL_HOUR=18.5 CONTRAIL_WEATHER=2,48,14
+home rain CONTRAIL_HOUR=15 CONTRAIL_WEATHER=63,100,8 CONTRAIL_CARD=wide CONTRAIL_DETAIL=detailed
+home above-night CONTRAIL_HOUR=23 CONTRAIL_WEATHER=0,5,9 CONTRAIL_VIEW=above
+
 # The names of the pages of the system's settings that a link can open. The panel uses the second (Mac/SharePanel.swift), and would
 # use the first if there were one.
 for page in Privacy_LocalNetwork Privacy_ScreenCapture; do

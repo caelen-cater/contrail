@@ -79,7 +79,8 @@ private final class Time {
 
     /// Paints nothing, and says of what.
     private struct Brush: SkyPainter {
-        func paint(_ moment: SkyMoment, width: Double, height: Double, scale: Double, last: SkyPicture?) async -> SkyPicture? {
+        /// On the main actor like everything else here, so that `settle` need not wait for another thread.
+        @MainActor func paint(_ moment: SkyMoment, width: Double, height: Double, scale: Double, last: SkyPicture?) async -> SkyPicture? {
             let key = "\(moment.isAbove) \(moment.kind) \(width) \(height)"
             guard last?.key != key else { return nil }
             #if canImport(CoreGraphics)
