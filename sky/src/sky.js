@@ -9,7 +9,7 @@ import { makeAircraft } from './flights/aircraft.js'
 import { makeGather } from './gather.js'
 import { makeGrain } from './flights/grain.js'
 import { makeTrails, QUALITY as TRAILS } from './flights/trail.js'
-import { allLinked, book, flat, lost as taken, pacer, prepare, program, target, texture, whole, WHOLE } from './gl.js'
+import { allLinked, book, flat, lost as taken, pacer, prepare, program, staged, target, texture, whole, WHOLE } from './gl.js'
 import { lightOf } from './light.js'
 import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
 import { makeGlare, makePicture } from './picture.js'
@@ -56,7 +56,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
   // Everything says here which shaders it needs. The card makes them beside the page: those of the patterns, then those of
   // every picture, and then the stages, each of which is only drawn once it is there.
   const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`, list = book(gl); list.stage = 'pattern'
-  const far = makeFar(gl, q.world, seed), billows = makeBillows(gl), ice = makeIce(gl), stage = (it, make) => { list.stage = it; const made = make(); list.stage = ''; return made }; list.stage = ''
+  const far = makeFar(gl, q.world, seed), billows = makeBillows(gl), ice = makeIce(gl), stage = (it, make) => staged(gl, it, make); list.stage = ''
   const clouds = makeClouds(gl, air), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), gather = makeGather(gl, common), heaven = makeHeaven(gl, { source: common }), volumes = makeVolumes(gl, billows, { grid: q.grid })
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const two = more => target(gl, ['rgba16f', 'rgba16f'], more), pair = () => [two(), two()]

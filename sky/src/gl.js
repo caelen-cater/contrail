@@ -144,8 +144,8 @@ export async function allLinked(gl, which = () => true) { await Promise.all(book
  * asks has to say that nothing is left to say: without the flush a sky took seven minutes to begin there.
  */
 export const passed = (gl, fence) => { gl.flush(); return gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED }
-/** Whether nothing of a stage is still waiting for the card. */
-export const linked = (gl, stage) => !book(gl).waiting.some(one => one.stage === stage)
+/** What `make` asks for belongs to this stage: programs that may come later than others, see `tend`. */
+export const staged = (gl, stage, make) => { const own = book(gl), was = own.stage; own.stage = stage; const made = make(); own.stage = was; return made }
 const later = () => new Promise(done => setTimeout(done, 1))
 
 /**

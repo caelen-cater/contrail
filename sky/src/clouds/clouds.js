@@ -3,7 +3,7 @@
 // much of them lies before it. So nothing solid ever has a halo.
 import { EARTH } from '../math.js'
 import { FAR, FAR_CLOUDS } from '../far.js'
-import { book, flat, into, program, SOUND, texture, whole, WHOLE } from '../gl.js'
+import { flat, into, program, SOUND, staged, texture, whole, WHOLE } from '../gl.js'
 import { ICE } from '../weather/ice.js'
 
 // What a cloud is, for every shader that asks. The sky has up to MOST layers of cloud, each with a wind of its own. `airOf(n, at)`
@@ -442,9 +442,9 @@ void main() {
 
 /** `march` is of the stage 'clouds', which may come after the first pictures; until then `afar` stands in for it. */
 export function makeClouds(gl, air) {
-  const own = book(gl), { stage } = own, afar = program(gl, WHOLE, AFAR(air.source), 'clouds from afar'), settle = program(gl, WHOLE, SETTLE, 'settle'), veils = program(gl, WHOLE, VEILS(air.source), 'thin sheets')
+  const afar = program(gl, WHOLE, AFAR(air.source), 'clouds from afar'), settle = program(gl, WHOLE, SETTLE, 'settle'), veils = program(gl, WHOLE, VEILS(air.source), 'thin sheets')
   const tones = program(gl, WHOLE, TONES_MAKE(air.source), 'light of the clouds'), table = texture(gl, { width: KINDS * PLACES, height: MOST * PLACES, format: 'rgba16f' })
-  own.stage = 'clouds'; const march = program(gl, WHOLE, MARCH(air.source), 'clouds'); own.stage = stage
+  const march = staged(gl, 'clouds', () => program(gl, WHOLE, MARCH(air.source), 'clouds'))
   return { march, afar, settle, veils, tones: table, /** What light there is for the clouds, in every frame before they are drawn. */ light(values) { flat(gl); into(gl, table); tones.use().set(values); whole(gl) } }
 }
 export { EARTH }

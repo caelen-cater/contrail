@@ -2,7 +2,7 @@
 // little beside the last, and put here into the picture that has gathered so far: there where the camera's way has moved
 // it to, and held within what the pixels round about say now. So a mast that is thinner than a pixel stands still, and
 // the dear parts cost a fraction of what a whole picture of them would.
-import { program, SOUND, WHOLE } from './gl.js'
+import { program, SOUND, staged, WHOLE } from './gl.js'
 
 // `soft` for something that one can look through (light with its cover), otherwise for what is solid (light, and how much
 // of the clouds lies before it). `away` is how far a thing is: from the depth of a picture, or written down in kilometres.
@@ -95,4 +95,5 @@ void main() {
   ink = vec4(sound(vec4(c, 1.0)) ? c : vec3(0.0), 1.0); far = vec4(place.b, 0.0, 0.0, 1.0);
 }`
 
-export const makeGather = (gl, air) => ({ solid: program(gl, WHOLE, GATHER(false), 'gather what is solid'), soft: program(gl, WHOLE, GATHER(true), 'gather what is thin'), compose: program(gl, WHOLE, COMPOSE(air), 'lay everything over each other') })
+/** What is thin are the trails, so that program is of the stage 'flights'. */
+export const makeGather = (gl, air) => ({ solid: program(gl, WHOLE, GATHER(false), 'gather what is solid'), soft: staged(gl, 'flights', () => program(gl, WHOLE, GATHER(true), 'gather what is thin')), compose: program(gl, WHOLE, COMPOSE(air), 'lay everything over each other') })
