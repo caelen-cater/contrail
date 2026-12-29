@@ -29,7 +29,7 @@ jobs:
     name: The core
     runs-on: macos-26-intel
     timeout-minutes: 60
-    concurrency: { group: 'apple-core-${{ github.ref }}', cancel-in-progress: false }
+    concurrency: { group: 'apple-core-${{ github.ref }}-${{ inputs.only }}', cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v7
       # The lock file changes with every other program too, so it is asked for what this one uses.
