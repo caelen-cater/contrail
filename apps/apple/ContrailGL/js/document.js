@@ -47,7 +47,9 @@ export function makePage(native, open, { width, height, ratio }) {
   const set = (name, value) => Object.defineProperty(scope, name, { value, writable: true, configurable: true })
   set('document', { hidden: false, timeline: null, createElement: kind => kind === 'canvas' ? new Canvas(page) : new Box(page), getElementById: () => root, addEventListener() {}, removeEventListener() {} })
   for (const [name, read] of [['innerWidth', () => page.width], ['innerHeight', () => page.height], ['devicePixelRatio', () => page.ratio]]) Object.defineProperty(scope, name, { get: read, configurable: true })
-  set('localStorage', { getItem: name => native.stored(name) ?? null, setItem: (name, value) => native.store(name, String(value)) })
+  // The land is here for the steps up to `good` alone, so nobody begins above that, whatever is remembered.
+  const no = text => { try { const it = JSON.parse(text); return it?.rung > 6 ? JSON.stringify({ ...it, rung: 6 }) : text } catch { return text } }
+  set('localStorage', { getItem: name => { const text = native.stored(name); return text == null ? null : no(text) }, setItem: (name, value) => native.store(name, String(value)) })
   set('MutationObserver', class { constructor(then) { this.then = then; this.due = false } observe(box) { box.watchers.push(() => { if (!this.due) { this.due = true; later(() => { this.due = false; this.then() }) } }) } })
   set('addEventListener', (name, then) => listeners.addEventListener(name, then)); set('removeEventListener', (name, then) => listeners.removeEventListener(name, then))
   page.tell = (name, event) => listeners.tell(name, event)
