@@ -33,8 +33,7 @@ import sh.contrail.phone.ui.Page
 import sh.contrail.phone.ui.PhoneScreen
 import sh.contrail.phone.ui.PhoneSettings
 import sh.contrail.phone.ui.SOUND_BLOCKED
-import sh.contrail.sky.Scene as Sky
-import sh.contrail.sky.World
+import sh.contrail.sky.Look
 
 /** A finger and a keyboard on the screens, without a phone. */
 @OptIn(ExperimentalTestApi::class)
@@ -71,7 +70,7 @@ class FingersTest {
     }
 
     private fun show() {
-        val look = Sky.guess(World(0, hour = 13.0))
+        val look = Look.guess(60.0)
         rule.mainClock.autoAdvance = false
         rule.setContent { PhoneScreen(view, page, Around("phone"), look, hands, onPage = { page = it }, only = only, onOnly = { only = it }, settings = settings, sky = {}) }
         rule.mainClock.advanceTimeBy(2000)

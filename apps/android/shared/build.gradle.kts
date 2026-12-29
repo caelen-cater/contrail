@@ -99,8 +99,46 @@ val tokens = tasks.register<TokensTask>("tokens") {
     out = layout.buildDirectory.dir("generated/tokens")
 }
 
+/**
+ * Puts the engine of the sky, the scene that all displays have and the finished pictures into the assets of the apps, next
+ * to the page in src/main/assets/sky. They are kept once in the repository, for every display.
+ */
+@CacheableTask
+abstract class SkyTask @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
+    /** Where each folder of the assets comes from. */
+    @get:Internal
+    abstract val folders: MapProperty<String, File>
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val from get() = folders.get().values
+
+    @get:OutputDirectory
+    abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            for ((name, folder) in folders.get()) from(folder) {
+                into("sky/$name")
+                include("**/*.js", "**/*.webp")
+            }
+            into(out)
+        }
+    }
+}
+
+val sky = tasks.register<SkyTask>("sky") {
+    val home = repository.resolve("apps/receiver-linux/ui/screens/sky")
+    folders = mapOf("engine" to repository.resolve("sky/src"), "scene" to home.resolve("scene"), "stills" to home.resolve("stills"), "quiet" to repository.resolve("apps/web/skies"))
+    out = layout.buildDirectory.dir("generated/sky")
+}
+
 androidComponents {
-    onVariants { variant -> variant.sources.kotlin?.addGeneratedSourceDirectory(tokens, TokensTask::out) }
+    onVariants { variant ->
+        variant.sources.kotlin?.addGeneratedSourceDirectory(tokens, TokensTask::out)
+        variant.sources.assets?.addGeneratedSourceDirectory(sky, SkyTask::out)
+    }
 }
 
 android {

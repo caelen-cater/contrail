@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.activity.compose.LocalActivity
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import sh.contrail.core.DeviceKind
 import sh.contrail.engine.sending.Content
@@ -32,14 +33,13 @@ import sh.contrail.shared.display.Ink
 import sh.contrail.shared.media.sending.CameraFeed
 import sh.contrail.shared.media.sending.CameraPicture
 import sh.contrail.shared.media.sending.ScreenFeed
-import sh.contrail.shared.sky.SkyPainter
+import sh.contrail.shared.sky.SkyStage
 import sh.contrail.shared.sky.SkyView
-import sh.contrail.sky.Scene as Sky
 import sh.contrail.sky.World
 
 /** Puts the screens together with what they show. */
 @Composable
-internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boolean, soundBlocked: Boolean, hands: Hands, onPage: (Page) -> Unit, onAway: () -> Unit) {
+internal fun Sharing(phone: Phone, sky: SkyStage, page: Page, mayScan: Boolean, soundBlocked: Boolean, hands: Hands, onPage: (Page) -> Unit, onAway: () -> Unit) {
     val view by phone.desk.view.collectAsStateWithLifecycle()
     val settings by phone.settings.values.collectAsStateWithLifecycle()
     val sound by phone.choices.sound.collectAsStateWithLifecycle()
@@ -62,10 +62,15 @@ internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boo
         }
     }
 
-    val world = remember(settings.place) { staged(World(now = 0, lat = settings.place?.lat, lon = settings.place?.lon)) }
-    val painted by painter.look.collectAsStateWithLifecycle()
-    val guess = remember(world, painted == null) { Sky.guess(world.copy(now = System.currentTimeMillis())) }
-    val look = painted ?: guess
+    val world = remember(settings.place) { staged(World(lat = settings.place?.lat, lon = settings.place?.lon)) }
+    val seen by sky.look.collectAsStateWithLifecycle()
+    val guess = remember(world, seen == null) { sky.guess() }
+    val look = seen ?: guess
+    // What is filmed or sent from here needs this device more than the sky does, and so does a question that lies over the app.
+    LifecycleResumeEffect(busy) {
+        sky.still(busy)
+        onPauseOrDispose { sky.still(true) }
+    }
     val showing = view.showing
     val picture: (@Composable () -> Unit)? = when {
         page == Page.SCAN && mayScan -> ({ Scanner(onFound = { if (Links.find(it) != null) hands.code(it, null) else stray = true }) })
@@ -75,7 +80,7 @@ internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boo
 
     val activity = LocalActivity.current
     val root = LocalView.current
-    val ink = Ink.on(look, null)
+    val ink = Ink.on(look)
     SideEffect {
         WindowCompat.getInsetsController(activity?.window ?: return@SideEffect, root).run {
             isAppearanceLightStatusBars = picture == null && !ink.deep
@@ -93,7 +98,7 @@ internal fun Sharing(phone: Phone, painter: SkyPainter, page: Page, mayScan: Boo
         ),
         now = SystemClock::elapsedRealtime,
         sky = {
-            SkyView(painter, world)
+            SkyView(sky, world)
             // Behind the card, which it takes off from.
             Flight(showing?.content, look)
         },

@@ -3,7 +3,7 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ['apps/android/**', 'sky/painted/**', 'core/**', 'design/**', '.github/workflows/android.yml', '.github/android-*.sh']
+    paths: ['apps/android/**', 'core/**', 'design/**', '.github/workflows/android.yml', '.github/android-*.sh']
   workflow_dispatch:
     inputs:
       only:
@@ -75,15 +75,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: core }
       - run: .github/android-sdk.sh "platforms;android-37.2" "build-tools;37.0.0"
-      - name: The sky is the painted one
+      - name: The finished skies are mixed as on every other display
         run: node apps/android/tools/sky.mjs --check
       - name: Tests on this computer, and pictures of the screens
         working-directory: apps/android
-        run: |
-          sudo apt-get update -q && sudo apt-get install -qy libegl1 libegl-mesa0 libgles2
-          ./gradlew :engine:test :sky:test :sky:paint
-          ./gradlew :sky:paint -Psize=720x1560
-          ./gradlew :tv:testDebugUnitTest :phone:testDebugUnitTest
+        run: ./gradlew :engine:test :sky:test :tv:testDebugUnitTest :phone:testDebugUnitTest
       - name: Lint
         working-directory: apps/android
         run: ./gradlew :shared:lintDebug :tv:lintDebug :phone:lintDebug
@@ -224,8 +220,6 @@ jobs:
       matrix:
         include:
           # Google TV as it is sold now, a television like Fire OS 7, and Android without anything of Google's, as Fire OS 8 is.
-          # The older swiftshader_indirect holds up everything else that is drawn for ten to twenty seconds while the sky
-          # is first drawn, and the system then says that the app does not answer. This one needs about one.
           - { api: 36, image: android-tv, abi: x86_64, gpu: swangle_indirect }
           - { api: 28, image: android-tv, abi: x86, gpu: swangle_indirect }
           - { api: 30, image: default, abi: x86_64, gpu: swangle_indirect }

@@ -67,11 +67,8 @@ android {
                 it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
                 // Pictures of every screen go here, for whoever changes how one looks.
                 val pictures = layout.buildDirectory.dir("pictures").get().asFile
-                val skies = rootDir.resolve("sky/build")
                 it.systemProperty("contrail.pictures", pictures.path)
                 it.outputs.dir(pictures).withPropertyName("pictures")
-                it.systemProperty("contrail.skies", skies.path)
-                it.inputs.files(fileTree(skies) { include("pictures*/*.png") }).withPropertyName("skies").withPathSensitivity(PathSensitivity.RELATIVE)
                 // The core for this computer, which the service and the display need.
                 val native = File(providers.environmentVariable("CARGO_TARGET_DIR").getOrElse(rootDir.resolve("../../target").path), "debug")
                 it.systemProperty("jna.library.path", native.path)

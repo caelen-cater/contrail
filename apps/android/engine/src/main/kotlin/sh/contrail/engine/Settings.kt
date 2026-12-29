@@ -25,6 +25,7 @@ data class Settings(
     val showDate: Boolean = false,
     val weather: WeatherDetail = WeatherDetail.SIMPLE,
     val card: CardShape = CardShape.TALL,
+    val view: Outlook = Outlook.TURNS,
     val clock: ClockStyle = ClockStyle.AUTO,
     val codeDuringCast: Boolean = false,
     val place: Place? = null,
@@ -61,6 +62,20 @@ enum class WeatherDetail {
 
     @SerialName("detailed")
     DETAILED,
+}
+
+/** Where the sky of the home screen is seen from. */
+@Serializable
+enum class Outlook {
+    @SerialName("ground")
+    GROUND,
+
+    @SerialName("above")
+    ABOVE,
+
+    /** Each for half an hour. */
+    @SerialName("turns")
+    TURNS,
 }
 
 @Serializable

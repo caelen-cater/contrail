@@ -83,8 +83,8 @@ Links of any other server open its page, which offers **Open in the app**.
 | --- | --- |
 | `core` | The Kotlin half of the bindings, which `core/build-bindings.sh` writes. Nothing is kept here |
 | `engine` | A whole receiver without its pixels, `ReceiverHost`, and everything that a person can do to show something on a display, `sending/Desk`. Also the sockets, the server for devices nearby, the settings, the weather and who is on the display when. Plain Kotlin, so all of it runs and is tested on a computer |
-| `sky` | The living sky, in OpenGL ES 2. It is the [painted one](../../sky/painted/README.md): `tools/sky.mjs` takes the shaders from there, and a test compares the numbers. Plain Kotlin as well |
-| `shared` | What needs Android: keys, the network, Media3, WebRTC, the type and the colours, and the screens of a display |
+| `sky` | Which finished pictures make the sky of a moment, and what a picture is like behind words. Plain Kotlin as well, and held to the home screen of the receiver for Linux: `tools/sky.mjs` writes down what that one does, and a test compares |
+| `shared` | What needs Android: keys, the network, Media3, WebRTC, the type and the colours, the screens of a display, and the sky behind them (`sky`, with its page in `assets/sky`) |
 | `tv` | The television app: the remote and the settings |
 | `phone` | The phone and tablet app: its screens (`ui`), the service that films the screen, and this device as a display |
 | `e2e` | The apps on an emulator, with a real server, real browsers, the receiver for Linux, a remote and a finger |
@@ -99,9 +99,25 @@ Colours, motion and spacing come from `design/tokens.json`, which a Gradle task 
 
 It is made as the home screen of a display is: the living sky fills the screen, the name of the display stands at the top left, and one card stands low on it with everything there is to do. On a tablet, and on a phone on its side, the card is low on the right. What there is to see of a cast (the camera, a photo, a picture from the film) takes the place of the sky. There is one teal button on a card, or a red one that stops something. The words are those of the web sender.
 
-### The sky on a television
+### The sky
 
-A new sky is painted every one to eight seconds, a few rows between two frames, and the display fades from each to the next. The aircraft and their trails are drawn at up to 30 frames a second. The scene measures how long both take, and draws fewer frames and coarser skies on a slow television. Where the processor has to draw, as on an emulator, it makes one still picture for every minute of the clock.
+It is the sky of every other display: the same two views, the same weathers from the same report, the same hours.
+
+**A finished picture is there at once, on every device.** The build takes the pictures of the [receiver for Linux](../receiver-linux/ui/screens/sky/README.md) into the assets (5 MB). Two to four of them, laid over each other by their share, make the light of one hour, on the minute, and nothing runs in between. The phone's own screens have the five quiet skies of the page that sends.
+
+**Where the device can draw it, the living sky comes out from behind the picture.** That is the engine in [`sky/`](../../sky/README.md) in a WebView under the native words, with the scene that the receiver for Linux has, none of it kept twice. It has to pass, in this order:
+
+| | |
+| --- | --- |
+| What costs nothing to ask (`Judge.kt`) | Animations are on, no battery is being saved, the device is not hot, it has 3 GB of memory or more, OpenGL ES 3, and a WebView from version 99 on |
+| A first look at the graphics card (`assets/sky/sample.js`) | One small shader for a tenth of a second. A card on which a frame would take four times too long is not given the sixty shaders of the sky, which would keep it busy for half a minute |
+| The engine's own judge, behind the picture | It finds the step that the card can keep up with 30 times a second and half of the time idle. A device that only manages the plainest step keeps the picture, which is sharper |
+
+A card that was too slow is not asked again until the app or the WebView is another one. The living sky ends, and the picture is back, when a cast begins, when something else is on the screen, when the battery is to be saved, when the device gets hot, when memory runs out, when the graphics card is lost, and after 45 seconds in which it had to stand still, for example because this phone shares its screen.
+
+The WebView shows one page out of the assets at an address that does not exist. Whatever else it asks for is not found, and it has no way to the network, to files or to the app but one message port, over which both sides send text (`SkyWindow.kt`, `assets/sky/page.js`).
+
+`adb logcat -s Contrail | grep "the sky"` says what a device shows, and why.
 
 ## Test it
 
@@ -109,7 +125,13 @@ A new sky is painted every one to eight seconds, a few rows between two frames, 
 ./gradlew :engine:test :sky:test :tv:testDebugUnitTest :phone:testDebugUnitTest
 ```
 
-They need the core for this computer, which `core/build-bindings.sh android` has built along the way. The last two also make a picture of every screen, in `tv/build/pictures` and `phone/build/pictures`, without a device: phones, tablets, light and dark. `./gradlew :sky:paint` and `./gradlew :sky:paint -Psize=720x1560` (with Mesa installed) paint the skies behind them first.
+They need the core for this computer, which `core/build-bindings.sh android` has built along the way. The last two also make a picture of every screen, in `tv/build/pictures` and `phone/build/pictures`, without a device: every weather, both views, phones, tablets, light and dark.
+
+The page of the living sky by itself, in a browser on this computer (`SAMPLE=1` on one with a graphics card says how the first look at a card compares with the sky):
+
+```bash
+bun apps/android/e2e/page.ts pictures
+```
 
 The conformance suite against the receiver without its screens:
 
@@ -145,7 +167,7 @@ From the phone app on one emulator to the television app on another, through a T
 PHONE=emulator-5556 TELEVISION=emulator-5554 bun apps/android/e2e/pair-run.ts apps/android/phone/build/outputs/apk/debug/phone-universal-debug.apk apps/android/tv/build/outputs/apk/debug/tv-universal-debug.apk pictures
 ```
 
-A debug build takes settings from whoever starts it, and writes what is on its display to the log, the link included. A release build does neither. The names are in `tv/src/debug` and `phone/src/debug`.
+A debug build takes settings from whoever starts it, and writes what is on its display to the log, the link included. A release build does neither. The names are in `tv/src/debug` and `phone/src/debug`. `--es sky living` draws the living sky at its plainest step with whatever there is, also on an emulator, which takes minutes, and `--es sky pictures` never tries.
 
 ```bash
 adb shell am start -n sh.contrail.tv/.MainActivity --es server 192.168.1.5:8443 --es place Chicago,41.88,-87.63,US --es hour 18.5
@@ -184,7 +206,8 @@ Nobody has run the app on a real one yet. To check, with a display on the same W
 - **Turning, an incoming call, and an hour of sharing.** The phone gets warm but not hot.
 - **Photos.** On Android 9 to 12, pick a photo and a file with the buttons of the app: the list there is the system's, and only that of Android 16 has been tried. Send one that the camera of the phone made (HEIC on many), and a long 4K video, then jump about in it.
 - **Volume keys** change the display while it plays a film.
-- **The back of a tablet.** Use it as a display for a day: the sky moves, it stays cool, and touching it answers a question.
+- **The back of a tablet.** Use it as a display for a day: it stays cool, and touching it answers a question.
+- **The sky.** `adb logcat -s Contrail | grep "the sky"` says "living" on most phones of the last five years, some ten seconds after the app was opened, with the step and the milliseconds of each frame. The clouds drift, the card and the list scroll as before, and half an hour with the app open does not cost more than a few per cent of the battery. With the battery saver on, the clouds stand still.
 
 ### A television
 
@@ -192,8 +215,10 @@ Nobody has run this on a television yet. To check, with the app installed and a 
 
 - **Mirrors.** Share a moving screen for ten minutes. The picture keeps up with the hand, and `adb logcat -s Contrail` says which decoder is used. Then with sound: lips and voice agree.
 - **What it says it can decode.** `adb logcat -s Contrail | grep decodes` lists it at the start. A cheap stick that lists AV1 and stutters should not list it: tell us its name.
-- **The first start.** Right after installing, press OK as soon as the home screen is there. The settings open at once. If the display stands still for seconds first, its driver holds up everything while it builds the shader of the sky, as one of the emulator's renderers does for ten seconds. `adb logcat -s Contrail | grep "the sky"` shows it as a long time for "first drawn with": tell us that line and the name of the television.
-- **The sky.** It moves without a stutter, and the stick stays cool after an hour on the home screen.
+- **The first start.** Right after installing, press OK as soon as the home screen is there. The settings open at once.
+- **The sky.** `adb logcat -s Contrail | grep "the sky"` says after some seconds what it shows. On a stick that is "finished pictures, because it has 1900 MB of memory" or the like, and the clouds stand still. With 3 GB or more it looks at the graphics card first: a line has the card's name and about how long a frame will take. Then either "finished pictures again, slow", or, after up to a minute and a half, "living, step good, 9 ms". Tell us these lines and the name of the television.
+- **The living sky, where there is one** (an Nvidia Shield, most tablets). While it is being tried, open the settings and go up and down in them: the remote is answered at once. The clouds drift without a stutter for ten minutes. Cast a film: it starts as quickly as with `--es sky pictures`, and `adb shell ps -A | grep webview` shows no process of ours any more. After the film the home screen is there at once, and the clouds move again within a minute. After an evening the television is warm at most.
+- **A WebView that is switched off or old.** `adb shell cmd webviewupdate set-webview-implementation` or the settings of the system can take it away: the pictures stay.
 - **Sleep.** Let the television sleep, wake it, and cast again within five seconds.
 - **The plug.** Pull it during a cast, ten times. The app starts each time, with the same name and the devices it knew.
 - **Fire TV.** The same on Fire OS 7, 8, 14 and 16. Text fields open its own keyboard.

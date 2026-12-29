@@ -35,7 +35,24 @@ data class Weather(
     val wind: Double,
     /** Degrees, 270 for a wind from the west. */
     val windFrom: Int,
+    val sky: Sky = Sky(),
+    /** When it was measured, in milliseconds since 1970. */
+    val at: Long? = null,
 ) {
+    /** What only the sky of the home screen wants to know. Any of it may be missing. */
+    data class Sky(
+        /** Per cent of the sky that is covered up to 3 km, up to 8 km and above. */
+        val low: Double? = null,
+        val mid: Double? = null,
+        val high: Double? = null,
+        /** How far one sees, and how deep snow lies, in metres. */
+        val sight: Double? = null,
+        val depth: Double? = null,
+    )
+
+    /** For a sky, which knows only one unit. */
+    val celsius get() = if (fahrenheit) (temp - 32) * 5 / 9 else temp
+
     internal fun inUnit(wanted: Boolean): Weather {
         if (wanted == fahrenheit) return this
         fun turn(degrees: Double) = ((if (wanted) degrees * 9 / 5 + 32 else (degrees - 32) * 5 / 9) * 10).roundToInt() / 10.0
@@ -158,10 +175,11 @@ class WeatherService(client: OkHttpClient) {
         val url = FORECAST.toHttpUrl().newBuilder()
             .addQueryParameter("latitude", subject.place.lat.toString())
             .addQueryParameter("longitude", subject.place.lon.toString())
-            .addQueryParameter("current", "temperature_2m,weather_code,is_day,cloud_cover,wind_speed_10m,wind_direction_10m")
+            .addQueryParameter("current", "temperature_2m,weather_code,is_day,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,snow_depth,wind_speed_10m,wind_direction_10m")
             .addQueryParameter("daily", "temperature_2m_max,temperature_2m_min")
             .addQueryParameter("timezone", "auto")
             .addQueryParameter("forecast_days", "1")
+            .addQueryParameter("timeformat", "unixtime")
             .addQueryParameter("wind_speed_unit", "kmh")
         if (subject.fahrenheit) url.addQueryParameter("temperature_unit", "fahrenheit")
         get(url.build()) { body, problem ->
@@ -240,6 +258,8 @@ class WeatherService(client: OkHttpClient) {
                 cloud = (now("cloud_cover") ?: return null).coerceIn(0.0, 100.0).roundToInt(),
                 wind = (now("wind_speed_10m") ?: return null).coerceAtLeast(0.0),
                 windFrom = (now("wind_direction_10m") ?: return null).mod(360.0).toInt(),
+                sky = Weather.Sky(now("cloud_cover_low"), now("cloud_cover_mid"), now("cloud_cover_high"), now("visibility"), now("snow_depth")),
+                at = now("time")?.let { (it * 1000).toLong() },
             )
         }
 

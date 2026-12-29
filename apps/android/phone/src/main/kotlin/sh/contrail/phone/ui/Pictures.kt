@@ -120,7 +120,7 @@ internal fun Flight(content: Content?, look: Look) {
         fade.animateTo(0f, tween(1400))
     }
     if (fade.value <= 0f) return
-    val ink = remember(look) { if (Ink.on(look, null).deep) Color.White else Ink.DARK }
+    val ink = remember(look) { if (Ink.on(look).deep) Color.White else Ink.DARK }
     Canvas(Modifier.fillMaxSize()) { flight(way.value, fade.value, ink) }
 }
 

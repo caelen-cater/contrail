@@ -36,7 +36,7 @@ import sh.contrail.shared.display.Glass
 import sh.contrail.shared.display.Pane
 import sh.contrail.shared.display.Question
 import sh.contrail.shared.display.rememberWorld
-import sh.contrail.shared.sky.SkyPainter
+import sh.contrail.shared.sky.SkyStage
 
 /** A moment and a weather that a test has chosen, so that its pictures are alike. */
 internal class Staged(val hour: Double?, val now: Long?, val weather: Weather?)
@@ -45,7 +45,7 @@ internal class Staged(val hour: Double?, val now: Long?, val weather: Weather?)
 private enum class Over { SETTINGS, STOP }
 
 @Composable
-fun Television(device: Device, sky: SkyPainter, remote: Remote, onAwake: (Boolean) -> Unit, onLeave: () -> Unit) {
+fun Television(device: Device, sky: SkyStage, remote: Remote, onAwake: (Boolean) -> Unit, onLeave: () -> Unit) {
     val received by device.receiver.view.collectAsStateWithLifecycle()
     val staged = forTests()
     val view = staged?.weather?.let { received.copy(weather = it) } ?: received

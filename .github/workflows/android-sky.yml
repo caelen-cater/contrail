@@ -1,0 +1,41 @@
+name: The sky on Android
+
+# The page that the Android apps draw the living sky with, by itself in a browser. It is made of parts that belong to all
+# displays, so a change of theirs is tried here at once, without an emulator. On a Mac, which has a graphics card, it also
+# says how the first look at a card compares with what the sky costs on it:
+#   gh workflow run android-sky.yml -f machine=macos-15
+on:
+  push:
+    branches: [main]
+    paths: ['sky/src/**', 'apps/receiver-linux/ui/screens/sky/scene/**', 'apps/receiver-linux/ui/screens/sky/stills/list.js', 'apps/android/shared/src/main/assets/sky/**', 'apps/android/e2e/page.ts', 'apps/android/tools/sky.mjs', '.github/workflows/android-sky.yml']
+  workflow_dispatch:
+    inputs:
+      machine: { description: 'Where', type: choice, options: [ubuntu-24.04, macos-15, macos-26], default: ubuntu-24.04 }
+
+concurrency:
+  group: android-sky-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    name: The page in a browser
+    runs-on: ${{ inputs.machine || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: node apps/android/tools/sky.mjs --check
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: apps/android/e2e
+      - run: bunx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: bun apps/android/e2e/page.ts pictures
+        env: { SAMPLE: '${{ inputs.machine }}' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: page, path: pictures, retention-days: 7 }

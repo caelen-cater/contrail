@@ -1,7 +1,6 @@
 package sh.contrail.phone
 
 import android.app.Application
-import android.graphics.BitmapFactory
 import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,7 +13,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -32,6 +30,8 @@ import org.robolectric.annotation.GraphicsMode
 import sh.contrail.core.CastMode
 import sh.contrail.core.DeviceKind
 import sh.contrail.core.PlaybackState
+import sh.contrail.engine.Outlook
+import sh.contrail.engine.Place
 import sh.contrail.engine.QrMatrix
 import sh.contrail.engine.Settings
 import sh.contrail.engine.View
@@ -60,28 +60,25 @@ import sh.contrail.shared.display.Face
 import sh.contrail.shared.display.FaceMotion
 import sh.contrail.shared.display.Ink
 import sh.contrail.shared.display.Prompt
-import sh.contrail.sky.Scene as Sky
-import sh.contrail.sky.World
+import sh.contrail.shared.display.worldOf
+import sh.contrail.shared.sky.Pictures
 
-/**
- * Pictures of every screen, made on a computer without a phone. Look at them in phone/build/pictures. The skies come
- * from `./gradlew :sky:paint` and `./gradlew :sky:paint -Psize=720x1560`, and without them the ground is plain.
- */
+/** Pictures of every screen, made on a computer without a phone. Look at them in phone/build/pictures. The skies are the finished ones that the app has with it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class)
 class PicturesTest {
-    private enum class Shape(val qualifiers: String, val skies: String) {
-        PHONE("w412dp-h892dp-port-notnight-xhdpi", "pictures-720x1560"),
-        PHONE_DARK("w412dp-h892dp-port-night-xhdpi", "pictures-720x1560"),
-        SMALL("w340dp-h600dp-port-notnight-xhdpi", "pictures-720x1560"),
-        SIDEWAYS("w800dp-h360dp-land-notnight-xhdpi", "pictures"),
-        TABLET("w1200dp-h800dp-land-notnight-xhdpi", "pictures"),
-        TABLET_DARK("w1200dp-h800dp-land-night-xhdpi", "pictures"),
-        TABLET_UPRIGHT("w800dp-h1200dp-port-notnight-xhdpi", "pictures-720x1560"),
+    private enum class Shape(val qualifiers: String) {
+        PHONE("w412dp-h892dp-port-notnight-xhdpi"),
+        PHONE_DARK("w412dp-h892dp-port-night-xhdpi"),
+        SMALL("w340dp-h600dp-port-notnight-xhdpi"),
+        SIDEWAYS("w800dp-h360dp-land-notnight-xhdpi"),
+        TABLET("w1200dp-h800dp-land-notnight-xhdpi"),
+        TABLET_DARK("w1200dp-h800dp-land-night-xhdpi"),
+        TABLET_UPRIGHT("w800dp-h1200dp-port-notnight-xhdpi"),
     }
 
-    private val hours = mapOf("noon" to 13.0, "evening" to 18.5, "dusk" to 19.2, "night" to 22.5, "morning" to 6.6, "rain" to 15.0)
+    private val hours = mapOf("noon" to 13.0, "evening" to 18.5, "dusk" to 19.2, "night" to 22.5, "morning" to 6.6, "rain" to 10.0)
     private val kitchen = Display("a", "Kitchen TV", DeviceKind.Tv, known = true, nearby = true, half = "K7")
     private val lobby = Display("c", "Lobby", null, known = false, nearby = true, half = "7Q")
     private val start = SendView(ready = true, scene = Scene.HOME, site = "contrail.sh", me = "Pixel 9", codeLength = 6, modes = listOf(CastMode.Url, CastMode.Mirror, CastMode.File))
@@ -95,12 +92,23 @@ class PicturesTest {
 
     private fun mirror(source: Source, held: Boolean = false) = there.copy(scene = Scene.MIRROR, showing = Showing(source, null, Content.Live(source, Nothing), held, needsUs = true))
 
-    @Composable
-    private fun Sky(folder: String, name: String) {
-        val file = File(System.getProperty("contrail.skies"), "$folder/$name.png")
-        val image = remember(name) { if (file.exists()) BitmapFactory.decodeFile(file.path).asImageBitmap() else null }
-        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(Color(0xFF4A7AB0)))
+    private val assets = RuntimeEnvironment.getApplication().assets
+    private val quiet = Pictures(assets, Pictures.Pack.QUIET)
+    private val display = Pictures(assets)
+
+    /** The sky of an hour for the shape that the device has now. */
+    private fun Pictures.at(hour: Double, weather: Weather? = null): Pictures.Picture {
+        val size = RuntimeEnvironment.getApplication().resources.displayMetrics
+        val world = worldOf(weather, Settings(place = Place("Chicago", 41.88, -87.63, "US"), view = Outlook.GROUND)).copy(hour = hour)
+        return checkNotNull(paint(world.at(0), size.widthPixels, size.heightPixels))
     }
+
+    @Composable
+    private fun Sky(picture: Pictures.Picture) = Image(picture.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+
+    /** Something that a camera could see. */
+    @Composable
+    private fun Outside() = Sky(remember { display.at(16.0, Weather(95, true, 14.2, false, 17.0, 8.0, 80, 14.0, 240)) })
 
     private fun screen(
         name: String, view: SendView, page: Page = Page.MAIN, sky: String = "noon", shapes: List<Shape> = listOf(Shape.PHONE, Shape.PHONE_DARK),
@@ -108,16 +116,15 @@ class PicturesTest {
     ) {
         for (shape in shapes) {
             RuntimeEnvironment.setQualifiers("en-rGB-${shape.qualifiers}")
-            val hour = hours.getValue(sky)
-            val look = Sky.guess(World(ZonedDateTime.now().toInstant().toEpochMilli(), lat = 41.88, lon = -87.63, hour = hour))
+            val outside = quiet.at(hours.getValue(sky))
             captureRoboImage(File(System.getProperty("contrail.pictures"), "$name-${shape.name.lowercase()}.png").path) {
                 // In a picture nothing moves.
                 CompositionLocalProvider(LocalInspectionMode provides true) {
                     PhoneScreen(
-                        view, page, Around(if (shape.name.startsWith("TABLET")) "tablet" else "phone", LocalTime.of(16, 6), Locale.UK), look, object : Hands {}, onPage = {},
+                        view, page, Around(if (shape.name.startsWith("TABLET")) "tablet" else "phone", LocalTime.of(16, 6), Locale.UK), outside.look, object : Hands {}, onPage = {},
                         only = only, settings = settings, picture = picture,
                         sky = {
-                            Sky(shape.skies, sky)
+                            Sky(outside)
                             behind()
                         },
                     )
@@ -192,7 +199,7 @@ class PicturesTest {
     )
 
     @Test
-    fun `the camera is shared`() = screen("camera", mirror(Source.CAMERA), settings = PhoneSettings(canTurnCamera = true), shapes = listOf(Shape.PHONE, Shape.TABLET)) { Sky("pictures", "storm") }
+    fun `the camera is shared`() = screen("camera", mirror(Source.CAMERA), settings = PhoneSettings(canTurnCamera = true), shapes = listOf(Shape.PHONE, Shape.TABLET)) { Outside() }
 
     @Test
     fun `a film`() = screen("remote", there.copy(scene = Scene.REMOTE, playing = film), sky = "evening", shapes = all)
@@ -201,7 +208,7 @@ class PicturesTest {
     fun `a photo`() = screen(
         "photo", there.copy(scene = Scene.REMOTE, playing = film.copy(title = "Harbour", mime = "image/jpeg", duration = null, seekable = false), showing = Showing(Source.FILE, "Harbour.jpg", Content.Link("", ""), false, needsUs = true)),
         shapes = listOf(Shape.PHONE, Shape.PHONE_DARK, Shape.TABLET),
-    ) { File(System.getProperty("contrail.skies"), "pictures/fog.png").takeIf(File::exists)?.let { StillPicture(BitmapFactory.decodeFile(it.path).asImageBitmap()) } }
+    ) { StillPicture(remember { display.at(9.0, Weather(45, true, 6.0, false, 9.0, 2.0, 100, 4.0, 240)) }.image) }
 
     @Test
     fun `what somebody else shows`() = screen("remote-theirs", there.copy(scene = Scene.REMOTE, playing = film.copy(ours = false, owner = "Ana’s laptop", state = PlaybackState.PAUSED)), shapes = listOf(Shape.PHONE))
@@ -211,7 +218,7 @@ class PicturesTest {
 
     @Test
     fun `the scanner`() = screen("scan", start, Page.SCAN, shapes = listOf(Shape.PHONE, Shape.TABLET)) {
-        Sky("pictures", "storm")
+        Outside()
         Frame()
     }
 
@@ -253,14 +260,14 @@ class PicturesTest {
         for ((shape, asks) in listOf(Shape.PHONE to false, Shape.PHONE to true, Shape.SIDEWAYS to true, Shape.TABLET to false, Shape.TABLET_UPRIGHT to true)) {
             RuntimeEnvironment.setQualifiers("en-rGB-${shape.qualifiers}")
             val hour = ZonedDateTime.of(2026, 12, 25, 18, 30, 0, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val look = Sky.guess(World(hour, lat = 41.88, lon = -87.63, hour = 18.5))
+            val outside = this.display.at(18.5, display.weather)
             captureRoboImage(File(System.getProperty("contrail.pictures"), "display-${if (asks) "asks-" else ""}${shape.name.lowercase()}.png").path) {
                 Measured {
                     val motion = remember { FaceMotion() }
                     LaunchedEffect(Unit) { motion.show() }
                     Box(Modifier.fillMaxSize()) {
-                        Sky(shape.skies, "evening")
-                        Face(display, Settings(name = "Sam’s tablet"), look, motion, now = hour)
+                        Sky(outside)
+                        Face(display, Settings(name = "Sam’s tablet"), outside.look, motion, now = hour, frost = outside.blurred)
                         if (asks) Prompt(View.Approval(1, "Ana’s laptop", DeviceKind.Laptop, null, SystemClock.elapsedRealtime() + 60_000, 0), { _, _ -> })
                     }
                 }

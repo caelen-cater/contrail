@@ -25,11 +25,11 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,14 +39,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -59,11 +64,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -84,8 +92,8 @@ import sh.contrail.shared.design.Mona
 import sh.contrail.shared.design.Tokens
 import sh.contrail.shared.design.capitals
 import sh.contrail.shared.design.type
+import sh.contrail.shared.sky.SkyPane
 import sh.contrail.sky.Look
-import sh.contrail.sky.Scene
 
 /** How far everything stands from the edges of the display, and the size of small type. */
 private const val EDGE = 7f
@@ -102,7 +110,12 @@ class FaceMotion {
         val there = Animatable(0f)
     }
 
+    /** On its way out. Then nothing waits behind it that would be left without it. */
+    var leaving by mutableStateOf(false)
+        private set
+
     suspend fun enter() = coroutineScope {
+        leaving = false
         listOf(name, now, card).mapIndexed { i, part ->
             async { part.there.animateTo(1f, tween(520, 40 * i, Tokens.Motion.easeOut)) }
         }.awaitAll()
@@ -112,6 +125,7 @@ class FaceMotion {
     suspend fun show() = listOf(name, now, card).forEach { it.there.snapTo(1f) }
 
     suspend fun leave() = coroutineScope {
+        leaving = true
         listOf(name, now, card).map { part -> async { part.there.animateTo(0f, tween(400, easing = Tokens.Motion.easeIn)) } }.awaitAll()
     }
 }
@@ -120,35 +134,59 @@ class FaceMotion {
  * What stands in front of the sky: the display's name at the top left, the time and the weather low on the left, and the
  * way in on a small card low on the right. Nothing else.
  *
- * [onGlass] hears where the glass is, so that the sky frosts itself behind it, and where the face leaves room for a low sun.
+ * Where the sky is a finished picture, [frost] is a blurred copy of it for the smoked glass of the card, and [cover] says
+ * how much of that picture is there. The living sky ([moves]) frosts itself: [onPanes] hears what stands in front of it,
+ * moved by the [drift] of everything that stands still.
  */
 @Composable
-fun Face(view: View, settings: Settings, look: Look, motion: FaceMotion, modifier: Modifier = Modifier, now: Long? = null, onGlass: (List<Scene.Glass>, Double) -> Unit = { _, _ -> }) {
+fun Face(
+    view: View, settings: Settings, look: Look, motion: FaceMotion, modifier: Modifier = Modifier, now: Long? = null,
+    moves: Boolean = false, frost: ImageBitmap? = null, cover: () -> Float = { 1f }, drift: () -> Offset = { Offset.Zero }, onPanes: (List<SkyPane>) -> Unit = {},
+) {
     val measures = LocalMeasures.current
     // The words change ink twice a day. They go out and come back, so that nobody sees them flip.
-    var ink by remember { mutableStateOf(Ink.on(look, null)) }
+    val inks = remember { Inks() }
+    var ink by remember { mutableStateOf(inks.on(look, moves)) }
     val turning = remember { Animatable(1f) }
-    LaunchedEffect(look) {
-        val next = Ink.on(look, ink)
-        if (next.dark != ink.dark) {
-            turning.animateTo(0f, tween(420, easing = FastOutLinearInEasing))
-            ink = next
-            turning.animateTo(1f, tween(700, easing = LinearOutSlowInEasing))
-        } else {
-            turning.snapTo(1f)
-            ink = next
+    LaunchedEffect(look, moves) {
+        while (true) {
+            val next = inks.on(look, moves)
+            if (next.dark != ink.dark) {
+                turning.animateTo(0f, tween(420, easing = FastOutLinearInEasing))
+                ink = next
+                turning.animateTo(1f, tween(700, easing = LinearOutSlowInEasing))
+            } else {
+                turning.snapTo(1f)
+                ink = next
+            }
+            // A sky that has asked for another ink for long enough gets it, also when it says nothing new.
+            delay(20_000)
         }
     }
 
-    var glass by remember { mutableStateOf<Scene.Glass?>(null) }
-    var left by remember { mutableFloatStateOf(0f) }
-    var right by remember { mutableFloatStateOf(0f) }
-    var whole by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(glass, ink.dark, left, right, whole) {
-        if (whole > 0) onGlass(listOfNotNull(glass?.takeIf { ink.dark }), ((max(left, .1f * whole) + min(right, .9f * whole)) / 2 / whole).toDouble())
+    var whole by remember { mutableStateOf(IntSize.Zero) }
+    var card by remember { mutableStateOf(IntSize.Zero) }
+    var left by remember { mutableStateOf(IntSize.Zero) }
+    val edge = with(measures) { EDGE.vminPx }
+    val radius = with(measures) { 2.8.vminPx }
+    val glass = ink.dark && !motion.leaving
+    LaunchedEffect(whole, card, left, glass) {
+        if (whole == IntSize.Zero) return@LaunchedEffect
+        // In large steps: a digit that is a little wider than the last is no reason to move the sun.
+        val grid = min(whole.width, whole.height) / 12f
+        snapshotFlow { drift().let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }.collect { by ->
+            onPanes(
+                listOf(
+                    SkyPane(whole.width - edge - card.width + by.x, whole.height - edge - card.height + by.y, card.width.toFloat(), card.height.toFloat(), radius, glass),
+                    SkyPane(0f, whole.height - 2 * grid, if (left.width == 0) 0f else ceil((edge + left.width) / grid) * grid, 2 * grid, 0f, false),
+                ),
+            )
+        }
     }
 
-    Box(modifier.fillMaxSize().onGloballyPositioned { whole = it.size.width.toFloat() }) {
+    // A picture that changes thirty times a second under these words is no reason to draw them again.
+    val kept = if (moves) Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen } else Modifier
+    Box(modifier.fillMaxSize().then(kept).onSizeChanged { whole = it }) {
         with(measures) {
             if (settings.showName && view.name.isNotBlank()) {
                 Name(view.name, ink, Modifier.align(Alignment.TopStart).padding(EDGE.vmin).coming(motion.name, this))
@@ -156,18 +194,17 @@ fun Face(view: View, settings: Settings, look: Look, motion: FaceMotion, modifie
             Now(
                 view.weather, settings, ink, now,
                 Modifier.align(Alignment.BottomStart).padding(EDGE.vmin)
-                    .onGloballyPositioned { left = it.boundsInRoot().right }
+                    .onSizeChanged { left = it }
                     .coming(motion.now, this).graphicsLayer { alpha = turning.value },
             )
-            val radius = 2.8.vminPx
+            val behind: DrawScope.() -> Unit = draw@{
+                if (frost == null || !ink.dark || cover() == 0f) return@draw
+                translate(edge + size.width - whole.width, edge + size.height - whole.height) { drawImage(frost, dstSize = whole, alpha = cover(), filterQuality = FilterQuality.Medium) }
+            }
             Card(
-                view.pairing, settings.card, ink,
+                view.pairing, settings.card, ink, frosted = moves || frost != null, behind,
                 Modifier.align(Alignment.BottomEnd).padding(EDGE.vmin)
-                    .onGloballyPositioned {
-                        val at = it.boundsInRoot()
-                        right = at.left
-                        glass = Scene.Glass(at.left, at.top, at.width, at.height, radius, 1f)
-                    }
+                    .onSizeChanged { card = it }
                     .coming(motion.card, this).graphicsLayer { alpha = turning.value },
             )
         }
@@ -179,13 +216,16 @@ private fun Modifier.coming(part: FaceMotion.Part, measures: Measures) = graphic
     translationY = with(measures) { part.by.vminPx } * (1 - part.there.value)
 }
 
+/** How far a shadow goes around type of [size], as a share of it that a style sheet would call its blur. Android blurs a little further for the same number. */
+private fun Measures.around(size: Float, share: Float) = size.vminPx * share * .866f
+
 /** A soft shade of the sky's own making behind words that stand straight on it. Most skies ask for none. */
 private fun Modifier.shaded(shade: Color, wide: Dp, high: Dp) = drawBehind {
     if (shade.alpha == 0f) return@drawBehind
     val rx = size.width / 2 + wide.toPx()
     val ry = size.height / 2 + high.toPx()
     fun part(of: Float) = shade.copy(alpha = shade.alpha * of)
-    val brush = Brush.radialGradient(.3f to shade, .48f to part(.82f), .66f to part(.5f), .84f to part(.2f), 1f to part(0f), center = Offset.Zero, radius = 1f)
+    val brush = Brush.radialGradient(.38f to shade, .54f to part(.84f), .7f to part(.5f), .86f to part(.18f), 1f to part(0f), center = Offset.Zero, radius = 1f)
     drawContext.canvas.save()
     drawContext.transform.translate(size.width / 2, size.height / 2)
     drawContext.transform.scale(rx, ry, Offset.Zero)
@@ -196,13 +236,19 @@ private fun Modifier.shaded(shade: Color, wide: Dp, high: Dp) = drawBehind {
 @Composable
 private fun Measures.Name(name: String, ink: Ink, modifier: Modifier) {
     val size = SMALL.vmin
-    BasicText(
-        name,
-        modifier.widthIn(max = 96.vmin).shaded(ink.nameShade, 8.vmin, 3.5.vmin).capitals(size).offset(x = -size * .065f),
-        style = type(SMALL.vminText, ink.name, 560, 106f, Cut.LABEL, spacing = .012, halo = ink.nameHalo to size.value),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    Box(modifier.widthIn(max = 96.vmin).shaded(ink.nameShade, 8.vmin, 3.5.vmin)) {
+        @Composable
+        fun words(halo: Color, wide: Float, modifier: Modifier = Modifier) = BasicText(
+            name,
+            modifier.capitals(size).offset(x = -size * .065f),
+            style = type(SMALL.vminText, ink.name, 560, 106f, Cut.LABEL, spacing = .012, halo = halo to around(SMALL, wide)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        words(ink.nameHalo, .5f)
+        // A cloud's edge can run right through these small letters, half on white and half on blue: a second shade, close in.
+        if (ink.deep) words(ink.nameHalo.copy(alpha = ink.nameHalo.alpha / 2), .16f, Modifier.clearAndSetSemantics {})
+    }
 }
 
 // ------------------------------------------------------------------ the time and the weather
@@ -229,9 +275,9 @@ private fun Measures.Now(weather: Weather?, settings: Settings, ink: Ink, fixed:
     val shown = weather?.takeIf { settings.weather != WeatherDetail.OFF }
     val size = SMALL.vmin
     @Composable
-    fun small(alpha: Float = 1f) = type(SMALL.vminText, ink.time.copy(alpha = alpha), 500, 104f, Cut.LABEL, spacing = .012, halo = ink.halo to size.value)
+    fun small(alpha: Float = 1f) = type(SMALL.vminText, ink.time.copy(alpha = alpha), 500, 104f, Cut.LABEL, spacing = .012, halo = ink.halo to around(SMALL, .5f))
 
-    Column(modifier.shaded(ink.shade, 14.vmin, 9.vmin)) {
+    Column(modifier.shaded(ink.shade, 16.vmin, 11.vmin)) {
         if (settings.showDate) {
             BasicText(date(time), Modifier.capitals(size), style = small(), maxLines = 1)
             Spacer(Modifier.height(3.3.vmin))
@@ -283,7 +329,7 @@ private fun Measures.Clock(time: ZonedDateTime, style: ClockStyle, ink: Ink) {
     val minutes = "%02d".format(Locale.ROOT, time.minute)
     val size = 7.vmin
     // Light type on a dark ground looks heavier than it is.
-    val text = type(7.vminText, ink.time, if (ink.dark) 300 else 320, 100f, Cut.LARGEST, halo = ink.halo to (size * .5f).value)
+    val text = type(7.vminText, ink.time, if (ink.dark) 300 else 320, 100f, Cut.LARGEST, halo = ink.halo to around(7f, .23f))
 
     @Composable
     fun figure(digit: Char, first: Boolean = false) {
@@ -302,7 +348,7 @@ private fun Measures.Clock(time: ZonedDateTime, style: ClockStyle, ink: Ink) {
         minutes.forEach { figure(it) }
         if (twelve) {
             Spacer(Modifier.width(1.vmin))
-            BasicText(if (time.hour < 12) "am" else "pm", Modifier.capitals(SMALL.vmin), style = type(SMALL.vminText, ink.time, 560, 106f, Cut.LABEL, spacing = .03, halo = ink.halo to SMALL.vmin.value))
+            BasicText(if (time.hour < 12) "am" else "pm", Modifier.capitals(SMALL.vmin), style = type(SMALL.vminText, ink.time, 560, 106f, Cut.LABEL, spacing = .03, halo = ink.halo to around(SMALL, .5f)))
         }
     }
 }
@@ -318,7 +364,7 @@ private fun Measures.Outside(weather: Weather, kind: WeatherKind?, ink: Ink) {
         }
         BasicText(
             degrees(weather.temp), Modifier.capitals(size),
-            style = type(3.8.vminText, ink.time, 430, 100f, Cut.TEXT, spacing = -.005, halo = ink.halo to size.value), maxLines = 1,
+            style = type(3.8.vminText, ink.time, 430, 100f, Cut.TEXT, spacing = -.005, halo = ink.halo to around(3.8f, .5f)), maxLines = 1,
         )
     }
 }
@@ -366,7 +412,7 @@ private fun isAddress(site: String) = Regex("""[:/]|\d\.\d""").containsMatchIn(s
  * a dark room only the QR code itself is light.
  */
 @Composable
-private fun Measures.Card(pairing: View.Pairing, shape: CardShape, ink: Ink, modifier: Modifier) {
+private fun Measures.Card(pairing: View.Pairing, shape: CardShape, ink: Ink, frosted: Boolean, behind: DrawScope.() -> Unit, modifier: Modifier) {
     val soft = ink.time.copy(alpha = .76f)
     val reading = remember(pairing, ink.dark) {
         read(
@@ -384,7 +430,7 @@ private fun Measures.Card(pairing: View.Pairing, shape: CardShape, ink: Ink, mod
     val plate = pixels(module * modules)
     val room = plate - pad * 2
     val corner: Shape = RoundedCornerShape(2.8.vmin)
-    val sheet = if (ink.dark) Color(18, 27, 45).copy(alpha = .78f) else ink.paper
+    val sheet = if (ink.dark) Color(18, 27, 45).copy(alpha = if (frosted) .78f else .9f) else ink.paper
 
     @Composable
     fun Words(room: Dp, modifier: Modifier) = Column(modifier) {
@@ -406,7 +452,7 @@ private fun Measures.Card(pairing: View.Pairing, shape: CardShape, ink: Ink, mod
 
     val shadow = if (ink.dark) Shadow(3.6.vmin, Color(2, 6, 12).copy(alpha = .3f), offset = DpOffset(0.vmin, 1.2.vmin))
     else Shadow(3.6.vmin, Color(8, 18, 34).copy(alpha = .16f), offset = DpOffset(0.vmin, 1.2.vmin))
-    val framed = modifier.then(if (ink.dark) Modifier else Modifier.dropShadow(corner, shadow)).clip(corner)
+    val framed = modifier.then(if (ink.dark) Modifier else Modifier.dropShadow(corner, shadow)).clip(corner).drawBehind(behind)
     if (qr == null) {
         Box(framed.background(sheet).width(plate).padding(pad)) { Words(room, Modifier) }
         return

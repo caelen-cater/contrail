@@ -84,21 +84,74 @@ const steps: Record<string, () => Promise<string | void>> = {
     return `a code after ${took} ms`
   },
 
-  async 'the sky at other hours'() {
+  async 'the sky at other hours, in other weather and from above the clouds'() {
     for (const [name, settings] of Object.entries({
       'home-evening': { hour: '18.4' },
-      'home-night': { hour: '22.5', card: 'WIDE' },
+      'home-night': { hour: '21.4', card: 'WIDE' },
       'home-dusk-detailed': { hour: '19.2', card: 'WIDE', detail: 'DETAILED', date: 'true' },
       'home-rain': { hour: '15.0', card: 'TALL', detail: 'SIMPLE', date: 'false', weather: '63,100,20,240,9' },
+      'home-storm': { hour: '16.0', weather: '95,80,20,240,21' },
+      'home-above': { hour: '15.4', view: 'ABOVE' },
+      'home-above-evening': { hour: '18.55' },
     })) {
       await tv.open({ weather: '2,40,14,240,14', ...settings })
       await tv.waitFor('a link', home, 60_000)
       await painted()
       const picture = await tv.picture(name)
       expect(scan(picture) === tv.state.url, `the QR code of ${name} cannot be read`)
+      expect(look(picture, [0.25, 0.05, 0.75, 0.9]).varied > 0.01, `there is no sky in ${name}`)
     }
-    await tv.open({ hour: '13.0', weather: '2,40,14,240,21', card: 'TALL', detail: 'SIMPLE', date: 'false' })
+    await tv.open({ hour: '13.0', weather: '2,40,14,240,21', card: 'TALL', detail: 'SIMPLE', date: 'false', view: 'GROUND' })
     await tv.waitFor('a link', home, 60_000)
+  },
+
+  async 'the living sky, where there is no graphics card'() {
+    await tv.open({ hour: '13.0' })
+    await painted()
+    const { why } = await tv.waitFor('a word about the sky', state => state.why, 90_000)
+    expect(/^finished pictures/.test(why!), `it draws with the processor: ${why}`)
+    await tv.waitFor('the picture to stay', state => state.sky && !state.living)
+    await until('nothing of the page to be left', async () => await tv.pages() === 0, 20_000)
+    return why
+  },
+
+  async 'the living sky, when it is told to draw all the same'() {
+    // The processor draws it here, some pictures a minute, so the display is a small one.
+    await tv.size('480x270', '80')
+    try {
+      await tv.open({ hour: '16.0', sky: 'living' })
+      await painted()
+      const { why, living } = await tv.waitFor('the sky, or a word about why not', state => state.living || state.why, 900_000)
+      if (!living) {
+        // The WebView of an old Android cannot read the page. The picture is there all the same.
+        const version = Number(/versionName=(\d+)/.exec(await $`adb shell dumpsys package com.android.webview com.google.android.webview`.quiet().nothrow().text())?.[1] ?? 0)
+        expect(version < 99, `there is no living sky with version ${version} of the WebView: ${why}`)
+        await tv.picture('living-refused')
+        return `version ${version} of the WebView: ${why}`
+      }
+      await Bun.sleep(8000)
+      const one = await tv.picture('living')
+      expect(look(one, [0.25, 0.05, 0.75, 0.9]).varied > 0.01, 'the living sky is one plain colour')
+      expect(await tv.pages() > 0, 'there is no page that draws it')
+      await until('the sky to move', async () => Buffer.compare(one.data, (await tv.picture('living-later')).data) !== 0, 120_000)
+      const ana = await Person.arrive(browser)
+      await ana.scan(display)
+      await ana.playLink(`${films.origin}/film.mp4`)
+      await tv.allow()
+      await tv.waitFor('the film', state => state.phase === 'LIVE', 60_000)
+      await until('the cast to have the memory of the sky', async () => await tv.pages() === 0, 15_000)
+      await shows('film', 'living-film')
+      await tv.press('MEDIA_STOP')
+      await tv.waitFor('home', home, 30_000)
+      await tv.waitFor('a finished picture again', state => state.sky && !state.living, 20_000)
+      await tv.picture('living-after-the-film')
+      await ana.leave()
+      return why
+    } finally {
+      await tv.size()
+      await tv.open({ hour: '13.0', sky: '' })
+      await tv.waitFor('a link', home, 60_000)
+    }
   },
 
   async 'it announces itself, and finds displays nearby'() {

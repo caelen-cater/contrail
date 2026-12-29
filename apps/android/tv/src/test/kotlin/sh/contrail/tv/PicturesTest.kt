@@ -1,7 +1,6 @@
 package sh.contrail.tv
 
 import android.app.Application
-import android.graphics.BitmapFactory
 import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,7 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
@@ -24,10 +22,12 @@ import java.time.ZonedDateTime
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import sh.contrail.core.DeviceKind
 import sh.contrail.engine.CardShape
+import sh.contrail.engine.Outlook
 import sh.contrail.engine.Place
 import sh.contrail.engine.QrMatrix
 import sh.contrail.engine.Settings
@@ -45,13 +45,10 @@ import sh.contrail.shared.display.NoticePane
 import sh.contrail.shared.display.Prompt
 import sh.contrail.shared.display.Question
 import sh.contrail.shared.display.words
-import sh.contrail.sky.Scene
-import sh.contrail.sky.World
+import sh.contrail.shared.display.worldOf
+import sh.contrail.shared.sky.Pictures
 
-/**
- * Pictures of what stands in front of the sky, made on a computer without a television. Look at them in
- * tv/build/pictures. The skies come from `./gradlew :sky:paint`, and without them the ground is plain.
- */
+/** Pictures of the screens, made on a computer without a television. Look at them in tv/build/pictures. The skies are the finished ones that the app has with it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "en-rUS-w960dp-h540dp-land-xhdpi", application = Application::class)
@@ -65,60 +62,77 @@ class PicturesTest {
     private fun picture(name: String, content: @Composable () -> Unit) =
         captureRoboImage(File(System.getProperty("contrail.pictures"), "$name.png").path) { content() }
 
+    private val pictures = Pictures(RuntimeEnvironment.getApplication().assets)
+
+    /** The sky of an hour, as a display has it that cannot draw it. */
+    private fun sky(hour: Double, weather: Weather?, view: Outlook) =
+        checkNotNull(pictures.paint(worldOf(weather, settings.copy(view = view)).copy(hour = hour).at(0), 1920, 1080))
+
     @Composable
-    private fun Sky(name: String) {
-        val file = File(System.getProperty("contrail.skies"), "$name.png")
-        val image = remember(name) { if (file.exists()) BitmapFactory.decodeFile(file.path).asImageBitmap() else null }
-        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(Color(0xFF4A7AB0)))
-    }
+    private fun Sky(picture: Pictures.Picture) = Image(picture.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
 
     /** The home screen, with everything in its place. */
     @Composable
-    private fun Home(sky: String, hour: Double, view: View = home, settings: Settings = this.settings, front: @Composable () -> Unit = {}) = Measured {
+    private fun Home(hour: Double, view: View = home, settings: Settings = this.settings, from: Outlook = Outlook.GROUND, front: @Composable () -> Unit = {}) = Measured {
         val noon = ZonedDateTime.of(2026, 12, 25, hour.toInt(), (hour % 1 * 60).toInt(), 0, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val look = remember { Scene.guess(World(noon, lat = 41.88, lon = -87.63, weather = view.weather?.let { World.Report(it.code, it.cloud, it.wind, 240.0) }, hour = hour)) }
+        val sky = remember { sky(hour, view.weather, from) }
         val motion = remember { FaceMotion() }
         LaunchedEffect(Unit) { motion.show() }
         Box(Modifier.fillMaxSize()) {
             Sky(sky)
-            Face(view, settings, look, motion, now = noon)
+            Face(view, settings, sky.look, motion, now = noon, frost = sky.blurred)
             front()
         }
     }
 
+    /** The same moments as the pictures of the receiver for Linux in docs/home-screens. */
     @Test
-    fun `home by day`() = picture("home-day") { Home("noon", 13.0) }
+    fun `home by day`() = picture("home-day") { Home(14.2) }
 
     @Test
-    fun `home in the evening`() = picture("home-evening") { Home("evening", 18.5) }
+    fun `home in the evening`() = picture("home-evening") { Home(18.5) }
 
     @Test
-    fun `home at night`() = picture("home-night") { Home("night", 22.5, home.copy(weather = fair.copy(isDay = false))) }
+    fun `home at night`() = picture("home-night") { Home(21.4, home.copy(weather = fair.copy(isDay = false))) }
+
+    @Test
+    fun `home above the clouds`() {
+        for ((name, hour) in mapOf("day" to 15.4, "evening" to 18.55, "night" to 21.6)) picture("above-$name") { Home(hour, from = Outlook.ABOVE) }
+    }
+
+    /** Every weather that there are pictures of, by day and in the evening light. */
+    @Test
+    fun `home in every weather`() {
+        val codes = mapOf("clear" to (0 to 2), "overcast" to (3 to 100), "fog" to (45 to 100), "rain" to (63 to 100), "snow" to (73 to 100), "thunder" to (95 to 90))
+        for ((name, code) in codes) for ((when_, hour) in mapOf("day" to 13.2, "evening" to 18.3, "night" to 22.0)) {
+            picture("weather-$name-$when_") { Home(hour, home.copy(weather = fair.copy(code = code.first, cloud = code.second, isDay = hour < 19))) }
+        }
+    }
 
     @Test
     fun `home with everything on it`() = picture("home-detailed") {
-        Home("dusk", 19.2, home.copy(weather = fair.copy(isDay = false)), settings.copy(card = CardShape.WIDE, showDate = true, weather = WeatherDetail.DETAILED))
+        Home(19.2, home.copy(weather = fair.copy(isDay = false)), settings.copy(card = CardShape.WIDE, showDate = true, weather = WeatherDetail.DETAILED))
     }
 
     @Test
     fun `home with a server of one's own`() {
         val own = "https://192.168.1.5:8443/c/mfrggzdfmztwq2lknnwg?r=192.168.1.5%3A8443#k=AAECAwQFBgcICQoLDA0ODw"
-        picture("home-own-server") { Home("noon", 11.18, home.copy(pairing = pairing.copy(site = "https://192.168.1.5:8443", url = own, qr = QrMatrix.of(own)))) }
+        picture("home-own-server") { Home(11.18, home.copy(pairing = pairing.copy(site = "https://192.168.1.5:8443", url = own, qr = QrMatrix.of(own)))) }
     }
 
     @Test
     fun `home without a connection`() = picture("home-offline") {
-        Home("rain", 15.0, home.copy(pairing = View.Pairing(null, "contrail.sh", null, null, View.Problem.OFFLINE), weather = fair.copy(code = 63, cloud = 100)))
+        Home(15.0, home.copy(pairing = View.Pairing(null, "contrail.sh", null, null, View.Problem.OFFLINE), weather = fair.copy(code = 63, cloud = 100)))
     }
 
     @Test
     fun `someone new`() = picture("prompt") {
-        Home("noon", 13.0) { Prompt(View.Approval(1, "Sam's laptop", DeviceKind.Laptop, null, SystemClock.elapsedRealtime() + 60_000, 0), { _, _ -> }) }
+        Home(13.0) { Prompt(View.Approval(1, "Sam's laptop", DeviceKind.Laptop, null, SystemClock.elapsedRealtime() + 60_000, 0), { _, _ -> }) }
     }
 
     @Test
     fun `someone new and no remote yet`() = picture("prompt-number") {
-        Home("evening", 18.5) { Prompt(View.Approval(1, "Sam's laptop", DeviceKind.Laptop, "47", SystemClock.elapsedRealtime() + 60_000, 2), { _, _ -> }) }
+        Home(18.5) { Prompt(View.Approval(1, "Sam's laptop", DeviceKind.Laptop, "47", SystemClock.elapsedRealtime() + 60_000, 2), { _, _ -> }) }
     }
 
     private val film = View.Cast("Sam's laptop", "Moonrise Kingdom", live = false, soundOnly = false, paused = true, busy = false, position = 2_143_000, duration = 5_640_000, at = 0)
@@ -149,7 +163,7 @@ class PicturesTest {
     @Composable
     private fun Cast(content: @Composable BoxScope.() -> Unit) = Measured {
         Box(Modifier.fillMaxSize()) {
-            Sky("morning")
+            Sky(remember { sky(7.4, null, Outlook.GROUND) })
             content()
         }
     }
@@ -157,7 +171,7 @@ class PicturesTest {
     @Test
     fun `the settings`() = panel("settings") { MainPage(home, settings, emptyList()) }
 
-    private fun panel(name: String, page: @Composable () -> Unit) = picture(name) { Home("noon", 13.0) { SettingsFrame { page() } } }
+    private fun panel(name: String, page: @Composable () -> Unit) = picture(name) { Home(13.0) { SettingsFrame { page() } } }
 
     @Test
     fun `the settings of the home screen`() = panel("settings-home") { HomePage(settings, {}, {}) }

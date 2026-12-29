@@ -16,25 +16,27 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import sh.contrail.engine.Approval
 import sh.contrail.engine.CardShape
+import sh.contrail.engine.Outlook
 import sh.contrail.engine.Place
 import sh.contrail.engine.Weather
 import sh.contrail.engine.WeatherDetail
 import sh.contrail.shared.Device
 import sh.contrail.shared.Displays
-import sh.contrail.shared.sky.SkyPainter
+import sh.contrail.shared.sky.SkyStage
 
 // The doors that tests use. They are only in debug builds: the one that people get has none of this.
 
 private var staged: Staged? = null
 private var telling = false
-private val painter = MutableStateFlow<SkyPainter?>(null)
+private val stage = MutableStateFlow<SkyStage?>(null)
 
 /** Takes settings from whoever starts the app, and tells the log what is on the display, the link included. */
 @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-internal fun prepareForTests(context: Context, intent: Intent, device: Device, sky: SkyPainter) {
-    painter.value = sky
+internal fun prepareForTests(context: Context, intent: Intent, device: Device, sky: SkyStage) {
+    stage.value = sky
     val given = intent.extras
     if (given != null && !given.isEmpty) {
+        sky.wish = given.getString("sky")
         val hour = given.getString("hour")?.toDouble()
         staged = Staged(
             hour,
@@ -50,6 +52,7 @@ internal fun prepareForTests(context: Context, intent: Intent, device: Device, s
                 approval = given.getString("approval")?.let(Approval::valueOf) ?: old.approval,
                 card = given.getString("card")?.let(CardShape::valueOf) ?: old.card,
                 weather = given.getString("detail")?.let(WeatherDetail::valueOf) ?: old.weather,
+                view = given.getString("view")?.let(Outlook::valueOf) ?: old.view,
                 showDate = given.getString("date")?.toBoolean() ?: old.showDate,
                 place = given.getString("place")?.split(',')?.let { Place.of(it[0], it[1].toDouble(), it[2].toDouble(), it.getOrNull(3)) } ?: old.place,
             )
@@ -64,12 +67,13 @@ internal fun prepareForTests(context: Context, intent: Intent, device: Device, s
     if (telling) return
     telling = true
     GlobalScope.launch {
-        combine(device.receiver.view, device.receiver.devices, device.settings.values, painter.filterNotNull().flatMapLatest { it.look }) { view, devices, settings, look ->
+        val sky = stage.filterNotNull().flatMapLatest { sky -> combine(sky.look, sky.living, sky.said) { look, living, said -> Triple(look != null, living, said) } }
+        combine(device.receiver.view, device.receiver.devices, device.settings.values, sky) { view, devices, settings, (there, living, said) ->
             JSONObject()
                 .put("phase", view.phase.name).put("url", view.pairing.url).put("code", view.pairing.code?.joinToString("")).put("site", view.pairing.site)
                 .put("problem", view.pairing.problem?.name).put("approval", view.approval?.name).put("number", view.approval?.number)
                 .put("title", view.cast?.title).put("by", view.cast?.by).put("paused", view.cast?.paused).put("sound", view.cast?.soundOnly).put("position", view.cast?.let { it.position / 5000 * 5 })
-                .put("notice", view.notice?.name).put("devices", devices.size).put("volume", settings.volume).put("sky", look != null).toString()
+                .put("notice", view.notice?.name).put("devices", devices.size).put("volume", settings.volume).put("sky", there).put("living", living).put("why", said).toString()
         }.distinctUntilChanged().collect { Log.i("ContrailState", it) }
     }
 }

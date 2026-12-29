@@ -203,7 +203,7 @@ data class PhoneSettings(
 /** The mark on the start screen, and the name of the display where its own home screen has it. */
 @Composable
 private fun TopBar(view: SendView, page: Page, look: Look, onPicture: Boolean, hands: Hands, onPage: (Page) -> Unit, modifier: Modifier) {
-    val ink = remember(look) { Ink.on(look, null) }
+    val ink = remember(look) { Ink.on(look) }
     val colour = if (onPicture) Color.White else ink.name
     val halo = if (onPicture) Color.Black.copy(alpha = .4f) else ink.nameHalo
     val start = page == Page.MAIN && (view.scene == Scene.HOME || view.scene == Scene.SEVERAL)

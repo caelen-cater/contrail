@@ -36,13 +36,14 @@ import sh.contrail.engine.Phase
 import sh.contrail.engine.Settings
 import sh.contrail.engine.Shown
 import sh.contrail.engine.View
+import sh.contrail.engine.Weather
 import sh.contrail.shared.design.Measured
 import sh.contrail.shared.design.Tokens
 import sh.contrail.shared.media.Picture
 import sh.contrail.shared.media.ReceivingPlayer
-import sh.contrail.shared.sky.SkyPainter
+import sh.contrail.shared.sky.SkyStage
 import sh.contrail.shared.sky.SkyView
-import sh.contrail.sky.Scene
+import sh.contrail.sky.Outlook
 import sh.contrail.sky.World
 
 /**
@@ -60,7 +61,7 @@ fun Display(
     view: View,
     settings: Settings,
     player: ReceivingPlayer,
-    painter: SkyPainter,
+    sky: SkyStage,
     onShown: (Shown) -> Unit,
     onAnswer: (prompt: Long, allow: Boolean, remember: Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -85,7 +86,7 @@ fun Display(
                 next == Shown.HOME -> {
                     home = true
                     // The black lifts on a sky that is there, or on the colours of the hour where that takes too long.
-                    withTimeoutOrNull(1_000) { snapshotFlow { painter.look.value != null || painter.failed.value }.first { it } }
+                    withTimeoutOrNull(1_000) { snapshotFlow { sky.look.value != null }.first { it } }
                     coroutineScope {
                         launch { black.animateTo(0f, tween(Tokens.Motion.arrive, easing = LinearEasing)) }
                         launch { motion.enter() }
@@ -122,11 +123,13 @@ fun Display(
     Box(modifier.fillMaxSize().background(if (home) Color.Transparent else Color.Black)) {
         if (shown != Shown.HOME || view.phase != Phase.HOME) Picture(player)
         if (home) {
-            SkyView(painter, world)
-            val look by painter.look.collectAsStateWithLifecycle()
+            SkyView(sky, world)
+            val look by sky.look.collectAsStateWithLifecycle()
+            val living by sky.living.collectAsStateWithLifecycle()
+            val picture by sky.picture.collectAsStateWithLifecycle()
             // Until there is a picture, the words wear what the hour will ask for.
-            val guess = remember(world, look == null) { Scene.guess(world.copy(now = System.currentTimeMillis())) }
-            Face(view, settings, look ?: guess, motion, drifting, now, onGlass = painter::face)
+            val guess = remember(world, look == null) { sky.guess() }
+            Face(view, settings, look ?: guess, motion, drifting, now, moves = living, frost = picture?.blurred, { sky.cover.value }, { drift }, sky::panes)
         }
         Box(Modifier.fillMaxSize().drawBehind { if (black.value > 0f) drawRect(Color.Black, alpha = black.value) })
 
@@ -146,13 +149,13 @@ fun Display(
 
 private val DRIFT = listOf(Offset(0f, 0f), Offset(6f, 3f), Offset(3f, 8f), Offset(-5f, 5f), Offset(-7f, -2f), Offset(-2f, -7f), Offset(5f, -5f))
 
-/** The place and the weather, as the sky wants them. The time is its own. */
+/** The place, the weather and the view, as the sky wants them. The time is its own. */
 @Composable
-fun rememberWorld(view: View, settings: Settings): World = remember(view.weather, settings.place) {
-    World(
-        now = 0,
-        lat = settings.place?.lat,
-        lon = settings.place?.lon,
-        weather = view.weather?.let { World.Report(it.code, it.cloud, it.wind, it.windFrom.toDouble()) },
-    )
-}
+fun rememberWorld(view: View, settings: Settings): World = remember(view.weather, settings.place, settings.view) { worldOf(view.weather, settings) }
+
+fun worldOf(weather: Weather?, settings: Settings) = World(
+    lat = settings.place?.lat,
+    lon = settings.place?.lon,
+    weather = weather?.run { World.Report(code, cloud, wind, windFrom.toDouble(), celsius, sky.low, sky.mid, sky.high, sky.sight, sky.depth, at) },
+    outlook = Outlook.valueOf(settings.view.name),
+)

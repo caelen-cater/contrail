@@ -38,17 +38,18 @@ import sh.contrail.shared.display.Display
 import sh.contrail.shared.display.PaneButton
 import sh.contrail.shared.display.PaneButtons
 import sh.contrail.shared.display.rememberWorld
-import sh.contrail.shared.sky.SkyPainter
+import sh.contrail.shared.sky.SkyStage
 
 /** This tablet or phone as a display that stands somewhere: the same one as on a television, for a finger. */
 class DisplayActivity : ComponentActivity() {
     private lateinit var device: Device
-    private val sky = SkyPainter()
+    private lateinit var sky: SkyStage
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val phone = Phone.get(this)
         device = Device.get(this, phone.kind, phone.app)
+        sky = staged(SkyStage(this))
         prepareDisplayForTests(device)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -84,7 +85,7 @@ class DisplayActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Stand(device: Device, sky: SkyPainter, onLeave: () -> Unit) {
+private fun Stand(device: Device, sky: SkyStage, onLeave: () -> Unit) {
     val view by device.receiver.view.collectAsStateWithLifecycle()
     val settings by device.settings.values.collectAsStateWithLifecycle()
     var asked by remember { mutableIntStateOf(0) }

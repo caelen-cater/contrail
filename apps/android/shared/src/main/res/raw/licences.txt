@@ -20,6 +20,7 @@ Under the BSD licence below
 
 In the public domain
   The map of the moon, by NASA (Lunar Reconnaissance Orbiter)
+  The stars, from the Bright Star Catalogue of Yale University, 5th revised edition (D. Hoffleit and W. H. Warren Jr., 1991)
 
 Weather data by Open-Meteo.com, under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 

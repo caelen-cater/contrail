@@ -283,8 +283,12 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 ## Android
 
 - **No Google Play services.** One receiver then runs on Google TV and Fire TV alike.
-- **The sky is drawn natively, with the shaders of the receiver for Linux.** Not every Fire TV has a good WebView. The shaders are copied by a script and the numbers compared by a test, so there is one sky and not two.
-- **Everything that can be plain Kotlin is.** The receiver without its pixels and the sky run on any computer, so the conformance suite and pictures of the sky need no emulator.
+- **Every device shows a finished picture of the sky at once, and most televisions only ever show those.** They were drawn beforehand by the same engine at its best step. A stick has 1.5 to 2 GB of memory and a graphics card with a hundredth of the speed that the engine wants.
+- **The living sky is the engine of all other displays, in a WebView under the native words.** Seven thousand lines in another language would be a second sky to look after, and that is how the first one grew old. The WebView of Android TV and of Fire OS is a current Chromium with WebGL 2, and where it is not, or where the card is too slow, the picture stays.
+- **The page in the WebView reaches nothing.** It is served out of the app at an address that no name server knows, everything else it could ask for is answered with "not found", and it talks to the app over one message port, not over an object of the app's that a page could call.
+- **The living sky has to be better than the picture in front of it.** At its plainest step the engine draws a sixth of the pixels, which looks softer than the finished picture, so a device that cannot do more keeps the picture. What was found is remembered until the app or its WebView is another one.
+- **When a cast begins, the page and its process are ended.** A film needs the memory, and the picture is there again in a moment.
+- **Everything that can be plain Kotlin is.** The receiver without its pixels, and which finished pictures make the sky of a moment, run on any computer, so the conformance suite and pictures of every screen need no emulator.
 - **The apps start at Android 9**, which is Fire OS 7. Older televisions are few, and pictures, services and secure keys work differently on them.
 - **The apps target Android 16.** From 17 on, an app has to ask for permission before it may talk to its own network.
 - **A small HTTP server of our own** takes the sockets of devices nearby and serves files. Android has none, and the two requests it has to know are fewer lines than a library's setup.

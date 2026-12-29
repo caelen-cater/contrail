@@ -30,6 +30,9 @@ export interface State {
   volume?: number
   /** Whether the sky behind the home screen is painted. */
   sky?: boolean
+  /** Whether that is the living one, and what the app says about it. */
+  living?: boolean
+  why?: string
 }
 
 export class Television {
@@ -200,6 +203,17 @@ export class Television {
     const bytes = Buffer.from(await $`adb ${this.device} exec-out screencap -p`.quiet().arrayBuffer())
     writeFileSync(join(this.folder, `${String(++this.#pictures).padStart(2, '0')}-${name}.png`), bytes)
     return PNG.sync.read(bytes)
+  }
+
+  /** How many processes the system has started to draw pages for our app. */
+  async pages(): Promise<number> {
+    return (await $`adb ${this.device} shell ps -A`.quiet().nothrow().text()).split('\n').filter(line => /webview.*sandboxed_process/.test(line)).length
+  }
+
+  /** Another size for the display, or its own again. */
+  async size(size?: string, density?: string): Promise<void> {
+    await $`adb ${this.device} shell ${`wm size ${size ?? 'reset'}; wm density ${density ?? 'reset'}`}`.quiet()
+    await Bun.sleep(2000)
   }
 
   close(): void {

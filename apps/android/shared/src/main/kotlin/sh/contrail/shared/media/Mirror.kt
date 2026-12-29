@@ -81,7 +81,7 @@ internal class Mirror(
     }
 
     private var generation = 0L
-    private var fingerprint: String? = null
+    private var session: String? = null
     private var described = false
     private val early = ArrayList<RtcCandidate>()
     private var sound: AudioTrack? = null
@@ -109,11 +109,11 @@ internal class Mirror(
     ) { "no connection could be made" }
 
     /** Whether an offer comes from the connection that is open already, and only renews it. */
-    fun isFrom(sdp: String) = fingerprint != null && fingerprint == fingerprintOf(sdp)
+    fun isFrom(sdp: String) = session != null && session == sessionOf(sdp)
 
     fun offer(offer: RtcDescription) {
         generation = offer.generation
-        fingerprint = fingerprintOf(offer.sdp)
+        session = sessionOf(offer.sdp)
         described = false
         val mine = offer.generation
         connection.setRemoteDescription(
@@ -278,10 +278,14 @@ internal class Mirror(
         override fun onSetFailure(error: String?) = onMain { report(MediaEvent.Refused(generation, error.orEmpty())) }
     }
 
-    private companion object {
-        const val MEASURE_EVERY = 5_000L
+    internal companion object {
+        private const val MEASURE_EVERY = 5_000L
 
-        fun fingerprintOf(sdp: String) = Regex("""^a=fingerprint:(.*)$""", RegexOption.MULTILINE).find(sdp)?.groupValues?.get(1)?.trim()
+        /**
+         * Every connection has a number of its own in the line that begins with `o=`. Its certificate is no sign of it:
+         * the page that sends has the same one for all connections to a display.
+         */
+        fun sessionOf(sdp: String) = Regex("""^o=\S+ (\S+) """, RegexOption.MULTILINE).find(sdp)?.groupValues?.get(1)
     }
 }
 

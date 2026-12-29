@@ -13,11 +13,13 @@ import kotlinx.coroutines.launch
 import sh.contrail.engine.Approval
 import sh.contrail.engine.sending.Told
 import sh.contrail.shared.Device
+import sh.contrail.shared.sky.SkyStage
 import sh.contrail.sky.World
 
 // The doors that tests use. They are only in debug builds: the one that people get has none of this.
 
 private var hour: Double? = null
+private var wish: String? = null
 private var telling = false
 
 /** Takes settings from whoever starts the app, and tells the log what the screens show. */
@@ -25,6 +27,7 @@ private var telling = false
 internal fun prepareForTests(context: Context, intent: Intent) {
     val given = intent.extras
     given?.getString("hour")?.let { hour = it.toDouble() }
+    given?.getString("sky")?.let { wish = it }
     val phone = Phone.get(context)
     phone.settings.change { old ->
         old.copy(
@@ -41,6 +44,14 @@ internal fun prepareForTests(context: Context, intent: Intent) {
 }
 
 internal fun staged(world: World): World = hour?.let { world.copy(hour = it) } ?: world
+
+/** What the test wants of the sky, and tells the log what it is. */
+@OptIn(DelicateCoroutinesApi::class)
+internal fun staged(sky: SkyStage): SkyStage {
+    sky.wish = wish
+    GlobalScope.launch { sky.said.collect { Log.i("ContrailSky", it) } }
+    return sky
+}
 
 /** This device as a display says what the television says, for the same tests. */
 @OptIn(DelicateCoroutinesApi::class)

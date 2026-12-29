@@ -4,12 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
 import sh.contrail.shared.Device
-import sh.contrail.shared.sky.SkyPainter
+import sh.contrail.shared.sky.SkyStage
 
 // The doors that tests use are only in debug builds.
 
 @Suppress("UNUSED_PARAMETER")
-internal fun prepareForTests(context: Context, intent: Intent, device: Device, sky: SkyPainter) {}
+internal fun prepareForTests(context: Context, intent: Intent, device: Device, sky: SkyStage) {}
 
 internal fun forTests(): Staged? = null
 

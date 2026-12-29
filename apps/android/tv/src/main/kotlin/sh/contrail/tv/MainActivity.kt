@@ -11,18 +11,19 @@ import androidx.core.view.WindowInsetsControllerCompat
 import sh.contrail.core.DeviceKind
 import sh.contrail.shared.Device
 import sh.contrail.shared.logToSystem
-import sh.contrail.shared.sky.SkyPainter
+import sh.contrail.shared.sky.SkyStage
 
 /** The whole app: a display that waits, and shows what is cast to it. */
 class MainActivity : ComponentActivity() {
     private lateinit var device: Device
     private val remote = Remote()
-    private val sky = SkyPainter()
+    private lateinit var sky: SkyStage
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         logToSystem()
         device = Device.get(this, DeviceKind.Tv, "contrail-tv/${BuildConfig.VERSION_NAME}")
+        sky = SkyStage(this)
         prepareForTests(applicationContext, intent, device, sky)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {

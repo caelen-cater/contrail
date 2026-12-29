@@ -39,6 +39,7 @@ import sh.contrail.core.readRelayAddress
 import sh.contrail.engine.Approval
 import sh.contrail.engine.CardShape
 import sh.contrail.engine.ClockStyle
+import sh.contrail.engine.Outlook
 import sh.contrail.engine.Settings
 import sh.contrail.engine.Town
 import sh.contrail.engine.UnitChoice
@@ -49,7 +50,7 @@ import sh.contrail.shared.design.LocalMeasures
 import sh.contrail.shared.design.Tokens
 import sh.contrail.shared.display.Pane
 
-internal enum class Page { MAIN, NAME, HOME, WEATHER, CARD, PLACE, UNIT, CLOCK, WHO, DEVICES, SERVER, ABOUT, LICENCES }
+internal enum class Page { MAIN, NAME, HOME, VIEW, WEATHER, CARD, PLACE, UNIT, CLOCK, WHO, DEVICES, SERVER, ABOUT, LICENCES }
 
 /** The settings, on a pane over the sky, for a remote with four arrows and one button. */
 @Composable
@@ -99,6 +100,14 @@ fun SettingsPanel(device: Device, view: View, settings: Settings, onClose: () ->
                     },
                 )
                 Page.HOME -> HomePage(settings, change, go, left)
+                Page.VIEW -> ChoicePage(
+                    "View of the sky", null, settings.view,
+                    listOf(
+                        Choice(Outlook.GROUND, "From the ground", "A bay, under the weather there is."),
+                        Choice(Outlook.ABOVE, "Above the clouds", "As from the window of an aircraft."),
+                        Choice(Outlook.TURNS, "Take turns", "Each for half an hour."),
+                    ),
+                ) { choice -> change { it.copy(view = choice) }; back() }
                 Page.WEATHER -> ChoicePage(
                     "Weather", null, settings.weather,
                     listOf(
@@ -154,7 +163,7 @@ internal fun MainPage(
 ) {
     PanelPage("Settings") {
         Line("Name", settings.name, first = from == null || from == Page.NAME) { go(Page.NAME) }
-        Line("Home screen", "Clock, weather and card", first = from == Page.HOME) { go(Page.HOME) }
+        Line("Home screen", "Sky, clock and card", first = from == Page.HOME) { go(Page.HOME) }
         Line("Place", settings.place?.name?.ifBlank { "Set" } ?: "Not set", first = from == Page.PLACE) { go(Page.PLACE) }
         Gap()
         Line("Who can cast", settings.approval.words, first = from == Page.WHO) { go(Page.WHO) }
@@ -178,7 +187,17 @@ private val Approval.words
 
 @Composable
 internal fun HomePage(settings: Settings, change: Change, go: (Page) -> Unit, from: Page? = null) = PanelPage("Home screen", "What this display shows when nothing is being cast.") {
-    Switch("Name of the display", settings.showName, first = from == null) { change { it.copy(showName = !it.showName) } }
+    Line(
+        "View of the sky",
+        when (settings.view) {
+            Outlook.GROUND -> "From the ground"
+            Outlook.ABOVE -> "Above the clouds"
+            Outlook.TURNS -> "Take turns"
+        },
+        first = from == null || from == Page.VIEW,
+    ) { go(Page.VIEW) }
+    Gap()
+    Switch("Name of the display", settings.showName) { change { it.copy(showName = !it.showName) } }
     Switch("Clock", settings.showClock) { change { it.copy(showClock = !it.showClock) } }
     Switch("Date", settings.showDate) { change { it.copy(showDate = !it.showDate) } }
     Gap()
@@ -213,7 +232,7 @@ internal fun HomePage(settings: Settings, change: Change, go: (Page) -> Unit, fr
     Line("Code card", if (settings.card == CardShape.TALL) "Tall" else "Wide", first = from == Page.CARD) { go(Page.CARD) }
 }
 
-internal const val PLACE_WORDS = "The home screen then shows its weather, and the sun and the moon where they are. " +
+internal const val PLACE_WORDS = "The home screen then shows its weather, and the sun and the moon as high as they are there. " +
     "Open-Meteo.com is told the place to about a kilometre, and nothing else."
 
 @Composable
@@ -320,7 +339,7 @@ internal fun AboutPage(go: (Page) -> Unit) = PanelPage(
     "Contrail ${BuildConfig.VERSION_NAME}",
     "Put a screen, a video or a file on any display, on the same network or over the internet. Open source, and nobody needs an account.\n\n" +
         "Protected video, as from Netflix or Disney+, cannot be cast: its owners only allow certain devices.\n\n" +
-        "The weather is by Open-Meteo.com, under CC BY 4.0. The map of the moon is by NASA.",
+        "The weather is by Open-Meteo.com, under CC BY 4.0. The map of the moon is by NASA, and the stars are those of the Yale Bright Star Catalogue.",
 ) {
     Line("Licences", "", first = true) { go(Page.LICENCES) }
 }

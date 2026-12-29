@@ -35,12 +35,12 @@ import sh.contrail.engine.sending.Source
 import sh.contrail.phone.ui.Hands
 import sh.contrail.phone.ui.Page
 import sh.contrail.shared.media.sending.CameraFeed
-import sh.contrail.shared.sky.SkyPainter
+import sh.contrail.shared.sky.SkyStage
 
 /** The app that shares: pick a display, pick what it shows, and control it. */
 class MainActivity : ComponentActivity() {
     private lateinit var phone: Phone
-    private val painter = SkyPainter()
+    private lateinit var sky: SkyStage
 
     /** Where in the app the person is. It outlives a turn of the phone, and starts afresh with the app. */
     private var page by mutableStateOf(Page.MAIN)
@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
         // The sky goes on behind the buttons of the system, without a white bar under them.
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         phone = Phone.get(this)
+        sky = staged(SkyStage(this, quiet = true))
         prepareForTests(this, intent)
         if (savedInstanceState == null) {
             // What the system asked for an earlier one has no answer any more, if that one was ended in the meantime.
@@ -62,7 +63,7 @@ class MainActivity : ComponentActivity() {
         } else {
             page = Page.entries[savedInstanceState.getInt(PAGE)]
         }
-        setContent { Sharing(phone, painter, page, mayScan, soundBlocked, hands, onPage = ::go, onAway = { moveTaskToBack(true) }) }
+        setContent { Sharing(phone, sky, page, mayScan, soundBlocked, hands, onPage = ::go, onAway = { moveTaskToBack(true) }) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -83,16 +84,6 @@ class MainActivity : ComponentActivity() {
         if (soundBlocked && allowed(Manifest.permission.RECORD_AUDIO)) sound(true)
     }
 
-    override fun onResume() {
-        super.onResume()
-        painter.still(false)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        painter.still(true)
-    }
-
     override fun onStop() {
         super.onStop()
         phone.back()
@@ -100,7 +91,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        painter.close()
+        sky.close()
     }
 
     private fun allowed(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
