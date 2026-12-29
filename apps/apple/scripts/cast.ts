@@ -43,9 +43,9 @@ async function step(name: string, work: () => Promise<unknown>, again?: () => Pr
 const patience = isLinux ? 120 : 45
 const live = (state = 'playing') => until(`the display to be ${state}`, async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === state }, patience)
 const moves = async () => {
-  // A display on Linux says where it is every few seconds only.
+  // A display on Linux says where it is every few seconds only, and for a moment it may still speak of what was on before.
   const before = (await look()).cast!.position
-  await until(`it to move on from ${before}`, async () => (await look()).cast!.position > before + 1000, 15)
+  await until(`it to move on from ${before}`, async () => ((await look()).cast?.position ?? 0) > before + 1000, isLinux ? patience : 15)
 }
 
 await step('somebody new is let in', async () => {
