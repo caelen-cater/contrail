@@ -10,6 +10,7 @@ on:
     inputs:
       only: { description: 'How the names of the wanted ones begin, with commas. Empty means all', type: string, default: '' }
       size: { description: 'Pixels', type: string, default: '1920x1080' }
+      list: { description: 'For the home screen of displays, or for the page that sends', type: choice, options: [home, site], default: home }
       quality: { description: 'How finely they are drawn', type: choice, options: [best, good, low], default: best }
 
 permissions:
@@ -29,9 +30,9 @@ jobs:
         with: { node-version: 24 }
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
         working-directory: e2e/graphics
-      - run: node shoot.mjs shots --part "$PART/12" --only "$ONLY" --size "$SIZE" --quality "$QUALITY"
+      - run: node shoot.mjs shots --part "$PART/12" --only "$ONLY" --size "$SIZE" --quality "$QUALITY" --list "$LIST"
         working-directory: apps/receiver-linux/stills
-        env: { PLAYWRIGHT: '${{ github.workspace }}/e2e/graphics/', PART: '${{ matrix.part }}', ONLY: '${{ inputs.only }}', SIZE: '${{ inputs.size }}', QUALITY: '${{ inputs.quality }}' }
+        env: { PLAYWRIGHT: '${{ github.workspace }}/e2e/graphics/', PART: '${{ matrix.part }}', ONLY: '${{ inputs.only }}', SIZE: '${{ inputs.size }}', QUALITY: '${{ inputs.quality }}', LIST: "${{ inputs.list == 'site' && '../../../site/tools/skies.mjs' || './stills.mjs' }}" }
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'part-${{ matrix.part }}', path: apps/receiver-linux/stills/shots, retention-days: 3, compression-level: 0, if-no-files-found: ignore }
@@ -47,7 +48,9 @@ jobs:
         with: { pattern: part-*, path: shots, merge-multiple: true }
       - run: |
           pip install --quiet --break-system-packages pillow
-          python3 apps/receiver-linux/stills/finish.py shots apps/receiver-linux/ui/screens/sky/stills
+          if [ "$LIST" = site ]; then mkdir -p site/skies/raw && mv shots/*.png site/skies/raw/ && python3 site/tools/skies.py && mv site/assets/sky-*.webp apps/receiver-linux/ui/screens/sky/stills/
+          else python3 apps/receiver-linux/stills/finish.py shots apps/receiver-linux/ui/screens/sky/stills; fi
+        env: { LIST: '${{ inputs.list }}' }
       - uses: actions/upload-artifact@v7
         with: { name: stills, path: apps/receiver-linux/ui/screens/sky/stills, retention-days: 7 }
       - uses: actions/upload-artifact@v7
