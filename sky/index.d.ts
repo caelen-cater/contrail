@@ -36,3 +36,8 @@ export interface Options { quality?: Quality | 'auto'; seed?: number; parts?: { 
 export function makeSky(canvas: HTMLCanvasElement, options?: Options): Promise<Sky>
 /** A direction by its bearing (0 north, 90 east) and its height over the horizon, in degrees. */
 export function towards(bearing: number, height: number): [number, number, number]
+/** Aircraft that cross a view now and then, and the trails of those that crossed before, for any moment. */
+export function traffic(time: number, view: {
+  at: Vector; /** which way the camera looks, in degrees */ bearing: number; seed?: number; from?: 'ground' | 'above'
+  /** at the height of the aircraft, metres a second to the east and to the south */ wind?: [number, number]; /** how long trails last in this air, 0 to 1 */ damp?: number; /** so many trails at once */ most?: number
+}): (Flight & { /** seconds since it was nearest */ since: number })[]
