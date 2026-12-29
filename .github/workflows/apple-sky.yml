@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       machine: { description: 'macos-26 (Apple), macos-26-intel', default: 'macos-26-intel' }
-      try: { description: 'What gl-try is asked for, several with a semicolon between', default: '' }
+      try: { description: 'What gl-try is asked for, several with a semicolon between, or compile <way> <word> (scripts/metallib.sh)', default: '' }
 
 permissions:
   contents: read
@@ -58,7 +58,13 @@ jobs:
       - name: Draw
         env: { ASKED: '${{ inputs.try }}' }
         run: |
-          printf '%s\n' "${ASKED:-triangle;parts;sky good 640x360 hill-noon,beside,w-rain world}" | tr ';' '\n' | while read -r words; do echo "== $words"; .build/release/gl-try build build/pictures $words || echo "$words" >> build/failed; done
+          printf '%s\n' "${ASKED:-triangle;parts;sky good 640x360 hill-noon,beside,w-rain world}" | tr ';' '\n' | while read -r words; do
+            echo "== $words"
+            case $words in
+              compile*) scripts/metallib.sh build macosx ${words#compile} ;;
+              *) .build/release/gl-try build build/pictures $words || echo "$words" >> build/failed ;;
+            esac
+          done
           [ ! -f build/failed ]
       - name: For Apple TV
         if: success() || failure()
