@@ -125,11 +125,13 @@ const tests: Record<string, Test> = {
 
     const slider = sam.page.getByRole('slider', { name: 'Position' })
     await slider.focus()
+    // The slider moves in whole seconds, and a moment after the display has stopped the film.
+    const follows = (who: Person, position: number) => until('the slider to be where the film is', async () => near(await who.page.getByRole('slider', { name: 'Position' }).evaluate(input => (input as HTMLInputElement).valueAsNumber * 1000), position, 1000), 10_000)
     const before = (await receiver.status()).cast.media!.position
+    await follows(sam, before)
     await sam.page.keyboard.press('ArrowRight')
     const jumped = await receiver.waitFor('a jump of ten seconds', ({ cast }) => near(cast.media?.position, before + 10_000, 1100), 3000)
-    // The slider moves in whole seconds.
-    await until('the other sender to follow', async () => near(await ana.page.getByRole('slider', { name: 'Position' }).evaluate(input => (input as HTMLInputElement).valueAsNumber * 1000), jumped.cast.media!.position, 1000), 10_000)
+    await follows(ana, jumped.cast.media!.position)
 
     await sam.click(/^Play$/)
     await receiver.waitFor('playing again', ({ cast }) => cast.state === 'playing', 3000)
