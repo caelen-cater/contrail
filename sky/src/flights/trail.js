@@ -250,6 +250,8 @@ void main() {
   vec3 sun0 = keyAt(eye + way * t) * shadeAt(eye + way * t), sun1 = keyAt(eye + way * far) * shadeAt(eye + way * far), above = whiteAt(eye + way * t, upAt(eye + way * t)), below = whiteAt(eye + way * t, -upAt(eye + way * t));
   // the last light of a day is red, but not like paint: some of the pale sky is always in it
   sun0 = mix(sun0, vec3(dot(sun0, vec3(.3, .5, .2))) * vec3(1.12, .95, .88), .34); sun1 = mix(sun1, vec3(dot(sun1, vec3(.3, .5, .2))) * vec3(1.12, .95, .88), .34);
+  // without the sun a bag may not stand out from its curtain by more than a shade, or the trail comes apart in beads
+  float sunny = smoothstep(.05, .8, dot(sun0 + sun1, vec3(.17)) / max(dot(above, vec3(.33)), 1e-6));
   float first = t, left = 1., sum = 0., weight = 0., slow = 0., was = -1., wasAt = 0.; vec3 got = vec3(0.);
   for (int i = 0; i < int(effort.x); i++) {
     if (t >= far || left < .025) break;
@@ -341,8 +343,8 @@ void main() {
       float body = max(1. - exp(-(shade + core) * .9 - dens * size * .6), .45 * thin / dens);
       float often = body * (.2 * exp(-.9 * shade) + .12 * exp(-.32 * shade) + .028 * exp(-.07 * shade)) * (1. + .55 * smoothstep(.1, .95, c)) * mix(1., 1.35 - .5 * clamp(core * .5, 0., 1.), smoothstep(.1, .95, c)); // against the sun most of it still comes on
       vec3 sun = mix(sun0, sun1, clamp((t - first) / max(far - first, 1.), 0., 1.));
-      float upper = .5 + .5 * clamp((q.z - here.y) / here.z, -1., 1.) * (band ? .5 : .9);
-      vec3 round_ = mix(below, above, upper) * mix(1., .62, clamp(core * .6, 0., 1.));
+      float upper = mix(.34, .5, sunny) + mix(.08, band ? .25 : .45, sunny) * clamp((q.z - here.y) / here.z, -1., 1.);
+      vec3 round_ = mix(below, above, upper) * mix(mix(.8, 1., sunny), mix(1.02, .62, sunny), clamp(core * .6, 0., 1.));
       vec3 glow = sun * (one * exp(-shade) + often) + round_ * 1.15;
       if (flash[0].x + flash[2].x > 0.) for (int k = 0; k < 3; k++) { vec3 to = flashAt[k] - way * t; glow += flash[k] / max(dot(to, to), 100.) * .16 * exp(-.5 * core); }
       float kept = exp(-dens * dt);
