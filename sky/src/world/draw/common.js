@@ -117,3 +117,9 @@ float boxAt(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.)) + m
 /** The garden of the house: metres inside its edge. */
 float plotAt(vec2 h) { return -(boxAt(h - vec2(1.5, 3.), vec2(17., 17.)) - 3.); }
 `
+
+export const CHANCE = `
+uniform float dieTurn;
+/** A number between 0 and 1 for a pixel, another one in every frame: what covers a third of a pixel is drawn in a third of the frames. */
+float chance() { return 0.02 + 0.96 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * dieTurn, vec2(0.06711056, 0.00583715)))); }
+`

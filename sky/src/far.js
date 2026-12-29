@@ -102,10 +102,10 @@ vec3 farGround(vec3 at, vec3 ray, float size) {
   return c;
 }
 /** The light of something in the world, as it comes to the eye; the world comes in softly, and ends softly. */
-vec3 laid(vec3 light, vec3 at) {
+vec4 laid(vec3 light, vec3 at) {
   vec2 off = abs(at.xz - vec2(3200.0, -26000.0)); float own = worldThere * (1.0 - smoothstep(0.86, 0.985, max(off.x, off.y) / worldRim));
   if (own < 1.0) { vec3 ray = normalize(at - eye); light = mix(farGround(at, ray, length(at - eye) * 1.1e-3 / sqrt(max(-ray.y, 0.02))), light, own); }
-  return seen(light, at);
+  return under(light, at);
 }
 `
 

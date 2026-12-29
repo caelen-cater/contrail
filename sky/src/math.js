@@ -74,3 +74,5 @@ export function along(t, points) {
   const h = points[i + 1][0] - points[i][0], x = (t - points[i][0]) / h, a = 1 - x
   return points[i][1] * (1 + 2 * x) * a * a + points[i + 1][1] * x * x * (3 - 2 * x) + h * x * a * (lean[i] * a - lean[i + 1] * x)
 }
+/** Whether a ball of radius r around a place (seen from the eye) can be in the picture whose sides are `planes`. */
+export const inside = (planes, x, y, z, r) => { for (let i = 0; i < 4; i++) { const n = planes[i]; if (x * n[0] + y * n[1] + z * n[2] < -r) return false } return true }

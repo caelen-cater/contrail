@@ -1,0 +1,68 @@
+// Few pixels in a frame, many over time. The land and the trails are drawn smaller than they are shown, every frame a
+// little beside the last, and put here into the picture that has gathered so far: there where the camera's way has moved
+// it to, and held within what the pixels round about say now. So a mast that is thinner than a pixel stands still, and
+// the dear parts cost a fraction of what a whole picture of them would.
+import { program, WHOLE } from './gl.js'
+
+// `soft` for something that one can look through (light with its cover), otherwise for what is solid (light, and how much
+// of the clouds lies before it). `away` is how far a thing is: from the depth of a picture, or written down in kilometres.
+const GATHER = soft => `
+in vec2 uv; uniform sampler2D light, away, before, beforeFar;
+uniform mat4 fromClip, fromView, clipBefore; uniform vec3 moved; uniform vec2 full, few, nudge, deep; uniform float fresh, dimmer, keep;
+layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
+float bright(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+${soft ? `
+vec4 press(vec4 c) { return vec4(c.rgb / (1.0 + 1.2 * bright(c.rgb) / max(c.a, 1e-4)), c.a); }
+vec4 loose(vec4 c) { c.a = clamp(c.a, 0.0, 1.0); c.rgb *= min(1.0, 0.8 * c.a / max(bright(c.rgb), 1e-6)); return vec4(c.rgb / max(1.0 - 1.2 * bright(c.rgb) / max(c.a, 1e-4), 0.02), c.a); }
+float farOf(ivec2 c, float slant) { vec4 f = texelFetch(away, c, 0); return f.a > 0.004 ? f.r / f.a : 4000.0; }` : `
+vec4 press(vec4 c) { return vec4(c.rgb / (1.0 + bright(c.rgb)), c.a); }
+vec4 loose(vec4 c) { return vec4(c.rgb / max(1.0 - bright(c.rgb), 0.004), clamp(c.a, 0.0, 1.0)); }
+float farOf(ivec2 c, float slant) { float z = texelFetch(away, c, 0).r; return z >= 1.0 ? 4000.0 : min(deep.x * deep.y / (deep.y - z * (deep.y - deep.x)) * slant * 0.001, 4000.0); }`}
+vec4 old4(vec2 at) {
+  vec2 p = at * full, m = floor(p - 0.5) + 0.5, f = p - m;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w = w1 + w2, a = (m - 1.0) / full, b = (m + w2 / w) / full, c = (m + 2.0) / full;
+  vec4 sum = textureLod(before, vec2(b.x, a.y), 0.0) * w.x * w0.y + textureLod(before, vec2(a.x, b.y), 0.0) * w0.x * w.y + textureLod(before, b, 0.0) * w.x * w.y + textureLod(before, vec2(c.x, b.y), 0.0) * w3.x * w.y + textureLod(before, vec2(b.x, c.y), 0.0) * w.x * w3.y;
+  return max(sum / (w.x * w0.y + w0.x * w.y + w.x * w.y + w3.x * w.y + w.x * w3.y), 0.0);
+}
+void main() {
+  vec2 scale = full / few, p = uv * few - 0.5 - nudge; ivec2 here = ivec2(floor(p + 0.5)), most = ivec2(few) - 1;
+  vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 way = view.xyz / view.w; float slant = length(way) / -way.z; vec3 ray = normalize((fromView * vec4(way, 0.0)).xyz);
+  vec4 sum = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), least = vec4(1e4), top = vec4(0.0); float all = 0.0, best = 0.0, near = 4000.0, own = 0.0, around = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most); vec4 s = press(texelFetch(light, c, 0)); float f = farOf(c, slant);
+    vec2 d = (vec2(here + ivec2(x, y)) - p) * scale; float d2 = dot(d, d), k = exp(-d2 * 1.1), r = exp(-d2 * 0.5 / dot(scale, scale) * 2.0);
+    sum += s * k; all += k; best = max(best, k); own += f * k;
+    mean += s * r; square += s * s * r; around += r; least = min(least, s); top = max(top, s); near = min(near, f);
+  }
+  mean /= around; vec4 spread = sqrt(max(square / around - mean * mean, 0.0)), now = all > 1e-3 ? sum / all : mean; own = all > 1e-3 ? own / all : near;
+  vec4 was = clipBefore * vec4(ray * near * 1000.0 + moved, 1.0); vec2 then = was.xy / was.w * 0.5 + 0.5;
+  bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
+  float count = 0.0; vec4 old = mean;
+  if (!lost) {
+    vec4 o = old4(then), f = textureLod(beforeFar, then, 0.0); o.rgb *= dimmer; old = press(o); count = f.g;
+    float hurry = length((then - uv) * full), calm = 1.0 - smoothstep(0.02, 0.4, hurry);
+    // What fits the neighbours of now stays. Where nothing moves they may all have missed a thin thing, so there is more room.
+    vec4 room = spread * mix(1.5, 4.0, calm) + 0.012 * mean + 0.0015, low = max(mean - room, mix(least - room * 0.3, vec4(-1.0), calm)), high = min(mean + room, mix(top + room * 0.3, vec4(9.0), calm)), kept = clamp(old, min(low, now), max(high, now));
+    float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
+    count *= clamp(1.0 - off * mix(5.0, 1.0, calm), 0.2, 1.0); old = kept; own = mix(own, f.b, clamp(count / (count + best) - 0.2, 0.0, 1.0) * step(abs(f.b - own), 0.2 * own));
+  }
+  float share = count < 0.5 ? 1.0 : best / (count + best); vec4 seen = count < 0.5 ? mix(mean, now, smoothstep(0.05, 0.6, best)) : now;
+  result = loose(mix(old, seen, share)); place = vec4(near, min(count + best, keep), own, 1.0);
+}`
+
+// Lays clouds and trails over what has gathered.
+const COMPOSE = air => `${air}
+in vec2 uv; uniform sampler2D worldLight, worldFar; uniform mat4 fromClip, fromView; uniform vec3 blown; layout(location = 0) out vec4 ink; layout(location = 1) out vec4 far;
+void main() {
+  vec4 back = textureLod(worldLight, uv, 0.0), place = textureLod(worldFar, uv, 0.0); vec2 spot = uv;
+  if (dot(blown, blown) > 0.0) { // the clouds are from a moment ago: the wind has taken them on since
+    vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz); float d = textureLod(cloudsWhere, uv, 0.0).a;
+    if (d < 390.0) { vec4 clip = toClip * vec4(ray * d * 1e3 - blown, 1.0); spot = clip.xy / clip.w * 0.5 + 0.5; }
+  }
+  vec4 cloud = textureLod(cloudsLight, spot, 0.0); vec3 c = back.rgb * (1.0 - cloud.a * back.a) + cloud.rgb * back.a;
+  if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, uv, 0.0); if (trail.a > 0.0) { float t = textureLod(trailsFar, uv, 0.0).b; c = mix(c, c * (1.0 - trail.a) + trail.rgb, smoothstep(1.02, 0.98, t / max(place.b, 1e-3))); } }
+  ink = vec4(c, 1.0); far = vec4(place.b, 0.0, 0.0, 1.0);
+}`
+
+export const makeGather = (gl, air) => ({ solid: program(gl, WHOLE, GATHER(false), 'gather what is solid'), soft: program(gl, WHOLE, GATHER(true), 'gather what is thin'), compose: program(gl, WHOLE, COMPOSE(air), 'lay everything over each other') })

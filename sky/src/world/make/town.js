@@ -143,7 +143,7 @@ export function buildHouses(land, middle, size, streets, taken, seed, { hedges =
       }
       if (hedges && dense < 0.45 && roll() < 0.5) { // a hedge at the end of the garden
         const e = d / 2 + 11 + 5 * roll(), count = Math.floor((w + 5) / 1.7)
-        if (!taken.box(hx + nx * e, hz + nz * e, yaw, w + 4, 2, false)) for (let k = 0; k < count; k++) { const q = (k / (count - 1) - 0.5) * (w + 5); trees.push([hx + nx * e + dx * q, hz + nz * e + dz * q, 0.12 + 0.05 * roll(), 2 + roll()]) }
+        if (!taken.box(hx + nx * e, hz + nz * e, yaw, w + 4, 2, false)) for (let k = 0; k < count; k++) { const q = (k / (count - 1) - 0.5) * (w + 5); trees.push([hx + nx * e + dx * q, hz + nz * e + dz * q, 0.17 + 0.05 * roll(), 2 + roll()]) }
       }
       if (dense < 0.7 && roll() < 0.55) {
         const e = d / 2 + 7 + 8 * roll(), q = (roll() - 0.5) * w

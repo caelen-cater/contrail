@@ -73,10 +73,10 @@ void main() {
 }`
 const DRAW = `
 in vec2 off; flat in float half_; flat in vec4 colour; flat in float far; out vec4 ink;
-uniform sampler2D depth; uniform vec2 deep, grid;
+uniform sampler2D farthest; uniform vec2 grid;
 float normalBelow(float x) { return .5 + .5 * tanh(1.2 * x); }
 void main() {
-  float z = texture(depth, gl_FragCoord.xy / grid).x; if (z < 1. && deep.x * deep.y / (deep.y - z * (deep.y - deep.x)) < far) discard;
+  if (textureLod(farthest, gl_FragCoord.xy / grid, 0.).r * 1000. < far) discard;
   float k = (normalBelow(off.x + half_) - normalBelow(off.x - half_)) * exp(-off.y * off.y);
   vec4 c = colour * min(k, 1.); ink = vec4(c.rgb, 1. - c.a);
 }`
@@ -84,12 +84,12 @@ void main() {
 // Weather too far off for single drops: sheets of it at several distances, denser and thinner, that fall and drift
 const VEIL = air => `
 in vec2 uv; out vec4 ink;
-uniform sampler2D depth; uniform sampler3D grain, grain1, grain2, grain3; uniform vec3 corner[4]; uniform vec3 carried, mean, moves, towards; uniform vec2 deep; uniform float reach, amount, shutter, clock;
+uniform sampler2D farthest; uniform sampler3D grain, grain1, grain2, grain3; uniform vec3 corner[4]; uniform vec3 carried, mean, moves, towards; uniform float reach, amount, shutter, clock;
 ${air}
 const mat3 INTO = mat3(${INTO.join(', ')});
 void main() {
   vec3 way = mix(mix(corner[0], corner[1], uv.x), mix(corner[2], corner[3], uv.x), uv.y); float long_ = length(way); way /= long_;
-  float z = texture(depth, uv).x, far = z < 1. ? deep.x * deep.y / (deep.y - z * (deep.y - deep.x)) * long_ : 1e9;
+  float far = textureLod(farthest, uv, 0.).r * 1000.;
   vec3 v = normalize(mean), s = normalize(cross(v, vec3(.31, .17, .93))), n = cross(v, s);
   float left = 1., was = 30.; vec3 got = vec3(0.);
   for (int i = 0; i < 7; i++) {
@@ -110,7 +110,7 @@ void main() {
 // Flying through a cloud: the wisps next to the lens, which a cloud's own picture is too coarse for
 const THROUGH = air => `
 in vec2 uv; out vec4 ink;
-uniform sampler2D depth; uniform sampler3D grain, grain1, grain2, grain3; uniform vec3 corner[4]; uniform vec3 passed, ahead, towards; uniform vec2 deep; uniform float amount, rush, dense;
+uniform sampler2D farthest; uniform sampler3D grain, grain1, grain2, grain3; uniform vec3 corner[4]; uniform vec3 passed, ahead, towards; uniform float amount, rush, dense;
 ${air}
 const mat3 INTO = mat3(${INTO.join(', ')});
 vec4 grainAt(vec3 q, float size, float stride) {
@@ -121,7 +121,7 @@ vec4 grainAt(vec3 q, float size, float stride) {
 }
 void main() {
   vec3 way = mix(mix(corner[0], corner[1], uv.x), mix(corner[2], corner[3], uv.x), uv.y); float long_ = length(way); way /= long_;
-  float z = texture(depth, uv).x, far = z < 1. ? deep.x * deep.y / (deep.y - z * (deep.y - deep.x)) * long_ : 1e9;
+  float far = textureLod(farthest, uv, 0.).r * 1000.;
   vec3 v = ahead, s = normalize(cross(v, abs(v.y) > .9 ? vec3(1., 0., 0.) : vec3(0., 1., 0.))), n = cross(s, v);
   vec3 above = whiteAt(eye, vec3(0., 1., 0.)), below = whiteAt(eye, vec3(0., -1., 0.)), sun = keyAt(eye) * shadeAt(eye);
   float c = dot(way, towards), one = .6 * (1. - .64) / (12.566 * pow(1.64 - 1.6 * c, 1.5)) + .032;
@@ -159,7 +159,7 @@ export function makeMotes(gl, { air, grain }) {
     fall(frame, { kind, amount = 1, wind = [0, 0, 0], carried, steady = wind, share = 1, bold = 1 }, scene) {
       const it = KINDS[kind], { fall } = it, mean = [wind[0], wind[1] - fall, wind[2]], eye = frame.camera.position, clock = wrap(frame.time, HOUR), gone = (carried ?? wind.map(v => v * frame.time)).map((v, i) => i === 1 ? v - fall * frame.time : v), moves = frame.camera.moves ?? [0, 0, 0]
       const shutter = frame.shutter ?? 1 / 50
-      const shared = { ...air.values(frame), eye, towards: frame.key.towards, moves, shutter, clock, depth: scene.depth, deep: [scene.near, scene.far], grid: frame.size, pixel: 2 / frame.projection[5] / frame.size[1] }
+      const shared = { ...air.values(frame), eye, towards: frame.key.towards, moves, shutter, clock, farthest: scene.far, grid: frame.size, pixel: 2 / frame.projection[5] / frame.size[1] }
       // the veils have no seam to close: where they begin again, every few hours, they thin out for a moment
       const way = gone.map(v => wrap(v + FAR / 2, FAR)), seam = Math.min(1, ...way.map((v, i) => Math.min(v, FAR - v) / (4 * Math.abs(mean[i]) + 1e-3)))
       over(scene)
@@ -177,7 +177,7 @@ export function makeMotes(gl, { air, grain }) {
       over(scene)
       through.use().set({
         ...air.values(frame), ...cubes, corner: basis(frame), eye, passed: eye.map((v, i) => wrap(v - wind[i] * frame.time, 1e6)), ahead: speed > 0.5 ? moves.map(v => v / speed) : [0, 0, -1], rush: speed * (frame.shutter ?? 1 / 30),
-        towards: frame.key.towards, depth: scene.depth, deep: [scene.near, scene.far], amount, dense: thick,
+        towards: frame.key.towards, farthest: scene.far, amount, dense: thick,
       }).whole()
       done()
     },

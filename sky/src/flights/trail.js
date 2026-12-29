@@ -122,11 +122,11 @@ const NEARFAR = `in vec3 from; out vec4 way;
 void main() { float t = log2(1. + length(from)); way = vec4(-t, t, 0., 1.); }`
 
 const MARCH = (air, { steps, relief, fine = 0.22, skim = 0.02, count }) => `in vec2 uv;
-layout(location = 0) out vec4 light;                    // what comes from the trail, and what is left of what is behind it
-layout(location = 1) out vec4 where;                    // how far away it is
-uniform sampler2D hull, depth;
+layout(location = 0) out vec4 light;                    // what comes from the trail, and how much it hides
+layout(location = 1) out vec4 where;                    // how far away it is, in kilometres, times that
+uniform sampler2D hull;
 uniform sampler3D grain, grain1, grain2, grain3;
-uniform vec3 corner[4]; uniform vec2 deep; uniform vec2 reach;
+uniform vec3 corner[4]; uniform vec2 full, nudge; uniform float often; uniform vec2 reach;
 uniform float pixel, inside, rush, ride; const float LONGER = ${LONGER.toFixed(4)}; uniform vec2 a4Lean; uniform vec3 bandLap;
 uniform vec3 towards; uniform vec3 flashAt[3], flash[3];  // the aircraft's own lights: where they are from the eye, and how strong
 ${air}
@@ -233,14 +233,12 @@ float bandShade(vec2 u, vec3 s) {
 float hg_(float c, float g) { return (1. - g * g) / (12.566 * pow(max(1e-4, 1. + g * g - 2. * g * c), 1.5)); }
 
 void main() {
-  vec2 ends_ = texture(hull, uv).xy;
-  light = vec4(0., 0., 0., 1.); where = vec4(0.);
+  vec2 ends_ = texelFetch(hull, ivec2(gl_FragCoord.xy), 0).xy, spot = (floor(gl_FragCoord.xy) * often + nudge) / full;
+  light = vec4(0.); where = vec4(0.);
   if (ends_.y <= 0.) return;
-  vec3 way = mix(mix(corner[0], corner[1], uv.x), mix(corner[2], corner[3], uv.x), uv.y);
+  vec3 way = mix(mix(corner[0], corner[1], spot.x), mix(corner[2], corner[3], spot.x), spot.y);
   float wayLong = length(way); way /= wayLong;
   float t = inside > .5 ? 0. : max(0., exp2(-ends_.x) * .993 - 1.), far = exp2(ends_.y) * 1.007 - 1.; // the hull is kept in half floats
-  float z = texture(depth, uv).x;
-  if (z < 1.) far = min(far, deep.x * deep.y / (deep.y - z * (deep.y - deep.x)) * wayLong);
   if (t >= far) return;
 
   vec3 wayIn = vec3(-dot(way, ahead), dot(way, right), dot(way, over)), sunIn = vec3(-dot(towards, ahead), dot(towards, right), dot(towards, over));
@@ -361,23 +359,7 @@ void main() {
   float mean = sum / weight; vec4 haze = airTo(eye + way * mean);
   left = max(0., left - .025) / .975;
   float clear_ = cloudsLeave(eye + way * mean);
-  light = vec4((got * haze.w + haze.rgb * weight) * clear_, 1. - (1. - left) * clear_);
-  where = vec4(mean, first, far, 1.);
-}`
-
-const LAY = `in vec2 uv; out vec4 seen;
-uniform sampler2D light, where, depth; uniform vec2 deep, grid; uniform float near_;
-void main() {
-  if (near_ > .5) { seen = texelFetch(light, ivec2(gl_FragCoord.xy), 0); return; }
-  float z = texture(depth, uv).x, far = z < 1. ? deep.x * deep.y / (deep.y - z * (deep.y - deep.x)) : 1e9;
-  vec2 g = uv * grid - .5, f = fract(g); ivec2 c = ivec2(floor(g)), most = ivec2(grid) - 1; vec4 sum = vec4(0.); float all = 0.;
-  for (int i = 0; i < 4; i++) {
-    ivec2 to = clamp(c + ivec2(i & 1, i >> 1), ivec2(0), most); vec2 w = mix(1. - f, f, vec2(i & 1, i >> 1));
-    float zz = texture(depth, (vec2(to) + .5) / grid).x, there = zz < 1. ? deep.x * deep.y / (deep.y - zz * (deep.y - deep.x)) : 1e9;
-    float k = w.x * w.y * (abs(there - far) < .1 * min(there, far) + 1. ? 1. : .0005) + 1e-6;
-    sum += k * texelFetch(light, to, 0); all += k;
-  }
-  seen = sum / all;
+  float cover = (1. - left) * clear_; light = vec4((got * haze.w + haze.rgb * weight) * clear_, cover); where = vec4(mean * .001 * cover, 0., 0., cover);
 }`
 
 // How far the grain is drawn out when it comes so many metres further from one frame to the next: a little less than that
@@ -385,8 +367,8 @@ void main() {
 const hurry = metres => metres * (0.65 + 0.55 * smooth(3, 8, metres))
 const LONGER = 1 / 2
 
-/** Steps of quality: how many strides a ray may take, how often it feels for the shade of single lumps, and how many pixels of the picture one ray stands for. */
-export const QUALITY = { best: { steps: 220, relief: 2, fine: 0.26, share: 1 }, good: { steps: 140, relief: 1, fine: 0.36, skim: 0.03, share: 2 }, plain: { steps: 80, relief: 1, fine: 0.5, skim: 0.06, share: 3 }, least: { steps: 48, relief: 0, fine: 0.7, skim: 0.12, share: 4 } }
+/** Steps of quality: how many strides a ray may take, and how often it feels for the shade of single lumps. */
+export const QUALITY = { best: { steps: 180, relief: 2, fine: 0.30 }, good: { steps: 130, relief: 1, fine: 0.38, skim: 0.03 }, plain: { steps: 84, relief: 1, fine: 0.5, skim: 0.06 }, least: { steps: 52, relief: 0, fine: 0.7, skim: 0.12 } }
 
 /**
  * Trails. `air` is { glsl, values(frame) }: the four functions of the engine and what they need. A flight is
@@ -396,13 +378,13 @@ export const QUALITY = { best: { steps: 220, relief: 2, fine: 0.26, share: 1 }, 
  * its speed has to say how many metres it has `flown`.
  */
 export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
-  const hull = program(gl, HULL, NEARFAR, 'hull of a trail'), march = program(gl, WHOLE, MARCH(air.source, quality), 'trail'), lay = program(gl, WHOLE, LAY, 'trail over all')
-  const box = target(gl, ['rgba16f'], { near: true }), light = target(gl, ['rgba16f', 'rgba16f'], { near: true })
+  const hull = program(gl, HULL, NEARFAR, 'hull of a trail'), march = program(gl, WHOLE, MARCH(air.source, quality), 'trail')
+  const box = target(gl, ['rgba16f'], { near: true })
   const kinds = new Map(), rings = new Map()
   const none = [0, 0, 0, 0, 0, 0, 0, 0, 0]
   const agesOf = flight => {
     const kind = { life: flight.life, shear: flight.shear, strength: flight.strength, bold: flight.bold, wake: flight.wake }, key = JSON.stringify(kind)
-    if (!kinds.has(key)) { for (const k in kind) if (kind[k] === undefined) delete kind[k]; kinds.set(key, texture(gl, { width: AGES, height: 5, format: 'rgba16f', data: tableOfAges(kind) })) }
+    if (!kinds.has(key)) { for (const k in kind) if (kind[k] === undefined) delete kind[k]; const table = tableOfAges(kind); kinds.set(key, Object.assign(texture(gl, { width: AGES, height: 5, format: 'rgba16f', data: table }), { table })) }
     return kinds.get(key)
   }
   const wavesOf = seed => {
@@ -419,43 +401,60 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
   const placed = (flight, frame) => {
     const { forward, speed = 236, turning = 0, seed = 1, from = 0.13, until = 900, life = 1500 } = flight
     const flown = (flight.flown ?? frame.time * speed) + seed * 1234.5, over = [0, 1, 0], right = [-forward[2], 0, forward[0]]
-    return { head: less(flight.position, frame.camera.position), ahead: forward, right, over, speed, turning, flown, mark: wrap(flown, ROUND), ages: agesOf(flight), waves: wavesOf(seed), reach: [from * speed, Math.min(until, life) * speed] }
+    return { head: less(flight.position, frame.camera.position), ahead: forward, right, over, speed, turning, flown, mark: wrap(flown, ROUND), ages: agesOf(flight), table: agesOf(flight).table, waves: wavesOf(seed), reach: [from * speed, Math.min(until, life) * speed] }
+  }
+  /** Which part of the picture a trail is in, or null: its box at some places along it, thrown onto the picture. */
+  const bounds = (at, m, pixel, width, height) => {
+    const out = [1e9, 1e9, -1e9, -1e9], { reach: [from, to], head, ahead, right, over, turning, speed, table } = at
+    for (let i = 0; i <= 48; i++) {
+      const d = from + (to - from) * (Math.exp(5 * i / 48) - 1) / (Math.exp(5) - 1), k = Math.min(AGES - 1, Math.round(Math.log2(1 + d / speed * 10) / COLUMN * (AGES - 1))) * 4 + AGES * 16, bend = 0.5 * turning * d * d, fall = d * d / (2 * EARTH), step = (to - from) * 0.02 * Math.exp(5 * i / 48) / 30
+      for (let c = 0; c < 4; c++) {
+        const y = table[k + (c & 1)] * 1.15 + bend, z = table[k + 2 + (c >> 1)] * 1.15 - fall + (c >> 1 ? step * 0.1 : -step * 0.1), p = [0, 1, 2].map(j => head[j] - ahead[j] * d + right[j] * y + over[j] * z), w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]
+        if (w < 3) { if (Math.hypot(...p) < 4000) return [0, 0, width, height]; continue }
+        const sx = ((m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w * 0.5 + 0.5) * width, sy = ((m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w * 0.5 + 0.5) * height
+        out[0] = Math.min(out[0], sx); out[1] = Math.min(out[1], sy); out[2] = Math.max(out[2], sx); out[3] = Math.max(out[3], sy)
+      }
+    }
+    const x = Math.max(0, Math.floor(out[0] - 12)), y = Math.max(0, Math.floor(out[1] - 12)), x2 = Math.min(width, Math.ceil(out[2] + 12)), y2 = Math.min(height, Math.ceil(out[3] + 12))
+    return x2 > x && y2 > y ? [x, y, x2, y2] : null
   }
   return {
-    /** Draws the trails over what is bound: `scene` is { frame, depth, near, far } with a depth to look up. */
-    draw(frame, flights, scene) {
-      const [width, height] = frame.size, w = Math.ceil(width / quality.share), h = Math.ceil(height / quality.share)
-      box.size(w, h); light.size(w, h)
-      const lens = multiply(frame.projection, turned(frame.view)), tall = 1 / frame.projection[5], wide = 1 / frame.projection[0], pixel = 2 * tall / h
-      const v = frame.view, r = [v[0], v[4], v[8]], u = [v[1], v[5], v[9]], f = [-v[2], -v[6], -v[10]], corner = (x, y) => f.map((n, i) => n + r[i] * wide * x + u[i] * tall * y)
-      const corners = [...corner(-1, -1), ...corner(1, -1), ...corner(-1, 1), ...corner(1, 1)]
-      const lit = frame.key
-      gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.depthMask(false)
+    /**
+     * Draws the trails, the farther ones first, as if nothing solid existed: a ray for one pixel in `often` times `often`, at
+     * the place `nudge` among them. Gives the piece of the picture that they are in, [x, y, width, height] in pixels, or null.
+     */
+    draw(frame, flights, { into, often, nudge }) {
+      const [width, height] = frame.size, { width: w, height: h } = into
+      box.size(w, h); into.bind(); gl.clearColor(0, 0, 0, 0); gl.colorMask(true, true, true, true); gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT)
+      const lens = multiply(frame.projection, turned(frame.view)), tall = 1 / frame.projection[5], wide = 1 / frame.projection[0], pixel = 2 * tall / height, ox = frame.projection[8] * wide, oy = frame.projection[9] * tall
+      const v = frame.view, r = [v[0], v[4], v[8]], u = [v[1], v[5], v[9]], f = [-v[2], -v[6], -v[10]], corner = (x, y) => f.map((n, i) => n + r[i] * (wide * x + ox) + u[i] * (tall * y + oy))
+      const corners = [...corner(-1, -1), ...corner(1, -1), ...corner(-1, 1), ...corner(1, 1)], lit = frame.key
+      let all = null
+      gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.SCISSOR_TEST)
       for (const flight of flights) {
-        const at = placed(flight, frame), values = { ...at, lens, pixel }
-        box.bind(); gl.clearColor(-60, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+        const at = placed(flight, frame), part = bounds(at, lens, pixel, width, height); if (!part) continue
+        const values = { ...at, lens }, [x, y, x2, y2] = part, few = [Math.max(0, Math.floor(x / often) - 1), Math.max(0, Math.floor(y / often) - 1), Math.min(w, Math.ceil(x2 / often) + 1), Math.min(h, Math.ceil(y2 / often) + 1)]
+        gl.scissor(few[0], few[1], few[2] - few[0], few[3] - few[1])
+        all = all ? [Math.min(all[0], x), Math.min(all[1], y), Math.max(all[2], x2), Math.max(all[3], y2)] : part
+        box.bind(); gl.disable(gl.BLEND); gl.clearColor(-60, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
         gl.enable(gl.BLEND); gl.blendEquation(gl.MAX)
-        hull.use().set(values); gl.drawArrays(gl.TRIANGLES, 0, 192 * 24 + 12)
-        gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND)
+        hull.use().set({ ...values, pixel: pixel * often }); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 192 * 24 + 12)
+        gl.blendEquation(gl.FUNC_ADD)
 
         // is the camera itself in the trail's box?
         const q = less([0, 0, 0], at.head), d = -dot(q, at.ahead), s = stage(clamp(d / at.speed, 0, OLDEST), flight), room = 8 + (s.apart * 2.4 + s.radius * 3 + (s.band ? s.wide * 1.3 + Math.abs(s.leanX) * s.tall * 1.3 : 0))
         const inside = d > at.reach[0] - 5 && d < at.reach[1] + 5 && Math.abs(dot(q, at.right) - 0.5 * at.turning * d * d) < room && Math.abs(dot(q, at.over) + d * d / (2 * EARTH) - s.below) < room + s.tall * 2.4
-        const drift = less(frame.camera.moves ?? [0, 0, 0], flight.wind ?? [0, 0, 0])
-        const past = Math.abs(dot(drift, at.ahead)) * (frame.step ?? 1 / 30)
-        light.bind()
+        const drift = less(frame.camera.moves ?? [0, 0, 0], flight.wind ?? [0, 0, 0]), past = Math.abs(dot(drift, at.ahead)) * (frame.step ?? 1 / 30)
+        into.bind(); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         march.use().set({
-          ...values, ...air.values(frame), hull: box.textures[0], depth: scene.depth, deep: [scene.near, scene.far], corner: corners, eye: frame.camera.position,
+          ...air.values(frame), ...values, pixel: pixel * 1.2, hull: box.textures[0], corner: corners, full: frame.size, often, nudge,
           grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: hurry(past), ride: smooth(5.5, 7.5, past),
           towards: lit.towards, a4Lean: flight.shear ?? SHEAR, bandLap: lapOf(at.flown, flight.shear ?? SHEAR), flashAt: flight.flash ? flight.flash.places.flat() : none, flash: flight.flash ? flight.flash.lights.flat() : none,
         }).whole()
-        gl.bindFramebuffer(gl.FRAMEBUFFER, scene.frame); gl.viewport(0, 0, width, height)
-        gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE)
-        lay.use().set({ light: light.textures[0], where: light.textures[1], depth: scene.depth, deep: [scene.near, scene.far], grid: [w, h], near_: quality.share === 1 }).whole()
-        gl.disable(gl.BLEND)
       }
-      gl.depthMask(true)
+      gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.depthMask(true)
+      return all && [all[0], all[1], all[2] - all[0], all[3] - all[1]]
     },
-    forget() { hull.forget(); march.forget(); lay.forget(); box.forget(); light.forget(); for (const t of [...kinds.values(), ...rings.values()]) t.drop() },
+    forget() { hull.forget(); march.forget(); box.forget(); for (const t of [...kinds.values(), ...rings.values()]) t.drop() },
   }
 }

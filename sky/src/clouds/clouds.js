@@ -101,8 +101,18 @@ vec3 airUnder(vec3 at, out vec3 left) {
   vec4 clip = toClip * vec4(at - eye, 1.0); vec3 air = airTo(at, left);
   return air * shaded(textureLod(cloudsWhere, clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5, 0.0).g);
 }
-/** The light of something at a place, as it comes to the eye through the air and the clouds before it. */
-vec3 seen(vec3 light, vec3 at) { vec3 left, air = airUnder(at, left); vec4 cloud = cloudsTo(at); return (light * left + air) * (1.0 - cloud.a) + cloud.rgb; }
+/** The light of something at a place, as it comes to the eye through the air, and how much of the clouds in this direction lies before it. */
+vec4 under(vec3 light, vec3 at) {
+  vec4 clip = toClip * vec4(at - eye, 1.0); vec2 spot = clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5; vec4 place = textureLod(cloudsWhere, spot, 0.0); vec3 left, air = airTo(at, left);
+  return vec4(light * left + air * shaded(place.g), smoothstep(0.94, 1.06, distance(at, eye) * 1e-3 / max(place.a, 1e-3)));
+}
+uniform sampler2D trailsLight, trailsFar; uniform float trailsThere;
+/** The same for something that is drawn when clouds and trails lie in the picture already. */
+vec3 seen(vec3 light, vec3 at) {
+  vec4 c = under(light, at), clip = toClip * vec4(at - eye, 1.0); vec2 spot = clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5; vec4 cloud = textureLod(cloudsLight, spot, 0.0) * c.a; c.rgb = c.rgb * (1.0 - cloud.a) + cloud.rgb;
+  if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, spot, 0.0) * smoothstep(0.98, 1.02, distance(at, eye) * 1e-3 / max(textureLod(trailsFar, spot, 0.0).b, 1e-3)); c.rgb = c.rgb * (1.0 - trail.a) + trail.rgb; }
+  return c.rgb;
+}
 `
 
 const MARCH = (air, { steps, lights, shafts }) => `${air}

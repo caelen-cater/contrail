@@ -145,7 +145,7 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
   yield 'villages'
 
   // Farms: a house, two barns, a yard and trees, somewhere along a road or up its own track
-  const roll = dice(seed + 9), farms = []
+  const roll = dice(seed + 9), farms = [], ofFarms = houses.length
   for (let tries = 0; farms.length < FARMS && tries < 6000; tries++) {
     const near = tries % 3 === 0, x = near ? TOWN[0] + (roll() - 0.5) * 14000 : close.x0 + roll() * 2 * rim, z = near ? TOWN[1] + (roll() - 0.5) * 14000 : close.z0 + roll() * 2 * rim, h = close.soft(x, z)
     if (h < 8 || h > 300) continue
@@ -228,14 +228,15 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
     }
     if (level < 4) {
       const reach = Math.max(34, step * 1.5)
-      for (const h of houses) splat(h[0], h[1], reach, (k, d) => { lived[k] = Math.max(lived[k], smooth(reach, 12, d)) })
+      houses.forEach((h, i) => splat(h[0], h[1], reach, (k, d) => { lived[k] = Math.max(lived[k], smooth(reach, 12, d) * (i < ofFarms ? 1 : 0.46)) })) // a farm is no village: below a half, nobody paints roofs there
       if (step < 20) for (const h of built.houses) splat(h[0], h[1], 84, (k, d) => { lived[k] = Math.max(lived[k], 0.56 * smooth(84, 50, d)) }) // greens between the streets, not corn
       const pool = Math.max(34, step * 1.4), even = Math.min(1, (26 / step) ** 2)
       for (const l of lamps) splat(l[0], l[1], pool, (k, d) => { lit[k] += (step > 10 ? even * Math.max(0, 1 - d / pool) : Math.max(0, 1 - d / pool) ** 1.5 / (1 + (d / 12) ** 2)) * (l[3] ? 0.6 : 1) })
     }
     // How high the houses stand, in steps of 12.5 cm, for the shadows they throw
     const tall = new Uint8Array(size2)
-    if (level < 2) for (const [x, z, yaw, w, d, high] of houses) {
+    const [lx, lz] = home.look, holy = church ? [[church.x, church.z, church.yaw, 24, 10.5, 6.5], [church.x - 15 * Math.cos(church.yaw), church.z + 15 * Math.sin(church.yaw), church.yaw, 7, 7, 17.5]] : []
+    if (level < 2) for (const [x, z, yaw, w, d, high] of [...houses, ...holy, [home.x - lx, home.z - lz, home.yaw + Math.PI / 2, 12, 8, 3.75], [home.x + lz * 8.2 - lx * 3.6, home.z - lx * 8.2 - lz * 3.6, home.yaw, 8.6, 5.2, 3]]) {
       const c = Math.cos(yaw), q = Math.sin(yaw)
       splat(x, z, Math.hypot(w, d) / 2 + step, k => {
         const u = map.x(k % n) - x, v = map.z(Math.floor(k / n)) - z, a = Math.abs(u * c - v * q), b = Math.abs(u * q + v * c)

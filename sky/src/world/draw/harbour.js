@@ -119,7 +119,7 @@ export class Traffic {
     for (const b of this.sailing) {
       const mean = (b.a + b.b) / 2, turn = b.start + time * b.speed / mean, [x, z] = place(b, turn), [u, v] = place(b, turn + 0.004)
       under[b.kind].push(x, 0, z, Math.atan2(u - x, v - z), b.kind === 'ferry' ? 1 : 0.9, b.luck, b.kind === 'ferry' ? 0.004 : 0.035, 0)
-      wakes.push({ b, turn, rate: b.speed / mean, wide: b.kind === 'ferry' ? 9 : 3 })
+      wakes.push({ b, x, z, turn, rate: b.speed / mean, wide: b.kind === 'ferry' ? 9 : 3 })
     }
     const join = (...lists) => { const all = lists.map(l => l instanceof Float32Array ? l : new Float32Array(l)), out = new Float32Array(all.reduce((n, l) => n + l.length, 0)); let i = 0; for (const l of all) { out.set(l, i); i += l.length } return out }
     return { lists: { yacht: join(this.yachts, swing[0], under.yacht), boat: join(this.boats, swing[1], under.boat), ferry: join(under.ferry), car: join(cars, this.parkedData), post: join(posts) }, lamps, wakes }
@@ -141,25 +141,24 @@ export class Wakes {
       // The arms are the crests of many short waves, one behind the other, each a little further out
       float arm = .34 * s + k.z * .45, every = .17 * k.w * k.w + 2., turn_ = fract((s * .82 - x * .57) / every), crests = smoothstep(.0, .25, turn_) * smoothstep(.62, .3, turn_); crests = mix(crests, .3, smoothstep(.3, 1., w / every * 2.));
       float wide = 1.2 + .085 * s; foam += between(x, arm - wide, arm + wide * .2, w) * smoothstep(arm - wide * 1.1, arm, x) * crests * (.62 * exp(-s / 36.) + .11 * exp(-s / 170.)) * (.5 + g.g);
-      foam *= smoothstep(-1., 3., s) * smoothstep(1100., 600., s); vec3 c = vec3(.62) * (sunAt(at) * max(sunTo.y, 0.) + skyAt(at, vec3(0., 1., 0.))) / PI; foam = clamp(foam, 0., 1.); o = vec4(laid(c, at) * foam, foam);
+      foam *= smoothstep(-1., 3., s) * smoothstep(1100., 600., s); vec3 c = vec3(.62) * (sunAt(at) * max(sunTo.y, 0.) + skyAt(at, vec3(0., 1., 0.))) / PI; foam = clamp(foam, 0., 1.); o = vec4(laid(c, at).rgb * foam, foam);
     }`, 'wakes')
     this.array = gl.createVertexArray(); this.buffer = gl.createBuffer(); gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16); gl.bindVertexArray(null)
   }
   draw(values, wakes) {
-    const { gl } = this, data = []
-    for (const { b, turn, rate, wide } of wakes) {
-      let last = null
-      for (let i = 0; i <= 72; i++) {
-        const s = 1100 * (i / 72) ** 2, t = turn - s / b.speed * rate, [x, z] = place(b, t), [u, v] = place(b, t + 0.004), l = Math.hypot(u - x, v - z), n = [-(v - z) / l, (u - x) / l], half = wide * 0.6 + 6 + 0.42 * s
-        const here = [1, -1].map(q => [x + n[0] * half * q, z + n[1] * half * q, s, half * q, wide, b.speed, 0])
-        if (last) data.push(...last[0], ...last[1], ...here[1], ...last[0], ...here[1], ...here[0])
-        last = here
+    const { gl } = this, LONG = 40, data = this.data ??= new Float32Array(16 * LONG * 6 * 7), row = new Float32Array(LONG * 2 * 7 + 14); let put = 0
+    for (const { b, turn, rate, wide, x: bx, z: bz } of wakes) {
+      if ((bx - values.eye[0]) ** 2 + (bz - values.eye[2]) ** 2 > 3.2e4 ** 2 || put + LONG * 42 > data.length) continue
+      for (let i = 0; i <= LONG; i++) {
+        const s = 1100 * (i / LONG) ** 2, t = turn - s / b.speed * rate, [x, z] = place(b, t), [u, v] = place(b, t + 0.004), l = Math.hypot(u - x, v - z), half = wide * 0.6 + 6 + 0.42 * s, nx = -(v - z) / l * half, nz = (u - x) / l * half
+        for (const side of [1, -1]) row.set([x + nx * side, z + nz * side, s, half * side, wide, b.speed, 0], (i * 2 + (side < 0 ? 1 : 0)) * 7)
       }
+      for (let i = 0; i < LONG; i++) for (const k of [0, 1, 3, 0, 3, 2]) { const from = (i * 2 + k) * 7; for (let q = 0; q < 7; q++) data[put++] = row[from + q] }
     }
-    if (!data.length) return
+    if (!put) return
     this.program.use().set(values); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -8)
-    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STREAM_DRAW); gl.drawArrays(gl.TRIANGLES, 0, data.length / 7); gl.bindVertexArray(null)
+    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, put), gl.STREAM_DRAW); gl.drawArrays(gl.TRIANGLES, 0, put / 7); gl.bindVertexArray(null)
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND)
   }
 }

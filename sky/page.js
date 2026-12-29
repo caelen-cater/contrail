@@ -17,7 +17,7 @@ const momentAt = t => {
 film.ready = (async () => {
   const start = performance.now(); let at = start
   film.sky = await makeSky(canvas, {
-    quality: ask.get('quality') ?? 'best', parts: Object.fromEntries((ask.get('without') ?? '').split(',').filter(Boolean).map(name => [name, false])),
+    quality: ask.get('quality') ?? 'best', fade: play ? 1500 : 0, parts: Object.fromEntries((ask.get('without') ?? '').split(',').filter(Boolean).map(name => [name, false])),
     lap: name => { film.took[name] = Math.round(performance.now() - at); at = performance.now() },
   })
   await film.sky.whole
