@@ -13,7 +13,7 @@ use gst_webrtc::{
     WebRTCSessionDescription,
 };
 
-use super::channel_file::ChannelFiles;
+use super::channel_file::Channel;
 use super::gaps::mend_gaps;
 use super::peer::{
     CONGESTION_CONTROL, IceServer, add_candidate, check, raise_h264_level, watch_silence, webrtcbin,
@@ -52,7 +52,7 @@ pub(super) struct Mirror {
     generation: u64,
     pipeline: gst::Pipeline,
     webrtc: gst::Element,
-    files: Arc<ChannelFiles>,
+    channel: Channel,
     volume: Arc<Mutex<(Volume, Option<gst::Element>)>>,
     stopped: Arc<AtomicBool>,
 }
@@ -67,6 +67,7 @@ impl Mirror {
     pub(super) fn start(
         options: MirrorOptions,
         offer: &str,
+        channel: Channel,
         output: Arc<dyn VideoOutput>,
         report: Reporter,
     ) -> anyhow::Result<Self> {
@@ -84,15 +85,16 @@ impl Mirror {
             generation: options.generation,
             pipeline,
             webrtc,
-            files: Arc::new(ChannelFiles::start()?),
+            channel,
             volume: Arc::new(Mutex::new((options.volume, None))),
             stopped: Arc::new(AtomicBool::new(false)),
         };
-        mirror.connect_signals(&report);
+        let has_media = !lines.is_empty();
+        mirror.connect_signals(&report, has_media);
         let out = report.clone();
-        if lines.is_empty() {
+        if !has_media {
             mirror
-                .files
+                .channel
                 .watch(move |here| out.send(MediaEvent::Connected(here)));
         } else {
             watch_silence(
@@ -104,7 +106,7 @@ impl Mirror {
             );
         }
         mirror.connect_media(options.decoders, output, way, &report);
-        mirror.watch_bus(&report);
+        mirror.watch_bus(&report, has_media);
         mirror.pipeline.set_state(gst::State::Playing)?;
 
         // The transceivers come before the offer is applied: that is the only way
@@ -166,7 +168,7 @@ impl Mirror {
             .emit_by_name::<()>("set-remote-description", &[&offer, &applied]);
     }
 
-    fn connect_signals(&self, report: &Reporter) {
+    fn connect_signals(&self, report: &Reporter, has_media: bool) {
         let generation = self.generation;
 
         let out = report.clone();
@@ -197,12 +199,20 @@ impl Mirror {
             });
 
         let out = report.clone();
+        let was_up = AtomicBool::new(false);
         self.webrtc
             .connect_notify(Some("connection-state"), move |webrtc, _| {
                 use gst_webrtc::WebRTCPeerConnectionState as State;
                 match webrtc.property::<State>("connection-state") {
-                    State::Connected => out.send(MediaEvent::Connected(true)),
+                    State::Connected => {
+                        was_up.store(true, Ordering::Relaxed);
+                        out.send(MediaEvent::Connected(true));
+                    }
                     State::Disconnected => out.send(MediaEvent::Connected(false)),
+                    // The sender of a file may be making the next one.
+                    State::Failed if !has_media && was_up.load(Ordering::Relaxed) => {
+                        out.send(MediaEvent::Connected(false));
+                    }
                     State::Failed => {
                         out.fail(FailureKind::Connection, "no path between the devices")
                     }
@@ -210,7 +220,7 @@ impl Mirror {
                 }
             });
 
-        let files = self.files.clone();
+        let files = self.channel.clone();
         self.webrtc
             .connect("on-data-channel", false, move |values| {
                 let channel = values.get(1)?.get::<WebRTCDataChannel>().ok()?;
@@ -258,7 +268,9 @@ impl Mirror {
         });
     }
 
-    fn watch_bus(&self, report: &Reporter) {
+    /// Without media there is nothing in the pipeline but the connection. Its sender closes
+    /// it before the next one, and what is lost for good is for the engine to say.
+    fn watch_bus(&self, report: &Reporter, has_media: bool) {
         let Some(bus) = self.pipeline.bus() else {
             return;
         };
@@ -267,7 +279,11 @@ impl Mirror {
             if let gst::MessageView::Error(error) = message.view() {
                 let source = message.src().map(|s| s.name().to_string()).unwrap_or_default();
                 tracing::warn!(%source, error = %error.error(), debug = ?error.debug(), "mirroring failed");
-                report.fail(FailureKind::Connection, error.error().message());
+                if has_media {
+                    report.fail(FailureKind::Connection, error.error().message());
+                } else {
+                    report.send(MediaEvent::Connected(false));
+                }
             }
             gst::BusSyncReply::Drop
         });
@@ -277,11 +293,6 @@ impl Mirror {
         if generation == self.generation {
             add_candidate(&self.webrtc, candidate, mline, &self.stopped);
         }
-    }
-
-    /// The address that the player reads a file of the sender from.
-    pub(super) fn serve_file(&self, id: u64, name: &str, size: u64, mime: Option<&str>) -> String {
-        self.files.serve(id, name, size, mime)
     }
 
     pub(super) fn set_volume(&self, volume: Volume) {
@@ -299,7 +310,7 @@ impl Mirror {
 impl Drop for Mirror {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::Relaxed);
-        self.files.closed();
+        self.channel.closed();
         let _ = self.pipeline.set_state(gst::State::Null);
     }
 }
@@ -389,16 +400,16 @@ fn extension_id(media: &gst_sdp::SDPMediaRef, uri: &str) -> Option<String> {
         })
 }
 
-fn connect_file_channel(channel: &WebRTCDataChannel, files: &Arc<ChannelFiles>) {
-    let incoming = Arc::downgrade(files);
+fn connect_file_channel(channel: &WebRTCDataChannel, files: &Channel) {
+    let incoming = files.clone();
     channel.connect("on-message-data", false, move |values| {
         let bytes = values.get(1)?.get::<Option<glib::Bytes>>().ok()??;
-        incoming.upgrade()?.message(&bytes);
+        incoming.message(&bytes);
         None
     });
-    let closing = Arc::downgrade(files);
+    let closing = files.clone();
     channel.connect("on-close", false, move |_| {
-        closing.upgrade()?.closed();
+        closing.closed();
         None
     });
     let outgoing = channel.downgrade();

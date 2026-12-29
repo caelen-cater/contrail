@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::UnboundedSender;
 
 use beside::Beside;
+use channel_file::ChannelFiles;
 use mirror::{Mirror, MirrorOptions};
 use playback::Playback;
 
@@ -154,11 +155,29 @@ struct Inner {
     playback: Option<Running<Playback>>,
     mirror: Option<Running<Mirror>>,
     beside: Option<Running<Beside>>,
+    /// The sender's files, for the whole cast: its connection may change under a film.
+    files: Option<ChannelFiles>,
     /// A file that was asked for before there was a connection to read it from.
     waiting: Option<LoadRequest>,
     /// The last cast, whose last picture may still be on the display. Nothing that it
     /// says counts any more.
-    old: (Option<Playback>, Option<Mirror>, Option<Beside>),
+    old: (
+        Option<Playback>,
+        Option<Mirror>,
+        Option<Beside>,
+        Option<ChannelFiles>,
+    ),
+}
+
+impl Inner {
+    /// Where files come over from now on.
+    fn channel(&mut self) -> anyhow::Result<channel_file::Channel> {
+        let files = match self.files.take() {
+            Some(files) => files,
+            None => ChannelFiles::start()?,
+        };
+        Ok(self.files.insert(files).channel())
+    }
 }
 
 struct Running<T> {
@@ -198,8 +217,9 @@ impl Player {
                 playback: None,
                 mirror: None,
                 beside: None,
+                files: None,
                 waiting: None,
-                old: (None, None, None),
+                old: (None, None, None, None),
             }),
         }
     }
@@ -253,6 +273,7 @@ impl Player {
         let uri = match &request.source {
             Source::Url(url) => {
                 inner.mirror = None;
+                inner.files = None;
                 url.clone()
             }
             Source::File {
@@ -260,12 +281,8 @@ impl Player {
                 name,
                 size,
                 mime,
-            } => match inner
-                .mirror
-                .as_ref()
-                .and_then(|mirror| mirror.what.as_ref())
-            {
-                Some(mirror) => mirror.serve_file(*id, name, *size, mime.as_deref()),
+            } => match &inner.files {
+                Some(files) => files.serve(*id, name, *size, mime.as_deref()),
                 None => {
                     inner.waiting = Some(request);
                     return;
@@ -335,7 +352,10 @@ impl Player {
             decoders: self.decoders.clone(),
             volume: inner.volume,
         };
-        let started = Mirror::start(options, sdp, self.output.clone(), reporter.clone());
+        let started = inner.channel().and_then(|channel| {
+            let output = self.output.clone();
+            Mirror::start(options, sdp, channel, output, reporter.clone())
+        });
         let started =
             started.inspect_err(|error| reporter.fail(FailureKind::Connection, error.to_string()));
         inner.mirror = Some(Running {
@@ -391,12 +411,12 @@ impl Player {
             });
         }
         let beside = inner.beside.take().and_then(|beside| beside.what);
-        inner.old = (playback, mirror, beside);
+        inner.old = (playback, mirror, beside, inner.files.take());
         inner.waiting = None;
     }
 
     pub fn forget_last(&self) {
-        self.lock().old = (None, None, None);
+        self.lock().old = (None, None, None, None);
     }
 
     /// Stops whatever is playing and lets go of the display.
@@ -405,7 +425,8 @@ impl Player {
         inner.playback = None;
         inner.mirror = None;
         inner.beside = None;
+        inner.files = None;
         inner.waiting = None;
-        inner.old = (None, None, None);
+        inner.old = (None, None, None, None);
     }
 }

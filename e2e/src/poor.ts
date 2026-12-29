@@ -12,9 +12,13 @@ export interface Poor {
 /** How many milliseconds of video wait in front of a slow link before it drops them. */
 const QUEUE = 600
 
-/** Has the media of every connection that the page makes from now on go this way. Call it before the page is opened. */
-export async function throughPoorNetwork(page: Page, { loss = 0, rate = 0 }: Poor): Promise<() => void> {
+/**
+ * Has the media of every connection that the page makes from now on go this way. Call it before the page is opened.
+ * What it gives back ends it, and `cut` lets nothing more through on the ways there are, as when a phone leaves its Wi-Fi.
+ */
+export async function throughPoorNetwork(page: Page, { loss = 0, rate = 0 }: Poor): Promise<(() => void) & { cut(): void }> {
   const sockets: Socket[] = []
+  const alive = new Set<Socket>()
   let isOver = false
   let seed = 1
   const isLost = () => {
@@ -39,15 +43,16 @@ export async function throughPoorNetwork(page: Page, { loss = 0, rate = 0 }: Poo
   /** Gives the port that leads to this one of the display. */
   await page.exposeFunction('acrossPoorNetwork', async (address: string, port: number): Promise<number> => {
     const front = open()
+    alive.add(front)
     const backs = new Map<string, Socket>()
     front.on('message', (packet, from) => {
       const name = `${from.address}:${from.port}`
       let back = backs.get(name)
       if (!back) {
         backs.set(name, (back = open()))
-        back.on('message', answer => isLost() || front.send(answer, from.port, from.address))
+        back.on('message', answer => isLost() || !alive.has(front) || front.send(answer, from.port, from.address))
       }
-      const time = isLost() ? null : wait(packet.length)
+      const time = isLost() || !alive.has(front) ? null : wait(packet.length)
       // What is still on its way when the test ends has nowhere to go.
       if (time !== null) setTimeout(() => isOver || back.send(packet, port, address), time)
     })
@@ -79,8 +84,9 @@ export async function throughPoorNetwork(page: Page, { loss = 0, rate = 0 }: Poo
       },
     })
   })
-  return () => {
+  const end = () => {
     isOver = true
     for (const socket of sockets) socket.close()
   }
+  return Object.assign(end, { cut: () => alive.clear() })
 }

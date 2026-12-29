@@ -17,6 +17,9 @@ export async function serveMedia(folder: string, address = '127.0.0.1'): Promise
     await $`ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=440:sample_rate=48000 -t 60 -c:v libx264 -preset ultrafast -g 30 -pix_fmt yuv420p -c:a aac -movflags +faststart ${film}`
     await $`ffmpeg -loglevel error -y -i ${film} -c copy -hls_time 4 -hls_list_size 0 -hls_segment_filename ${join(folder, 'hls/s%03d.ts')} ${join(folder, 'hls/index.m3u8')}`
   }
+  // So much of it that no player reads it all ahead.
+  const long = join(folder, 'long.mp4')
+  if (!existsSync(long)) await $`ffmpeg -loglevel error -y -stream_loop 4 -i ${film} -c copy -movflags +faststart ${long}`
   const plan = join(folder, 'plan.png')
   if (!existsSync(plan)) await $`ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1600x900 -frames:v 1 ${plan}`
   const wave = join(folder, 'wave.gif')

@@ -1,10 +1,14 @@
 //! Files on the sender, read over a data channel (PROTOCOL.md, section 13) and
 //! offered to the player as an HTTP address with range requests on loopback.
+//!
+//! The address is good for the whole cast. A sender makes a new connection when the old
+//! one breaks or when its password for the TURN server runs out, and the player must not
+//! notice: what was asked for on the old channel is asked for again on the new one.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -29,6 +33,14 @@ pub(super) struct ChannelFiles {
     secret: String,
 }
 
+/// The channel of one connection. The newest one counts, and older ones are not heard any
+/// more.
+#[derive(Clone)]
+pub(super) struct Channel {
+    shared: Weak<Shared>,
+    number: u64,
+}
+
 struct Shared {
     state: Mutex<State>,
     changed: Condvar,
@@ -36,7 +48,13 @@ struct Shared {
 
 #[derive(Default)]
 struct State {
+    /// The number of the channel that counts.
+    channel: u64,
+    /// Nothing while that is not open yet, or not any more.
     send: Option<Arc<Send>>,
+    /// Whether it was open and is closed.
+    shut: bool,
+    /// Whether the cast is over.
     closed: bool,
     next_read: u32,
     reads: HashMap<u32, SyncSender<Chunk>>,
@@ -95,72 +113,18 @@ impl ChannelFiles {
         })
     }
 
-    /// The data channel is open.
-    pub(super) fn opened(&self, send: Send) {
+    /// The channel of the next connection, which files come over from now on.
+    pub(super) fn channel(&self) -> Channel {
         let mut state = self.shared.lock();
-        state.send = Some(Arc::new(send));
-        state.quiet_since = Some(Instant::now());
+        state.channel += 1;
+        state.forget_channel();
+        state.shut = false;
+        let number = state.channel;
         drop(state);
         self.shared.changed.notify_all();
-    }
-
-    /// Tells `connected` when the sender does not answer any more, and when it does again.
-    pub(super) fn watch(&self, connected: impl Fn(bool) + std::marker::Send + 'static) {
-        let shared = Arc::downgrade(&self.shared);
-        let watch = move || {
-            let mut here = true;
-            while let Some(shared) = shared.upgrade() {
-                let sign = shared.look(Instant::now());
-                let closed = shared.lock().closed;
-                drop(shared);
-                if sign != Sign::None && here != (sign == Sign::Here) {
-                    here = !here;
-                    connected(here);
-                }
-                if closed {
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(500));
-            }
-        };
-        let _ = std::thread::Builder::new()
-            .name("channel-watch".into())
-            .spawn(watch);
-    }
-
-    pub(super) fn closed(&self) {
-        let mut state = self.shared.lock();
-        state.closed = true;
-        state.reads.clear();
-        drop(state);
-        self.shared.changed.notify_all();
-    }
-
-    /// A message from the sender: read id, kind, data.
-    pub(super) fn message(&self, bytes: &[u8]) {
-        let Some((header, data)) = bytes.split_at_checked(HEADER) else {
-            return;
-        };
-        let id = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
-        let chunk = match header[4] {
-            0 => Chunk::Data(data.to_vec()),
-            1 => Chunk::End,
-            2 => Chunk::Failed(String::from_utf8_lossy(data).into_owned()),
-            _ => return,
-        };
-        let mut state = self.shared.lock();
-        state.quiet_since = Some(Instant::now());
-        state.heard = true;
-        let reader = if matches!(chunk, Chunk::Data(_)) {
-            state.reads.get(&id).cloned()
-        } else {
-            state.reads.remove(&id)
-        };
-        drop(state);
-        self.shared.changed.notify_all();
-        if let Some(reader) = reader {
-            // The queue holds a whole read, so this never waits for a slow player.
-            let _ = reader.try_send(chunk);
+        Channel {
+            shared: Arc::downgrade(&self.shared),
+            number,
         }
     }
 
@@ -195,9 +159,95 @@ impl ChannelFiles {
     }
 }
 
+impl Channel {
+    /// Does something to the files, if this is still the channel that they come over, and
+    /// tells whoever waits.
+    fn change<T>(&self, change: impl FnOnce(&mut State) -> T) -> Option<T> {
+        let shared = self.shared.upgrade()?;
+        let mut state = shared.lock();
+        if state.channel != self.number {
+            return None;
+        }
+        let changed = change(&mut state);
+        drop(state);
+        shared.changed.notify_all();
+        Some(changed)
+    }
+
+    pub(super) fn opened(&self, send: Send) {
+        self.change(|state| {
+            state.send = Some(Arc::new(send));
+            state.quiet_since = Some(Instant::now());
+        });
+    }
+
+    pub(super) fn closed(&self) {
+        self.change(|state| {
+            state.forget_channel();
+            state.shut = true;
+        });
+    }
+
+    /// Tells `connected` when the sender does not answer any more, and when it does again.
+    pub(super) fn watch(&self, connected: impl Fn(bool) + std::marker::Send + 'static) {
+        let channel = self.clone();
+        let watch = move || {
+            let mut here = true;
+            while let Some(shared) = channel.shared.upgrade() {
+                let state = shared.lock();
+                if state.closed || state.channel != channel.number {
+                    return;
+                }
+                drop(state);
+                let sign = shared.look(Instant::now());
+                drop(shared);
+                if sign != Sign::None && here != (sign == Sign::Here) {
+                    here = !here;
+                    connected(here);
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        };
+        let _ = std::thread::Builder::new()
+            .name("channel-watch".into())
+            .spawn(watch);
+    }
+
+    /// A message from the sender: read id, kind, data.
+    pub(super) fn message(&self, bytes: &[u8]) {
+        let Some((header, data)) = bytes.split_at_checked(HEADER) else {
+            return;
+        };
+        let id = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+        let chunk = match header[4] {
+            0 => Chunk::Data(data.to_vec()),
+            1 => Chunk::End,
+            2 => Chunk::Failed(String::from_utf8_lossy(data).into_owned()),
+            _ => return,
+        };
+        let reader = self.change(|state| {
+            state.quiet_since = Some(Instant::now());
+            state.heard = true;
+            if matches!(chunk, Chunk::Data(_)) {
+                state.reads.get(&id).cloned()
+            } else {
+                state.reads.remove(&id)
+            }
+        });
+        if let Some(reader) = reader.flatten() {
+            // The queue holds a whole read, so this never waits for a slow player.
+            let _ = reader.try_send(chunk);
+        }
+    }
+}
+
 impl Drop for ChannelFiles {
     fn drop(&mut self) {
-        self.closed();
+        let mut state = self.shared.lock();
+        state.closed = true;
+        state.forget_channel();
+        drop(state);
+        self.shared.changed.notify_all();
         // Wakes the accept loop, which then finds that the files are gone.
         let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port));
     }
@@ -235,7 +285,7 @@ impl Shared {
     /// is asked for the byte after the end of the file, which it can answer without reading.
     fn look(&self, now: Instant) -> Sign {
         let mut state = self.lock();
-        if state.closed {
+        if state.shut {
             return Sign::Gone;
         }
         if std::mem::take(&mut state.heard) {
@@ -275,6 +325,14 @@ impl Shared {
 }
 
 impl State {
+    /// Whoever waits for an answer on it finds that there will be none.
+    fn forget_channel(&mut self) {
+        self.send = None;
+        self.reads.clear();
+        self.quiet_since = None;
+        self.heard = false;
+    }
+
     /// A new read, whose answer goes to `reader`.
     fn ask(&mut self, reader: SyncSender<Chunk>, now: Instant) -> u32 {
         if self.reads.is_empty() {
@@ -419,6 +477,14 @@ fn parse_range(value: &str) -> Option<(u64, Option<u64>)> {
     end.is_none_or(|end| end >= start).then_some((start, end))
 }
 
+/// Part of a file that has been asked for: where the rest of it begins, and how long that is.
+struct Part {
+    id: u32,
+    chunks: Receiver<Chunk>,
+    offset: u64,
+    left: u64,
+}
+
 /// Streams a range, always with the next part already asked for.
 fn copy(
     stream: &mut TcpStream,
@@ -427,47 +493,70 @@ fn copy(
     start: u64,
     end: u64,
 ) -> std::io::Result<()> {
-    let lost = || std::io::Error::other("the sender stopped answering");
-    let mut offset = start;
-    let mut ask = || {
-        let length = (end - offset).min(READ_LENGTH);
-        if length == 0 {
-            return Ok(None);
-        }
-        let read = shared.read(file, offset, length).ok_or_else(lost)?;
-        offset += length;
-        Ok::<_, std::io::Error>(Some((read.0, read.1, length)))
+    let ask = |offset: u64, left: u64| {
+        let read = shared.read(file, offset, left);
+        let (id, chunks) =
+            read.ok_or_else(|| std::io::Error::other("the sender stopped answering"))?;
+        Ok::<_, std::io::Error>(Part {
+            id,
+            chunks,
+            offset,
+            left,
+        })
     };
-    let mut current = ask()?;
-    while let Some((id, chunks, length)) = current {
-        let next = ask();
-        let result = drain(stream, &chunks, length);
-        if result.is_err() {
-            shared.cancel(id);
-            if let Ok(Some((next, ..))) = next {
-                shared.cancel(next);
+    let mut offset = start;
+    let mut ask_next = || {
+        let length = (end - offset).min(READ_LENGTH);
+        offset += length;
+        (length > 0)
+            .then(|| ask(offset - length, length))
+            .transpose()
+    };
+    let mut current = ask_next()?;
+    while let Some(mut part) = current {
+        let next = ask_next();
+        let result = loop {
+            match drain(stream, &mut part) {
+                Ok(true) => break Ok(()),
+                // There may be another connection already, or in a moment.
+                Ok(false) => match ask(part.offset, part.left) {
+                    Ok(rest) => part = rest,
+                    Err(error) => break Err(error),
+                },
+                Err(error) => break Err(error),
             }
-            return result;
+        };
+        if let Err(error) = result {
+            shared.cancel(part.id);
+            if let Ok(Some(next)) = next {
+                shared.cancel(next.id);
+            }
+            return Err(error);
         }
         current = next?;
     }
     Ok(())
 }
 
-fn drain(stream: &mut TcpStream, chunks: &Receiver<Chunk>, length: u64) -> std::io::Result<()> {
-    let mut left = length;
+/// Passes on what comes. False when the channel went before all of it was there.
+fn drain(stream: &mut TcpStream, part: &mut Part) -> std::io::Result<bool> {
+    let failed = |why: &str| Err(std::io::Error::other(why));
     loop {
-        match chunks.recv_timeout(PATIENCE) {
+        match part.chunks.recv_timeout(PATIENCE) {
             Ok(Chunk::Data(data)) => {
-                left = left
-                    .checked_sub(data.len() as u64)
-                    .ok_or_else(|| std::io::Error::other("more data than asked for"))?;
+                let length = data.len() as u64;
+                if length > part.left {
+                    return failed("more data than asked for");
+                }
                 stream.write_all(&data)?;
+                part.offset += length;
+                part.left -= length;
             }
-            Ok(Chunk::End) if left == 0 => return Ok(()),
-            Ok(Chunk::End) => return Err(std::io::Error::other("the file ended early")),
-            Ok(Chunk::Failed(reason)) => return Err(std::io::Error::other(reason)),
-            Err(_) => return Err(std::io::Error::other("the sender stopped answering")),
+            Ok(Chunk::End) if part.left == 0 => return Ok(true),
+            Ok(Chunk::End) => return failed("the file ended early"),
+            Ok(Chunk::Failed(reason)) => return failed(&reason),
+            Err(RecvTimeoutError::Disconnected) => return Ok(part.left == 0),
+            Err(RecvTimeoutError::Timeout) => return failed("the sender stopped answering"),
         }
     }
 }
@@ -478,9 +567,10 @@ mod tests {
     use std::io::Read;
 
     /// A sender with one file, answering reads in 16 KB messages.
-    fn sender(files: &Arc<ChannelFiles>, content: Vec<u8>) {
-        let weak = Arc::downgrade(files);
-        files.opened(Box::new(move |bytes| {
+    fn sender(files: &ChannelFiles, content: Vec<u8>) -> Channel {
+        let channel = files.channel();
+        let to = channel.clone();
+        channel.opened(Box::new(move |bytes| {
             let request = Map::decode(bytes).unwrap();
             let get = |key: &str| request.opt_uint(key).unwrap();
             let id = get("id").unwrap() as u32;
@@ -489,16 +579,17 @@ mod tests {
             };
             let end = content.len().min((offset + length) as usize);
             let part = content[offset as usize..end].to_vec();
-            let files = weak.upgrade().unwrap();
+            let to = to.clone();
             std::thread::spawn(move || {
                 let message =
                     |kind: u8, data: &[u8]| [&id.to_be_bytes()[..], &[kind], data].concat();
                 for data in part.chunks(16_384 - HEADER) {
-                    files.message(&message(0, data));
+                    to.message(&message(0, data));
                 }
-                files.message(&message(1, &[]));
+                to.message(&message(1, &[]));
             });
         }));
+        channel
     }
 
     fn get(url: &str, range: Option<&str>) -> (String, Vec<u8>) {
@@ -520,7 +611,7 @@ mod tests {
     #[test]
     fn serves_whole_files_and_ranges() {
         let content: Vec<u8> = (0..3_500_000u32).map(|i| (i * 7 % 251) as u8).collect();
-        let files = Arc::new(ChannelFiles::start().unwrap());
+        let files = ChannelFiles::start().unwrap();
         sender(&files, content.clone());
         let url = files.serve(
             1,
@@ -554,7 +645,7 @@ mod tests {
 
     #[test]
     fn needs_the_secret_and_a_known_file() {
-        let files = Arc::new(ChannelFiles::start().unwrap());
+        let files = ChannelFiles::start().unwrap();
         sender(&files, vec![1, 2, 3]);
         let url = files.serve(1, "a.png", 3, None);
         assert!(
@@ -571,7 +662,7 @@ mod tests {
 
     #[test]
     fn a_sender_that_answers_is_here_however_little_is_asked_of_it() {
-        let files = Arc::new(ChannelFiles::start().unwrap());
+        let files = ChannelFiles::start().unwrap();
         sender(&files, vec![1, 2, 3]);
         get(&files.serve(1, "photo.jpg", 3, None), None);
         let mut now = Instant::now();
@@ -591,7 +682,7 @@ mod tests {
 
     #[test]
     fn a_sender_that_does_not_answer_is_gone_until_it_does() {
-        let files = Arc::new(ChannelFiles::start().unwrap());
+        let files = ChannelFiles::start().unwrap();
         let start = Instant::now();
         let at = |ms: u64| start + Duration::from_millis(ms);
         // The channel is not open yet, and others look after that.
@@ -599,7 +690,8 @@ mod tests {
 
         let asked = Arc::new(Mutex::new(Vec::new()));
         let requests = asked.clone();
-        files.opened(Box::new(move |bytes| {
+        let channel = files.channel();
+        channel.opened(Box::new(move |bytes| {
             requests.lock().unwrap().push(Map::decode(bytes).unwrap());
         }));
         files.serve(7, "photo.jpg", 3, None);
@@ -613,22 +705,60 @@ mod tests {
         assert_eq!(question.len(), 1, "one question is enough");
         assert_eq!((number("file"), number("off"), number("len")), (7, 3, 1));
 
-        files.message(&[0, 0, 0, 0, 1]);
+        channel.message(&[0, 0, 0, 0, 1]);
         assert_eq!(files.shared.look(at(8000)), Sign::Here);
-        files.closed();
+        channel.closed();
         assert_eq!(files.shared.look(at(8500)), Sign::Gone);
     }
 
     #[test]
-    fn a_closed_channel_ends_a_download() {
-        let files = Arc::new(ChannelFiles::start().unwrap());
-        files.opened(Box::new(|_| {}));
+    fn the_end_of_the_cast_ends_a_download() {
+        let files = ChannelFiles::start().unwrap();
+        files.channel().opened(Box::new(|_| {}));
         let url = files.serve(1, "a.mp4", 10, None);
-        let closer = files.clone();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(100));
-            closer.closed();
+            drop(files);
         });
         assert_eq!(get(&url, None).1, Vec::<u8>::new());
+    }
+
+    #[test]
+    fn a_download_goes_on_over_the_next_channel_at_the_same_address() {
+        let content: Vec<u8> = (0..3_500_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let files = ChannelFiles::start().unwrap();
+        // The first one answers a part of the first read, and then says nothing more.
+        let first = files.channel();
+        let (to, start) = (first.clone(), content[..5000].to_vec());
+        first.opened(Box::new(move |bytes| {
+            if Map::decode(bytes).unwrap().uint("off").unwrap() == 0 {
+                let message = [&[0, 0, 0, 0, 0], &start[..]].concat();
+                to.message(&message);
+            }
+        }));
+        let url = files.serve(1, "film.mp4", content.len() as u64, None);
+        let (done, downloaded) = sync_channel(1);
+        std::thread::spawn(move || done.send(get(&url, None).1));
+        std::thread::sleep(Duration::from_millis(200));
+        first.closed();
+        std::thread::sleep(Duration::from_millis(200));
+        let second = sender(&files, content.clone());
+        // Nobody hears the old one any more, whatever becomes of it.
+        first.message(&[0, 0, 0, 2, 2]);
+        first.closed();
+        let body = downloaded.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(body == content, "{} of {}", body.len(), content.len());
+
+        // Another one that takes over while the last still works.
+        let (done, downloaded) = sync_channel(1);
+        let url = files.serve(1, "film.mp4", content.len() as u64, None);
+        std::thread::spawn(move || done.send(get(&url, None).1));
+        let third = sender(&files, content.clone());
+        second.closed();
+        let body = downloaded.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(body == content, "{} of {}", body.len(), content.len());
+        assert_eq!(files.shared.look(Instant::now()), Sign::Here);
+        third.closed();
+        assert_eq!(files.shared.look(Instant::now()), Sign::Gone);
     }
 }

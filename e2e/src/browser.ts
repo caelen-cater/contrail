@@ -117,6 +117,13 @@ export class Person {
     })
   }
 
+  /** Nothing of what the page says goes out any more, as when somebody pulls the plug of the computer. */
+  fallSilent(): Promise<void> {
+    return this.page.evaluate(() => {
+      for (const socket of (window as unknown as { sockets: WebSocket[] }).sockets) socket.send = () => {}
+    })
+  }
+
   /**
    * Leaves the page with sockets that look open and are dead, as after a laptop's sleep, and tells it that the
    * network is back. Returns how many sockets it has made so far.

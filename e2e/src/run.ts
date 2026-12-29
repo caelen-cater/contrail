@@ -209,6 +209,45 @@ const tests: Record<string, Test> = {
     await Promise.all([stays('Mantelpiece', 'plan.png', false), stays('Bedroom', 'film.mp4', true)])
   },
 
+  async 'a film from a file goes on over the next connection, and ends soon after its sender'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Projector', relay, '[policy]\napproval = "open"\n')
+    const ana = await Person.arrive(browser)
+    const network = await throughPoorNetwork(ana.page, {})
+    try {
+      await ana.scan(receiver)
+      await ana.page.getByRole('button', { name: /file|photo or video/i }).first().waitFor()
+      await ana.page.locator('input[type=file]').first().setInputFiles(`${media.folder}/long.mp4`)
+      const { cast } = await receiver.waitFor('the film', status => status.cast.state === 'playing' && status.cast.session?.mode === 'file')
+      const state = (at: number) => ana.page.evaluate(at => (window as unknown as { connections: RTCPeerConnection[] }).connections[at]?.connectionState, at)
+      /** It has to play for longer than the display has read ahead. */
+      const goesOn = async (after: string) => {
+        const end = performance.now() + 25_000
+        const { cast: { media: before } } = await receiver.status()
+        for (; performance.now() < end; await Bun.sleep(500)) {
+          const now = await receiver.status()
+          expect(now.cast.session?.sid === cast.session?.sid && !now.cast.error, `${after}, the film ended: ${JSON.stringify(now.cast)}`)
+        }
+        const { cast: { media } } = await receiver.waitFor(`the film to play, ${after}`, status => status.cast.state === 'playing')
+        expect((media?.position ?? 0) > (before?.position ?? 0) + 18_000, `${after}, the film got from ${before?.position} to ${media?.position} ms`)
+      }
+      // As when the password for the TURN server runs out: the old way still works, and the page lets go of it.
+      await ana.breakConnection()
+      await until('a second connection', async () => (await state(1)) === 'connected')
+      await goesOn('over a second connection')
+      // As when a laptop goes to another network: the old way is dead, and nobody has said so.
+      network.cut()
+      await until('a third connection', async () => (await state(2)) === 'connected', 30_000)
+      await goesOn('over another network')
+
+      // The display has 15 seconds of patience, and needs a few to notice.
+      await ana.fallSilent()
+      network.cut()
+      await receiver.waitFor('the display to say so', status => status.cast.error?.code === 'rtc_failed', 27_000)
+    } finally {
+      network()
+    }
+  },
+
   async 'a file follows another file, and takes the place of a screen'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Cinema', relay, '[policy]\napproval = "open"\n')
     const [sam, ana] = await Promise.all([Person.arrive(browser), Person.arrive(browser)])
