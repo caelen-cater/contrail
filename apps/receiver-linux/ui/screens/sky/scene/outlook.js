@@ -39,7 +39,7 @@ export function whenAndWhere(world, aspect, gap = null) {
  */
 export function lensOf(view, aspect) {
   const fov = aspect < 1 ? Math.min(82, FOV[view] * (1 + (1 / aspect - 1) * 0.45)) : FOV[view]
-  return { fov, horizon: view === 'ground' ? 0.07 * Math.min(1, aspect) - 0.004 : 0.56 }
+  return { fov, horizon: view === 'ground' ? 0.07 * Math.min(1, aspect) + 0.003 : 0.56 }
 }
 
 /** How far up the camera looks, in degrees, for the horizon to lie at its share of the height. */
@@ -61,12 +61,11 @@ export function turned({ sun, moon, stars, planets }, by) {
 
 /** A level direction of this length. */
 export const outOf = (bearing, long) => [Math.sin(bearing * RAD) * long, 0, -Math.cos(bearing * RAD) * long]
-const bearingOf = ([x, , z]) => Math.atan2(x, -z) / RAD
 const ABOVE = 6200
 /** Where each view is taken from, and which way it looks. */
-export function standAt(view, { hill, town, above }) {
-  const bearing = hill.bearing ?? bearingOf(town.at.map((v, i) => v - hill.at[i])) + 6
-  if (view === 'ground') return { at: hill.at, bearing }
+export function standAt(view, { hill, above }) {
+  // A little to the left of the town, so that the bay opens in the middle, between two headlands, where the low sun stands
+  if (view === 'ground') return { at: hill.at, bearing: hill.bearing - 12 }
   // Lower than aircraft fly: the towers stand close by, and the thin clouds and the trails lie overhead
   return { at: [above.at[0], ABOVE, above.at[2]], bearing: above.bearing }
 }

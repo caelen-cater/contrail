@@ -23,7 +23,7 @@ def write(finer):
     total = 0
     for still in stills:
         picture = Image.open(os.path.join(source, still['file'].replace('.webp', '.png'))).convert('RGB')
-        quality = min(96, (92 if still['look']['light'] < 0.25 else 84) + finer)
+        quality = min(97, (95 if still["look"]["light"] < 0.25 else 90) + finer)
         path = os.path.join(out, still['file'])
         picture.save(path, quality=quality, method=6)
         total += os.path.getsize(path)

@@ -189,7 +189,8 @@ for (const [shape, { width, height, card }] of Object.entries(SHAPES)) {
       const { page } = await open(browser, `lite=1&show_date=1&show_weather=detailed&placename=Chicago&place=41.88,-87.63&card=${card}&${ask}`, { width, height })
       await until(`the picture ${file}`, async () => (await box(page))['painted'] === 'picture', 10)
       await until('the black to lift', lifted(page), 10)
-      await Bun.sleep(400)
+      // It takes 0.62 s over that
+      await Bun.sleep(900)
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `${shape.replace(' ', '-')}-${file.replace('.webp', '.png')}`) })
       const texts = await read(page, bench)
       if (texts.length < 6) faint.push(`${file}: only ${texts.length} texts were found`)

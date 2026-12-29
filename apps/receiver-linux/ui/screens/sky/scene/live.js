@@ -38,7 +38,7 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
   const end = why => { if (!ended) { ended = true; onEnd(why) } }
   canvas.addEventListener('webglcontextlost', () => end('lost'))
   size()
-  const sky = await engine.makeSky(canvas, { quality, seed, budget: BUDGET, lap: made => { box.dataset.made = made } })
+  const sky = await engine.makeSky(canvas, { quality, seed, budget: BUDGET, fade: 0, lap: made => { box.dataset.made = made } })
   // The land takes a few seconds longer than the sky, and the hill that this display stands on is on it.
   await sky.whole
   box.dataset.made = 'whole'
