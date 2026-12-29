@@ -33,6 +33,7 @@ const TOO_SOON: Duration = Duration::from_secs(3);
 const LASTED: Duration = Duration::from_secs(10);
 const LOOK_EVERY: Duration = Duration::from_millis(700);
 const GOODBYE: Duration = Duration::from_secs(2);
+const LAST_WORDS: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -155,8 +156,10 @@ async fn run(
                     page.send_replace(Some(display.page.clone()));
                     end = follow(&mut display, &mut asks, &view).await;
                     let log = display.end().await;
+                    // The processes of its pages can outlive it for a while, with its log in
+                    // their hands.
                     if end != End::Wanted
-                        && let Ok(last) = log.await
+                        && let Ok(Ok(last)) = timeout(LAST_WORDS, log).await
                     {
                         tracing::error!(%last, "the display ended by itself");
                     }

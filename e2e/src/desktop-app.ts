@@ -238,9 +238,9 @@ const tests: Tests = {
     await until('the display', status, 40_000)
     const first = await pid()
     await Bun.sleep(10_000)
-    await $`kill -SEGV ${first}`
+    await $`kill -ABRT ${first}`
     await until('another one', async () => (await pid()) !== '' && (await pid()) !== first && (await status()), 40_000)
-    await $`kill -SEGV ${await pid()}`
+    await $`kill -ABRT ${await pid()}`
     await Bun.sleep(5000)
     expect((await pid()) === '', 'a display that breaks right after its start is started again and again')
     app.kill()
