@@ -20,6 +20,8 @@ public final class Card {
     /// Hears what each command buffer was for, and how many milliseconds the card had to do with it.
     public var each: (@Sendable (String, Double) -> Void)?
     private var names: [String] = []
+    /// Programs that are not drawn with, for whoever looks for the one that is to blame.
+    public var leavesOut: Set<String> = []
     /// It cannot go on, with one word for why and more of them. `lost`: the card has given something up that it was told to draw, and may
     /// refuse all that follows. `failed`: the sky wants a program that nobody has translated. Called on any thread.
     public var refused: @Sendable (String, String) -> Void = { _, _ in }
@@ -420,7 +422,7 @@ public final class Card {
         memory.end()
         buffer.commit()
         // A long queue would count against the time that the system gives each of them, and nobody but the script waits here.
-        done.wait(for: 4)
+        done.wait(for: together == 0 ? 0 : 4)
     }
 
     private func copying() -> MTLBlitCommandEncoder {
@@ -510,6 +512,7 @@ public final class Card {
     private func begin() -> MTLRenderCommandEncoder? {
         guard let program else { return nil }
         let own = program.program
+        if !leavesOut.isEmpty, leavesOut.contains(own.name) { return nil }
         if together == 0, pass != nil, drawn { commit() }
         drawn = true
         if passFrame !== into || pass == nil {

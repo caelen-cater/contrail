@@ -4,6 +4,7 @@
 //   gl-try … parts
 //   gl-try … page <width>x<height> <view>:<code>,<cloud>,<wind>:<hour> [<seconds>]     the whole page of a display, as an Apple TV runs it
 //   gl-try … nojit page …, or any other: without a compiler for JavaScript, which Apple TV has not
+//   gl-try … but ground+trees_found sky …: without what these programs draw
 //   gl-try … each sky …, or pace: what everything that is drawn costs the card
 //   gl-try … sky <quality> <width>x<height> <shot@second,shot@second,…> [parts left out]
 //   gl-try … pace <quality> <width>x<height> <shot,shot,…> [frames]
@@ -18,6 +19,8 @@ var words = CommandLine.arguments
 /// Before any of them: whatever is drawn goes to the card alone, and those that take long are named.
 let each = words.count > 3 && words[3] == "each"
 if each { words.remove(at: 3) }
+var leavesOut: Set<String> = []
+if words.count > 4, words[3] == "but" { leavesOut = Set(words[4].split(separator: "+").map { $0.replacingOccurrences(of: "_", with: " ") }); words.removeSubrange(3...4) }
 if words.count > 3, words[3] == "nojit" { setenv("JSC_useJIT", "0", 1); words.remove(at: 3) }
 let folder = URL(filePath: words[1]), out = URL(filePath: words[2]), what = words[3]
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -27,6 +30,7 @@ guard let device = MTLCreateSystemDefaultDevice() else { print("no card"); exit(
 let families: [(String, MTLGPUFamily)] = [("apple2", .apple2), ("apple3", .apple3), ("apple5", .apple5), ("apple7", .apple7), ("mac2", .mac2), ("metal3", .metal3)]
 print("card: \(device.name), \(families.filter { device.supportsFamily($0.1) }.map(\.0).joined(separator: " "))")
 let card = try Card(device: device, library: device.makeLibrary(URL: file("try/engine.metallib")), programs: Data(contentsOf: file("engine/programs.json")))
+card.leavesOut = leavesOut
 nonisolated(unsafe) var mistakes = 0
 let machine = try Machine(card: card, script: file(what == "page" ? "engine/display.js" : "try/try.js")) { line in if line.hasPrefix("error") { mistakes += 1; if mistakes > 40 { return } }; print(line) }
 if each {
