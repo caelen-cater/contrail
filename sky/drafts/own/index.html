@@ -23,6 +23,7 @@ const sceneAt = t => {
   if (ask.has('part')) scene.camera.part = list('part')
   if (ask.has('place')) scene.place = list('place')
   if (ask.has('sun')) scene.key = { ...scene.key, towards: from(...list('sun')) }
+  if (ask.has('land')) scene.land = list('land')
   if (ask.has('haze')) scene.haze = Number(ask.get('haze'))
   if (ask.has('exposure')) scene.camera.exposure = Number(ask.get('exposure'))
   return scene

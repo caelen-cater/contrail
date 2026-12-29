@@ -52,7 +52,7 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', parts = [], .
   }
 
   /** Draws the scene of one moment. Where the last frame is no neighbour of this one, it takes as many passes as a finished picture needs. */
-  const draw = ({ time, camera, key, haze = 1, below = 0.15, wind = [8, 0], place = [0, 0], thick = 0.14, carved = 100, gain = 4, glow = 0.05, keep = 1.75, ice = [0.5, 9000], night = 0, adapt = [0.19, 0.5] }) => {
+  const draw = ({ time, camera, key, haze = 1, below = 0.15, wind = [8, 0], place = [0, 0], land = [0, 0], thick = 0.14, carved = 100, gain = 4, glow = 0.05, keep = 1.75, ice = [0.5, 9000], night = 0, adapt = [0.19, 0.5] }) => {
     finishTasks()
     if (out.fit(canvas.width, canvas.height)) before = seen = undefined
     const { uLook, uNow } = look(camera), [x, y, z] = camera.position, span = 2 * Math.tan(camera.fov / 2) * (camera.part?.[2] ?? 1)
@@ -63,7 +63,7 @@ export function sky(canvas, { seed = 1, weather, quality = 'full', parts = [], .
       uLook, uNow, uDrift: [drift[0] % size, drift[1] % size, (time * 0.7) % size], uSwell: [time * 0.0031, time * 0.0023 + 2, time * 0.0037 + 4, 0].map(v => v % (2 * Math.PI)), uBody: [thick, carved, gain],
       uFlow: [...unit(camera.velocity ?? [0, -1, 0]), Math.hypot(...camera.velocity ?? [0])], uWay: camera.way ?? 0,
       uSize: out.uSize, uFull: out.uFull, uPixel: 0.7 * span / height, uStride: 1.2 * span / out.uSize[1], uBlue, uExposure: camera.exposure, uGlow: glow, uAdapt: adapt, uKeep: keep,
-      uPlace: [0, 0, span / height], uIce: [...ice, wrap(wind[0] * 2.4 * time + 4000, 24e6), wrap(wind[1] * 2.4 * time, 24e6)], uNight: night, uMoonSun: unit([0.75, 0.25, 0.62]),
+      uPlace: [...land, span / height], uIce: [...ice, wrap(wind[0] * 2.4 * time + 4000, 24e6), wrap(wind[1] * 2.4 * time, 24e6)], uNight: night, uMoonSun: unit([0.75, 0.25, 0.62]),
       ...over.values,
     }
     const same = (a, b) => a.every((v, i) => v === b[i])

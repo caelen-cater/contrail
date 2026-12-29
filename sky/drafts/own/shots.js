@@ -50,13 +50,13 @@ export const shots = {
   'ground-noon': { weather: HEAPS, seed: 5, at: time => ({ time, camera: steady({ position: [0, 40, 0], high: PITCH }), key: { towards: from(50, 118), light: SUN }, wind: [8, 0], place: PLACE, ice: [0.42, 9000], haze: 1.6 }) },
   'ground-evening': { weather: HEAPS, seed: 5, at: time => ({ time, camera: steady({ position: [0, 40, 0], high: PITCH, exposure: 1.3 }), key: { towards: from(4, 66), light: SUN }, wind: [8, 0], place: PLACE, ice: [0.42, 9000] }) },
   night: { weather: HEAPS, seed: 5, at: time => ({ time, camera: steady({ position: [0, 40, 0], high: PITCH + 4, exposure: 1 }), key: { towards: from(30, 16.5), light: [0.34, 0.45, 0.68] }, wind: [8, 0], place: PLACE, ice: [0.36, 9000], night: 1, haze: 0.8, adapt: [0.02, 0.2] }) },
-  cruise: { weather: DECK, seed: 3, at: time => ({ time, camera: steady({ position: [0, 10600, -240 * time], high: -12 }), key: { towards: from(14, 40), light: SUN }, wind: [12, 3], ice: [0.12, 11500] }) },
+  cruise: { weather: DECK, seed: 3, at: time => ({ time, camera: steady({ position: [0, 10600, -240 * time], high: -12 }), key: { towards: from(14, 40), light: SUN }, wind: [12, 3], land: [309745, 43735], ice: [0.12, 11500] }) },
   close: { weather: TOWERS, seed: 11, at: (time, field) => {
     const { spot, out } = beside(field, 2700, 2.2, 150), along = [out[2], 0, -out[0]], go = time * 18
     return { time, camera: { position: [along[0] * go, 2700, along[2] * go], forward: unit([along[0] - out[0] * 0.32, 0.05, along[2] - out[2] * 0.32]), up: [0, 1, 0], fov: 60 * RAD, near: 1, far: 4e5, exposure: 1.4 }, key: { towards: unit([out[0] * 0.75 + along[0] * 0.5, 0.6, out[2] * 0.75 + along[2] * 0.5]), light: SUN }, wind: [0, 0], place: [-spot[0], -spot[2]] }
   } },
   dive: { weather: DECK, seed: 3, at: (time, field) => {
     const { x, z } = largest(field), spot = t => [0, path(FALL, t), -path(AHEAD, t)], way = lengthOf(spot), a = spot(Math.max(0, time - 0.02)), b = spot(Math.min(6, time + 0.02))
-    return { time, camera: { position: spot(time), velocity: b.map((v, i) => (v - a[i]) / 0.04), way: way(time), forward: from(path(TILT, time), 0), up: [0, 1, 0], fov: 60 * RAD, near: 1, far: 4e5, exposure: 1.4 }, key: { towards: from(38, 60), light: SUN }, wind: [12, 3], place: [-x, -z - path(AHEAD, 3.6)], ice: [0.12, 11500] }
+    return { time, camera: { position: spot(time), velocity: b.map((v, i) => (v - a[i]) / 0.04), way: way(time), forward: from(path(TILT, time), 0), up: [0, 1, 0], fov: 60 * RAD, near: 1, far: 4e5, exposure: 1.4 }, key: { towards: from(38, 60), light: SUN }, wind: [12, 3], place: [-x, -z - path(AHEAD, 3.6)], land: [347796, 27388], ice: [0.12, 11500] }
   } },
 }
