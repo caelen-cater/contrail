@@ -50,6 +50,11 @@ export function parts(gl) {
   const half = make(gl.RGBA16F, 4, 4, { levels: 3 }); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4, 4, gl.RGBA, gl.FLOAT, new Float32Array(64).map((_, i) => i % 4 === 3 ? 1 : (i >> 2) < 8 ? 0.25 : 0.75)); gl.generateMipmap(gl.TEXTURE_2D)
   gl.uniform1f(at('level'), 2); whole(); is('smaller levels are the mean', read(0, 0), [128, 128, 128, 255]); gl.uniform1f(at('level'), 1); whole(); is('and keep foot and top apart', read(0, 0), [64, 64, 64, 255])
 
+  const eight = make(gl.RGBA8, 8, 8, { levels: 4 }); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(256).fill(200)); gl.generateMipmap(gl.TEXTURE_2D)
+  for (const level of [1, 2, 3]) { gl.bindTexture(gl.TEXTURE_2D, eight); gl.uniform1f(at('level'), level); whole(); is(`level ${level} of four`, read(0, 0), [200, 200, 200, 200]) }
+  const drawn = make(gl.RGBA16F, 4, 4, { levels: 3 }); into(drawn); const fill = use('flat'); gl.uniform4f(fill('tone'), 0.2, 0.4, 0.6, 1); whole(); gl.bindTexture(gl.TEXTURE_2D, drawn); gl.generateMipmap(gl.TEXTURE_2D); into(b); at = use('copy'); gl.uniform1i(at('source'), 0); gl.uniform1f(at('level'), 2); whole(); is('smaller levels of what was drawn', read(0, 0), [51, 102, 153, 255])
+  gl.uniform1f(at('level'), 0); const wiped = into(drawn); gl.clearColor(0, 1, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); into(b); whole(); is('a picture that was only wiped', read(0, 0), [0, 255, 0, 255]); gl.deleteFramebuffer(wiped)
+
   // Mixing, by a cover, by a constant, and parts of a picture.
   gl.clearColor(0, 0, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); at = use('flat'); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform4f(at('tone'), 0.5, 0, 0, 0.5); whole(); is('over by its cover', read(0, 0), [128, 0, 128, 255])
   gl.blendColor(0, 0, 0, 0.25); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); gl.uniform4f(at('tone'), 1, 1, 1, 1); whole(); is('by a constant', read(0, 0), [160, 64, 160, 255])
