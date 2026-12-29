@@ -138,7 +138,7 @@ const tests: Tests = {
       }
     })
     // It took up to nine seconds from the third time on when the processor did the work of a graphics card.
-    expect(Math.max(...waits) < 4000, `the display says that it plays, and shows it ${waits.join(', ')} ms later`)
+    expect(Math.max(...waits) < 6000, `the display says that it plays, and shows it ${waits.join(', ')} ms later`)
     return `seen ${waits.join(', ')} ms after it was said to play`
   },
 

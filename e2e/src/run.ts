@@ -592,6 +592,48 @@ const tests: Record<string, Test> = {
     await ana.reads(/^Share to Attic/, 25_000)
   },
 
+  async 'the page says who stopped a cast, and nothing false about one that was stopped on it'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Pantry', relay)
+    const ana = await Person.arrive(browser)
+    const text = () => ana.page.locator('main').innerText()
+    await ana.openPattern()
+    await ana.scan(receiver)
+    await ana.playLink(`${media.origin}/film.mp4`)
+    await receiver.approve()
+    await ana.reads(/^Playing on Pantry/)
+    await receiver.end()
+    await ana.reads(/^Share to Pantry/)
+    // The display says that nothing is on right after it has said who ended it.
+    await Bun.sleep(2000)
+    expect((await text()).includes('Someone stopped it on Pantry.'), `the page does not say why it is over: ${await text()}`)
+
+    await ana.click('Share this screen')
+    await ana.reads(/ is on Pantry$/)
+    await ana.page.evaluate(() => {
+      const said: string[] = []
+      Object.assign(window, { said })
+      new MutationObserver(() => said.push(document.querySelector('main')!.innerText)).observe(document.querySelector('main')!, { childList: true, subtree: true, characterData: true, attributes: true })
+    })
+    await ana.click('Stop sharing')
+    await ana.reads(/^Share to Pantry/)
+    await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+    const said = await ana.page.evaluate(() => (window as unknown as { said: string[] }).said)
+    const wrong = said.find(words => /goes on without it|Playing on|Loading on/.test(words))
+    expect(!wrong, `after Stop sharing the page said: ${wrong}`)
+  },
+
+  async 'a display that loses its power while it asks is not waited for'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Shed', relay)
+    const ana = await Person.arrive(browser)
+    await ana.scan(receiver)
+    await ana.playLink(`${media.origin}/film.mp4`)
+    await ana.reads(/^Type the number Shed shows/)
+    await world.unplug('Shed')
+    await ana.reads(/^The connection to Shed dropped/, 5000)
+    // The question is up for a minute, and nobody can answer it any more after that.
+    await ana.reads(/^Shed is not online/, 62_000)
+  },
+
   async 'cancelling works at any moment, and the link is good for another try'({ world, relay, browser }) {
     const receiver = await world.receiver('Nook', relay)
     const sam = await Person.arrive(browser)
