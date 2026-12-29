@@ -5,7 +5,7 @@
 //   steps   best, good, low, least      views   the names of sky/shots.js      size   1920x1080, in pixels of the canvas
 //   only    the shaders with these words in their names      loops   try them with loops of unknown length
 //   strict  asks after every call whether something was wrong with it
-//   poke    a piece of script that is given sky and gl, as base64      name      what the pictures' names end with
+//   poke    a piece of script that is given sky and gl, as base64      swap   other words in the shaders, base64 of [[from, to], ...]      name      what the pictures' names end with
 //   card    another name for the card, so that software is not refused      budget   milliseconds for a frame, for `auto`
 //   half    behave like a card that can draw into half floats only      without   parts of the sky to leave out
 import { makeSky } from '/sky/src/index.js'
@@ -133,6 +133,9 @@ async function shaders(step) {
   took.sort((a, b) => b[1] + b[2] - a[1] - a[2]); await say('shaders', { step, many: took.length, linked: took.reduce((s, v) => s + v[1], 0), drawn: took.reduce((s, v) => s + v[2], 0), took: took.map(v => v.join(' | ')) })
   gl.getExtension('WEBGL_lose_context')?.loseContext()
 }
+
+// Shaders with other words in them, to find out what a card does not understand: base64 of [[from, to], ...]
+if (ask.has('swap')) { const words = JSON.parse(atob(ask.get('swap'))), was = WebGL2RenderingContext.prototype.shaderSource; WebGL2RenderingContext.prototype.shaderSource = function (shader, text) { was.call(this, shader, words.reduce((all, [from, to]) => all.replaceAll(from, to), text)) } }
 
 async function tryStep(step) {
   const gauging = doing.includes('cost') || doing.includes('parts')

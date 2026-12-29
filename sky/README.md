@@ -25,6 +25,7 @@ await sky.still(moment, { passes, budget, signal })   // the same picture finish
 sky.onagain(listener)     // told when all was made again after the browser took the card away; the last moment has been drawn then
 await sky.whole           // fulfilled when all is there: with `first`, aircraft and their trails, rain, fog and storms, and the world below come after the first picture, each fades in (until then open sea)
 sky.where(point)          // { x, y (shares of the picture, from the top left), ahead, far (metres) } in the last frame
+                          // The point is where a thing is drawn, and what stands on the land is drawn round the earth: 11 cm beside its place on the map at the house (`inHouse` in site/src/way.js)
 sky.places                // known from the start for seed 7, for others null until the world is there: hill and above (the display's two views), home, town, bay, each { at: [x, y, z], bearing?, look? }
 sky.screen(source)        // what the display in the house shows: a canvas, a video, an image
 sky.quality, sky.cost     // the step it runs at, and what a frame costs the card in ms, as measured (0 while nothing is known)
