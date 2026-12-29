@@ -28,10 +28,10 @@ import { World } from './world/world.js'
  * looked at; world, trails, air: the steps of those parts; phases: over how many frames a picture is spread while the camera stands still.
  */
 export const QUALITY = {
-  best: { inner: 1, most: 3.7e6, land: 0.8, often: 3, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 3, trails: 'best', glare: 7, phases: 5 },
-  good: { inner: 1, most: 2.1e6, land: 0.62, often: 4, steps: 96, lights: 4, shafts: 8, samples: 4, air: 3, world: 2, trails: 'good', glare: 7, phases: 6 },
-  low: { inner: 0.7, most: 1.1e6, land: 0.62, often: 4, steps: 72, lights: 3, shafts: 6, samples: 2, air: 2, world: 1, trails: 'plain', glare: 6, phases: 6 },
-  least: { inner: 1 / 2, most: 0.55e6, land: 0.6, often: 4, steps: 56, lights: 3, shafts: 4, samples: 2, air: 1, world: 0, trails: 'least', glare: 5, phases: 6 },
+  best: { inner: 1, most: 3.7e6, land: 0.8, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 3, trails: 'best', glare: 7, phases: 5 },
+  good: { inner: 1, most: 2.1e6, land: 0.62, often: 4, grid: 320, steps: 96, lights: 4, shafts: 8, samples: 4, air: 3, world: 2, trails: 'good', glare: 7, phases: 6 },
+  low: { inner: 0.7, most: 1.1e6, land: 0.62, often: 4, grid: 256, steps: 72, lights: 3, shafts: 6, samples: 2, air: 2, world: 1, trails: 'plain', glare: 6, phases: 6 },
+  least: { inner: 1 / 2, most: 0.55e6, land: 0.6, often: 4, grid: 192, steps: 56, lights: 3, shafts: 4, samples: 2, air: 1, world: 0, trails: 'least', glare: 5, phases: 6 },
 }
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 3: [4, 0, 8, 2, 6, 1, 7, 3, 5].map(i => [i % 3, Math.floor(i / 3)]), 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
@@ -52,7 +52,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
 
   // Everything asks for its shaders first, so that the card can make them beside the page.
   const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`, far = makeFar(gl, q.world, seed)
-  const clouds = makeClouds(gl, air), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), gather = makeGather(gl, common), billows = makeBillows(gl), volumes = makeVolumes(gl, billows), ice = makeIce(gl), heaven = makeHeaven(gl, { source: common }), noise = makeGrain(gl)
+  const clouds = makeClouds(gl, air), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), gather = makeGather(gl, common), billows = makeBillows(gl), volumes = makeVolumes(gl, billows, { grid: q.grid }), ice = makeIce(gl), heaven = makeHeaven(gl, { source: common }), noise = makeGrain(gl)
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const two = more => target(gl, ['rgba16f', 'rgba16f'], more), pair = () => [two(), two()]
   // What gathers has two pictures, the one of now and the one before, and a small one with the new rays of a frame.
@@ -238,7 +238,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   let lean = null
   const compose = (frame, blown) => {
     const [w, h] = inner, { flights, weather } = frame, eye = frame.camera.position, pixel = 2 / frame.projection[5] / h, close = craft && flights.some(f => !f.unseen && 61 / (long(less(f.position, eye)) * pixel) > 3)
-    drawVeils(); flat(gl); light.bind(); gather.compose.use().set({ ...shared, blown }); whole(gl)
+    drawVeils(); flat(gl); light.bind(); gather.compose.use().set({ trailsLight: shared.cloudsLight, trailsFar: shared.cloudsLight, ...shared, blown }); whole(gl)
     const back = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, close ? sampled().frame : over); gl.viewport(0, 0, w, h) }
     back(); heaven.draw(shared, frame)
     if (close) { back(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); flat(gl); copy.use().set({ light: light.texture }); whole(gl) }
@@ -287,7 +287,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     /** Another step, from the next frame on. What has gathered goes on, so nothing jumps. */
     ease(to) {
       if (to === name) return
-      name = to; q = QUALITY[to]; trails?.ease(TRAILS[q.trails]); world?.ease(q.world); still = null
+      name = to; q = QUALITY[to]; trails?.ease(TRAILS[q.trails]); world?.ease(q.world); volumes.ease(q.grid); still = null
       if (size[0]) resize(...size)
     },
     /** Fulfilled when the world below is there too. */

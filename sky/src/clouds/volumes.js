@@ -145,25 +145,32 @@ const makeLamp = gl => program(gl, WHOLE, `
     }`, 'lamp')
 
 // Floors of one volume, shared out among the layers. When they do not suffice, the volume becomes higher.
-function makeStack(gl, shape) {
+function makeStack(gl, shapeNow) {
   const pieces = new Set(); let volume = null
-  const make = deep => texture(gl, { ...shape, deep, volume: true, wrap: 'sides' })
+  const make = deep => texture(gl, { ...shapeNow(), deep, volume: true, wrap: 'sides' })
+  // Into another volume, piece by piece; `to` says where each of them goes.
+  const move = (deep, to) => {
+    const old = volume; volume = make(deep); if (!old) return
+    for (const p of pieces) { const first = to(p); for (let i = 0; i < p.floors; i++) { into(gl, old, p.first + i); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, volume.texture); gl.copyTexSubImage3D(gl.TEXTURE_3D, 0, 0, 0, first + i, 0, 0, old.width, old.height) } p.first = first }
+    old.drop()
+  }
   return {
     get volume() { return volume ??= make(1) },   // a sky without clouds needs something to look up too
     place(floors) {
       let first = 0
       for (const p of [...pieces].sort((a, b) => a.first - b.first)) { if (p.first - first >= floors) break; first = p.first + p.floors }
-      if (!volume || first + floors > volume.deep) {
-        const old = volume; volume = make(first + floors)
-        if (old) {
-          for (const p of pieces) for (let i = p.first; i < p.first + p.floors; i++) { into(gl, old, i); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, volume.texture); gl.copyTexSubImage3D(gl.TEXTURE_3D, 0, 0, 0, i, 0, 0, old.width, old.height) }
-          old.drop()
-        }
-      }
+      if (!volume || first + floors > volume.deep) move(first + floors, p => p.first)
       const piece = { first, floors }; pieces.add(piece)
       return piece
     },
     free(piece) { pieces.delete(piece) },
+    /** Forgets everything, when it is to be finer or coarser from now on. */
+    empty() { pieces.clear(); volume?.drop(); volume = null },
+    /** Gives back what is not needed any more, except for so many floors. */
+    shrink(spare) {
+      const need = [...pieces].reduce((sum, p) => sum + p.floors, 0) + spare; if (!volume || volume.deep <= need * 1.2 + 4) return
+      let next = 0; const places = new Map([...pieces].sort((a, b) => a.first - b.first).map(p => [p, (next += p.floors) - p.floors])); move(Math.max(1, need), p => places.get(p))
+    },
     /** The first floor and how many, as shares of the volume. */
     part: p => [p.first / volume.deep, p.floors / volume.deep],
   }
@@ -174,8 +181,8 @@ function makeStack(gl, shape) {
  * layer gets a second set of floors, and the shaders are told when all of it is ready.
  */
 export function makeVolumes(gl, billows, { grid = 320 } = {}) {
-  const shell = makeShell(gl), sheet = makeSheet(gl), bend = makeBend(gl), lamp = makeLamp(gl), shape = { width: grid }
-  const shells = makeStack(gl, { ...shape, format: 'rg16f' }), lamps = makeStack(gl, { width: grid / 2, format: 'rgba16f' }), layers = new Map()
+  const shell = makeShell(gl), sheet = makeSheet(gl), bend = makeBend(gl), lamp = makeLamp(gl)
+  const shells = makeStack(gl, () => ({ width: grid, format: 'rg16f' })), lamps = makeStack(gl, () => ({ width: grid / 2, format: 'rgba16f' })), layers = new Map()
   let straight = null, work = null
 
   // The bodies as the shader reads them: once more on the other side where they reach over the seam.
@@ -199,7 +206,7 @@ export function makeVolumes(gl, billows, { grid = 320 } = {}) {
   function* make(it, { time, light, less, clouds, to }) {
     const { plan, list } = it, { scene, form, sheet: face, seed } = plan, { floors, across, bottom, top, base } = scene, box = [across, bottom, top, base], { size } = form, heightOf = i => bottom + (i + 0.5) / floors * (top - bottom)
     if (clouds) {
-      if (!straight || straight.deep < floors) { straight?.drop(); straight = texture(gl, { ...shape, deep: floors, volume: true, wrap: 'sides', format: 'rg16f' }) }
+      if (!straight || straight.deep < floors) { straight?.drop(); straight = texture(gl, { width: grid, deep: floors, volume: true, wrap: 'sides', format: 'rg16f' }) }
       to.shell = shells.place(floors)
       plan.at(time); list.write()
       for (let i = 0; i < floors; i++) {
@@ -235,10 +242,18 @@ export function makeVolumes(gl, billows, { grid = 320 } = {}) {
     if (work?.it === it) { drop(work.to); work = null }
     const to = {}; yield* make(it, { ...job, to }); finish({ it, job, to })
   }
-  let calls = 0
+  let calls = 0, due = 0
+  /** Gives back the room that the layers of now do not need, now and then, between two pieces of work. */
+  function tidy() {
+    due = calls + 150
+    const most = Math.max(0, ...[...layers.values()].filter(it => it.plan.living && it.now).map(it => it.plan.scene.floors)); shells.shrink(most); lamps.shrink(most)
+    if (straight && straight.deep > most * 1.2 + 4) { straight.drop(); straight = null }
+  }
 
   return {
     get shell() { return shells.volume }, get lamp() { return lamps.volume },
+    /** How many cells the volumes have from side to side: fewer in the weaker steps. Everything is made again then. */
+    ease(to) { if (to === grid) return; grid = to; work = null; shells.empty(); lamps.empty(); straight?.drop(); straight = null; for (const it of layers.values()) it.now = null },
     /** Everything that a list of layers needs, piece by piece, before it is shown. */
     *start(list, time, light) { for (const layer of list) { const it = entry(layer); if (!it.now) yield* all(it, { time, light, less: layer.less ?? 0, clouds: true }) } },
     /**
@@ -255,6 +270,7 @@ export function makeVolumes(gl, billows, { grid = 320 } = {}) {
       }
       // A layer that is not there yet comes first, and faster: it may be wanted in a second or two.
       if (asked.some(({ it }) => !it.now)) pieces *= 4
+      if (!work && calls > due) tidy()
       for (let i = 0; i < pieces; i++) {
         if (!work) {
           const age = it => it.plan.living ? Math.abs(time - it.made) : 0, off = it => away(it.lit, want) > 1e-4 || Math.abs(it.want - it.less) > 20 * it.plan.form.size, its = asked.map(({ it }) => it)
@@ -262,7 +278,7 @@ export function makeVolumes(gl, billows, { grid = 320 } = {}) {
           if (!it) break
           const job = { time, light: want, less: it.want, clouds: !it.now || age(it) > 1 }, to = {}; work = { it, job, to, steps: make(it, { ...job, to }) }
         }
-        if (work.steps.next().done) { finish(work); work = null }
+        if (work.steps.next().done) { finish(work); work = null; if (calls > due) tidy() }
       }
       // What nobody has asked for in the last hundred pictures gives its floors back.
       for (const [key, it] of layers) if (calls - it.seen > 100 && work?.it !== it) { if (it.now) drop(it.now); it.list.drop(); layers.delete(key) }
