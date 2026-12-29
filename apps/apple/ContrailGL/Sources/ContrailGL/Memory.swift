@@ -56,6 +56,8 @@ final class Done: @unchecked Sendable {
     func last(_ query: Int32) { lock.lock(); timed[query, default: (0, 0, false)].last = true; lock.unlock() }
     func time(of query: Int32) -> Double { lock.lock(); defer { lock.unlock() }; guard let one = timed[query], one.last, one.open == 0 else { return -1 }; return one.sum * 1e9 }
     func forget(_ id: Int32) { lock.lock(); fences[id] = nil; timed[id] = nil; lock.unlock() }
+    /// Until the card is done with this one of all command buffers, counted from 1.
+    func wait(until which: Int) { lock.lock(); while finished < which { lock.wait() }; lock.unlock() }
     /// Until no more than so many command buffers are on their way.
     func wait(for most: Int) { lock.lock(); while number - finished > most { lock.wait() }; lock.unlock() }
     func waitForAll() { lock.lock(); while finished < number { lock.wait() }; lock.unlock() }

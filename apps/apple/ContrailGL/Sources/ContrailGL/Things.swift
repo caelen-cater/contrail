@@ -34,7 +34,11 @@ final class Image {
 }
 
 /// Numbers in the card's memory. New ones get new memory, because a picture on its way may still read the old ones.
-final class Numbers { var memory: MTLBuffer? }
+final class Numbers {
+    var memory: MTLBuffer?
+    /// The command buffer in which the card last wrote into them.
+    var written = 0
+}
 
 final class Frame {
     struct Spot { var image: Image?; var level = 0, layer = 0 }

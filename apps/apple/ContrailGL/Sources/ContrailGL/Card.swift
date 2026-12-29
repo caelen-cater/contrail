@@ -101,9 +101,9 @@ public final class Card {
     func took(_ query: Int32) -> Double { done.time(of: query) }
 
     func fetch(_ id: Int32, from: Int, into: UnsafeMutableRawPointer, count: Int) {
-        commit()
-        done.waitForAll()
-        guard let memory = numbers[id]?.memory else { return }
+        guard let own = numbers[id], let memory = own.memory else { return }
+        if own.written == self.count, buffer != nil { commit() }
+        done.wait(until: own.written)
         into.copyMemory(from: memory.contents() + from, byteCount: min(count, memory.length - from))
     }
 
@@ -352,10 +352,11 @@ public final class Card {
     }
 
     private func read(_ w: UnsafePointer<Int32>) {
-        guard let spot = from.spots.first, let texture = spot.image?.texture, let to = numbers[w[4]]?.memory else { return }
+        guard let spot = from.spots.first, let texture = spot.image?.texture, let own = numbers[w[4]], let to = own.memory else { return }
         flushWipe(from)
         let row = Int(w[2]) * 4
         copying().copy(from: texture, sourceSlice: 0, sourceLevel: spot.level, sourceOrigin: MTLOrigin(x: Int(w[0]), y: Int(w[1]), z: 0), sourceSize: MTLSize(width: Int(w[2]), height: Int(w[3]), depth: 1), to: to, destinationOffset: Int(w[5]), destinationBytesPerRow: row, destinationBytesPerImage: row * Int(w[3]))
+        own.written = count
     }
 
     /// One black pixel of each kind, for where a program looks and nobody has given it anything.
