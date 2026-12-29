@@ -41,5 +41,6 @@ const watch = sky => {
     if (name === 'film' && ++frames === 120) console.warn(`${sky.quality} passes ` + JSON.stringify(Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, Math.round(v.slice(8).sort((a, b) => a - b)[(v.length - 8) >> 1] * 10) / 10]))))
   }
 }
+film.moment = momentAt
 window.film = film
 if (play) film.ready.then(() => { const start = performance.now(), length = Number(ask.get('play')) || 6, go = now => { film.draw(((now - start) / 1000) % length); requestAnimationFrame(go) }; requestAnimationFrame(go) })

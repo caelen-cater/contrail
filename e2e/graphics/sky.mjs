@@ -54,6 +54,13 @@ try {
     else { const was = [...Buffer.from(JSON.parse(await readFile(file, 'utf8')).data, 'base64')], off = apart(now, was); check(off < 9, `${name} looks as it did: ${off.toFixed(2)} of 255 apart`) }
   }
   for (const name of names.slice(0, 4)) { const off = apart(first[name], await picture(page, VIEWS[name], name)); check(off < 0.6, `${name} is the same again after other views: ${off.toFixed(2)}`) }
+  if (names.includes('bay')) { // the finished picture is the quick one, only better
+    const quick = await picture(page, VIEWS.bay, 'bay'), slow = await page.evaluate(async ([t, [w, h]]) => {
+      await film.sky.still(film.moment(t), { passes: 6 }); const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h; x.imageSmoothingQuality = 'high'; x.drawImage(film.canvas, 0, 0, w, h)
+      const data = x.getImageData(0, 0, w, h).data; return Array.from({ length: w * h * 3 }, (_, i) => data[Math.floor(i / 3) * 4 + i % 3])
+    }, [VIEWS.bay, SMALL]), off = apart(quick, slow)
+    check(off < 4, `bay finished with many passes is the same picture: ${off.toFixed(2)}`)
+  }
   // One second of flight to the same moment from both sides, a picture every thirtieth of a second.
   for (const [name, t] of [['bay', 2], ['beside', 2]].filter(([name]) => names.includes(name))) {
     const go = async way => { let last; for (let i = 14; i >= 0; i--) last = await picture(page, t - way * i / 30, i === 14 ? name : null); return last }
