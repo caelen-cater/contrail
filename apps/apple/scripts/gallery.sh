@@ -13,7 +13,7 @@ xcrun simctl bootstatus "$device" -b > /dev/null
 xcrun simctl ui "$device" appearance "$look"
 xcrun simctl ui "$device" content_size "$size"
 xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 --operatorName '' > /dev/null 2>&1 || true
-scripts/in-simulator.sh "$app" "$device" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=9103 CONTRAIL_HOUR="$hour" CONTRAIL_CLOCK=90 CONTRAIL_SHOWN=contrail.sh > /dev/null
+scripts/in-simulator.sh "$app" "$device" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=9103 CONTRAIL_HOUR="$hour" CONTRAIL_SHOWN=contrail.sh > /dev/null
 bun scripts/tell.ts 9103 state > /dev/null
 [ "$way" = across ] && bun scripts/tell.ts 9103 turn across > /dev/null
 sleep 6

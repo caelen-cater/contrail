@@ -10,7 +10,7 @@ final class RemoteTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = [
             "CONTRAIL_FORGET": "1", "CONTRAIL_NAME": "Living room", "CONTRAIL_SITE": "http://localhost:8391", "CONTRAIL_SHOWN": "contrail.sh",
-            "CONTRAIL_HOUR": "18.5", "CONTRAIL_CLOCK": "90", "CONTRAIL_WEATHER": "2,48,14",
+            "CONTRAIL_HOUR": "18.5", "CONTRAIL_SKY": "pictures", "CONTRAIL_WEATHER": "2,48,14",
         ].merging(more) { $1 }
         app.launch()
         return app

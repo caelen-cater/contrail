@@ -14,6 +14,10 @@ public final class Puppet {
     public var trouble: (() -> ShareFailure?)?
     /// What only the app itself can measure.
     public var counts: [String: Double] = [:]
+    /// How the sky of the display is doing.
+    public var sky: (() -> [String: Any])?
+    /// What its page has answered to a test.
+    public var answer: String?
 
     public init(display: DisplayModel? = nil, sender: SenderModel? = nil) {
         self.display = display
@@ -67,6 +71,7 @@ public final class Puppet {
     private func state() -> [String: Any] {
         var state: [String: Any] = [:]
         if !counts.isEmpty { state["counts"] = counts }
+        state["sky"] = sky?()
         state["trouble"] = trouble?().map { "\($0.reason) \($0.detail ?? "")" }
         if let display {
             state["name"] = display.name

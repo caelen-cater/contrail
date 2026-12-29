@@ -12,7 +12,7 @@ struct DisplayScreen: View {
     @State private var rest: Task<Void, Never>?
 
     var body: some View {
-        DisplayStage(host.model, scene: pocket.scene) { PlayerSurface(pocket.player) }
+        DisplayStage(host.model, sky: pocket.displaySky) { PlayerSurface(pocket.player) }
             .contentShape(Rectangle())
             .onTapGesture(perform: touch)
             .overlay(alignment: .topTrailing) {
@@ -88,6 +88,7 @@ struct DisplaySettingsCard: View {
                     row("Devices", model.devices.isEmpty ? "None yet" : "\(model.devices.count)") { if !model.devices.isEmpty { go(.devices) } }
                     row("Place", settings.place.map { $0.name.isEmpty ? "\($0.lat), \($0.lon)" : $0.name } ?? "Not set") { go(.place) }
                     row("Weather", settings.place == nil ? "Needs a place" : settings.weather.rawValue.capitalized) { model.change { $0.weather = $0.weather.following } }
+                    row("Sky", settings.view.title) { model.change { $0.view = $0.view.following } }
                     row("Clock", settings.showsClock ? "On" : "Off") { model.change { $0.showsClock.toggle() } }
                     row("Date", settings.showsDate ? "On" : "Off") { model.change { $0.showsDate.toggle() } }
                     row("Card with the code", settings.card.rawValue.capitalized) { model.change { $0.card = $0.card.following } }

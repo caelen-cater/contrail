@@ -37,6 +37,16 @@ public struct Place: Codable, Equatable, Hashable, Sendable {
 
 /// The weather of one moment at the place of the display.
 public struct WeatherReport: Equatable, Sendable {
+    /// What only the sky of the home screen wants to know. Any of it may be missing.
+    public struct Sky: Equatable, Sendable {
+        /// Per cent of the sky that is covered up to 3 km, up to 8 km and above.
+        public var low, mid, high: Double?
+        /// How far one sees, and how deep snow lies, in metres.
+        public var sight, depth: Double?
+        public init(low: Double? = nil, mid: Double? = nil, high: Double? = nil, sight: Double? = nil, depth: Double? = nil) {
+            (self.low, self.mid, self.high, self.sight, self.depth) = (low, mid, high, sight, depth)
+        }
+    }
     /// The WMO weather code.
     public var code: Int
     public var isDay: Bool
@@ -49,10 +59,13 @@ public struct WeatherReport: Equatable, Sendable {
     public var windSpeed: Double
     /// Degrees, 270 for a wind from the west.
     public var windFrom: Double
+    public var sky: Sky
+    /// When it was measured.
+    public var at: Date?
 
     public init(
         code: Int, isDay: Bool, temperature: Double, high: Double? = nil, low: Double? = nil, cloud: Double = 50,
-        windSpeed: Double = 12, windFrom: Double = 250
+        windSpeed: Double = 12, windFrom: Double = 250, sky: Sky = Sky(), at: Date? = nil
     ) {
         self.code = code
         self.isDay = isDay
@@ -62,6 +75,8 @@ public struct WeatherReport: Equatable, Sendable {
         self.cloud = cloud
         self.windSpeed = windSpeed
         self.windFrom = windFrom
+        self.sky = sky
+        self.at = at
     }
 
     /// Reads an answer of Open-Meteo. One without the weather of this moment is none.
@@ -70,6 +85,7 @@ public struct WeatherReport: Equatable, Sendable {
             struct Current: Decodable {
                 let temperature_2m: Double, weather_code: Int, is_day: Int, cloud_cover: Double
                 let wind_speed_10m: Double, wind_direction_10m: Double
+                let cloud_cover_low, cloud_cover_mid, cloud_cover_high, visibility, snow_depth: Double?, time: Double?
             }
             struct Daily: Decodable { let temperature_2m_max: [Double?]?, temperature_2m_min: [Double?]? }
             let current: Current
@@ -81,13 +97,18 @@ public struct WeatherReport: Equatable, Sendable {
             code: read.current.weather_code, isDay: read.current.is_day != 0, temperature: read.current.temperature_2m,
             high: read.daily?.temperature_2m_max?.first ?? nil, low: read.daily?.temperature_2m_min?.first ?? nil,
             cloud: min(100, max(0, read.current.cloud_cover)), windSpeed: max(0, read.current.wind_speed_10m),
-            windFrom: read.current.wind_direction_10m
+            windFrom: read.current.wind_direction_10m,
+            sky: Sky(
+                low: read.current.cloud_cover_low, mid: read.current.cloud_cover_mid, high: read.current.cloud_cover_high, sight: read.current.visibility,
+                depth: read.current.snow_depth
+            ),
+            at: read.current.time.map(Date.init(timeIntervalSince1970:))
         )
     }
 }
 
 /// Asks Open-Meteo about the weather where the display is: about every 15 minutes, with the place in two decimals and
-/// the unit, and nothing else. Without a place it asks nothing.
+/// the unit, and nothing else. Without a place it asks nothing, and neither while the weather is switched off.
 @MainActor
 public final class WeatherWatch {
     public private(set) var report: WeatherReport? {
@@ -144,10 +165,11 @@ public final class WeatherWatch {
         url.queryItems = (url.queryItems ?? []) + [
             .init(name: "latitude", value: "\(subject.place.lat)"),
             .init(name: "longitude", value: "\(subject.place.lon)"),
-            .init(name: "current", value: "temperature_2m,weather_code,is_day,cloud_cover,wind_speed_10m,wind_direction_10m"),
+            .init(name: "current", value: "temperature_2m,weather_code,is_day,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,snow_depth,wind_speed_10m,wind_direction_10m"),
             .init(name: "daily", value: "temperature_2m_max,temperature_2m_min"),
             .init(name: "timezone", value: "auto"),
             .init(name: "forecast_days", value: "1"),
+            .init(name: "timeformat", value: "unixtime"),
             .init(name: "wind_speed_unit", value: "kmh"),
         ] + (subject.unit == .fahrenheit ? [.init(name: "temperature_unit", value: "fahrenheit")] : [])
         guard let url = url.url, let answer = await fetch(url) else { return nil }

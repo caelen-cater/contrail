@@ -20,9 +20,9 @@ if ! grep -q 'a test of the network' build/found.txt; then
   echo 'SKIPPED  a display without a site: this machine carries no Bonjour'
   exit 0
 fi
-CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_SITE= CONTRAIL_PUPPET=9105 CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME=Kitchen "$app" > build/kitchen.log 2>&1 &
+CONTRAIL_FORGET=1 CONTRAIL_SKY=pictures CONTRAIL_SITE= CONTRAIL_PUPPET=9105 CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME=Kitchen "$app" > build/kitchen.log 2>&1 &
 pids="$pids $!"
-CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9106 "$app" > build/guest.log 2>&1 &
+CONTRAIL_FORGET=1 CONTRAIL_PUPPET=9106 "$app" > build/guest.log 2>&1 &
 pids="$pids $!"
 script -q build/services.txt dns-sd -B _contrail._tcp local > /dev/null 2>&1 &
 pids="$pids $!"

@@ -30,7 +30,7 @@ failed=0
 home() { # the name of the picture, and how to start
   name=$1
   shift
-  start CONTRAIL_PLACE=41.88,-87.63 CONTRAIL_CLOCK=90 CONTRAIL_SHOWN=contrail.sh "$@"
+  start CONTRAIL_PLACE=41.88,-87.63 CONTRAIL_SKY=pictures CONTRAIL_SHOWN=contrail.sh "$@"
   bun scripts/tell.ts $display link > /dev/null || failed=1
   sleep 6
   build/picture.sh "$name" 2>/dev/null
@@ -59,7 +59,7 @@ xcrun simctl io "$device" screenshot "$pictures/tv-from-phone-\$1.png"
 PICTURE
   chmod +x build/picture-phone.sh
   start
-  scripts/in-simulator.sh $built/Debug-iphonesimulator/Contrail.app "$(scripts/simulator.sh iOS 'iPhone 17')" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9102 CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
+  scripts/in-simulator.sh $built/Debug-iphonesimulator/Contrail.app "$(scripts/simulator.sh iOS 'iPhone 17')" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=9102 CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
   bun scripts/cast.ts 9102 $display http://127.0.0.1:$films -- build/picture-phone.sh || failed=1
   echo '== the two together'
   bun scripts/two.ts $sender 9102 $display http://127.0.0.1:$films || failed=1

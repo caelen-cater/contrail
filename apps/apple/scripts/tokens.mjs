@@ -36,8 +36,6 @@ const borrowed = [
   ['faceGlass', 'The card with the code, from dusk', 'face', /--ground: rgb\(([\d ]+) \/ var\(--glass/],
   ['faceShadow', 'Its shadow by day, and that of a card of the page', 'face', /0 1\.2vmin 3\.6vmin rgb\(([\d ]+) \/ \.16\)/],
   ['faceShadowDark', 'Its shadow from dusk', 'face', /0 1\.2vmin 3\.6vmin rgb\(([\d ]+) \/ \.3\)/],
-  ['faceDeep', 'What a dark sky is shaded with, behind words', 'drawing', /mix\(ground, \[([\d, ]+)\], 0\.7\)/],
-  ['faceDim', 'Paper by moonlight', 'drawing', /const DIM = \[([\d, ]+)\]/],
   ['skyShade', 'Behind a code that is typed on the sky', 'page', /--shade: 0 0 \.3em rgb\(([\d ]+) \//],
   ['cardShadow', 'Under the card', 'page', /--lift: [^;]*?rgb\(([\d ]+) \//],
   ['frame', 'The rim of the small picture of a display', 'page', /\.tv \{[^}]*background: (#[\da-f]{6})/],

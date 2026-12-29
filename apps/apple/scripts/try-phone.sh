@@ -16,7 +16,7 @@ HTTP_PORT=$relay HTTPS_PORT=off PUBLIC_HOST=http://localhost:$relay DATA_DIR=$PW
 pids="$pids $!"
 bun scripts/media.ts serve "$PWD/build/media" $films > build/films.log 2>&1 &
 pids="$pids $!"
-CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_SITE=http://localhost:$relay CONTRAIL_PUPPET=$display CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME="Meeting room" "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/display.log 2>&1 &
+CONTRAIL_FORGET=1 CONTRAIL_SKY=pictures CONTRAIL_SITE=http://localhost:$relay CONTRAIL_PUPPET=$display CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME="Meeting room" "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/display.log 2>&1 &
 pids="$pids $!"
 
 phone=$(scripts/simulator.sh iOS 'iPhone 17')
@@ -25,11 +25,11 @@ failed=0
 step() { echo "== $1  $(date -u +%H:%M:%S)"; }
 
 step 'the conformance suite against the app as a sender'
-scripts/in-simulator.sh $app "$phone" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$sender CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
+scripts/in-simulator.sh $app "$phone" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=$sender CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
 bun scripts/conformance.ts sender --port $sender --file http://127.0.0.1:$films/film.mp4 || failed=1
 
 step 'everything that it can cast, to the Mac app as a display'
-scripts/in-simulator.sh $app "$phone" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$sender CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
+scripts/in-simulator.sh $app "$phone" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=$sender CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
 cat > build/picture.sh <<PICTURE
 #!/bin/sh
 xcrun simctl io "$phone" screenshot "$pictures/cast-\$1.png"
@@ -77,12 +77,12 @@ scripts/gallery.sh $app "$pad" pad-across 18.5 light large upright start home co
 scripts/gallery.sh $app "$pad" pad-dark 23 dark large upright start home code ready remote settings || failed=1
 
 step 'the conformance suite against the iPad as a display'
-scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_PANEL=1 CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk" CONTRAIL_HOUR=18.5 CONTRAIL_SHOWN=contrail.sh
+scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_SKY=pictures CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_PANEL=1 CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk" CONTRAIL_HOUR=18.5 CONTRAIL_SHOWN=contrail.sh
 bun scripts/tell.ts 9104 link > /dev/null || failed=1
 sleep 6
 xcrun simctl io "$pad" screenshot "$pictures/pad-display-settings.png" > /dev/null 2>&1
 xcrun simctl ui "$pad" content_size large
-scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk" CONTRAIL_HOUR=18.5 CONTRAIL_WEATHER=2,48,14 CONTRAIL_SHOWN=contrail.sh
+scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_SKY=pictures CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk" CONTRAIL_HOUR=18.5 CONTRAIL_WEATHER=2,48,14 CONTRAIL_SHOWN=contrail.sh
 bun scripts/tell.ts 9104 link > /dev/null || failed=1
 xcrun simctl io "$pad" screenshot "$pictures/pad-display-touched.png" > /dev/null 2>&1
 sleep 12
@@ -91,8 +91,8 @@ bun scripts/conformance.ts receiver --port 9104 --site http://localhost:$relay -
 
 step 'everything that a Mac can cast to the iPad'
 turn Upright
-scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk"
-CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=9101 CONTRAIL_SITE=http://localhost:$relay "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/mac.log 2>&1 &
+scripts/in-simulator.sh $app "$pad" CONTRAIL_FORGET=1 CONTRAIL_SKY=pictures CONTRAIL_PUPPET=9104 CONTRAIL_ROLE=display CONTRAIL_SITE=http://localhost:$relay "CONTRAIL_NAME=Front desk"
+CONTRAIL_FORGET=1 CONTRAIL_PUPPET=9101 CONTRAIL_SITE=http://localhost:$relay "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/mac.log 2>&1 &
 pids="$pids $!"
 cat > build/picture.sh <<PICTURE
 #!/bin/sh

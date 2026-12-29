@@ -166,7 +166,7 @@ private struct AskingCard: View {
                 Digits(digits, line: Paper.track, wrong: Paper.problem, answer: answer).padding(.horizontal, margin).padding(.top, room.isLow ? 6 : 12)
             } else {
                 if isTight { Heading(Words.heading(view).title) } else { Heading(view) }
-                AskPicture(view: view, sky: pocket.scene.backdrop.map { Color($0) }, until: until, digits: hasNumber ? digits : nil, answer: answer).padding(.horizontal, margin).padding(.top, 18)
+                AskPicture(view: view, until: until, hour: pocket.hour, digits: hasNumber ? digits : nil, answer: answer).padding(.horizontal, margin).padding(.top, 18)
                 // Over the keyboard of a phone there is no room for it, and the way back is at the top.
                 if !hasNumber || Pocket.isPad { Button("Cancel") { pocket.leave() }.buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 14) }
             }

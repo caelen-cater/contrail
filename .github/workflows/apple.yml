@@ -3,11 +3,11 @@ name: Apple
 on:
   push:
     branches: [main]
-    paths: ['apps/apple/**', '!apps/apple/**/*.md', 'apps/receiver-linux/ui/lib/shared.css', 'sky/painted/**', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
+    paths: ['apps/apple/**', '!apps/apple/**/*.md', 'apps/receiver-linux/ui/lib/shared.css', 'apps/android/shared/src/main/assets/sky/**', 'apps/android/sky/src/test/resources/sky.json', 'core/**', 'design/tokens.json', '.github/workflows/apple.yml']
   workflow_dispatch:
     inputs:
       only:
-        description: 'Some of the jobs: mac, tv, phone, linux, next, threads, memory, speed'
+        description: 'Some of the jobs: mac, tv, phone, sky, linux, next, threads, memory, speed'
         default: ''
 
 permissions:
@@ -72,10 +72,6 @@ jobs:
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
       - run: node apps/apple/scripts/tokens.mjs --check
-      # The sky is translated from sky/painted. When that one changes, this one has to follow.
-      - run: node apps/apple/scripts/sky-shader.mjs --check
-      - run: node apps/apple/scripts/sky-fixtures.mjs && git diff --exit-code -- apps/apple/ContrailKit/Tests
-
       - run: apps/apple/scripts/ci-tools.sh
       - run: apps/apple/scripts/generate.sh
       - name: Build the Mac app
@@ -193,6 +189,40 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: logs-phone, path: apps/apple/build/*.log, retention-days: 3 }
+
+  # The living sky, in the web views of a Mac, an iPad and an iPhone. Everything else shows finished pictures.
+  sky:
+    name: The living sky
+    if: ${{ !inputs.only || contains(inputs.only, 'sky') }}
+    needs: [core, media]
+    runs-on: macos-26
+    timeout-minutes: 60
+    concurrency: { group: 'apple-sky-${{ github.ref }}', cancel-in-progress: false }
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
+      - run: scripts/ci-tools.sh
+      - run: scripts/generate.sh
+      - run: scripts/build.sh ContrailMac generic/platform=macOS
+      - run: scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - uses: actions/download-artifact@v8
+        with: { name: media, path: apps/apple/build/media }
+      - name: Run it
+        run: scripts/try-sky.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: pictures-sky, path: apps/apple/build/pictures, retention-days: 7 }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: logs-sky, path: apps/apple/build/*.log, retention-days: 3 }
 
   linux:
     name: Everything to a display on Linux

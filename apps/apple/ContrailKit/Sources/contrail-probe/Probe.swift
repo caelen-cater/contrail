@@ -3,7 +3,6 @@ import ContrailKit
 #if canImport(ContrailMedia)
 import ContrailMedia
 #endif
-import ContrailSky
 import Foundation
 
 /// ContrailKit without a screen, for tests on a machine without Apple's frameworks:
@@ -11,16 +10,14 @@ import Foundation
 ///     contrail-probe receiver http://localhost:8080
 ///     contrail-probe sender
 ///     contrail-probe extension                     what sends the screen of an iPhone, on a Mac, for scripts/memory.ts
-///     contrail-probe sky <file> <moon.rgba> [hour=18.5] [code=2] ...      for scripts/sky-preview
 ///
-/// The first three read commands from standard input and write one answer a line, see `Puppet`.
+/// It reads commands from standard input and writes one answer a line, see `Puppet`.
 @main
 struct Probe {
     @MainActor
     static func main() async {
         #if DEBUG
         let words = CommandLine.arguments
-        if words.count > 3, words[1] == "sky" { return sky(words) }
         let vault = MemoryVault(), drawer = Drawer(nil)
         let puppet: Puppet
         if words.dropFirst().first == "receiver" {
@@ -76,27 +73,6 @@ struct Probe {
         }
         #endif
     }
-
-    #if DEBUG
-    static func sky(_ words: [String]) {
-        let given = Dictionary(uniqueKeysWithValues: words.dropFirst(4).map { word in
-            let parts = word.split(separator: "=", maxSplits: 1).map(String.init)
-            return (parts[0], parts.count > 1 ? parts[1] : "")
-        })
-        let numbers = given.mapValues(Double.init), place = given["place"]?.split(separator: ",").compactMap { Double($0) } ?? [41.88, -87.63]
-        let size = given["size"]?.split(separator: "x").compactMap { Int($0) } ?? [960, 540]
-        var world = SkyWorld(now: numbers["now"]?.map(Date.init(timeIntervalSince1970:)) ?? Date(), place: .init(lat: place[0], lon: place[1]))
-        world.hour = numbers["hour"] ?? nil
-        if let code = numbers["code"] ?? nil {
-            world.weather = .init(code: Int(code), cloud: numbers["cloud"] ?? nil, windSpeed: numbers["wind"] ?? 14, windFrom: numbers["from"] ?? 240)
-        }
-        do {
-            try SkyPreview.write(
-                world, t: numbers["t"] ?? nil, width: size[0], height: size[1], moon: Data(contentsOf: URL(filePath: words[3])), to: URL(filePath: words[2])
-            )
-        } catch { print("could not be written: \(error)") }
-    }
-    #endif
 
     @MainActor
     static func makeWire() -> any Wire {

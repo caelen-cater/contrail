@@ -20,16 +20,11 @@ struct PocketView: View {
             GeometryReader { box in content(Room(box)) }
                 .background { GeometryReader { box in Backdrop(pocket: pocket, room: Room(box)) }.ignoresSafeArea() }
                 .onChange(of: BarLook(isLight: isLight, isHidden: false), initial: true) { _, look in pocket.bar = look }
-                .onChange(of: pocket.scene.look, initial: true) { _, look in if let look { ink.see(look) } }
+                .onChange(of: pocket.sky.look, initial: true) { _, look in ink.see(look ?? pocket.sky.guess, moves: false) }
                 #if DEBUG
                 .onChange(of: pocket.stagedScene, initial: true) { _, scene in pocket.drawnScene = scene }
                 #endif
-                .task {
-                    while !Task.isCancelled {
-                        pocket.scene.set(SkyWorld(hour: pocket.hour))
-                        try? await Task.sleep(for: .seconds(30))
-                    }
-                }
+                .onAppear { pocket.sky.set(SkyWorld(hour: pocket.hour)) }
                 .transition(.opacity)
         }
     }
@@ -114,7 +109,7 @@ private struct Backdrop: View {
 
     var body: some View {
         ZStack {
-            SkyView(pocket.scene)
+            SkyView(pocket.sky)
             if let still = pocket.still, pocket.view.source?.isLive != true, pocket.view.display != nil {
                 Color.black
                 Image(decorative: still.image, scale: 1).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).padding(free).transition(.opacity)

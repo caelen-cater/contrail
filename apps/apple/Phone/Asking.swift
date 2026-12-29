@@ -1,5 +1,6 @@
 import ContrailKit
 import ContrailLook
+import ContrailSky
 import SwiftUI
 
 /// The two digits that somebody types from the display.
@@ -38,11 +39,14 @@ final class DigitEntry {
 
 /// A thin picture of the display with its question on it, as the real one shows it.
 struct AskPicture: View {
-    /// The colours of the sky here, which is that of the display as well when both are in one place.
-    let view: SendView, sky: [Color], until: Date
+    let view: SendView, until: Date
+    /// Holds the time of day, for pictures.
+    let hour: Double?
     /// Where a number is typed, when the display wants one.
     let digits: DigitEntry?
     let answer: @MainActor (String) async throws -> Void
+    /// The sky here, which is that of the display as well when both are in one place.
+    @State private var sky = SkyStage(.quiet)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,7 +56,7 @@ struct AskPicture: View {
         }
         .frame(maxWidth: .infinity, minHeight: 184)
         .background {
-            LinearGradient(colors: sky.isEmpty ? [Tokens.Colour.skyDeep, Tokens.Colour.ink] : sky, startPoint: .top, endPoint: .bottom)
+            SkyView(sky).onAppear { sky.set(SkyWorld(hour: hour)) }
                 .overlay { LinearGradient(colors: [Color(Tokens.Sheet.veil).opacity(0.2), Color(Tokens.Sheet.veil).opacity(0.62)], startPoint: .top, endPoint: .bottom) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

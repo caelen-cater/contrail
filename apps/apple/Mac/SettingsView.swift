@@ -7,10 +7,73 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            Sharing(desk: desk).tabItem { Label("Sharing", systemImage: "rectangle.on.rectangle") }
-            About().tabItem { Label("About", systemImage: "info.circle") }
+            Sharing(desk: desk).frame(height: 380).tabItem { Label("Sharing", systemImage: "rectangle.on.rectangle") }
+            AsDisplay(desk: desk).frame(height: 560).tabItem { Label("As a display", systemImage: "display") }
+            About().frame(height: 380).tabItem { Label("About", systemImage: "info.circle") }
         }
-        .frame(width: 460, height: 380)
+        .frame(width: 480)
+    }
+
+    /// What this Mac shows, and whom it lets in, when others share to it.
+    private struct AsDisplay: View {
+        @Bindable var desk: Desk
+        @State private var name = ""
+        @State private var town = ""
+        @State private var towns: [Town]?
+        @State private var isLooking = false
+
+        var body: some View {
+            Form {
+                Section {
+                    TextField("Name", text: $name, prompt: Text(Host.current().localizedName ?? "Mac")).onSubmit(take)
+                    Picker("Who may share", selection: $desk.asDisplay.approval) {
+                        Text("Ask each time").tag(DisplaySettings.Approval.ask)
+                        Text("Anyone with the code").tag(DisplaySettings.Approval.open)
+                        Text("Devices it knows").tag(DisplaySettings.Approval.known)
+                    }
+                }
+                Section {
+                    Picker("View of the sky", selection: $desk.asDisplay.view) { ForEach(DisplaySettings.View.allCases, id: \.self) { Text($0.title) } }
+                    Toggle("Name", isOn: $desk.asDisplay.showsName)
+                    Toggle("Clock", isOn: $desk.asDisplay.showsClock)
+                    Toggle("Date", isOn: $desk.asDisplay.showsDate)
+                    Picker("Card with the code", selection: $desk.asDisplay.card) { ForEach(DisplaySettings.CardShape.allCases, id: \.self) { Text($0.rawValue.capitalized) } }
+                } header: { Text("Home screen") } footer: { Text(desk.asDisplay.view.words).foregroundStyle(.secondary) }
+                Section {
+                    if let place = desk.asDisplay.place {
+                        LabeledContent(place.name.isEmpty ? "\(place.lat), \(place.lon)" : place.name) { Button("Forget") { desk.asDisplay.place = nil } }
+                        Picker("Weather", selection: $desk.asDisplay.weather) { ForEach(DisplaySettings.WeatherShown.allCases, id: \.self) { Text($0.rawValue.capitalized) } }
+                        Picker("Temperature in", selection: $desk.asDisplay.unit) { ForEach(DisplaySettings.Unit.allCases, id: \.self) { Text($0.rawValue.capitalized) } }
+                    } else {
+                        TextField("Town", text: $town, prompt: Text("Chicago")).onSubmit(look)
+                        if let towns, !towns.isEmpty {
+                            ForEach(towns) { found in
+                                LabeledContent { Button("Choose") { (desk.asDisplay.place, self.towns) = (found.place, nil) } } label: {
+                                    Text(found.place.name)
+                                    Text(found.region)
+                                }
+                            }
+                        } else if isLooking || towns != nil {
+                            Text(isLooking ? "Looking." : "No town of that name. Check the spelling, or name a larger one nearby.").foregroundStyle(.secondary)
+                        }
+                    }
+                } header: { Text("Place") } footer: {
+                    Text("For the weather, and for the sun where it really is. The town’s name goes to Open-Meteo, and then its position. Nothing else does.").foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped).onAppear { name = desk.asDisplay.name }.onDisappear(perform: take)
+        }
+
+        private func take() { desk.asDisplay.name = name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+        private func look() {
+            if let place = Place(numbers: town) { return desk.asDisplay.place = place }
+            (towns, isLooking) = (nil, true)
+            Task {
+                towns = await Town.named(town) ?? []
+                isLooking = false
+            }
+        }
     }
 
     private struct Sharing: View {

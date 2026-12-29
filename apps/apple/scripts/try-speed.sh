@@ -12,7 +12,7 @@ HTTP_PORT=8391 HTTPS_PORT=off PUBLIC_HOST=http://localhost:8391 DATA_DIR=$PWD/bu
 pids="$pids $!"
 bun scripts/media.ts serve "$PWD/build/media" 8392 > build/films.log 2>&1 &
 pids="$pids $!"
-export CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_SITE=http://localhost:8391
+export CONTRAIL_FORGET=1 CONTRAIL_SKY=pictures CONTRAIL_SITE=http://localhost:8391
 CONTRAIL_PUPPET=9101 "$app" > build/sender.log 2>&1 &
 sender=$!
 CONTRAIL_PUPPET=9100 CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 "$app" > build/display.log 2>&1 &

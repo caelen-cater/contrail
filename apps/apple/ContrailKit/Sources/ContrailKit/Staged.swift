@@ -6,8 +6,8 @@ import Network
 ///
 /// `CONTRAIL_PUPPET` a port of this machine to take commands on (`Puppet`), `CONTRAIL_FORGET` keep nothing,
 /// `CONTRAIL_SITE`, `CONTRAIL_NAME`, `CONTRAIL_PLACE` (`41.88,-87.63`), and for pictures `CONTRAIL_WEATHER` (the code, the
-/// cloud and the temperature: `2,48,14`), `CONTRAIL_HOUR` and `CONTRAIL_CLOCK`, which hold the time and the sky there,
-/// `CONTRAIL_SHOWN` for the site on the card, `CONTRAIL_CARD` and `CONTRAIL_DETAIL`. `CONTRAIL_QUESTION` lets somebody of
+/// cloud and the temperature: `2,48,14`), `CONTRAIL_HOUR`, which holds the time and the sky there, `CONTRAIL_VIEW` (`ground`,
+/// `above` or `turns`, and `ground` where an hour is held), `CONTRAIL_SKY` (`living` draws it with whatever there is, and `pictures` never tries), `CONTRAIL_SHOWN` for the site on the card, `CONTRAIL_CARD` and `CONTRAIL_DETAIL`. `CONTRAIL_QUESTION` lets somebody of
 /// that name ask to share. On a Mac, `CONTRAIL_ROLE=display` makes it a display, `CONTRAIL_WINDOW` puts the panel or, with
 /// `settings`, the settings in a window, `CONTRAIL_DARK` makes them dark, and `CONTRAIL_SCENE` shows `which`, `hidden` or
 /// `blocked` in the panel. An iPhone or iPad becomes a display the same
@@ -23,7 +23,6 @@ public final class Staged {
 
     public var forgets: Bool { given["CONTRAIL_FORGET"] != nil }
     public var hour: Double? { given["CONTRAIL_HOUR"].flatMap(Double.init) }
-    public var clock: Double? { given["CONTRAIL_CLOCK"].flatMap(Double.init) }
     public func value(_ name: String) -> String? { given["CONTRAIL_\(name)"] }
 
     public func prepare(_ model: DisplayModel) {
@@ -31,6 +30,7 @@ public final class Staged {
             if let name = given["CONTRAIL_NAME"] { $0.name = name }
             if let site = given["CONTRAIL_SITE"] { $0.site = site }
             if let place = given["CONTRAIL_PLACE"].flatMap(Place.init(numbers:)) { $0.place = place }
+            if let view = given["CONTRAIL_VIEW"].flatMap(DisplaySettings.View.init) ?? (hour == nil ? nil : .ground) { $0.view = view }
             if let card = given["CONTRAIL_CARD"].flatMap(DisplaySettings.CardShape.init) { $0.card = card }
             if let shown = given["CONTRAIL_DETAIL"].flatMap(DisplaySettings.WeatherShown.init) {
                 $0.weather = shown

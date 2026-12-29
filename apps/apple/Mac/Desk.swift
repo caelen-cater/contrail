@@ -14,11 +14,13 @@ final class Desk {
     /// The display that this Mac is, while it is one.
     private(set) var host: DisplayHost?
     let player = ScreenPlayer()
-    let scene: SkyScene
+    /// The sky of that display.
+    let sky: SkyStage
 
     private let finder = Finder()
     @ObservationIgnored private var network: NetworkWatch?
     private let vault: any Vault, drawer: Drawer
+    private var kept: DisplaySettings
     #if DEBUG
     private let staged = Staged()
     #endif
@@ -37,12 +39,13 @@ final class Desk {
         if staged.forgets { (vault, drawer) = (MemoryVault(), Drawer(nil)) }
         Staging.hour = staged.hour
         Staging.site = staged.value("SHOWN")
-        scene = SkyScene(frozenAt: staged.clock)
+        sky = SkyStage(wish: staged.sky)
         #else
-        scene = SkyScene()
+        sky = SkyStage()
         #endif
         self.vault = vault
         self.drawer = drawer
+        kept = drawer.get(DisplaySettings.self, "display") ?? DisplaySettings()
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
         sharing = Sharing(SenderModel(
             profile: DeviceProfile(
@@ -178,8 +181,20 @@ final class Desk {
     }
 
     func stopBeingDisplay() {
+        if let host { kept = host.model.settings }
         host?.stop()
         host = nil
+    }
+
+    /// What this Mac shows and whom it lets in while it is a display. It can be chosen before it is one.
+    var asDisplay: DisplaySettings {
+        get { host?.model.settings ?? kept }
+        set {
+            if let host { host.model.change { $0 = newValue } } else {
+                kept = newValue
+                drawer.set(newValue, "display")
+            }
+        }
     }
 
     #if DEBUG
@@ -196,6 +211,7 @@ final class Desk {
         if staged.value("WINDOW") != nil { DispatchQueue.main.async { self.showWindow(isDisplay: self.host != nil) } }
         let puppet = Puppet(display: host?.model, sender: sender)
         puppet.trouble = { [weak self] in self?.sharing.trouble }
+        puppet.watch(sky)
         puppet.more["mirror"] = { [weak self] _ in
             guard let self, let link = display else { return }
             share.pattern()

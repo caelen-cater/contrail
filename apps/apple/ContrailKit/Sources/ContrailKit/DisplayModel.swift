@@ -138,8 +138,10 @@ public final class DisplayModel {
         engine.start()
         show(engine.read { $0.offer() })
         readDevices()
-        watch.set(place: settings.place, unit: settings.degreeUnit)
+        watchWeather()
     }
+
+    private func watchWeather() { watch.set(place: settings.weather == .off ? nil : settings.place, unit: settings.degreeUnit) }
 
     private func newKeys() -> Data {
         vault.write(nil, "identity")
@@ -193,7 +195,7 @@ public final class DisplayModel {
             }
         }
         if let engine { advertise?(engine.read { $0.advertisement() }) }
-        watch.set(place: settings.place, unit: settings.degreeUnit)
+        watchWeather()
     }
 
     /// Whether a site is one that this device could use.

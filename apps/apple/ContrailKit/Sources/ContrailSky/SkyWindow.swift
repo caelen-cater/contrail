@@ -1,0 +1,150 @@
+#if os(iOS) || os(macOS)
+import WebKit
+
+/// A window onto the engine in `sky/`: a web view with one page out of the resources of the app, which draws the living sky.
+///
+/// The page has no way to a network, to files or to other pages: whatever it asks for is answered from the one folder, or not
+/// at all. What it says to the app, and the app to it, goes over one message port, as text. It does not react to fingers and
+/// keys, and nobody who has the display read aloud hears of it.
+@MainActor
+public final class SkyWindow: NSObject, LivingSky {
+    private static let scheme = "contrail-sky", page = URL(string: "contrail-sky://sky/index.html")!
+    /// The page waits for a port, as it does in the apps for Android.
+    private static let port = """
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = ({ data }) => webkit.messageHandlers.sky.postMessage(data);
+        globalThis.fromTheApp = text => port1.postMessage(text);
+        postMessage('', '*', [port2]);
+        """
+
+    private let web: Web
+    private var waiting: [String]? = []
+    private var isOver = false
+    private let hear: @MainActor (String) -> Void, gone: @MainActor (String, String) -> Void
+
+    /// What is put on the screen. The web view can leave it at any time, whatever the screen is doing just then.
+    public let view: PlatformView
+
+    /// - Parameter folder: `sky`, among the resources of the app.
+    public init(_ folder: URL, hear: @escaping @MainActor (String) -> Void, gone: @escaping @MainActor (String, String) -> Void) {
+        self.hear = hear
+        self.gone = gone
+        let how = WKWebViewConfiguration(), ear = Ear()
+        how.setURLSchemeHandler(Shelf(folder), forURLScheme: Self.scheme)
+        how.userContentController.add(ear, name: "sky")
+        how.preferences.isTextInteractionEnabled = false
+        how.preferences.javaScriptCanOpenWindowsAutomatically = false
+        web = Web(frame: CGRect(x: 0, y: 0, width: 640, height: 360), configuration: how)
+        view = PlatformView(frame: web.frame)
+        super.init()
+        ear.window = self
+        web.navigationDelegate = self
+        #if os(macOS)
+        web.underPageBackgroundColor = NSColor(srgbRed: 10 / 255, green: 16 / 255, blue: 32 / 255, alpha: 1)
+        web.autoresizingMask = [.width, .height]
+        view.setAccessibilityElement(false)
+        view.setAccessibilityHidden(true)
+        #else
+        web.isOpaque = false
+        web.backgroundColor = UIColor(red: 10 / 255, green: 16 / 255, blue: 32 / 255, alpha: 1)
+        web.scrollView.isScrollEnabled = false
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+        #endif
+        #if DEBUG
+        web.isInspectable = true
+        #endif
+        view.addSubview(web)
+        web.load(URLRequest(url: Self.page))
+    }
+
+    public func tell(_ order: String) {
+        if isOver { return }
+        if waiting != nil { waiting?.append(order) } else { web.callAsyncJavaScript("fromTheApp(text)", arguments: ["text": order], in: nil, in: .page) { _ in } }
+    }
+
+    /// Ends the page and gives back what it had, the memory of the graphics card and its process included.
+    public func close() {
+        if isOver { return }
+        isOver = true
+        web.stopLoading()
+        web.navigationDelegate = nil
+        web.configuration.userContentController.removeAllScriptMessageHandlers()
+        web.removeFromSuperview()
+    }
+
+    fileprivate func heard(_ text: String) { if !isOver { hear(text) } }
+
+    /// Runs a script in the page, for a test.
+    public func ask(_ script: String) async -> String {
+        do { return try await web.callAsyncJavaScript(script, contentWorld: .page).map { "\($0)" } ?? "" } catch { return "\(error)" }
+    }
+}
+
+extension SkyWindow: WKNavigationDelegate {
+    public func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        action.request.url == Self.page && action.targetFrame?.isMainFrame == true ? .allow : .cancel
+    }
+
+    public func webView(_ web: WKWebView, didFinish _: WKNavigation!) {
+        guard !isOver, let orders = waiting else { return }
+        web.evaluateJavaScript(Self.port + ";0") { [weak self] _, error in
+            guard let self else { return }
+            if let error { return gone("failed", error.localizedDescription) }
+            waiting = nil
+            orders.forEach(tell)
+        }
+    }
+
+    public func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: any Error) {
+        if !isOver { gone("failed", error.localizedDescription) }
+    }
+
+    public func webViewWebContentProcessDidTerminate(_: WKWebView) { if !isOver { gone("lost", "its process has ended") } }
+}
+
+/// Lets fingers, keys and the pointer through, and fills the display whatever the system lays over its edges.
+private final class Web: WKWebView {
+    #if os(macOS)
+    override var acceptsFirstResponder: Bool { false }
+    override func hitTest(_: NSPoint) -> NSView? { nil }
+    #else
+    override var safeAreaInsets: UIEdgeInsets { .zero }
+    override var canBecomeFirstResponder: Bool { false }
+    #endif
+}
+
+/// A web view holds on to whoever hears its page, and must not hold on to its own window.
+private final class Ear: NSObject, WKScriptMessageHandler {
+    weak var window: SkyWindow?
+    func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let text = message.body as? String { window?.heard(text) }
+    }
+}
+
+/// Hands out the files of one folder, and nothing else.
+private final class Shelf: NSObject, WKURLSchemeHandler {
+    private static let types = ["html": "text/html", "js": "text/javascript"]
+    private static let policy = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:"
+    private let folder: URL
+    init(_ folder: URL) { self.folder = folder }
+
+    func webView(_: WKWebView, start task: any WKURLSchemeTask) {
+        guard let url = task.request.url else { return task.didFailWithError(URLError(.badURL)) }
+        let path = url.path, type = Self.types[url.pathExtension]
+        let found = type == nil || path.contains("..") ? nil : try? Data(contentsOf: folder.appendingPathComponent(path))
+        let headers = [
+            "Content-Type": "\(type ?? "text/plain"); charset=utf-8", "Content-Length": "\(found?.count ?? 0)", "Content-Security-Policy": Self.policy, "Cache-Control": "no-store",
+        ]
+        guard let answer = HTTPURLResponse(url: url, statusCode: found == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: headers) else { return task.didFailWithError(URLError(.badURL)) }
+        task.didReceive(answer)
+        task.didReceive(found ?? Data())
+        task.didFinish()
+    }
+
+    // Everything is answered at once, so there is nothing to stop.
+    func webView(_: WKWebView, stop _: any WKURLSchemeTask) {}
+}
+#endif

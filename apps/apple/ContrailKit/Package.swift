@@ -22,10 +22,10 @@ let package = Package(
     dependencies: [.package(name: "ContrailCore", path: core)],
     targets: [
         .target(name: "ContrailKit", dependencies: [.product(name: "ContrailCore", package: "ContrailCore")]),
-        .target(name: "ContrailSky", resources: [.process("Resources")]),
-        .executableTarget(name: "contrail-probe", dependencies: ["ContrailKit", "ContrailSky"] + onMac),
+        .target(name: "ContrailSky"),
+        .executableTarget(name: "contrail-probe", dependencies: ["ContrailKit"] + onMac),
         .testTarget(name: "ContrailKitTests", dependencies: ["ContrailKit"]),
-        .testTarget(name: "ContrailSkyTests", dependencies: ["ContrailSky"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "ContrailSkyTests", dependencies: ["ContrailSky"]),
     ]
 )
 

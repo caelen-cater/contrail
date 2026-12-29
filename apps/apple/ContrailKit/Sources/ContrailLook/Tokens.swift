@@ -54,10 +54,6 @@ public enum Tokens {
         public static let faceShadow = SIMD3<Double>(8, 18, 34) / 255
         /// Its shadow from dusk.
         public static let faceShadowDark = SIMD3<Double>(2, 6, 12) / 255
-        /// What a dark sky is shaded with, behind words.
-        public static let faceDeep = SIMD3<Double>(4, 10, 22) / 255
-        /// Paper by moonlight.
-        public static let faceDim = SIMD3<Double>(198, 207, 221) / 255
         /// Behind a code that is typed on the sky.
         public static let skyShade = SIMD3<Double>(6, 20, 60) / 255
         /// Under the card.

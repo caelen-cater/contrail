@@ -6,14 +6,16 @@ import SwiftUI
 /// through black, and the picture of a cast is put in place or taken away only while it is black, so nobody sees it
 /// happen.
 public struct DisplayStage<Picture: View>: View {
-    private let model: DisplayModel, scene: SkyScene, picture: Picture
+    private let model: DisplayModel, sky: SkyStage, picture: Picture
     @State private var curtain = Curtain()
     @State private var ink = FaceInk()
+    /// How far everything that stands still is moved just now, to spare displays that burn in.
+    @State private var drift = CGSize.zero
 
     /// - Parameter picture: what plays the cast.
-    public init(_ model: DisplayModel, scene: SkyScene, @ViewBuilder picture: () -> Picture) {
+    public init(_ model: DisplayModel, sky: SkyStage, @ViewBuilder picture: () -> Picture) {
         self.model = model
-        self.scene = scene
+        self.sky = sky
         self.picture = picture()
     }
 
@@ -22,7 +24,7 @@ public struct DisplayStage<Picture: View>: View {
             let vmin = min(box.size.width, box.size.height) / 100
             ZStack {
                 picture
-                if curtain.hasHome { HomeView(content: FaceContent(model), scene: scene, ink: ink, isIn: curtain.isFaceIn, isAsking: model.question != nil) }
+                if curtain.hasHome { HomeView(content: FaceContent(model), sky: sky, ink: ink, drift: drift, isIn: curtain.isFaceIn, isAsking: model.question != nil) }
                 Color.black.opacity(curtain.black).allowsHitTesting(false)
                 if let name = label {
                     CastLabel(name: name, vmin: vmin).transition(.opacity.animation(.easeOut(duration: Tokens.Motion.base).delay(0.35)))
@@ -33,16 +35,25 @@ public struct DisplayStage<Picture: View>: View {
         }
         .ignoresSafeArea().background(.black).colorScheme(.dark)
         .onChange(of: model.phase, initial: true) { _, phase in curtain.follow(phase) { model.shows($0) } }
-        .onChange(of: SkyWorld(model), initial: true) { _, world in scene.set(world) }
-        .onChange(of: scene.look, initial: true) { _, look in if let look { ink.see(look) } }
+        .onChange(of: SkyWorld(model), initial: true) { _, world in
+            sky.set(world)
+            // Until there is a picture, the words wear what the hour will ask for.
+            if sky.look == nil { ink.see(sky.guess, moves: false) }
+        }
+        .onChange(of: sky.look, initial: true) { _, look in if let look { ink.see(look, moves: sky.isLiving) } }
         .task {
-            // The sun moves on, also where nothing else changes.
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(20))
-                scene.set(SkyWorld(model))
+            #if DEBUG
+            // Pictures of the same moment are to be the same.
+            if Staging.hour != nil { return }
+            #endif
+            for step in 1... {
+                do { try await Task.sleep(for: .seconds(70)) } catch { return }
+                withAnimation(.linear(duration: 4)) { drift = Self.steps[step % Self.steps.count] }
             }
         }
     }
+
+    private static var steps: [CGSize] { [(0, 0), (6, 3), (3, 8), (-5, 5), (-7, -2), (-2, -7), (5, -5)].map { CGSize(width: $0.0, height: $0.1) } }
 
     /// Who is about to share, or what is playing when there is nothing to look at.
     private var label: String? {
@@ -55,7 +66,7 @@ public struct DisplayStage<Picture: View>: View {
     private func over(_ vmin: CGFloat, _ room: CGFloat) -> some View {
         ZStack {
             if model.showsCodeOverCast, model.phase == .live, model.question == nil, model.invitation.problem == nil {
-                CornerCode(invitation: model.invitation, vmin: vmin).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                CornerCode(invitation: model.invitation, vmin: vmin).offset(drift).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .transition(.opacity)
             }
             if let notice = model.notice {
@@ -81,15 +92,21 @@ public struct DisplayStage<Picture: View>: View {
 extension SkyWorld {
     @MainActor
     init(_ model: DisplayModel) {
+        let settings = model.settings
         self.init(
-            place: model.settings.place.map { Place(lat: $0.lat, lon: $0.lon) },
-            weather: model.weather.map { Weather(code: $0.code, cloud: $0.cloud, windSpeed: $0.windSpeed, windFrom: $0.windFrom) }
+            place: settings.place.map { SIMD2($0.lat, $0.lon) },
+            weather: settings.weather == .off ? nil : model.weather.map {
+                Weather(
+                    code: $0.code, cloud: $0.cloud, windSpeed: $0.windSpeed, windFrom: $0.windFrom,
+                    celsius: settings.degreeUnit == .celsius ? $0.temperature : ($0.temperature - 32) * 5 / 9, low: $0.sky.low, mid: $0.sky.mid, high: $0.sky.high,
+                    sight: $0.sky.sight, depth: $0.sky.depth, at: $0.at
+                )
+            },
+            outlook: Outlook(rawValue: settings.view.rawValue) ?? .turns
         )
         #if DEBUG
         hour = Staging.hour
         #endif
-        // Whoever compares two of these asks whether the world has changed, and not whether time has passed.
-        if hour == nil { now = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 20).rounded(.down) * 20) }
     }
 }
 
@@ -100,26 +117,46 @@ public enum Staging {
     /// What the card says instead of the address that a test uses.
     @MainActor public static var site: String?
 }
+
+extension Staged {
+    /// Whether the living sky is drawn whatever it costs, or never.
+    public var sky: SkyStage.Wish? { value("SKY").flatMap(SkyStage.Wish.init) }
+}
+
+extension Puppet {
+    /// Lets a test see how the sky is doing, and ask its page something: `7 ask return 1 + 1`.
+    public func watch(_ stage: SkyStage) {
+        sky = { [weak self] in
+            var all: [String: Any] = ["said": stage.said, "living": stage.isLiving, "open": stage.living != nil, "picture": stage.picture != nil, "notes": stage.notes]
+            if let look = stage.look { all["light"] = look.light }
+            if let answer = self?.answer { all["answer"] = answer }
+            return all
+        }
+        #if !os(tvOS)
+        more["ask"] = { [weak self] script in self?.answer = await (stage.living as? SkyWindow)?.ask(script) ?? "there is no page" }
+        #endif
+    }
+}
 #endif
 
 /// The sky and its face, without a display behind them.
 public struct HomeView: View {
-    let content: FaceContent, scene: SkyScene, isIn: Bool, isAsking: Bool
-    let ink: FaceInk
+    let content: FaceContent, sky: SkyStage, ink: FaceInk, drift: CGSize, isIn: Bool, isAsking: Bool
 
     /// - Parameter isAsking: whether a question stands in front of it, which wants the foot of the screen for itself.
-    init(content: FaceContent, scene: SkyScene, ink: FaceInk, isIn: Bool, isAsking: Bool = false) {
+    init(content: FaceContent, sky: SkyStage, ink: FaceInk, drift: CGSize = .zero, isIn: Bool, isAsking: Bool = false) {
         self.content = content
-        self.scene = scene
+        self.sky = sky
         self.ink = ink
+        self.drift = drift
         self.isIn = isIn
         self.isAsking = isAsking
     }
 
     public var body: some View {
         ZStack {
-            SkyView(scene)
-            HomeFace(content: content, ink: ink, isIn: isIn, hasFoot: isIn && !isAsking) { pane in scene.panes = isIn ? [pane].compactMap { $0 } : [] }
+            SkyView(sky, drift: drift)
+            HomeFace(content: content, ink: ink, isIn: isIn, hasFoot: isIn && !isAsking) { sky.panes = $0 }.offset(drift)
         }
     }
 }
@@ -189,7 +226,7 @@ final class Curtain {
         isFaceIn = false
         await fade(to: 1, Tokens.Motion.depart)
         isBlack = true
-        // Out of sight and out of work: the sky draws nothing under a cast.
+        // Out of sight and out of work: a cast has all of the memory that a living sky had.
         hasHome = false
     }
 

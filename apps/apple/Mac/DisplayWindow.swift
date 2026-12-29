@@ -12,7 +12,7 @@ struct DisplayWindow: View {
     var body: some View {
         Group {
             if let host = desk.host {
-                DisplayStage(host.model, scene: desk.scene) { PlayerSurface(desk.player) }
+                DisplayStage(host.model, sky: desk.sky) { PlayerSurface(desk.player) }
                     .onKeyPress(.space) { host.model.input(); host.model.togglePause(); return .handled }
                     .onKeyPress(.escape) {
                         guard host.model.cast != nil else { return .ignored }

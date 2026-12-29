@@ -10,7 +10,7 @@ import UIKit
 final class Stage {
     let host: DisplayHost
     let player = ScreenPlayer()
-    let scene: SkyScene
+    let sky: SkyStage
     var model: DisplayModel { host.model }
 
     init() {
@@ -29,9 +29,9 @@ final class Stage {
         if staged.forgets { (vault, drawer) = (MemoryVault(), Drawer(nil)) }
         Staging.hour = staged.hour
         Staging.site = staged.value("SHOWN")
-        scene = SkyScene(frozenAt: staged.clock)
+        sky = SkyStage(wish: staged.sky)
         #else
-        scene = SkyScene()
+        sky = SkyStage()
         #endif
         host = DisplayHost(profile: profile, player: player, vault: vault, drawer: drawer)
         #if DEBUG
@@ -45,6 +45,7 @@ final class Stage {
         #if DEBUG
         let puppet = Puppet(display: host.model)
         puppet.more["count"] = { [player, weak puppet] _ in puppet?.counts = await player.counts() }
+        puppet.watch(sky)
         staged.obey(puppet)
         #endif
     }
@@ -64,7 +65,7 @@ struct StageView: View {
 
     var body: some View {
         ZStack {
-            DisplayStage(stage.model, scene: stage.scene) { PlayerSurface(stage.player) }
+            DisplayStage(stage.model, sky: stage.sky) { PlayerSurface(stage.player) }
             if stage.model.question == nil, !showsSettings {
                 // Something has to have the focus, or the remote's presses go nowhere.
                 Button { press() } label: { Color.clear }

@@ -44,11 +44,11 @@ import Testing
     @Test func anAnswerIsRead() throws {
         let answer = Data("""
         {"utc_offset_seconds":-21600,"current":{"time":1798090200,"interval":900,"temperature_2m":18.4,"weather_code":2,"is_day":1,\
-        "cloud_cover":55,"wind_speed_10m":14.2,"wind_direction_10m":240},"daily":{"time":[1798005600],"temperature_2m_max":[21.3],\
+        "cloud_cover":55,"cloud_cover_low":40,"cloud_cover_mid":0,"cloud_cover_high":null,"visibility":24140,"wind_speed_10m":14.2,"wind_direction_10m":240},"daily":{"time":[1798005600],"temperature_2m_max":[21.3],\
         "temperature_2m_min":[12.0]}}
         """.utf8)
         let report = try #require(WeatherReport(answer: answer))
-        #expect(report == WeatherReport(code: 2, isDay: true, temperature: 18.4, high: 21.3, low: 12, cloud: 55, windSpeed: 14.2, windFrom: 240))
+        #expect(report == WeatherReport(code: 2, isDay: true, temperature: 18.4, high: 21.3, low: 12, cloud: 55, windSpeed: 14.2, windFrom: 240, sky: .init(low: 40, mid: 0, sight: 24_140), at: Date(timeIntervalSince1970: 1_798_090_200)))
         #expect(WeatherReport(answer: Data("{}".utf8)) == nil)
     }
 

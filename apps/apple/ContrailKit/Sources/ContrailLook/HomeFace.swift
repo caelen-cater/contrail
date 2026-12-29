@@ -45,10 +45,12 @@ struct HomeFace: View {
     let isIn: Bool
     /// Whether the time and the card at the foot are there as well.
     let hasFoot: Bool
-    /// Told where the card's glass is.
-    let glass: (SkyPane?) -> Void
+    /// Told what stands in front of the sky at its foot, and whether that is glass. The low sun keeps out from behind it.
+    let stands: ([SkyPane]) -> Void
 
     @Environment(\.displayScale) private var scale
+    @State private var card = CGRect.zero
+    @State private var now = CGRect.zero
 
     var body: some View {
         GeometryReader { box in
@@ -64,15 +66,27 @@ struct HomeFace: View {
                         .offset(x: -0.065 * mona.size).modifier(Entrance(isIn: isIn, from: -1 * vmin, to: -0.8 * vmin, delay: 0))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(edge)
                 }
-                NowBlock(content: content, ink: ink, vmin: vmin)
+                NowBlock(content: content, ink: ink, vmin: vmin).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { now = $0 }
                     .modifier(Entrance(isIn: hasFoot, from: 1.2 * vmin, to: 0.8 * vmin, delay: 0.04))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(edge)
-                InviteCard(content: content, ink: ink, vmin: vmin, glass: glass)
+                InviteCard(content: content, ink: ink, vmin: vmin).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { card = $0 }
                     .modifier(Entrance(isIn: hasFoot, from: 1.8 * vmin, to: 1.2 * vmin, delay: 0.08))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(edge)
             }
+            .onChange(of: panes(box.size.height, vmin), initial: true) { _, panes in stands(panes) }
         }
         .ignoresSafeArea()
+    }
+
+    private func panes(_ height: CGFloat, _ vmin: CGFloat) -> [SkyPane] {
+        guard hasFoot, !card.isEmpty else { return [] }
+        // In large steps: a digit that is a little wider than the last is no reason to move the sun.
+        let grid = 100 / 12 * vmin, reach = (now.maxX / grid).rounded(.up) * grid
+        func half(_ v: CGFloat) -> CGFloat { (v * 2).rounded() / 2 }
+        return [
+            SkyPane(frame: CGRect(x: half(card.minX), y: half(card.minY), width: half(card.width), height: half(card.height)), radius: InviteCard.radius * vmin, isGlass: ink.isDark),
+            SkyPane(frame: CGRect(x: 0, y: height - 2 * grid, width: max(0, reach), height: 2 * grid), radius: 0, isGlass: false),
+        ]
     }
 }
 
@@ -183,7 +197,8 @@ private struct ClockText: View {
 /// zone of the QR code. From dusk only the QR code stands on paper and the words on smoked glass.
 private struct InviteCard: View {
     let content: FaceContent, ink: FaceInk, vmin: CGFloat
-    let glass: (SkyPane?) -> Void
+    /// Of its corners, in hundredths of the display's shorter side.
+    static let radius = 2.8
 
     @Environment(\.displayScale) private var scale
     @State private var matrix: QRMatrix?
@@ -195,7 +210,7 @@ private struct InviteCard: View {
         // A module is 1/180 of the display's shorter side, six pixels at 1080, and always whole pixels: a camera reads
         // edges. A longer link has more modules, and they get smaller before the card would take over the corner.
         let dots = max(2, min((vmin / 1.8 * scale).rounded(), (32 * vmin / modules * scale).rounded(.down))), m = dots / scale, pad = 4 * m
-        let isWide = content.card == .wide && matrix != nil, radius = 2.8 * vmin
+        let isWide = content.card == .wide && matrix != nil, radius = Self.radius * vmin
         let layout = isWide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
             if let matrix {
@@ -219,19 +234,10 @@ private struct InviteCard: View {
         }
         .fixedSize()
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .background {
-            GeometryReader { box in
-                Color.clear.onChange(of: Glass(frame: box.frame(in: .global), isDark: ink.isDark), initial: true) { _, now in
-                    glass(now.isDark ? SkyPane(frame: now.frame, radius: radius, opacity: 1) : nil)
-                }
-            }
-        }
         .shadow(color: Color(ink.isDark ? Tokens.Sheet.faceShadowDark : Tokens.Sheet.faceShadow).opacity(ink.isDark ? 0.3 : 0.16), radius: 1.8 * vmin, y: 1.2 * vmin)
         .animation(.easeInOut(duration: 0.9), value: ink.isDark)
         .onChange(of: content.invitation.link, initial: true) { _, link in matrix = link.flatMap(QRMatrix.init) }
     }
-
-    private struct Glass: Equatable { var frame: CGRect, isDark: Bool }
 
     private func how(_ words: Reading, room: CGFloat) -> some View {
         let colour = Color(ink.isDark ? FaceInk.light : FaceInk.dark), small = 2.4 * vmin

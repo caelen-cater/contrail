@@ -14,7 +14,11 @@ final class Pocket {
 
     let sharing: Sharing
     let camera = CameraShare(), scanner = Scanner()
-    let scene: SkyScene
+    /// The sky of the app's own screens. It is a quiet picture: it is there to stand on, a phone in the hand has better uses for its
+    /// battery, and what is sent from here wants the graphics card.
+    let sky = SkyStage(.quiet)
+    /// The sky of the display that this device is, while it is one.
+    let displaySky: SkyStage
     /// The display that this device is, while it is one.
     private(set) var host: DisplayHost?
     let player = ScreenPlayer()
@@ -91,10 +95,10 @@ final class Pocket {
         if staged.forgets { (vault, drawer) = (MemoryVault(), Drawer(nil)) }
         Staging.hour = staged.hour
         Staging.site = staged.value("SHOWN")
-        scene = SkyScene(frozenAt: staged.clock)
+        displaySky = SkyStage(wish: staged.sky)
         screen = staged.value("PATTERN") != nil ? PatternScreen() : ScreenSources.best
         #else
-        scene = SkyScene()
+        displaySky = SkyStage()
         screen = ScreenSources.best
         #endif
         self.vault = vault
@@ -313,6 +317,7 @@ final class Pocket {
         if staged.value("ROLE") == "display" { beDisplay() }
         let puppet = Puppet(display: host?.model, sender: sender)
         puppet.trouble = { [weak self] in self?.sharing.trouble }
+        puppet.watch(displaySky)
         puppet.more["open"] = { [weak self] link in
             guard let self else { return }
             await sharing.reach { await $0.open(link: link) }

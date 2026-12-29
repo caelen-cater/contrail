@@ -12,6 +12,25 @@ public struct DisplaySettings: Codable, Equatable, Sendable {
     }
 
     public enum WeatherShown: String, Codable, CaseIterable, Sendable { case off, simple, detailed }
+    /// Where the sky of the home screen is seen from.
+    public enum View: String, Codable, CaseIterable, Sendable {
+        case ground, above, turns
+
+        public var title: String {
+            switch self {
+            case .ground: "From the ground"
+            case .above: "Above the clouds"
+            case .turns: "Take turns"
+            }
+        }
+        public var words: String {
+            switch self {
+            case .ground: "A bay, under the weather there is."
+            case .above: "As from the window of an aircraft."
+            case .turns: "Each for half an hour."
+            }
+        }
+    }
     public enum CardShape: String, Codable, CaseIterable, Sendable { case tall, wide }
     public enum Unit: String, Codable, CaseIterable, Sendable { case automatic, celsius, fahrenheit }
 
@@ -30,6 +49,7 @@ public struct DisplaySettings: Codable, Equatable, Sendable {
     public var showsClock = true
     public var showsDate = false
     public var weather = WeatherShown.simple
+    public var view = View.turns
     public var card = CardShape.tall
     public var volume = 100
 
@@ -44,7 +64,7 @@ public struct DisplaySettings: Codable, Equatable, Sendable {
         func read<T: Decodable>(_ key: CodingKeys, _ into: inout T) { if let value = try? box.decode(T.self, forKey: key) { into = value } }
         read(.name, &name); read(.site, &site); read(.approval, &approval); read(.changesCode, &changesCode)
         read(.remembers, &remembers); read(.unit, &unit); read(.showsName, &showsName); read(.showsClock, &showsClock)
-        read(.showsDate, &showsDate); read(.weather, &weather); read(.card, &card); read(.volume, &volume)
+        read(.showsDate, &showsDate); read(.weather, &weather); read(.view, &view); read(.card, &card); read(.volume, &volume)
         place = try? box.decodeIfPresent(Place.self, forKey: .place)
     }
 

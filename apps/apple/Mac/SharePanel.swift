@@ -53,13 +53,13 @@ struct SharePanel: View {
 /// A small picture of the display, so that the two can be matched at a glance: its sky, its name, and what is on it.
 private struct DisplayPicture: View {
     let desk: Desk
-    @State private var scene = SkyScene()
+    @State private var sky = SkyStage(.quiet)
 
     private var isShowing: Bool { desk.display?.status?.session != nil }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            SkyView(scene)
+            SkyView(sky)
             // The display is dark now, and so is its picture. What goes there from this Mac can be seen here.
             if isShowing { Tokens.Colour.ink.opacity(0.78).transition(.opacity) }
             if desk.display?.mine?.mode == .mirror {
@@ -90,12 +90,7 @@ private struct DisplayPicture: View {
             .foregroundStyle(.white).padding(.horizontal, 20).padding(.vertical, 16)
         }
         .clipped().animation(.easeInOut(duration: Tokens.Motion.base), value: isShowing)
-        .task {
-            while !Task.isCancelled {
-                scene.set(SkyWorld())
-                try? await Task.sleep(for: .seconds(30))
-            }
-        }
+        .onAppear { sky.set(SkyWorld()) }
     }
 
     private var what: String? {

@@ -40,7 +40,7 @@ mirror() { # the port of the sender
   display=$(scripts/linux-inside.sh "$receiver" $relay $films)
 }
 
-CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$mac CONTRAIL_SITE=http://localhost:$relay "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/mac.log 2>&1 &
+CONTRAIL_FORGET=1 CONTRAIL_PUPPET=$mac CONTRAIL_SITE=http://localhost:$relay "$built/Debug/Contrail.app/Contents/MacOS/Contrail" > build/mac.log 2>&1 &
 pids="$pids $!"
 echo '== from the Mac app'
 bun scripts/cast.ts $mac "$display" http://127.0.0.1:$films -- true || failed=1
@@ -54,7 +54,7 @@ fi
 # Last, because a simulator, a browser and a Linux at once are more than some Macs have memory for.
 if [ -n "$phone_id" ]; then
   echo '== from an iPhone'
-  scripts/in-simulator.sh $built/Debug-iphonesimulator/Contrail.app "$phone_id" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$phone CONTRAIL_PATTERN=wide CONTRAIL_SITE=http://localhost:$relay
+  scripts/in-simulator.sh $built/Debug-iphonesimulator/Contrail.app "$phone_id" CONTRAIL_FORGET=1 CONTRAIL_PUPPET=$phone CONTRAIL_PATTERN=wide CONTRAIL_SITE=http://localhost:$relay
   # A simulator that has just been started for the first time is busy with itself for minutes.
   for i in $(seq 20); do [ "$(sysctl -n vm.loadavg | awk '{ print int($2) }')" -lt 6 ] && break; sleep 15; done
   # Connections that break are tried from the Mac above, and from an iPhone to an Apple TV (try-tv.sh).
