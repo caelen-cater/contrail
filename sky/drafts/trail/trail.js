@@ -72,7 +72,7 @@ function tableOfWaves(seed) {
   for (let i = 0; i < WAVES; i++) {
     const x = i / WAVES, phase = 2 * Math.PI * (x * laps + 0.42 * wander(x * laps * 0.45 * 2, seed + 1, Math.round(laps * 0.9)) + 0.12 * wander(x * laps * 2, seed + 2, laps * 2))
     const slow = (per, s) => wander(x * Math.round(ROUND / per), seed + s, Math.round(ROUND / per))
-    table.set([Math.cos(phase), slow(900, 3), 0.65 * slow(2600, 4) + 0.35 * slow(900, 5), slow(1500, 6)], i * 4)
+    table.set([Math.cos(phase), Math.exp(1.1 * slow(900, 3)), 0.65 * slow(2600, 4) + 0.35 * slow(900, 5), slow(1500, 6)], i * 4)
     table.set([slow(170, 7) + 0.5 * slow(80, 8), slow(150, 9), slow(190, 10) + 0.5 * slow(90, 11), slow(160, 12)], (WAVES + i) * 4)
     // swells of the two jets, for young ones and for wider ones
     table.set([0.7 * slow(26, 13) + 0.5 * slow(61, 14), 0.7 * slow(28, 15) + 0.5 * slow(57, 16), 0.7 * slow(75, 17) + 0.5 * slow(140, 18), 0.7 * slow(71, 19) + 0.5 * slow(133, 20)], (WAVES * 2 + i) * 4)
@@ -163,7 +163,8 @@ vec4 grainFor(vec3 q, float size, vec3 off) {
   vec4 g = mix(grainAt(q, s, off), grainAt(q, s * 2., off + .37), f);
   return (g - .5) / sqrt(f * f + (1. - f) * (1. - f)) + .5;
 }
-float normalBelow(float x) { return .5 + .5 * tanh(1.2 * x); }
+float level_(float x) { x = clamp(x, -3., 3.); return x * (27. + x * x) / (27. + 9. * x * x); }   // tanh, for a fraction of its price
+float normalBelow(float x) { return .5 + .5 * level_(1.2 * x); }
 
 // the stretch of trail in hand
 vec4 a0, a1, a2, a3, a4, w0, w1, w2; float along, swing, pinch, linked, eaten, solid;
@@ -171,7 +172,7 @@ void stretch(float d) {
   float c = column(d), m = mark - d;
   a0 = byAge(c, 0.); a1 = byAge(c, 1.); a2 = byAge(c, 2.); a3 = d > 100. * speed ? byAge(c, 3.) : vec4(1., 1., 0., 0.); a4 = vec4(a4Lean * d / speed, 0., 0.);
   w0 = byPlace(m, 0.); w1 = byPlace(m, 1.); w2 = byPlace(m, 2.); along = m;
-  float s = a1.x * exp(1.1 * w0.y); swing = s / pow(1. + pow(s / 1.25, 3.), .33333);
+  float s = a1.x * w0.y; swing = 1.25 * level_(s * .8);
   linked = smoothstep(.7, 1.15, swing); pinch = linked * smoothstep(.35, 1., w0.x);
 }
 // the middle and the radius of the tube on one side
@@ -261,8 +262,9 @@ void main() {
     vec3 tl = tube(-1.), tr = tube(1.);
     // what is finer than a pixel is drawn a pixel wide and that much thinner
     float grow = sqrt(1. + see * see / (a0.x * a0.x)), whole = a0.w * 1.7 * a0.x; tl.z *= grow; tr.z *= grow;
-    solid = -log(1. - min((1. - exp(-whole)) / grow, .9995)) / (1.7 * a0.x * grow); a0.w /= grow;      // as thick as before for the light that comes in, as thin as it looks for the eye
-    if (grow < 1.0001) solid = a0.w;
+    solid = a0.w;
+    // as thick as before for the light that comes in, as thin as it looks for the eye
+    if (grow > 1.0001) { solid = -log(1. - min((1. - exp(-whole)) / grow, .9995)) / (1.7 * a0.x * grow); a0.w /= grow; }
     vec3 here = side < 0. ? tl : tr;
     bool tubes = a0.w > 1e-5, veil = a2.y > 1e-5, band = a3.w > 1e-6;
     // how far along the ray everything begins, so that empty air is crossed in long strides that end where vapour can
