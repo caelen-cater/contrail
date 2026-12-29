@@ -36,7 +36,7 @@ if (ask.has('card')) { const real = WebGL2RenderingContext.prototype.getParamete
 
 /** Notes for how long nothing else could happen on this page. */
 const gaps = () => { let last = performance.now(), on = true; const start = last, all = [], beat = new MessageChannel(); beat.port1.onmessage = () => { const now = performance.now(); if (now - last > 50) all.push(`${Math.round(now - last)}@${Math.round(last - start)}`); last = now; if (on) setTimeout(() => beat.port2.postMessage(0), 0) }; beat.port2.postMessage(0); return () => { on = false; return all } }
-const canvasOf = () => { document.querySelector('canvas')?.remove(); const c = document.createElement('canvas'); c.width = width; c.height = height; document.body.prepend(c); return c }
+const canvasOf = () => { document.querySelector('canvas')?.remove(); const c = document.createElement('canvas'); c.width = width; c.height = height; document.body.prepend(c); c.addEventListener('webglcontextlost', event => say('lost', { said: event.statusMessage, hidden: document.hidden })); c.addEventListener('webglcontextrestored', () => say('back')); return c }
 /** Whether everything the card was asked for is done, without holding the page up. */
 const finished = async gl => { const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); while ((gl.flush(), gl.clientWaitSync(sync, 0, 0)) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()) await nap(1); gl.deleteSync(sync) }
 const pixel = new Uint8Array(4), wait = gl => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel) }
