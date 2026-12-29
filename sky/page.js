@@ -4,13 +4,13 @@
 import { makeSky } from './src/index.js'
 import { SHOTS } from './shots.js'
 
-const ask = new URLSearchParams(location.search), canvas = document.querySelector('canvas'), shot = SHOTS[ask.get('shot') ?? 'beside']
+const ask = new URLSearchParams(location.search), canvas = document.querySelector('canvas')
 const play = !navigator.webdriver || ask.has('play'), scale = play ? devicePixelRatio : 1, width = Number(ask.get('w') ?? Math.round(innerWidth * scale)), height = Number(ask.get('h') ?? Math.round(innerHeight * scale))
 canvas.width = width; canvas.height = height
 
-const film = { canvas, took: {} }
+const film = { canvas, took: {}, view: ask.get('shot') ?? 'beside' }
 const momentAt = t => {
-  const moment = shot(t, film.sky)
+  const moment = SHOTS[film.view](t, film.sky)
   if (ask.has('crop')) { const [x, y] = ask.get('crop').split(',').map(Number); moment.piece = [x / 1920, y / 1080, width / 1920, height / 1080, 16 / 9] }
   return moment
 }

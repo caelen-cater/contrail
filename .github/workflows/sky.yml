@@ -1,0 +1,31 @@
+name: Sky
+
+# The sky of the landing page and of the display that waits, drawn in software: whether it draws at all, in two browsers.
+on:
+  push:
+    branches: [main]
+    paths: ['sky/**', '!sky/drafts/**', 'e2e/graphics/sky.mjs', '.github/workflows/sky.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sky-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  draws:
+    name: Draws in ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { browser: [chromium, webkit] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps ${{ matrix.browser }}
+        working-directory: e2e/graphics
+      - run: node e2e/graphics/sky.mjs ${{ matrix.browser }}

@@ -73,7 +73,7 @@ vec3 heavenTo(vec3 ray, float pixel) {
 // One star is a rectangle a few pixels wide. A faint one is a point, a bright one grows a little, as it does for the eye.
 const STAR = air => `${air}
 layout(location = 0) in vec4 where; layout(location = 1) in vec4 what; // where it stands and how bright it is, its colour and how much it twinkles
-uniform mat3 starsTurn; uniform vec2 full; uniform float clock, larger; uniform sampler2D worldFar;
+uniform mat3 starsTurn; uniform vec2 full; uniform float clock, larger; uniform sampler2D worldFar, veilsAbove; uniform float veilsThere;
 out vec2 off; flat out vec4 light;
 void main() {
   vec3 to = starsTurn * where.xyz; vec2 at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0; float h = eyeUp.w * 1e-3, mu = dot(to, eyeUp.xyz);
@@ -83,7 +83,7 @@ void main() {
   // Unsteady air makes them glimmer, most of all the low ones.
   float glimmer = 1.0 + what.a * (0.05 + 0.30 * low * low) * sin(clock * (5.0 + 7.0 * fract(where.x * 917.0)) + where.y * 311.0) * sin(clock * (2.1 + 3.0 * fract(where.z * 733.0)) + where.x * 577.0) * (1.0 - smoothstep(2e3, 9e3, eyeUp.w));
   float shown = pow(flux, 0.72) * 2.4 * exposure / 150.0 / (size * size) * larger * larger;
-  light = vec4(mix(vec3(1.0), what.rgb, 0.85) * through(h, mu) * shown * glimmer * night * (1.0 - textureLod(cloudsLight, clip.xy / clip.w * 0.5 + 0.5, 0.0).a), 1.0); off = at * 3.0;
+  light = vec4(mix(vec3(1.0), what.rgb, 0.85) * through(h, mu) * shown * glimmer * night * (1.0 - textureLod(cloudsLight, clip.xy / clip.w * 0.5 + 0.5, 0.0).a) * (1.0 - veilsThere * textureLod(veilsAbove, clip.xy / clip.w * 0.5 + 0.5, 0.0).a), 1.0); off = at * 3.0;
   gl_Position = vec4(clip.xy / clip.w + at * 3.0 * size * 2.0 / full, 0.0, 1.0);
 }`
 const POINT = `in vec2 off; flat in vec4 light; layout(location = 0) out vec4 ink; void main() { ink = vec4(light.rgb * exp(-dot(off, off)), 0.0); }`

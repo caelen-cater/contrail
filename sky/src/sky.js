@@ -55,7 +55,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const two = more => target(gl, ['rgba16f', 'rgba16f'], more), pair = () => [two(), two()]
   // What gathers has two pictures, the one of now and the one before, and a small one with the new rays of a frame.
-  const few = two({ near: true }), thin = two({ near: true }), land = target(gl, ['rgba16f', 'depth32'], { near: true }), cloudy = pair(), solid = pair(), trailing = pair(), glass = two()
+  const few = two({ near: true }), thin = two({ near: true }), land = target(gl, ['rgba16f', 'depth32'], { near: true }), cloudy = pair(), solid = pair(), trailing = pair(), glass = two(), veil = two()
   const light = two(), scene = { width: 0, height: 0, frame: null, far: null }, over = target(gl, ['rgba16f'])
   let many = null, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
   const everything = { source: common, values: () => shared }, below = { source: `${common} ${FAR} ${FAR_GROUND}`, values: () => shared }
@@ -90,7 +90,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const resize = (width, height) => {
     size = [width, height]; inner = [width, height].map(v => Math.max(1, Math.round(v * q.inner)))
     const [w, h] = inner, small = [Math.ceil(w / q.often), Math.ceil(h / q.often)]
-    few.size(...small); glass.size(Math.ceil(w / 9), Math.ceil(h / 9)); land.size(Math.ceil(w * q.land), Math.ceil(h * q.land)); light.size(w, h); glare.size(w, h); thin.size(...small)
+    few.size(...small); glass.size(Math.ceil(w / 9), Math.ceil(h / 9)); veil.size(Math.ceil(w / 2), Math.ceil(h / 2)); land.size(Math.ceil(w * q.land), Math.ceil(h * q.land)); light.size(w, h); glare.size(w, h); thin.size(...small)
     if (many) { gl.deleteFramebuffer(many.frame); for (const b of many.buffers) gl.deleteRenderbuffer(b) }
     many = null
     Object.assign(scene, { width: w, height: h, frame: over.size(w, h).frame, far: light.textures[1] })
@@ -168,6 +168,13 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     shared.mirrorThere = smooth(6000, 2500, high); done('mirror')
   }
 
+  /** Thin ice high up. */
+  const drawVeils = () => {
+    shared.veilsThere = shared.sheets > 0 ? 1 : 0; shared.veilsAbove = veil.textures[0]; shared.veilsBelow = veil.textures[1]
+    if (!shared.sheets) return
+    flat(gl); veil.bind(); clouds.veils.use().set({ ...shared, full: [veil.width, veil.height] }); whole(gl); done('veils')
+  }
+
   /** Heaven, land and sea, smaller than they are shown and a little beside the last time. */
   let drawn = null, turns = 0
   const drawLand = (frame, cold) => {
@@ -193,7 +200,9 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const drawTrails = frame => {
     shared.trailsThere = 0
     if (!trails || !frame.flights.length) { if (last) last.trails = null; return }
-    const nudge = spotOf(turns * 3 + frames), { position, exposure } = frame.camera, before = last?.trails, wind = frame.flights[0].wind ?? [0, 0, 0], gone = before ? frame.time - before.time : 0
+    const nudge = spotOf(turns * 3 + frames), { position, exposure } = frame.camera, before = last?.trails, gone = before ? frame.time - before.time : 0, one = frame.flights.at(-1), way = one.forward.map(v => v * (one.speed ?? 236))
+    // A trail hangs in the air. But who flies beside its aircraft sees its shape stand still and its lumps rush past.
+    const beside = long(less(frame.camera.moves, way)) < 0.35 * long(way), wind = beside ? way : one.wind ?? [0, 0, 0]
     const all = frame.flights.map(f => frame.night && !f.unseen ? { ...f, flash: craft.glow(frame, f) } : f)
     last ??= {}
     if (trails.thin(frame, all)) { // threads in the distance: a ray for every pixel of them, and nothing to gather
@@ -205,7 +214,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     if (!part) { last.trails = null; return }
     flat(gl); trailing[0].size(...inner).bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(...part)
     // The nudge counts from the lower left corner of a cell of the small picture, here from its middle.
-    gather.soft.use().set({ ...shared, light: thin.textures[0], away: thin.textures[1], before: trailing[1].textures[0], beforeFar: trailing[1].textures[1], few: [inner[0] / q.often, inner[1] / q.often], nudge: nudge.map(v => v / q.often - 0.5), deep: [1, 1], keep: 12,
+    gather.soft.use().set({ ...shared, light: thin.textures[0], away: thin.textures[1], before: trailing[1].textures[0], beforeFar: trailing[1].textures[1], few: [inner[0] / q.often, inner[1] / q.often], nudge: nudge.map(v => v / q.often - 0.5), deep: [1, 1], keep: beside ? 7 : 12,
       fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? exposure / before.exposure : 1, moved: before ? less(less(position, before.position), wind.map(v => v * gone)) : [0, 0, 0] })
     whole(gl); gl.disable(gl.SCISSOR_TEST); swap(trailing); done('trails')
     last.trails = { clip: shared.toClip, position: [...position], exposure, time: frame.time }
@@ -216,7 +225,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   let lean = null
   const compose = (frame, blown) => {
     const [w, h] = inner, { flights, weather } = frame, eye = frame.camera.position, pixel = 2 / frame.projection[5] / h, close = craft && flights.some(f => !f.unseen && 61 / (long(less(f.position, eye)) * pixel) > 3)
-    flat(gl); light.bind(); gather.compose.use().set({ ...shared, blown }); whole(gl)
+    drawVeils(); flat(gl); light.bind(); gather.compose.use().set({ ...shared, blown }); whole(gl)
     const into = close ? sampled().frame : over.frame, back = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, into); gl.viewport(0, 0, w, h) }
     back(); if (close) { gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT) }
     flat(gl); copy.use().set({ light: light.textures[0] }); whole(gl); heaven.draw(shared, frame)
@@ -249,7 +258,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   }
   /** Air, volumes and values for a moment. */
   const begin = (moment, cold, nudge = null) => {
-    if (cold) last = null
+    if (cold) { last = null; frames = turns = 0 } // after a jump the same moment gives the same picture, whatever came before
     const frame = frameOf(moment, nudge), values = give(frame)
     layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, 2, cold || !!frame.weather.fast)
     Object.assign(shared, lay(frame), { shell: volumes.shell, cloudLamp: volumes.lamp })
@@ -257,7 +266,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     return frame
   }
   const sameAs = (a, b, most) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > most) return false; return true }
-  const cameFar = ({ time, camera: { position, forward } }) => !last || Math.abs(time - last.time) > 0.6 || long(less(position, last.position)) > Math.max(400, 0.2 * heightOf(position)) || dot(unit(forward), last.forward) < 0.92
+  const cameFar = moment => { const { time = 0, camera: { position, forward }, sun } = moment, ratio = last ? lightOf(moment).exposure / last.exposure : 1; return !last || dot(unit(sun.towards), last.sun) < 0.97 || ratio > 2.2 || ratio < 0.45 || Math.abs(time - last.time) > 0.6 || long(less(position, last.position)) > Math.max(400, 0.2 * heightOf(position)) || dot(unit(forward), last.forward) < 0.92 }
 
   const sky = {
     get quality() { return name },
@@ -286,7 +295,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
         for (let i = cold && frame.flights.length ? q.often * q.often : 1; i > 0; i--) { drawTrails(frame); if (i > 1) turns++ }
         compose(frame, [0, 0, 0]); finish(frame)
       }
-      Object.assign(last, { position: [...frame.camera.position], time: frame.time, forward: frame.camera.forward })
+      Object.assign(last, { position: [...frame.camera.position], time: frame.time, forward: frame.camera.forward, sun: frame.sun.towards, exposure: frame.camera.exposure })
     },
     /** The same picture, finished with many passes that each look a little beside the last, a slice at a time. */
     async still(moment, { passes = 16, budget = 12, signal } = {}) {

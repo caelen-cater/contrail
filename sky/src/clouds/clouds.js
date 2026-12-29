@@ -4,7 +4,7 @@
 import { EARTH } from '../math.js'
 import { FAR, FAR_CLOUDS } from '../far.js'
 import { program, WHOLE } from '../gl.js'
-import { ICE, SHEETS } from '../weather/ice.js'
+import { ICE } from '../weather/ice.js'
 
 // What a cloud is, for every shader that asks. The sky has up to MOST layers of cloud, each with a wind of its own. `airOf(n, at)`
 // is a place in the air of layer n, in which its clouds stand still: metres to the east and south in x and z, and the
@@ -138,7 +138,6 @@ void slab(float mu, vec4 box, out float from, out float to) {
   else { from = meets(h, mu, high, false); if (from < 0.0) { from = 0.0; return; } float down = meets(h, mu, low, false); to = down > 0.0 ? down : meets(h, mu, high, true); }
   from *= 1000.0; to *= 1000.0;
 }
-${ICE}
 // Towns shine at the clouds above them: each is a round field of lamps. (x, z, radius, how bright)
 vec3 townsAt(vec3 at, float y) {
   float sum = 0.0; for (int i = 0; i < 6; i++) { vec2 d = at.xz - towns[i].xy; float r = towns[i].z, l = dot(d, d) + y * y; sum += towns[i].w * r * r * y * y / (l * (l + r * r)); }
@@ -247,20 +246,25 @@ void main() {
   }
   float away; vec4 pattern = farClouds(ray, mu, pixel, mix(cloudBox[0].w, cloudBox[0].z, 0.45) * 1e-3, away);
   if (pattern.a > 0.0) { if (light.a < 0.02) where.r = away * 0.001; light += pattern * (1.0 - light.a); }
-  // The thin sheets, from the nearest to the farthest: some lie before the clouds, some behind them.
-  vec4 front = vec4(0.0); float to = light.a < 0.02 ? 1e9 : where.r * 1e3;
-  for (int k = 0; k < sheets; k++) {
-    int n = eyeUp.w > sheetHow[sheets - 1].x ? sheets - 1 - k : k; vec4 thin = sheetTo(n, ray, mu, cosine, pixel, shaded(where.g), away); if (thin.a <= 0.0) continue;
-    if (away < to) front += thin * (1.0 - front.a); else light += thin * (1.0 - light.a);
-    if (light.a + front.a < 0.02 || (away < to && front.a > 0.3) || to > 9e8) where.r = min(where.r, away * 0.001);
-  }
-  light = light * (1.0 - front.a) + front;
+}`
+
+// The thin sheets. They are smooth, so they are drawn in half the size, and need nothing to gather: those above the eye,
+// which the clouds hide, and those below it, which lie over everything.
+const VEILS = air => `${air} ${FORM} ${SHADE}
+in vec2 uv; uniform mat4 fromClip, fromView; uniform vec2 full; uniform vec3 keyTo, keyLight; uniform sampler2D cloudsWhere;
+layout(location = 0) out vec4 above; layout(location = 1) out vec4 below;
+vec3 keyAt(vec3 at) { return keyLight * lightAt(heightOf(at) * 1e-3, dot(upAt(at), keyTo)) * exposure; }
+${ICE}
+void main() {
+  vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz), airLeft = shaded(textureLod(cloudsWhere, uv, 0.0).g);
+  float pixel = 2.0 * fromClip[1][1] / full.y, mu = dot(ray, eyeUp.xyz), cosine = dot(ray, keyTo), away; above = below = vec4(0.0);
+  for (int n = 0; n < sheets; n++) { vec4 thin = sheetTo(n, ray, mu, cosine, pixel, airLeft, away); if (thin.a <= 0.0) continue; if (eyeUp.w > sheetHow[n].x) below = below * (1.0 - thin.a) + thin; else above += thin * (1.0 - above.a); }
 }`
 
 // Puts the few pixels of this frame into the picture that has gathered so far, there where the clouds have moved to.
 const SETTLE = `
 in vec2 uv; uniform sampler2D light, where, before, beforeWhere;
-uniform mat4 fromClip, fromView, clipBefore; uniform vec4 cloudBox[${MOST}], cloudMoved[${MOST}], sheetHow[${SHEETS}], sheetMoved[${SHEETS}], eyeUp; uniform int cloudLayers, sheets; uniform vec2 full, few, nudge; uniform vec3 still; uniform float often, fresh, dimmer; // still: how far the camera has come, for what stands still; dimmer: this frame's exposure over that of the last
+uniform mat4 fromClip, fromView, clipBefore; uniform vec4 cloudBox[${MOST}], cloudMoved[${MOST}], eyeUp; uniform int cloudLayers; uniform vec2 full, few, nudge; uniform vec3 still; uniform float often, fresh, dimmer; // still: how far the camera has come, for what stands still; dimmer: this frame's exposure over that of the last
 layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
 const float KEEP = 14.0;
 // Bright light is pressed together before it is averaged, or a few pixels would outshine all others. The light is that of
@@ -304,7 +308,6 @@ void main() {
   // The camera and the wind have moved on since the picture before, and every layer has a wind of its own.
   float across = spot.r * 1000.0, high = eyeUp.w + dot(ray, eyeUp.xyz) * across + across * across * (1.0 - dot(ray, eyeUp.xyz) * dot(ray, eyeUp.xyz)) / 12742000.0, nearest = 1e9; vec3 moved = still;
   for (int n = 0; n < cloudLayers; n++) { float off = max(max(cloudBox[n].y - high, high - cloudBox[n].z), 0.0); if (off <= nearest) { nearest = off; moved = cloudMoved[n].xyz; } }
-  for (int n = 0; n < sheets; n++) { float off = abs(high - sheetHow[n].x); if (off < nearest) { nearest = off; moved = sheetMoved[n].xyz; } }
   vec4 was = clipBefore * vec4(ray * spot.r * 1000.0 + moved, 1.0);
   vec2 then = was.xy / was.w * 0.5 + 0.5;
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
@@ -316,7 +319,7 @@ void main() {
     // Something else was there before, if it was much nearer or farther. That only happens when the camera has come a long way.
     float before2 = length(ray * spot.r * 1000.0 + moved) * 0.001, apart = abs(oldPlace.r - before2) / max(min(oldPlace.r, before2), 0.03);
     float other = smoothstep(0.35, 0.8, apart) * smoothstep(0.003, 0.02, length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01));
-    vec4 middle = mean, room = spread * 1.6 + 0.02 * mean + 0.002;
+    vec4 middle = mean, room = top.a > 0.0 ? spread * 1.6 + 0.02 * mean + 0.002 : vec4(0.0);
     // With few rays the edge of a cloud may lie between them.
     vec4 kept = often > 2.5 ? clamp(old, min(least, middle - room), max(top, middle + room)) : clamp(old, min(least, middle - room), middle + room);
     // Where hardly anything moves, near or far, what has gathered is right even if this frame's rays have missed a small cloud.
@@ -324,6 +327,8 @@ void main() {
     kept = mix(old, kept, smoothstep(0.1, 0.5, max(parallax, 0.3 * length((then - uvHere) * full))));
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
     old = mix(tame(kept), rough, other); count *= clamp(1.0 - off * 2.0, 0.15, 1.0) * (1.0 - other);
+    // What rushes by, or is so far away that it is only a pattern, is better soft and right than sharp and late.
+    count *= 1.0 - max(0.85 * smoothstep(6.0, 40.0, parallax), smoothstep(250.0, 380.0, spot.r) * step(0.5, parallax));
     shade = mix(shade, oldPlace.g, 0.9 * (1.0 - other));
     if (oldPlace.a < 390.0 && covered > 1e-4) distant = mix(distant, oldPlace.a, (1.0 - other) * (1.0 - 0.6 * best));
   }
@@ -335,5 +340,5 @@ void main() {
   place = vec4(spot.r, shade, min(count + best, KEEP), distant);
 }`
 
-export const makeClouds = (gl, air) => ({ march: program(gl, WHOLE, MARCH(air.source), 'clouds'), settle: program(gl, WHOLE, SETTLE, 'settle') })
+export const makeClouds = (gl, air) => ({ march: program(gl, WHOLE, MARCH(air.source), 'clouds'), settle: program(gl, WHOLE, SETTLE, 'settle'), veils: program(gl, WHOLE, VEILS(air.source), 'thin sheets') })
 export { EARTH }

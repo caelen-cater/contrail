@@ -43,24 +43,28 @@ void main() {
     vec4 o = old4(then), f = textureLod(beforeFar, then, 0.0); o.rgb *= dimmer; old = press(o); count = f.g;
     float hurry = length((then - uv) * full), calm = 1.0 - smoothstep(0.02, 0.4, hurry);
     // What fits the neighbours of now stays. Where nothing moves they may all have missed a thin thing, so there is more room.
-    vec4 room = spread * mix(1.5, 4.0, calm) + 0.012 * mean + 0.0015, low = max(mean - room, mix(least - room * 0.3, vec4(-1.0), calm)), high = min(mean + room, mix(top + room * 0.3, vec4(9.0), calm)), kept = clamp(old, min(low, now), max(high, now));
+    vec4 room = spread * mix(1.5, 4.0, calm) + 0.012 * mean + 0.0015 * calm, low = max(mean - room, mix(least - room * 0.3, vec4(-1.0), calm)), high = min(mean + room, mix(top + room * 0.3, vec4(9.0), calm)), kept = clamp(old, min(low, now), max(high, now));
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
     count *= clamp(1.0 - off * mix(5.0, 1.0, calm), 0.2, 1.0); old = kept; own = mix(own, f.b, clamp(count / (count + best) - 0.2, 0.0, 1.0) * step(abs(f.b - own), 0.2 * own));
   }
+  // The empty sky and the earth from far above are smooth: there this frame knows everything, and what was before is late.
+  if (near > 300.0) count *= smoothstep(0.6, 0.1, length((then - uv) * full)) * step(0.0, -fresh);
   float share = count < 0.5 ? 1.0 : best / (count + best); vec4 seen = count < 0.5 ? mix(mean, now, smoothstep(0.05, 0.6, best)) : now;
   result = loose(mix(old, seen, share)); place = vec4(near, min(count + best, keep), own, 1.0);
 }`
 
 // Lays clouds and trails over what has gathered.
 const COMPOSE = air => `${air}
-in vec2 uv; uniform sampler2D worldLight, worldFar; uniform mat4 fromClip, fromView; uniform vec3 blown; layout(location = 0) out vec4 ink; layout(location = 1) out vec4 far;
+in vec2 uv; uniform sampler2D worldLight, worldFar, veilsAbove, veilsBelow; uniform float veilsThere; uniform mat4 fromClip, fromView; uniform vec3 blown; layout(location = 0) out vec4 ink; layout(location = 1) out vec4 far;
 void main() {
   vec4 back = textureLod(worldLight, uv, 0.0), place = textureLod(worldFar, uv, 0.0); vec2 spot = uv;
   if (dot(blown, blown) > 0.0) { // the clouds are from a moment ago: the wind has taken them on since
     vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz); float d = textureLod(cloudsWhere, uv, 0.0).a;
     if (d < 390.0) { vec4 clip = toClip * vec4(ray * d * 1e3 - blown, 1.0); spot = clip.xy / clip.w * 0.5 + 0.5; }
   }
+  if (veilsThere > 0.5) { vec4 veil = textureLod(veilsAbove, uv, 0.0) * smoothstep(1500.0, 3900.0, place.b); back.rgb = back.rgb * (1.0 - veil.a) + veil.rgb; }
   vec4 cloud = textureLod(cloudsLight, spot, 0.0); vec3 c = back.rgb * (1.0 - cloud.a * back.a) + cloud.rgb * back.a;
+  if (veilsThere > 0.5) { vec4 veil = textureLod(veilsBelow, uv, 0.0); c = c * (1.0 - veil.a) + veil.rgb; }
   if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, uv, 0.0); if (trail.a > 0.0) { vec4 there = textureLod(trailsFar, uv, 0.0); float t = there.b / max(there.a, 1e-4); c = mix(c, c * (1.0 - trail.a) + trail.rgb, smoothstep(1.02, 0.98, t / max(place.b, 1e-3))); } }
   ink = vec4(c, 1.0); far = vec4(place.b, 0.0, 0.0, 1.0);
 }`
