@@ -25,6 +25,12 @@ uniform vec4 rain;                       // light lost in a metre, how much it c
 uniform vec2 rainWind; uniform int shafts; uniform vec4 shaftAt[${SHAFTS}], shaftHow[${SHAFTS}]; // x, z, radius, top; lean east and south, light lost in a metre, seed
 uniform float clock, pixel;
 float hazy(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(max(1.0 + g2 - 2.0 * g * c, 1e-5), 1.5)); }
+// The rainbow, 42 degrees from the point opposite the sun, red outside, the sky brighter within it; and the second one, much fainter, the other way round.
+vec3 bowOf(float cosine) {
+  float angle = acos(clamp(-cosine, -1.0, 1.0)) * 57.29578; if (angle > 60.0) return vec3(0.0);
+  vec3 one = (vec3(angle) - vec3(42.2, 41.35, 40.5)) / 0.62, two = (vec3(angle) - vec3(50.4, 51.6, 53.0)) / 1.0;
+  return exp(-one * one) + 0.22 * exp(-two * two) + 0.10 * (1.0 - smoothstep(36.0, 41.5, angle));
+}
 // From one side of a bell curve to the other: how much of it lies below x.
 float bell(float x) { float a = 1.0 + 0.278393 * abs(x) + 0.230389 * x * x + 0.000972 * abs(x * x * x) + 0.078108 * x * x * x * x; a *= a; a *= a; return x > 0.0 ? 1.0 - 0.5 / a : 0.5 / a; }
 vec4 swells(vec2 at, float wide, float size) { return textureLod(farGrain, at / wide, log2(max(size, 1.0) / wide * 512.0)); }
@@ -92,7 +98,7 @@ void main() {
     vec2 q = p.xz - c.xy + how.xy * (top - high); float side = dot(q, vec2(-d.y, d.x)) / sqrt(dd); vec4 g = textureLod(farGrain, vec2(side / 5200.0 + how.w, (high + clock * 7.0) / 21000.0 + how.w * 3.0), log2(max(clamp(t, from, to) * pixel, 1.0) / 5200.0 * 512.0)), g2 = textureLod(farGrain, vec2(side / 1700.0 + how.w * 5.0, (high + clock * 7.0) / 15000.0), log2(max(clamp(t, from, to) * pixel, 1.0) / 1700.0 * 512.0));
     float took = (1.0 - exp(-in_ * how.z * max(0.0, 0.25 + 1.3 * g.b + 0.7 * (g2.b - 0.5)) * mix(0.55, 1.0, smoothstep(0.0, 0.25, falls)) * smoothstep(1.0, 0.86, falls))) * cloudsLeave(p); if (took <= 0.0) continue;
     vec3 lost, air = airTo(p, lost), light; float lit = 0.0; for (int k = 0; k < 5; k++) lit += shadeAt(eye + ray * clamp(t + s * (float(k) - 2.0) * 0.55, from, to)) * 0.2; lit = 0.25 + 0.75 * lit;
-    light = sun * lit * (0.55 * hazy(0.8, cosine) + 0.055) + 0.55 * fromSky * 0.8 + 0.45 * fromLand;
+    light = sun * lit * (0.55 * hazy(0.8, cosine) + 0.055 + 0.11 * bowOf(cosine)) + 0.55 * fromSky * 0.8 + 0.45 * fromLand;
     got += left * took * (light * lost + air); left *= 1.0 - took;
   }
   if (left > 0.9995) discard;
