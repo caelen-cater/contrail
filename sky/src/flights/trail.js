@@ -337,7 +337,7 @@ void main() {
           shade /= dens; core /= dens;
       // light that has been thrown about once, and light that has been thrown about many times
       float body = max(1. - exp(-(shade + core) * .9 - dens * size * .6), .45 * thin / dens);
-      float often = body * (.2 * exp(-.9 * shade) + .12 * exp(-.32 * shade) + .028 * exp(-.07 * shade)) * (1. + 1.1 * smoothstep(.1, .95, c)); // against the sun most of it still comes on
+      float often = body * (.2 * exp(-.9 * shade) + .12 * exp(-.32 * shade) + .028 * exp(-.07 * shade)) * (1. + .55 * smoothstep(.1, .95, c)) * mix(1., 1.35 - .5 * clamp(core * .5, 0., 1.), smoothstep(.1, .95, c)); // against the sun most of it still comes on
       vec3 sun = mix(sun0, sun1, clamp((t - first) / max(far - first, 1.), 0., 1.));
       float upper = .5 + .5 * clamp((q.z - here.y) / here.z, -1., 1.) * (band ? .5 : .9);
       vec3 round_ = mix(below, above, upper) * mix(1., .62, clamp(core * .6, 0., 1.));

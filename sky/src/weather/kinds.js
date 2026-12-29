@@ -33,7 +33,7 @@ function heap(bodies, random, x, z, wide, tall, { least = 110, lean = 0.12, grow
     if (high < least * 2.2) continue
     // Domes on its shoulders, and a lower neighbour that it has grown out of.
     for (let k = Math.round(between(3, 6)); k > 0; k--) { const w = random() * TURN, up = between(-0.7, 0.5), r = round * between(0.42, 0.68), out = round * Math.sqrt(1 - Math.min(0.9, up * up)) * between(0.7, 0.95), y = Math.max(r * 0.6, high - round + up * round); put(cu + Math.cos(w) * out + lean * 0, cv + Math.sin(w) * out, r, y + r, { low: y - r, edge: r, weak: -boils }) }
-    const w = random() * TURN, r = round * between(0.75, 1.05); put(cu + Math.cos(w) * r, cv + Math.sin(w) * r, r, high * between(0.45, 0.75), { weak: 0.15 - 0.6 * boils })
+    for (let k = 1 + Math.floor(high / 1100), w = random() * TURN; k > 0; k--, w += 2.1 + random()) { const r = round * between(0.7, 1.05); put(cu + Math.cos(w) * r * 1.05, cv + Math.sin(w) * r * 1.05, r, high * between(0.36, 0.72), { weak: 0.15 - 0.6 * boils }) }
   }
 }
 
@@ -223,7 +223,7 @@ export const KINDS = {
         if (luck > 0.16 + 0.42 * gap) for (let k = 0; k < 4; k++) { const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1, round = 520 + 620 * random(), high = 300 + 260 * random() + 160 * Math.max(0, lift); bodies.push({ cloud, x: x + (random() - 0.5) * cell * 1.15, z: z + (random() - 0.5) * cell * 1.15, round, high, low: 20 + 60 * random(), edge: Math.min(round * 0.5, high * 0.48), lean: 0, weak: 0.05 + 0.4 * random() }) }
         else if (random() < 0.7) for (let k = Math.floor(2 + 4 * random()); k > 0; k--) { const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1, round = 150 + 260 * random(), low = 120 + 320 * random(); bodies.push({ cloud, x: x + (random() - 0.5) * cell, z: z + (random() - 0.5) * cell, round, low, high: low + 120 + 170 * random(), edge: 90, lean: 0.4, weak: 0.7 + 0.3 * random() }) }
         const up = random() - 0.30 * lift + 0.55 * Math.max(0, gap)
-        if (up < 0.13) heap(bodies, random, x, z, 1250 + 800 * random(), 1700 + 1500 * random(), { ...more, grow: 0.7 + 0.4 * random() })
+        if (up < 0.13) heap(bodies, random, x, z, 1350 + 900 * random(), 1500 + 1450 * random(), { ...more, grow: 0.7 + 0.4 * random() })
         else if (up < 0.42) heap(bodies, random, x, z, 700 + 800 * random(), 750 + 700 * random(), { ...more, grow: 0.3 + 0.7 * random() })
         else if (up < 0.62) heap(bodies, random, x, z, 420 + 500 * random(), 420 + 380 * random(), { ...more, grow: 0.6 * random() })
       }
