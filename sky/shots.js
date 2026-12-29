@@ -43,6 +43,8 @@ const under = name => (t, sky) => {
   }
 }
 
+// Above, a deck of cloud; once one is below it, it opens for the sun of the evening.
+const opening = u => change(weather('deck', { seed: 11 }), weather('fair', { seed: 28 }), Math.min(1, Math.max(0, (u - 0.53) / 0.15)))
 let closest = null
 export const SHOTS = {
   ...Object.fromEntries(WEATHERS.map(name => ['w-' + name, under(name)])),
@@ -86,7 +88,7 @@ export const SHOTS = {
   'hill-evening': hill(244, 4, FAIR),
   'hill-night': hill(330, -24, FAIR),
   /** The landing page's flight, all of it in 20 seconds. */
-  journey: moving((t, sky) => ({ ...journey(t / 20, sky.places, { time: 100 + t }), weather: DECK, flights: [] })),
+  journey: moving((t, sky) => ({ ...journey(t / 20, sky.places, { time: 100 + t }), weather: opening(t / 20), flights: [] })),
   /** Along the flank of a large cloud, a stone's throw away from it. */
   close: moving((t, sky) => {
     const moment = { time: 300, weather: { scene: 'heaped', seed: 5, wind: [0, 0], ice: 0.3 } }, high = 2600

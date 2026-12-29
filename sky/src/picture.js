@@ -61,7 +61,7 @@ vec3 film(vec3 c) {
   // Colours that are far too bright run into each other before the curve, as they do on film, so that nothing turns neon.
   const mat3 mixIn = mat3(0.88, 0.06, 0.06, 0.07, 0.87, 0.06, 0.05, 0.05, 0.90), mixOut = mat3(1.156, -0.078, -0.078, -0.091, 1.168, -0.077, -0.065, -0.065, 1.13);
   c = mixIn * c;
-  c = c * (2.35 * c + mix(0.06, 0.175, smoothstep(0.0, 0.6, night))) / (c * (2.25 * c + 0.78) + 0.12); // at dusk shadows are lifted, as eyes do it
+  c = c * (2.35 * c + mix(0.06, 0.175, max(smoothstep(0.0, 0.6, night), 0.75 * golden))) / (c * (2.25 * c + 0.78) + 0.12); // when the sun is low or gone, shadows are lifted, as eyes do it
   c = mixOut * c; float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
   return clamp(mix(vec3(grey), c, 1.0 + 0.26 * golden * (1.0 - 0.5 * grey)), 0.0, 1.0);
 }

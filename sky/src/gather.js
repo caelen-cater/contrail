@@ -77,7 +77,7 @@ vec4 crisp(sampler2D map, vec2 at) {
 void main() {
   vec2 spot = uv, there_ = uv; vec3 ray = vec3(0.0);
   if (cloudsCame.w + landCame.w > 0.0) { vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz); }
-  if (cloudsCame.w > 0.0) { float d = textureLod(cloudsWhere, uv, 0.0).a; spot = before_(cloudsClip, cloudsCame.xyz, ray, d < 390.0 ? d : 4000.0); }
+  if (cloudsCame.w > 0.0) { float d = textureLod(cloudsWhere, uv, 0.0).r; /* the nearest round about, by which they are gathered as well: that of each pixel would tear their rims */ spot = before_(cloudsClip, cloudsCame.xyz, ray, d < 390.0 ? d : 4000.0); }
   if (landCame.w > 0.0) there_ = before_(landClip, landCame.xyz, ray, textureLod(worldFar, uv, 0.0).b);
   vec4 back = landCame.w > 0.0 ? crisp(worldLight, there_) * vec4(vec3(landCame.w), 1.0) : textureLod(worldLight, uv, 0.0), place = textureLod(worldFar, there_, 0.0);
   // At the rim of a hill a pixel is part hill and part the sky that the clouds hide. What that sky looks like, its neighbours know.

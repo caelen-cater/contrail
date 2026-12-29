@@ -8,6 +8,8 @@
   {"name": "dusk", "page": "index.html?shot=dusk", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "measure": true},
   {"name": "window", "page": "index.html?shot=window", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "measure": true},
   {"name": "close", "page": "index.html?shot=close", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "measure": true},
+  {"name": "flight-1", "page": "index.html?shot=journey", "width": 1920, "height": 1080, "seconds": 10, "fps": 30, "from": 0},
+  {"name": "flight-2", "page": "index.html?shot=journey", "width": 1920, "height": 1080, "seconds": 10, "fps": 30, "from": 10},
   {"name": "hill-noon", "page": "index.html?shot=hill-noon", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "measure": true},
   {"name": "hill-evening", "page": "index.html?shot=hill-evening", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "measure": true},
   {"name": "hill-night", "page": "index.html?shot=hill-night", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "measure": true},

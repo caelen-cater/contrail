@@ -299,7 +299,8 @@ void main() {
 // Puts the few pixels of this frame into the picture that has gathered so far, there where the clouds have moved to.
 const SETTLE = `
 in vec2 uv; uniform sampler2D light, where, before, beforeWhere;
-uniform mat4 fromClip, fromView, clipBefore; uniform vec4 cloudBox[${MOST}], cloudMoved[${MOST}], eyeUp; uniform int cloudLayers; uniform vec2 full, few, nudge; uniform vec3 still; uniform float often, fresh, dimmer, haste; // still: how far the camera has come, for what stands still; dimmer: this frame's exposure over that of the last
+uniform mat4 fromClip, fromView, clipBefore; uniform vec4 cloudBox[${MOST}], cloudMoved[${MOST}], eyeUp; uniform int cloudLayers; uniform vec2 full, few, nudge; uniform vec3 still; uniform float often, fresh, dimmer, haste, drift; // drift: how fast the colour of the light changes, as it does while the sun sets on a fast way.
+// still: how far the camera has come, for what stands still; dimmer: this frame's exposure over that of the last
 layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
 const float KEEP = 14.0;
 // Bright light is pressed together before it is averaged, or a few pixels would outshine all others. The light is that of
@@ -346,7 +347,7 @@ void main() {
   vec4 was = clipBefore * vec4(ray * spot.r * 1000.0 + moved, 1.0);
   vec2 then = was.xy / was.w * 0.5 + 0.5;
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
-  float count = 0.0; vec4 old = rough;
+  float count = 0.0, wrong = drift; vec4 old = rough;
   if (!lost) {
     vec4 oldPlace = textureLod(beforeWhere, then, 0.0), then4 = sharp(before, then, vec2(textureSize(before, 0))); then4.rgb *= dimmer;
     old = flat4(then4);
@@ -363,16 +364,16 @@ void main() {
     float parallax = length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01) * full.y / (2.0 * fromClip[1][1]);
     kept = mix(old, kept, smoothstep(0.1, 0.5, max(parallax, 0.3 * length((then - uvHere) * full))));
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
-    old = mix(tame(kept), rough, other); count *= clamp(1.0 - off * 2.0, 0.15, 1.0) * (1.0 - other);
+    wrong = max(wrong, smoothstep(0.02, 0.09, off)); old = mix(tame(kept), rough, other); count *= clamp(1.0 - off * 2.0, 0.15, 1.0) * (1.0 - other);
     // What rushes by, or is so far away that it is only a pattern, is better soft and right than sharp and late.
     count *= (1.0 - 0.85 * smoothstep(6.0, 40.0, parallax)) * (1.0 - haste);
     shade = mix(shade, oldPlace.g, 0.9 * (1.0 - other));
     if (oldPlace.a < 390.0 && covered > 1e-4) distant = mix(distant, oldPlace.a, (1.0 - other) * (1.0 - 0.6 * best));
   }
   // Until enough has gathered, what lies round about helps out.
-  float share = best / (count + best);
-  vec4 seen = mix(rough, now, (often > 1.5 ? smoothstep(0.8, 4.0, count) : 1.0) * step(0.02, best));
-  if (count < 0.5) share = 1.0;
+  // While the light changes, every pixel has to learn it at the same time, or those that were hit in this frame would stand out as a mesh.
+  float share = count < 0.5 ? 1.0 : best / (count + best); if (!lost) share = mix(share, 0.3, wrong);
+  vec4 seen = mix(rough, now, (often > 1.5 ? smoothstep(0.8, 4.0, count) : 1.0) * step(0.02, best) * (1.0 - wrong));
   result = full4(tame(mix(old, seen, share)));
   place = vec4(spot.r, shade, min(count + best, KEEP), distant);
 }`

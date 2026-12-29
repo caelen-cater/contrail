@@ -9,7 +9,7 @@ const MOON = 1 / 9000
 const DEGREES = 180 / Math.PI
 
 /** How a camera opens for the light that a sun at this height over the horizon leaves, in degrees. */
-const OPEN = [[-90, 190], [-18, 190], [-12, 140], [-8, 78], [-4.2, 27], [-2, 7.4], [0, 1.65], [3, 0.6], [8, 0.36], [14, 0.29], [30, 0.25], [90, 0.24]]
+const OPEN = [[-90, 190], [-18, 190], [-12, 140], [-8, 78], [-4.2, 27], [-2, 7.4], [0, 1.8], [3, 0.65], [8, 0.38], [14, 0.29], [30, 0.25], [90, 0.24]]
 export function exposureFor(height) {
   let i = 1; while (OPEN[i][0] < height && i < OPEN.length - 1) i++
   const [a, b] = [OPEN[i - 1], OPEN[i]], t = Math.min(1, Math.max(0, (height - a[0]) / (b[0] - a[0])))

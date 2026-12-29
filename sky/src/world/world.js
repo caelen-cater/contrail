@@ -192,7 +192,7 @@ export class World {
     if (has('trees')) this.trees.shadows(shared, planes, treeRing)
     const houses = has('houses') && this.houses.draw(shared, planes, houseRing)
     const { lists, lamps, wakes } = this.traffic.at(frame.time, eye)
-    if (has('solid')) { const thin = frame.once ? { ...shared, angle: shared.angle * 2.2 } : shared; this.solid.draw(thin); this.things.draw(thin, lists) } // looked at once, a mast has to be as wide as a pixel
+    if (has('solid')) { const thin = frame.once ? { ...shared, angle: shared.angle * 1.5 } : shared; this.solid.draw(thin); this.things.draw(thin, lists) } // looked at once, a mast has to be wider
     const trees = has('trees') && this.trees.draw(shared, planes, treeRing)
     const grass = has('grass') && this.grass.draw(shared, planes, [0, 22, 38, 52][this.step])
     behind(); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL)
