@@ -117,7 +117,7 @@ export function buildHouses(land, middle, size, streets, taken, seed, { hedges =
   for (const street of streets) taken.line(street.points, street.half + 0.7)
   for (const street of streets) for (const side of [1, -1]) {
     const { points, half } = street
-    let at = 5 + 6 * roll(), run = 0, tint = 0, high = 2, i = 0, done = 0, front = 0
+    let at = 5 + 6 * roll(), run = 0, tint = 0, high = 2, deep = 8, plot = 6, alike = true, i = 0, done = 0, front = 0
     const whole = lengthOf(points)
     while (at < whole - 4) {
       while (i < points.length - 2 && done + Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]) < at) { done += Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]); i++ }
@@ -125,17 +125,19 @@ export function buildHouses(land, middle, size, streets, taken, seed, { hedges =
       const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, out = Math.hypot(x - middle[0], z - middle[1]) / size
       const dense = smooth(0.62, 0.22, out + 0.1 * noise(x / 90, z / 90, 3)) * (size > 260 ? 1 : 0.35)
       if (run <= 0) {
-        run = dense > 0.5 ? 2 + Math.floor(5 * roll()) : roll() < 0.35 ? 2 : 1
+        const quay = size > 400 && land.sea.at(x, z) < 34 // a terrace was built in one go: one depth, one height, one roof from end to end
+        run = dense > 0.5 ? (quay ? 2 : 5) + Math.floor(8 * roll()) : dense > 0.2 && roll() < 0.6 ? 4 : roll() < 0.4 ? 2 : 1
         front = half + (dense > 0.5 ? 1.1 + 0.6 * roll() : 3.5 + 5 * roll())
-        tint = roll(); high = roll() < 0.25 + 0.5 * dense ? 2 : roll() < 0.3 * dense ? 3 : 1.5
+        tint = roll(); high = quay ? 2.5 + 1.2 * roll() : roll() < 0.25 + 0.5 * dense ? 2 : roll() < 0.3 * dense ? 3 : 1.5
+        deep = quay ? 10 + 3 * roll() : dense > 0.5 ? 8 + 1.6 * roll() : 7 + 2 * roll(); plot = quay ? 8 + 6 * roll() : dense > 0.5 ? 5.6 + 1.6 * roll() : run > 1 ? 6.5 + 1.5 * roll() : 8 + 5 * roll(); alike = roll() < 0.62
       }
-      const w = dense > 0.5 ? 6 + 2.6 * roll() : 7.5 + 5.5 * roll(), d = dense > 0.5 ? 8 + 2 * roll() : 7 + 2.5 * roll()
+      const w = plot * (alike ? 1 : 0.9 + 0.2 * roll()), d = deep
       const nx = -dz * side, nz = dx * side, mx = at + w / 2 - at, hx = x + dx * mx + nx * (front + d / 2), hz = z + dz * mx + nz * (front + d / 2)
       const yaw = Math.atan2(-dz * side, dx * side) + Math.PI // the front of a house looks along +z of its own
-      if (roll() > 0.94 - 0.5 * smooth(0.6, 1.1, out) || land.sea.at(hx, hz) < 9 || land.wet(hx, hz) < 10 || taken.box(hx, hz, yaw, w - 0.5, d, false)) { at += 5 + 4 * roll(); run = 0; continue }
+      if (roll() > 0.975 - 0.5 * smooth(0.6, 1.1, out) || land.sea.at(hx, hz) < 9 || land.wet(hx, hz) < 10 || taken.box(hx, hz, yaw, w - 0.5, d, false)) { at += 5 + 4 * roll(); run = 0; continue }
       taken.box(hx, hz, yaw, w, d + 1, true)
       const quay = land.sea.at(hx, hz) < 55, r = roll()
-      const wall = quay ? (r < 0.35 ? WHITE : r < 0.5 ? CREAM : r < 0.63 ? PINK : r < 0.76 ? BLUE : r < 0.9 ? YELLOW : STONE) : tint < 0.45 ? WHITE : tint < 0.66 ? CREAM : tint < 0.88 ? STONE : tint < 0.94 ? BRICK : YELLOW
+      const own = alike ? tint : roll(), wall = quay ? (r < 0.3 ? WHITE : r < 0.46 ? CREAM : r < 0.58 ? PINK : r < 0.7 ? BLUE : r < 0.82 ? YELLOW : STONE) : own < 0.27 ? WHITE : own < 0.46 ? CREAM : own < 0.84 ? STONE : own < 0.95 ? BRICK : YELLOW
       houses.push([hx, hz, yaw, w, d, high * 2.75 + 0.3, wall, roll()])
       if (roll() < 0.42) { // a lower part at the back
         const long = 3.2 + 1.8 * roll(), wide = Math.min(w * 0.75, 3.4 + 2 * roll()), e = d / 2 + long / 2 - 0.3, q = (w - wide) / 2 * (roll() < 0.5 ? 1 : -1), x2 = hx + nx * e + dx * q, z2 = hz + nz * e + dz * q
@@ -145,12 +147,19 @@ export function buildHouses(land, middle, size, streets, taken, seed, { hedges =
         const e = d / 2 + 11 + 5 * roll(), count = Math.floor((w + 5) / 1.7)
         if (!taken.box(hx + nx * e, hz + nz * e, yaw, w + 4, 2, false)) for (let k = 0; k < count; k++) { const q = (k / (count - 1) - 0.5) * (w + 5); trees.push([hx + nx * e + dx * q, hz + nz * e + dz * q, 0.17 + 0.05 * roll(), 2 + roll()]) }
       }
-      if (dense < 0.7 && roll() < 0.55) {
-        const e = d / 2 + 7 + 8 * roll(), q = (roll() - 0.5) * w
-        trees.push([hx + nx * e + dx * q, hz + nz * e + dz * q, 0.35 + 0.4 * roll(), roll()])
+      for (let k = 1 + Math.floor(2.4 * roll()); k > 0; k--) { // what grows in the gardens behind
+        const e = d / 2 + 5 + 14 * roll(), q = (roll() - 0.5) * (w + 3), tx = hx + nx * e + dx * q, tz = hz + nz * e + dz * q
+        if (!taken.box(tx, tz, 0, 2.5, 2.5, false)) trees.push([tx, tz, roll() < 0.42 ? 0.62 + 0.42 * roll() : 0.34 + 0.26 * roll(), roll()])
       }
       run--
       at += w + (run > 0 ? 0.02 : dense > 0.5 ? 2 + 4 * roll() : 4 + 12 * roll())
+    }
+  }
+  if (size > 400) for (const { points, half } of streets) if (half > 3) for (const side of [1, -1]) { // an avenue or two
+    const line = evenly(points, 17)
+    for (let i = 1; i < line.length - 1; i++) {
+      const [a, b] = [line[i - 1], line[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = line[i][0] - (b[1] - a[1]) / l * side * (half + 0.9), z = line[i][1] + (b[0] - a[0]) / l * side * (half + 0.9)
+      if (roll() < 0.6 && land.sea.at(x, z) > 24) trees.push([x, z, 0.5 + 0.2 * roll(), roll()])
     }
   }
   return { houses, trees }
