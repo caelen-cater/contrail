@@ -48,7 +48,7 @@ for (const shot of shots) {
   try {
     await page.goto(new URL(address, base).href)
     await page.waitForFunction(() => !!window.film, null, { timeout: 60_000 })
-    note.ready = await page.evaluate(async () => { const at = performance.now(); await window.film.ready; return Math.round(performance.now() - at) })
+    note.ready = await page.evaluate(async () => { const at = performance.now(); await Promise.race([window.film.ready, new Promise((_, no) => setTimeout(no, 180_000, new Error('not ready after three minutes')))]); return Math.round(performance.now() - at) })
     note.card = await page.evaluate(() => {
       const { canvas } = window.film, gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')
       const names = gl?.getExtension('WEBGL_debug_renderer_info')
@@ -84,6 +84,7 @@ for (const shot of shots) {
   if (said.length) note.said = [...new Set(said)].slice(0, 12)
   report.push(note)
   console.log(JSON.stringify(note))
+  await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2)) // after each, in case the time runs out
   await page.close()
 }
 await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2))

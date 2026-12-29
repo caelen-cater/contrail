@@ -43,7 +43,7 @@ export function program(gl, vertex, fragment, name = '', caught = []) {
   gl.linkProgram(p)
   let writes = null, places = null
   const it = {
-    p, name,
+    p, name, get known() { return !!writes }, gone: false,
     check() {
       if (writes || gl.isContextLost()) return it
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
@@ -79,7 +79,7 @@ export function program(gl, vertex, fragment, name = '', caught = []) {
     /** What it asks for and was not given, for whoever looks for a mistake. */
     lacks: values => [...writes.keys()].filter(key => values[key] == null),
     whole() { whole(gl); return it },
-    forget() { gl.deleteProgram(p) },
+    forget() { it.gone = true; gl.deleteProgram(p) },
   }
   book(gl).waiting.push(it)
   return it
@@ -89,8 +89,9 @@ export function program(gl, vertex, fragment, name = '', caught = []) {
 export async function allLinked(gl, pause = () => new Promise(done => setTimeout(done, 4))) {
   const beside = gl.getExtension('KHR_parallel_shader_compile'), { waiting } = book(gl)
   while (waiting.length) {
-    const one = waiting[0]
-    while (beside && !gl.isContextLost() && !gl.getProgramParameter(one.p, beside.COMPLETION_STATUS_KHR)) await pause()
+    const one = waiting[0], start = performance.now()
+    if (one.known || one.gone) { waiting.shift(); continue } // the card says nothing about a program that has been given back
+    while (beside && performance.now() - start < 20_000 && !gl.isContextLost() && !gl.getProgramParameter(one.p, beside.COMPLETION_STATUS_KHR)) await pause()
     one.check(); waiting.shift()
   }
 }
