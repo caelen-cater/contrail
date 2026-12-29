@@ -222,6 +222,29 @@ const tests: Record<string, Test> = {
     }
   },
 
+  async 'a cast goes on although the browser refuses its own offers now and then'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Gallery', relay, '[policy]\napproval = "open"\n')
+    const sam = await Person.arrive(browser)
+    // Chromium does that when it is busy: it has lost the certificate of the connection.
+    await sam.page.addInitScript(() => {
+      const { prototype } = RTCPeerConnection
+      const describe = prototype.setLocalDescription as (description?: RTCLocalSessionDescriptionInit) => Promise<void>
+      const refuses = [true, true, false, true, false]
+      prototype.setLocalDescription = async function (this: RTCPeerConnection, description?: RTCLocalSessionDescriptionInit) {
+        if (refuses.shift()) throw new DOMException('Fingerprint provided but no identity available.', 'OperationError')
+        return describe.call(this, description)
+      } as typeof prototype.setLocalDescription
+    })
+    await sam.scan(receiver)
+    await sam.page.getByRole('button', { name: /file|photo or video/i }).first().waitFor()
+    await sam.page.locator('input[type=file]').first().setInputFiles(`${media.folder}/film.mp4`)
+    const { cast } = await receiver.waitFor('the film', status => status.cast.state === 'playing' && status.cast.session?.mode === 'file')
+    expect((await sam.breakConnection()) === 3, 'the first two offers were not refused')
+    await until('two more connections', async () => (await sam.page.evaluate(() => (window as unknown as { connections: RTCPeerConnection[] }).connections.length)) === 5)
+    for (let press = 0; press < 3; press++) await sam.page.getByRole('slider', { name: 'Position' }).press('ArrowRight')
+    await receiver.waitFor('the same film to go on', status => status.cast.session?.sid === cast.session?.sid && status.cast.state === 'playing' && status.cast.media!.position > 28_000)
+  },
+
   async 'a file follows another file, and takes the place of a screen'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Cinema', relay, '[policy]\napproval = "open"\n')
     const [sam, ana] = await Promise.all([Person.arrive(browser), Person.arrive(browser)])
