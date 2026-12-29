@@ -29,6 +29,8 @@ const PROGRAM: &str = "contrail-receiver.exe";
 const START: Duration = Duration::from_secs(20);
 /// Nobody closes it faster than this.
 const TOO_SOON: Duration = Duration::from_secs(3);
+/// One that breaks after it has been there for this long is started again.
+const LASTED: Duration = Duration::from_secs(10);
 const LOOK_EVERY: Duration = Duration::from_millis(700);
 const GOODBYE: Duration = Duration::from_secs(2);
 
@@ -143,21 +145,30 @@ async fn run(
                 ..Receiving::default()
             }));
         };
-        say(State::Starting, false);
-        let mut failed = true;
-        match start(&relay).await {
-            Ok(mut display) => {
-                page.send_replace(Some(display.page.clone()));
-                let well = follow(&mut display, &mut asks, &view).await;
-                failed = !well;
-                let log = display.end().await;
-                if failed && let Ok(last) = log.await {
-                    tracing::error!(%last, "the display ended by itself");
+        let mut failed;
+        loop {
+            say(State::Starting, false);
+            let mut end = End::Broke;
+            let started = Instant::now();
+            match start(&relay).await {
+                Ok(mut display) => {
+                    page.send_replace(Some(display.page.clone()));
+                    end = follow(&mut display, &mut asks, &view).await;
+                    let log = display.end().await;
+                    if end != End::Wanted
+                        && let Ok(last) = log.await
+                    {
+                        tracing::error!(%last, "the display ended by itself");
+                    }
+                    page.send_replace(None);
                 }
-                page.send_replace(None);
+                Err(error) => {
+                    tracing::error!(error = %format!("{error:#}"), "the display did not start")
+                }
             }
-            Err(error) => {
-                tracing::error!(error = %format!("{error:#}"), "the display did not start")
+            failed = end != End::Wanted;
+            if end != End::Broke || started.elapsed() < LASTED {
+                break;
             }
         }
         say(State::Off, failed);
@@ -251,13 +262,21 @@ fn key() -> Option<String> {
     Some(key.trim().to_owned())
 }
 
-/// Looks at what it is doing until it ends or has to. Says whether it ended as it should:
-/// because somebody wanted it to, here or in its own window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    /// By somebody, here or in its own window.
+    Wanted,
+    TooSoon,
+    /// A film that a library does not take can end the whole program.
+    Broke,
+}
+
+/// Looks at what it is doing until it ends or has to.
 async fn follow(
     display: &mut Display,
     asks: &mut mpsc::UnboundedReceiver<Ask>,
     view: &watch::Sender<Arc<Receiving>>,
-) -> bool {
+) -> End {
     let started = Instant::now();
     loop {
         if let Ok(status) = status(&display.page).await {
@@ -272,12 +291,15 @@ async fn follow(
         loop {
             tokio::select! {
                 ended = display.child.wait() => {
-                    return ended.is_ok_and(|status| status.success())
-                        && started.elapsed() >= TOO_SOON;
+                    return match ended {
+                        Ok(status) if !status.success() => End::Broke,
+                        Ok(_) if started.elapsed() >= TOO_SOON => End::Wanted,
+                        _ => End::TooSoon,
+                    };
                 }
                 ask = asks.recv() => match ask {
                     Some(Ask::Start { .. }) => {}
-                    Some(Ask::Stop) | None => return true,
+                    Some(Ask::Stop) | None => return End::Wanted,
                 },
                 () = tokio::time::sleep_until(next) => break,
             }

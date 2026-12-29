@@ -402,6 +402,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **"Send to Contrail" is a plain entry in the registry.** Windows 11 shows it under "Show more options". The short menu takes a signed package.
 - **The level of a mirror is written into the offer, and webrtcbin does not know it.** It would hold the encoder to it, and Media Foundation's then takes the lowest level there is and refuses the picture.
 - **The Flatpak has our own programs in it, and OpenH264.** GNOME's runtime has GStreamer and both versions of GTK and WebKit, and for H.264 it only has x264, which is under the GPL.
+- **A display that breaks is started again, when it had been there for ten seconds.** Films go through many libraries, and any of them can end the whole program. Whoever looks at the display then sees its code again within seconds, and one that breaks right after its start stays away.
 
 ## Google Cast and AirPlay
 

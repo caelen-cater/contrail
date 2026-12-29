@@ -230,6 +230,23 @@ const tests: Tests = {
     expect((await Bun.file(file).text()) === own, `its settings are now ${await Bun.file(file).text()}`)
   },
 
+  async 'a display that breaks comes back by itself, unless it breaks at once'({ world, relay }) {
+    const screen = await Screen.start(world)
+    const status = () => display(screen, 'GET', 'status').catch(() => null)
+    const app = screen.run('app', [APP, ...(await settings(world, relay)), '--hidden', '--display'])
+    const pid = async () => (await $`pgrep -P ${app.pid} -f contrail-receiver`.nothrow().text()).trim()
+    await until('the display', status, 40_000)
+    const first = await pid()
+    await Bun.sleep(10_000)
+    await $`kill -SEGV ${first}`
+    await until('another one', async () => (await pid()) !== '' && (await pid()) !== first && (await status()), 40_000)
+    await $`kill -SEGV ${await pid()}`
+    await Bun.sleep(5000)
+    expect((await pid()) === '', 'a display that breaks right after its start is started again and again')
+    app.kill()
+    await app.exited
+  },
+
   async 'a home screen that will not open says so, on a dark desktop'({ world, relay }) {
     const screen = await Screen.start(world, { dark: true })
     const config = join(screen.env['HOME']!, '.config/contrail')
