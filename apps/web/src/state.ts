@@ -89,6 +89,8 @@ export function sceneOf(state: State): Scene {
   if (state.replace) return 'replace'
 
   const { approval, wish } = state
+  // Nobody can answer a question on a display that is not there.
+  if (state.connection === 'down' && approval && approval.state !== 'accepted') return 'away'
   if (approval?.state === 'asking') return approval.method === 'number' ? 'number' : 'approve'
   if (wish && !wish.content) return 'choosing'
   if (state.queued) return 'queue'

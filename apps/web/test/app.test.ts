@@ -443,6 +443,35 @@ describe('when the connection to the display drops', () => {
   })
 })
 
+describe('when the display is gone while it asks', () => {
+  type Heard = { emit(event: 'connection', value: 'up' | 'down'): void }
+
+  it('says so, asks on when it is back, and ends the question with its time', async () => {
+    const { app, scene, state, streams } = start('number')
+    void app.shareScreen()
+    await pass(2 * SECONDS)
+    expect(scene()).toBe('number')
+    const session = app.session as unknown as Heard
+    session.emit('connection', 'down')
+    await pass(2 * SECONDS)
+    expect(heading(scene(), state()).title).toBe('The connection to Kitchen TV dropped')
+    session.emit('connection', 'up')
+    await pass(100)
+    expect(scene()).toBe('number')
+    session.emit('connection', 'down')
+    await pass(57 * SECONDS)
+    expect([scene(), state().trouble?.reason]).toEqual(['trouble', 'offline'])
+    expect(streams[0]!.track.stopped).toBe(true)
+  })
+
+  it('leaves it to the display to say that the time is over while that is there', async () => {
+    const { app, scene } = start('number')
+    void app.shareScreen()
+    await pass(70 * SECONDS)
+    expect(scene()).toBe('number')
+  })
+})
+
 describe('when the display is switched off', () => {
   it('says so at once, lets go of the screen, and is there again when the display is', async () => {
     const { app, scene, state, streams } = start('off')
@@ -719,6 +748,16 @@ describe('known displays', () => {
     await pass(2 * SECONDS)
     expect(known.scene()).toBe('ready')
     expect(stranger.state().trouble?.reason).toBe('forgotten')
+  })
+})
+
+describe('a display that is renamed', () => {
+  it('has its new name on the page at once', async () => {
+    const { app, state } = start('known')
+    await pass(2 * SECONDS)
+    const { device } = app.session!
+    ;(app.session as unknown as { emit(event: 'device', value: object): void }).emit('device', { ...device, name: 'Attic\u202e' })
+    expect(heading(sceneOf(state()), state()).title).toBe('Share to Attic')
   })
 })
 

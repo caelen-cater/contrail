@@ -40,6 +40,9 @@ class Display extends Emitter<LinkEvents> {
   is(phase: 'reached' | 'reconnecting' | 'ready'): void {
     this.emit('phase', { event: 'phase', phase })
   }
+  isOnline(online: boolean): void {
+    this.emit('presence', { event: 'presence', online })
+  }
   isSwitchedOff(): void {
     this.emit('switched-off', { event: 'switched-off' })
     this.is('reconnecting')
@@ -135,6 +138,89 @@ describe('a display that goes away', () => {
     display.is('ready')
     display.is('reconnecting')
     expect(seen).toEqual([['down', true], ['up', false], ['down', false]])
+  })
+})
+
+describe('a display that asks and is gone', () => {
+  it('is not there until the relay has it back', async () => {
+    const asked = vi.spyOn(Display.prototype, 'proceed').mockImplementationOnce(function (this: Display) {
+      this.say('hello', { name: 'Kitchen TV' })
+      this.say('approval', { state: 'pending', method: 'number' })
+    })
+    const { session, display } = await start()
+    display.isOnline(false)
+    expect([session.connection, session.approval.state]).toEqual(['down', 'asking'])
+    display.isOnline(true)
+    expect(session.connection).toBe('up')
+    display.say('approval', { state: 'accepted', remember: true })
+    display.isOnline(false)
+    // From here on the engine knows better: it may have another way there.
+    expect(session.connection).toBe('up')
+    asked.mockRestore()
+  })
+})
+
+describe('a display with another name', () => {
+  it('says so to whoever is connected, once', async () => {
+    const { session, display } = await start()
+    const names: (string | null)[] = []
+    session.on('device', ({ name }) => names.push(name))
+    display.say('hello', { name: 'Attic' })
+    display.say('hello', { name: 'Attic', app: 'contrail/2' })
+    expect([names, session.device.name]).toEqual([['Attic'], 'Attic'])
+  })
+})
+
+describe('a cast that is stopped here', () => {
+  it('is gone at once, whatever the display still says', async () => {
+    const { session, display, mine, me } = await start()
+    await session.castFile(file)
+    const sid = display.opened
+    display.shows('playing', sid, me, 'file')
+    const seen: unknown[] = []
+    session.on('status', ({ state, session }) => seen.push([state, session?.sid]))
+    await session.stop()
+    display.shows('playing', sid, me, 'file')
+    expect(seen).toEqual([['idle', undefined], ['idle', undefined]])
+    // An address could be taken for one that plays on from before.
+    await session.cast(FILM)
+    display.shows('playing', display.opened, me)
+    await session.stop()
+    display.shows('playing', display.opened, me)
+    expect([session.status?.session, session.mine, mine.at(-1)]).toEqual([undefined, null, null])
+  })
+
+  it('is gone when it is given up while it loads, or before the display has agreed', async () => {
+    const { session, display, me } = await start()
+    display.answers['media.load'] = () => new Promise(() => {})
+    const loading = reasonOf(session.cast(FILM))
+    await Promise.resolve()
+    await vi.waitFor(() => expect(display.heard.at(-1)?.type).toBe('media.load'))
+    display.shows('loading', display.opened, me)
+    session.cancel()
+    expect(await loading).toBe('cancelled')
+    expect(session.status?.state).toBe('idle')
+
+    let agree = () => {}
+    display.answers['session.open'] = () => new Promise<void>(resolve => (agree = resolve))
+    const opening = reasonOf(session.cast(FILM))
+    await vi.waitFor(() => expect(display.heard.at(-1)?.type).toBe('session.open'))
+    session.cancel()
+    display.shows('connecting', display.opened, me)
+    expect(session.status?.state).toBe('idle')
+    agree()
+    expect(await opening).toBe('cancelled')
+  })
+
+  it('is there again when the display has not heard of it', async () => {
+    const { session, display, me } = await start()
+    await session.cast(FILM)
+    display.shows('playing', display.opened, me)
+    display.answers['session.close'] = async () => { throw new ContrailError('timeout') }
+    await session.stop()
+    await new Promise(resolve => setTimeout(resolve))
+    display.shows('playing', display.opened, me)
+    expect(session.status?.session?.sid).toBe(display.opened)
   })
 })
 

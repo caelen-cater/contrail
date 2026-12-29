@@ -288,9 +288,10 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
         if (!online && !session) away = setTimeout(() => give(new ContrailError('offline')), OFFLINE_LIMIT)
       })
       driver.on('hello', ({ body }) => {
-        if (session) return
+        const named = { ...device, name: String(body['name'] ?? '') || 'The display' }
+        if (session) return session.isNamed(named)
         try {
-          session = new ClientSession({ ...device, name: String(body['name'] ?? '') || 'The display' }, driver, this.id, this.#policy)
+          session = new ClientSession(named, driver, this.id, this.#policy)
         } catch (cause) {
           return give(new ContrailError('browser_too_old', { cause }))
         }
@@ -353,7 +354,7 @@ class ContrailClient extends Emitter<ContrailEvents> implements Contrail {
 type Showing = { sid: string; mode: Mode; link?: MirrorLink | FileLink; open: boolean; up: boolean }
 
 class ClientSession extends Emitter<SessionEvents> implements Session {
-  readonly device: Device
+  device: Device
   approval: Approval = { state: 'waiting' }
   caps: Caps | null = null
   status: Status | null = null
@@ -370,6 +371,8 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   #ice: Promise<IceServers> | undefined
   #nextFile = 1
   #cancels = 0
+  /** The cast that was closed here last. The display goes on naming it until it has heard of that. */
+  #left: string | undefined
   /** Why it is over, once it is. */
   #closed: ContrailError | null = null
 
@@ -386,6 +389,8 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     driver.on('status', ({ body }) => this.#hasStatus(body as unknown as Status))
     driver.on('session-closed', ({ body }) => this.#closedByDisplay(body as { sid: string; reason: string }))
     driver.on('switched-off', () => (this.off = true))
+    // The engine goes on waiting for an answer, and only the relay says that nobody is there to give one.
+    driver.on('presence', ({ online }) => this.approval.state !== 'accepted' && this.#connect(online ? 'up' : 'down'))
     driver.on('phase', ({ phase }) => {
       if (phase === 'reconnecting') this.#connect('down')
       if (phase === 'ready') this.#connect('up')
@@ -394,6 +399,12 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
 
   rename(name: string): void {
     this.#driver.rename(name)
+  }
+
+  isNamed(device: Device): void {
+    if (device.name === this.device.name) return
+    this.device = device
+    this.emit('device', device)
   }
 
   get position(): number {
@@ -492,8 +503,10 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     const showing = this.#showing
     if (!showing || showing.up) return
     const waiting = this.#failing.get(showing)
-    if (waiting) waiting(new ContrailError('cancelled'))
-    else this.#drop(showing) // `#begin` closes it once the display has answered.
+    if (waiting) return waiting(new ContrailError('cancelled'))
+    // `#begin` closes it once the display has answered.
+    this.#drop(showing)
+    this.#leaves(showing)
   }
 
   end(): void {
@@ -611,7 +624,17 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
   /** Takes a cast of ours off the display. */
   #close(showing: Showing): void {
     this.#drop(showing)
-    this.#driver.request('session.close', { sid: showing.sid, reason: 'done' }).catch(() => {})
+    this.#leaves(showing)
+    this.#driver.request('session.close', { sid: showing.sid, reason: 'done' }).catch(() => {
+      // Then the display has not heard of it, and whatever it says is on is on.
+      if (this.#left === showing.sid) this.#left = undefined
+    })
+  }
+
+  /** From now on nothing of it is on, whatever the display still says. */
+  #leaves({ sid }: Showing): void {
+    this.#left = sid
+    if (this.status?.session?.sid === sid) this.#hasStatus(this.status)
   }
 
   #drop(showing: Showing): void {
@@ -661,7 +684,9 @@ class ClientSession extends Emitter<SessionEvents> implements Session {
     if (!this.#ice && caps.modes.some(mode => mode !== 'url')) this.#ice = this.#driver.iceServers()
   }
 
-  #hasStatus(status: Status): void {
+  #hasStatus(heard: Status): void {
+    const { rev, volume, session } = heard
+    const status: Status = session && session.sid === this.#left ? { rev, state: 'idle', volume } : heard
     this.status = status
     this.#receivedAt = performance.now()
     if (this.#showing?.open && status.session?.sid !== this.#showing.sid) this.#missed(this.#showing, status)

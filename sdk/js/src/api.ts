@@ -236,11 +236,13 @@ export interface SessionEvents {
   approval: Approval
   caps: Caps
   status: Status
+  /** The display has another name now. */
+  device: Device
   /** This sender's own cast started, was held or continued, or is gone (`null`). */
   mine: Mine | null
   /** This sender's own cast ended. Comes after the `mine` that is `null`. */
   end: CastEnd
-  /** `down` while the connection is being made again. It comes back by itself, or the session closes. */
+  /** `down` while the connection is being made again, before the display has let this sender in as well. It comes back by itself, or the session closes. */
   connection: 'up' | 'down'
   /** The session is over. `null` when {@link Session.end} was called. */
   closed: ContrailError | null

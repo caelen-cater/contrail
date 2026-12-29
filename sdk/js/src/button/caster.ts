@@ -159,7 +159,9 @@ export class Caster extends Emitter<CasterEvents> {
     const mine = <T>(act: (value: T) => void) => (value: T) => {
       if (this.#session === session) act(value)
     }
-    this.#set({ device: { ...session.device, name: plain(session.device.name ?? '') || 'The display' } })
+    const named = (device: Device) => this.#set({ device: { ...device, name: plain(device.name ?? '') || 'The display' } })
+    named(session.device)
+    session.on('device', mine(named))
     const asks = (approval: Approval) => {
       if (approval.state === 'asking') this.#set({ scene: approval.method === 'number' ? 'number' : 'approve', approval, numberWrong: false })
       else if (approval.state === 'waiting') this.#set({ scene: 'queue', approval })

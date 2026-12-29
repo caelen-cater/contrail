@@ -68,6 +68,7 @@ export class App {
   #noted: string | null = null
   #patience: Timer
   #queue: Timer
+  #question: Timer
   #missing: Timer[] = []
 
   /** `known` is what can be listed before the client is there. */
@@ -299,6 +300,7 @@ export class App {
       // The display knows this browser from now on, and how it came there has done its work.
       if (approval.state === 'accepted' && approval.remembered) this.#tools.ways?.set(session.device.id, undefined)
     })
+    session.on('device', device => current() && this.store.set({ device: cleaned(device) }))
     session.on('caps', caps => current() && this.store.set({ caps }))
     session.on('status', status => {
       if (!current()) return
@@ -324,8 +326,17 @@ export class App {
 
   #decided(approval: Approval): void {
     clearTimeout(this.#queue)
+    clearTimeout(this.#question)
     this.store.set({ approval, queued: false })
     if (approval.state === 'waiting') this.#queue = setTimeout(() => this.store.set({ queued: true }), QUEUE_SEEN)
+    if (approval.state === 'asking') this.#question = setTimeout(() => this.#unanswered(), Math.max(0, approval.until - performance.now()))
+  }
+
+  /** The time to answer is over. The display says so itself, unless it is not there any more. */
+  #unanswered(): void {
+    if (this.#state.connection === 'up') return
+    this.#withdraw()
+    this.#fail(new ContrailError('offline'))
   }
 
   #connection(connection: 'up' | 'down'): void {
@@ -616,6 +627,7 @@ export class App {
     this.#session?.end()
     this.#stopWaiting()
     clearTimeout(this.#queue)
+    clearTimeout(this.#question)
     this.#missed()
     const { device } = this.#state
     if (device && !this.#session) void this.#loading?.then(client => client.release(device), () => {})
@@ -630,6 +642,7 @@ export class App {
     this.#session = null
     this.#joining = null
     clearTimeout(this.#queue)
+    clearTimeout(this.#question)
     this.#missed()
     this.#letGo()
     this.store.set({ approval: null, queued: false, status: null, mine: null, caps: null, connection: 'up', gone: null })
