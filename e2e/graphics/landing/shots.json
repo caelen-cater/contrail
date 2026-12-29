@@ -1,182 +1,190 @@
 [
  {
-  "name": "fall-wide",
-  "page": "three/index.html?film=1&shot=cruise&sun=250,6&high=10600&fov=55&turn=0&pitch=-7&light=7",
+  "name": "dawn-wide",
+  "page": "index.html?station=dawn",
   "width": 1920,
   "height": 1080,
   "stills": [
-   0.5
+   0
   ]
  },
  {
-  "name": "fall-tall",
-  "page": "three/index.html?film=1&shot=cruise&sun=250,6&high=10600&fov=80&turn=0&pitch=-12&light=7",
+  "name": "dawn-tall",
+  "page": "index.html?station=dawn",
   "width": 1080,
   "height": 1920,
   "stills": [
-   0.5
+   0
   ]
  },
  {
   "name": "tops-wide",
-  "page": "three/index.html?film=1&shot=cruise&sun=250,4&high=6200&fov=55&turn=0&pitch=11&light=9",
+  "page": "index.html?station=tops",
   "width": 1920,
   "height": 1080,
   "stills": [
-   0.5
+   0
   ]
  },
  {
   "name": "tops-tall",
-  "page": "three/index.html?film=1&shot=cruise&sun=250,4&high=6200&fov=80&turn=0&pitch=17&light=9",
+  "page": "index.html?station=tops",
   "width": 1080,
   "height": 1920,
   "stills": [
-   0.5
+   0
   ]
  },
  {
-  "name": "among-wide",
-  "page": "three/index.html?film=1&shot=cruise&sun=250,4&high=3900&fov=55&turn=0&pitch=-8&light=9",
+  "name": "cloud-wide",
+  "page": "index.html?station=cloud",
   "width": 1920,
   "height": 1080,
   "stills": [
-   0.5
+   0
   ]
  },
  {
-  "name": "among-tall",
-  "page": "three/index.html?film=1&shot=cruise&sun=250,4&high=3900&fov=80&turn=0&pitch=-8&light=9",
+  "name": "cloud-tall",
+  "page": "index.html?station=cloud",
   "width": 1080,
   "height": 1920,
   "stills": [
-   0.5
+   0
   ]
  },
  {
-  "name": "sea-wide",
-  "page": "world/index.html?film=1&shot=free&at=-2432,1500,8746&look=42,-38&fov=50&sun=300,2.5&exposure=2.6&near=60",
+  "name": "coast-wide",
+  "page": "index.html?station=coast",
   "width": 1920,
   "height": 1080,
   "stills": [
-   0.5
+   0
   ]
  },
  {
-  "name": "sea-tall",
-  "page": "world/index.html?film=1&shot=free&at=-2432,1500,8746&look=20,-50&fov=78&sun=300,2.5&exposure=2.6&near=60",
+  "name": "coast-tall",
+  "page": "index.html?station=coast",
   "width": 1080,
   "height": 1920,
   "stills": [
-   0.5
+   0
   ]
  },
  {
-  "name": "dusk-wide",
-  "page": "world/index.html?film=1&shot=free&at=-1075,260,2746&look=35,17&fov=50&sun=305,-3.5&exposure=16&near=20",
+  "name": "gold-wide",
+  "page": "index.html?station=gold",
   "width": 1920,
   "height": 1080,
   "stills": [
-   0.5
+   0
   ]
  },
  {
-  "name": "dusk-tall",
-  "page": "world/index.html?film=1&shot=free&at=-1075,260,2746&look=35,30&fov=78&sun=305,-3.5&exposure=16&near=20",
+  "name": "gold-tall",
+  "page": "index.html?station=gold",
   "width": 1080,
   "height": 1920,
   "stills": [
-   0.5
+   0
   ]
  },
  {
-  "name": "town-wide",
-  "page": "world/index.html?film=1&shot=free&at=-202,160,1137&look=52,-15&fov=50&sun=308,-6&exposure=125&near=8",
+  "name": "rose-wide",
+  "page": "index.html?station=rose",
   "width": 1920,
   "height": 1080,
   "stills": [
-   0.5
+   0
   ]
  },
  {
-  "name": "town-tall",
-  "page": "world/index.html?film=1&shot=free&at=-202,160,1137&look=52,-18&fov=78&sun=308,-6&exposure=125&near=8",
+  "name": "rose-tall",
+  "page": "index.html?station=rose",
   "width": 1080,
   "height": 1920,
   "stills": [
-   0.5
-  ]
- },
- {
-  "name": "field-wide",
-  "page": "world/index.html?film=1&shot=free&at=447,22,456&look=78,-1&fov=50&sun=310,-5.5&exposure=135&near=1",
-  "width": 1920,
-  "height": 1080,
-  "stills": [
-   0.5
-  ]
- },
- {
-  "name": "field-tall",
-  "page": "world/index.html?film=1&shot=free&at=447,22,456&look=78,-4&fov=78&sun=310,-5.5&exposure=135&near=1",
-  "width": 1080,
-  "height": 1920,
-  "stills": [
-   0.5
+   0
   ]
  },
  {
   "name": "house-wide",
-  "page": "world/index.html?film=1&shot=free&at=611,3.2,317&look=51.8,3&fov=42&sun=312,-6.5&exposure=150&near=0.5",
+  "page": "index.html?station=house",
   "width": 1920,
   "height": 1080,
   "stills": [
-   0.5
+   0
   ]
  },
  {
   "name": "house-tall",
-  "page": "world/index.html?film=1&shot=free&at=611,3.2,317&look=51.8,4&fov=62&sun=312,-6.5&exposure=150&near=0.5",
+  "page": "index.html?station=house",
   "width": 1080,
   "height": 1920,
   "stills": [
-   0.5
-  ]
- },
- {
-  "name": "window-wide",
-  "page": "world/index.html?film=1&shot=free&at=639.4,2.6,294.3&look=51.8,0&fov=42&sun=312,-6.5&exposure=150&near=0.3",
-  "width": 1920,
-  "height": 1080,
-  "stills": [
-   0.5
-  ]
- },
- {
-  "name": "window-tall",
-  "page": "world/index.html?film=1&shot=free&at=639.4,2.6,294.3&look=51.8,0&fov=62&sun=312,-6.5&exposure=150&near=0.3",
-  "width": 1080,
-  "height": 1920,
-  "stills": [
-   0.5
+   0
   ]
  },
  {
   "name": "room-wide",
-  "page": "world/index.html?film=1&shot=free&at=643.84,2.2,289.52&look=51.8,0&fov=44&sun=312,-6.5&exposure=40&near=0.2",
+  "page": "index.html?station=room",
   "width": 1920,
   "height": 1080,
   "stills": [
-   0.5
+   0
   ]
  },
  {
   "name": "room-tall",
-  "page": "world/index.html?film=1&shot=free&at=645.71,0.9,289.32&look=51.8,0&fov=88&sun=312,-6.5&exposure=40&near=0.2",
+  "page": "index.html?station=room",
   "width": 1080,
   "height": 1920,
   "stills": [
-   0.5
+   0
   ]
+ },
+ {
+  "name": "fly-00",
+  "page": "index.html?fly&quality=good&from=0",
+  "width": 1280,
+  "height": 720,
+  "seconds": 10,
+  "fps": 30,
+  "measure": false
+ },
+ {
+  "name": "fly-10",
+  "page": "index.html?fly&quality=good&from=10",
+  "width": 1280,
+  "height": 720,
+  "seconds": 10,
+  "fps": 30,
+  "measure": true
+ },
+ {
+  "name": "fly-20",
+  "page": "index.html?fly&quality=good&from=20",
+  "width": 1280,
+  "height": 720,
+  "seconds": 10,
+  "fps": 30,
+  "measure": false
+ },
+ {
+  "name": "fly-30",
+  "page": "index.html?fly&quality=good&from=30",
+  "width": 1280,
+  "height": 720,
+  "seconds": 4,
+  "fps": 30,
+  "measure": false
+ },
+ {
+  "name": "fly-phone",
+  "page": "index.html?fly&quality=low",
+  "width": 390,
+  "height": 844,
+  "seconds": 34,
+  "fps": 15
  }
 ]
