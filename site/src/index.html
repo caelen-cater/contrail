@@ -338,7 +338,8 @@ docker compose up -d
       <figure class="wall" aria-label="A Contrail display on the wall of a lit room at nightfall. Its home screen shows a sky, the name Living room, the time, and a card with a QR code and the code K7 4M9X.">
         <div class="display" aria-hidden="true"><div class="frame"><div class="screen">
           <div class="home home-wall">
-            <img class="home-sky" src="{{asset:sky-dusk-wide.webp}}" alt="" loading="lazy" decoding="async">
+            <img class="home-sky" data-src="{{asset:sky-dusk-wide.webp}}" alt="" decoding="async">
+            <noscript><img class="home-sky" src="{{asset:sky-dusk-wide.webp}}" alt="" loading="lazy"></noscript>
             <p class="face-name">Living room</p>
             <p class="face-now"><span class="face-time">8:25</span><span class="face-half">pm</span>{{weather}}<span class="face-temp">12°</span></p>
             <div class="face-card">

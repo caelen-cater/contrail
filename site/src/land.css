@@ -310,7 +310,9 @@ form.code .code-says:empty { margin-top: 0; }
 /* The name and the clock of a display this small could not be read. It has neither, in every moment. */
 @media (max-width: 899px) { .story .screen :is(.face-name, .face-now) { display: none; } }
 .home > * { position: absolute; }
-.home-sky { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.home-sky { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.home > noscript { position: static; }
+.home-sky:not([src]) { visibility: hidden; }
 .screen .face-name { left: calc(7 * var(--u)); top: calc(7 * var(--u)); font-weight: 560; font-stretch: 106%; letter-spacing: .012em; }
 .screen .face-now { left: calc(7 * var(--u)); bottom: calc(7 * var(--u)); display: flex; align-items: baseline; }
 .face-time { font-size: calc(7 * var(--u)); font-weight: 320; letter-spacing: .01em; font-variation-settings: "opsz" 72; margin-bottom: -.115em; }

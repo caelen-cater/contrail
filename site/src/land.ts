@@ -22,6 +22,7 @@ const craft = air?.querySelector<HTMLElement>('.air-craft') ?? null
 const again = document.querySelector<HTMLElement>('.again')
 const wall = document.querySelector<HTMLElement>('.wall')
 const down = document.querySelector<HTMLElement>('.down')
+const face = wall?.querySelector<HTMLImageElement>('img.home-sky') ?? null
 const ROOM = indexOf('room')
 const ground = startGround(calm)
 let stage: Stage | null = null
@@ -65,6 +66,8 @@ function paint(): void {
     if (calm.matches) { state.mix = state.mix < 0.5 ? 0 : 1; state.through = () => 0 }
     stage?.paint(state)
     // In the room the display on the wall is the picture's own: the page lays the display's face exactly over it.
+    // The face of that display is fetched when the house comes into view, not while it lies unseen over the first screen.
+    if (face?.dataset.src && state.to >= ROOM - 2) { face.src = face.dataset.src; delete face.dataset.src }
     const screen = stations[ROOM]?.screen?.[state.tall ? 'tall' : 'wide']
     if (wall && stage && screen && (state.to === ROOM || state.from === ROOM)) {
       const [x, top, wide] = stage.where(ROOM, screen, state)

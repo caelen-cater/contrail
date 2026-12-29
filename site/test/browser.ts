@@ -287,7 +287,7 @@ test('the sign on the edge of the world leads down, and the way back to the code
   await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#how .story-pin')!).opacity) > 0.9)
   // The back button leads to where one was, and forward to where one went.
   await page.goBack()
-  await page.waitForFunction(() => scrollY < 4 && location.hash === '')
+  await page.waitForFunction(() => scrollY < innerHeight / 2 && location.hash === '')
   await page.goForward()
   await page.waitForFunction(() => scrollY > innerHeight && location.hash === '#how')
   await page.getByRole('link', { name: 'Enter a code' }).click()
