@@ -17,6 +17,11 @@ public final class MirrorFeed: @unchecked Sendable {
     /// An encoder that falls behind would collect them. Each takes several megabytes, of which the extension that sends the screen
     /// of an iPhone has few, and each makes everything after it later. So the next one is left out.
     private static let mostHeld = 3
+    #if DEBUG
+    private var given = 0, leftOut = 0
+    /// How many pictures were given and how many of those were left out, for a test.
+    var counts: [String: Double] { lock.withLock { ["video.given": Double(given), "video.left out": Double(leftOut)] } }
+    #endif
     private var resized: (@Sendable (Int, Int) -> Void)?
     /// Where the sound goes in, when there is any.
     public let sound: MirrorSound?
@@ -98,6 +103,10 @@ public final class MirrorFeed: @unchecked Sendable {
         lock.lock()
         // Somebody who keeps pictures for another reason must not hold up the rest for ever.
         let isTooMuch = held >= Self.mostHeld && heldAt.map { $0.duration(to: .now) < .milliseconds(500) } == true
+        #if DEBUG
+        given += 1
+        if isTooMuch { leftOut += 1 }
+        #endif
         if !isTooMuch { (held, heldAt) = (held + 1, .now) }
         lock.unlock()
         if isTooMuch { return }
@@ -244,8 +253,10 @@ public final class MirrorPeer: Peer {
     public private(set) static weak var latest: MirrorPeer?
     #endif
 
+    #if DEBUG
     /// What has gone out, for a test.
-    public func counts() async -> [String: Double] { await connection.counts() }
+    public func counts() async -> [String: Double] { await connection.counts().merging(feed.counts) { $1 } }
+    #endif
 
     public func close() {
         beat?.invalidate()

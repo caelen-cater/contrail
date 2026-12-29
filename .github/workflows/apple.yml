@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Some of the jobs: mac, tv, phone, linux, next, threads, memory'
+        description: 'Some of the jobs: mac, tv, phone, linux, next, threads, memory, speed'
         default: ''
 
 permissions:
@@ -234,12 +234,12 @@ jobs:
       - name: Cast to it
         run: scripts/try-linux.sh build/receiver/contrail-receiver
 
-  # Only when somebody asks: gh workflow run apple.yml -f only=threads, or -f only=memory
+  # Only when somebody asks: gh workflow run apple.yml -f only=threads, or memory, or speed
   measures:
-    name: ${{ contains(inputs.only, 'memory') && 'What the extension that sends the screen takes' || 'The Mac app under the Thread Sanitizer' }}
-    if: contains(inputs.only, 'threads') || contains(inputs.only, 'memory')
+    name: Measures
+    if: contains(inputs.only, 'threads') || contains(inputs.only, 'memory') || contains(inputs.only, 'speed')
     needs: [core, media]
-    runs-on: macos-26-intel
+    runs-on: ${{ contains(inputs.only, 'speed') && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -258,6 +258,8 @@ jobs:
       - run: scripts/generate.sh
       - if: contains(inputs.only, 'memory')
         run: ARCHS=x86_64 scripts/build.sh ContrailMac generic/platform=macOS && scripts/try-memory.sh
+      - if: contains(inputs.only, 'speed')
+        run: scripts/build.sh ContrailMac generic/platform=macOS && scripts/try-speed.sh
       - if: contains(inputs.only, 'threads')
         run: ARCHS=x86_64 scripts/build.sh ContrailMac generic/platform=macOS -enableThreadSanitizer YES && scripts/try-threads.sh
       - if: contains(inputs.only, 'threads')

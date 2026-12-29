@@ -54,7 +54,13 @@ final class TouchTests: XCTestCase {
         sleep(1)
         picture("typing")
         type(code, into: app.textFields["Code on the display"], app)
-        _ = try display.until("the question") { $0["question"] as? [String: Any] }
+        // Until the site has said how long its codes are, one that is typed waits for the button.
+        let go = app.buttons["Go to the display"]
+        if go.waitForExistence(timeout: 3) { go.tap() }
+        do { _ = try display.until("the question") { $0["question"] as? [String: Any] } } catch {
+            picture("missing-question")
+            throw error
+        }
         wait(for: text(app, "Say yes on"))
         sleep(1)
         picture("asking")

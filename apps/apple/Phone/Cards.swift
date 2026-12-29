@@ -172,6 +172,8 @@ private struct AskingCard: View {
             }
         }
         .padding(.bottom, margin)
+        // Nothing that comes after the number is typed.
+        .onDisappear { if hasNumber { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
     }
 
     private func answer(_ number: String) async throws {

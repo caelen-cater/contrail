@@ -107,6 +107,11 @@ public struct UnseenField: UIViewRepresentable {
     }
 
     private final class Field: UITextField {
+        /// Once it is off the screen it cannot give the keyboard back any more, which then stays over whatever comes next.
+        override func willMove(toWindow window: UIWindow?) {
+            if window == nil { resignFirstResponder() }
+            super.willMove(toWindow: window)
+        }
         override func caretRect(for _: UITextPosition) -> CGRect { .zero }
         override func selectionRects(for _: UITextRange) -> [UITextSelectionRect] { [] }
         override func closestPosition(to _: CGPoint) -> UITextPosition? { endOfDocument }
