@@ -7,7 +7,6 @@ import SwiftUI
 public struct SkyView: View {
     private let stage: SkyStage, drift: CGSize
     @Environment(\.displayScale) private var scale
-    @Environment(\.scenePhase) private var phase
 
     public init(_ stage: SkyStage, drift: CGSize = .zero) {
         self.stage = stage
@@ -27,15 +26,12 @@ public struct SkyView: View {
         .clipped().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
         .onAppear { stage.show(true) }
         .onDisappear { stage.show(false) }
-        #if os(macOS)
-        // An app that is not in front can be in full view on a Mac, and one that is in front can be covered.
-        .background { Sight { [stage] in stage.hold(!$0) } }
-        #else
-        .onChange(of: phase, initial: true) { _, phase in
-            stage.front(phase != .background)
-            stage.hold(phase == .inactive)
+        .background {
+            Sight { [stage] in
+                stage.front($0 != .gone)
+                stage.hold($0 != .whole)
+            }
         }
-        #endif
     }
 }
 
@@ -101,19 +97,59 @@ private struct Finished: View {
 
 private func colour(_ of: SIMD3<Double>) -> Color { Color(.sRGB, red: of.x, green: of.y, blue: of.z) }
 
+/// Whether anybody can see a window.
+private enum Seen {
+    case whole
+    /// It is covered, or something of the system's lies over it.
+    case covered
+    /// Another app is in front, and the system may take the graphics card away.
+    case gone
+}
+
 #if canImport(UIKit)
+/// Asks the window itself. SwiftUI's `scenePhase` says `background` for ever in a window that UIKit has made.
+private struct Sight: UIViewRepresentable {
+    let changed: @MainActor (Seen) -> Void
+
+    final class Eye: UIView {
+        var changed: (@MainActor (Seen) -> Void)?
+        private var watched: [any NSObjectProtocol] = []
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            watched.forEach(NotificationCenter.default.removeObserver)
+            watched = []
+            guard let scene = window?.windowScene else { return }
+            func watch(_ name: Notification.Name, _ seen: Seen) {
+                watched.append(NotificationCenter.default.addObserver(forName: name, object: scene, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.changed?(seen) } })
+            }
+            watch(UIScene.didActivateNotification, .whole)
+            watch(UIScene.willDeactivateNotification, .covered)
+            watch(UIScene.willEnterForegroundNotification, .covered)
+            watch(UIScene.didEnterBackgroundNotification, .gone)
+            changed?(scene.activationState == .foregroundActive ? .whole : scene.activationState == .background ? .gone : .covered)
+        }
+    }
+
+    func makeUIView(context _: Context) -> Eye {
+        let eye = Eye()
+        eye.changed = changed
+        return eye
+    }
+    func updateUIView(_: Eye, context _: Context) {}
+}
+
 private struct Living: UIViewRepresentable {
     let living: any LivingSky
     func makeUIView(context _: Context) -> UIView { living.view }
     func updateUIView(_: UIView, context _: Context) {}
 }
 #else
-/// Says whether anything of a window can be seen.
+/// An app that is not in front can be in full view on a Mac, and one that is in front can be covered.
 private struct Sight: NSViewRepresentable {
-    let changed: @MainActor (Bool) -> Void
+    let changed: @MainActor (Seen) -> Void
 
     final class Eye: NSView {
-        var changed: (@MainActor (Bool) -> Void)?
+        var changed: (@MainActor (Seen) -> Void)?
         private var watched: (any NSObjectProtocol)?
         override func viewDidMoveToWindow() {
             watched.map(NotificationCenter.default.removeObserver)
@@ -126,7 +162,7 @@ private struct Sight: NSViewRepresentable {
         }
         private func look() {
             // A window that has just been made says that it cannot be seen before it has ever been drawn.
-            if let window, window.isVisible { changed?(window.occlusionState.contains(.visible)) }
+            if let window, window.isVisible { changed?(window.occlusionState.contains(.visible) ? .whole : .covered) }
         }
     }
 
