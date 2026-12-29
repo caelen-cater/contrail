@@ -480,7 +480,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const card = cardOf(gl)
   if (quality === 'auto' && /swiftshader|llvmpipe|softpipe|lavapipe|basic render|software/i.test(card)) throw refuse('software', 'This computer has no graphics card for this sky')
   // One judge for the camera that moves, and one for how large the picture may be while it rests: that comes from fewer frames, and a page draws fewer of them.
-  const hand = globalThis.matchMedia?.('(pointer: coarse)').matches, judge = quality === 'auto' ? makeJudge(card, budget, { every: budget > 14 ? 33.4 : 16.7 }) : null, calm = quality === 'auto' && !stays && !hand /* a telephone has no memory to spare */ ? makeJudge(card, budget * 1.8, { ladder: CALM, start: () => 1, memory: 'contrail.sky.calm' }) : null, clock = quality === 'auto' ? makeClock(gl, { stays }) : null
+  const hand = globalThis.matchMedia?.('(pointer: coarse)').matches, judge = quality === 'auto' ? makeJudge(card, budget, { every: stays && budget > 14 ? 33.4 : 16.7 }) : null, calm = quality === 'auto' && !stays && !hand /* a telephone has no memory to spare */ ? makeJudge(card, budget * 1.8, { ladder: CALM, start: () => 1, memory: 'contrail.sky.calm' }) : null, clock = quality === 'auto' ? makeClock(gl, { stays }) : null
   let core = null, stopped = false, shown = null, watching = null, source = null, told = [], losers = [], waiting = 0, deaf = false, arrived, failed, losses = [], given = null
   const whole = new Promise((yes, no) => { arrived = yes; failed = no }); whole.catch(() => {})
   const start = async () => {

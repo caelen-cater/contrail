@@ -78,7 +78,7 @@ for (const hz of [50, 60, 75, 120, 144]) for (const timer of [true, false]) {
 }
 test('a page that scrolls with thirty pictures a second on purpose is judged by those', () => {
   for (const timer of [true, false]) for (const hz of [60, 120]) {
-    const how = { timer, hz, budget: 20, every: 33.4 }, fast = setting({ ...how, one: 1.5, page: calmly(2, 2) }), slow = setting({ ...how, one: 11, page: calmly(3, 1) })
+    const how = { timer, hz, budget: 15 }, fast = setting({ ...how, one: 1.5, page: calmly(2, 2) }), slow = setting({ ...how, one: 11, page: calmly(3, 1) })
     fast.run(120); assert.ok(fast.least >= GOOD, JSON.stringify(fast.way)); slow.run(60); const { late } = slow.run(200); assert.ok(slow.least <= 3 && late < 0.06, `${late} ${JSON.stringify(slow.way)}`)
   }
 })
