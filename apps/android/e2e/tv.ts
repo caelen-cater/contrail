@@ -156,12 +156,6 @@ export class Television {
     return fresh[0]?.trim()
   }
 
-  /** How many pictures of a mirror came to a view that could not show them yet, and were never seen. */
-  async lost(): Promise<number> {
-    const log = await $`adb ${this.device} logcat -d -s org.webrtc.Logging:I`.quiet().nothrow().text()
-    return log.split('Dropping frame - No surface').length - 1
-  }
-
   /** Whether these words stand on the display by themselves. */
   async says(words: string): Promise<boolean> {
     return (await this.#tree()).includes(`text="${words}"`)

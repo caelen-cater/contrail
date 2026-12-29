@@ -69,54 +69,15 @@ internal class Mirror(
     /** How often the picture has gone from upright to lying, or back. */
     val turns: StateFlow<Int> = turned.asStateFlow()
 
-    /** Where the pictures go once there is a view for them, and its surface is ready. */
+    /** Where the pictures go once there is a view for them. */
     @Volatile
-    private var screen: VideoSink? = null
-
-    /** The last picture that came too early for its view. When nothing moves on the other device, there is no other for a while. */
-    private var missed: VideoFrame? = null
+    var screen: VideoSink? = null
     private val sink = VideoSink { frame: VideoFrame ->
-        if (over) return@VideoSink
         val aspect = frame.rotatedWidth / frame.rotatedHeight.toFloat()
         val before = shape.value
-        if (before != null && before > 1 != aspect > 1) {
-            // This one is for the next view already.
-            screen = null
-            turned.value++
-        }
+        if (before != null && before > 1 != aspect > 1) turned.value++
         if (before != aspect) shape.value = aspect
-        val there = screen
-        there?.onFrame(frame)
-        // The decoder has only a few pictures of its own, and waits for each that is kept.
-        keep(if (there == null) frame.buffer.toI420()?.let { VideoFrame(it, frame.rotation, frame.timestampNs) } else null)
-    }
-
-    private fun keep(frame: VideoFrame?) = synchronized(this) {
-        missed?.release()
-        missed = frame
-        // The view may have become ready in the meantime.
-        if (frame != null) screen?.onFrame(frame)
-        if (over) forget()
-    }
-
-    private fun forget() = synchronized(this) {
-        missed?.release()
-        missed = null
-    }
-
-    /**
-     * The surface of a view has got a size, and not always its last one: what was drawn for another is thrown away. So
-     * it gets the picture that it has missed each time, until there is a newer one.
-     */
-    fun ready(view: VideoSink, turn: Int) = synchronized(this) {
-        if (over || turn != turned.value) return@synchronized
-        screen = view
-        missed?.let(view::onFrame)
-        Unit
-    }
-
-    fun gone(view: VideoSink) {
-        if (screen === view) screen = null
+        screen?.onFrame(frame)
     }
 
     private var generation = 0L
@@ -236,7 +197,6 @@ internal class Mirror(
     fun close() {
         over = true
         screen = null
-        forget()
         main.removeCallbacks(watch)
         // Taking a connection apart waits for its threads, and the main thread has better things to do.
         engine.later { connection.dispose() }
