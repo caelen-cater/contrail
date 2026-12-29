@@ -12,6 +12,11 @@ const SOFTWARE = /llvmpipe|softpipe|lavapipe|swiftshader|swrast|software|basic r
 /** So many milliseconds for a frame of the step `low`, by what the first look says, are not worth the shaders. */
 const HOPELESS = 60
 
+/** The canvas has no more pixels than a television. The engine draws fewer than that on a telephone at any step, and would only enlarge its picture further. */
+const MOST = 1920 * 1080
+const { get: ratio } = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio')
+Object.defineProperty(globalThis, 'devicePixelRatio', { get: () => Math.min(ratio.call(globalThis), Math.sqrt(MOST / Math.max(1, innerWidth * innerHeight))) })
+
 const host = document.getElementById('sky')
 let port = null, sky = null, running = false, told = '', over = false
 
@@ -43,7 +48,7 @@ const pixels = panes => panes.map(({ x, y, width, height, radius, opacity }) => 
   return { x: x * k, y: y * k, width: width * k, height: height * k, radius: radius * k, opacity }
 })
 /** How many pixels wide the app counts this page. */
-let screenWidth = innerWidth * devicePixelRatio
+let screenWidth = innerWidth
 
 /** The scene writes down how it is doing on its element. */
 function watch(box) {
@@ -61,6 +66,8 @@ async function begin({ world, panes, forced }) {
   const found = forced ? { card: 'whatever there is', cost: 0, why: null } : await look()
   say({ what: 'here', card: found.card, cost: found.cost })
   if (found.why) return gone(found.why)
+  // The scene asks for its size once, and a page may begin before it has one
+  while (!host.clientWidth) await new Promise(rest => setTimeout(rest, 50))
   sky = scene(host, { stills: false, engine: () => import('./engine/index.js'), onLook: tell, onShown: on => { if (on) { say({ what: 'shown' }); tell() } } })
   watch(host.firstElementChild)
   sky.set(world); sky.frost(pixels(panes))

@@ -31,6 +31,8 @@ export async function sample(gl) {
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, WIDE, HIGH)
   gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer()); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0)
   gl.viewport(0, 0, WIDE, HIGH)
+  // Each is added to the last. Where one hides the other, the cards of telephones and of Apple only draw the last of them.
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE)
   const turn = gl.getUniformLocation(program, 'turn')
   /** So many pictures in one go, and how long until the card has drawn them. */
   const draw = async many => {

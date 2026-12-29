@@ -5,6 +5,8 @@
 | `:phone`, for phones and tablets | Shares the screen, the camera, photos, files and links, and can be a display itself. Tested on emulators, not yet on a real device |
 | `:tv`, for Google TV, Android TV and Fire TV | Receives screens, links, files and photos. Tested on emulators, not yet on a real television |
 
+![The home screen of a television, from the ground in the evening and above the clouds by day](../../docs/phone/television.webp)
+
 ![Five screens of the phone app: the first start, the displays it knows, a shared screen, a film, and what to share, in the evening and in the dark](../../docs/phone/phone.webp)
 
 ![The app on a tablet, by day and at dusk](../../docs/phone/tablet.webp)
@@ -53,7 +55,7 @@ adb install -r phone/build/outputs/apk/debug/phone-universal-debug.apk
 
 It uses `contrail.sh`. For a server of your own, press OK on the home screen of the television, or open the settings of the phone, and choose **Server**. An address on your own network, such as `192.168.1.5:8443`, may have a certificate that it made itself.
 
-`./gradlew :tv:assembleRelease` gives one file for each processor, of 13 to 24 MB. They have no signature until there is a key for one:
+`./gradlew :tv:assembleRelease` gives one file for each processor, of 18 to 29 MB, 5 of which are the sky. They have no signature until there is a key for one:
 
 ```bash
 keytool -genkeypair -keystore contrail.jks -alias contrail -keyalg RSA -keysize 4096 -validity 10000

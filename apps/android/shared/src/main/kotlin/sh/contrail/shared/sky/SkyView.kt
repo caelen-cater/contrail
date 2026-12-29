@@ -58,8 +58,8 @@ fun SkyView(stage: SkyStage, world: World, modifier: Modifier = Modifier) {
                     cover.animateTo(0f, tween(OVER, easing = LinearEasing))
                     stage.uncovered()
                 }
-                cover.value < 1f -> {
-                    cover.animateTo(1f, tween(BACK, easing = LinearEasing))
+                else -> {
+                    if (cover.value < 1f) cover.animateTo(1f, tween(BACK, easing = LinearEasing))
                     stage.covered()
                 }
             }

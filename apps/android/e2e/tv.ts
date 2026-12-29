@@ -210,6 +210,17 @@ export class Television {
     return (await $`adb ${this.device} shell ps -A`.quiet().nothrow().text()).split('\n').filter(line => /webview.*sandboxed_process/.test(line)).length
   }
 
+  /** What the app and the processes that draw pages for it have in memory, in MB: what each has for itself, and its share of what several have. */
+  async memory(): Promise<string> {
+    const processes = (await $`adb ${this.device} shell ps -A -o PID,NAME`.quiet().nothrow().text()).split('\n').filter(line => /sh\.contrail\.tv|webview/.test(line) && !/webview_zygote/.test(line))
+    const sizes = await Promise.all(processes.map(async line => {
+      const [pid, name] = line.trim().split(/\s+/)
+      const total = /TOTAL(?: PSS)?:?\s+(\d+)/.exec(await $`adb ${this.device} shell dumpsys meminfo ${pid!}`.quiet().nothrow().text())?.[1]
+      return `${name!.split(':')[0]!.split('.').at(-1)} ${Math.round(Number(total) / 1024)}`
+    }))
+    return sizes.join(', ')
+  }
+
   /** Another size for the display, or its own again. */
   async size(size?: string, density?: string): Promise<void> {
     await $`adb ${this.device} shell ${`wm size ${size ?? 'reset'}; wm density ${density ?? 'reset'}`}`.quiet()

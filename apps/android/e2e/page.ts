@@ -98,12 +98,38 @@ const tests: Record<string, () => Promise<string | void>> = {
       for (let i = 0; i < 8; i++) all.push(await sample(document.createElement('canvas').getContext('webgl2')))
       return all.map(v => Math.round(v * 100) / 100)
     })
+    // What a frame of the display's own view takes at each step: twelve in one go, less what two take
+    const costs = await page.evaluate(async () => {
+      const { makeSky, towards, weather } = await import(`${location.origin}/engine/index.js`), all: Record<string, number> = {}
+      for (const quality of ['least', 'low', 'good']) {
+        const canvas = document.createElement('canvas')
+        canvas.width = 1920; canvas.height = 1080
+        const sky = await makeSky(canvas, { quality, fade: 0 }), { gl } = sky
+        await sky.whole
+        const { at, bearing } = sky.places.hill, fair = weather('fair', { seed: 3 })
+        let time = 100
+        const draw = async (many: number): Promise<number> => {
+          const from = performance.now()
+          for (let i = 0; i < many; i++) sky.draw({ time: time += 1 / 30, camera: { position: at, forward: towards(bearing - 12, 24), up: [0, 1, 0], fov: 58 }, sun: { towards: towards(bearing - 60, 40) }, weather: fair })
+          const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush()
+          while (gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise(rest => setTimeout(rest, 1))
+          return performance.now() - from
+        }
+        for (let i = 0; i < 10; i++) await draw(6)
+        const [two, twelve] = [[], []] as [number[], number[]]
+        for (let i = 0; i < 15; i++) { two.push(await draw(2)); twelve.push(await draw(12)) }
+        const middle = (of: number[]): number => of.sort((a, b) => a - b)[of.length >> 1]!
+        all[quality] = Math.round((middle(twelve) - middle(two)) * 10) / 100
+        sky.stop()
+      }
+      return all
+    })
     await tell({ do: 'run', on: true })
     await tell({ do: 'begin', world: { ...WORLD, motion: null, quality: null }, panes: [], width: 1920 })
     await until('the sky', async () => (await said()).some(({ what }) => what === 'shown' || what === 'gone'), 90)
     await Bun.sleep(12_000)
     const all = await said()
-    return `it says ${looks.join(', ')} ms for a frame of the step low; ${JSON.stringify(all.filter(({ what }) => what !== 'look'))}`
+    return `it says ${looks.join(', ')} ms for a frame of the step low, and frames take ${JSON.stringify(costs)} ms; ${JSON.stringify(all.filter(({ what }) => what !== 'look'))}`
   },
 }
 

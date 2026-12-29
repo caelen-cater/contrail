@@ -121,6 +121,7 @@ const steps: Record<string, () => Promise<string | void>> = {
     try {
       await tv.open({ hour: '16.0', sky: 'living' })
       await painted()
+      const before = await tv.memory()
       const { why, living } = await tv.waitFor('the sky, or a word about why not', state => state.living || state.why, 900_000)
       if (!living) {
         // The WebView of an old Android cannot read the page. The picture is there all the same.
@@ -133,6 +134,7 @@ const steps: Record<string, () => Promise<string | void>> = {
       const one = await tv.picture('living')
       expect(look(one, [0.25, 0.05, 0.75, 0.9]).varied > 0.01, 'the living sky is one plain colour')
       expect(await tv.pages() > 0, 'there is no page that draws it')
+      const during = await tv.memory()
       await until('the sky to move', async () => Buffer.compare(one.data, (await tv.picture('living-later')).data) !== 0, 120_000)
       const ana = await Person.arrive(browser)
       await ana.scan(display)
@@ -141,12 +143,13 @@ const steps: Record<string, () => Promise<string | void>> = {
       await tv.waitFor('the film', state => state.phase === 'LIVE', 60_000)
       await until('the cast to have the memory of the sky', async () => await tv.pages() === 0, 15_000)
       await shows('film', 'living-film')
+      const film = await tv.memory()
       await tv.press('MEDIA_STOP')
       await tv.waitFor('home', home, 30_000)
       await tv.waitFor('a finished picture again', state => state.sky && !state.living, 20_000)
       await tv.picture('living-after-the-film')
       await ana.leave()
-      return why
+      return `${why}; MB in memory with a picture: ${before}; living: ${during}; during a film: ${film}`
     } finally {
       await tv.size()
       await tv.open({ hour: '13.0', sky: '' })

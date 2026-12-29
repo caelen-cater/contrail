@@ -71,10 +71,9 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
     private var trying: Job? = null
     private var letting: Job? = null
 
-    /** Whether it was tried before, how often it went wrong in a way that may pass, and why it is not tried any more. */
+    /** Whether it was tried before, and how often it went wrong in a way that may pass. */
     private var tried = false
     private var losses = 0
-    private var never: String? = null
 
     /** When it came out from behind the picture, on the clock of the system, or nought. */
     private var since = 0L
@@ -140,11 +139,11 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
         }
     }
 
-    /** Whether the app is what is on the display. What it does not show, it has no memory for. */
+    /** Whether the app is what is on the display. Of what it does not show it keeps one picture. */
     internal fun front(on: Boolean) {
         front = on
         if (on) {
-            if (there && front) paint()
+            if (there) paint()
         } else {
             painting?.cancel()
             drop()
@@ -158,6 +157,8 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
     fun still(on: Boolean) {
         if (on == held) return
         held = on
+        // A sky that is only being tried behind the picture begins again later.
+        if (on && !alive.value) return drop()
         open.value?.tell(JSONObject().put("do", "run").put("on", !on))
         letting?.cancel()
         // What stands still for long is as good as a picture, and takes a lot more memory.
@@ -194,6 +195,7 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
         val moment = world.at(System.currentTimeMillis())
         val last = shown.value
         val (width, height) = width to height
+        val from = System.nanoTime()
         val next = try {
             withContext(Dispatchers.Default) { pictures.paint(moment, width, height, last) }
         } catch (error: CancellationException) {
@@ -204,7 +206,10 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
             seen.value = Look.guess(moment.height)
             return
         }
-        next?.let { shown.value = it }
+        if (next != null) {
+            if (last == null) Log.info("the sky: a finished picture after ${(System.nanoTime() - from) / 1_000_000} ms")
+            shown.value = next
+        }
         if (!alive.value) seen.value = (next ?: last)?.look?.copy(sunHeight = moment.height)
     }
 
@@ -215,7 +220,12 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
 
     /** Opens the window when there is time for it and nothing speaks against it. */
     private fun attempt() {
-        if (!there || !front || held || open.value != null || trying?.isActive == true || never != null || wish == "pictures") return
+        if (!there || !front || held || open.value != null || trying?.isActive == true || wish == "pictures") return
+        never?.let {
+            // Another screen of the app has found that out before this one.
+            if (last.isEmpty()) tell("finished pictures, because $it")
+            return
+        }
         trying = scope.launch {
             // The first seconds belong to whoever has just opened the app, and to the code on the display.
             delay(if (tried) AGAIN else ARRIVE)
@@ -255,19 +265,20 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
         when (said.getString("what")) {
             "here" -> {
                 card = said.optString("card")
-                Log.info("the sky: $card, about ${said.optInt("cost")} ms for a frame")
+                val cost = said.optInt("cost")
+                Log.info("the sky: $card${if (cost > 0) ", about $cost ms for a frame" else ""}")
             }
             "note" -> {
                 notes = said
                 // A sky of the plainest step has fewer pixels than the finished picture, and looks worse up close.
-                if (alive.value && plain()) leave("slow", "only the plainest step")
+                if (alive.value && plain()) leave("plain", "this device only manages the plainest step")
             }
             "look" -> {
                 val look = read(said.getJSONObject("look"))
                 if (alive.value) seen.value = look else ahead = look
             }
             "shown" -> if (plain()) {
-                leave("slow", "only the plainest step")
+                leave("plain", "this device only manages the plainest step")
             } else {
                 alive.value = true
                 since = System.nanoTime()
@@ -290,7 +301,9 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
         // One that has kept up for a while was stopped by something else that keeps the card busy, and is tried again.
         val proven = since != 0L && System.nanoTime() - since > PROVEN
         when (why) {
-            "software", "webgl", "halffloat", "failed" -> never = "$why, $detail"
+            "software", "webgl", "halffloat", "failed" -> never = "it was tried: $why${if (detail.isEmpty()) "" else ", $detail"}"
+            // In other weather it may manage more, the next time that the app is started.
+            "plain" -> if (!proven) never = detail
             "slow" -> if (!proven) {
                 never = "it was too slow"
                 judge.tooSlow()
@@ -377,6 +390,9 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
     }
 
     private companion object {
+        /** Why there will be no living sky for as long as the app runs, on any of its screens. */
+        var never: String? = null
+
         const val ARRIVE = 4_000L
 
         /** After the screen has been away, a cast for example, somebody may well show the next thing at once. */
