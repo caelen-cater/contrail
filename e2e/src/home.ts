@@ -144,6 +144,24 @@ const tests: Record<string, (browser: Browser) => Promise<void>> = {
     await page.close()
   },
 
+  async 'a cast that is over before the home screen has left does not leave the sky standing'(browser) {
+    const { page, wrong } = await open(browser, 'lite=1&hour=12&weather=partly')
+    await until('the picture', async () => (await box(page))['painted'] === 'picture', 5)
+    // A busy computer takes longer to say goodbye than a cast is made to wait for
+    await page.addStyleTag({ content: '.screen-sky { --motion-depart: 4000ms !important }' })
+    const last = (): Promise<string | undefined> => page.evaluate(() => (window as unknown as { preview: { actions: { what: string }[] } }).preview.actions.at(-1)?.what)
+    await page.evaluate(() => (window as unknown as { preview: { cast(): void } }).preview.cast())
+    await until('the black', async () => await last() === 'black', 3)
+    await page.evaluate(() => (window as unknown as { preview: { end(): void } }).preview.end())
+    await until('the home screen', async () => await last() === 'home', 5)
+    await Bun.sleep(4500)
+    const { behind } = await box(page)
+    await page.evaluate(() => (window as unknown as { preview: { set(change: object): void } }).preview.set({ hour: 22 }))
+    await until('the night', async () => (await box(page))['behind'] !== behind, 5)
+    expect(!wrong.length, wrong.join('\n'))
+    await page.close()
+  },
+
   async 'the living sky takes over from the picture, stops for a cast and comes back'(browser) {
     const { page, wrong } = await open(browser, 'motion=full&quality=least&hour=16&weather=partly', SMALL)
     await until('the picture', async () => (await box(page))['painted'] === 'picture', 10)

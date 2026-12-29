@@ -17,6 +17,7 @@ export default {
     let lastLook = ''
     let shown = false
     let gone = false
+    let turn = 0           // goes up with every way in and out: the runtime does not wait for a slow one, and the next may be over before it
 
     const scene = makeScene(sceneHost, { lite: Boolean(state.lite), onLook: () => shareLook() })
     const face = makeFace(faceHost, state, { frost: panes => scene.frost?.(panes) ?? false })
@@ -69,13 +70,16 @@ export default {
     return {
       update(next) { latest = next; push() },
       async depart() {
+        const mine = ++turn
         clearInterval(clock)
         await Promise.all([face.leave?.(), fade(1, '--motion-depart')])
+        if (mine !== turn) return
         shown = false
         scene.stop()
         document.documentElement.removeAttribute('data-dear')
       },
       async arrive(next) {
+        turn++
         latest = next
         shown = true
         push()

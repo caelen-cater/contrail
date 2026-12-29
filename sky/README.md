@@ -109,7 +109,7 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   battery are not taken for a slow card. As long as the pictures come in time, nothing is given up. The other is the card's own clock, where the browser has one; where it has none, a camera that
   always rests waits for the card now and then. Down at once and as far as it takes; up within seconds, but not again to a rung that was too dear for twenty seconds, and for twice as long after
   each further try. Nothing jumps when it changes, because what has gathered goes on.
-- **Close to the ground** (below 170 m) the land gets more pixels with several samples each, and while the camera passes things it is drawn in every frame: the rims of roofs and trees are what one looks at there. From higher up neither is worth its price: both began at 480 m at first, and the bay took 20 ms of the card in `good` instead of 12.5.
+- **Close to the ground** (below 170 m) the land gets more pixels with several samples each, and while the camera passes things it is drawn in every frame: the rims of roofs and trees are what one looks at there. From higher up neither is worth its price: both began at 480 m at first, and the bay took 27 ms of the card in `good` instead of 14.
 - **A camera that rests** gets a larger picture from its fourth frame on, as large as the card can bear, and loses it with its first step. So a scroll that stops becomes sharp by itself.
 - **A trail that fills the picture** gets fewer rays, one for sixteen or twenty-five pixels: it is close by, and its lumps are wide.
 - **A lost card** is noticed, and everything is made again, with a step or two less. Not for ever: a card that is taken away three times within ten minutes is left alone.
@@ -162,6 +162,17 @@ Clouds and land were made finer after this table: about a fifth more (two versio
 | the bay, `good` / `least` | 15 / 3.9 | 14 / 4.1 | 14 / 4.9 |
 | beside an aircraft | 18 / 4.5 | 19 / 6.4 | 19 / 5.5 |
 | the display's hill | 10 / 2.5 | 10 / 2.9 | 11 / 3.0 |
+
+Since then the land is drawn finer close to the ground, and in every frame while the camera passes houses. Six pictures in one go, one sixth of that, all on one machine:
+
+| | before | now, `good` | `low` | `least` |
+| --- | --- | --- | --- | --- |
+| the bay, moving | 13.7 | 13.8 | 8.9 | 4.8 |
+| past the houses to the window | 12.8 | 20.6 | 11.6 | |
+| the display's hill | 11.2 | 11.3 | | |
+
+By the houses it is the land in every frame that costs, not its samples: two cost as much as four, and none saves 2 to 3 ms and makes the roofs ragged (`near=0.75,0` in the address of the film
+tool's page). The display's home screen in a browser on such a Mac (`home.yml` with `pace`) kept to `good` or `best` in eight of nine views, at 11 to 16 ms, and to `low` in snow.
 
 For some hours WebKit and Safari needed 42 to 50 in the bay, and Chromium noticed nothing: `invalidateFramebuffer` had been added before each pass to spare the card some reading, and there every
 call costs some 2 ms. So measure in both what is meant to be faster (`do=cost`; `do=parts` shows it when even the small passes are dear).
