@@ -23,15 +23,15 @@ import { World } from './world/world.js'
 
 /**
  * The steps. inner: how large the picture is, against the size it is shown in, and with how many pixels at the most; land: how large the land is drawn against
- * that, before it gathers; often: rays into clouds and trails for one pixel in often times often in every frame; steps, lights,
+ * that, before it gathers, landSamples: with how many samples for a pixel; often: rays into clouds and trails for one pixel in often times often in every frame; steps, lights,
  * shafts: places looked at along such a ray, towards the sun, and in the air; samples: how often a pixel of an aircraft is
  * looked at; world, trails, air: the steps of those parts; phases: over how many frames a picture is spread while the camera stands still.
  */
 export const QUALITY = {
-  best: { inner: 1, most: 3.7e6, land: 0.8, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 3, trails: 'best', glare: 7, phases: 5 },
-  good: { inner: 1, most: 2.1e6, land: 0.62, often: 4, grid: 320, steps: 96, lights: 4, shafts: 8, samples: 4, air: 3, world: 2, trails: 'good', glare: 7, phases: 6 },
-  low: { inner: 0.7, most: 1.1e6, land: 0.62, often: 4, grid: 256, steps: 72, lights: 3, shafts: 6, samples: 2, air: 2, world: 1, trails: 'plain', glare: 6, phases: 6 },
-  least: { inner: 1 / 2, most: 0.55e6, land: 0.6, often: 4, grid: 192, steps: 56, lights: 3, shafts: 4, samples: 2, air: 1, world: 0, trails: 'least', glare: 5, phases: 6 },
+  best: { inner: 1, most: 3.7e6, land: 0.8, landSamples: 4, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 3, trails: 'best', glare: 7, phases: 5 },
+  good: { inner: 1, most: 2.1e6, land: 0.62, landSamples: 4, often: 4, grid: 320, steps: 96, lights: 4, shafts: 8, samples: 4, air: 3, world: 2, trails: 'good', glare: 7, phases: 6 },
+  low: { inner: 0.7, most: 1.1e6, land: 0.62, landSamples: 2, often: 4, grid: 256, steps: 72, lights: 3, shafts: 6, samples: 2, air: 2, world: 1, trails: 'plain', glare: 6, phases: 6 },
+  least: { inner: 1 / 2, most: 0.55e6, land: 0.6, landSamples: 0, often: 4, grid: 192, steps: 56, lights: 3, shafts: 4, samples: 2, air: 1, world: 0, trails: 'least', glare: 5, phases: 6 },
 }
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 3: [4, 0, 8, 2, 6, 1, 7, 3, 5].map(i => [i % 3, Math.floor(i / 3)]), 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
@@ -58,7 +58,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   // What gathers has two pictures, the one of now and the one before, and a small one with the new rays of a frame.
   const few = two({ near: true }), thin = two({ near: true }), land = target(gl, ['rgba16f', 'depth32'], { near: true }), cloudy = pair(), solid = pair(), trailing = pair(), glass = two(), veil = two()
   const light = target(gl, ['rgba16f', 'rg16f']), scene = { width: 0, height: 0, frame: null, far: null }
-  let over = null, many = null, idle = 0, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
+  let over = null, idle = 0, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
   const everything = { source: common, values: () => shared }, below = { source: `${common} ${LAID}`, corners: `${common} uniform float worldThere;`, values: () => shared }
   const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null, mist = has.weather ? makeMist(gl, { source: `${common} ${FAR}` }) : null, lightning = has.weather ? makeLightning(gl, everything) : null
   const world = has.world ? new World(gl, { air: below, step: q.world, seed }) : null
@@ -94,21 +94,28 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     often = 0; glass.size(Math.ceil(w / 9), Math.ceil(h / 9)); veil.size(Math.ceil(w / 2), Math.ceil(h / 2)); land.size(Math.ceil(w * q.land), Math.ceil(h * q.land)); light.size(w, h); glare.size(w, h)
     if (over) gl.deleteFramebuffer(over)
     over = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, over); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, light.texture.texture, 0)
-    if (many) { gl.deleteFramebuffer(many.frame); for (const b of many.buffers) gl.deleteRenderbuffer(b) }
-    many = null
+    near4.forget(); land4.forget()
     Object.assign(scene, { width: w, height: h, frame: over, far: light.textures[1] })
   }
-  /** Where aircraft are drawn, with some samples for each pixel. Made when the first one comes. */
-  const sampled = () => {
-    if (many) return many
-    many = { frame: gl.createFramebuffer(), buffers: [] }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, many.frame)
-    for (const [format, point] of [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT32F, gl.DEPTH_ATTACHMENT]]) {
-      const b = gl.createRenderbuffer(); many.buffers.push(b); gl.bindRenderbuffer(gl.RENDERBUFFER, b)
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, Math.min(q.samples, gl.getParameter(gl.MAX_SAMPLES)), format, ...inner); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, b)
+  /** Somewhere to draw with several samples for each pixel, made when it is first needed. */
+  const sampled = samples => {
+    const it = { frame: null, buffers: [], width: 0, height: 0,
+      size(w, h) {
+        const count = Math.min(samples(), gl.getParameter(gl.MAX_SAMPLES)); if (it.frame && it.width === w && it.height === h && it.count === count) return it
+        it.forget(); Object.assign(it, { frame: gl.createFramebuffer(), width: w, height: h, count }); gl.bindFramebuffer(gl.FRAMEBUFFER, it.frame)
+        for (const [format, point] of [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT32F, gl.DEPTH_ATTACHMENT]]) {
+          const b = gl.createRenderbuffer(); it.buffers.push(b); gl.bindRenderbuffer(gl.RENDERBUFFER, b); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, count, format, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, b)
+        }
+        return it
+      },
+      bind() { gl.bindFramebuffer(gl.FRAMEBUFFER, it.frame); gl.viewport(0, 0, it.width, it.height); return it },
+      /** Puts what was drawn into an ordinary picture. */
+      into(frame, what = gl.COLOR_BUFFER_BIT) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, it.frame); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, frame); for (const one of [gl.COLOR_BUFFER_BIT, gl.DEPTH_BUFFER_BIT]) if (what & one) gl.blitFramebuffer(0, 0, it.width, it.height, 0, 0, it.width, it.height, one, gl.NEAREST) },
+      forget() { if (it.frame) gl.deleteFramebuffer(it.frame); for (const b of it.buffers) gl.deleteRenderbuffer(b); it.frame = null; it.buffers = [] },
     }
-    return many
+    return it
   }
+  const near4 = sampled(() => q.samples), land4 = sampled(() => q.landSamples)
 
   /** A moment in the terms that every part understands. `piece` is a part of the picture, for a close look. */
   const frameOf = (moment, nudge = null) => {
@@ -190,11 +197,13 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     projection[8] += nudge[0] * 2 / w; projection[9] += nudge[1] * 2 / h
     const small = { ...frame, projection, size: [w, h] }, own = { fromClip: shared.fromClip, full: shared.full }
     if (seen) { world.prepare(small, !cold); mirrorClouds(frame) }
-    land.bind(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)
+    const into = seen && q.landSamples > 1 ? land4.size(w, h) : land
+    into.bind(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)
     Object.assign(shared, { fromClip: invert(projection), full: [w, h], dieTurn: k % 64 })
     flat(gl); picture.behind.use().set(shared); whole(gl);
     done('behind')
     if (seen) world.draw(small)
+    if (into === land4) land4.into(land.frame, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     Object.assign(shared, own); done('land')
     const { position } = frame.camera, before = last?.land
     drawn = { ...shared, few: [w, h], nudge, deep: [frame.camera.near, frame.camera.far], keep: 12, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, moved: before ? less(position, before.position) : [0, 0, 0], dimmer: before ? frame.camera.exposure / before.exposure : 1, of: { clip: shared.toClip, position: [...position], exposure: frame.camera.exposure } }
@@ -209,7 +218,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     shared.trailsThere = 0
     if (!trails || !frame.flights.length) {
       if (last) last.trails = null
-      if (++idle === 600) { thin.forget(); for (const t of trailing) t.forget(); if (many) { gl.deleteFramebuffer(many.frame); for (const b of many.buffers) gl.deleteRenderbuffer(b); many = null } } // nobody has flown by for a while
+      if (++idle === 600) { thin.forget(); for (const t of trailing) t.forget(); near4.forget() } // nobody has flown by for a while
       return
     }
     idle = 0; thin.size(Math.ceil(inner[0] / q.often), Math.ceil(inner[1] / q.often))
@@ -239,11 +248,11 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const compose = (frame, blown) => {
     const [w, h] = inner, { flights, weather } = frame, eye = frame.camera.position, pixel = 2 / frame.projection[5] / h, close = craft && flights.some(f => !f.unseen && 61 / (long(less(f.position, eye)) * pixel) > 3)
     drawVeils(); flat(gl); light.bind(); gather.compose.use().set({ trailsLight: shared.cloudsLight, trailsFar: shared.cloudsLight, ...shared, blown }); whole(gl)
-    const back = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, close ? sampled().frame : over); gl.viewport(0, 0, w, h) }
+    const back = () => { if (close) near4.size(w, h).bind(); else { gl.bindFramebuffer(gl.FRAMEBUFFER, over); gl.viewport(0, 0, w, h) } }
     back(); heaven.draw(shared, frame)
     if (close) { back(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); flat(gl); copy.use().set({ light: light.texture }); whole(gl) }
     if (craft && flights.length) { if (close) craft.draw(frame, flights, back); craft.shine(frame, flights) }
-    if (close) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many.frame); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, over); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST) }
+    if (close) near4.into(over)
     lightning?.draw(frame, scene, shared, flashes(frame.time, seed, stormsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera), weather.lightning ?? 1))
     mist?.draw(frame, scene, shared, wayOf(weather, {}, frame.time), shaftsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera.position))
     // Near the ground the wind is half as strong as at the clouds. The far sheets of rain keep the lean that they began with.
