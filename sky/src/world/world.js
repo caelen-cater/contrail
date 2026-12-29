@@ -251,7 +251,7 @@ function crowns(gl, p) {
 function inWorker(seed, n) {
   return new Promise((done, fail) => {
     const worker = new Worker(new URL('./make/worker.js', import.meta.url), { type: 'module' })
-    worker.onmessage = ({ data }) => { done(data); worker.terminate() }
+    worker.onmessage = ({ data }) => done(data) // it goes on for a moment, to keep what it has made, and ends by itself
     worker.onerror = event => { fail(new Error(event.message)); worker.terminate() }
     worker.postMessage({ seed, n })
   })

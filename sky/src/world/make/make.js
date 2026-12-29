@@ -10,6 +10,8 @@ import { Taken, buildHarbour, buildHouses, findHarbour, layStreets, lightStreets
 
 /** Cells of each map, from the town outwards. A map has `n` by `n` of them, and each is four times as coarse as the one before. */
 export const CELLS = [2, 8, 32, 128, 512]
+/** Browsers keep the land that they have made (keep.js). Whoever changes what comes out of here gives it another number; a test asks for it. */
+export const VERSION = 1
 const QUAY = 2.4
 const FARMS = 170
 

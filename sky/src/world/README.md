@@ -12,6 +12,9 @@ sea, and at the edge of the town one house with a large window and a display on 
 - `make.js` writes five maps, each four times as wide as the one before (2 to 512 m a cell with 1024 cells): height, distance to the water's edge, distance to paving, where people live,
   light of lamps. `worker.js` packs them as the card wants them, together with the noise for soil and grass and the finished triangles of the house.
 
+- `keep.js` keeps what was made in the browser's own store (IndexedDB, some 6 MB, for maps of 512 cells), so that a second visit has its land after a tenth of a second. Whoever
+  changes what comes out of `make/` counts `VERSION` in `make.js` up; `test/land.test.js` asks for it.
+
 `draw/` puts it on the screen.
 
 - **Ground**: a quadtree of tiles whose corners slide into the next coarser size, so nothing pops. Fields are not a picture: each pixel works out which field it is in by cutting the land

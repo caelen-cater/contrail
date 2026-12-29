@@ -44,7 +44,7 @@ if (kind === 'chromium') {
   })
   await go('a card that never comes back is refused, and the page hears why', async () => {
     const canvas = canvasOf(); for (const all of alive.values()) all.clear() /* what a lost card had is gone with it */
-    try { await S.makeSky(canvas, { quality: 'least', lap: name => { if (name === 'asked') canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext() } }); return false } catch (error) { canvas.remove(); return { good: error.why === 'lost', told: error.why } }
+    try { await S.makeSky(canvas, { quality: 'least', lap: name => { if (name === 'asked') canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext() } }); return false } catch (error) { canvas.remove(); for (const all of alive.values()) all.clear(); return { good: error.why === 'lost', told: error.why } }
   })
 }
 await go('a sky that is stopped gives everything back', async () => {
