@@ -8,7 +8,7 @@ export interface Options {
   values: Record<string, string>;
 }
 
-const FLAGS = ["list", "verbose", "slow", "limits", "insecure", "check"];
+const FLAGS = ["list", "verbose", "slow", "limits", "insecure", "check", "file"];
 const VALUES = ["only", "json", "ca", "host", "restart", "role", "code", "relay", "media", "port", "lanes", "wait"];
 
 export function parseOptions(args: string[]): Options {
@@ -71,6 +71,7 @@ receiver:
   --media <url>      What to cast. The receiver has to be able to fetch it. Without it, nothing is cast
 sender:
   --host <host>      The address that the sender app reaches this machine at. Default: its address on the network
+  --file             Also ask for a photo or a video, and read it over WebRTC
 
 client:
   --lanes <n>        How many drivers to run at once. Default 8

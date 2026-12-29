@@ -8,6 +8,7 @@ import type { Options } from "../options.ts";
 import * as P from "../protocol/index.ts";
 import { ModelRelay } from "../relay/model.ts";
 import { messageProblem } from "../schema/messages.ts";
+import { type Candidate, FileReader } from "./file.ts";
 import { type Person, Terminal, waitForPerson } from "./person.ts";
 
 type Body = Record<string, any>;
@@ -25,6 +26,8 @@ export class Stage {
   readonly receiver: ModelReceiver;
   link = "";
   code: string | null = null;
+  /** Whoever wants to hear of the app's ICE candidates, and the ones that nobody has heard yet. */
+  onCandidate: ((candidate: Candidate) => void) | null = null;
   private base = 0;
   private since = 0;
   private state = "idle";
@@ -89,6 +92,7 @@ export class Stage {
       if (order === "play") queueMicrotask(() => this.play("playing"));
       if (order === "seek") queueMicrotask(() => this.play(this.state, e["position"]));
       if (order === "close") this.state = "idle";
+      if (order === "rtc.ice") this.onCandidate?.(e as unknown as Candidate);
     }
     this.events.push(e);
   }
@@ -104,6 +108,8 @@ export interface SenderAppEnv {
   person: Person;
   wait: number;
   stage: Stage;
+  /** Whether there is a file that the app can send. */
+  file: boolean;
   paired: boolean;
   casting: boolean;
 }
@@ -216,6 +222,27 @@ export function offerProblem(sdp: string): string | null {
   return good ? null : "it has no H.264 in constrained baseline with packetization mode 1";
 }
 
+test("file", "13", "The app answers every read of a file it sends, one at the end of it too", async (env) => {
+  if (!env.file) skip("it takes a file for the app to send. Run with --file");
+  needPaired(env);
+  const { stage } = env;
+  const before = new Set(stage.events.history.map(({ item }) => item));
+  const now = (name: string): Promise<Event> => stage.events.next((e) => e["order"] === name && !before.has(e), `the player's order ${name}`, env.wait * 1000 + 1000);
+  const reader = new FileReader();
+  stage.onCandidate = (candidate) => reader.heard(candidate);
+  try {
+    const load = await ask(env, "Send a photo or a video from this device. It will not be seen here. Press Enter here if the app cannot.", now("load"));
+    if (load["url"]) skip("the app serves the file over HTTP, as an app on the same network may");
+    const { gen, sdp } = await now("rtc.offer");
+    stage.receiver.rtcAnswer(gen, await reader.answer(sdp));
+    await reader.examine(load["file"]);
+  } finally {
+    stage.onCandidate = null;
+    stage.receiver.endByReceiver();
+    await reader.close();
+  }
+});
+
 test("messages", "10", "Every message the app sent has the fields and types of section 10", async (env) => {
   if (env.stage.messages.history.length === 0) skip("no message came");
   equal(env.stage.problems, [], "the list of messages that are not right");
@@ -232,7 +259,7 @@ function networkAddress(): string {
 export async function senderMode(o: Options): Promise<number> {
   if (listed(senderAppTests, o)) return 0;
   const stage = new Stage(Number(o.values["port"] ?? 0), o.values["host"] ?? networkAddress());
-  const env: SenderAppEnv = { person: new Terminal(), wait: Number(o.values["wait"] ?? 120), stage, paired: false, casting: false };
+  const env: SenderAppEnv = { person: new Terminal(), wait: Number(o.values["wait"] ?? 120), stage, file: o.flags.has("file"), paired: false, casting: false };
   try {
     await stage.events.next((e) => e.event === "offer" && e["code"] !== null, "the pretend receiver", 10_000);
     console.log(`A relay is running at ${stage.relayHost}, with a pretend receiver on it.`);

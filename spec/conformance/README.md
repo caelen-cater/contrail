@@ -179,7 +179,7 @@ For an Android TV emulator with a relay on your computer, start the relay with a
 bun src/main.ts sender --port 8790
 ```
 
-This runs a small relay with a pretend receiver, and prints a link and a code. Open the link in your sender app and do what the suite asks: type a number, cast an address, pause, seek, stop. It checks every message the app sends, and cuts its connection once to see that it comes back. The pretend receiver plays nothing. If the app reaches your computer at another address than the one shown, set it with `--host`.
+This runs a small relay with a pretend receiver, and prints a link and a code. Open the link in your sender app and do what the suite asks: type a number, cast an address, pause, seek, stop. It checks every message the app sends, and cuts its connection once to see that it comes back. The pretend receiver plays nothing. With `--file` it also asks for a photo or a video, reads some of it over the data channel, and looks whether every read is answered, one at the end of the file too: that is how a display finds out that the sender is still there. If the app reaches your computer at another address than the one shown, set it with `--host`.
 
 A web sender counts as a sender app too, but the relay here does not serve one. Paste the link into yours.
 

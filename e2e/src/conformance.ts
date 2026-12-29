@@ -51,8 +51,13 @@ async function sender(world: World): Promise<number> {
     }],
     [/Stop the cast/, () => ana.click(/^Stop/)],
     [/mirror a screen/, () => ana.click('Share this screen')],
+    [/Send a photo or a video/, async () => {
+      // The screen has just been turned away.
+      await ana.click('Show something else')
+      await page.locator('input[type=file]').first().setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.alloc(60_000, 7) })
+    }],
   ]
-  const code = await suite(['sender', '--port', '0', '--wait', '30'], line => {
+  const code = await suite(['sender', '--port', '0', '--wait', '30', '--file'], line => {
     for (const [asked, act] of doing) {
       const found = asked.exec(line)
       if (found) void act(...found.slice(1)).catch(error => console.log(`could not do that: ${error.message}`))

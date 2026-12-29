@@ -5,6 +5,7 @@ import type { Person } from "../src/live/person.ts";
 import { type SenderAppEnv, Stage, offerProblem, senderAppTests } from "../src/live/sender-app.ts";
 import { ModelSender } from "../src/model/sender.ts";
 import * as P from "../src/protocol/index.ts";
+import { fileApp } from "./file-app.ts";
 import { failures } from "./support.ts";
 
 const ready = (stage: Stage) => stage.events.next((e) => e.event === "offer" && e["code"] !== null, "an offer", 5000);
@@ -99,6 +100,17 @@ test.concurrent("sender mode, with an app that does what it is told", async () =
     ["Press play", () => send("play", { sid })],
     ["Change the volume", () => send("volume", { level: 20 })],
     ["Stop the cast", () => send("stop", { sid })],
+    ["Send a photo", () => {
+      const file = { id: 1, name: "photo.jpg", size: 50_000 };
+      const camera = fileApp(file);
+      const cast = `${sid}f`;
+      send("session.open", { sid: cast, mode: "file" });
+      send("media.load", { sid: cast, file, mime: "image/jpeg" });
+      void camera
+        .offer()
+        .then((sdp) => app.request("rtc.offer", { sid: cast, gen: 1, sdp }))
+        .then(({ body }) => camera.answered(String(body["sdp"])));
+    }],
     ["can mirror", () => (send("session.open", { sid: `${sid}m`, mode: "mirror" }), send("rtc.offer", { sid: `${sid}m`, gen: 1, sdp: OFFER }))],
   ];
   const person: Person = {
@@ -109,7 +121,7 @@ test.concurrent("sender mode, with an app that does what it is told", async () =
     },
     listen: () => () => {},
   };
-  const env: SenderAppEnv = { person, wait: 10, stage, paired: false, casting: false };
+  const env: SenderAppEnv = { person, wait: 10, stage, file: true, paired: false, casting: false };
   try {
     const results = await runTests([...senderAppTests], { lanes: 1, env: async () => env });
     expect(failures(results)).toEqual([]);
