@@ -110,7 +110,9 @@ export function startGround(calm: MediaQueryList): Ground {
       else if (leg === last) {
         list.push({ station: 'house', from: top - height * 0.28, to: top + height * 0.16 })
         list.push({ station, from: (tops.get(room!)?.[0] ?? top) - height * 0.2, to: top + tall })
-      } else list.push({ station, from: top - height * (leg === story ? 0.5 : 0.22), to: top + tall - height * 0.9 })
+      } else if (leg.classList.contains('held') || (leg === story && told)) list.push({ station, from: top - height * (leg === story ? 0.5 : 0.22), to: top + tall - height * 0.9 })
+      // A leg that is read while it moves keeps its picture from when its words come in until they have gone out.
+      else list.push({ station, from: top - height * 0.62, to: top + tall - height * 0.6 })
     }
     return list
   }
@@ -122,7 +124,7 @@ export function startGround(calm: MediaQueryList): Ground {
       const [top, tall] = tops.get(leg) ?? [0, 0]
       const upper = (top - y) / height, lower = (top + tall - y) / height
       const held = leg.classList.contains('held') || (leg === story && told)
-      let said = held ? ramp(upper, leg === story ? 0.3 : 0.5, leg === story ? 0.02 : 0.08) * (1 - ramp(lower, 0.92, 0.55)) : ramp(upper, 0.86, 0.5) * (1 - ramp(lower, 0.5, 0.14))
+      let said = held ? ramp(upper, leg === story ? 0.3 : 0.5, leg === story ? 0.02 : 0.08) * (1 - ramp(lower, 0.92, 0.55)) : ramp(upper, 0.6, 0.4) * (1 - ramp(lower, 0.62, 0.42))
       if (leg === last) said = ramp(((tops.get(room!)?.[0] ?? top) - y) / height, 0.42, 0.1)
       write(leg, '--said', said.toFixed(3), `said${top}`)
       const off = said <= 0

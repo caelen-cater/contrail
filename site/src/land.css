@@ -280,6 +280,7 @@ form.code .code-says:empty { margin-top: 0; }
 .works { --hold: 12vh; }
 .flown .leg-in { opacity: var(--said, 1); will-change: opacity; }
 .flown .leg:not(.story, .name, .last) { min-height: 100vh; min-height: 100svh; display: grid; align-content: center; padding: clamp(4.5rem, 10vh, 6rem) 0 clamp(2rem, 6vh, 4rem); }
+.flown .leg:not(.held, .story, .name, .last) { --gap: 42vh; }
 .flown .leg.held { height: calc(100vh + var(--hold, 30vh)); min-height: 0; display: block; padding: 0; }
 .flown .leg.held > .leg-in { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: center; padding: clamp(4.5rem, 10vh, 6rem) 0 clamp(1.5rem, 4vh, 3rem); }
 
