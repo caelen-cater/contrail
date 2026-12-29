@@ -10,7 +10,7 @@ on:
     inputs:
       only: { description: 'How the names of the wanted ones begin, with commas. Empty means all', type: string, default: '' }
       size: { description: 'Pixels', type: string, default: '1920x1080' }
-      list: { description: 'For the home screen of displays, or for the page that sends', type: choice, options: [home, web], default: home }
+      list: { description: 'For the home screen of displays, or for the page that sends', type: choice, options: [home, web, docs], default: home }
       quality: { description: 'How finely they are drawn', type: choice, options: [best, good, low], default: best }
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
         working-directory: e2e/graphics
       - run: node shoot.mjs shots --part "$PART/12" --only "$ONLY" --size "$SIZE" --quality "$QUALITY" --list "$LIST"
         working-directory: apps/receiver-linux/stills
-        env: { PLAYWRIGHT: '${{ github.workspace }}/e2e/graphics/', PART: '${{ matrix.part }}', ONLY: '${{ inputs.only }}', SIZE: '${{ inputs.size }}', QUALITY: '${{ inputs.quality }}', LIST: "${{ inputs.list == 'web' && '../../web/tools/skies.mjs' || './stills.mjs' }}" }
+        env: { PLAYWRIGHT: '${{ github.workspace }}/e2e/graphics/', PART: '${{ matrix.part }}', ONLY: '${{ inputs.only }}', SIZE: '${{ inputs.size }}', QUALITY: '${{ inputs.quality }}', LIST: "${{ inputs.list == 'web' && '../../web/tools/skies.mjs' || inputs.list == 'docs' && '../../../docs/home-screens/pictures.mjs' || './stills.mjs' }}" }
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'part-${{ matrix.part }}', path: apps/receiver-linux/stills/shots, retention-days: 3, compression-level: 0, if-no-files-found: ignore }
@@ -49,6 +49,7 @@ jobs:
       - run: |
           pip install --quiet --break-system-packages pillow
           if [ "$LIST" = web ]; then python3 apps/web/tools/skies.py shots && cp apps/web/skies/*.webp apps/receiver-linux/ui/screens/sky/stills/
+          elif [ "$LIST" = docs ]; then rm apps/receiver-linux/ui/screens/sky/stills/*; python3 apps/receiver-linux/stills/finish.py shots apps/receiver-linux/ui/screens/sky/stills --plain
           else python3 apps/receiver-linux/stills/finish.py shots apps/receiver-linux/ui/screens/sky/stills; fi
         env: { LIST: '${{ inputs.list }}' }
       - uses: actions/upload-artifact@v7

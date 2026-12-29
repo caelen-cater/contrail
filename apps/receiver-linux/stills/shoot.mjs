@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const { chromium } = createRequire(process.env.PLAYWRIGHT ?? import.meta.url)('playwright')
 const [out, ...rest] = process.argv.slice(2), option = (name, or) => (rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : or)
 const [part, parts] = option('part', '1/1').split('/').map(Number), only = option('only', '').split(',').filter(Boolean), [width, height] = option('size', '1920x1080').split('x').map(Number)
-// Another list says which size each of its pictures has, and what is asked of the home screen: apps/web/tools/skies.mjs is one.
+// Another list says which size each of its pictures has, and what is asked of the home screen: apps/web/tools/skies.mjs is one, and docs/home-screens/pictures.mjs, whose pictures have the face on them.
 const { STILLS } = await import(rest.includes('--list') ? pathToFileURL(resolve(option('list'))) : './stills.mjs')
 const wanted = STILLS.filter(({ file }) => !only.length || only.some(word => file.startsWith(word))).filter((_, i) => i % parts === part - 1)
 
@@ -32,7 +32,7 @@ for (const still of wanted) {
   const name = still.file.replace('.webp', ''), began = Date.now(), page = await browser.newPage({ viewport: { width: still.size?.[0] ?? width, height: still.size?.[1] ?? height } })
   page.on('pageerror', error => console.log(`  ${error}`)); page.on('console', line => { if (line.type() === 'error') console.log(`  ${line.text().slice(0, 600)}`) })
   try {
-    await page.goto(`http://127.0.0.1:${server.address().port}/preview.html?screen=sky&face=none&craft=0&tools=0&motion=full&quality=${option('quality', 'best')}&${still.ask}`)
+    await page.goto(`http://127.0.0.1:${server.address().port}/preview.html?screen=sky&${still.face ? '' : 'face=none&craft=0&'}tools=0&motion=full&quality=${option('quality', 'best')}&${still.ask}`)
     await page.waitForFunction(() => { const box = document.querySelector('.sky-scene-box'); return box?.dataset.ended || (box?.dataset.mode === 'frozen' && document.querySelector('.sky-black')?.style.opacity === '0') }, null, { timeout: 1_500_000 })
     const ended = await page.evaluate(() => document.querySelector('.sky-scene-box').dataset.ended)
     if (ended) throw new Error(`the sky has ${ended}`)
