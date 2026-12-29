@@ -263,7 +263,7 @@ export function makePlan(layer) {
         if (living) {
           const [long, start] = lives[b.cloud], x = (time / long + start) % 1, life = slope(0, 0.32, x) * (1 - slope(0.6, 1, x)), strong = keeps + (1 - keeps) * life, less = 260 * size
           b.r = (b.round + less) * Math.sqrt(strong) - less; b.h = (b.low ?? 0) + (b.high - (b.low ?? 0)) * (0.3 + 0.7 * strong)
-          b.torn = Math.max(b.torn, x > 0.5 ? 1 - strong : 0.4 * (1 - strong)) - (x < 0.4 ? 0.5 * life : 0)
+          b.torn = Math.max(b.torn, (1 - strong) * (x > 0.5 ? 1 : 1 - 0.6 * slope(0, 0.15, x))) - 0.5 * life * (1 - slope(0.2, 0.6, x))
         }
       }
       return plan

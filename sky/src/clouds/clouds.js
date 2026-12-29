@@ -193,12 +193,12 @@ vec3 townsAt(vec3 at, float y) {
 // their foot. It is as flat as the air is still, so a ray looks for it only where it goes through one of a few heights.
 const float HANGS[5] = float[5](-330.0, -140.0, 30.0, 300.0, 690.0);
 float mistAt(int n, vec3 q, int which, float wide, float t) {
-  float k = float(which); vec2 p = q.xz / 32000.0 + vec2(0.37, 0.19) * k;
-  vec4 a = textureLod(billows, vec3(p.x * 5.0, 0.13 + 0.31 * k, p.y * 7.0), max(0.0, log2(wide * 7.0 / 250.0)));
+  float k = float(which); vec2 p = q.xz / 16000.0 + vec2(0.37, 0.19) * k; // all of these fit into the piece of sky that repeats
+  vec4 a = textureLod(billows, vec3(p.x * 3.0, 0.13 + 0.31 * k, p.y * 4.0), max(0.0, log2(wide * 4.0 / 125.0)));
   vec2 bend = (a.gb - 0.74) * vec2(0.10, 0.11);
-  vec4 b = textureLod(billows, vec3(p.x * 13.0, 0.57 + 0.31 * k, p.y * 29.0) + vec3(bend.x, 0.0, bend.y * 2.0), max(0.0, log2(wide * 29.0 / 250.0)));
+  vec4 b = textureLod(billows, vec3(p.x * 7.0, 0.57 + 0.31 * k, p.y * 15.0) + vec3(bend.x, 0.0, bend.y * 2.0), max(0.0, log2(wide * 15.0 / 125.0)));
   float there = dot(a, vec4(0.5, 0.25, 0.15, 0.1)), torn = dot(b, vec4(0.35, 0.3, 0.2, 0.15)), deep = shellAt(n, q).r / cloudForm[n].x, beside = smoothstep(-430.0, -40.0, deep);
-  if (wide < 8.0) { vec4 c = textureLod(billows, vec3(p.x * 71.0, 0.23 + 0.31 * k, p.y * 127.0) + (b.gbr - 0.74) * 0.35, max(0.0, log2(wide * 127.0 / 250.0))) - 0.74; torn += smoothstep(8.0, 1.5, wide) * dot(c, vec4(0.16, 0.13, 0.10, 0.07)); }
+  if (wide < 8.0) { vec4 c = textureLod(billows, vec3(p.x * 36.0, 0.23 + 0.31 * k, p.y * 64.0) + (b.gbr - 0.74) * 0.35, max(0.0, log2(wide * 64.0 / 125.0))) - 0.74; torn += smoothstep(8.0, 1.5, wide) * dot(c, vec4(0.16, 0.13, 0.10, 0.07)); }
   return ((which == 2 ? 0.10 : 0.035) + 0.40 * beside) * smoothstep(20.0, -60.0, deep) * smoothstep(0.60, 0.86, there + 0.10 * beside) * smoothstep(0.54, 0.88, torn + 0.10 * beside) * smoothstep(60.0, 420.0, t) * (1.0 - smoothstep(30e3, 70e3, t));
 }
 

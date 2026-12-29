@@ -38,7 +38,7 @@ test('a change begins and ends with the weathers themselves and never jumps', ()
 })
 test('the short form of a weather keeps its clouds from call to call', () => { assert.equal(complete({ scene: 'fair', seed: 3 }).layers[0], complete({ scene: 'fair', seed: 3, wind: [2, 2] }).layers[0]) })
 test('clouds fit into the piece of sky that repeats', () => {
-  for (const kind of Object.keys(KINDS)) { const { bodies, scene, form } = makePlan({ kind, seed: 5 }); for (const b of bodies) assert.ok(b.x >= 0 && b.x < scene.across && b.z >= 0 && b.z < scene.across && b.high <= scene.top - scene.base, `${kind} ${JSON.stringify(b)}`); for (const wide of [1600, 32000 / 164, 32000 / 1804, 8000]) near((scene.across / (wide * form.size)) % 1, 0, 1e-6, `${kind} has a seam at ${wide}`) }
+  for (const kind of Object.keys(KINDS)) { const { bodies, scene, form } = makePlan({ kind, seed: 5 }); for (const b of bodies) assert.ok(b.x >= 0 && b.x < scene.across && b.z >= 0 && b.z < scene.across && b.high <= scene.top - scene.base, `${kind} ${JSON.stringify(b)}`); for (const wide of [1600, 32000 / 164, 32000 / 1804, 8000, ...(form.flat && !form.ice ? [16000] : [])]) near((scene.across / (wide * form.size)) % 1, 0, 1e-6, `${kind} has a seam at ${wide}`) }
 })
 test('never more than two flashes in a second, and none for those who want none', () => {
   const storms = [{ x: 0, z: 0, base: 900, top: 11000 }], power = t => flashes(t, 7, storms).reduce((sum, f) => sum + f.power, 0), begins = []
@@ -53,4 +53,17 @@ test('sun, moon and stars stand where they do', () => {
   const dark = almanac(Date.UTC(2026, 7, 12, 17, 46), 65.2, -25.2); near(dark.sun.height, dark.moon.height, 0.25); near(dark.sun.bearing, dark.moon.bearing, 0.4)
   const { stars: m, planets } = almanac(Date.UTC(2020, 11, 21, 18, 20), 40, 0), [jupiter, saturn] = ['jupiter', 'saturn'].map(name => planets.find(p => p.name === name)); near(jupiter.height, saturn.height, 0.4, 'Jupiter meets Saturn'); near(jupiter.bearing, saturn.bearing, 0.4)
   const pole = 89.264 * Math.PI / 180, right = 2.53 / 12 * Math.PI, v = [Math.cos(pole) * Math.cos(right), Math.cos(pole) * Math.sin(right), Math.sin(pole)], high = Math.asin(m[1] * v[0] + m[4] * v[1] + m[7] * v[2]) * 180 / Math.PI; near(high, 40, 0.8, 'the pole star')
+})
+
+test('clouds that live never change at once, not even where one life ends and the next begins', () => {
+  for (const kind of ['cumulus', 'deck', 'stratocumulus', 'storm', 'altocumulus', 'scud']) {
+    const plan = makePlan({ kind, seed: 7, living: true, amount: 0.6, tall: 1 }), was = plan.bodies.map(() => null)
+    for (let t = 0; t < 2700; t += 9) {
+      plan.at(t)
+      plan.bodies.forEach((b, i) => {
+        if (was[i]) assert.ok(Math.abs(b.r - was[i][0]) < 70 && Math.abs(b.h - was[i][1]) < 70 && Math.abs(b.torn - was[i][2]) < 0.1, `${kind} at ${t}: ${[b.r, b.h, b.torn]} after ${was[i]}`)
+        was[i] = [b.r, b.h, b.torn]
+      })
+    }
+  }
 })
