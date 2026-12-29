@@ -141,11 +141,11 @@ So nobody has seen a video in it. That, the speed, how smooth it is, and multica
 
 ## Change the pictures
 
-The skies are pictures of the sky of the [Linux receiver](../receiver-linux/ui/README.md), taken at nineteen moments. The colours come from `design/tokens.json`. After a change to one of them:
+The skies are pictures of the sky of the [Linux receiver](../receiver-linux/ui/README.md), the ones that it has for computers without a graphics card. The colours come from `design/tokens.json`. After a change to one of them:
 
 ```bash
-PLAYWRIGHT=<a folder with playwright in its node_modules>/ node tools/sky.mjs
-PLAYWRIGHT=<the same>/ node tools/pictures.mjs
+node tools/sky.mjs             # needs Pillow
+PLAYWRIGHT=<a folder with playwright in its node_modules>/ node tools/pictures.mjs
 python3 tools/fonts.py        # needs fonttools and brotli
 ```
 

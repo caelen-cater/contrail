@@ -1,78 +1,66 @@
 {
-  "fair-0000": {
-    "dark": false,
-    "brightness": 0.18
+  "fair-afternoon": {
+    "dark": true,
+    "brightness": 0.7
   },
-  "fair-0436": {
+  "fair-dawn": {
     "dark": false,
-    "brightness": 0.17
+    "brightness": 0.44
   },
-  "fair-0530": {
+  "fair-dusk": {
     "dark": false,
-    "brightness": 0.42
+    "brightness": 0.44
   },
-  "fair-0615": {
+  "fair-evening": {
+    "dark": true,
+    "brightness": 0.76
+  },
+  "fair-first-light": {
+    "dark": false,
+    "brightness": 0.41
+  },
+  "fair-forenoon": {
     "dark": true,
     "brightness": 0.73
   },
-  "fair-0712": {
+  "fair-morning": {
     "dark": true,
-    "brightness": 0.87
+    "brightness": 0.76
   },
-  "fair-0900": {
-    "dark": true,
-    "brightness": 0.82
-  },
-  "fair-1130": {
-    "dark": true,
-    "brightness": 0.8
-  },
-  "fair-1400": {
-    "dark": true,
-    "brightness": 0.8
-  },
-  "fair-1630": {
-    "dark": true,
-    "brightness": 0.83
-  },
-  "fair-1742": {
-    "dark": true,
-    "brightness": 0.87
-  },
-  "fair-1830": {
-    "dark": true,
-    "brightness": 0.79
-  },
-  "fair-1906": {
+  "fair-night": {
     "dark": false,
-    "brightness": 0.59
+    "brightness": 0.36
   },
-  "fair-1945": {
+  "fair-nightfall": {
     "dark": false,
-    "brightness": 0.31
+    "brightness": 0.25
   },
-  "fair-2048": {
-    "dark": false,
-    "brightness": 0.12
-  },
-  "fair-2230": {
-    "dark": false,
-    "brightness": 0.12
-  },
-  "grey-0600": {
-    "dark": false,
-    "brightness": 0.54
-  },
-  "grey-1200": {
+  "fair-noon": {
     "dark": true,
-    "brightness": 0.78
+    "brightness": 0.71
   },
-  "grey-1845": {
+  "fair-sunrise": {
     "dark": true,
-    "brightness": 0.68
+    "brightness": 0.69
   },
-  "grey-2300": {
+  "fair-sunset": {
+    "dark": true,
+    "brightness": 0.69
+  },
+  "grey-day": {
+    "dark": false,
+    "brightness": 0.57
+  },
+  "grey-low": {
+    "dark": false,
+    "brightness": 0.46
+  },
+  "grey-night": {
     "dark": false,
     "brightness": 0.29
+  },
+  "grey-twilight": {
+    "dark": false,
+    "brightness": 0.34
   }
 }

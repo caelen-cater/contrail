@@ -6,15 +6,29 @@ What a screen shows besides the code can be changed in the same two places. `hom
 
 ## Sky
 
-Aircraft cross the sky every few minutes, and their trails spread out and fade. The sun, the moon and the stars stand where they are over the place you named, or by the time zone if you named none, and the clouds are those of the weather there.
+A living sky over a bay, with a town at the water. Aircraft cross it every few minutes, and their trails spread out and fade. The sun, the moon and the stars stand where they are over the place you named, or by the time zone if you named none, and the clouds are those of the weather there.
 
 | Evening | Day | Night |
 | --- | --- | --- |
 | ![Sky in the evening](sky.webp) | ![Sky by day](sky-day.webp) | ![Sky at night](sky-night.webp) |
 
-| Wide card, date and detailed weather | Fog | Rain |
+Every half hour the display goes above the clouds and back, unless you choose one of the two.
+
+| Above the clouds | At sunset | At night |
 | --- | --- | --- |
-| ![Dusk, with the wide card, the date and more of the weather](sky-wide.webp) | ![A foggy morning over hills](sky-fog.webp) | ![Rain in the afternoon](sky-rain.webp) |
+| ![Above the clouds by day](sky-above.webp) | ![Above the clouds at sunset](sky-above-evening.webp) | ![Above the clouds at night](sky-above-night.webp) |
+
+These have the wide card, the date and more of the weather:
+
+| Rain | Snow | A thunderstorm |
+| --- | --- | --- |
+| ![Rain in the afternoon](sky-rain.webp) | ![A morning with snow](sky-snow.webp) | ![A thundercloud over the bay](sky-storm.webp) |
+
+And on a display that stands upright:
+
+<img src="sky-upright.webp" alt="The sky on an upright display" width="270">
+
+A computer whose graphics card cannot keep up shows finished pictures of the same sky instead, and changes them as the light does.
 
 ## Board
 

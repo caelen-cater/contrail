@@ -1,66 +1,34 @@
-// Takes the pictures of the sky that the channel shows, from the sky of the receiver for Linux
-// (apps/receiver-linux/ui/screens/sky), which a Roku cannot draw. The aircraft are left out: the channel moves
-// its own. Run it when that sky changes, look at every picture, and commit them:
+// Makes the pictures of the sky that the channel shows. They are the finished pictures that the receiver for Linux has
+// for computers without a graphics card (apps/receiver-linux/ui/screens/sky/stills): a Roku cannot draw that sky either.
+// They have old trails in them and no aircraft, because the channel moves its own. Run it when they have changed, look at
+// every picture, run pictures.mjs, which measures the ink for each, and commit them:
 //
-//   node tools/sky.mjs            all of them
-//   node tools/sky.mjs 18.3 21    only these hours
+//   node tools/sky.mjs
 //
-// It needs Playwright with Chromium, and Pillow for the JPEG files.
+// It needs Pillow, for the JPEG files.
 import { spawnSync } from 'node:child_process'
-import { createServer } from 'node:http'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
-import { extname, join, normalize } from 'node:path'
+import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import skies from './skies.json' with { type: 'json' }
 
-const ui = fileURLToPath(new URL('../../receiver-linux/ui/', import.meta.url))
+const stills = fileURLToPath(new URL('../../receiver-linux/ui/screens/sky/stills/', import.meta.url))
 const out = fileURLToPath(new URL('../channel/images/sky/', import.meta.url))
-const { chromium } = createRequire(process.env.PLAYWRIGHT ?? import.meta.url)('playwright')
-
-/** An aircraft that stands still for an hour would look broken. The trails of those that have left stay. */
-const withoutAircraft = (source) =>
-  `${source.replace('export function trafficAt', 'function everything')}
-export function trafficAt(t, sky, aspect) {
-  const { trails, craft } = everything(t, sky, aspect)
-  return { trails: trails.filter((trail) => !craft.some((one) => one.id === trail.id)), craft: [] }
-}`
-
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2' }
-const server = createServer((request, response) => {
-  const path = join(ui, normalize(new URL(request.url, 'http://x').pathname))
-  try {
-    const body = path.endsWith('traffic.js') ? withoutAircraft(readFileSync(path, 'utf8')) : readFileSync(path)
-    response.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body)
-  } catch {
-    response.writeHead(404).end()
-  }
-})
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-
-const wanted = process.argv.slice(2).map(Number)
-const scratch = mkdtempSync(join(tmpdir(), 'contrail-sky-'))
 mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
-page.on('pageerror', (e) => console.error(e.message))
-for (const { name, hour, weather, t } of skies) {
-  if (wanted.length && !wanted.includes(hour)) continue
-  await page.goto(`http://127.0.0.1:${server.address().port}/preview.html?screen=sky&face=none&hour=${hour}&weather=${weather}&t=${t}&tools=0`)
-  // With its clock held, the sky says "frozen" once the picture is whole. Then the black in front of it goes.
-  await page.waitForFunction(() => document.querySelector('.sky-scene-box')?.dataset.mode === 'frozen' && document.querySelector('.sky-black')?.style.opacity === '0', null, { timeout: 180_000 })
-  await page.waitForTimeout(1500)
-  const png = join(scratch, `${name}.png`)
-  await page.screenshot({ path: png })
+for (const file of readdirSync(out)) if (!skies.some(({ name }) => file === `${name}.jpg`)) rmSync(join(out, file))
+for (const { name, from, shade = 0 } of skies) {
   const made = spawnSync('python3', ['-c', `
 import sys
 from PIL import Image
-Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=84, optimize=True, progressive=False, subsampling=0)
-`, png, join(out, `${name}.jpg`)], { stdio: 'inherit' })
+picture = Image.open(sys.argv[1]).convert('RGB').resize((1920, 1080), Image.LANCZOS)
+if float(sys.argv[3]):
+    # The time stands here, and light words need a deeper sky than this one
+    shade = Image.radial_gradient('L').resize((900, 440)).point(lambda v: round(255 * float(sys.argv[3]) * min(1, max(0, 1.3 * (1 - v / 180)))))
+    deep = Image.new('L', picture.size)
+    deep.paste(shade, (240 - 450, 965 - 220))
+    picture = Image.composite(Image.new('RGB', picture.size, '#1c1c38'), picture, deep)
+picture.save(sys.argv[2], quality=82, optimize=True, progressive=False, subsampling=2)
+`, join(stills, `${from}.webp`), join(out, `${name}.jpg`), String(shade)], { stdio: 'inherit' })
   if (made.status !== 0) process.exit(1)
-  console.log(name, hour, weather)
+  console.log(name)
 }
-await browser.close()
-server.close()
-rmSync(scratch, { recursive: true })
