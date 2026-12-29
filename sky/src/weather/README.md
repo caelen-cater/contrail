@@ -77,7 +77,7 @@ costs about as much as the two together.
 
 - Rain and snow cost nearly twice a fair day, and are over the budget of the weakest step.
 - Measured on a shared Mac only: not on a PC, a telephone or a television.
-- Every storm of one seed has the same form, and it is made to be seen from outside; the inside of its tower has not been worked on.
+- Every storm of one seed has the same form. One can fly beside its tower and through it, but it was looked at mostly from outside.
 - There is no hail, no dust storm, no northern lights, and no lightning that strikes the ground: a storm glows from within.
 - A change within seconds closes a cover in about one of them. Within minutes nobody sees it.
 

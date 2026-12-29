@@ -10,11 +10,16 @@ Thick clouds, in up to four layers over each other. `weather/kinds.js` says what
 3. **The march.** Because the shell is a depth in metres, a ray crosses empty air in long steps and slows down at a cloud. There round cells in up to twelve sizes, from 400 m to half a
    metre, push the surface in and out. When a ray has gone in, it goes back to the very surface before it looks at the light. That, and a way to the sun without any randomness, is why
    there is no grain to get rid of.
+   The shell says a second thing of every place: from -1, a head that boils, over 0, a side that has come to rest, to 1, a shred. Small cells sit only on the crowns of heads that boil;
+   what rests is round and smooth, what dissolves is thin and torn. Water grows with the height over the foot, so an underside is soft and one comes out of it by degrees.
 4. **Light**: eight scatterings, each weaker, wider and deeper than the one before; a few looks towards the sun close by and the volume beyond; light from the sky and back from the
-   ground, which a small table of each frame knows (`TONES_MAKE`); darker creases.
-5. **Few rays, many frames** (*settle*). They are put where the clouds have moved to, by their distance, the camera's way and the wind of their layer. What does not fit its surroundings
+   ground, which a small table of each frame knows (`TONES_MAKE`); darker creases. Against the sun light goes on mostly forwards however often it is thrown: that is the bright rim. When the
+   sun is low or gone, the sky where it set lights clouds from the side. A closed cover is lighter where it is thinner, for miles.
+5. **Thin vapour** hangs about clouds that stand on a level foot: over the gaps between them, along their foot, and for one who comes out of them, below it. It lies at five heights only,
+   so a ray asks for it once where it goes through each of them (`mistAt`), and it is as near or far as what the ray has met by then.
+6. **Few rays, many frames** (*settle*). They are put where the clouds have moved to, by their distance, the camera's way and the wind of their layer. What does not fit its surroundings
    any more, or lay much nearer or farther, is dropped. Averages are taken of light pressed together, without its cover: otherwise rims turn dark.
-6. **From the edge of space** there is only the pattern on the earth. It has a small program of its own, so that a flight that begins up there need not wait for the large one.
+7. **From the edge of space** there is only the pattern on the earth. It has a small program of its own, so that a flight that begins up there need not wait for the large one.
 
 The clouds stand still in the air, and the air moves with the wind: nothing morphs or boils. `volumes.depth` tells a camera's path how deep inside a cloud a place is.
 
