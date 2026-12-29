@@ -36,9 +36,12 @@ extension Color {
 
 extension View {
     /// Words that stand straight on the sky: a halo of the other ink, and a soft shade of the sky's own making behind them.
-    public func standsOnSky(isLight: Bool, halo: Double, size: CGFloat, shade: Ink.Shade, reach: CGSize) -> some View {
+    ///
+    /// - Parameter isSmall: small letters, which the edge of a cloud can run right through. They have a second halo, close in.
+    public func standsOnSky(isLight: Bool, halo: Double, size: CGFloat, shade: Ink.Shade, reach: CGSize, isSmall: Bool = false) -> some View {
         let glow = isLight ? Color(Tokens.Sheet.faceHalo) : .white
         return foregroundStyle(Color(isLight ? FaceInk.light : FaceInk.dark))
+            .shadow(color: glow.opacity(isSmall && isLight ? halo / 2 : 0), radius: size * 0.08)
             .shadow(color: glow.opacity(halo), radius: size * 0.25)
             .background {
                 if shade.amount > 0 {
@@ -46,8 +49,8 @@ extension View {
                     GeometryReader { box in
                         let width = box.size.width + reach.width * 2, height = box.size.height + reach.height * 2
                         EllipticalGradient(stops: [
-                            .init(color: Color(shade.colour), location: 0.3), .init(color: Color(shade.colour).opacity(0.82), location: 0.48),
-                            .init(color: Color(shade.colour).opacity(0.5), location: 0.66), .init(color: Color(shade.colour).opacity(0.2), location: 0.84),
+                            .init(color: Color(shade.colour), location: 0.38), .init(color: Color(shade.colour).opacity(0.84), location: 0.54),
+                            .init(color: Color(shade.colour).opacity(0.5), location: 0.7), .init(color: Color(shade.colour).opacity(0.18), location: 0.86),
                             .init(color: Color(shade.colour).opacity(0), location: 1),
                         ], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
                             .frame(width: width, height: height).offset(x: -reach.width, y: -reach.height).opacity(shade.amount)

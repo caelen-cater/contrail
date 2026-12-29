@@ -83,6 +83,9 @@ jobs:
         with: { name: media, path: apps/apple/build/media }
       - name: Run the Mac app
         run: apps/apple/scripts/try-mac.sh
+      - if: success() || failure()
+        name: The living sky on this Mac
+        run: apps/apple/scripts/try-sky.sh
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: pictures-mac, path: apps/apple/build/pictures, retention-days: 7 }
@@ -190,7 +193,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: logs-phone, path: apps/apple/build/*.log, retention-days: 3 }
 
-  # The living sky, in the web views of a Mac, an iPad and an iPhone. Everything else shows finished pictures.
+  # The living sky, in the web views of a Mac with Apple's processor, an iPad and an iPhone. All other jobs show finished pictures.
   sky:
     name: The living sky
     if: ${{ !inputs.only || contains(inputs.only, 'sky') }}
