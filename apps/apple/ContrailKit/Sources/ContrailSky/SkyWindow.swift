@@ -9,12 +9,14 @@ import WebKit
 @MainActor
 public final class SkyWindow: NSObject, LivingSky {
     private static let scheme = "contrail-sky", page = URL(string: "contrail-sky://sky/index.html")!
-    /// The page waits for a port, as it does in the apps for Android. This one is made of what a web view has for that: nothing
-    /// that is sent through a real one arrives here.
+    /// The page waits for a port, as it does in the apps for Android. This one is made of what a web view has for that. The system
+    /// says that the page is there before its script has run, and nobody would take the port then.
     private static let port = """
+        await import('/page.js');
         const port = { onmessage: null, postMessage: text => webkit.messageHandlers.sky.postMessage(text) };
-        globalThis.fromTheApp = data => port.onmessage?.({ data });
+        globalThis.fromTheApp = data => port.onmessage({ data });
         dispatchEvent(Object.assign(new Event('message'), { ports: [port] }));
+        if (!port.onmessage) throw new Error('nobody took the port');
         """
 
     /// Whatever goes wrong in the page before it has its port, and what it complains of afterwards.
@@ -74,7 +76,10 @@ public final class SkyWindow: NSObject, LivingSky {
 
     public func tell(_ order: String) {
         if isOver { return }
-        if waiting != nil { waiting?.append(order) } else { web.callAsyncJavaScript("fromTheApp(text)", arguments: ["text": order], in: nil, in: .page) { _ in } }
+        if waiting != nil { return waiting!.append(order) }
+        web.callAsyncJavaScript("fromTheApp(text)", arguments: ["text": order], in: nil, in: .page) { [weak self] result in
+            if case .failure(let error) = result { self?.failed(error) }
+        }
     }
 
     /// Ends the page and gives back what it had, the memory of the graphics card and its process included.
@@ -89,6 +94,10 @@ public final class SkyWindow: NSObject, LivingSky {
 
     fileprivate func heard(_ text: String) { if !isOver { hear(text) } }
 
+    private func failed(_ error: any Error) {
+        if !isOver { gone("failed", (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription) }
+    }
+
     /// Runs a script in the page, for a test.
     public func ask(_ script: String) async -> String {
         do { return try await web.callAsyncJavaScript(script, contentWorld: .page).map { "\($0)" } ?? "" } catch { return "\(error)" }
@@ -101,18 +110,17 @@ extension SkyWindow: WKNavigationDelegate {
     }
 
     public func webView(_ web: WKWebView, didFinish _: WKNavigation!) {
-        guard !isOver, let orders = waiting else { return }
-        web.evaluateJavaScript(Self.port + ";0") { [weak self] _, error in
+        guard !isOver, waiting != nil else { return }
+        web.callAsyncJavaScript(Self.port, arguments: [:], in: nil, in: .page) { [weak self] result in
             guard let self else { return }
-            if let error { return gone("failed", error.localizedDescription) }
+            if case .failure(let error) = result { return failed(error) }
+            let orders = waiting ?? []
             waiting = nil
             orders.forEach(tell)
         }
     }
 
-    public func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: any Error) {
-        if !isOver { gone("failed", error.localizedDescription) }
-    }
+    public func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: any Error) { failed(error) }
 
     public func webViewWebContentProcessDidTerminate(_: WKWebView) { if !isOver { gone("lost", "its process has ended") } }
 }
