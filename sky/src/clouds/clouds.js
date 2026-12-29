@@ -52,7 +52,7 @@ float depthAt(int n, vec3 q, vec2 e, float wide, bool near, out float soft, out 
   float ice = smoothstep(-900.0, 700.0, high - cloudFade[n].z);
   if (ice > 0.0) {
     vec4 thread = textureLod(billows, vec3(q.x * 0.0000875 + q.z * 0.0000375, q.y * 0.0003, q.z * 0.000625 - q.x * 0.00025), log2(max(wide, 1.0) / 20.0)) - 0.74;
-    b = mix(b, thread * vec4(0.9, 0.6, 0.5, 0.5) - 0.12 * weak, ice); torn = mix(torn, clamp(0.55 * weak + 0.45, 0.0, 1.0), ice);
+    b = mix(b, thread * vec4(0.55, 0.6, 0.7, 0.8) - 0.12 * weak, ice); torn = mix(torn, clamp(0.55 * weak + 0.45, 0.0, 1.0), ice);
   }
   // Heads within heads only where a cloud still grows, and there on its crowns. What has come to rest is round and smooth.
   float knobs = clamp(0.22 + 0.9 * boils - 0.5 * weak + 0.45 * smoothstep(-0.42, 0.12, b.r), 0.0, 1.0) * (1.0 - ice) + ice;
@@ -73,8 +73,8 @@ float depthAt(int n, vec3 q, vec2 e, float wide, bool near, out float soft, out 
     }
   }
   float large = max(size, 1.0); // a storm has larger heads than a fair cloud, but no larger droplets
-  soft = max(mix(mix(60.0 / large, mix(30.0, 7.5, knobs), smoothstep(0.0, 380.0 / large, y) * level + 0.6 * (1.0 - level)), 75.0 / large, torn * torn) * cloudForm[n].z * (1.0 + 0.9 * weak * weak) + 90.0 * ice, wide * 2.0) * size;
-  frail = (1.0 - 0.6 * weak) * (1.0 - 0.6 * ice) * mix(1.0, mix(0.2, 1.0, smoothstep(0.0, 420.0 / large, y)), level); pockets = clamp((b.r + 0.30) * 2.2 + (b.g + 0.28) * 1.1, -1.0, 1.0); // the higher over its foot, the more water a cloud carries
+  soft = max(mix(mix(60.0 / large, mix(30.0, 7.5, knobs), smoothstep(0.0, 380.0 / large, y) * level + 0.6 * (1.0 - level)), 75.0 / large, torn * torn) * cloudForm[n].z * (1.0 + 0.9 * weak * weak) + (230.0 + 420.0 * weak) * ice, wide * 2.0) * size;
+  frail = (1.0 - 0.6 * weak) * (1.0 - (0.6 + 0.3 * weak) * ice) * mix(1.0, mix(0.2, 1.0, smoothstep(0.0, 420.0 / large, y)), level); pockets = clamp((b.r + 0.30) * 2.2 + (b.g + 0.28) * 1.1, -1.0, 1.0); // the higher over its foot, the more water a cloud carries
   return d * size;
 }
 `
@@ -238,7 +238,7 @@ void main() {
     float t = start + luck * (within < 0 ? max(12.0, start * 0.004) : 2.5), before = start, cloud = -1.0;
     // Where the ray goes through that vapour, the nearest first.
     float hangs[5]; bool upwards = mu > 0.0;
-    for (int k = 0; k < 5; k++) { float high = (foot + HANGS[upwards ? k : 4 - k] * cloudForm[m].x) * 1e-3, h = eyeUp.w * 1e-3; hangs[k] = high > h ? (mu > edge || h < 0.0 ? meets(h, mu, high, true) * 1e3 : -1.0) : mu < 0.0 ? meets(h, mu, high, false) * 1e3 : -1.0; }
+    for (int k = 0; k < hanging; k++) { float high = (foot + HANGS[upwards ? k : 4 - k] * cloudForm[m].x) * 1e-3, h = eyeUp.w * 1e-3; hangs[k] = high > h ? (mu > edge || h < 0.0 ? meets(h, mu, high, true) * 1e3 : -1.0) : mu < 0.0 ? meets(h, mu, high, false) * 1e3 : -1.0; }
     for (int i = 0; i < int(effort.x) + 5; i++) {
       if (hung < hanging && (t > hangs[hung] || t > last || i >= int(effort.x))) {
         float to = hangs[hung]; int which = upwards ? hung : 4 - hung; hung++; if (to <= 0.0 || to > 7e4) { i--; continue; }
