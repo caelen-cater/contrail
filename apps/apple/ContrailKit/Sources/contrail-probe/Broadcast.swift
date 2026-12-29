@@ -12,8 +12,10 @@ final class PretendScreen {
     let feed = MirrorFeed(hasSound: true)
     private var painter: Timer?
 
-    /// - Parameter sends: whether they go out, or are only made.
-    func start(sends: Bool) {
+    /// - Parameters:
+    ///   - sends: whether they go out, or are only made.
+    ///   - hasSound: whether a tone goes with them.
+    func start(sends: Bool, hasSound: Bool = true) {
         painter?.invalidate()
         var pool: CVPixelBufferPool?
         CVPixelBufferPoolCreate(nil, [kCVPixelBufferPoolMinimumBufferCountKey: 3] as CFDictionary, [
@@ -38,7 +40,7 @@ final class PretendScreen {
             tick += 1
             guard sends else { return }
             feed.put(buffer)
-            if tick % 3 == 0 { feed.sound?.hum(from: tick / 3) }
+            if hasSound, tick % 3 == 0 { feed.sound?.hum(from: tick / 3) }
         }
     }
 }

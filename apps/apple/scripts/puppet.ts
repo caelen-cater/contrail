@@ -5,7 +5,7 @@ export interface State { link?: string | undefined; question?: { name: string; n
 
 interface Answer { to: number; ok: boolean; error?: string; state: State }
 /** Something that obeys commands: one numbered line there, one line back. */
-export interface Puppet { tell(command: string): Promise<State>; close(): void }
+export interface Puppet { tell(command: string): Promise<State>; close(): void; id?: number }
 
 let count = 0
 /** Sends lines and finds the answer to each, in whatever order they come. */
@@ -95,7 +95,7 @@ export function overPipe(command: string[]): Puppet {
   const run = spawn(command, { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' })
   const { tell, read } = talk(line => { run.stdin.write(line); run.stdin.flush() })
   void (async () => { for await (const chunk of run.stdout.pipeThrough(new TextDecoderStream())) read(chunk) })()
-  return { tell, close: () => run.kill() }
+  return { tell, close: () => run.kill(), id: run.pid }
 }
 
 export async function until<T>(what: string, look: () => Promise<T | undefined>, seconds = 30): Promise<T> {

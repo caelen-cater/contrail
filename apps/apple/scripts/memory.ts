@@ -39,10 +39,22 @@ if (port) {
   await Bun.sleep(3000)
   const drawing = await memory()
   say('with the pictures that the system would make, which are not the extension’s', drawing)
-  await sender.tell('mirror')
-  let most = 0
-  for (let i = 0; i < 15; i++) { await Bun.sleep(2000); most = Math.max(most, await memory()) }
-  say(`at most, while it sends them for half a minute. Without the pictures ${(most - (drawing - connected)).toFixed(1)} MB`, most)
+  const shown = sender.tell('mirror')
+  await Bun.sleep(6000)
+  const waiting = await memory()
+  say('with a media connection over which nothing has gone yet', waiting)
+  const most = async (seconds: number) => { let most = 0; for (let i = 0; i < seconds; i += 2) { await Bun.sleep(2000); most = Math.max(most, await memory()) } return most }
+  await sender.tell('pictures silent')
+  await shown
+  say('at most while pictures go out, without a sound', await most(14))
+  await sender.tell('pictures go')
+  const all = await most(20)
+  say(`at most with both. Without the pictures themselves ${(all - (drawing - connected)).toFixed(1)} MB`, all)
+  // What it is, for whoever wants to make it less.
+  for (const command of [['footprint', String(sender.id)], ['vmmap', '-summary', String(sender.id)], ['heap', '-s', String(sender.id)]]) {
+    const run = spawn(command, { stdout: 'pipe', stderr: 'ignore', timeout: 40_000 }), text = await new Response(run.stdout).text()
+    console.log(`== ${command[0]}\n${text.split('\n').slice(0, 60).join('\n')}`)
+  }
   await sender.tell('leave')
 }
 sender.close()

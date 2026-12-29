@@ -52,9 +52,9 @@ struct Probe {
             #if canImport(ContrailMedia)
             if words.dropFirst().first == "extension" {
                 let screen = PretendScreen()
-                puppet.more["pictures"] = { _ in screen.start(sends: false) }
+                // `pictures` makes them, `pictures go` sends them, and `pictures silent` without a sound.
+                puppet.more["pictures"] = { how in screen.start(sends: !how.isEmpty, hasSound: how != "silent") }
                 puppet.more["mirror"] = { _ in
-                    screen.start(sends: true)
                     let feed = screen.feed
                     try await sender.display?.mirror { try MirrorPeer(feed, servers: $0, capabilities: $1) }
                 }

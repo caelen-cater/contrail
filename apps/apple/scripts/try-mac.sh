@@ -57,7 +57,7 @@ done
 # Whether the buttons that lead to the system's settings lead to the right page is for somebody to look at.
 for page in LocalNetwork ScreenCapture; do
   open "x-apple.systempreferences:com.apple.preference.security?Privacy_$page" || true
-  sleep 7
+  sleep 25
   build/picture.sh "system-$page" 2>/dev/null
 done
 
