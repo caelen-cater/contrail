@@ -37,7 +37,9 @@ float glitter(vec2 p, float size, float dense) {
 uniform vec4 calmAt; // the harbour: no wave breaks there
 vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
   out_ = max(out_, 0.); vec2 p = at.xz; float open = smoothstep(0., 2600., out_), calm = smoothstep(0., 200., out_);
-  float gust = texture(grain, p / 5300. + seaTime * vec2(.0006, .0003)).r * .6 + texture(grain, p / 1500. + seaTime * vec2(.0023, .0011)).g * .4, wind = mix(.42, 1., calm) * mix(.72, 1.18, smoothstep(.3, .72, gust));
+  // Gusts, and the lanes that a wind draws on the sea for miles: rough ones and smooth ones side by side
+  vec2 lane = vec2(dot(p, vec2(.8645, .5026)), dot(p, vec2(-.5026, .8645))); vec4 wide_ = texture(grain, p / 11000. + .13);
+  float gust = texture(grain, p / 5300. + seaTime * vec2(.0006, .0003)).r * .34 + texture(grain, p / 1500. + seaTime * vec2(.0023, .0011)).g * .2 + texture(grain, lane / vec2(17000., 1900.) + (wide_.rg - .5) * .5).b * .26 + texture(grain, lane / vec2(5200., 430.) + seaTime * vec2(.0009, 0.)).r * .2, wind = mix(.42, 1., calm) * mix(.60, 1.24, smoothstep(.34, .66, gust));
   vec2 slope, spread; float caps; float still = mix(1., .4, smoothstep(4., 12., size)); // from high up, waves of one tile would show that it repeats: they become roughness
   sea(p, vec4(open, (.25 + .75 * open) * still, mix(.35, .95, open), 1.) * wind, slope, spread, caps); spread += .0014 * wind + 2e-5 + .0022 * (1. - still * still) * open * wind * wind;
   vec3 n = normalize(vec3(-slope.x, 1., -slope.y)), e = -v; float facing = max(dot(n, e), .02), sigma = sqrt((spread.x + spread.y) * .5);
@@ -50,7 +52,10 @@ vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
   vec3 glint = sun * dark * f * chance / (4. * pow(max(half_.y, .02), 4.) * max(e.y, sigma * .35 + .02)); if (chance > .001) glint *= glitter(p, across, chance * .35);
   // Light that went into the water and came back, and foam
   float deep = 1. - exp(-out_ / 95.); vec3 light_ = (sun * max(to.y, 0.) * dark + skyAt(at, vec3(0., 1., 0.))) / PI;
-  vec3 body = mix(vec3(.050, .086, .070), vec3(.0045, .0165, .024), deep) * light_ * .9;
+  // From sand through green to the blue of deep water, the farther out the more, but never in one even line
+  float shelf = out_ * mix(.45, 1.9, smoothstep(.32, .68, wide_.g)) + 500. * (wide_.b - .5);
+  vec3 tint = mix(mix(vec3(.0125, .0430, .0420), vec3(.0068, .0265, .0345), smoothstep(150., 900., shelf)), vec3(.0036, .0142, .0262), smoothstep(700., 3600., shelf));
+  vec3 body = mix(vec3(.050, .086, .070), tint * mix(.74, 1.34, smoothstep(.3, .7, wide_.r)), deep) * light_ * .9;
   vec4 g = texture(grain, p / 31.), g2 = texture(grain, p / 7.3); float reach = out_ + 9. * (texture(grain, p / 140.).g - .5) + 2. * (g.r - .5);
   float train = reach / 13. + seaTime * .21, crest = fract(train), breaker = smoothstep(.0, .12, crest) * smoothstep(.55, .12, crest) * smoothstep(34., 9., reach) * smoothstep(-1., 2., out_), swash = smoothstep(3.2 + 1.6 * sin(seaTime * .9 + p.x * .05), .4, reach);
   if (out_ < 60.) { // only the open sea breaks on the shore, not the still water of a bay

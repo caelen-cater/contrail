@@ -59,9 +59,11 @@ Stuff landAt(vec2 at, vec2 b, vec2 w, vec4 fact, float size, float away, float h
   float tame = (1. - smoothstep(.1, .4, lived)) * (1. - coast) * (1. - moor * .85);
   if (u.trees && tame > .5) {
     vec4 k = texture(crowns, at / 170.), k2 = texture(crowns, at.yx / 611. + .21); s.lean = (k.xy - .5) * 2.6 + (k2.xy - .5) * .8; s.open = k.z;
-    vec3 leaf = mix(vec3(.024, .048, .014), vec3(.056, .082, .022), k.w) * (.8 + .5 * (g1.g + g2.r - 1.)) * mix(vec3(1.), vec3(1.2, .95, .75), step(.86, luck));
+    // Firs and broad leaves in stands of their own, each tree a little unlike the next, and a clearing here and there
+    float stand_ = smoothstep(.40, .60, g1.b * .7 + g2.b * .3 + .35 * (luck - .5)); vec3 leaf = mix(mix(vec3(.017, .036, .017), vec3(.031, .056, .021), k.w), mix(vec3(.036, .068, .017), vec3(.082, .112, .030), k.w), stand_) * (.86 + .9 * (g1.g + g2.r - 1.)) * mix(vec3(1.), vec3(1.25, .96, .72), step(.86, luck));
+    float glade = smoothstep(.70, .76, g2.g + .25 * (g3.g - .5) + .1 * (g1.r - .5)); leaf = mix(leaf, vec3(.085, .110, .040), glade); s.lean *= 1. - glade; s.open = mix(s.open, 1., glade);
     vec4 rim = vec4(between(f.gap.x, -9., 1.5, w.x), between(f.gap.y, -9., 1.5, w.x), between(f.gap.z, -9., 1.5, w.y), between(f.gap.w, -9., 1.5, w.y)); float edge = max(max(rim.x, rim.y), max(rim.z, rim.w));
-    c = mix(leaf * 1.25, c * .5, edge * .5); s.wood = 1. - edge * .5; tame = 0.;
+    c = mix(leaf * 1.25, c * .5, edge * .5); s.wood = (1. - edge * .5) * (1. - .8 * glade); tame = 0.;
   }
   // What stands on the edges: hedges, rows of trees, or a lane between two hedges
   if (tame > .02) {
