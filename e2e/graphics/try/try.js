@@ -35,7 +35,7 @@ if (ask.has('strict')) {
 const gaps = () => { let last = performance.now(), on = true; const start = last, all = [], beat = new MessageChannel(); beat.port1.onmessage = () => { const now = performance.now(); if (now - last > 50) all.push(`${Math.round(now - last)}@${Math.round(last - start)}`); last = now; if (on) setTimeout(() => beat.port2.postMessage(0), 0) }; beat.port2.postMessage(0); return () => { on = false; return all } }
 const canvasOf = () => { document.querySelector('canvas')?.remove(); const c = document.createElement('canvas'); c.width = width; c.height = height; document.body.prepend(c); return c }
 /** Whether everything the card was asked for is done, without holding the page up. */
-const finished = async gl => { const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()) await nap(1); gl.deleteSync(sync) }
+const finished = async gl => { const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); while ((gl.flush(), gl.clientWaitSync(sync, 0, 0)) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()) await nap(1); gl.deleteSync(sync) }
 const pixel = new Uint8Array(4), wait = gl => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel) }
 
 async function facts() {
@@ -113,6 +113,7 @@ async function shaders(step) {
   for (let [{ called }, [vertex, fragment]] of all) {
     if (ask.has('only') && !list('only', '').some(word => called.includes(word))) continue
     // Whether loops that end nobody knows when are made faster than those that may be written out one turn after the other.
+    fragment = fragment.replace(/void main\(\) \{(?![\s\S]*void main\(\))/, `uniform highp int salt_; void main() { if (salt_ == ${1 + Math.floor(Math.random() * 1e9)}) discard;`) // no cache has seen this one
     if (ask.has('loops')) fragment = fragment.replace(/for \(int (\w+) = (-?\d+); \1 (<=?) (\d+);/g, 'for (int $1 = $2; $1 $3 $4 + nought_;').replace(/\n/, '\nuniform highp int nought_;\n')
     const p = gl.createProgram(), from = performance.now(), many = Math.max(1, new Set(fragment.match(/^\s*(?:layout\s*\([^)]*\)\s*)?out\s+vec4\s+\w+/gm) ?? []).size, (fragment.match(/layout\s*\(location = \d\) out/g) ?? []).length)
     for (const [k, t] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(k); gl.shaderSource(s, `${t}\n// ${Math.random()}`); gl.compileShader(s); gl.attachShader(p, s) }

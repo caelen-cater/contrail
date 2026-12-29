@@ -8,7 +8,7 @@ import { makeAircraft } from './flights/aircraft.js'
 import { makeGather } from './gather.js'
 import { makeGrain } from './flights/grain.js'
 import { makeTrails, QUALITY as TRAILS } from './flights/trail.js'
-import { allLinked, book, flat, lost as taken, pacer, prepare, program, target, texture, whole, WHOLE } from './gl.js'
+import { allLinked, book, flat, lost as taken, pacer, passed as done, prepare, program, target, texture, whole, WHOLE } from './gl.js'
 import { lightOf } from './light.js'
 import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
 import { makeGlare, makePicture } from './picture.js'
@@ -465,7 +465,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
    * How long the card is busy with a frame: from when it has done all that came before, to a fence behind it. Every seventh
    * frame, so that either turn is heard, and never two at once. While the world is still on its way the card has other things to do as well.
    */
-  const fence = () => gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), passed = sync => gl.clientWaitSync(sync, 0, 0) !== gl.TIMEOUT_EXPIRED
+  const fence = () => gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), passed = sync => done(gl, sync)
   const time = (before, from, still) => {
     const after = wait = fence(); gl.flush(); let begins = null, looked = from
     const look = () => {

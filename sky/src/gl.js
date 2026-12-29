@@ -60,7 +60,7 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
       return it
     },
     /** Whether the card has made it, or has failed. A browser that cannot say so makes one after the other, and so a fence behind this one tells. */
-    get there() { return it.gone || !!writes || (p && (own.beside ? gl.getProgramParameter(p, own.beside.COMPLETION_STATUS_KHR) : gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED)) },
+    get there() { return it.gone || !!writes || (p && (own.beside ? gl.getProgramParameter(p, own.beside.COMPLETION_STATUS_KHR) : passed(gl, fence))) },
     check() {
       if (writes || it.gone || gl.isContextLost()) return it
       it.ask()
@@ -138,6 +138,11 @@ async function tend(gl) {
 
 /** Waits until the programs are there that `which` picks, by the `stage` that the book was at when they were made. Rejects with what is wrong with one of them. */
 export async function allLinked(gl, which = () => true) { await Promise.all(book(gl).waiting.filter(which).map(one => one.done)) }
+/**
+ * Whether the card has come as far as a fence. Firefox only looks at its fences when it is told something, so whoever
+ * asks has to say that nothing is left to say: without the flush a sky took seven minutes to begin there.
+ */
+export const passed = (gl, fence) => { gl.flush(); return gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED }
 /** Whether nothing of a stage is still waiting for the card. */
 export const linked = (gl, stage) => !book(gl).waiting.some(one => one.stage === stage)
 const later = () => new Promise(done => setTimeout(done, 1))
@@ -156,7 +161,7 @@ export function pacer(gl) {
     done = 0; under.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush()
     if (under.length < 3) return breathe()
     const one = under.shift(), start = performance.now(); if (!one) return
-    while (!gl.isContextLost() && performance.now() - start < 4000 && gl.clientWaitSync(one, 0, 0) === gl.TIMEOUT_EXPIRED) await later()
+    while (!gl.isContextLost() && performance.now() - start < 4000 && !passed(gl, one)) await later()
     gl.deleteSync(one); const took = performance.now() - start
     if (took < 6) { some = Math.min(some * 2, 32); await later() } else if (took > 16) some = Math.max(1, some >> 1)
     since = performance.now(); here()
