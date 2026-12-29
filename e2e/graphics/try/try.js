@@ -47,6 +47,17 @@ async function empty() {
   gl.getExtension('WEBGL_lose_context')?.loseContext()
 }
 
+/** Which calls of one more frame the card complains about: it is asked after every single one. */
+function blame(gl, draw) {
+  const P = WebGL2RenderingContext.prototype, found = [], own = {}, names = Object.getOwnPropertyNames(P).filter(name => name !== 'getError' && typeof Object.getOwnPropertyDescriptor(P, name).value === 'function')
+  for (const name of names) {
+    if (Object.hasOwn(gl, name)) own[name] = gl[name]
+    const it = gl[name]; gl[name] = (...words) => { const answer = it.apply(gl, words), e = gl.getError(); if (e && found.length < 6) found.push(`${e} after ${name}(${words.map(w => w?.called ?? (typeof w === 'object' ? w?.constructor?.name : w)).join(', ')}) ${new Error().stack.split('\n').slice(2, 5).map(line => line.trim().replace(/https?:\/\/[^/]*/, '')).join(' < ')}`); return answer }
+  }
+  draw(); draw(); for (const name of names) if (own[name]) gl[name] = own[name]; else delete gl[name]
+  return found.join('\n') || 'not in the next frame'
+}
+
 /**
  * How long each program takes by itself, from its text until the card can use it, and then until it has drawn once into
  * as many pictures as it writes: Windows makes a program once more when it is first used for more than one.
@@ -85,7 +96,7 @@ async function tryStep(step) {
   await Promise.race([sky.whole, nap(240_000)]); const whole = Math.round(performance.now() - start); await nap(300)
   if (doing.includes('start')) await say('start', { step, view: views[0], first, whole, laps: took, stalls: stop(), world: sky.world?.took, megabytes: Math.round(sky.bytes / 1048576) }); else stop()
   for (const view of views) {
-    let t = 0; const draw = () => sky.draw(moment(view, t += 1 / 60, sky)), wrong = () => { const e = gl.getError(); if (e) once(`WebGL says ${e} in ${view}, ${step}`) }
+    let t = 0; const draw = () => sky.draw(moment(view, t += 1 / 60, sky)), wrong = () => { const e = gl.getError(); if (e) once(`WebGL says ${e} in ${view}, ${step}: ${blame(gl, draw)}`) }
     const loop = async seconds => { const all = [], script = [], from = performance.now(); let last = from; while (performance.now() - from < seconds * 1000) { await frame(); const now = performance.now(); all.push(now - last); last = now; draw(); script.push(performance.now() - now) } return { frames: all.length, between: { middle: middle(all.slice(5)), slow: middle(all.slice(5), 0.95), slowest: middle(all.slice(5), 1) }, script: { middle: middle(script.slice(5)), slow: middle(script.slice(5), 0.95) } } }
     if (doing.includes('pictures')) {
       for (let i = 0; i < 26; i++) { draw(); if (i % 3 === 2) await finished(gl) }
