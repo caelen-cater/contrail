@@ -1,3 +1,4 @@
+import ContrailLook
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -13,8 +14,8 @@ struct PasteButton: UIViewRepresentable {
         let look = UIPasteControl.Configuration()
         look.cornerStyle = .capsule
         look.displayMode = .labelOnly
-        look.baseBackgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.125, green: 0.167, blue: 0.22, alpha: 1) : UIColor(red: 0.943, green: 0.947, blue: 0.951, alpha: 1) }
-        look.baseForegroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.95, green: 0.97, blue: 0.98, alpha: 1) : UIColor(red: 0.047, green: 0.094, blue: 0.149, alpha: 1) }
+        look.baseBackgroundColor = UIColor(Paper.tintOnGround)
+        look.baseForegroundColor = UIColor(Paper.ink)
         let control = UIPasteControl(configuration: look)
         control.target = context.coordinator
         return control

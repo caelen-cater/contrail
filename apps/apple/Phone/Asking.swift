@@ -56,7 +56,7 @@ struct AskPicture: View {
                 .overlay { LinearGradient(colors: [.black.opacity(0.36), .black.opacity(0.7)], startPoint: .top, endPoint: .bottom) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(4).background(Color(.sRGB, red: 10 / 255, green: 14 / 255, blue: 20 / 255), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(4).background(Color(Tokens.Sheet.frame), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.09), lineWidth: 1) }
         .accessibilityElement(children: digits == nil ? .ignore : .contain)
     }
@@ -66,7 +66,7 @@ struct AskPicture: View {
             Text("SOMEONE NEW").typed(Mona(10.5, weight: 640, width: 112, spacing: 0.1), most: 1.3).foregroundStyle(.white.opacity(0.7))
             Text(view.me).typed(Mona(19, weight: 640, width: 112, cut: 40), most: 1.4).lineLimit(2).padding(.top, 5)
             Text("wants to share here").typed(Mona(13.5, weight: 440, width: 102), most: 1.4).foregroundStyle(.white.opacity(0.86)).padding(.top, 1)
-            if let digits { Digits(digits, line: .white.opacity(0.24), wrong: Color(.sRGB, red: 1, green: 0.66, blue: 0.62), answer: answer).padding(.top, 10) }
+            if let digits { Digits(digits, line: .white.opacity(0.24), wrong: Paper.problemOnDark, answer: answer).padding(.top, 10) }
             TimeTrail(until: until, line: .white.opacity(0.14), ink: .white).padding(.top, 14).padding(.bottom, 14)
         }
         .foregroundStyle(.white).padding(.horizontal, 18).padding(.top, 16).frame(maxWidth: .infinity, alignment: .leading)

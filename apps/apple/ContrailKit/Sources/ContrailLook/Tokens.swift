@@ -1,4 +1,5 @@
-// Made from design/tokens.json by apps/apple/scripts/tokens.mjs. Change that file, not this one.
+// Made by apps/apple/scripts/tokens.mjs from design/tokens.json and the style sheets of the display and of the page that
+// sends. Change those, not this one.
 import SwiftUI
 
 public enum Tokens {
@@ -23,6 +24,44 @@ public enum Tokens {
         public static let bad = Color(.sRGB, red: 0.8392, green: 0.2000, blue: 0.1647)
         public static let black = Color(.sRGB, red: 0.0000, green: 0.0000, blue: 0.0000)
         public static let white = Color(.sRGB, red: 1.0000, green: 1.0000, blue: 1.0000)
+    }
+
+    /// The colours of the display's face and of the page's card that are no tokens.
+    public enum Sheet {
+        /// A pane over video: the question, the small code, a notice.
+        public static let glass = SIMD3<Double>(14, 22, 34) / 255
+        /// What is written on it.
+        public static let glassInk = SIMD3<Double>(244, 248, 251) / 255
+        /// Under a small QR code.
+        public static let glassPlate = SIMD3<Double>(226, 234, 241) / 255
+        /// The shadow of a pane.
+        public static let glassShadow = SIMD3<Double>(2, 6, 12) / 255
+        /// The dot of a notice.
+        public static let notice = SIMD3<Double>(255, 122, 92) / 255
+        /// The mark in it.
+        public static let noticeInk = SIMD3<Double>(43, 10, 4) / 255
+        /// Ink on a bright sky.
+        public static let faceDark = SIMD3<Double>(12, 24, 38) / 255
+        /// Ink on a deep one.
+        public static let faceLight = SIMD3<Double>(244, 248, 251) / 255
+        /// Around light ink.
+        public static let faceHalo = SIMD3<Double>(4, 12, 28) / 255
+        /// The card with the code, from dusk.
+        public static let faceGlass = SIMD3<Double>(18, 27, 45) / 255
+        /// Its shadow by day, and that of a card of the page.
+        public static let faceShadow = SIMD3<Double>(8, 18, 34) / 255
+        /// Its shadow from dusk.
+        public static let faceShadowDark = SIMD3<Double>(2, 6, 12) / 255
+        /// What a dark sky is shaded with, behind words.
+        public static let faceDeep = SIMD3<Double>(4, 10, 22) / 255
+        /// Paper by moonlight.
+        public static let faceDim = SIMD3<Double>(198, 207, 221) / 255
+        /// Behind a code that is typed on the sky.
+        public static let skyShade = SIMD3<Double>(6, 20, 60) / 255
+        /// Under the card.
+        public static let cardShadow = SIMD3<Double>(6, 16, 34) / 255
+        /// The rim of the small picture of a display.
+        public static let frame = SIMD3<Double>(10, 14, 20) / 255
     }
 
     /// The three streaks of the mark, from the top.

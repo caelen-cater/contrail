@@ -4,10 +4,9 @@ import SwiftUI
 /// The shared parts of the display (the prompt, the small code, a notice) are panes of smoked glass. They stand over
 /// video, so their tint is opaque and nothing is blurred.
 public enum Smoke {
-    static let tint = Color(.sRGB, red: 14 / 255, green: 22 / 255, blue: 34 / 255)
-    static let ink = Color(.sRGB, red: 244 / 255, green: 248 / 255, blue: 251 / 255)
+    static let tint = Color(Tokens.Sheet.glass), ink = Color(Tokens.Sheet.glassInk)
     static let soft = ink.opacity(0.72), hair = ink.opacity(0.14)
-    static let plate = Color(.sRGB, red: 226 / 255, green: 234 / 255, blue: 241 / 255)
+    static let plate = Color(Tokens.Sheet.glassPlate)
 }
 
 extension View {
@@ -22,7 +21,7 @@ extension View {
                 .overlay(shape.strokeBorder(
                     LinearGradient(colors: [.white.opacity(0.24), .white.opacity(0.09), .white.opacity(0.09)], startPoint: .top, endPoint: .bottom), lineWidth: max(0.5, 0.12 * vmin)
                 ))
-                .shadow(color: Color(.sRGB, red: 2 / 255, green: 6 / 255, blue: 12 / 255).opacity(0.42), radius: 2.5 * vmin, y: 1.6 * vmin)
+                .shadow(color: Color(Tokens.Sheet.glassShadow).opacity(0.42), radius: 2.5 * vmin, y: 1.6 * vmin)
         }
     }
 }
@@ -153,8 +152,8 @@ struct NoticeView: View {
 
     var body: some View {
         HStack(spacing: 1.8 * vmin) {
-            Text("!").mona(Mona(2.7 * vmin, weight: 800, cut: 44)).foregroundStyle(Color(.sRGB, red: 0.17, green: 0.04, blue: 0.016))
-                .frame(width: 4.1 * vmin, height: 4.1 * vmin).background(Color(.sRGB, red: 1, green: 0.478, blue: 0.361), in: Circle())
+            Text("!").mona(Mona(2.7 * vmin, weight: 800, cut: 44)).foregroundStyle(Color(Tokens.Sheet.noticeInk))
+                .frame(width: 4.1 * vmin, height: 4.1 * vmin).background(Color(Tokens.Sheet.notice), in: Circle())
             Text(text).mona(Mona((text.count > 90 ? 3.2 : 3.6) * vmin, weight: 500, width: 104, cut: 44)).foregroundStyle(Smoke.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }

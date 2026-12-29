@@ -30,8 +30,8 @@ public final class FaceInk {
     /// How long the sky behind the name has to ask for the other ink before it gets it, in seconds.
     private static let hold = 55.0
 
-    public static let dark = SIMD3<Double>(12, 24, 38) / 255, light = SIMD3<Double>(244, 248, 251) / 255
-    private static let deep = SIMD3<Double>(4, 10, 22) / 255, white = SIMD3<Double>(1, 1, 1), dim = SIMD3<Double>(198, 207, 221) / 255
+    public static let dark = Tokens.Sheet.faceDark, light = Tokens.Sheet.faceLight
+    private static let deep = Tokens.Sheet.faceDeep, white = SIMD3<Double>(1, 1, 1), dim = Tokens.Sheet.faceDim
 
     public init() {}
 
@@ -88,7 +88,7 @@ extension Color {
 extension View {
     /// Words that stand straight on the sky: a halo of the other ink, and a soft shade of the sky's own making behind them.
     public func standsOnSky(isLight: Bool, halo: Double, size: CGFloat, shade: FaceInk.Shade, reach: CGSize) -> some View {
-        let glow = isLight ? Color(.sRGB, red: 4 / 255, green: 12 / 255, blue: 28 / 255) : .white
+        let glow = isLight ? Color(Tokens.Sheet.faceHalo) : .white
         return foregroundStyle(Color(isLight ? FaceInk.light : FaceInk.dark))
             .shadow(color: glow.opacity(halo), radius: size * 0.25)
             .background {

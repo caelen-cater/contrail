@@ -8,8 +8,11 @@ public enum Paper {
     public static let ink = both(Tokens.Colour.textOnHaze, Tokens.Colour.textOnInk), soft = both(Tokens.Colour.textOnHazeSoft, Tokens.Colour.textOnInkSoft)
     /// Under a control, under one that is pressed, between two parts, and under a trail.
     public static let tint = veil(0.06, 0.08), press = veil(0.12, 0.15), line = veil(0.12, 0.14), track = veil(0.16, 0.2)
+    /// The tint as it looks on the ground, for what cannot be seen through.
+    public static let tintOnGround = both(mix(Tokens.Colour.hazeRaised, Tokens.Colour.ink, 0.06), mix(Tokens.Colour.ink, .white, 0.08))
     /// The token is made for large marks. Text in it needs a little more contrast.
-    public static let problem = both(mix(Tokens.Colour.bad, .black, 0.16), mix(Tokens.Colour.bad, .white, 0.55))
+    public static let problem = both(mix(Tokens.Colour.bad, .black, 0.16), problemOnDark)
+    public static let problemOnDark = mix(Tokens.Colour.bad, .white, 0.55)
 
     public static let radius: CGFloat = 28
 
@@ -80,7 +83,7 @@ extension View {
 
     /// The card itself.
     public func paper(radius: CGFloat = Paper.radius) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous), shade = Color(.sRGB, red: 6 / 255, green: 16 / 255, blue: 34 / 255)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous), shade = Color(Tokens.Sheet.cardShadow)
         return background(Paper.ground, in: shape).clipShape(shape)
             .overlay { shape.strokeBorder(Paper.both(.clear, .white.opacity(0.08)), lineWidth: 1).allowsHitTesting(false) }
             .background { shape.fill(shade.opacity(0.4)).padding(.horizontal, 26).offset(y: 14).blur(radius: 24) }
