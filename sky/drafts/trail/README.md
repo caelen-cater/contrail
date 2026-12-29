@@ -6,7 +6,7 @@ from the time and a seed. Nothing is loaded, nothing is kept from frame to frame
 
 `index.html?shot=beside` plays a shot in any browser. The shots are in `stand/shots.js`, `&quality=best|good|plain|least`
 sets the step, `?shot=look&age=20&far=120&round=60` shows a trail of any age from any side and
-`?shot=round` the aircraft alone.
+`?shot=round` the aircraft alone. `&count=1` shows instead of light how many strides, looks and lit steps each ray took.
 
 | File | What it is |
 | --- | --- |
@@ -88,7 +88,7 @@ more a minute later. WebKit on the same Mac needs the same.
 | along (2 minutes old, 400 m away, all of the picture) | 107 | 44 | 25 | 18 |
 
 In step best: above 19, evening 24, night 19, snow 15, rain 15, drizzle 15, inside a cloud 35. Everything is ready after
-1.1 seconds, the first picture and the stand-in included. The aircraft's meshes take 3 MB on the card, the grain 13 MB.
+1.1 to 1.8 seconds, the first picture and the stand-in included. The aircraft's meshes take 3 MB on the card, the grain 13 MB.
 
 Vapour is soft, so good looks like best unless one stops the picture, and even least holds up in motion. A trail that
 fills the picture is what costs. On built-in graphics that means least for close views and good for the view from the
