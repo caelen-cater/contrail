@@ -101,7 +101,7 @@ const makeBend = gl => program(gl, WHOLE, `
       }
       s = vec2(size * max(empty ? -${FAR * 1.85}.0 : -${FAR}.0, ${MELT}.0 * log(max(s.r, empty ? 1e-30 : 1e-6)) - ${LESS}.0), s.r > 1e-6 ? s.g / s.r : 0.5);
       float sides = textureLod(billows, at / (${BEND}.0 * size) + vec3(0.55, 0.23, 0.87), 1.0).g;
-      s.g = clamp(s.g + 0.75 * smoothstep(0.62, 0.35, sides) , 0.0, 1.0);
+      s.g = clamp(s.g + 0.8 * smoothstep(0.62, 0.35, sides) - 0.25 * smoothstep(0.7, 0.9, sides), -1.0, 1.0); // from heads that boil to shreds
       if (level > 0.5) s.r = min(s.r, (at.y - box.w) * 1.1 + 25.0 * size);
       bent = vec4(s, 0.0, 1.0);
     }`, 'bend')
@@ -120,7 +120,7 @@ const makeLamp = gl => program(gl, WHOLE, `
     in vec2 uv; uniform sampler3D shell; uniform float height; uniform vec4 box; uniform vec3 part, sunTowards, soft; // part: where the layer's floors are in the shell; soft: from which depth to which, and how thick it is
     vec3 inPart(vec3 at) { return vec3(at.xz / box.x, part.x + clamp((at.y - box.y) / (box.z - box.y), part.z, 1.0 - part.z) * part.y); }
     layout(location = 0) out vec4 lamp;
-    float dense(vec3 at) { return soft.z * smoothstep(soft.x, soft.y, textureLod(shell, inPart(at), 0.0).r); }
+    float dense(vec3 at) { vec2 s = textureLod(shell, inPart(at), 0.0).rg; return soft.z * smoothstep(soft.x, soft.y, s.r) * (1.0 - 0.6 * max(s.g, 0.0)); }
     float along(vec3 at, vec3 way, float far, int steps) {
       float sum = 0.0, last = 0.0;
       for (int i = 0; i < steps; i++) {

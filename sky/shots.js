@@ -91,7 +91,7 @@ export const SHOTS = {
   journey: moving((t, sky) => ({ ...journey(t / 20, sky.places, { time: 100 + t }), weather: opening(t / 20), flights: [] })),
   /** Along the flank of a large cloud, a stone's throw away from it. */
   close: moving((t, sky) => {
-    const moment = { time: 300, weather: { scene: 'heaped', seed: 5, wind: [0, 0], ice: 0.3 } }, high = 2600
+    const moment = { time: 300, weather: { scene: 'heaped', seed: +(new URLSearchParams(location.search).get('seed') ?? 3), wind: [0, 0], ice: 0.3 } }, high = 2600
     if (closest === null) for (let r = 0; closest === null && r < 24000; r += 25) for (let k = 0; k < 8; k++) { const [x, , z] = towards(k * 45, 0).map(v => v * r); if (sky.depth(moment, [x, high, z]) > -150) { closest = [x, z, k * 45]; break } }
     const [x, z, way] = closest ?? [0, 0, 0], side = towards(way + 90, 0), at = add([x, high + fallAt(x, z), z], side, -220 + 26 * t)
     return { ...moment, time: 300 + t, camera: { position: at, forward: towards(way + 62, 7), fov: 55 }, sun: { towards: towards(way + 150, 34) }, flights: [] }

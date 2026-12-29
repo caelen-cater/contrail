@@ -7,26 +7,42 @@
 import { clamp, dice as chance, smooth as slope } from '../math.js'
 const TURN = 6.283185307
 
-// A cloud is a low plate with an uneven edge, and on it towers in groups, the highest near the middle.
-function heap(bodies, random, x, z, wide, tall, { least = 110, lean = 0.12 } = {}) {
-  const turn = random() * Math.PI, long = 1 + random() * 0.8
+// A cloud: a low, bent foot of a few lobes with a frayed edge, and heads that rise from it wherever the air rises just
+// now, the tallest seldom in the middle. A head is a tower with smaller domes on its shoulders. `grow`: from 1, all heads
+// boil, to 0, a cloud that has stopped, flat, smooth and torn.
+function heap(bodies, random, x, z, wide, tall, { least = 110, lean = 0.12, grow = 1 } = {}) {
+  const turn = random() * Math.PI, long = 1.15 + random() * 0.75, bent = (random() - 0.5) * 1.3, between = (a, b) => a + (b - a) * random()
   const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1
-  const put = (u, v, round, high) => bodies.push({ cloud, x: x + u * Math.cos(turn) - v * Math.sin(turn), z: z + u * Math.sin(turn) + v * Math.cos(turn), round, high, lean })
-  // One level base without holes, from its middle outwards, frayed only at its edge.
-  const plate = Math.round(5 + wide / 130), first = random() * TURN
-  if (wide > 260) for (const [u, share] of [[0, 0.62], [0.62, 0.42], [-0.62, 0.42]]) put(u * wide * long, 0.12 * u * wide, wide * share * (0.92 + 0.16 * random()), Math.min(tall * 0.5, wide * share * 0.8))
-  for (let i = 0; i < plate; i++) {
-    const out = Math.sqrt((i + 0.4 + 0.6 * random()) / plate), way = first + i * 2.39996 + 0.7 * (random() - 0.5), round = Math.max(least, wide * (0.22 + 0.2 * random()))
-    put(Math.cos(way) * out * wide * 1.05 * long, Math.sin(way) * out * wide * 1.05 / long, round, Math.min(tall * 0.5, round * (0.55 + 0.5 * random())))
+  const put = (u, v, round, high, more) => bodies.push({ cloud, x: x + u * Math.cos(turn) - v * Math.sin(turn), z: z + u * Math.sin(turn) + v * Math.cos(turn), round, high, lean, ...more })
+  const line = s => [(s - 0.5) * 2 * wide * long * 0.72, wide * bent * (0.25 - (2 * s - 1) ** 2)]   // the foot's middle line
+  const lobes = Math.max(1, Math.round(1.4 + wide / 240)), girths = []
+  for (let i = 0; i < lobes; i++) {
+    const s = lobes > 1 ? i / (lobes - 1) : 0.5, [u, v] = line(s), round = girths[i] = Math.max(least, wide * between(0.36, 0.62) * (1 - 0.35 * Math.abs(2 * s - 1) ** 2))
+    put(u + between(-0.1, 0.1) * wide, v + between(-0.22, 0.22) * wide, round, Math.min(tall * 0.42, round * between(0.42, 0.72)), { weak: 0.3 - 0.35 * grow })
   }
-  const groups = Math.max(1, Math.round(wide / 330 * (0.7 + 0.6 * random())))
-  for (let g = 0; g < groups; g++) {
-    const out = g ? 0.25 + 0.55 * random() : 0.12, way = random() * TURN, cu = Math.cos(way) * out * wide * long, cv = Math.sin(way) * out * wide / long
-    const high = tall * (g ? 0.4 + 0.45 * random() : 1), across = Math.max(least * 1.2, wide * (0.28 + 0.16 * random()), high * 0.34)
-    for (let i = 0, many = Math.round(3 + across / 70); i < many; i++) {
-      const o = Math.sqrt(random()), w = random() * TURN, round = Math.max(least, across * (0.4 + 0.3 * random()) * (1.05 - 0.4 * o))
-      put(cu + Math.cos(w) * o * across, cv + Math.sin(w) * o * across, round, Math.max(round * 0.7, high * (1 - 0.55 * o * o) * (0.72 + 0.28 * random())))
-    }
+  for (let i = Math.round(2 + wide / 170); i > 0; i--) {
+    const s = random(), [u, v] = line(s), side = random() < 0.5 ? -1 : 1, girth = girths[Math.min(lobes - 1, Math.floor(s * lobes))]
+    put(u + between(-0.35, 0.35) * wide, v + side * girth * between(0.7, 1.15), Math.max(least * 0.85, wide * between(0.13, 0.26)), Math.max(least * 0.8, wide * between(0.09, 0.22)), { weak: between(0.35, 0.9) })
+  }
+  const heads = Math.max(1, Math.round((0.6 + wide / 300) * between(0.75, 1.35))), peak = between(0.12, 0.88)
+  for (let g = 0; g < heads; g++) {
+    const s = g ? random() : peak, [u, v] = line(s), off = Math.abs(s - peak), girth = girths[Math.min(lobes - 1, Math.floor(s * lobes))]
+    const high = tall * (g ? Math.max(0.3, between(0.42, 0.98) - 0.5 * off) : 1), boils = grow * between(0.25, 1.1), cu = u, cv = v + between(-0.55, 0.55) * girth
+    const round = Math.max(least * 1.3, Math.min(girth * 0.9, high * between(0.38, 0.62)))
+    put(cu, cv, round, high, { weak: -boils })
+    if (high < least * 2.2) continue
+    // Domes on its shoulders, and a lower neighbour that it has grown out of.
+    for (let k = Math.round(between(3, 6)); k > 0; k--) { const w = random() * TURN, up = between(-0.7, 0.5), r = round * between(0.42, 0.68), out = round * Math.sqrt(1 - Math.min(0.9, up * up)) * between(0.7, 0.95), y = Math.max(r * 0.6, high - round + up * round); put(cu + Math.cos(w) * out + lean * 0, cv + Math.sin(w) * out, r, y + r, { low: y - r, edge: r, weak: -boils }) }
+    const w = random() * TURN, r = round * between(0.75, 1.05); put(cu + Math.cos(w) * r, cv + Math.sin(w) * r, r, high * between(0.45, 0.75), { weak: 0.15 - 0.6 * boils })
+  }
+}
+
+// A small one: a few shreds that hang together, hardly begun or nearly gone.
+function scrap(bodies, random, x, z, wide, { least = 110, lean = 0.3 } = {}) {
+  const turn = random() * 0.9 - 0.3, cloud = bodies.clouds = (bodies.clouds ?? 0) + 1, between = (a, b) => a + (b - a) * random(), whole = between(0.25, 0.7)
+  for (let i = Math.round(3 + wide / 55); i > 0; i--) {
+    const u = between(-1, 1) * wide * 1.35, v = between(-1, 1) * wide * 0.6, out = Math.abs(u) / wide / 1.35, round = Math.max(least * 0.8, wide * between(0.32, 0.6) * (1 - 0.35 * out)), low = between(-20, 90) + 60 * out
+    bodies.push({ cloud, x: x + u * Math.cos(turn) - v * Math.sin(turn), z: z + u * Math.sin(turn) + v * Math.cos(turn), round, low, high: low + Math.max(90, round * between(0.7, 1.5)), edge: Math.min(round, 80), lean, weak: whole + 0.45 * out })
   }
 }
 
@@ -90,11 +106,12 @@ export const KINDS = {
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
         const x = (i + 0.5 + (random() - 0.5) * 0.9) * cell, z = (j + 0.5 + (random() - 0.5) * 0.9) * cell, luck = random()
         if (luck < empty) continue
-        const wide = luck > large ? 950 + 650 * random() : luck > 0.62 - 0.34 * amount ? 420 + 480 * random() ** 1.3 : 210 + 210 * random()
-        heap(bodies, random, x, z, wide, Math.min(1350 * tall, (130 + wide * (0.6 + 0.45 * random())) * tall))
+        const wide = luck > large ? 950 + 650 * random() : luck > 0.62 - 0.34 * amount ? 420 + 480 * random() ** 1.3 : 210 + 210 * random(), grow = random() < 0.22 ? 0 : 0.35 + 0.75 * random()
+        if (wide < 330) scrap(bodies, random, x, z, wide)
+        else heap(bodies, random, x, z, wide, Math.min(1350 * tall, (130 + wide * (0.5 + 0.4 * random()) * (0.45 + 0.55 * Math.min(1, grow * 1.6))) * tall), { grow })
         for (let k = Math.floor(random() * 1.9); k > 0; k--) {
-          const way = random() * 6.28, far = wide * 1.5 + random() * 900, small = 150 + 170 * random()
-          heap(bodies, random, x + Math.cos(way) * far, z + Math.sin(way) * far, small, small * (0.6 + 0.4 * random()) * Math.min(1.2, tall))
+          const way = random() * 6.28, far = wide * 1.7 + random() * 900
+          scrap(bodies, random, x + Math.cos(way) * far, z + Math.sin(way) * far, 130 + 190 * random())
         }
       }
       return bodies
@@ -199,12 +216,16 @@ export const KINDS = {
     keeps: 0.4,
     shape: () => ({ below: 50, above: 3550, floors: 48 }),
     fill(random, { across }) {
-      const bodies = [], cell = 2400, n = across / cell, open = swell(across), more = { least: 150 }
+      const bodies = [], cell = 2400, n = across / cell, open = swell(across), rises = swell(across, 3), more = { least: 150, lean: 0.16 }
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        const x = (i + 0.5 + (random() - 0.5)) * cell, z = (j + 0.5 + (random() - 0.5)) * cell, luck = random(), gap = open(x, z) * 2.8
-        if (luck < 0.18 + 0.27 * gap) { if (random() < 0.35) heap(bodies, random, x, z, 260 + 260 * random(), 220 + 250 * random(), more); continue }
-        const large = luck > 0.93 - 0.05 * gap, wide = large ? 1300 + 700 * random() : 700 + 900 * random()
-        heap(bodies, random, x, z, wide, large ? 1900 + 1400 * random() : 420 + wide * (0.35 + 0.45 * random()), { ...more, lean: 0.16 })
+        const x = (i + 0.5 + (random() - 0.5)) * cell, z = (j + 0.5 + (random() - 0.5)) * cell, luck = random(), gap = open(x, z), lift = rises(x, z)
+        // Broad, calm sheets that have spread out under warmer air, shreds in the gaps, and towers, more of them where all of the air rises.
+        if (luck > 0.16 + 0.42 * gap) for (let k = 0; k < 4; k++) { const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1, round = 520 + 620 * random(), high = 300 + 260 * random() + 160 * Math.max(0, lift); bodies.push({ cloud, x: x + (random() - 0.5) * cell * 1.15, z: z + (random() - 0.5) * cell * 1.15, round, high, low: 20 + 60 * random(), edge: Math.min(round * 0.5, high * 0.48), lean: 0, weak: 0.05 + 0.4 * random() }) }
+        else if (random() < 0.7) for (let k = Math.floor(2 + 4 * random()); k > 0; k--) { const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1, round = 150 + 260 * random(), low = 120 + 320 * random(); bodies.push({ cloud, x: x + (random() - 0.5) * cell, z: z + (random() - 0.5) * cell, round, low, high: low + 120 + 170 * random(), edge: 90, lean: 0.4, weak: 0.7 + 0.3 * random() }) }
+        const up = random() - 0.30 * lift + 0.55 * Math.max(0, gap)
+        if (up < 0.13) heap(bodies, random, x, z, 1250 + 800 * random(), 1700 + 1500 * random(), { ...more, grow: 0.7 + 0.4 * random() })
+        else if (up < 0.42) heap(bodies, random, x, z, 700 + 800 * random(), 750 + 700 * random(), { ...more, grow: 0.3 + 0.7 * random() })
+        else if (up < 0.62) heap(bodies, random, x, z, 420 + 500 * random(), 420 + 380 * random(), { ...more, grow: 0.6 * random() })
       }
       return bodies
     },
@@ -238,11 +259,11 @@ export function makePlan(layer) {
     // What the bodies are at a time: `r` and `h` are round and high as they are then, `weak` how torn.
     at(time) {
       for (const b of bodies) {
-        b.r = b.round; b.h = b.high; b.torn = b.weak ?? 1 - slope(160 * size, 420 * size, b.high)
+        b.r = b.round; b.h = b.high; b.torn = Math.max(b.weak ?? 0, b.low === undefined ? 1 - slope(90 * size, 330 * size, b.high) : -1)
         if (living) {
           const [long, start] = lives[b.cloud], x = (time / long + start) % 1, life = slope(0, 0.32, x) * (1 - slope(0.6, 1, x)), strong = keeps + (1 - keeps) * life, less = 260 * size
           b.r = (b.round + less) * Math.sqrt(strong) - less; b.h = (b.low ?? 0) + (b.high - (b.low ?? 0)) * (0.3 + 0.7 * strong)
-          b.torn = Math.max(b.torn, x > 0.5 ? 1 - strong : 0.6 * (1 - strong))
+          b.torn = Math.max(b.torn, x > 0.5 ? 1 - strong : 0.4 * (1 - strong)) - (x < 0.4 ? 0.5 * life : 0)
         }
       }
       return plan
