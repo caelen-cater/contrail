@@ -113,7 +113,7 @@ jobs:
     if: ${{ !inputs.only || contains(inputs.only, 'tv') }}
     needs: [core, media, web]
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 80
     concurrency: { group: 'apple-tv-${{ github.ref }}', cancel-in-progress: false }
     defaults:
       run:
