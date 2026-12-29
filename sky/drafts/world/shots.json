@@ -16,5 +16,6 @@
   {"name": "p-house-2", "page": "index.html?film=1&shot=house&step=2", "width": 1920, "height": 1080, "from": 2, "fps": 30, "measure": true, "stills": [2, 4]},
   {"name": "p-house-1", "page": "index.html?film=1&shot=house&step=1", "width": 1920, "height": 1080, "from": 2, "fps": 30, "measure": true, "stills": [4]},
   {"name": "p-night-2", "page": "index.html?film=1&shot=night&step=2", "width": 1920, "height": 1080, "from": 1, "fps": 30, "measure": true},
-  {"name": "p-descent-2", "page": "index.html?film=1&shot=descent&step=2", "width": 1920, "height": 1080, "from": 3, "fps": 30, "measure": true}
+  {"name": "p-descent-2", "page": "index.html?film=1&shot=descent&step=2", "width": 1920, "height": 1080, "from": 3, "fps": 30, "measure": true},
+  {"name": "small", "page": "index.html?film=1&shot=descent&step=1", "width": 640, "height": 360, "from": 3, "seconds": 0.1, "fps": 30, "stills": [3, 5, 8], "measure": true}
 ]

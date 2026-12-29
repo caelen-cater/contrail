@@ -15,14 +15,15 @@ void main() {
   vec4 fact = factsAt(p); vec2 hp = p - homeSpot.xy; hp = vec2(hp.x * homeSpot.z - hp.y * homeSpot.w, hp.x * homeSpot.w + hp.y * homeSpot.z); float plot = plotAt(hp);
   Field f = fieldAt(bend(p)); Use u = useOf(f); float luck = u.luck, rows, tall = luck < .56 ? .16 : luck < .70 ? .34 : luck < .78 ? .55 : luck < .84 ? .2 : luck < .95 ? .6 : .05; vec3 colour = cropOf(f.id, luck, rows);
   vec4 g2 = textureLod(grain, p / 173. + .3, 0.), g1 = textureLod(grain, p / 1370., 0.); colour *= 1. + .5 * (g2.g - .5) + .55 * (g1.r - .5);
+  if (fact.z > .1) { colour = mix(colour, mix(vec3(.050, .085, .027), vec3(.080, .105, .040), smoothstep(.35, .7, g2.g)), smoothstep(.15, .5, fact.z)); tall = mix(tall, .11, smoothstep(.15, .5, fact.z)); }
   if (plot > 0.) { tall = .20 * smoothstep(2.5, .4, plot); colour = mix(vec3(.040, .080, .020), vec3(.058, .100, .028), g2.g); if (boxAt(hp - vec2(.4, 1.), vec2(5.8, 11.)) < .3 || boxAt(hp - vec2(8.3, -2.5), vec2(5.2, 4.6)) < .3) grow = 0.; }
   else if (plot > -9.) { tall = mix(tall, .42, .8); colour = mix(colour, vec3(.085, .110, .038), .7); }
-  if (fact.x < 3. || fact.y < .5 || fact.z > .3 && plot < 0.) grow = 0.;
+  if (fact.x < 3. || fact.y < .5 + 2.6 * step(.5, fact.z)) grow = 0.;
   float size = tall * (.55 + .9 * unit(again(hb + 1u))) * grow * smoothstep(.0, .3, fact.y - .5); if (size < .01) { gl_Position = vec4(2., 2., 2., 1.); rel = n = tone = vec3(0.); up = 0.; root = p; return; }
   vec2 dir = vec2(cos(a), sin(a)), q = p + (vec2(unit(again(hb + 2u)), unit(again(hb + 3u))) - .5) * ${CELL} * 1.6; float wide = (.006 + .0035 * away * .12) * (1. + tall);
   float gust = sin(time * 1.7 + dot(q, vec2(.35, .22)) + 2. * sin(time * .31 + q.x * .05)) * .5 + .5; vec2 lean = dir * (.25 + .5 * unit(again(hb + 4u))) + vec2(.8, .45) * (.12 + .38 * gust); float t = k == 2 ? 1. : 0.;
   vec2 at = q + (k == 2 ? lean * size : vec2(-dir.y, dir.x) * wide * (k == 0 ? -1. : 1.)); up = t; root = q; rel = fromEye(at, heightAt(q) + t * size * .92, eye);
-  n = normalize(vec3(dir.x * .55, .8, dir.y * .55)); tone = colour * mix(vec3(.9), vec3(1.25, 1.12, .95), unit(again(hb + 5u))); gl_Position = turn * vec4(rel, 1.);
+  n = normalize(vec3(dir.x * .55, .8, dir.y * .55)); tone = colour * mix(vec3(1.05), vec3(1.5, 1.38, 1.1), unit(again(hb + 5u))); gl_Position = turn * vec4(rel, 1.);
 }`
 const FRAGMENT = air => `
 in vec3 rel; flat in vec3 n, tone; in float up; flat in vec2 root; layout(location = 0) out vec4 o; ${EARTH} ${MAP} ${DICE} ${air} ${HOME} uniform sampler2D grain; uniform float lampLight;
@@ -30,7 +31,7 @@ void main() {
   float tip = clamp(up, 0., 1.); // a blade is thinner than a pixel, and at its rim the card guesses beyond it
   vec3 at = eye + rel, v = normalize(rel), m = normalize(n), to = sunTo.y < -.02 ? moonTo : sunTo; float w; int l = mapFor(root, 0, w); float dark = smoothstep(.5, -.5, textureLod(shades, onMap(l, root), 0.).r) * shadeAt(at);
   vec3 sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02); float through_ = pow(max(dot(v, to), 0.), 3.) * tip;
-  vec3 c = tone * (sun * dark * (max(dot(m, to), 0.) * .8 + .25 * to.y + through_ * 1.2) + skyAt(at, vec3(0., 1., 0.)) * (.55 + .45 * tip)) / PI * (.78 + .5 * tip) + tone * homeGlow(at, vec3(0., 1., 0.)) * (.5 + 1. * tip) + tone * lampLight * textureLod(facts, onMap(l, root), 0.).w;
+  vec3 c = tone * (sun * dark * (max(dot(m, to), 0.) * .8 + .25 * to.y + through_ * 1.2) + skyAt(at, vec3(0., 1., 0.)) * (.55 + .45 * tip)) / PI * (.9 + .4 * tip) + tone * homeGlow(at, vec3(0., 1., 0.)) * (.5 + 1. * tip) + tone * lampLight * textureLod(facts, onMap(l, root), 0.).w;
   vec4 a = airTo(at); o = vec4(c * a.w + a.rgb, 1.);
 }`
 

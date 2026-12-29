@@ -235,7 +235,8 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
     }
     // How high the houses stand, in steps of 12.5 cm, for the shadows they throw
     const tall = new Uint8Array(size2)
-    if (level < 2) for (const [x, z, yaw, w, d, high] of houses) {
+    const [lx, lz] = home.look, holy = church ? [[church.x, church.z, church.yaw, 24, 10.5, 6.5], [church.x - 15 * Math.cos(church.yaw), church.z + 15 * Math.sin(church.yaw), church.yaw, 7, 7, 17.5]] : []
+    if (level < 2) for (const [x, z, yaw, w, d, high] of [...houses, ...holy, [home.x - lx, home.z - lz, home.yaw + Math.PI / 2, 12, 8, 3.75], [home.x + lz * 8.2 - lx * 3.6, home.z - lx * 8.2 - lz * 3.6, home.yaw, 8.6, 5.2, 3]]) {
       const c = Math.cos(yaw), q = Math.sin(yaw)
       splat(x, z, Math.hypot(w, d) / 2 + step, k => {
         const u = map.x(k % n) - x, v = map.z(Math.floor(k / n)) - z, a = Math.abs(u * c - v * q), b = Math.abs(u * q + v * c)

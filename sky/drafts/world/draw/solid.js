@@ -82,7 +82,7 @@ ${EARTH}
 void main() { wet = step(anchor.y, .01); vec3 at = anchor + p; rel = fromEye(at.xz, at.y, eye); m = n; q = uv; tone = look.rgb; stuff = look.a; high = p.y; own = p; gl_Position = turn * vec4(rel, 1.); }`
 
 const SOLID_F = air => `
-in vec3 rel, m; in vec2 q; in vec3 tone; flat in float stuff; in float high; in vec3 own; flat in float wet; uniform float inside; layout(location = 0) out vec4 o; ${SURFACE(air)}
+in vec3 rel, m; in vec2 q; in vec3 tone; flat in float stuff; in float high; in vec3 own; flat in float wet; uniform float inside, homeRoom; layout(location = 0) out vec4 o; ${SURFACE(air)}
 void main() {
   if (inside > .5 && dot(eye - homeAt.xyz, homeLook) > 0.) { // the room is seen through its window and through nothing else
     vec3 h = eye + rel * dot(homeAt.xyz - eye, homeLook) / dot(rel, homeLook) - homeAt.xyz; if (abs(h.x * homeLook.z - h.z * homeLook.x) > homeAt.w || abs(h.y) > 1.36) discard;
@@ -100,10 +100,10 @@ void main() {
   else if (s == 12) { float f = fract(q.y / .16) * .16; c *= (.85 + .3 * unit(dice2(ivec2(int(floor(q.y / .16)), int(floor(q.x / 1.9 + .37 * floor(q.y / .16))))))) * (1. - .4 * between(f, 0., .006, w.y)) * (.9 + .2 * texture(grain, q.yx * vec2(1.7, .2)).g); }
   else if (s == 8) c *= (.7 + .6 * g.g) * (.8 + .4 * g2.r);
   vec3 to = sunTo.y < -.02 ? moonTo : sunTo; vec3 light;
-  if (glow_ > .005 && s != 9 && s != 10) light = vec3(homeLight); // the room of the house: its light is in the colours already
+  if (glow_ > .005 && s != 9 && s != 10) light = vec3(homeRoom); // the room of the house: its light is in the colours already
   else light = lightOn(at, n, max(high, 0.), open) + homeGlow(at, n);
   if (s == 7) { vec3 r = reflect(v, n); r.y = abs(r.y); more = skyIn(r) * (.05 + .95 * pow(1. - abs(dot(v, n)), 5.)); c *= .4; }
-  if (s == 9) more = tone * glow_ * lampLight * 8.; else if (s == 10) { more = textureLod(screen, vec2(q.x, 1. - q.y), max(log2(ww * 256.), 0.)).rgb * homeLight * 1.6; c = vec3(.01); }
+  if (s == 9) { more = tone * glow_ * lampLight * 8.; c *= .12; } else if (s == 10) { more = textureLod(screen, vec2(q.x, 1. - q.y), max(log2(ww * 256.), 0.)).rgb * homeRoom * 1.6; c = vec3(.01); }
   vec4 a = airTo(at); o = vec4((c * light + more) * a.w + a.rgb, 1.);
   if (glow_ > .5 && s == 7) { float f = .04 + .96 * pow(1. - abs(dot(v, n)), 5.); vec3 r = reflect(v, n); r.y = abs(r.y); o = vec4(skyIn(r) * f, f); } // a pane that one looks through
 }`
