@@ -5,28 +5,52 @@ import { EARTH } from '../math.js'
 import { FAR, FAR_CLOUDS } from '../far.js'
 import { program, WHOLE } from '../gl.js'
 
-// What a cloud is, for every shader that asks. A place q has metres of air to the east and south in x and z (the air
-// moves with the wind, so clouds stand still in it) and the height above the round earth in y.
+// What a cloud is, for every shader that asks. The sky has up to MOST layers of cloud, each with a wind of its own. `airOf(n, at)`
+// is a place in the air of layer n, in which its clouds stand still: metres to the east and south in x and z, and the
+// height above the round earth in y.
+export const MOST = 4
 const FORM = `
 uniform sampler3D cloudLamp;
-uniform vec4 cloudBox; // how wide the sky is until it repeats, the bottom and the top of the layer, the base of the clouds
-uniform float cloudThick; uniform vec3 keyFlat; uniform vec2 cloudDrift; // the sun or the moon as it stands over the eye, and how far the air has come
-const float REACH = 130.0; // the billows move the surface by no more than this
-vec3 inBox(vec3 q) { return vec3(q.xz / cloudBox.x, (q.y - cloudBox.y) / (cloudBox.z - cloudBox.y)); }
-vec3 inAir(vec3 at) { return vec3(at.x + cloudDrift.x, heightOf(at), at.z + cloudDrift.y); }
+uniform int cloudLayers;
+uniform vec4 cloudBox[${MOST}];  // how wide the sky is until it repeats, the bottom and the top of the layer, the base of the clouds
+uniform vec4 cloudPart[${MOST}]; // where its floors are in the shell and in the lamp: the first and how many, in shares of the volume
+uniform vec4 cloudForm[${MOST}]; // the size of its heads against a fair cumulus, how far they stand out, how soft it is, how torn
+uniform vec4 cloudLook[${MOST}]; // how much light it takes in a metre, how well light seeps through, whether it has a level base, how much the large waves take
+uniform vec4 cloudWind[${MOST}]; // where its air has got to, once for the piece that repeats, once for the large waves
+uniform vec4 cloudFade[${MOST}]; // how many metres it has shrunk, half a floor, the height at which its water has turned into ice
+uniform vec4 cloudOver;          // the cover over the land: how closed it is, how much light seeps through it, and how much sunlight the thin sheets leave
+uniform vec2 cloudDrift;         // how far the air has come, for the clouds that are only a pattern
+uniform vec3 keyFlat;            // the sun or the moon as it stands over the eye
+const float REACH = 130.0;       // the billows move the surface by no more than this, for clouds of size 1
+vec3 airOf(int n, vec3 at, float high) { return vec3(at.x + cloudWind[n].x, high, at.z + cloudWind[n].y); }
+float riseIn(int n, float y) { return clamp((y - cloudBox[n].y) / (cloudBox[n].z - cloudBox[n].y), cloudFade[n].y, 1.0 - cloudFade[n].y); }
+vec4 lampAt(int n, vec3 q) { return textureLod(cloudLamp, vec3(q.xz / cloudBox[n].x, cloudPart[n].z + cloudPart[n].w * riseIn(n, q.y)), 0.0); }
 `
-// How deep a place lies inside a cloud, in metres, and over how many metres its rim becomes cloudThick. 'wide' is what one
+// How deep a place lies inside a cloud, in metres, and over how many metres its rim becomes thick. 'wide' is what one
 // pixel covers there: finer cells are not drawn. Large clouds are crisp above and soft below, small ones are torn.
 const DEPTH = `
 uniform sampler3D shell, billows;
-vec2 shellAt(vec3 q) { return textureLod(shell, inBox(q), 0.0).rg; }
-float depthAt(vec3 q, vec2 e, float wide, bool near, out float soft, out float crease) {
-  float y = q.y - cloudBox.w, calm = mix(0.3, 1.0, smoothstep(0.0, mix(260.0, 110.0, e.y), y));
+vec2 shellAt(int n, vec3 q) { return textureLod(shell, vec3(q.xz / cloudBox[n].x, cloudPart[n].x + cloudPart[n].y * riseIn(n, q.y)), 0.0).rg; }
+// Clouds dissolve by shrinking. Waves far wider than the piece that repeats make some regions poorer, so that nobody sees it repeat.
+// spare: how much poorer the large weather is far away from home, 0 to 1.
+float lessAt(int n, vec3 q, float spare) {
+  float wave = cloudLook[n].w > 0.0 ? clamp(2.4 * (0.86 - textureLod(billows, vec3((q.xz - cloudWind[n].xy + cloudWind[n].zw) / 61000.0, 0.37).xzy, 0.0).r), 0.0, 1.0) : 0.0;
+  return cloudFade[n].x + cloudLook[n].w * wave + 520.0 * cloudForm[n].x * spare;
+}
+float depthAt(int n, vec3 q, vec2 e, float wide, bool near, out float soft, out float crease) {
+  float size = cloudForm[n].x, level = cloudLook[n].z, high = q.y; q /= size; wide /= size;
+  float y = q.y - cloudBox[n].w / size, calm = mix(1.0, mix(0.3, 1.0, smoothstep(0.0, mix(260.0, 110.0, e.y), y)), level);
   vec4 b = textureLod(billows, q * (20.0 / 32000.0), log2(max(wide, 1.0) / 12.5)) - 0.74;
-  float torn = clamp(e.y + b.r * 1.4 + 0.25 - 0.35 * smoothstep(0.0, 700.0, y), 0.0, 1.0);
+  float torn = clamp(e.y + cloudForm[n].w + b.r * 1.4 + 0.25 - 0.35 * smoothstep(0.0, 700.0, y) * level, 0.0, 1.0), push = calm * cloudForm[n].y;
+  // Ice: no heads, but threads that the wind has drawn out.
+  float ice = smoothstep(-900.0, 700.0, high - cloudFade[n].z);
+  if (ice > 0.0) {
+    vec4 thread = textureLod(billows, vec3(q.x * 0.0000875 + q.z * 0.0000375, q.y * 0.0003, q.z * 0.000625 - q.x * 0.00025), log2(max(wide, 1.0) / 20.0)) - 0.74;
+    b = mix(b, thread * vec4(0.9, 0.6, 0.5, 0.5) - 0.12 * e.y, ice); torn = mix(torn, clamp(0.55 * e.y + 0.45, 0.0, 1.0), ice);
+  }
   crease = calm * (b.g + 0.7 * b.b) - 0.1 * (1.0 - calm);
   float knobs = 0.62 + 0.62 * smoothstep(-0.5, 0.2, b.r); // some sides are smoother than others
-  float d = e.x + calm * dot(b, vec4(190.0, 135.0, 84.0 * knobs, 40.0 * knobs)) - torn * 28.0;
+  float d = e.x / size + push * dot(b, vec4(190.0, 135.0, 84.0 * knobs, 40.0 * knobs)) - torn * 28.0;
   // The finer cells add no more than 20 metres, so outside they need not be asked.
   if (near && wide < 12.0 && d > -20.0) {
     vec3 swirl = (b.gba) * mix(14.0, 60.0, torn);
@@ -40,19 +64,24 @@ float depthAt(vec3 q, vec2 e, float wide, bool near, out float soft, out float c
       crease += show * smoothstep(1.6, 0.6, wide) * (0.5 * f.r + 0.5 * f.g + 0.4 * f.b);
     }
   }
-  soft = max(mix(mix(60.0, 5.5, smoothstep(0.0, 380.0, y)), 62.0, torn * torn), wide * 2.0);
-  return d;
+  soft = max(mix(mix(60.0, 5.5, smoothstep(0.0, 380.0, y) * level + 0.6 * (1.0 - level)), 62.0, torn * torn) * cloudForm[n].z, wide * 2.0) * size;
+  return d * size;
 }
-float denseAt(float d, float soft) { return cloudThick * smoothstep(0.0, soft, d); }
+float denseAt(int n, float d, float soft) { return cloudLook[n].x * smoothstep(0.0, soft, d); }
 `
 const SHADE = `
-/** How much of the sun, or of the moon, reaches a place past the clouds. */
-float shadeOf(vec3 q) {
-  if (q.y > cloudBox.z) return 1.0;
-  if (q.y < cloudBox.y) q += keyFlat * ((cloudBox.y - q.y) / max(0.03, keyFlat.y));
-  return textureLod(cloudLamp, inBox(q), 0.0).a;
+// How much of the sun, or of the moon, reaches a place past the clouds of one layer.
+float shadeIn(int n, vec3 at, float high) {
+  if (high > cloudBox[n].z || (high < cloudBox[n].y && keyFlat.y <= 0.0)) return 1.0;
+  vec3 q = airOf(n, at, high); if (high < cloudBox[n].y) q += keyFlat * ((cloudBox[n].y - high) / max(0.03, keyFlat.y));
+  return mix(lampAt(n, q).a, 1.0, smoothstep(100.0, 400.0, cloudFade[n].x / cloudForm[n].x));
 }
-float shadeAt(vec3 at) { return shadeOf(inAir(at)); }
+// The same for the layers above one of them: what is not in the sun has the light that seeps through.
+float shadeOver(int but, vec3 at, float high) { float left = cloudOver.z; for (int n = 0; n < cloudLayers; n++) if (n != but && cloudBox[n].z > cloudBox[but].z) left *= shadeIn(n, at, high); return 0.25 + 0.75 * left; }
+/** How much of the sun, or of the moon, reaches a place past all clouds. */
+/** What is left of the air's light where clouds keep the sun from it: under a closed cover it is dull and grey. */
+vec3 shaded(float shade) { return mix(vec3(1.0), mix(vec3(0.45), vec3(0.20, 0.185, 0.16) * (0.4 + 2.0 * cloudOver.y), cloudOver.x), shade); }
+float shadeAt(vec3 at) { float high = heightOf(at), left = cloudOver.z; for (int n = 0; n < cloudLayers; n++) left *= shadeIn(n, at, high); return left; }
 `
 
 /** What anything that stands in this sky asks its clouds. Comes after the text of the air. */
@@ -66,8 +95,13 @@ vec4 cloudsTo(vec3 at) {
   return cloud * smoothstep(0.94, 1.06, here / max(far, 1e-3));
 }
 float cloudsLeave(vec3 at) { return 1.0 - cloudsTo(at).a; }
+/** The air on the way to a place, where the clouds let the sun into it. */
+vec3 airUnder(vec3 at, out vec3 left) {
+  vec4 clip = toClip * vec4(at - eye, 1.0); vec3 air = airTo(at, left);
+  return air * shaded(textureLod(cloudsWhere, clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5, 0.0).g);
+}
 /** The light of something at a place, as it comes to the eye through the air and the clouds before it. */
-vec3 seen(vec3 light, vec3 at) { vec3 left, air = airTo(at, left); vec4 cloud = cloudsTo(at); return (light * left + air) * (1.0 - cloud.a) + cloud.rgb; }
+vec3 seen(vec3 light, vec3 at) { vec3 left, air = airUnder(at, left); vec4 cloud = cloudsTo(at); return (light * left + air) * (1.0 - cloud.a) + cloud.rgb; }
 `
 
 const MARCH = (air, { steps, lights, shafts }) => `${air}
@@ -83,9 +117,9 @@ float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 
 float phase(float c, float k) { return mix(lobe(0.82 * k, c), lobe(-0.28 * k, c), 0.32); }
 vec3 keyAt(vec3 at) { return keyLight * lightAt(heightOf(at) * 1e-3, dot(upAt(at), keyTo)) * exposure; }
 
-// Where the ray is in the layer of the clouds, in metres.
-void slab(float mu, out float from, out float to) {
-  float h = eyeUp.w * 1e-3, low = cloudBox.y * 1e-3, high = cloudBox.z * 1e-3; bool ground = mu < edgeOf(h);
+// Where the ray is in a layer of the clouds, in metres.
+void slab(float mu, vec4 box, out float from, out float to) {
+  float h = eyeUp.w * 1e-3, low = box.y * 1e-3, high = box.z * 1e-3; bool ground = mu < edgeOf(h);
   from = 0.0; to = -1.0;
   if (h < low) { if (ground) return; from = meets(h, mu, low, true); to = meets(h, mu, high, true); }
   else if (h < high) { float down = mu < 0.0 ? meets(h, mu, low, false) : -1.0; to = down > 0.0 ? down : meets(h, mu, high, true); }
@@ -114,64 +148,74 @@ void main() {
   float luck = fract(texelFetch(grain, ivec2(gl_FragCoord.xy) & 63, 0).r + turn * 0.6180339887);
   float luck2 = fract(texelFetch(grain, (ivec2(gl_FragCoord.xy) + ivec2(29, 13)) & 63, 0).r + turn * 0.7548776662);
 
-  float from = 0.0, to = -1.0; if (eyeUp.w < 9e4) slab(mu, from, to);
+  float froms[${MOST}], tos[${MOST}], start = 1e9, last = -1.0;
+  if (eyeUp.w < 9e4) for (int n = 0; n < cloudLayers; n++) { slab(mu, cloudBox[n], froms[n], tos[n]); if (tos[n] <= froms[n]) { froms[n] = 1e9; tos[n] = -1.0; } else { tos[n] = min(tos[n], 260000.0); start = min(start, froms[n]); last = max(last, tos[n]); } }
   light = vec4(0.0); where = vec4(400.0, 0.0, 0.0, 0.0);
   float through_ = 1.0, far = 0.0, sum = 0.0; vec3 glow = vec3(0.0);
-  if (to > from) {
-    to = min(to, 260000.0);
-    float hs, hc, depthHere = -1.0;
-    if (eyeUp.w > cloudBox.y && eyeUp.w < cloudBox.z) { vec3 q = inAir(eye); depthHere = depthAt(q, shellAt(q), 0.1, true, hs, hc); }
+  if (last > start) {
+    int within = -1; float over = 1.0, spare = 1.0 - coverAt(eye.xz), asked = 0.0; spare *= spare;
+    for (int n = 0; n < cloudLayers; n++) if (eyeUp.w > cloudBox[n].y && eyeUp.w < cloudBox[n].z) {
+      vec3 q = airOf(n, eye, eyeUp.w); vec2 e = shellAt(n, q); e.x -= lessAt(n, q, spare); float s, c;
+      if (depthAt(n, q, e, 0.1, true, s, c) > 0.0) { within = n; over = shadeOver(n, eye, eyeUp.w); }
+    }
     float tones[8]; float spread = 1.0;
     for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= 0.52; }
     // The light at the bottom and at the top of the layer, there where the ray is.
-    float known = -1e9, asked = -1e9, spare = 0.0; vec3 sunLow, sunHigh, overLow, overHigh, under;
+    float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under;
 
-    bool outside = eyeUp.w < cloudBox.y || eyeUp.w > cloudBox.z || depthHere <= 0.0;
-    float t = from + luck * (outside ? max(12.0, from * 0.004) : 2.5), before = from, cloud = -1.0;
+    float t = start + luck * (within < 0 ? max(12.0, start * 0.004) : 2.5), before = start, cloud = -1.0;
     for (int i = 0; i < STEPS; i++) {
-      if (t > to) break;
-      vec3 at = eye + ray * t, q = inAir(at);
-      float y = q.y, wide = t * pixel, least = max(3.0, t * 0.0035) * (1.0 + float(i) * 0.012);
-      if (abs(t - asked) > 5000.0) { asked = t; float c = 1.0 - coverAt(at.xz); spare = 520.0 * c * c; } // there is less of them where the weather is better
-      vec2 e = shellAt(q); e.x -= spare;
-      if (e.x < -REACH) { t += max(least, (-e.x - REACH) * 0.85 + 25.0); continue; }
-      float soft, crease, d = depthAt(q, e, wide, true, soft, crease);
-      if (d <= 0.0) { before = t; t += max(least, -d * 0.45); outside = true; continue; }
-      if (outside) {
-        // Back to where the cloud begins, so that every ray goes in from its very surface.
-        float a = max(before, from), b = t;
-        for (int k = 0; k < 3; k++) {
-          float m = 0.5 * (a + b); vec3 g = inAir(eye + ray * m); float gs, gc;
-          if (depthAt(g, shellAt(g) - vec2(spare, 0.0), wide, true, gs, gc) > 0.0) b = m; else a = m;
-        }
-        outside = false; t = b + luck * max(least, soft * 0.35); continue;
+      if (t > last) break;
+      vec3 at = eye + ray * t, q; vec2 e = vec2(-1e9, 0.0); int n = -1;
+      float y = heightOf(at), wide = t * pixel, least = max(3.0, t * 0.0035) * (1.0 + float(i) * 0.012), jump = 1e9;
+      if (t - asked > 5000.0) { asked = t; float c = 1.0 - coverAt(at.xz); spare = c * c; } // there is less of them where the weather is better
+      // Which layer the place is in, or how far away the next one is.
+      for (int k = 0; k < cloudLayers; k++) {
+        if (t < froms[k]) { jump = min(jump, froms[k] - t + luck * max(12.0, t * 0.004) * cloudForm[k].x); continue; }
+        if (t > tos[k]) continue;
+        vec3 here = airOf(k, at, y); vec2 s = shellAt(k, here); float most = REACH * cloudForm[k].x * cloudForm[k].y;
+        if (s.x - cloudFade[k].x > -most) s.x -= lessAt(k, here, spare); else s.x -= cloudFade[k].x;
+        if (s.x < -most) jump = min(jump, (-s.x - most) * 0.85 + 25.0 * cloudForm[k].x);
+        else if (s.x > e.x) { e = s; q = here; n = k; }
       }
-      if (abs(t - known) > max(1500.0, known * 0.15)) {
-        known = t; vec3 up = upAt(at), low = at + up * (cloudBox.y - y), high = at + up * (cloudBox.z - y);
+      if (n < 0) { before = t; t += max(least, jump); within = -1; continue; }
+      float soft, crease, d = depthAt(n, q, e, wide, true, soft, crease);
+      if (d <= 0.0) { before = t; t += max(least, min(jump, -d * 0.45)); within = -1; continue; }
+      if (within != n) {
+        // Back to where the cloud begins, so that every ray goes in from its very surface.
+        float a = max(before, froms[n]), b = t;
+        for (int k = 0; k < 3; k++) {
+          float m = 0.5 * (a + b); vec3 to = eye + ray * m, g = airOf(n, to, heightOf(to)); vec2 ge = shellAt(n, g); ge.x -= lessAt(n, g, spare); float gs, gc;
+          if (depthAt(n, g, ge, wide, true, gs, gc) > 0.0) b = m; else a = m;
+        }
+        within = n; at = eye + ray * b; over = shadeOver(n, at, heightOf(at)); t = b + luck * max(least, soft * 0.35); continue;
+      }
+      if (n != knownOf || abs(t - known) > max(1500.0, known * 0.15)) {
+        known = t; knownOf = n; vec3 up = upAt(at), low = at + up * (cloudBox[n].y - y), high = at + up * (cloudBox[n].z - y);
         sunLow = keyAt(low); sunHigh = keyAt(high); vec3 side = normalize(cross(up, vec3(0.31, 0.0, 0.95)));
-        overLow = mix(skyAt(low, up), skyAt(low, side), 0.35); overHigh = mix(skyAt(high, up), skyAt(high, side), 0.35); under = skyAt(low, -up);
+        overLow = mix(skyAt(low, up), skyAt(low, side), 0.35); overHigh = mix(skyAt(high, up), skyAt(high, side), 0.35); under = skyAt(low, -up) * mix(1.0, cloudOver.y, cloudOver.x);
       }
       // Inside there are thinner places too, which one sees go by.
-      float dense = denseAt(d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), smoothstep(10.0, 70.0, d));
+      float dense = denseAt(n, d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), smoothstep(10.0, 70.0, d / cloudForm[n].x));
       float stride = min(max(least, soft * 0.35) * (1.0 + 2.0 * (1.0 - through_)), 2.5 + 0.1 * t); // short ones before the lens, or thin mist would be grain
 
       // Towards the sun: a few places near by in full detail, and then what the volume knows.
       if (through_ > 0.12 || cloud < 0.0) {
-        float way = 0.0, reach_ = max(1.0, wide * 0.12); cloud = 0.0;
+        float way = 0.0, reach_ = max(1.0, wide * 0.12) * cloudForm[n].x; cloud = 0.0;
         for (int k = 0; k < LIGHTS; k++) {
           float next = way + reach_ * (LIGHTS == 5 ? 11.0 : 18.0) * exp2(float(k) * 1.1), middle = 0.5 * (way + next);
-          vec3 s = q + keyFlat * middle; vec2 se = shellAt(s); se.x -= spare;
-          if (se.x > -REACH) { float ss, sc, sd = depthAt(s, se, max(wide, 1.6 + middle * 0.1), k < 2, ss, sc), blur = 0.4 * (next - way); cloud += cloudThick * smoothstep(-blur, ss + blur, sd) * (next - way); }
+          vec3 s = q + keyFlat * middle; vec2 se = shellAt(n, s); se.x -= cloudFade[n].x + 520.0 * cloudForm[n].x * spare;
+          if (se.x > -REACH * cloudForm[n].x) { float ss, sc, sd = depthAt(n, s, se, max(wide, 1.6 + middle * 0.1), k < 2, ss, sc), blur = 0.4 * (next - way); cloud += cloudLook[n].x * smoothstep(-blur, ss + blur, sd) * (next - way); }
           way = next;
         }
-        cloud += textureLod(cloudLamp, inBox(q + keyFlat * way), 0.0).r;
+        cloud += lampAt(n, q + keyFlat * way).r;
       }
-      vec4 lit = textureLod(cloudLamp, inBox(q), 0.0);
+      vec4 lit = lampAt(n, q);
       float a = 1.0, b = 1.0, first = 0.0, deep = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(0.66, 1.06, smoothstep(-0.7, 0.3, crease));
-      for (int n = 0; n < 8; n++) { float l = a * tones[n] * exp(-b * cloud); if (n < 3) first += l * (n == 0 ? 1.0 : inside); else deep += l * inside; a *= 0.76; b *= 0.52; }
-      deep += 0.022 * inside / (1.0 + 0.03 * cloud);
-      float rise = clamp((y - cloudBox.y) / (cloudBox.z - cloudBox.y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
-      vec3 source = mix(sunLow, sunHigh, rise) * (first + deep) + (mix(overLow, overHigh, rise) * lit.g + under * lit.b) * 0.13 * open;
+      for (int k = 0; k < 8; k++) { float l = a * tones[k] * exp(-b * cloud); if (k < 3) first += l * (k == 0 ? 1.0 : inside); else deep += l * inside; a *= 0.76; b *= 0.52; }
+      deep += 0.022 * cloudLook[n].y * inside / (1.0 + 0.03 * cloud);
+      float rise = clamp((y - cloudBox[n].y) / (cloudBox[n].z - cloudBox[n].y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
+      vec3 source = over * (mix(sunLow, sunHigh, rise) * (first + deep) + mix(overLow, overHigh, rise) * lit.g * 0.13 * open) + under * lit.b * 0.13 * open;
       float left = exp(-dense * stride);
       glow += through_ * (1.0 - left) * source;
       through_ *= left;
@@ -186,15 +230,15 @@ void main() {
   float shade = 0.0, weight = 0.0;
   if (eyeUp.w < 6e4) for (int i = 0; i < SHAFTS; i++) {
     float s = (float(i) + luck2) / float(SHAFTS), t = end * s * s, w = s * exp(-t / 22000.0);
-    shade += w * (1.0 - shadeOf(inAir(eye + ray * t))); weight += w;
+    shade += w * (1.0 - shadeAt(eye + ray * t)); weight += w;
   }
   where.g = shade / max(weight, 1e-4);
   if (sum > 0.0) {
     float cover = clamp((1.0 - through_) / 0.988, 0.0, 1.0), haze = 1.0 - max(smoothstep(110e3, 230e3, far), smoothstep(45e3, 90e3, eyeUp.w)); glow *= haze; cover *= haze;
     vec3 left, air = airTo(eye + ray * far, left);
-    light = vec4(glow * left + air * cover * (1.0 - 0.55 * where.g), cover); where.r = far * 0.001;
+    light = vec4(glow * left + air * cover * shaded(where.g), cover); where.r = far * 0.001;
   }
-  float away; vec4 pattern = farClouds(ray, mu, pixel, mix(cloudBox.w, cloudBox.z, 0.45) * 1e-3, away);
+  float away; vec4 pattern = farClouds(ray, mu, pixel, mix(cloudBox[0].w, cloudBox[0].z, 0.45) * 1e-3, away);
   if (pattern.a > 0.0) { if (light.a < 0.02) where.r = away * 0.001; light += pattern * (1.0 - light.a); }
   vec4 thin = iceTo(ray, mu, cosine, pixel, away);
   if (thin.a > 0.001) {
@@ -206,7 +250,7 @@ void main() {
 // Puts the few pixels of this frame into the picture that has gathered so far, there where the clouds have moved to.
 const SETTLE = `
 in vec2 uv; uniform sampler2D light, where, before, beforeWhere;
-uniform mat4 fromClip, fromView, clipBefore; uniform vec3 moved; uniform vec2 full, few, nudge; uniform float often, fresh, dimmer; // dimmer: this frame's exposure over that of the last
+uniform mat4 fromClip, fromView, clipBefore; uniform vec4 cloudBox[${MOST}], cloudMoved[${MOST}], iceMoved, eyeUp; uniform int cloudLayers; uniform vec2 full, few, nudge; uniform float often, fresh, dimmer; // dimmer: this frame's exposure over that of the last
 layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
 const float KEEP = 14.0;
 // Bright light is pressed together before it is averaged, or a few pixels would outshine all others. The light is that of
@@ -247,6 +291,9 @@ void main() {
   vec2 uvHere = gl_FragCoord.xy / full;
   vec4 view = fromClip * vec4(uvHere * 2.0 - 1.0, 1.0, 1.0);
   vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
+  // The camera and the wind have moved on since the picture before, and every layer has a wind of its own.
+  float across = spot.r * 1000.0, high = eyeUp.w + dot(ray, eyeUp.xyz) * across + across * across * (1.0 - dot(ray, eyeUp.xyz) * dot(ray, eyeUp.xyz)) / 12742000.0, nearest = abs(high - iceMoved.w); vec3 moved = iceMoved.xyz;
+  for (int n = 0; n < cloudLayers; n++) { float off = max(max(cloudBox[n].y - high, high - cloudBox[n].z), 0.0); if (off <= nearest) { nearest = off; moved = cloudMoved[n].xyz; } }
   vec4 was = clipBefore * vec4(ray * spot.r * 1000.0 + moved, 1.0);
   vec2 then = was.xy / was.w * 0.5 + 0.5;
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));

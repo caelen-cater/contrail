@@ -1,8 +1,8 @@
 // The whole sky in one picture: air, clouds, land and sea, aircraft and their trails, weather, and the camera that sees it.
 import { makeAir } from './air.js'
 import { BLUE } from './blue.js'
-import { CLOUDS, makeClouds } from './clouds/clouds.js'
-import { depthIn, makeBillows, makeVolumes } from './clouds/volumes.js'
+import { CLOUDS, makeClouds, MOST } from './clouds/clouds.js'
+import { makeBillows, makeVolumes } from './clouds/volumes.js'
 import { FAR, FAR_GROUND, makeFar } from './far.js'
 import { makeAircraft } from './flights/aircraft.js'
 import { makeGrain } from './flights/grain.js'
@@ -13,7 +13,7 @@ import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply
 import { makeGlare, makePicture } from './picture.js'
 import { makeIce } from './weather/ice.js'
 import { makeMotes } from './weather/motes.js'
-import { makeTowers, SCENES } from './weather/scenes.js'
+import { complete, coverOf, wayOf } from './weather/weather.js'
 import { World } from './world/world.js'
 
 /**
@@ -42,10 +42,10 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
 
   // Everything asks for its shaders first, so that the card can make them beside the page.
   const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`, far = makeFar(gl, q.world, seed)
-  const clouds = makeClouds(gl, air, q), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), billows = makeBillows(gl), ice = makeIce(gl), noise = makeGrain(gl)
+  const clouds = makeClouds(gl, air, q), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), billows = makeBillows(gl), volumes = makeVolumes(gl, billows), ice = makeIce(gl), noise = makeGrain(gl)
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const scene = { width: 0, height: 0, near: 1, far: FARTHEST, frame: null }, few = target(gl, ['rgba16f', 'rgba16f'], { near: true }), light = target(gl, ['rgba16f']), deep = target(gl, ['depth32'], { near: true })
-  let now = target(gl, ['rgba16f', 'rgba16f']), old = target(gl, ['rgba16f', 'rgba16f']), many = null, volumes = null, plan = null, sceneKey = '', shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
+  let now = target(gl, ['rgba16f', 'rgba16f']), old = target(gl, ['rgba16f', 'rgba16f']), many = null, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
 
   const everything = { source: common, values: () => shared }
   const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null
@@ -60,12 +60,17 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   for (const _ of noise.make()) await pause()
   lap('noise')
 
-  /** The clouds of a weather. */
-  const skyOf = weather => {
-    const { scene: which = 'fair', seed: luck = seed, hero = null, living = false } = weather, key = JSON.stringify([which, luck, hero, living])
-    if (key === sceneKey) return null
-    sceneKey = key
-    return makeTowers(typeof which === 'string' ? SCENES[which] : which, luck, hero, living)
+  const WAVES = 61000, arrays = Object.fromEntries(['cloudBox', 'cloudPart', 'cloudForm', 'cloudLook', 'cloudWind', 'cloudFade', 'cloudMoved'].map(name => [name, new Float32Array(4 * MOST)]))
+  /** The layers of cloud, from the lowest to the highest, as the shaders want them. */
+  const lay = ({ time: t, camera: { position: [x, y, z] }, weather }) => {
+    layers.forEach(({ layer, layer: { less = 0, key }, plan: { scene: { across, bottom, top, base, floors }, form }, parts }, n) => {
+      const put = (name, ...values) => arrays[name].set(values, 4 * n), way = wayOf(weather, layer, t), before = last?.ways.get(key) ?? way
+      put('cloudBox', across, bottom, top, base); put('cloudPart', ...parts); put('cloudForm', form.size, form.push, form.soft, form.torn); put('cloudLook', form.thick, form.deep, form.flat, form.wide)
+      put('cloudWind', wrap(-way[0], across), wrap(-way[1], across), wrap(-way[0], WAVES), wrap(-way[1], WAVES)); put('cloudFade', less, 0.5 / floors, form.ice ?? 1e6, 0)
+      put('cloudMoved', ...(last ? [x - last.position[0] - way[0] + before[0], y - last.position[1], z - last.position[2] - way[1] + before[1]] : [0, 0, 0]), 0)
+    })
+    const { closed, leaks, sun, low, mean } = coverOf(weather), way = wayOf(weather, {}, t), ROUND = 64000 * 173
+    return { ...arrays, cloudLayers: layers.length, cloudOver: [closed, leaks, sun, low], cloudMean: mean, cloudDrift: [wrap(-way[0], ROUND), wrap(-way[1], ROUND)] }
   }
 
   /** Makes room for a picture of this size, in pixels of the canvas. */
@@ -85,7 +90,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
 
   /** A moment in the terms that every part understands. `piece` is a part of the picture, for a close look. */
   const frameOf = (moment, nudge = null) => {
-    const { time = 0, camera, weather = {}, flights = [], piece } = moment, { position, forward, up = [0, 1, 0], fov = 50, moves = [0, 0, 0] } = camera, [w, h] = inner, lit = lightOf(moment)
+    const { time = 0, camera, flights = [], piece } = moment, weather = complete(moment.weather, seed), { position, forward, up = [0, 1, 0], fov = 50, moves = [0, 0, 0] } = camera, [w, h] = inner, lit = lightOf(moment)
     const ground = world?.land ? position[1] - world.stand(position[0], position[2])[1] : heightOf(position), nearest = flights.reduce((d, f) => f.unseen ? d : Math.min(d, long(less(f.position, position)) - 45), 1e9)
     const near = camera.near ?? clamp(Math.min(ground * 0.04, nearest * 0.8), 0.4, 2e4), angle = fov * Math.PI / 180
     const view = looking(position, forward, up), projection = perspective(angle, piece ? piece[4] : w / h, near, FARTHEST + Math.min(1.9e6, 6 * heightOf(position)), piece)
@@ -99,29 +104,28 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
 
   /** What every shader is given: the air, the clouds, the camera. */
   const give = frame => {
-    const { time: t, camera: { position }, view, projection, weather, key } = frame, wind = weather.wind ?? [8, 1.5], turn = turned(view), of = plan.scene, own = air.values(frame)
+    const { time: t, camera: { position }, view, projection, weather, key } = frame, wind = weather.wind, turn = turned(view), own = air.values(frame)
     const up = upOf(position), east = unit([1 - up[0] * up[0], -up[0] * up[1], -up[0] * up[2]]), south = [east[1] * up[2] - east[2] * up[1], east[2] * up[0] - east[0] * up[2], east[0] * up[1] - east[1] * up[0]]
     return Object.assign(shared, own, {
       keyTo: key.towards, keyLight: key.light, keyFlat: [dot(key.towards, east), dot(key.towards, up), dot(key.towards, south)], keyIsMoon: key === frame.moon ? 1 : 0,
-      shell: volumes.shell, billows: volumes.billows, cloudLamp: volumes.lamp, cloudBox: [of.across, of.bottom, of.top, of.base], cloudThick: 0.15, cloudMean: of.mean ?? 0.4, ...far.values, cloudDrift: [wrap(-wind[0] * t, of.across), wrap(-wind[1] * t, of.across)],
+      billows: billows.volume, ...far.values,
       fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, few: [few.width, few.height], often: q.often,
       grain: undefined, ice: ice.picture, iceAt: [weather.ice ?? 0.3, 9500, wind[0] * 2.4 * t, wind[1] * 2.4 * t], moonSun: moonSunOf(frame), starTurn: weather.stars ?? 0,
-      way: [wind[0] * t, wind[1] * t],
     })
   }
 
   /** The clouds of this frame: some new rays, put into what has gathered. */
   const drawClouds = frame => {
-    const { position } = frame.camera, { way, toClip } = shared, spots = NUDGES[q.often], spot = spots[frames % spots.length], round = 1 + Math.floor(frames / spots.length) % 16
+    const { position } = frame.camera, { toClip } = shared, spots = NUDGES[q.often], spot = spots[frames % spots.length], round = 1 + Math.floor(frames / spots.length) % 16
     const more = {
       ...shared, grain: blue, nudge: [spot[0] + halton(round, 2), spot[1] + halton(round, 3)], turn: frames % 1024, fresh: last ? 0 : 1, clipBefore: last?.clip ?? toClip, dimmer: last ? frame.camera.exposure / last.exposure : 1,
-      moved: last ? [position[0] - way[0] - last.position[0] + last.way[0], position[1] - last.position[1], position[2] - way[1] - last.position[2] + last.way[1]] : [0, 0, 0],
+      iceMoved: last ? [position[0] - last.position[0], position[1] - last.position[1], position[2] - last.position[2], 9500] : [0, 0, 0, 9500],
     }
     flat(gl); few.bind(); clouds.march.use().set(more); whole(gl)
     now.bind(); clouds.settle.use().set({ ...more, light: few.textures[0], where: few.textures[1], before: old.textures[0], beforeWhere: old.textures[1] }); whole(gl)
     ;[now, old] = [old, now]
     shared.cloudsLight = old.textures[0]; shared.cloudsWhere = old.textures[1]
-    last = { position: [...position], way: [...way], clip: toClip, exposure: frame.camera.exposure, time: frame.time, forward: frame.camera.forward }; frames++
+    last = { position: [...position], ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])), clip: toClip, exposure: frame.camera.exposure, time: frame.time, forward: frame.camera.forward }; frames++
   }
 
   /** Everything that is not a cloud, into `light`. */
@@ -154,12 +158,10 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   }
   /** Air, volumes and values for a moment. */
   const begin = (moment, cold, nudge = null) => {
-    const weather = moment.weather ?? {}, next = skyOf(weather)
-    if (next) { plan = next; volumes = makeVolumes(gl, plan, billows); for (const _ of volumes.start(moment.time ?? 0, lightOf(moment).key.towards)); last = null }
     if (cold) last = null
     const frame = frameOf(moment, nudge), values = give(frame)
-    volumes.follow(frame.time, values.keyFlat, 2, cold || weather.fast)
-    Object.assign(shared, { shell: volumes.shell, cloudLamp: volumes.lamp })
+    layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, 2, cold || !!frame.weather.fast)
+    Object.assign(shared, lay(frame), { shell: volumes.shell, cloudLamp: volumes.lamp })
     air.ready(frame, values)
     return frame
   }
@@ -196,7 +198,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
       finish(frameOf(moment), sum.texture); sum.forget(); last = null
     },
     /** How deep a place lies in a cloud, in metres, for a camera that looks for its way. */
-    depth: (moment, [x, y, z]) => { const wind = moment.weather?.wind ?? [8, 1.5]; return plan ? depthIn(plan, x - wind[0] * moment.time, heightOf([x, y, z]), z - wind[1] * moment.time) : -1e3 },
+    depth: (moment, [x, y, z]) => { const weather = complete(moment.weather, seed); return weather.layers.reduce((most, layer) => { const way = wayOf(weather, layer, moment.time ?? 0); return Math.max(most, volumes.depth(layer, x - way[0], heightOf([x, y, z]), z - way[1])) }, -420) },
     /** Where a place is in the picture: x and y in shares of it from the top left, how far away, and whether it lies ahead at all. */
     where(point) {
       const m = shared.toClip, v = less(point, shared.eye ?? [0, 0, 0]); if (!m) return null
@@ -216,6 +218,13 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
 const MORE = `
 uniform vec3 keyTo, keyLight;
 vec3 keyAt(vec3 at) { return keyLight * lightAt(heightOf(at) * 1e-3, dot(upAt(at), keyTo)) * exposure; }
+/** What seeps through a closed cover of cloud, onto a level surface below it. */
+vec3 seeping(vec3 at) { vec3 up = upAt(at), sky = skyAt(at, up), all = keyAt(at) * max(dot(up, keyTo), 0.0) + sky; return cloudOver.y * mix(all, vec3(dot(all, vec3(0.3, 0.5, 0.2))) * vec3(0.96, 1.0, 1.06), 0.7); }
+float covered(vec3 at) { return cloudOver.x * (1.0 - smoothstep(cloudOver.w, cloudOver.w + 700.0, heightOf(at))); }
+vec3 skyUnder(vec3 at, vec3 n) { vec3 open = skyAt(at, n); float cover = covered(at); return cover > 0.0 ? mix(open, seeping(at) * (0.56 + 0.44 * dot(n, upAt(at))), cover) : open; }
+vec3 skyInUnder(vec3 v) { vec3 open = skyIn(v); float cover = covered(eye); return cover > 0.0 ? mix(open, seeping(eye) / PI * (0.7 + 0.6 * max(0.0, dot(v, eyeUp.xyz))), cover) : open; }
+#define skyAt skyUnder
+#define skyIn skyInUnder
 /** How bright a white, matt surface is that faces n, in the light of everything but the sun. */
 vec3 whiteAt(vec3 at, vec3 n) { return skyAt(at, n) / PI; }
 vec3 skyTo(vec3 at, vec3 way) {

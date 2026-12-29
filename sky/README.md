@@ -47,7 +47,7 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
 }
 ```
 
-- **weather**: `scene` is a name in `src/weather/scenes.js` (`fair`, `scraps`, `grey`, `deck`, `large`) or such an object, `wind`
+- **weather**: `scene` is a name in `src/weather/weather.js` (`fair`, `scraps`, `heaped`, `rolls`, `grey`, `broken`, `overcast`, `rain`, `mackerel`, `storm`, `deck`, `large`), `wind`
   metres a second to the east and to the south, `ice` 0 to 1 for the thin clouds high up, `haze` 1 for clean air and 3 for a
   dull day, `living` clouds that come and go, `falls` a list of `{ kind: 'rain' | 'snow' | 'drizzle' | 'crystals' | 'mist', amount, wind }`.
 - **flights**: an aircraft now, and the trail that it has left. `from` and `until`: how many seconds behind it the trail begins and
