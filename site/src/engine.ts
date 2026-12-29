@@ -206,6 +206,8 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
     fit()
     const first = (one: { places: unknown }): Record<string, unknown> => momentAt(state!, 0, one.places)
     canvas.addEventListener('webglcontextlost', gone)
+    // The card is back. Making everything anew takes a slow computer a while, and that is not held against it.
+    canvas.addEventListener('webglcontextrestored', () => { if (said === 'lost') { clearTimeout(away); away = window.setTimeout(() => giveUp('lost'), GONE * 12) } })
     sky = await lib.makeSky(canvas, { quality: force && force !== 'off' ? force : 'auto', budget: BUDGET, first, pause })
     fit()
     // Aircraft, weather and the land are made after the first picture, and the card stalls while it makes them: nothing is shown before.
