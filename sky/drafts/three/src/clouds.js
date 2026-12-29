@@ -13,7 +13,7 @@ uniform vec4 parts[${MOST}]; // where its floors are in the shell, and in the la
 uniform vec4 forms[${MOST}]; // the size of its heads against a fair cumulus, how far they stand out, how soft it is, how torn
 uniform vec4 looks[${MOST}]; // how much light it takes in a metre, how well light seeps through, whether it has a level base, how much the large waves take
 uniform vec4 winds[${MOST}]; // where its air has got to, once for the piece that repeats, once for the large waves
-uniform vec4 fades[${MOST}]; // how many metres it has shrunk, half a floor, how much of the sky's light comes to it from above, how much its rims are ice
+uniform vec4 fades[${MOST}]; // how many metres it has shrunk, half a floor, how much of the sky's light comes to it from above, the height at which its water has turned into ice
 uniform vec3 sunTowards;
 const float EARTH = ${EARTH}.0;
 const float REACH = 130.0; // the billows move the surface by no more than this, for clouds of size 1
@@ -34,6 +34,12 @@ float depthAt(int n, vec3 q, vec2 e, float wide, bool near, out float soft, out 
   float y = q.y - boxes[n].w / size, calm = mix(1.0, mix(0.3, 1.0, smoothstep(0.0, mix(260.0, 110.0, e.y), y)), level);
   vec4 b = textureLod(billows, q * (20.0 / 32000.0), log2(max(wide, 1.0) / 12.5)) - 0.74;
   float torn = clamp(e.y + forms[n].w + b.r * 1.4 + 0.25 - 0.35 * smoothstep(0.0, 700.0, y) * level, 0.0, 1.0), push = calm * forms[n].y;
+  // Ice: no heads, but threads that the wind has drawn out.
+  float ice = smoothstep(-900.0, 700.0, q.y * size - fades[n].w);
+  if (ice > 0.0) {
+    vec4 thread = textureLod(billows, vec3(q.x * 0.0000875 + q.z * 0.0000375, q.y * 0.0003, q.z * 0.000625 - q.x * 0.00025), log2(max(wide, 1.0) / 20.0)) - 0.74;
+    b = mix(b, thread * vec4(0.9, 0.6, 0.5, 0.5) - 0.12 * e.y, ice); torn = mix(torn, clamp(0.55 * e.y + 0.45, 0.0, 1.0), ice);
+  }
   crease = calm * (b.g + 0.7 * b.b) - 0.1 * (1.0 - calm);
   float knobs = 0.62 + 0.62 * smoothstep(-0.5, 0.2, b.r); // some sides are smoother than others
   float d = e.x / size + push * dot(b, vec4(190.0, 135.0, 84.0 * knobs, 40.0 * knobs)) - torn * 28.0;

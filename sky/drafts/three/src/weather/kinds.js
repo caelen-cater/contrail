@@ -28,30 +28,40 @@ function heap(bodies, random, x, z, wide, tall, { least = 110, lean = 0.12 } = {
   }
 }
 
-// A thunderstorm: a pillar of towers that climb on each other's shoulders to ten kilometres and more, the ice that
-// spreads out under the warm air above and is carried off by the wind there, a wide dark foot, and young towers in line.
-function storm(bodies, random, x, z, { top = 10800, wide = 5200, lean = 0.1, away = [1, 0.25], anvil = 1 } = {}) {
-  const long = Math.hypot(...away), ax = away[0] / long, az = away[1] / long, sx = -az, sz = ax
+// A thunderstorm: plumes that climb on each other's shoulders to ten kilometres and more, each a string of heads with
+// smaller heads round them; the ice that spreads out under the warm air above and is carried off by the wind there; a wide
+// dark foot; and young towers in line on the side the wind comes from.
+function storm(bodies, random, x, z, { top = 10800, wide = 5200, away = [1, 0.25], anvil = 1 } = {}) {
+  const long = Math.hypot(...away), ax = away[0] / long, az = away[1] / long, sx = -az, sz = ax, between = (a, b) => a + (b - a) * random()
   const cloud = bodies.clouds = (bodies.clouds ?? 0) + 1
-  const put = (u, v, round, high, more = {}) => bodies.push({ cloud, x: x + u * ax + v * sx, z: z + u * az + v * sz, round, high, lean, ...more })
-  // The foot, which reaches farther where the new towers rise, on the side the wind comes from.
-  for (let i = 0; i < 46; i++) { const out = Math.sqrt(random()), way = random() * TURN; put(Math.cos(way) * out * wide * 1.25 - wide * 0.35, Math.sin(way) * out * wide * 0.95, 700 + 700 * random(), 700 + 1100 * random()) }
-  for (let i = 0; i < 26; i++) { const back = random(); put(-wide * (0.7 + 1.1 * back) + (random() - 0.5) * 1500, (random() - 0.5) * wide * (1.5 - 0.6 * back), 520 + 560 * random(), (1400 + 4200 * random()) * (1 - 0.62 * back)) }
-  // The pillar: thick columns, narrower and closer to the middle the higher they reach.
-  for (let i = 0; i < 90; i++) {
-    const o = Math.sqrt(random()), way = random() * TURN, high = (top - 700) * clamp(1.06 - 0.72 * o * o - 0.26 * random()), round = (0.55 + 0.5 * random()) * (1500 - 620 * high / top)
-    put(Math.cos(way) * o * wide * 0.62, Math.sin(way) * o * wide * 0.56, round, high)
-  }
-  if (anvil) {
-    // It spreads in a fan with the wind, thick near the pillar and thin at the end, and a little against the wind too.
-    const under = top - 1700, reach = wide * 4.2 * anvil
-    for (let i = 0; i < 70; i++) {
-      const s = random() ** 0.8, u = -wide * 0.95 + s * (reach + wide), fan = wide * (0.72 + 0.95 * Math.sqrt(s)), v = (random() + random() - 1) * fan, thin = 1 - 0.72 * s, round = wide * (0.32 + 0.24 * random()) * (1 - 0.25 * s)
-      const high = top - 60 - 520 * random() * thin - 240 * s, low = Math.max(under - 500 * thin + 700 * s, high - (420 + 1500 * thin * (0.6 + 0.4 * random())))
-      put(u, v, round, high, { lean: 0, low, edge: Math.min(round, (high - low) * 0.5), weak: 0.12 + 0.85 * slope(0.25, 0.95, s) })
+  const put = (u, v, round, high, more = {}) => bodies.push({ cloud, x: x + u * ax + v * sx, z: z + u * az + v * sz, round, high, lean: 0, weak: 0, ...more })
+  const head = (u, v, y, round) => put(u, v, round, y + round, { low: y - round, edge: round })
+  const plume = (u, v, high, round) => {
+    let y = round * 0.4, lean = between(0.05, 0.16)
+    for (let i = 0; i < 24 && y + round < high; i++) {
+      head(u, v, y, round)
+      for (let k = 0; k < 6; k++) { const w = random() * TURN, up = between(-0.35, 0.95), flat = Math.sqrt(1 - up * up) * between(0.75, 0.95), r = round * between(0.34, 0.6); head(u + Math.cos(w) * flat * round, v + Math.sin(w) * flat * round, y + up * round * 0.9, r) }
+      const step = round * between(0.55, 0.85); y += step; u += lean * step + between(-0.25, 0.25) * round; v += between(-0.25, 0.25) * round
+      round = Math.max(700, round * between(0.88, 1.02))
     }
-    // Where the pillar has shot through it.
-    for (let i = 0; i < 9; i++) { const w = random() * TURN, o = random() * wide * 0.3; put(Math.cos(w) * o, Math.sin(w) * o, 700 + 500 * random(), top + 700 * random() * (1 - o / wide * 2), { lean: 0, low: top - 1500, edge: 700 }) }
+    // One great head at the top, and others about it.
+    head(u, v, high - round, round * 1.1)
+    for (let k = 0; k < 9; k++) { const w = random() * TURN, up = between(0, 1), flat = Math.sqrt(1 - up * up), r = round * between(0.35, 0.6); head(u + Math.cos(w) * flat * round, v + Math.sin(w) * flat * round, high - round + up * round * 0.85, r) }
+  }
+  // The foot.
+  for (let i = 0; i < 46; i++) { const out = Math.sqrt(random()), way = random() * TURN; put(Math.cos(way) * out * wide * 1.15 - wide * 0.4, Math.sin(way) * out * wide * 0.9, between(700, 1300), between(600, 1500)) }
+  // The pillar, and beside it the towers that are still growing, lower the farther they stand back.
+  plume(0, 0, top + 250, 1700)
+  for (let i = 0; i < 9; i++) { const w = i * 2.399, o = wide * between(0.3, 0.52) * Math.sqrt(0.3 + i / 9); plume(Math.cos(w) * o, Math.sin(w) * o * 1.15, top * between(0.8, 0.95), between(1250, 1600)) }
+  for (const [back, side, high, round] of [[0.72, 0.1, 0.78, 1350], [0.8, -0.42, 0.62, 1250], [0.9, 0.44, 0.52, 1150], [1.1, 0, 0.5, 1100], [1.3, -0.28, 0.36, 950], [1.38, 0.3, 0.29, 900], [1.7, 0.05, 0.23, 800], [1.95, -0.14, 0.17, 700]]) plume(-wide * back + between(-300, 300), wide * side + between(-400, 400), top * high * between(0.92, 1.08), round)
+  if (anvil) {
+    // The ice: a fan with the wind, thick near the pillar and thin at the end, and a little of it against the wind too.
+    const reach = wide * 4.4 * anvil, many = 260
+    for (let i = 0; i < many; i++) {
+      const s = i / many, u = -wide * 1.25 + s * (reach + wide * 1.25), fan = wide * (0.85 + 1.15 * Math.sqrt(s)), v = (random() * 2 - 1) * fan, side = Math.abs(v) / fan, round = wide * between(0.24, 0.42)
+      const high = top + 60 - 200 * random() - 250 * s, thin = Math.max(420, 2000 * (1 - s) ** 1.8 * (1 - 0.6 * side * side) * between(0.7, 1) * slope(-0.1, 0.2, s))
+      put(u, v, round, high, { low: high - thin, edge: Math.min(round, thin * 0.5), weak: 0.1 + 0.9 * Math.max(slope(0.3, 1, s), slope(0.6, 1, side), 1 - slope(0, 0.12, s)) })
+    }
   }
 }
 
@@ -62,7 +72,7 @@ const swell = (across, a = 0) => { const t = TURN / across; return (x, z) => (Ma
  * Every kind: how large the piece of sky is, where the layer lies above its base, how many floors its volume has, and
  * `form`: `size` of its heads against those of a fair cumulus, `push` how far they stand out, `soft` its rims, `torn` how
  * much it is in shreds, `thick` how much light it takes in a metre, `deep` how well light seeps through all of it,
- * `flat` whether it stands on a level base, `wide` how many metres the large waves of the sky take from it here and there.
+ * `flat` whether it stands on a level base, `ice` the height from which on it is ice, `wide` how many metres the large waves of the sky take from it here and there.
  */
 export const KINDS = {
   // Fair weather. amount: from a few scraps (0) to a sky that is half covered (1); tall: 0.5 flat, 1 fair, 2 heaped up.
@@ -146,7 +156,7 @@ export const KINDS = {
   },
   // Thunderstorms, with fair clouds about them.
   storm: {
-    base: 900, across: 64000, form: { size: 2, push: 1, soft: 1, torn: 0, thick: 0.12, deep: 1.4, flat: 1, wide: 0 },
+    base: 900, across: 64000, form: { size: 2, push: 0.8, soft: 1, torn: 0, thick: 0.12, deep: 1.4, flat: 1, wide: 0, ice: 8200 },
     shape: ({ top = 10800 }) => ({ below: 100, above: top + 500, floors: 72 }),
     fill(random, { across, x = 0, z = -30000, top = 10800, away, anvil = 1 }) {
       const bodies = []

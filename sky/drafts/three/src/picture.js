@@ -2,34 +2,7 @@ import { EARTH } from './air.js'
 import { makeTarget, Pass } from './card.js'
 import { cloudShader } from './clouds.js'
 import { groundShader } from './ground.js'
-
-// Thin ice clouds, drawn once as a picture that repeats: threads that a slow wind has combed and bent.
-export function makeCirrus(gl, size = 1024) {
-  const target = makeTarget(gl, { width: size, height: size, format: 'rgba8', mips: true, wrap: 'repeat', keen: true })
-  const pass = new Pass('Cirrus', `
-    layout(location = 0) out vec4 cirrus;
-    float hash(ivec2 p) { uvec2 q = uvec2(p) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; return float(n >> 8) / 16777216.0; }
-    float value(vec2 p, ivec2 n) {
-      vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); ivec2 a = ivec2(i);
-      #define AT(x, y) hash(((a + ivec2(x, y)) % n + n) % n + n * 31)
-      return mix(mix(AT(0, 0), AT(1, 0), f.x), mix(AT(0, 1), AT(1, 1), f.x), f.y);
-    }
-    float hills(vec2 p, ivec2 n, int many, float keep) { float s = 0.0, w = 1.0, all = 0.0; for (int i = 0; i < many; i++) { s += w * value(p * vec2(n), n); all += w; w *= keep; n *= 2; p += 0.37; } return s / all; }
-    void main() {
-      vec2 at = uv;
-      vec2 bend = vec2(hills(at + 0.13, ivec2(3), 4, 0.5), hills(at + 0.71, ivec2(3), 4, 0.5)) - 0.5;
-      at += bend * vec2(0.10, 0.085);
-      float threads = 0.0, w = 0.55;
-      ivec2 n = ivec2(3, 26);
-      vec2 p = at;
-      for (int i = 0; i < 4; i++) { threads += w * hills(p, n, 3, 0.55); n *= 2; w *= 0.55; p += bend * 0.02; }
-      float where = hills(uv + bend * 0.16 + 0.31, ivec2(4, 5), 5, 0.52);
-      float thickness = smoothstep(0.45, 0.78, where) * pow(smoothstep(0.38, 1.05, threads), 1.4);
-      cirrus = vec4(thickness, where, threads, 1.0);
-    }`)
-  pass.draw(gl, target); target.texture.mips(); pass.dispose(gl)
-  return target.texture
-}
+import { ICE } from './weather/ice.js'
 
 // What the air does, which is smooth and so is drawn small: the sky, the air over the ground, what is left of the light
 // from there, and the sky as the sea mirrors it. Rays that see no ground ask for the horizon instead, and the other way round.
@@ -57,10 +30,9 @@ void main() {
 export const makePicture = (air, clouds, shared) => new Pass('Picture', `
 ${air.shader}
 ${clouds ? cloudShader : 'uniform vec3 sunTowards; const float EARTH = 6371000.0; float shadeAt(vec3 q) { return 1.0; }'}
-${groundShader}
-uniform sampler2D cloudsLight, cloudsWhere, cirrus, veilSky, veilAir, veilLeft, veilMirror; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 place, full, high; uniform float night, icy, spin, within; uniform vec3 gone, murk;
+${groundShader}${ICE}
+uniform sampler2D cloudsLight, cloudsWhere, veilSky, veilAir, veilLeft, veilMirror; uniform mat4 fromClip, fromView; uniform vec3 eye; uniform vec2 place, full; uniform float night, spin, within; uniform vec3 gone, murk;
 layout(location = 0) out vec4 light;
-float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
 
 // Stars: at most one in a cell of a cube round the sky, most of them faint.
 vec3 stars(vec3 ray, float pixel) {
@@ -107,20 +79,20 @@ void main() {
   } else {
     back = texture(veilSky, uv).rgb * mix(vec3(1.0), shaft, 0.7);
     float r = length(from); through = GetTransmittanceToTopAtmosphereBoundary(ATMOSPHERE, transmittance_texture, r, dot(from, ray) / r);
-    float angle = acos(clamp(cosine, -1.0, 1.0));
-    float disc = smoothstep(0.004675 + pixel, 0.004675 - pixel, angle);
-    back += through * disc * mix(vec3(2600.0), vec3(1.0, 0.95, 0.85) * 160.0, night);
-    if (night > 0.0) back += night * through * stars(ray, pixel) * 0.9 * (1.0 - disc);
-    if (icy > 0.0 && eye.y < high.x) {
-      float h = high.x, far = -b + sqrt(b * b - (eye.y - h) * (2.0 * EARTH + eye.y + h));
-      vec3 at = eye + ray * far; vec2 p = mat2(0.83, 0.56, -0.56, 0.83) * (at.xz + place) / 62000.0 - vec2(high.y, 0.0);
-      vec4 ice = texture(cirrus, p), fine = texture(cirrus, p * 3.0 + 0.4);
-      float thickness = icy * ice.r * (0.55 + 0.9 * fine.b) * min(2.4, 1.0 / max(0.12, ray.y));
-      vec3 sky, sun = GetSunAndSkyScalarIrradiance((at + centre) * METER_TO_LENGTH_UNIT, sunTowards, sky), t2;
-      t2 = through;
-      vec3 glow = sun * (0.5 * lobe(0.78, cosine) + 1.1 * lobe(0.1, cosine)) + sky / 6.283;
-      back = back * (0.85 + 0.15 * exp(-thickness)) + glow * t2 * (1.0 - exp(-thickness)); // most of the blue lies in front of it
+    float left = 1.0; vec3 thin = vec3(0.0);
+    for (int n = 0; n < sheets; n++) {
+      float h = sheetHow[n].x; if (eye.y >= h) continue;
+      float far = -b + sqrt(b * b - (eye.y - h) * (2.0 * EARTH + eye.y + h)), straight; vec3 at = eye + ray * far, up = normalize(at + centre); float slope = max(dot(ray, up), 0.09);
+      float thick = sheetThick(n, at.xz + place, slope, far * pixel) / slope, flank = (ray.y - sunTowards.y);
+      vec3 sky, sun = GetSunAndSkyScalarIrradiance((at + centre) * METER_TO_LENGTH_UNIT, sunTowards, sky);
+      vec3 glow = sun * thrown(thick, 1.0 - sheetHow[n].w, cosine, flank, straight) + sky / 12.566 * (1.0 - straight) / (1.0 + 0.05 * thick);
+      thin += left * glow * through; back *= 1.0 - exp(-h / 8000.0) * (1.0 - straight); left *= straight;
     }
+    back += thin;
+    float angle = acos(clamp(cosine, -1.0, 1.0));
+    float disc = smoothstep(0.004675 + pixel, 0.004675 - pixel, angle) * left;
+    back += through * disc * mix(vec3(2600.0), vec3(1.0, 0.95, 0.85) * 160.0, night);
+    if (night > 0.0) back += night * left * through * stars(ray, pixel) * 0.9 * (1.0 - disc);
   }
   light = vec4(back * (1.0 - clouds.a) + clouds.rgb, 1.0);
 ${clouds ? '' : '}\n/*'}
@@ -138,7 +110,7 @@ ${clouds ? '' : '}\n/*'}
     light.rgb *= 1.0 + within * clouds.a * clamp(mist / all, -0.6, 0.6) * 1.3;
   }
 }${clouds ? '' : '*/'}`, {
-  ...air.given, ...shared, cloudsLight: null, cloudsWhere: null, cirrus: null, veilSky: null, veilAir: null, veilLeft: null, veilMirror: null, night: 0, icy: 0, spin: 0, high: [9500, 0], place: [0, 0], within: 0, gone: [0, 0, 0],
+  ...air.given, ...shared, cloudsLight: null, cloudsWhere: null, ice: null, sheets: 0, sheetHow: null, sheetOf: null, sheetAt: null, veilSky: null, veilAir: null, veilLeft: null, veilMirror: null, night: 0, spin: 0, place: [0, 0], within: 0, gone: [0, 0, 0],
 }, { ...air.defines, MOST: 4 })
 
 // The glare of a lens: the light once more, smaller and smaller, and back up again.

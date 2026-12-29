@@ -145,7 +145,7 @@ const makeLamp = () => new Pass('Lamp', `
 function makeStack(gl, shape) {
   const pieces = new Set(); let target = null
   return {
-    get target() { return target },
+    get target() { return target ??= makeTarget(gl, { ...shape, depth: 1 }) },   // a sky without clouds needs something to look up too
     place(floors) {
       let first = 0
       for (const p of [...pieces].sort((a, b) => a.first - b.first)) { if (p.first - first >= floors) break; first = p.first + p.floors }

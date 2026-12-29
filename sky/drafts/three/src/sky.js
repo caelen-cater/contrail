@@ -2,8 +2,9 @@ import { EARTH, fillAir } from './air.js'
 import { facing, invert, makeTarget, makeTexture, multiply, Pass, prepare } from './card.js'
 import { cloudShader, makeClouds, makeSettle, MOST } from './clouds.js'
 import { blueNoise } from './noise.js'
-import { makeCirrus, makeFilm, makeGlare, makePicture, makeVeil } from './picture.js'
+import { makeFilm, makeGlare, makePicture, makeVeil } from './picture.js'
 import { depthIn, makeVolumes } from './volumes.js'
+import { makeIce, SHEETS } from './weather/ice.js'
 
 // The steps. inner: how large the picture is drawn, against the size it is shown in; often: rays for one pixel in often
 // times often in every frame; steps, lights, shafts: places looked at along a ray, towards the sun, and in the air;
@@ -46,7 +47,7 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
   }
   const clouds = makeClouds(air, u, q), settle = makeSettle(u), veil = makeVeil(air, u), picture = makePicture(air, true, u), film = makeFilm(), glare = makeGlare(gl, q.glare ?? 6)
   for (const p of [clouds, settle, veil, picture, film]) p.start(gl)
-  picture.given.cirrus = makeCirrus(gl); picture.given.icy = weather.icy ?? 0
+  picture.given.ice = makeIce(gl)
   lap('cirrus'); await pause()
   for (const p of [clouds, settle, veil, picture, film]) { p.link(gl); await pause() }
   lap('shaders')
@@ -59,12 +60,21 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
     list.forEach(({ layer: { wind, less = 0, key }, it: { plan: { scene, form, kind } } }, n) => {
       const put = (name, ...values) => u[name].value.set(values, 4 * n), way = [wind[0] * t, wind[1] * t], x = position[0] - way[0], z = position[2] - way[1], before = last?.ways.get(key) ?? way
       put('boxes', scene.across, scene.bottom, scene.top, scene.base); put('parts', ...volumes.parts(list[n].it)); put('forms', form.size, form.push, form.soft, form.torn); put('looks', form.thick, form.deep, form.flat, form.wide)
-      put('winds', wrap(x, scene.across), wrap(z, scene.across), wrap(x, WAVES), wrap(z, WAVES)); put('fades', less, 0.5 / scene.floors, 1, 0)
+      put('winds', wrap(x, scene.across), wrap(z, scene.across), wrap(x, WAVES), wrap(z, WAVES)); put('fades', less, 0.5 / scene.floors, 1, form.ice ?? 1e6)
       put('moves', ...(last ? [position[0] - last.position[0] - way[0] + before[0], position[1] - last.position[1], position[2] - last.position[2] - way[1] + before[1]] : [0, 0, 0]), 0)
       ways.set(key, way)
     })
     u.layers.value = list.length
     return { list, ways }
+  }
+  // The thin sheets of a weather, from the lowest to the highest.
+  function thinly({ sheets = [] }, t) {
+    const how = new Float32Array(4 * SHEETS), of = new Float32Array(4 * SHEETS), at = new Float32Array(4 * SHEETS), all = [...sheets].sort((a, b) => a.high - b.high).slice(0, SHEETS)
+    all.forEach(({ high, thick, even, ice, hooks, fibres, waves, cover, wind, turn = Math.atan2(wind[1], wind[0]) }, n) => {
+      const c = Math.cos(turn), s = Math.sin(turn), x = -wind[0] * t / 46000, z = -wind[1] * t / 46000
+      how.set([high, thick, even, ice], 4 * n); of.set([hooks, fibres, waves, cover], 4 * n); at.set([(x * c + z * s) % 100, (z * c - x * s) % 100, c, s], 4 * n)
+    })
+    return { sheets: all.length, sheetHow: how, sheetOf: of, sheetAt: at }
   }
   const sky = {
     quality: q,
@@ -117,7 +127,7 @@ export async function makeSky(gl, { weather, sun, quality = 'best', air = null, 
 
       // Within a cloud vapour passes the lens; the eye has begun to open before that.
       const deep = sky.depth(...position, t, now2), rise = (a, b) => { const s = Math.min(1, Math.max(0, (deep - a) / (b - a))); return s * s * (3 - 2 * s) }, within = rise(-10, 100), eye = rise(-380, 80)
-      Object.assign(picture.given, { cloudsLight: old.textures[0], cloudsWhere: old.textures[1], place: [position[0], position[2]], high: [9500, (22 * t / 62000) % 1], night, within, gone: step })
+      Object.assign(picture.given, { cloudsLight: old.textures[0], cloudsWhere: old.textures[1], place: [position[0], position[2]], ...thinly(now2, t), night, within, gone: step })
       veil.draw(gl, veils); done('veil')
       picture.draw(gl, light); done('picture')
       then?.(light, old.textures)
