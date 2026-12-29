@@ -73,7 +73,7 @@ vec3 heavenTo(vec3 ray, float pixel) {
 // One star is a rectangle a few pixels wide. A faint one is a point, a bright one grows a little, as it does for the eye.
 const STAR = air => `${air}
 layout(location = 0) in vec4 where; layout(location = 1) in vec4 what; // where it stands and how bright it is, its colour and how much it twinkles
-uniform mat3 starsTurn; uniform vec2 full; uniform float clock, larger; uniform sampler2D worldFar, veilsAbove; uniform float veilsThere;
+uniform mat3 starsTurn; uniform vec2 full; uniform float clock, larger, small; uniform sampler2D worldFar, veilsAbove; uniform float veilsThere;
 out vec2 off; flat out vec4 light;
 void main() {
   vec3 to = starsTurn * where.xyz; vec2 at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0; float h = eyeUp.w * 1e-3, mu = dot(to, eyeUp.xyz);
@@ -82,7 +82,7 @@ void main() {
   float flux = pow(10.0, -0.4 * where.w), low = 1.0 - smoothstep(0.0, 0.75, mu), size = larger * (0.72 + 0.62 * smoothstep(3.0, -1.5, where.w));
   // Unsteady air makes them glimmer, most of all the low ones.
   float glimmer = 1.0 + what.a * (0.05 + 0.30 * low * low) * sin(clock * (5.0 + 7.0 * fract(where.x * 917.0)) + where.y * 311.0) * sin(clock * (2.1 + 3.0 * fract(where.z * 733.0)) + where.x * 577.0) * (1.0 - smoothstep(2e3, 9e3, eyeUp.w));
-  float shown = pow(flux, 0.72) * 2.4 * mix(exposure, max(exposure, 140.0), smoothstep(5e4, 2e5, eyeUp.w)) / 150.0 / (size * size) * larger * larger;
+  float shown = pow(flux, 0.72) * 2.4 * small * mix(exposure, max(exposure, 140.0), smoothstep(5e4, 2e5, eyeUp.w)) / 150.0 / (size * size) * larger * larger;
   light = vec4(mix(vec3(1.0), what.rgb, 0.85) * through(h, mu) * shown * glimmer * night * (1.0 - textureLod(cloudsLight, clip.xy / clip.w * 0.5 + 0.5, 0.0).a) * (1.0 - veilsThere * textureLod(veilsAbove, clip.xy / clip.w * 0.5 + 0.5, 0.0).a), 1.0); off = at * 3.0;
   gl_Position = vec4(clip.xy / clip.w + at * 3.0 * size * 2.0 / full, 0.0, 1.0);
 }`
@@ -109,7 +109,7 @@ export function makeHeaven(gl, air) {
       planets.slice(0, PLANETS).forEach(({ towards: t, bright, colour }, i) => first.set([t[0] * m[0] + t[1] * m[1] + t[2] * m[2], t[0] * m[3] + t[1] * m[4] + t[2] * m[5], t[0] * m[6] + t[1] * m[7] + t[2] * m[8], bright, ...tint(colour), 0], i * 8))
       const from = PLANETS - Math.min(PLANETS, planets.length)
       gl.bindBuffer(gl.ARRAY_BUFFER, points); if (planets.length) gl.bufferSubData(gl.ARRAY_BUFFER, from * 32, first.subarray(0, (PLANETS - from) * 8)); gl.bindBuffer(gl.ARRAY_BUFFER, null)
-      flat(gl, 'added'); stars.use().set({ ...values, clock: time % 3600, larger: Math.max(1, values.full[1] / 1080) }); gl.bindVertexArray(shape)
+      flat(gl, 'added'); stars.use().set({ ...values, clock: time % 3600, larger: Math.max(1, values.full[1] / 1080), small: Math.min(1, values.full[1] / 800) }); gl.bindVertexArray(shape)
       for (const i of [0, 1]) { gl.bindBuffer(gl.ARRAY_BUFFER, points); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, 16 * i + from * 32) }
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, many + PLANETS - from); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); flat(gl)
     },

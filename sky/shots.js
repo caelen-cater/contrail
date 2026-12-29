@@ -72,6 +72,6 @@ export const SHOTS = {
   free: (t, sky) => {
     const ask = new URLSearchParams(location.search), list = (name, or) => (ask.get(name) ?? or).split(',').map(Number), [x, y, z] = list('at', '0,60,0'), { town } = sky.places ?? { town: { at: [0, 0, 0] } }, px = town.at[0] + x, pz = town.at[2] + z
     const ground = sky.world?.land ? sky.world.stand(px, pz, y) : [px, fallAt(px, pz) + y, pz], sun = list('sun', '250,24')
-    return { time: +(ask.get('time') ?? 40) + t, camera: { position: ground, forward: towards(...list('look', '0,-10')), fov: +(ask.get('fov') ?? 50) }, sun: { towards: towards(...sun) }, moon: MOON, weather: { ...FAIR, scene: ask.get('weather') ?? 'fair', seed: +(ask.get('seed') ?? 28), haze: +(ask.get('haze') ?? 1), ice: +(ask.get('ice') ?? 0.35), ...JSON.parse(ask.get('more') ?? '{}') }, exposure: ask.has('exposure') ? +ask.get('exposure') : undefined }
+    return { time: +(ask.get('time') ?? 40) + t, camera: { position: ground, forward: towards(...list('look', '0,-10')), fov: +(ask.get('fov') ?? 50) }, sun: { towards: towards(...sun) }, moon: MOON, weather: { wind: FAIR.wind, scene: ask.get('weather') ?? 'fair', seed: +(ask.get('seed') ?? 28), haze: +(ask.get('haze') ?? 1), ...(ask.has('ice') ? { ice: +ask.get('ice') } : {}), ...JSON.parse(ask.get('more') ?? '{}') }, exposure: ask.has('exposure') ? +ask.get('exposure') : undefined }
   },
 }

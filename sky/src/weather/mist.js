@@ -62,7 +62,7 @@ void main() {
       float took = 1.0 - exp(-fog.z * here * (to - from) * (0.35 + 0.65 * share)); if (took <= 0.0) continue;
       // The sun comes down through what lies above, and what it hits glows; deeper down it is grey.
       float down = 1.0 / (1.0 + 0.12 * fog.z * max(0.0, fog.x + fog.y - 0.5 * (max(low, 0.0) + top)) * 2.0);
-      vec3 place = eye + ray * middle; got += left * took * (glow * (0.25 + 0.75 * shadeAt(place)) * mix(0.55, 1.0, down) * side + grey * mix(0.8, 1.0, down)); left *= 1.0 - took;
+      vec3 place = eye + ray * middle; got += left * took * (glow * mix(0.25 * (1.0 - cloudOver.x), 1.0, shadeAt(place)) * mix(0.55, 1.0, down) * side + grey * mix(0.8, 1.0, down)); left *= 1.0 - took;
       if (left < 0.004) break;
     }
   }
@@ -89,7 +89,7 @@ void main() {
     // Streaks: gusts let more fall in one place than beside it, and it takes minutes to come down.
     vec2 q = p.xz - c.xy + how.xy * (top - high); float side = dot(q, vec2(-d.y, d.x)) / sqrt(dd); vec4 g = textureLod(farGrain, vec2(side / 5200.0 + how.w, (high + clock * 7.0) / 21000.0 + how.w * 3.0), log2(max(clamp(t, from, to) * pixel, 1.0) / 5200.0 * 512.0)), g2 = textureLod(farGrain, vec2(side / 1700.0 + how.w * 5.0, (high + clock * 7.0) / 15000.0), log2(max(clamp(t, from, to) * pixel, 1.0) / 1700.0 * 512.0));
     float took = (1.0 - exp(-in_ * how.z * max(0.0, 0.25 + 1.3 * g.b + 0.7 * (g2.b - 0.5)) * mix(0.55, 1.0, smoothstep(0.0, 0.25, falls)) * smoothstep(1.0, 0.86, falls))) * cloudsLeave(p); if (took <= 0.0) continue;
-    vec3 lost, air = airTo(p, lost), light; float lit = 0.0; for (int k = 0; k < 3; k++) lit += shadeAt(eye + ray * clamp(t + s * (float(k) - 1.0) * 0.8, from, to)) / 3.0;
+    vec3 lost, air = airTo(p, lost), light; float lit = 0.0; for (int k = 0; k < 5; k++) lit += shadeAt(eye + ray * clamp(t + s * (float(k) - 2.0) * 0.55, from, to)) * 0.2; lit = 0.25 + 0.75 * lit;
     light = sun * lit * (0.55 * hazy(0.8, cosine) + 0.055) + 0.55 * fromSky * 0.8 + 0.45 * fromLand;
     got += left * took * (light * lost + air); left *= 1.0 - took;
   }

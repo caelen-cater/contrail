@@ -92,7 +92,14 @@ const makeBend = gl => program(gl, WHOLE, `
       vec3 way = vec3(push(at, vec3(0.0)), push(at, vec3(${OFF[1].join(', ')})), push(at, vec3(${OFF[2].join(', ')})));
       way.y *= level > 0.5 ? 0.8 * smoothstep(0.0, 500.0 * size, at.y - box.w) : 0.35;
       vec3 from = at + way; vec2 s = textureLod(shell, vec3(from.xz / box.x, min((from.y - box.y) / (box.z - box.y) * share, share - 0.5 / float(textureSize(shell, 0).z))), 0.0).rg;
-      s = vec2(size * max(-${FAR}.0, ${MELT}.0 * log(max(s.r, 1e-6)) - ${LESS}.0), s.r > 1e-6 ? s.g / s.r : 0.5);
+      // Where nothing is near, somewhat farther off is asked too: rays that know it cross empty air in half as many strides.
+      bool empty = s.r < 1e-5;
+      for (int i = 0; i < 26 && empty; i++) {
+        float a = float(i >> 1) * 0.7854, up = i < 16 ? (i % 2 == 0 ? 0.0 : 1.0) : -1.0; if (i >= 16) a = float(i - 16) * 0.7854;
+        vec3 way2 = i < 24 ? vec3(cos(a) * ${(FAR * 1.05).toFixed(1)}, up * ${FAR}.0, sin(a) * ${(FAR * 1.05).toFixed(1)}) : vec3(0.0, i == 24 ? ${FAR}.0 : -${FAR}.0, 0.0), q = from + way2 * size;
+        if (q.y > box.y && q.y < box.z && textureLod(shell, vec3(q.xz / box.x, min((q.y - box.y) / (box.z - box.y) * share, share - 0.5 / float(textureSize(shell, 0).z))), 0.0).r > 1e-5) empty = false;
+      }
+      s = vec2(size * max(empty ? -${FAR * 1.85}.0 : -${FAR}.0, ${MELT}.0 * log(max(s.r, empty ? 1e-30 : 1e-6)) - ${LESS}.0), s.r > 1e-6 ? s.g / s.r : 0.5);
       float sides = textureLod(billows, at / (${BEND}.0 * size) + vec3(0.55, 0.23, 0.87), 1.0).g;
       s.g = clamp(s.g + 0.75 * smoothstep(0.62, 0.35, sides) , 0.0, 1.0);
       if (level > 0.5) s.r = min(s.r, (at.y - box.w) * 1.1 + 25.0 * size);

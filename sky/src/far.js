@@ -96,7 +96,7 @@ vec3 mirrored(vec3 r) {
 uniform float worldThere, worldRim; // how much of the world has come in already; half as wide as its maps are
 vec3 farGround(vec3 at, vec3 ray, float size) {
   vec2 p = at.xz; vec4 m = farAt(p, size), g = farGrainAt(p, 71000.0, size), g2 = farGrainAt(p.yx + 3100.0, 11700.0, size); vec3 up = upAt(at); float slope = max(-dot(ray, up), 0.01), land = m.r;
-  float sunUp = dot(up, sunTo), dark = smoothstep(0.02, -0.09, sunUp); vec3 sun = sunAt(at), moon = moonAt(at), over = skyAt(at, up), lit = (sun * max(sunUp, 0.0) + moon * max(dot(up, moonTo), 0.0) + over) / PI;
+  float sunUp = dot(up, sunTo), dark = smoothstep(0.02, -0.09, sunUp); float shine_ = shadeAt(at); vec3 sun = sunAt(at) * shine_, moon = moonAt(at) * shine_, over = skyAt(at, up), lit = (sun * max(sunUp, 0.0) + moon * max(dot(up, moonTo), 0.0) + over) / PI;
   vec3 c = vec3(0.0);
   if (land > 0.0) {
     float tone = m.a + 0.3 * (g.b - 0.5) + 0.2 * (g2.b - 0.5); vec3 soil = mix(vec3(0.030, 0.050, 0.018), mix(vec3(0.066, 0.078, 0.034), vec3(0.150, 0.120, 0.066), smoothstep(0.55, 0.85, tone)), smoothstep(0.28, 0.55, tone));

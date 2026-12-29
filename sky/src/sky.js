@@ -79,7 +79,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     layers.forEach(({ layer, layer: { less = 0, key }, plan: { scene: { across, bottom, top, base, floors }, form }, parts }, n) => {
       const put = (name, ...values) => arrays[name].set(values, 4 * n), way = wayOf(weather, layer, t), before = then?.ways.get(key) ?? way
       put('cloudBox', across, bottom, top, base); put('cloudPart', ...parts); put('cloudForm', form.size, form.push, form.soft, form.torn); put('cloudLook', form.thick, form.deep, form.flat, form.wide)
-      put('cloudWind', wrap(-way[0], across), wrap(-way[1], across), wrap(-way[0], WAVES), wrap(-way[1], WAVES)); put('cloudFade', less, 0.5 / floors, form.ice ?? 1e6, 0)
+      put('cloudWind', wrap(-way[0], across), wrap(-way[1], across), wrap(-way[0], WAVES), wrap(-way[1], WAVES)); put('cloudFade', less, 0.5 / floors, form.ice ?? 1e6, form.flat && !form.ice ? 1 : 0)
       put('cloudMoved', ...(then ? [x - then.position[0] - way[0] + before[0], y - then.position[1], z - then.position[2] - way[1] + before[1]] : [0, 0, 0]), 0)
     })
     const { closed, leaks, sun, low, mean } = coverOf(weather), way = wayOf(weather, {}, t), ROUND = 64000 * 173
@@ -419,10 +419,9 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
 // Two more questions that flights and weather ask: the light of sun or moon, whichever is the brighter, and how bright the
 // surroundings are in a direction, which paint mirrors.
 const MORE = `
-uniform vec3 keyTo, keyLight;
 vec3 keyAt(vec3 at) { return keyLight * lightAt(heightOf(at) * 1e-3, dot(upAt(at), keyTo)) * exposure; }
 /** What seeps through a closed cover of cloud, onto a level surface below it. */
-vec3 seeping(vec3 at) { vec3 up = upAt(at), sky = skyAt(at, up), all = keyAt(at) * max(dot(up, keyTo), 0.0) + sky; return cloudOver.y * mix(all, vec3(dot(all, vec3(0.3, 0.5, 0.2))) * vec3(0.96, 1.0, 1.06), 0.7); }
+vec3 seeping(vec3 at) { return seepAt(at) * PI; }
 float covered(vec3 at) { return cloudOver.x * (1.0 - smoothstep(cloudOver.w, cloudOver.w + 700.0, heightOf(at))); }
 vec3 skyUnder(vec3 at, vec3 n) { vec3 open = skyAt(at, n); float cover = covered(at); return cover > 0.0 ? mix(open, seeping(at) * (0.56 + 0.44 * dot(n, upAt(at))), cover) : open; }
 vec3 skyInUnder(vec3 v) { vec3 open = skyIn(v); float cover = covered(eye); return cover > 0.0 ? mix(open, seeping(eye) / PI * (0.7 + 0.6 * max(0.0, dot(v, eyeUp.xyz))), cover) : open; }

@@ -18,10 +18,11 @@ uniform vec4 cloudPart[${MOST}]; // where its floors are in the shell and in the
 uniform vec4 cloudForm[${MOST}]; // the size of its heads against a fair cumulus, how far they stand out, how soft it is, how torn
 uniform vec4 cloudLook[${MOST}]; // how much light it takes in a metre, how well light seeps through, whether it has a level base, how much the large waves take
 uniform vec4 cloudWind[${MOST}]; // where its air has got to, once for the piece that repeats, once for the large waves
-uniform vec4 cloudFade[${MOST}]; // how many metres it has shrunk, half a floor, the height at which its water has turned into ice
+uniform vec4 cloudFade[${MOST}]; // how many metres it has shrunk, half a floor, the height at which its water has turned into ice, how much less there is of it where the weather is better
 uniform vec4 cloudOver;          // the cover over the land: how closed it is, how much light seeps through it, and how much sunlight the thin sheets leave
 uniform vec2 cloudDrift;         // how far the air has come, for the clouds that are only a pattern
-uniform vec3 keyFlat;            // the sun or the moon as it stands over the eye
+uniform vec3 keyTo, keyLight;     // the direction and the light of the sun or the moon, whichever throws the shadows
+uniform vec3 keyFlat;            // the same direction as it stands over the eye
 const float REACH = 130.0;       // the billows move the surface by no more than this, for clouds of size 1
 vec3 airOf(int n, vec3 at, float high) { return vec3(at.x + cloudWind[n].x, high, at.z + cloudWind[n].y); }
 float riseIn(int n, float y) { return clamp((y - cloudBox[n].y) / (cloudBox[n].z - cloudBox[n].y), cloudFade[n].y, 1.0 - cloudFade[n].y); }
@@ -35,8 +36,8 @@ vec2 shellAt(int n, vec3 q) { return textureLod(shell, vec3(q.xz / cloudBox[n].x
 // Clouds dissolve by shrinking. Waves far wider than the piece that repeats make some regions poorer, so that nobody sees it repeat.
 // spare: how much poorer the large weather is far away from home, 0 to 1.
 float lessAt(int n, vec3 q, float spare) {
-  float wave = cloudLook[n].w > 0.0 ? clamp(2.4 * (0.86 - textureLod(billows, vec3((q.xz - cloudWind[n].xy + cloudWind[n].zw) / 61000.0, 0.37).xzy, 0.0).r), 0.0, 1.0) : 0.0;
-  return cloudFade[n].x + cloudLook[n].w * wave + 520.0 * cloudForm[n].x * spare;
+  float wave = cloudLook[n].w > 0.0 ? clamp(2.6 * (0.80 - dot(textureLod(billows, vec3((q.xz - cloudWind[n].xy + cloudWind[n].zw) / 61000.0, 0.37).xzy, 0.0), vec4(0.40, 0.25, 0.20, 0.15))), 0.0, 1.0) : 0.0;
+  return cloudFade[n].x + cloudLook[n].w * wave + 520.0 * cloudForm[n].x * cloudFade[n].w * spare;
 }
 float depthAt(int n, vec3 q, vec2 e, float wide, bool near, out float soft, out float crease) {
   float size = cloudForm[n].x, level = cloudLook[n].z, high = q.y; q /= size; wide /= size;
@@ -77,11 +78,22 @@ float shadeIn(int n, vec3 at, float high) {
   vec3 q = airOf(n, at, high); if (high < cloudBox[n].y) q += keyFlat * ((cloudBox[n].y - high) / max(0.03, keyFlat.y));
   return mix(lampAt(n, q).a, 1.0, smoothstep(100.0, 400.0, cloudFade[n].x / cloudForm[n].x));
 }
-// The same for the layers above one of them: what is not in the sun has the light that seeps through.
-float shadeOver(int but, vec3 at, float high) { float left = cloudOver.z; for (int n = 0; n < cloudLayers; n++) if (n != but && cloudBox[n].z > cloudBox[but].z) left *= shadeIn(n, at, high); return 0.25 + 0.75 * left; }
+// The same for the layers above one of them.
+float shadeOver(int but, vec3 at, float high) { float left = cloudOver.z; for (int n = 0; n < cloudLayers; n++) if (n != but && cloudBox[n].z > cloudBox[but].z) left *= shadeIn(n, at, high); return left; }
+/** Light that has found its way through a closed cover has lost most of its colour. */
+vec3 dulled(vec3 c) { return mix(c, dot(c, vec3(0.3, 0.5, 0.2)) * vec3(0.93, 1.0, 1.09), 0.72); }
+/** How bright everything is below a closed cover: what seeps through it. */
+vec3 seepAt(vec3 at) { vec3 up = upAt(at); vec3 all = cloudOver.y * (keyLight * lightAt(heightOf(at) * 1e-3, dot(up, keyTo)) * exposure * max(dot(up, keyTo), 0.0) + skyAt(at, up)) / PI; return dulled(all); }
+/**
+ * What clouds leave of the light that the air adds on a way that lies in their shade by this much. Under a closed cover the
+ * sun is not in it at all: the air throws about the grey light that is there, as much of every colour as it has taken, and
+ * so what is far away becomes as grey as the cover, neither blue nor brown.
+ */
+vec3 shaded(vec3 air, vec3 left, float shade) {
+  if (shade <= 0.0) return air;
+  return mix(air, cloudOver.x > 0.0 ? mix(air * 0.45, seepAt(eye) * 1.15 * (1.0 - left), cloudOver.x) : air * 0.45, shade);
+}
 /** How much of the sun, or of the moon, reaches a place past all clouds. */
-/** What is left of the air's light where clouds keep the sun from it: under a closed cover it is dull and grey. */
-vec3 shaded(float shade) { return mix(vec3(1.0), mix(vec3(0.45), vec3(0.20, 0.185, 0.16) * (0.4 + 2.0 * cloudOver.y), cloudOver.x), shade); }
 float shadeAt(vec3 at) { float high = heightOf(at), left = cloudOver.z; for (int n = 0; n < cloudLayers; n++) left *= shadeIn(n, at, high); return left; }
 `
 
@@ -102,12 +114,12 @@ float cloudsLeave(vec3 at) { return 1.0 - cloudsTo(at).a; }
 /** The air on the way to a place, where the clouds let the sun into it. */
 vec3 airUnder(vec3 at, out vec3 left) {
   vec4 clip = toClip * vec4(at - eye, 1.0); vec3 air = airTo(at, left);
-  return air * shaded(textureLod(cloudsWhere, clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5, 0.0).g);
+  return shaded(air, left, textureLod(cloudsWhere, clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5, 0.0).g);
 }
 /** The light of something at a place, as it comes to the eye through the air, and how much of the clouds in this direction lies before it. */
 vec4 under(vec3 light, vec3 at) {
   vec4 clip = toClip * vec4(at - eye, 1.0); vec2 spot = clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5; vec4 place = textureLod(cloudsWhere, spot, 0.0); vec3 left, air = airTo(at, left);
-  return vec4(light * left + air * shaded(place.g), smoothstep(0.94, 1.06, distance(at, eye) * 1e-3 / max(place.a, 1e-3)));
+  return vec4(light * left + shaded(air, left, place.g), smoothstep(0.94, 1.06, distance(at, eye) * 1e-3 / max(place.a, 1e-3)));
 }
 uniform sampler2D trailsLight, trailsFar; uniform float trailsThere;
 /** The same for something that is drawn when clouds and trails lie in the picture already. */
@@ -122,7 +134,7 @@ const MARCH = air => `${air}
 ${FORM} ${DEPTH} ${SHADE} ${FAR} ${FAR_CLOUDS}
 uniform vec3 effort; // places looked at along a ray, towards the sun, and in the air
 uniform sampler2D grain; uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often, turn;
-uniform vec3 keyTo, keyLight; uniform vec4 towns[6]; uniform float townLight;
+uniform vec4 towns[6]; uniform float townLight;
 layout(location = 0) out vec4 light; layout(location = 1) out vec4 where;
 
 float lobe(float g, float c) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
@@ -165,13 +177,13 @@ void main() {
     float tones[8]; float spread = 1.0;
     for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= 0.52; }
     // The light at the bottom and at the top of the layer, there where the ray is.
-    float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under;
+    vec3 dim = cloudOver.x > 0.0 ? seepAt(eye) * PI * 1.4 : vec3(0.0); float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under;
 
     float t = start + luck * (within < 0 ? max(12.0, start * 0.004) : 2.5), before = start, cloud = -1.0;
     for (int i = 0; i < int(effort.x); i++) {
       if (t > last) break;
       vec3 at = eye + ray * t, q; vec2 e = vec2(-1e9, 0.0); int n = -1;
-      float y = heightOf(at), wide = t * pixel, least = max(3.0, t * 0.0035) * (1.0 + float(i) * 0.012), jump = 1e9;
+      float y = heightOf(at), wide = t * pixel, least = max(3.0, t * 0.0035) * (1.0 + float(i) * 0.012 + float(i * i) * 0.0005), jump = 1e9;
       if (t - asked > 5000.0) { asked = t; float c = 1.0 - coverAt(at.xz); spare = c * c; } // there is less of them where the weather is better
       // Which layer the place is in, or how far away the next one is.
       for (int k = 0; k < cloudLayers; k++) {
@@ -182,7 +194,7 @@ void main() {
         if (s.x < -most) jump = min(jump, (-s.x - most) * 0.85 + 25.0 * cloudForm[k].x);
         else if (s.x > e.x) { e = s; q = here; n = k; }
       }
-      if (n < 0) { before = t; t += max(least, jump); within = -1; continue; }
+      if (n < 0) { before = t; t += max(max(least, jump), t * 0.006); within = -1; continue; }
       float soft, crease, d = depthAt(n, q, e, wide, true, soft, crease);
       if (d <= 0.0) { before = t; t += max(least, min(jump, -d * 0.45)); within = -1; continue; }
       if (within != n) {
@@ -192,12 +204,13 @@ void main() {
           float m = 0.5 * (a + b); vec3 to = eye + ray * m, g = airOf(n, to, heightOf(to)); vec2 ge = shellAt(n, g); ge.x -= lessAt(n, g, spare); float gs, gc;
           if (depthAt(n, g, ge, wide, true, gs, gc) > 0.0) b = m; else a = m;
         }
-        within = n; at = eye + ray * b; over = shadeOver(n, at, heightOf(at)); t = b + luck * max(least, soft * 0.35); continue;
+        within = n; cloud = -1.0; at = eye + ray * b; over = shadeOver(n, at, heightOf(at)); t = b + luck * max(least, soft * 0.35); continue;
       }
       if (n != knownOf || abs(t - known) > max(1500.0, known * 0.15)) {
         known = t; knownOf = n; vec3 up = upAt(at), low = at + up * (cloudBox[n].y - y), high = at + up * (cloudBox[n].z - y);
         sunLow = keyAt(low); sunHigh = keyAt(high); vec3 side = normalize(cross(up, vec3(0.31, 0.0, 0.95)));
-        overLow = mix(skyAt(low, up), skyAt(low, side), 0.35); overHigh = mix(skyAt(high, up), skyAt(high, side), 0.35); under = skyAt(low, -up) * mix(1.0, cloudOver.y, cloudOver.x); if (townLight > 0.0) under += townsAt(low, max(y, 200.0));
+        overLow = mix(skyAt(low, up), skyAt(low, side), 0.35); overHigh = mix(skyAt(high, up), skyAt(high, side), 0.35);
+        under = skyAt(low, -up) * mix(1.0, cloudOver.y, cloudOver.x); if (townLight > 0.0) under += townsAt(low, max(y, 200.0));
       }
       // Inside there are thinner places too, which one sees go by.
       float dense = denseAt(n, d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), smoothstep(10.0, 70.0, d / cloudForm[n].x))
@@ -209,7 +222,7 @@ void main() {
         float way = 0.0, reach_ = max(1.0, wide * 0.12) * cloudForm[n].x; cloud = 0.0;
         for (int k = 0; k < int(effort.y); k++) {
           float next = way + reach_ * (effort.y > 4.5 ? 11.0 : 18.0) * exp2(float(k) * 1.1), middle = 0.5 * (way + next);
-          vec3 s = q + keyFlat * middle; vec2 se = shellAt(n, s); se.x -= cloudFade[n].x + 520.0 * cloudForm[n].x * spare;
+          vec3 s = q + keyFlat * middle; vec2 se = shellAt(n, s); se.x -= cloudFade[n].x + 520.0 * cloudForm[n].x * cloudFade[n].w * spare;
           if (se.x > -REACH * cloudForm[n].x) { float ss, sc, sd = depthAt(n, s, se, max(wide, 1.6 + middle * 0.1), k < 2, ss, sc), blur = 0.4 * (next - way); cloud += cloudLook[n].x * smoothstep(-blur, ss + blur, sd) * (next - way); }
           way = next;
         }
@@ -218,17 +231,23 @@ void main() {
       vec4 lit = lampAt(n, q);
       float a = 1.0, b = 1.0, first = 0.0, deep = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(0.66, 1.06, smoothstep(-0.7, 0.3, crease));
       for (int k = 0; k < 8; k++) { float l = a * tones[k] * exp(-b * cloud); if (k < 3) first += l * (k == 0 ? 1.0 : inside); else deep += l * inside; a *= 0.76; b *= 0.52; }
-      deep += 0.022 * cloudLook[n].y * inside / (1.0 + 0.03 * cloud);
+      float seeps = 0.022 * cloudLook[n].y * inside / (1.0 + 0.03 * cloud); // what comes from everywhere at last
       float rise = clamp((y - cloudBox[n].y) / (cloudBox[n].z - cloudBox[n].y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
-      // Light that has been thrown about many times deep inside has lost some of the sun's colour to the sky's.
+      // Light that has been thrown about many times deep inside has lost some of the sun's colour to the sky's. Through a
       vec3 sun = mix(sunLow, sunHigh, rise), sky = mix(overLow, overHigh, rise); float grey = dot(sun, vec3(0.3, 0.5, 0.2));
-      vec3 source = over * (sun * first + mix(sun, vec3(grey), 0.38) * deep + sky * lit.g * 0.17 * open) + under * lit.b * 0.16 * open;
+      // closed cover comes all the light that falls on its top, and what hangs below another layer has what seeps through that.
+      vec3 warm = mix(sun, vec3(grey), 0.38), source = over * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(warm, dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
+        + mix(mix(sky, dim, cloudOver.x), sky, over) * lit.g * 0.17 * open + under * lit.b * 0.16 * open;
       float left = exp(-dense * stride);
       glow += through_ * (1.0 - left) * source;
       through_ *= left;
       far += t * through_; sum += through_;
       if (through_ < 0.012) break;
       t += stride;
+    }
+    // A ray that skims along under a closed cover would find it at last, if it had strides enough.
+    if (t < last && through_ > 0.012 && cloudOver.x > 0.6 && eyeUp.w < cloudOver.w) {
+      float rest = through_ * smoothstep(0.6, 0.9, cloudOver.x); glow += rest * seepAt(eye) * 1.05; through_ -= rest; far += t * rest; sum += rest;
     }
   }
   // How much of the air in front lies in the shade of clouds: the shafts of light.
@@ -243,7 +262,7 @@ void main() {
   if (sum > 0.0) {
     float cover = clamp((1.0 - through_) / 0.988, 0.0, 1.0), haze = 1.0 - max(smoothstep(110e3, 230e3, far), smoothstep(45e3, 90e3, eyeUp.w)); glow *= haze; cover *= haze;
     vec3 left, air = airTo(eye + ray * far, left);
-    light = vec4(glow * left + air * cover * shaded(where.g), cover); where.r = far * 0.001;
+    light = vec4(glow * left + shaded(air, left, where.g) * cover, cover); where.r = far * 0.001;
   }
   float away; vec4 pattern = farClouds(ray, mu, pixel, mix(cloudBox[0].w, cloudBox[0].z, 0.45) * 1e-3, away);
   if (pattern.a > 0.0) { if (light.a < 0.02) where.r = away * 0.001; light += pattern * (1.0 - light.a); }
@@ -252,14 +271,14 @@ void main() {
 // The thin sheets. They are smooth, so they are drawn in half the size, and need nothing to gather: those above the eye,
 // which the clouds hide, and those below it, which lie over everything.
 const VEILS = air => `${air} ${FORM} ${SHADE}
-in vec2 uv; uniform mat4 fromClip, fromView; uniform vec2 full; uniform vec3 keyTo, keyLight; uniform sampler2D cloudsWhere;
+in vec2 uv; uniform mat4 fromClip, fromView; uniform vec2 full; uniform sampler2D cloudsWhere;
 layout(location = 0) out vec4 above; layout(location = 1) out vec4 below;
 vec3 keyAt(vec3 at) { return keyLight * lightAt(heightOf(at) * 1e-3, dot(upAt(at), keyTo)) * exposure; }
 ${ICE}
 void main() {
-  vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz), airLeft = shaded(textureLod(cloudsWhere, uv, 0.0).g);
-  float pixel = 2.0 * fromClip[1][1] / full.y, mu = dot(ray, eyeUp.xyz), cosine = dot(ray, keyTo), away; above = below = vec4(0.0);
-  for (int n = 0; n < sheets; n++) { vec4 thin = sheetTo(n, ray, mu, cosine, pixel, airLeft, away); if (thin.a <= 0.0) continue; if (eyeUp.w > sheetHow[n].x) below = below * (1.0 - thin.a) + thin; else above += thin * (1.0 - above.a); }
+  vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
+  float shade = textureLod(cloudsWhere, uv, 0.0).g, pixel = 2.0 * fromClip[1][1] / full.y, mu = dot(ray, eyeUp.xyz), cosine = dot(ray, keyTo), away; above = below = vec4(0.0);
+  for (int n = 0; n < sheets; n++) { vec4 thin = sheetTo(n, ray, mu, cosine, pixel, shade, away); if (thin.a <= 0.0) continue; if (eyeUp.w > sheetHow[n].x) below = below * (1.0 - thin.a) + thin; else above += thin * (1.0 - above.a); }
 }`
 
 // Puts the few pixels of this frame into the picture that has gathered so far, there where the clouds have moved to.

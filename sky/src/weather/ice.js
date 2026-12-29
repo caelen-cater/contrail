@@ -16,19 +16,19 @@ export function makeIce(gl, size = 1024) {
     float hills(vec2 p, ivec2 n, int many, float keep) { float s = 0.0, w = 1.0, all = 0.0; for (int i = 0; i < many; i++) { s += w * value(p, n); all += w; w *= keep; n *= 2; p += 0.37; } return s / all; }
     // Where crystals are made: small tufts in rows, each of finer ones.
     float tuft(vec2 p) {
-      float rows = hills(p + 0.11, ivec2(5, 6), 3, 0.5), one = value(p, ivec2(31, 58)), two = value(p + 0.17, ivec2(70, 170)), fine = value(p + 0.3, ivec2(150, 420));
-      return smoothstep(0.5, 0.66, rows) * smoothstep(0.62, 0.9, one) * (0.2 + 0.8 * two) * (0.3 + 1.1 * fine * fine);
+      float rows = hills(p + 0.11, ivec2(5, 6), 3, 0.5), one = value(p, ivec2(43, 71)), two = value(p + 0.17, ivec2(97, 230)), fine = value(p + 0.3, ivec2(190, 530));
+      return smoothstep(0.50, 0.70, rows + 0.10 * (two - 0.5)) * smoothstep(0.60, 0.98, one + 0.22 * (two - 0.5) + 0.14 * (fine - 0.5)) * (0.15 + 0.85 * two) * (0.25 + 1.2 * fine * fine);
     }
     void main() {
       vec2 bend = vec2(hills(uv + 0.13, ivec2(3), 4, 0.5), hills(uv + 0.71, ivec2(3), 4, 0.5)) - 0.5;
       vec2 at = uv + bend * vec2(0.05, 0.05);
       // They fall into slower air and stay behind, at first straight down, then drawn out more and more.
-      float hooks = 0.0;
+      float hooks = 0.0, reach = mix(0.35, 1.25, value(uv + bend * 0.04, ivec2(7, 90))), ragged = 0.020 * (value(uv + 0.4, ivec2(30, 190)) - 0.5) + 0.010 * (value(uv + 0.8, ivec2(60, 480)) - 0.5);
       for (int i = 0; i < 96; i++) {
-        float s = (float(i) + 0.5) / 96.0, back = 0.26 * s * (0.10 + 0.90 * s), aside = 0.045 * s * exp(-2.5 * s) + 0.012 * s + 0.008 * sin(s * 4.0 + bend.x * 16.0) * s;
-        hooks += tuft(at + vec2(-back, aside)) * pow(1.0 - s, 1.5) * (0.25 + 1.3 * s) * (i < 8 ? 1.5 : 1.0);
+        float s = (float(i) + 0.5) / 96.0, back = 0.27 * s * (0.08 + 0.92 * s) * reach + ragged, aside = 0.050 * s * exp(-2.5 * s) + 0.012 * s + 0.008 * sin(s * 4.0 + bend.x * 16.0) * s;
+        hooks += tuft(at + vec2(-back, aside)) * pow(1.0 - s, 1.7) * (0.35 + 1.2 * s) * smoothstep(0.0, 0.05, s);
       }
-      hooks = 1.0 - exp(-hooks * 0.42);
+      hooks = 1.0 - exp(-hooks * 0.50);
       float threads = 0.0, w = 0.5; ivec2 n = ivec2(3, 30); vec2 p = at + bend * vec2(0.03, 0.05);
       for (int i = 0; i < 4; i++) { threads += w * hills(p, n, 3, 0.55); n *= 2; w *= 0.62; p += bend * 0.012; }
       float where = hills(uv + bend * 0.14 + 0.31, ivec2(4, 5), 5, 0.52);
@@ -86,7 +86,7 @@ float thickOf(int n, vec2 at, float size) {
   float shape = sheetMade[n].x * a.r * (0.35 + 0.65 * where) * mix(1.0, fine, 0.55) * 1.6 + sheetMade[n].y * a.g * where * fine * 1.7 + sheetMade[n].z * smoothstep(0.2, 0.8, a.b + 0.25 * (b.b - 0.5)) * where;
   return sheetHow[n].y * mix(shape, 1.0, sheetHow[n].z * (0.45 + 0.75 * a.b));
 }
-vec4 sheetTo(int n, vec3 ray, float mu, float cosine, float pixel, vec3 airLeft, out float far) {
+vec4 sheetTo(int n, vec3 ray, float mu, float cosine, float pixel, float shade, out float far) {
   float h = eyeUp.w * 1e-3, high = sheetHow[n].x * 1e-3; bool above = h > high; far = 0.0;
   if (!above && mu < edgeOf(h)) return vec4(0.0);
   float t = meets(h, mu, high, !above); if (t <= 0.0) return vec4(0.0); far = t * 1e3;
@@ -104,6 +104,6 @@ vec4 sheetTo(int n, vec3 ray, float mu, float cosine, float pixel, vec3 airLeft,
     glow = sun * (over - straight) * (vec3(wide) + once * 0.16 * ringOf(angle) * (1.0 + 2.4 * exp(-flank * flank * 1400.0)) + 0.02 * (1.0 - exp(-0.4 * thick)));
   } else glow = sun * ((1.0 - over) * abs(sunUp) * 0.318 + (1.0 - straight) * over * hazy(0.1, cosine) * 0.4);
   glow += (skyAt(at, up) + skyAt(at, -up)) * 0.159 * (1.0 - straight) * mix(1.0, over, 0.6);
-  return vec4(glow * left + air * airLeft * (1.0 - straight), 1.0 - straight);
+  return vec4(glow * left + shaded(air, left, shade) * (1.0 - straight), 1.0 - straight);
 }
 `

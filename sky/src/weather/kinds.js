@@ -56,11 +56,11 @@ function storm(bodies, random, x, z, { top = 10800, wide = 5200, away = [1, 0.25
   for (const [back, side, high, round] of [[0.72, 0.1, 0.78, 1350], [0.8, -0.42, 0.62, 1250], [0.9, 0.44, 0.52, 1150], [1.1, 0, 0.5, 1100], [1.3, -0.28, 0.36, 950], [1.38, 0.3, 0.29, 900], [1.7, 0.05, 0.23, 800], [1.95, -0.14, 0.17, 700]]) plume(-wide * back + between(-300, 300), wide * side + between(-400, 400), top * high * between(0.92, 1.08), round)
   if (anvil) {
     // The ice: a fan with the wind, thick near the pillar and thin at the end, and a little of it against the wind too.
-    const reach = wide * 4.4 * anvil, many = 260
+    const reach = wide * 4.4 * anvil, many = 330
     for (let i = 0; i < many; i++) {
-      const s = i / many, u = -wide * 1.25 + s * (reach + wide * 1.25), fan = wide * (0.85 + 1.15 * Math.sqrt(s)), v = (random() * 2 - 1) * fan, side = Math.abs(v) / fan, round = wide * between(0.24, 0.42)
+      const s = i / many, u = -wide * 1.25 + s * (reach + wide * 1.25), fan = wide * (0.85 + 1.15 * Math.sqrt(s)), v = (random() * 2 - 1) * fan, side = Math.abs(v) / fan, round = wide * between(0.24, 0.42) * (1 + 0.35 * s)
       const high = top + 60 - 200 * random() - 250 * s, thin = Math.max(420, 2000 * (1 - s) ** 1.8 * (1 - 0.6 * side * side) * between(0.7, 1) * slope(-0.1, 0.2, s))
-      put(u, v, round, high, { low: high - thin, edge: Math.min(round, thin * 0.5), weak: 0.1 + 0.9 * Math.max(slope(0.3, 1, s), slope(0.6, 1, side), 1 - slope(0, 0.12, s)) })
+      put(u, v, round, high, { low: high - thin, edge: Math.min(round, thin * 0.5), weak: 0.05 + 0.7 * Math.max(slope(0.45, 1, s), slope(0.7, 1, side), 1 - slope(0, 0.1, s)) })
     }
   }
 }
@@ -156,7 +156,7 @@ export const KINDS = {
       const bodies = [], step = 320, row = 400, n = Math.round(across / step), m = Math.round(across / row), open = swell(across, 1), t = TURN / across
       for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
         let x = (i + 0.5 * (j % 2) + (random() - 0.5) * 0.5) * across / n, z = (j + (random() - 0.5) * 0.34) * across / m
-        const gap = open(x, z), size = clamp(0.35 + 1.05 * (amount - 0.42) + 0.5 * gap + 0.3 * (random() - 0.5), 0, 1)
+        const gap = open(x, z), size = clamp(0.35 + 1.25 * (amount - 0.42) + 0.42 * gap + 0.3 * (random() - 0.5), 0, 1)
         if (size < 0.22) continue
         // The ripples bend with the wind.
         z += 340 * Math.sin(x * t * 2 + 1) + 190 * Math.sin(x * t * 5 + z * t * 2)
