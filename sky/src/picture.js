@@ -43,7 +43,7 @@ export function makeGlare(gl, steps = 6) {
       flat(gl)
       downs.forEach((t, i) => { t.bind(); down.use().set({ light: from, first: i ? 0 : 1, texel: [(i ? 1 : 2) / from.width, (i ? 1 : 2) / from.height] }); whole(gl); from = t.texture })
       for (let i = many - 2; i >= 0; i--) { const small = (i === many - 2 ? downs[many - 1] : ups[i + 1]).texture; ups[i].bind(); up.use().set({ small, light: downs[i].texture, texel: [1 / small.width, 1 / small.height], wide: 0.6 }); whole(gl) }
-      return { glare: ups[0].texture, few: downs[many - 1].texture }
+      return { glare: ups[0].texture, few: (downs.findLast(t => t.height >= 5) ?? downs[0]).texture }
     },
   }
 }
