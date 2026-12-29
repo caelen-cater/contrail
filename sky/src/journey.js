@@ -1,6 +1,7 @@
 // The flight of the landing page: from the edge of space, where the sun is not up yet, down through the clouds, over the
 // coast and the town, to the window of the house at dusk. One number says how far one has come, and everything follows
 // from it: the way, the sun, the hour. So it can hang on a scroll bar, stand still anywhere and go backwards.
+import { placesOf } from './places.js'
 import { add, along, clamp, fallAt, less, mix, smooth, towards, unit } from './math.js'
 
 const DEGREES = 180 / Math.PI
@@ -20,12 +21,12 @@ const HIGH_LOG = log(HIGH), FAR_LOG = log(FAR)
 
 /**
  * @param {number} u how far one has come, 0 to 1
- * @param {object} places `sky.places`; before the world is there, null: only the way from space is right then
+ * @param {object} places `sky.places`
  * @returns the camera, the sun and the time of a moment
  */
 export function journey(u, places, { time = 0 } = {}) {
   u = clamp(u)
-  const home = places?.home ?? { at: [3950, 0, -26500], look: [-0.8, 0, 0.6] }, town = places?.town?.at ?? [3200, 0, -26000], [hx, , hz] = home.at, high = Math.exp(along(u, HIGH_LOG)), far = Math.exp(along(u, FAR_LOG))
+  const home = (places ??= placesOf()).home, town = places.town.at, [hx, , hz] = home.at, high = Math.exp(along(u, HIGH_LOG)), far = Math.exp(along(u, FAR_LOG))
   // Round the house from the south to the side that its window looks to.
   const start = Math.atan2(-hx, hz) * DEGREES, end = Math.atan2(home.look[0], -home.look[2]) * DEGREES, turn = ((end - start + 540) % 360) - 180, round = towards(start + turn * smooth(0.5, 0.95, u), 0)
   const x = hx + round[0] * far, z = hz + round[2] * far, low = smooth(0.62, 0.86, u), at = [x, fallAt(x, z) + high, z]

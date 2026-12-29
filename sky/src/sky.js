@@ -12,6 +12,7 @@ import { allLinked, book, flat, prepare, program, target, texture, whole, WHOLE 
 import { lightOf } from './light.js'
 import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
 import { makeGlare, makePicture } from './picture.js'
+import { placesOf } from './places.js'
 import { makeHeaven, starsOf } from './weather/heaven.js'
 import { layIce, makeIce } from './weather/ice.js'
 import { flashes, makeLightning, stormsOf } from './weather/lightning.js'
@@ -268,6 +269,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const sameAs = (a, b, most) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > most) return false; return true }
   const cameFar = moment => { const { time = 0, camera: { position, forward }, sun } = moment, ratio = last ? lightOf(moment).exposure / last.exposure : 1; return !last || dot(unit(sun.towards), last.sun) < 0.97 || ratio > 2.2 || ratio < 0.45 || Math.abs(time - last.time) > 0.6 || long(less(position, last.position)) > Math.max(400, 0.2 * heightOf(position)) || dot(unit(forward), last.forward) < 0.92 }
 
+  let places = null
   const sky = {
     get quality() { return name },
     /** Another step, from the next frame on. What has gathered goes on, so nothing jumps. */
@@ -278,7 +280,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     },
     /** Fulfilled when the world below is there too. */
     whole: world ? world.ready : Promise.resolve(),
-    get places() { return world?.land ? placesOf(world) : null },
+    get places() { return world?.land ? places ??= placesOf({ ...world.land, town: { ...world.land.town, y: world.heightAt(world.land.town.x, world.land.town.z) }, window: world.home?.window ?? [world.land.home.x, world.land.home.y + 1.7, world.land.home.z] }) : seed === 7 ? placesOf() : null },
     draw(moment) {
       if (!able()) return
       const cold = cameFar(moment), { camera, time = 0 } = moment, rest = !cold && still && q.phases > 1 && sameAs(still.at, [...camera.position, ...camera.forward, camera.fov ?? 50], 1e-6) && dot(unit(moment.sun.towards), still.sun) > 1 - 2e-7
@@ -427,15 +429,3 @@ vec3 skyTo(vec3 at, vec3 way) {
   return c;
 }
 `
-/** The places of the world, each with its position in metres and, where it has one, the way that it looks. */
-function placesOf(world) {
-  const { land } = world, { town, hill, home } = land, at = (x, z, above = 0) => world.stand(x, z, above), way = Math.atan2(town.x - hill.x, hill.z - town.z) * 180 / Math.PI, [wx, wy, wz] = world.home?.window ?? [home.x, home.y + 1.7, home.z]
-  return {
-    /** The display's own view: over town, bay and sea. `bearing` in degrees from north through east. */
-    hill: { at: at(hill.x, hill.z, 40), bearing: way + 6 },
-    /** High over the coast, with the sea to the left. */
-    above: { at: [-1500, 10600, 0], bearing: 8 },
-    home: { at: world.stand(home.x, home.z, 0, home.y), look: [home.look[0], 0, home.look[1]], window: world.stand(wx, wz, 0, wy) },
-    town: { at: at(town.x, town.z) }, bay: { at: at(town.x - 1700, town.z + 350) },
-  }
-}

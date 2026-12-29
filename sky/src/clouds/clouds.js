@@ -200,7 +200,8 @@ void main() {
         overLow = mix(skyAt(low, up), skyAt(low, side), 0.35); overHigh = mix(skyAt(high, up), skyAt(high, side), 0.35); under = skyAt(low, -up) * mix(1.0, cloudOver.y, cloudOver.x); if (townLight > 0.0) under += townsAt(low, max(y, 200.0));
       }
       // Inside there are thinner places too, which one sees go by.
-      float dense = denseAt(n, d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), smoothstep(10.0, 70.0, d / cloudForm[n].x));
+      float dense = denseAt(n, d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), smoothstep(10.0, 70.0, d / cloudForm[n].x))
+        * mix(0.16, 1.0, smoothstep(20.0, 900.0, t)); // close to the lens vapour is thin enough to look into it
       float stride = min(max(least, soft * 0.35) * (1.0 + 2.0 * (1.0 - through_)), 2.5 + 0.1 * t); // short ones before the lens, or thin mist would be grain
 
       // Towards the sun: a few places near by in full detail, and then what the volume knows.

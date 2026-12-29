@@ -22,7 +22,7 @@ sky.draw(moment)          // one frame, for any moment in any order: forwards, b
 await sky.still(moment, { passes, budget, signal })   // the same picture finished with many passes, in slices of `budget` ms
 await sky.whole           // fulfilled when the world below is there too; until then there is open sea, then it fades in
 sky.where(point)          // { x, y (shares of the picture, from the top left), ahead, far (metres) } in the last frame
-sky.places                // null until the world is there: hill and above (the display's two views), home, town, bay, each { at: [x, y, z], bearing?, look? }
+sky.places                // known from the start for seed 7, for others null until the world is there: hill and above (the display's two views), home, town, bay, each { at: [x, y, z], bearing?, look? }
 sky.screen(source)        // what the display in the house shows: a canvas, a video, an image
 sky.quality, sky.cost     // the step it runs at, and what a frame costs in ms, as measured
 sky.stop()                // gives everything back
