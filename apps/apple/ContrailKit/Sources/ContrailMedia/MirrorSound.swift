@@ -33,11 +33,11 @@ public final class MirrorSound: NSObject, LKRTCAudioDeviceModuleDelegate, @unche
         guard let converter, let made = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: room) else { return }
         // It asks here and now, and not once this has returned.
         nonisolated(unsafe) var isGiven = false
-        nonisolated(unsafe) let raw = raw
+        nonisolated(unsafe) let whole = raw
         converter.convert(to: made, error: nil) { _, status in
             status.pointee = isGiven ? .noDataNow : .haveData
             defer { isGiven = true }
-            return isGiven ? nil : raw
+            return isGiven ? nil : whole
         }
         if made.frameLength > 0 { put(made) }
     }

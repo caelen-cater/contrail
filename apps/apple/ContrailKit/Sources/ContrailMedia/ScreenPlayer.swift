@@ -256,8 +256,6 @@ final class ChannelLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked S
             if !request.isCancelled { request.finishLoading() }
             return
         }
-        // They are only touched on our own queue, which is the one that the loader calls us on.
-        nonisolated(unsafe) let request = request, wanted = wanted
         // Small steps at the start of a jump, or a seek would wait for four megabytes that nobody needs.
         let length = min(to - from, 1 << 20)
         reading[ObjectIdentifier(request)] = files.read(file: file, offset: from, length: length) { [queue] data in
