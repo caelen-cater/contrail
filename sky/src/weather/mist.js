@@ -101,7 +101,7 @@ void main() {
     // Streaks: gusts let more fall in one place than beside it, and it takes minutes to come down.
     vec2 q = p.xz - c.xy + how.xy * (top - high); float side = dot(q, vec2(-d.y, d.x)) / sqrt(dd); vec4 g = textureLod(farGrain, vec2(side / 5200.0 + how.w, (high + clock * 7.0) / 21000.0 + how.w * 3.0), log2(max(clamp(t, from, to) * pixel, 1.0) / 5200.0 * 512.0)), g2 = textureLod(farGrain, vec2(side / 1700.0 + how.w * 5.0, (high + clock * 7.0) / 15000.0), log2(max(clamp(t, from, to) * pixel, 1.0) / 1700.0 * 512.0));
     float took = (1.0 - exp(-in_ * how.z * max(0.0, 0.25 + 1.3 * g.b + 0.7 * (g2.b - 0.5)) * mix(0.55, 1.0, smoothstep(0.0, 0.25, falls)) * smoothstep(1.0, 0.86, falls))) * cloudsLeave(p); if (took <= 0.0) continue;
-    vec3 lost, air = airTo(p, lost), light; float lit = 0.0; for (int k = 0; k < 5; k++) lit += shadeAt(eye + ray * clamp(t + s * (float(k) - 2.0) * 0.55, from, to)) * 0.2; lit = 0.25 + 0.75 * lit;
+    vec3 lost, air = airTo(p, lost), light; float lit = 0.0; for (int k = 0; k < 5; k++) lit += shadeAt(eye + ray * clamp(t + s * (float(k) - 2.0) * 0.55, from, to)) * 0.2; lit = mix(0.6, 0.25 + 0.75 * lit, mix(0.25, 1.0, smoothstep(0.06, 0.30, keyFlat.y))); // a low sun shines along the floors of the clouds' volume, and their edges would lie across the shaft as level lines
     light = sun * lit * (0.55 * hazy(0.8, cosine) + 0.055 + 0.11 * bowOf(cosine)) + 0.55 * fromSky * 0.8 + 0.45 * fromLand;
     got += left * took * (light * lost + air); left *= 1.0 - took;
   }
