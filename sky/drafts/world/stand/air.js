@@ -115,6 +115,7 @@ const DRAW = `in vec2 spot; out vec4 o; ${AIR}
 uniform sampler2D picture; uniform float stars;
 void main() {
   vec3 c = texelFetch(picture, ivec2(gl_FragCoord.xy), 0).rgb;
+  c = max(c - smoothstep(2500., 10000., airUp.w) * smoothstep(0., .15, sunTo.y) * vec3(.040, .080, .135), 0.) * mix(1., 1.18, smoothstep(2500., 10000., airUp.w)); // from high up a photographer takes the air's veil away
   c *= 1.5; float l = dot(c, vec3(.25, .65, .1)); // a long shoulder: the sun on the sea is a hundred times as bright as the land
   c = mix(c, l * vec3(.62, .92, 1.45), night * .42 * (1. - smoothstep(.02, .5, l))); // eyes see little colour in the dark
   l = dot(c, vec3(.25, .65, .1)); c = min(mix(c * (1. + l / 400.) / (1. + l), c * (1. + c / 400.) / (1. + c), .62), 1.); // half by brightness, half by colour, so that a red sky stays red c = mix(vec3(dot(c, vec3(.25, .65, .1))), c, 1.2);

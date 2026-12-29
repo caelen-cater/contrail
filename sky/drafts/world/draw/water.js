@@ -21,7 +21,7 @@ export const WATER = `
 void sea(vec2 p, vec4 strong, out vec2 slope, out vec2 spread, out float foam) {
   slope = vec2(0.); spread = vec2(0.); foam = 0.; vec2 push = textureLod(grain, p / 4200., 4.6).rg - .5; // small tiles lie a little crooked, so that nobody sees that they repeat
   for (int i = 0; i < 4; i++) {
-    float turn = float(i) * .7, c = cos(turn), s = sin(turn), k = strong[i]; mat2 m = mat2(c, s, -s, c); vec4 a = texture(waves, vec3(m * p / waveSize[i] + push * (i == 3 ? 1.6 : i == 2 ? .4 : 0.), float(i)));
+    float turn = float(i) * .7, c = cos(turn), s = sin(turn), k = strong[i]; mat2 m = mat2(c, s, -s, c); vec4 a = texture(waves, vec3(m * p / waveSize[i] + push * (i == 3 ? 1.6 : i == 2 ? .4 : .1), float(i)));
     slope += k * a.xy * m; spread += k * k * .5 * max(a.z - dot(a.xy, a.xy), 0.); if (i == 2) foam = a.w * k * k;
   }
 }
@@ -38,7 +38,8 @@ uniform vec4 calmAt; // the harbour: no wave breaks there
 vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
   out_ = max(out_, 0.); vec2 p = at.xz; float open = smoothstep(0., 2600., out_), calm = smoothstep(0., 200., out_);
   float gust = texture(grain, p / 5300. + seaTime * vec2(.0006, .0003)).r * .6 + texture(grain, p / 1500. + seaTime * vec2(.0023, .0011)).g * .4, wind = mix(.42, 1., calm) * mix(.72, 1.18, smoothstep(.3, .72, gust));
-  vec2 slope, spread; float caps; sea(p, vec4(open, .25 + .75 * open, mix(.35, .95, open), 1.) * wind, slope, spread, caps); spread += .0014 * wind + 2e-5;
+  vec2 slope, spread; float caps; float still = mix(1., .4, smoothstep(4., 12., size)); // from high up, waves of one tile would show that it repeats: they become roughness
+  sea(p, vec4(open, (.25 + .75 * open) * still, mix(.35, .95, open), 1.) * wind, slope, spread, caps); spread += .0014 * wind + 2e-5 + .0022 * (1. - still * still) * open * wind * wind;
   vec3 n = normalize(vec3(-slope.x, 1., -slope.y)), e = -v; float facing = max(dot(n, e), .02), sigma = sqrt((spread.x + spread.y) * .5);
   // What a rough sea mirrors: less than a smooth one when seen flat, and a higher part of the sky
   float mirror = .02 + .98 * pow(1. - facing, 5. * exp(-2.69 * sigma)) / (1. + 22.7 * pow(sigma, 1.5));

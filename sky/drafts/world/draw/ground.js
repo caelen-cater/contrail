@@ -108,7 +108,8 @@ void main() {
     vec3 sun = (sunAt(at) + moonAt(at) * step(sunTo.y, -.02)) / PI, sky = skyAt(at, n) / PI;
     // Close by it is worked out, in several places of a pixel when it covers many things; far away it is looked up
     int far_ = 2; float inside = 1.; for (int i = 0; i < 2; i++) { vec2 e = abs((p - wideAt[i].xy) * wideAt[i].z * 2. - 1.); inside = 1. - smoothstep(.86, .97, max(e.x, e.y)); if (inside > 0.) { far_ = i; break; } }
-    float texel = 1. / (wideAt[far_].z * wideAt[far_].w), near = 1. - smoothstep(procedural * .55, procedural, across / texel); Stuff s = Stuff(vec3(0.), 0., 0., 0., vec2(0.));
+    // Each picture is good enough from where a pixel is about as wide as its cells. At its rim both rules are blended
+    float one = 1. - smoothstep(procedural * .55, procedural, across * wideAt[far_].z * wideAt[far_].w), two = far_ < 2 && inside < 1. ? 1. - smoothstep(procedural * .55, procedural, across * wideAt[far_ + 1].z * wideAt[far_ + 1].w) : one, near = mix(two, one, inside); Stuff s = Stuff(vec3(0.), 0., 0., 0., vec2(0.));
     if (near > 0.) {
       vec2 qx = dFdx(q), qy = dFdy(q), toSun = normalize(sunTo.xz + 1e-5); // the sun's direction in the bent plane
       float area = px.x * py.y - px.y * py.x; vec2 sunward = abs(area) < 1e-12 ? toSun : normalize(qx * (toSun.x * py.y - toSun.y * py.x) / area + qy * (px.x * toSun.y - px.y * toSun.x) / area); int count = int(clamp(ceil(size / 9.), 1., taps)); vec2 each = max((abs(qx) + abs(qy)) / sqrt(float(count)), vec2(.01));
@@ -121,7 +122,7 @@ void main() {
     }
     if (near < 1.) {
       vec4 k = textureGrad(wideLand, vec3((p - wideAt[far_].xy) * wideAt[far_].z, float(far_)), px * wideAt[far_].z, py * wideAt[far_].z);
-      if (inside < 1. && far_ < 2) k = mix(textureGrad(wideLand, vec3((p - wideAt[far_ + 1].xy) * wideAt[far_ + 1].z, float(far_ + 1)), px * wideAt[far_ + 1].z, py * wideAt[far_ + 1].z), k, inside);
+      float rest = (1. - inside) * (1. - two); if (rest > 0. && far_ < 2) k = mix(k, textureGrad(wideLand, vec3((p - wideAt[far_ + 1].xy) * wideAt[far_ + 1].z, float(far_ + 1)), px * wideAt[far_ + 1].z, py * wideAt[far_ + 1].z), rest / (rest + inside * (1. - one)));
       vec4 r = texture(crowns, p / 170.); Stuff t = Stuff(k.rgb, k.a, 0., mix(1., r.z, k.a), k.a * (r.xy - .5) * 2.6); // crowns still give a wood its grain
       s = Stuff(mix(t.colour, s.colour, near), mix(t.wood, s.wood, near), s.shadow * near, mix(t.open, s.open, near), mix(t.lean, s.lean, near));
     }
