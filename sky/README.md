@@ -17,17 +17,17 @@ import { makeSky, towards } from '…/sky/src/index.js'
 
 const sky = await makeSky(canvas, { quality: 'auto', seed: 7, parts: { world: true, flights: true, weather: true } })
                           // 'auto' | 'best' | 'good' | 'low' | 'least'. Rejects where a browser cannot draw it: show a still then.
-                          // `budget: 22` for 'auto' on a page with 30 pictures a second (11 ms a frame otherwise), `stays: true` where the camera never moves; `fade: 0` for a world that is there at once;
-                          // `first: moment`: that picture is made during the start, in slices, and stands on the canvas when makeSky is done
+                          // `budget: 22` for 'auto' on a page with 30 pictures a second (11 ms a frame otherwise), `stays: true` where the camera never moves; `fade: 0` for parts that are there at once;
+                          // `first: moment`: that picture is made during the start, in slices, and stands on the canvas when makeSky is done; `signal`: an AbortSignal that ends a start
 sky.size(width, height)   // in pixels of the canvas (it sets canvas.width and height)
 sky.draw(moment)          // one frame, for any moment in any order: forwards, backwards, standing still, after a jump
 await sky.still(moment, { passes, budget, signal })   // the same picture finished with many passes, in slices of `budget` ms
 sky.onagain(listener)     // told when all was made again after the browser took the card away; the last moment has been drawn then
-await sky.whole           // fulfilled when the world below is there too; until then there is open sea, then it fades in
+await sky.whole           // fulfilled when all is there: with `first`, aircraft and their trails, rain, fog and storms, and the world below come after the first picture, each fades in (until then open sea)
 sky.where(point)          // { x, y (shares of the picture, from the top left), ahead, far (metres) } in the last frame
 sky.places                // known from the start for seed 7, for others null until the world is there: hill and above (the display's two views), home, town, bay, each { at: [x, y, z], bearing?, look? }
 sky.screen(source)        // what the display in the house shows: a canvas, a video, an image
-sky.quality, sky.cost     // the step it runs at, and what a frame costs in ms, as measured
+sky.quality, sky.cost     // the step it runs at, and what a frame costs the card in ms, as measured (0 while nothing is known)
 sky.stop()                // gives everything back
 ```
 
@@ -62,7 +62,7 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   (the window of the house, at dusk). It is a function of u alone: it hangs on a scroll bar, stands still anywhere, goes backwards. `STATIONS`
   says where on the way what is. Weather and flights are the page's own; the shot `journey` takes a deck of cloud that opens over the coast,
   `change(weather('deck'), weather('fair'), (u - 0.5) / 0.1)`, so that the evening sun reaches town and fields.
-- **makeSky rejects** with `error.why`: 'webgl', 'halffloat', 'small', and for quality 'auto' also 'software' (no graphics card). Show a still then.
+- **makeSky rejects** with `error.why`: 'webgl', 'halffloat', 'small', for quality 'auto' also 'software' (no graphics card), 'lost' (the browser took the card away and did not give it back) and 'stopped' (by your `signal`). Show a still then.
 - **The earth is round.** The origin lies on the sea's level; the town is 26 km away and 54 m lower. `sky.places` and
   `sky.world.stand(x, z, above)` give places in metres of the picture; `fallAt(x, z)` in `src/math.js` how far the sea has fallen away.
 - **Give makeSky the `first` moment.** Without it the first `draw` makes the volumes of its clouds in one go, which holds a page up for a second.
@@ -99,9 +99,14 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   neighbours of this frame say. While the light changes quickly, as at a sunset, every pixel of a cloud learns it at the same time.
 - **A camera that stands still** gets a new picture of clouds and land over five or six frames, a part of it in each. Aircraft go on in every
   frame, and between two pictures the wind takes the clouds along.
-- **Steps**: `best`, `good`, `low`, `least` (`QUALITY` in `sky.js`). With 'auto' the step follows from how long the card is busy: down at once, up slowly,
-  never again to one that was too dear, and it is remembered. Nothing jumps when it changes, because what has gathered goes on.
-- **A lost card** is noticed, and everything is made again.
+- **Steps**: `best`, `good`, `low`, `least` (`QUALITY` in `sky.js`). With 'auto' a frame's cost is measured (`clock.js`: the card's own clock where the browser has one, fences
+  elsewhere), and a ladder of nine rungs is climbed by it (`judge.js`): a step, and how large its picture is, which goes first because nobody sees it. Down at once and as far as it
+  takes, up slowly, for a long time not again to a rung that was too dear, and it is remembered. Nothing jumps when it changes, because what has gathered goes on.
+- **A camera that rests** gets a larger picture from its fourth frame on, as large as the card can bear, and loses it with its first step. So a scroll that stops becomes sharp by itself.
+- **A trail that fills the picture** gets fewer rays, one for sixteen or twenty-five pixels: it is close by, and its lumps are wide.
+- **A lost card** is noticed, and everything is made again, with a step or two less. Not for ever: a card that is taken away three times within ten minutes is left alone.
+- **Shaders are asked for in stages** (`gl.js`, `tend`): those of the first picture first, a few at a time, or one after the other where the browser cannot say when one is there. Nobody
+  may call `use()` on a program that was just made: that holds the page up until it is there.
 
 ## Working on it
 
@@ -110,8 +115,16 @@ cloud, ice, mist, what falls, sun, moon and stars; `world/` the land and what st
 
 - No shader may ask for more than 16 textures: many cards have no more. `gl.js` refuses it everywhere. The ground has 16, so whoever adds
   one to the text that all share has to take one away.
+- Windows makes its programs with a compiler that writes every function out wherever it is called. What asks for much stands in one place of a shader's text, inside a loop if need
+  be, and a loop with many turns ends at `n + more_` (`OPEN_END` in `air.js`), or it is written out too. `try.mjs` with `do=shaders` says what each program takes.
+- Draw into no more than two half float pictures at once, or ask `together` in `gl.js` how many the card can bear.
 - `node e2e/graphics/sky.mjs chromium` draws the main views small, without a graphics card, and compares them with `test/`; `--keep` writes
   those anew. `.github/workflows/sky.yml` does it for every change, in Chromium, WebKit and Firefox.
+- `node e2e/graphics/life.mjs chromium 3` lets one live for three days: the card is lost while it begins, there are two of them, the window changes its shape, every weather
+  comes and goes, and in the end nothing may be left on the card. The same workflow does it.
+- `node e2e/graphics/try.mjs <browser>` opens a page that tries the sky by itself and sends home what it finds: how long a start takes and what held the page up, what a frame and
+  what each program of it cost, what stands in every table, pictures. It works in the browsers of Playwright, in Safari, in an iPhone's simulator and an Android emulator, and
+  `gh workflow run everywhere.yml -f where=windows,android,mac,phone,linux` runs it on all of them. `e2e/graphics/try/try.js` says what may be asked for.
 - `gh workflow run film.yml -f folder=sky -f shots=bay,cost-bay-good -f machine=macos-15` films views and measures them on a real card.
   `cost-*` in `shots.json` are for the numbers, `small-*` for machines without a card. More words for the address are in `page.js`.
 
