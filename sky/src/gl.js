@@ -33,15 +33,15 @@ export const prepare = gl => !!(gl.getExtension('EXT_color_buffer_float') || gl.
 /**
  * A program that is told its uniforms by name: `use().set({ sun: [0, 1, 0], picture: texture })`. A name that it does not
  * use is ignored. Compiling goes on beside the page where the browser can; asking about it earlier would wait for it.
- * `caught` are the values of the vertex shader that are written into a buffer.
+ * `caught` are the values of the vertex shader that are written into a buffer, `cornersOnly` how many textures only that one asks for.
  */
-export function program(gl, vertex, fragment, name = '', caught = []) {
+export function program(gl, vertex, fragment, name = '', caught = [], cornersOnly = 0) {
   const make = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text.startsWith('#version') ? text : HEAD + text); gl.compileShader(s); return s }
   const p = gl.createProgram(), shaders = [make(gl.VERTEX_SHADER, vertex), make(gl.FRAGMENT_SHADER, fragment)]
   for (const s of shaders) gl.attachShader(p, s)
   if (caught.length) gl.transformFeedbackVaryings(p, caught, gl.INTERLEAVED_ATTRIBS)
   gl.linkProgram(p)
-  let writes = null, places = null
+  let writes = null, places = null, images = []
   const it = {
     p, name, get known() { return !!writes }, gone: false,
     check() {
@@ -63,7 +63,7 @@ export function program(gl, vertex, fragment, name = '', caught = []) {
         if (!at) continue
         places.set(key, at)
         if (image) {
-          const unit = units++
+          const unit = units++; images.push(key)
           gl.uniform1i(at, unit)
           writes.set(key, v => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(image, v?.texture ?? v) })
         } else writes.set(key, {
@@ -71,6 +71,8 @@ export function program(gl, vertex, fragment, name = '', caught = []) {
           [gl.INT]: v => gl.uniform1i(at, v), [gl.BOOL]: v => gl.uniform1i(at, v ? 1 : 0), [gl.FLOAT_MAT3]: v => gl.uniformMatrix3fv(at, false, v), [gl.FLOAT_MAT4]: v => gl.uniformMatrix4fv(at, false, v),
         }[type])
       }
+      // Cards are only bound to have room for 16 in one shader, and Apple's have no more, whatever the machine at hand says.
+      if (units - cornersOnly > 16) throw new Error(`${name} asks for ${units - cornersOnly} textures, and there is room for 16: ${images.join(' ')}`)
       return it
     },
     use() { if (!writes) it.check(); gl.useProgram(p); return it },

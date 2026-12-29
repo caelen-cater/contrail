@@ -3,7 +3,7 @@
 // (octahedral impostors, after Ryan Brucks), lit anew in every frame. Where they stand follows from the fields.
 import { program, texture } from '../../gl.js'
 import { inside } from '../../math.js'
-import { CHANCE, DICE, EARTH, FIELDS, HOME, LANDUSE, MAP } from './common.js'
+import { DICE, EARTH, FIELDS, HOME, LANDUSE, MAP } from './common.js'
 import { dice } from '../make/noise.js'
 
 const SIDES = 8, KINDS = 4
@@ -105,7 +105,7 @@ vec3 leafLight(vec3 at, vec3 rel, vec3 n, float open, float hue, float leafy, ve
 float treeDark(vec3 at, float high, float tall) { float w0; int m = mapFor(at.xz, 0, w0); return smoothstep(3., -1., textureLod(shades, onMap(m, at.xz), 0.).r - high - tall * .3) * shadeAt(at); }
 `
 const NEAR_F = air => `
-in vec3 rel, n; in vec2 q; in vec4 k; flat in vec4 kind; flat in float base; layout(location = 0) out vec4 o; uniform float bush; ${CHANCE} ${LIGHT(air)} ${LEAF}
+in vec3 rel, n; in vec2 q; in vec4 k; flat in vec4 kind; flat in float base; layout(location = 0) out vec4 o; uniform float bush; ${LIGHT(air)} ${LEAF}
 void main() {
   float l = k.y > .5 ? leafAt(q, k.z) : 1., soft = max(fwidth(l), .05), alpha = clamp(l / soft + .5, 0., 1.) * kind.z; if (alpha < chance()) discard;
   vec3 at = eye + rel, m = normalize(n); float high = max(at.y - base, 0.), r = fract(kind.x * 7.31), look = bush > .5 ? 3. : r < .55 ? 0. : r < .8 ? 1. : 2.;
@@ -113,7 +113,7 @@ void main() {
 }`
 const SHEET_F = air => `
 flat in vec4 kind; flat in float shown; in vec2 u0, u1, u2; flat in vec3 part, f0, f1, f2; in vec3 rel; flat in vec2 yaw; flat in float base; layout(location = 0) out vec4 o;
-uniform sampler2DArray book, ways; ${CHANCE} ${LIGHT(air)}
+uniform sampler2DArray book, ways; ${LIGHT(air)}
 vec2 inBook(vec2 uv, vec3 f) { return (f.xy + clamp(uv, vec2(.004), vec2(.996))) / ${SIDES}.; }
 void main() {
   vec2 a = inBook(u0, f0), b = inBook(u1, f1), g = inBook(u2, f2); vec2 dx = dFdx(u0) / ${SIDES}., dy = dFdy(u0) / ${SIDES}.; float l = kind.x;

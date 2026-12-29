@@ -66,7 +66,7 @@ export class World {
     this.shadeProgram = program(gl, WHOLE, SHADE, 'shade')
     this.houses = new Houses(gl, air.source)
     this.trees = new Trees(gl, air.source, { page: this.how.page })
-    this.solid = new Solid(gl, air.source); this.things = new Things(gl, air.source); this.wakes = new Wakes(gl, air.source); this.lights = new Lights(gl, air.source, WATER)
+    this.solid = new Solid(gl, air.source); this.things = new Things(gl, air.source); this.wakes = new Wakes(gl, air.source); this.lights = new Lights(gl, air.source, WATER, air.corners)
     this.grass = new Grass(gl, air.source); this.screen = eveningPicture(gl)
     this.took = {}
     this.ready = this.build(make)

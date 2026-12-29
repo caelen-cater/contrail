@@ -157,7 +157,7 @@ void main() {
 export class Ground {
   constructor(gl, air, water) {
     this.gl = gl
-    this.program = program(gl, VERTEX, FRAGMENT(air, water), 'ground')
+    this.program = program(gl, VERTEX, FRAGMENT(air, water), 'ground', [], 2) // heights and woods
     this.wide = program(gl, 'out vec2 spot; uniform vec4 part; void main() { spot = vec2(gl_VertexID & 1, gl_VertexID >> 1); gl_Position = vec4(mix(part.xy, part.zw, spot) * 2. - 1., 0., 1.); }', WIDE, 'wide land')
     this.array = gl.createVertexArray(); gl.bindVertexArray(this.array)
     const points = [], order = []

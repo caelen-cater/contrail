@@ -47,8 +47,8 @@ void main() {
 }`
 
 export class Lights {
-  constructor(gl, air, water) {
-    this.gl = gl; this.program = program(gl, VERTEX(air), FRAGMENT, 'lights'); this.glow = program(gl, GLOW_V(air), GLOW_F, 'glow'); this.mirror = program(gl, MIRROR_V, MIRROR_F(air, water), 'mirror')
+  constructor(gl, air, water, corners) {
+    this.gl = gl; this.program = program(gl, VERTEX(corners), FRAGMENT, 'lights'); this.glow = program(gl, GLOW_V(corners), GLOW_F, 'glow'); this.mirror = program(gl, MIRROR_V, MIRROR_F(air, water), 'mirror')
     const make = () => { const array = gl.createVertexArray(), buffer = gl.createBuffer(); gl.bindVertexArray(array); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1) } gl.bindVertexArray(null); return { array, buffer, count: 0 } }
     this.near = make(); this.far = make(); this.move = make(); this.wet = make(); this.domes = make()
   }

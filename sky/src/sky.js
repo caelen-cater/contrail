@@ -3,7 +3,7 @@ import { makeAir } from './air.js'
 import { BLUE } from './blue.js'
 import { CLOUDS, makeClouds, MOST } from './clouds/clouds.js'
 import { makeBillows, makeVolumes } from './clouds/volumes.js'
-import { FAR, FAR_GROUND, makeFar } from './far.js'
+import { FAR, FAR_GROUND, LAID, makeFar } from './far.js'
 import { makeAircraft } from './flights/aircraft.js'
 import { makeGather } from './gather.js'
 import { makeGrain } from './flights/grain.js'
@@ -59,8 +59,8 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const few = two({ near: true }), thin = two({ near: true }), land = target(gl, ['rgba16f', 'depth32'], { near: true }), cloudy = pair(), solid = pair(), trailing = pair(), glass = two(), veil = two()
   const light = target(gl, ['rgba16f', 'rg16f']), scene = { width: 0, height: 0, frame: null, far: null }
   let over = null, many = null, idle = 0, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
-  const everything = { source: common, values: () => shared }, below = { source: `${common} ${FAR} ${FAR_GROUND}`, values: () => shared }
-  const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null, mist = has.weather ? makeMist(gl, below) : null, lightning = has.weather ? makeLightning(gl, everything) : null
+  const everything = { source: common, values: () => shared }, below = { source: `${common} ${LAID}`, corners: `${common} uniform float worldThere;`, values: () => shared }
+  const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null, mist = has.weather ? makeMist(gl, { source: `${common} ${FAR}` }) : null, lightning = has.weather ? makeLightning(gl, everything) : null
   const world = has.world ? new World(gl, { air: below, step: q.world, seed }) : null
   let since = 0 // when the world was there; it takes a second and a half to come in
   if (world) world.ready.then(() => { since = performance.now() })
@@ -348,9 +348,11 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
 
 /** How a page's own frames say whether this step is too dear: down at once, up slowly, and never again to one that was too much. */
 const ORDER = ['least', 'low', 'good', 'best'], MEMORY = 'contrail.sky.step'
+/** Where to begin on a card that nothing is known about: graphics that are built into a processor, and phones, begin lower. */
+const guess = card => /intel|mali|adreno|powervr|videocore|vivante|radeon(\(tm\))? (r[2-7]\b|vega|graphics)|geforce (gt|mx|[6-9]\d\d\b)/i.test(card) || globalThis.matchMedia?.('(pointer: coarse)').matches ? 'low' : 'good'
 function makeJudge(card, budget) {
   const recall = () => { try { const m = JSON.parse(localStorage.getItem(MEMORY)); return m?.card === card ? m : null } catch { return null } }
-  let step = ORDER.indexOf(recall()?.step ?? 'good'), roof = ORDER.length - 1, took = [], since = 0
+  let step = ORDER.indexOf(recall()?.step ?? guess(card)), roof = ORDER.length - 1, took = [], since = 0
   if (step < 0) step = 2
   return {
     get step() { return ORDER[step] }, cost: 0,

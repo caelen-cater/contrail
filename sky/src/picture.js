@@ -65,7 +65,12 @@ vec3 film(vec3 c) {
   return clamp(mixOut * c, 0.0, 1.0);
 }
 vec3 seen(vec2 at) {
-  if (larger < 1.01) return min(texelFetch(light, ivec2(gl_FragCoord.xy), 0).rgb, 60.0);
+  if (larger < 1.01) {
+    // What was put together from many frames is a little soft: some of the edge comes back, never beyond the neighbours.
+    ivec2 i = ivec2(gl_FragCoord.xy), top = ivec2(inner) - 1;
+    #define BY(x, y) min(texelFetch(light, clamp(i + ivec2(x, y), ivec2(0), top), 0).rgb, 60.0)
+    vec3 c = BY(0, 0), a = BY(-1, 0), b = BY(1, 0), d = BY(0, -1), e = BY(0, 1); return clamp(c + (c - 0.25 * (a + b + d + e)) * 0.55, min(c, min(min(a, b), min(d, e))), max(c, max(max(a, b), max(d, e))));
+  }
   // Catmull and Rom's curve, in nine looks.
   vec2 p = at * inner, m = floor(p - 0.5) + 0.5, f = p - m;
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w = w1 + w2;

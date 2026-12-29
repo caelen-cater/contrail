@@ -84,16 +84,6 @@ export function makeFar(gl, step, seed) {
 // The ground as it looks from so far away that the world has no maps of it: seas, countries, and at night the light of towns.
 // In light, without the air before it.
 export const FAR_GROUND = `
-uniform sampler2D cloudsMirrored; uniform float mirrorThere;
-/** The sky with its clouds as level water shows it: r goes up from the water. */
-vec3 mirrored(vec3 r) {
-  vec3 sky = skyIn(r); if (mirrorThere <= 0.0) return sky;
-  vec4 clip = toClip * vec4(r - 2.0 * eyeUp.xyz * dot(r, eyeUp.xyz), 0.0); if (clip.w <= 0.0) return sky;
-  vec2 spot = clip.xy / clip.w * 0.5 + 0.5, out_ = max(abs(spot - 0.5) - 0.5, 0.0); spot = clamp(spot, 0.004, 0.996); vec2 soft = 1.0 / vec2(textureSize(cloudsMirrored, 0));
-  vec4 cloud = 0.5 * textureLod(cloudsMirrored, spot, 0.0) + 0.25 * (textureLod(cloudsMirrored, spot + vec2(0.0, 1.6) * soft, 0.0) + textureLod(cloudsMirrored, spot - vec2(0.0, 1.6) * soft, 0.0)); cloud *= mirrorThere;
-  return sky * (1.0 - cloud.a) + cloud.rgb;
-}
-uniform float worldThere, worldRim; // how much of the world has come in already; half as wide as its maps are
 vec3 farGround(vec3 at, vec3 ray, float size) {
   vec2 p = at.xz; vec4 m = farAt(p, size), g = farGrainAt(p, 71000.0, size), g2 = farGrainAt(p.yx + 3100.0, 11700.0, size); vec3 up = upAt(at); float slope = max(-dot(ray, up), 0.01), land = m.r;
   float sunUp = dot(up, sunTo), dark = smoothstep(0.02, -0.09, sunUp); float shine_ = shadeAt(at); vec3 sun = sunAt(at) * shine_, moon = moonAt(at) * shine_, over = skyAt(at, up), lit = (sun * max(sunUp, 0.0) + moon * max(dot(up, moonTo), 0.0) + over) / PI;
@@ -110,10 +100,25 @@ vec3 farGround(vec3 at, vec3 ray, float size) {
   }
   return c;
 }
-/** The light of something in the world, as it comes to the eye; the world comes in softly, and ends softly. */
+`
+
+// What the world itself asks: the sky as its water shows it, and how it is laid into the picture.
+export const LAID = `
+uniform sampler2D cloudsMirrored; uniform float mirrorThere;
+/** The sky with its clouds as level water shows it: r goes up from the water. */
+vec3 mirrored(vec3 r) {
+  vec3 sky = skyIn(r); if (mirrorThere <= 0.0) return sky;
+  vec4 clip = toClip * vec4(r - 2.0 * eyeUp.xyz * dot(r, eyeUp.xyz), 0.0); if (clip.w <= 0.0) return sky;
+  vec2 spot = clip.xy / clip.w * 0.5 + 0.5, out_ = max(abs(spot - 0.5) - 0.5, 0.0); spot = clamp(spot, 0.004, 0.996); vec2 soft = 1.0 / vec2(textureSize(cloudsMirrored, 0));
+  vec4 cloud = 0.5 * textureLod(cloudsMirrored, spot, 0.0) + 0.25 * (textureLod(cloudsMirrored, spot + vec2(0.0, 1.6) * soft, 0.0) + textureLod(cloudsMirrored, spot - vec2(0.0, 1.6) * soft, 0.0)); cloud *= mirrorThere;
+  return sky * (1.0 - cloud.a) + cloud.rgb;
+}
+uniform float worldThere, worldRim, dieTurn; // how much of the world has come in already; half as wide as its maps are
+/** A number between 0 and 1 for a pixel, another one in every frame: what covers a third of a pixel is drawn in a third of the frames. */
+float chance() { return 0.02 + 0.96 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * dieTurn, vec2(0.06711056, 0.00583715)))); }
+/** The light of something in the world, as it comes to the eye. The world comes in softly and ends softly, over the far earth behind it. */
 vec4 laid(vec3 light, vec3 at) {
-  vec2 off = abs(at.xz - vec2(3200.0, -26000.0)); float own = worldThere * (1.0 - smoothstep(0.86, 0.985, max(off.x, off.y) / worldRim));
-  if (own < 1.0) { vec3 ray = normalize(at - eye); light = mix(farGround(at, ray, length(at - eye) * 1.1e-3 / sqrt(max(-ray.y, 0.02))), light, own); }
+  vec2 off = abs(at.xz - vec2(3200.0, -26000.0)); float own = worldThere * (1.0 - smoothstep(0.86, 0.985, max(off.x, off.y) / worldRim)); if (own < chance() * 1.02) discard;
   return under(light, at);
 }
 `
