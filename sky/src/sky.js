@@ -144,7 +144,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     const up = upOf(position), east = unit([1 - up[0] * up[0], -up[0] * up[1], -up[0] * up[2]]), south = [east[1] * up[2] - east[2] * up[1], east[2] * up[0] - east[0] * up[2], east[0] * up[1] - east[1] * up[0]]
     return Object.assign(shared, own, {
       keyTo: key.towards, keyLight: key.light, keyFlat: [dot(key.towards, east), dot(key.towards, up), dot(key.towards, south)], keyIsMoon: key === frame.moon ? 1 : 0,
-      billows: billows.volume, ...far.values, worldThere: coming(), worldRim: world?.rim ? (world.rim[2] - world.rim[0]) / 2 : 1,
+      billows: billows.volume, ...far.values, worldThere: coming() * (1 - smooth(1.5e5, 2.3e5, own.eyeUp[3])), worldRim: world?.rim ? (world.rim[2] - world.rim[0]) / 2 : 1,
       mirrorThere: 0, cloudsMirrored: glass.textures[0], towns: glows(position), townLight: smooth(0.1, 0.8, frame.night) * 0.0042 * frame.camera.exposure,
       fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, effort: [q.steps, q.lights, q.shafts],
       grain: undefined, ice: ice.picture, lying: [weather.lying, weather.wet], starsTurn: frame.stars, moonNorth: frame.moonNorth, ...heaven.values,
@@ -195,7 +195,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   /** Heaven, land and sea, smaller than they are shown and a little beside the last time. */
   let drawn = null, turns = 0
   const drawLand = (frame, cold) => {
-    const { width: w, height: h } = land, k = turns++, nudge = [halton(k % 16 + 1, 2) - 0.5, halton(k % 16 + 1, 3) - 0.5], projection = Float64Array.from(frame.projection), seen = world && since > 0
+    const { width: w, height: h } = land, k = turns++, nudge = [halton(k % 16 + 1, 2) - 0.5, halton(k % 16 + 1, 3) - 0.5], projection = Float64Array.from(frame.projection), seen = world && since > 0 && shared.worldThere > 0 // from far above, the picture of the whole earth is enough
     projection[8] += nudge[0] * 2 / w; projection[9] += nudge[1] * 2 / h
     const small = { ...frame, projection, size: [w, h] }, own = { fromClip: shared.fromClip, full: shared.full }
     if (seen) { world.prepare(small, !cold); mirrorClouds(frame) }

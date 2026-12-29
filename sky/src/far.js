@@ -130,10 +130,10 @@ vec4 farClouds(vec3 ray, float mu, float pixel, float high, out float far) {
   float h = eyeUp.w * 1e-3; far = 0.0; if (h < high + 0.5) return vec4(0.0);
   float t = meets(h, mu, high, false); if (t <= 0.0) return vec4(0.0); far = t * 1e3;
   float show = max(smoothstep(110e3, 230e3, far), smoothstep(45e3, 90e3, eyeUp.w)); if (show <= 0.0) return vec4(0.0);
-  vec3 at = eye + ray * far, up = upAt(at); float slope = max(-dot(ray, up), 0.02), size = far * pixel / sqrt(slope), sunUp = dot(up, sunTo);
+  vec3 at = eye + ray * far, up = upAt(at); float slope = max(-dot(ray, up), 0.02), size = 1.4 * far * pixel / pow(slope, 0.7), sunUp = dot(up, sunTo);
   vec2 p = at.xz; float cover = farAt(p, size).g; vec4 g = farGrainAt(p + cloudDrift, 64000.0, size), g2 = farGrainAt(p.yx + cloudDrift.yx + 900.0, 17300.0, size);
-  #define THICK(G, H) (cover * 1.1 + ((G).r - 0.5) * 0.95 + ((H).g - 0.5) * 0.6)
-  float dense = THICK(g, g2), a = smoothstep(0.62 - 0.3 * cloudMean, 1.12 - 0.3 * cloudMean, dense) * show; if (a <= 0.003) return vec4(0.0);
+  #define THICK(G, H) (cover * 1.15 + ((G).r - 0.5) * 0.95 + ((H).g - 0.5) * 0.45)
+  float dense = THICK(g, g2), a = smoothstep(0.55 - 0.3 * cloudMean, 1.25 - 0.3 * cloudMean, dense) * show; if (a <= 0.003) return vec4(0.0);
   // The side towards the sun is brighter: one more look, a little that way.
   vec2 s = normalize(sunTo.xz + 1e-5) * max(2600.0, size); float beside = THICK(farGrainAt(p + s + cloudDrift, 64000.0, size), farGrainAt(p.yx + s.yx + cloudDrift.yx + 900.0, 17300.0, size)), side = clamp(0.8 + 1.5 * (dense - beside), 0.3, 1.5);
   vec3 c = (sunAt(at) * (max(sunUp, 0.0) * 0.85 + 0.10) * side + moonAt(at) * max(dot(up, moonTo), 0.0) * 0.85 + skyAt(at, up) * 0.8) / PI * mix(0.75, 1.0, smoothstep(0.6, 1.4, dense)), left, before = airTo(at, left);

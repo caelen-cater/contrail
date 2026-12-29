@@ -56,14 +56,22 @@ void main() {
 // Lays clouds and trails over what has gathered.
 const COMPOSE = air => `${air}
 in vec2 uv; uniform sampler2D worldLight, worldFar, veilsAbove, veilsBelow; uniform float veilsThere; uniform mat4 fromClip, fromView; uniform vec3 blown; layout(location = 0) out vec4 ink; layout(location = 1) out vec4 far;
+const vec3 GREY = vec3(0.2126, 0.7152, 0.0722);
 void main() {
   vec4 back = textureLod(worldLight, uv, 0.0), place = textureLod(worldFar, uv, 0.0); vec2 spot = uv;
   if (dot(blown, blown) > 0.0) { // the clouds are from a moment ago: the wind has taken them on since
     vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz); float d = textureLod(cloudsWhere, uv, 0.0).a;
     if (d < 390.0) { vec4 clip = toClip * vec4(ray * d * 1e3 - blown, 1.0); spot = clip.xy / clip.w * 0.5 + 0.5; }
   }
-  if (veilsThere > 0.5) { vec4 veil = textureLod(veilsAbove, uv, 0.0) * smoothstep(1500.0, 3900.0, place.b); back.rgb = back.rgb * (1.0 - veil.a) + veil.rgb; }
-  vec4 cloud = textureLod(cloudsLight, spot, 0.0); vec3 c = back.rgb * (1.0 - cloud.a * back.a) + cloud.rgb * back.a;
+  // At the rim of a hill a pixel is part hill and part the sky that the clouds hide. What that sky looks like, its neighbours know.
+  vec4 cloud = textureLod(cloudsLight, spot, 0.0), hidden = back; bool rim = false;
+  if (back.a > 0.01 && back.a < 0.98) { ivec2 i = ivec2(gl_FragCoord.xy), top = textureSize(worldLight, 0) - 1; for (int k = 0; k < 8; k++) { int far_ = k < 4 ? 1 : 3; ivec2 off = (k & 1) == 0 ? ivec2(0, far_) : ivec2(far_, 0); if ((k & 2) != 0) off = -off; vec4 n = texelFetch(worldLight, clamp(i + off, ivec2(0), top), 0); if (n.a > hidden.a + 0.03) { hidden = n; rim = true; } } }
+  if (veilsThere > 0.5) { vec4 veil = textureLod(veilsAbove, uv, 0.0) * smoothstep(1500.0, 3900.0, place.b); back.rgb = back.rgb * (1.0 - veil.a) + veil.rgb; hidden.rgb = hidden.rgb * (1.0 - veil.a) + veil.rgb; }
+  vec3 c = back.rgb * (1.0 - cloud.a * back.a) + cloud.rgb * back.a;
+  if (rim) { // the two were averaged with their light pressed together, so that is how they are told apart
+    vec3 b = back.rgb / (1.0 + dot(back.rgb, GREY)), s = hidden.rgb / (1.0 + dot(hidden.rgb, GREY)), hill = max(b - s * back.a, 0.0) / (1.0 - back.a); hill = min(hill / max(1.0 - dot(hill, GREY), 0.05), max(back.rgb, vec3(0.02)) * 1.5);
+    c = hill * (1.0 - back.a) + (hidden.rgb * (1.0 - cloud.a) + cloud.rgb) * back.a;
+  }
   if (veilsThere > 0.5) { vec4 veil = textureLod(veilsBelow, uv, 0.0); c = c * (1.0 - veil.a) + veil.rgb; }
   if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, uv, 0.0); if (trail.a > 0.0) { vec4 there = textureLod(trailsFar, uv, 0.0); float t = there.b / max(there.a, 1e-4); c = mix(c, c * (1.0 - trail.a) + trail.rgb, smoothstep(1.02, 0.98, t / max(place.b, 1e-3))); } }
   ink = vec4(c, 1.0); far = vec4(place.b, 0.0, 0.0, 1.0);
