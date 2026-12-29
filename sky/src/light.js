@@ -9,7 +9,7 @@ const MOON = 1 / 9000
 const DEGREES = 180 / Math.PI
 
 /** How a camera opens for the light that a sun at this height over the horizon leaves, in degrees. */
-const OPEN = [[-90, 190], [-18, 190], [-12, 140], [-8, 78], [-4.2, 27], [-2, 7.4], [0, 1.9], [3, 0.76], [8, 0.42], [14, 0.31], [30, 0.25], [90, 0.24]]
+const OPEN = [[-90, 190], [-18, 190], [-12, 140], [-8, 78], [-4.2, 27], [-2, 7.4], [0, 1.65], [3, 0.6], [8, 0.36], [14, 0.29], [30, 0.25], [90, 0.24]]
 export function exposureFor(height) {
   let i = 1; while (OPEN[i][0] < height && i < OPEN.length - 1) i++
   const [a, b] = [OPEN[i - 1], OPEN[i]], t = Math.min(1, Math.max(0, (height - a[0]) / (b[0] - a[0])))
@@ -27,5 +27,6 @@ export function lightOf({ camera, sun, moon, exposure, weather }) {
   const dark = mix(2.4, 1, Math.min(1, lit * smooth(-2, 25, moonHigh))), found = exposureFor(sunHigh + dip * mix(0.85, 0.66, smooth(2e4, 1e5, high))) * mix(1, dark, smooth(-6, -14, sunHigh)) * mix(1, 0.4, smooth(5e4, 3e5, high))
   // Under a closed cover it is dark, the more the lower the sun stands. Whoever takes pictures then opens the lens, though not by as much.
   const { closed, leaks, low } = coverOf(complete(weather)), lift = high < low ? 1 + closed * (1 - 1.2 * leaks) * (0.25 + 0.85 * smooth(28, 2, sunHigh)) : 1
-  return { sun: sunNow, moon: moonNow, key, night, sunHigh, exposure: exposure ?? found * lift }
+  const golden = smooth(-8, -1, sunHigh) * smooth(17, 5, sunHigh) // the hour that film loves
+  return { sun: sunNow, moon: moonNow, key, night, golden, sunHigh, exposure: exposure ?? found * lift }
 }

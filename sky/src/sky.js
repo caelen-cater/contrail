@@ -269,7 +269,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     done('glare')
     const { glare: soft, few: small } = shine
     flat(gl); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, ...size)
-    picture.film.use().set({ light: from, glare: soft, few: small, night: frame.night, larger: size[0] / inner[0], inner, adapt: frame.weather.adapt ?? [mix(0.20, 0.10, frame.night), mix(0.4, 0.14, smooth(5e4, 3e5, heightOf(frame.camera.position)))] }); whole(gl); done('film')
+    picture.film.use().set({ light: from, glare: soft, few: small, night: frame.night, golden: frame.golden, larger: size[0] / inner[0], inner, adapt: frame.weather.adapt ?? [mix(0.20 - 0.025 * frame.golden, 0.10, frame.night), mix(0.4, 0.14, smooth(5e4, 3e5, heightOf(frame.camera.position)))] }); whole(gl); done('film')
   }
 
   let still = null

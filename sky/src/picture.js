@@ -56,13 +56,14 @@ void main() {
   open_ = clamp(pow(adapt.x / exp2(sum / 45.0), adapt.y), 0.4, 3.0);
   uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
 }`
-const FILM = `in vec2 uv; flat in float open_; uniform sampler2D light, glare; uniform float night, larger; uniform vec2 inner; layout(location = 0) out vec4 colour;
+const FILM = `in vec2 uv; flat in float open_; uniform sampler2D light, glare; uniform float night, golden, larger; uniform vec2 inner; layout(location = 0) out vec4 colour;
 vec3 film(vec3 c) {
   // Colours that are far too bright run into each other before the curve, as they do on film, so that nothing turns neon.
   const mat3 mixIn = mat3(0.88, 0.06, 0.06, 0.07, 0.87, 0.06, 0.05, 0.05, 0.90), mixOut = mat3(1.156, -0.078, -0.078, -0.091, 1.168, -0.077, -0.065, -0.065, 1.13);
   c = mixIn * c;
   c = c * (2.35 * c + mix(0.06, 0.175, smoothstep(0.0, 0.6, night))) / (c * (2.25 * c + 0.78) + 0.12); // at dusk shadows are lifted, as eyes do it
-  return clamp(mixOut * c, 0.0, 1.0);
+  c = mixOut * c; float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return clamp(mix(vec3(grey), c, 1.0 + 0.26 * golden * (1.0 - 0.5 * grey)), 0.0, 1.0);
 }
 vec3 seen(vec2 at) {
   if (larger < 1.01) {

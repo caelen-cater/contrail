@@ -239,8 +239,8 @@ void main() {
       vec3 sun = mix(sunLow, sunHigh, rise), sky = mix(overLow, overHigh, rise); sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))), 0.15); // between the heads it is thrown to and fro and loses blue
       float grey = dot(sun, vec3(0.3, 0.5, 0.2));
       // closed cover comes all the light that falls on its top, and what hangs below another layer has what seeps through that.
-      vec3 warm = mix(sun, grey * vec3(0.97, 1.0, 1.05), mix(0.38, 0.85, smoothstep(0.10, 0.45, keyFlat.y))), source = over * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(warm, dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
-        + mix(mix(sky, dim, cloudOver.x), sky, over) * lit.g * 0.17 * open + under * lit.b * 0.16 * open;
+      vec3 warm = mix(sun, grey * vec3(0.97, 1.0, 1.05), mix(0.26, 0.85, smoothstep(0.05, 0.45, keyFlat.y))), source = over * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(mix(grey * vec3(0.94, 0.98, 1.1), warm, smoothstep(0.02, 0.3, keyFlat.y)), dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
+        + mix(mix(sky, dim, cloudOver.x), sky, over) * lit.g * mix(0.25, 0.17, smoothstep(0.08, 0.4, keyFlat.y)) * open + under * lit.b * 0.16 * open;
       float left = exp(-dense * stride);
       float took = through_ * (1.0 - left); glow += took * source; far += t * took; sum += took;
       through_ *= left;
