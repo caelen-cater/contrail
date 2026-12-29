@@ -43,7 +43,8 @@ export function makeStills(air: HTMLElement): Stills {
 
   function paint(state: State): void {
     const form = state.tall ? 'tall' : 'wide'
-    for (let i = state.from; i <= Math.min(stations.length - 1, Math.max(state.to, state.from) + AHEAD); i++) fetch(i, state.tall)
+    // The one behind is fetched too, for whoever goes back up the page from where a jump has put them.
+    for (let i = Math.max(0, state.from - 1); i <= Math.min(stations.length - 1, Math.max(state.to, state.from) + AHEAD); i++) fetch(i, state.tall)
     const leaving = state.from === state.to ? 0 : state.mix
     // What is between two pictures: the white of the cloud where one of them is in it, the dark of the hour elsewhere.
     const between = stations[state.to]!.id === 'cloud' ? state.to : stations[state.from]!.id === 'cloud' ? state.from : state.mix < 0.5 ? state.from : state.to
