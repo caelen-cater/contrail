@@ -204,6 +204,33 @@ const tests: Record<string, (browser: Browser) => Promise<void>> = {
     await until('the living sky again', async () => (await box(page))['mode'] === 'full', 240)
     await page.close()
   },
+
+  async 'a sky that has kept up for a while and then was too slow is tried again, and one that never kept up is not'(browser) {
+    // The scene of the display with an engine whose pictures cost nothing or, when it is told so, too much. The clock is made up, so that hours pass in seconds
+    const run = async (keeps: number): Promise<string[]> => {
+      const { page } = await open(browser, 'lite=1', SMALL), said: string[] = []
+      await page.clock.install(); await page.clock.pauseAt(Date.now() + 1000)
+      await page.evaluate(async () => {
+        const kept = window as unknown as { dear: boolean; began: number }
+        const [real, { default: scene }] = await Promise.all([import('/sky/index.js' as string), import('/screens/sky/scene/scene.js' as string)]), host = document.body.appendChild(document.createElement('div'))
+        host.id = 'bench'; host.style.cssText = 'position:fixed;inset:0'; kept.dear = false; kept.began = 0
+        const makeSky = async (canvas: HTMLCanvasElement): Promise<object> => {
+          const gl = canvas.getContext('webgl2', { alpha: false })!; kept.began++
+          return { gl, whole: Promise.resolve(), places: { hill: { at: [7000, 66, -27000], bearing: -100 }, above: { at: [0, 10600, 0], bearing: 8 } }, get quality() { return kept.dear ? 'least' : 'good' }, get cost() { return (kept.dear ? 60 : 4) + Math.random() }, bytes: 1,
+            size(w: number, h: number) { canvas.width = w; canvas.height = h }, draw() { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0.2, 0.3, 0.5, 1); gl.clear(gl.COLOR_BUFFER_BIT) }, still: async () => {}, stop() {} }
+        }
+        const it = scene(host, { engine: async () => ({ ...real, makeSky }) })
+        it.set({ now: new Date(), hour: null, place: null, weather: null, view: 'ground', lite: false, freeze: null, motion: 'full', quality: 'auto' }); it.start()
+      })
+      const mode = (): Promise<string> => page.evaluate(() => document.querySelector<HTMLElement>('#bench .sky-scene-box')!.dataset['mode'] ?? '')
+      const step = async (dear: boolean, seconds: number): Promise<void> => { await page.evaluate(to => { (window as unknown as { dear: boolean }).dear = to }, dear); await page.clock.runFor(seconds * 1000); said.push(await mode()) }
+      await step(false, 10 + keeps); await step(true, 20); await step(false, 200); await step(false, 130); await step(true, 20); await page.clock.fastForward(570_000); await step(false, 60)
+      await page.close(); return said
+    }
+    const long = await run(130), short = await run(20)
+    expect(long.join() === 'full,pictures,pictures,full,pictures,full', `after two minutes and more: ${long}`)
+    expect(short.join() === 'full,pictures,pictures,pictures,pictures,pictures', `after twenty seconds: ${short}`)
+  },
 }
 
 // Every sky there is, in the shapes of displays, with everything that the face can show.

@@ -10,7 +10,9 @@ const OTHER = 6000                   // and one picture over another, when the w
 const FEW = 8                        // the frames for that where every one is dear
 const LEAVE = 60_000                 // how long a cast has to last before the card gets its memory back
 const AGAIN = 8000                   // how long after a card was lost it is tried again
-const PATIENCE = [3, 600_000]        // so many losses within so long, and the pictures stay
+const PATIENCE = [3, 600_000]        // so many losses within so long, and the pictures stay for a while
+const KEPT = 120_000                 // a sky that has kept up for so long was stopped by something else that kept the computer busy
+const REST = [300_000, 86_400_000]   // so it is tried again after this long, and after twice as long each time, up to this
 // The names that drawing with the processor goes by. WebKit gives none: there, and only there, the receiver says it (`lite`).
 const SOFTWARE = /llvmpipe|softpipe|lavapipe|swiftshader|swrast|software|basic render/i
 const LOW_SKY = 0.4                  // how far up the picture a low sun stands, as a share of the height
@@ -47,7 +49,7 @@ export default function scene(host, { lite: small = false, onLook = null, stills
 
   let world = { now: new Date(), hour: null, place: null, weather: null, view: 'ground', lite: small, freeze: null, motion: null, quality: null }
   let running = false, live = null, making = null, shown = false        // whether the living sky is what is seen
-  let able = null, timer = 0, leaving = 0, wait = 0, losses = [], panes = [], gap = null, arrived = 0, turn = 0
+  let able = null, timer = 0, leaving = 0, wait = 0, losses = [], barred = 0, rest = REST[0], since = 0, proven = false, panes = [], gap = null, arrived = 0, turn = 0
 
   const note = (key, value) => { if (box.dataset[key] !== String(value)) box.dataset[key] = value }
   const tell = () => { if (onLook) queueMicrotask(() => { try { onLook() } catch (error) { console.warn('sky:', error.message) } }) }
@@ -57,7 +59,7 @@ export default function scene(host, { lite: small = false, onLook = null, stills
   /** Whether the living sky is for this display: what the scene was told, else what it finds. */
   function lively() {
     if (world.motion === 'still' || (lite() && !world.motion) || !box.clientWidth) return false
-    return (world.motion ? true : (able ??= capable())) && losses.length < PATIENCE[0]
+    return (world.motion ? true : (able ??= capable())) && performance.now() >= barred
   }
   /** How much moves: 'full', 'calm' (one finished sky after another) or 'still' (pictures). */
   const manner = () => (live && shown ? wants() : 'still')
@@ -107,7 +109,7 @@ export default function scene(host, { lite: small = false, onLook = null, stills
   /** The living sky is ready behind the picture, and comes in over it. */
   function show() {
     live.start()
-    shown = true
+    shown = true; since = performance.now()
     note('mode', frozen() ? 'frozen' : wants()); note('painted', 'sky')
     const ms = frozen() ? 0 : OVER, { canvas } = live
     canvas.style.transition = ms ? `opacity ${ms}ms linear` : 'none'
@@ -117,11 +119,27 @@ export default function scene(host, { lite: small = false, onLook = null, stills
     tell(); onShown?.(true)
   }
   function dispose() { turn++; live?.destroy(); live = null; making = null; shown = false }
+  /** For how long there will be pictures: until the display starts again where the sky has never kept up, and otherwise longer with every time. */
+  function bar(now, kept) {
+    if (kept > 3_600_000) rest = REST[0]
+    proven ||= kept > KEPT
+    barred = proven ? now + rest : Infinity
+    rest = Math.min(rest * 2, REST[1])
+  }
+  /** The next try. */
+  function later() {
+    clearTimeout(wait)
+    const left = barred - performance.now()
+    if (running && left < Infinity) wait = setTimeout(enliven, Math.max(left + 50, AGAIN))
+  }
   /** The card has gone, or is too slow, or could not begin: the pictures take the place of the living sky. */
   function over(why) {
     note('ended', why)
-    const now = performance.now()
-    losses = why === 'lost' ? [...losses.filter(at => now - at < PATIENCE[1]), now] : Array(PATIENCE[0]).fill(Infinity)
+    const now = performance.now(), kept = shown ? now - since : 0
+    if (why === 'lost') {
+      losses = [...losses.filter(at => now - at < PATIENCE[1]), now]
+      if (losses.length >= PATIENCE[0]) { losses = []; bar(now, Math.max(kept, KEPT + 1)) }
+    } else bar(now, kept)
     onShown?.(false)
     if (!running) { dispose(); return }
     note('mode', 'pictures')
@@ -131,9 +149,7 @@ export default function scene(host, { lite: small = false, onLook = null, stills
     live = null; turn++; making = null
     if (why !== 'slow') gone?.destroy()
     picture(false).then(() => { if (why === 'slow') gone?.destroy(); minute() })
-    tell()
-    clearTimeout(wait)
-    if (why === 'lost') wait = setTimeout(enliven, AGAIN)
+    tell(); later()
   }
 
   // --- the face
@@ -165,9 +181,8 @@ export default function scene(host, { lite: small = false, onLook = null, stills
     if (live) { live.set({ ...world, motion: wants() }); live.resize().then(() => live?.again()); if (shown) return }
     note('mode', frozen() && !lively() ? 'frozen' : 'pictures')
     picture(false).then(minute)
-    if (!lively()) return
-    const rest = frozen() ? 0 : Math.max(0, arrived + ARRIVE - performance.now())
-    wait = setTimeout(enliven, rest)
+    if (!lively()) return later()
+    wait = setTimeout(enliven, frozen() ? 0 : Math.max(0, arrived + ARRIVE - performance.now()))
   }
   reduce?.addEventListener?.('change', restart)
 

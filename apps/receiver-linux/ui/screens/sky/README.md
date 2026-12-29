@@ -133,7 +133,7 @@ A receiver runs all day, in WebKit (WebKitGTK) or WebView2, and nothing may be f
 
 The scene chooses by itself. The receiver says `lite` on a computer with 1 GB of memory or less, on a Raspberry Pi and where Linux has no graphics card to draw with. The page reads the name of the card where the browser gives one: llvmpipe, SwiftShader, Microsoft's Basic Render Driver and their like get pictures. And a living sky that has not kept up for some seconds, at its last step, gives way to them for as long as the page lives. `state.motion` overrides all of it.
 
-A picture is there from the first moment on every display, so nobody waits for the living sky: it comes in over the picture when it is ready. When the graphics card is lost (a computer that slept, a new driver) the picture comes back, and the living sky eight seconds later. Three losses in ten minutes, and the pictures stay. A minute into a cast the sky gives its memory back.
+A picture is there from the first moment on every display, so nobody waits for the living sky: it comes in over the picture when it is ready. When the graphics card is lost (a computer that slept, a new driver) the picture comes back, and the living sky eight seconds later. Three losses in ten minutes, and the pictures stay for a while. So they do when the sky became too slow: if it had kept up for two minutes, something else kept the computer busy, and it is tried again after five minutes, then after ten, twenty and so on up to a day. A sky that has never kept up is not tried again until the display starts. A minute into a cast the sky gives its memory back.
 
 Where the look says that motion is not full, the rest of the page keeps still too, because there every frame that the page shows is dear:
 
