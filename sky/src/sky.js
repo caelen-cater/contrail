@@ -393,18 +393,19 @@ const ORDER = ['least', 'low', 'good', 'best'], MEMORY = 'contrail.sky.step'
 const guess = card => /intel|mali|adreno|powervr|videocore|vivante|radeon(\(tm\))? (r[2-7]\b|vega|graphics)|geforce (gt|mx|[6-9]\d\d\b)/i.test(card) || globalThis.matchMedia?.('(pointer: coarse)').matches ? 'low' : 'good'
 function makeJudge(card, budget) {
   const recall = () => { try { const m = JSON.parse(localStorage.getItem(MEMORY)); return m?.card === card ? m : null } catch { return null } }
-  let step = ORDER.indexOf(recall()?.step ?? guess(card)), roof = ORDER.length - 1, took = [], since = 0
+  let step = ORDER.indexOf(recall()?.step ?? guess(card)), roof = ORDER.length - 1, took = [], since = 0, deaf = 0
   if (step < 0) step = 2
   return {
     get step() { return ORDER[step] }, cost: 0,
     /** Told what a frame has cost, in ms. Gives the step to go on with. */
     hear(cost) {
+      if (deaf-- > 0) return ORDER[step] // the first frames after a change have more to do
       took.push(cost); if (took.length < 14) return ORDER[step]
       const middle = [...took].sort((a, b) => a - b)[7]; took = []; since++; this.cost = middle
       const was = step
       if (middle > budget && step > 0) { step -= middle > budget * 2.2 && step > 1 ? 2 : 1; roof = step }
       else if (middle < budget * 0.42 && step < roof && since > 6) step++
-      if (step !== was) { since = 0; try { localStorage.setItem(MEMORY, JSON.stringify({ card, step: ORDER[step] })) } catch { /* a page without a memory */ } }
+      if (step !== was) { since = 0; deaf = 3; this.cost = 0; try { localStorage.setItem(MEMORY, JSON.stringify({ card, step: ORDER[step] })) } catch { /* a page without a memory */ } }
       return ORDER[step]
     },
   }
@@ -428,7 +429,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     const one = await build(canvas, gl, { name: core?.quality ?? judge?.step ?? quality, seed, parts, fade, pause, lap })
     if (first && !shown && !stopped) { await one.open(typeof first === 'function' ? first(one) : first); lap('first') }
     if (stopped) return one.stop()
-    core = one; core.watch = watching; one.whole.then(() => { if (source) one.screen(source); arrived() })
+    core = one; core.watch = watching; one.whole.then(() => { if (source) one.screen(source); arrived(); setTimeout(() => { settled = true }, 1000) })
   }
 
   // A browser may take the card away, after sleep or when it has too much to do. Then all of it is made again.
@@ -438,14 +439,21 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   await start()
 
   const alive = () => core && !core.gone && !stopped
-  /** How long the card is busy with a frame: a fence behind it, looked at until it has passed. Every seventh frame, so that either turn is heard, and never two at once. */
-  const time = (from, still) => {
-    if (!judge || wait || count++ % 7 || document.hidden) return
-    const sync = wait = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush()
+  /**
+   * How long the card is busy with a frame: from when it has done all that came before, to a fence behind it. Every seventh
+   * frame, so that either turn is heard, and never two at once. While the world is still on its way the card has other things to do as well.
+   */
+  let settled = false; const begun = performance.now()
+  const fence = () => gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), passed = sync => gl.clientWaitSync(sync, 0, 0) !== gl.TIMEOUT_EXPIRED
+  const time = (before, from, still) => {
+    const after = wait = fence(); gl.flush(); let begins = null, looked = from
     const look = () => {
-      if (wait !== sync || !alive()) return
-      const state = gl.clientWaitSync(sync, 0, 0); if (state === gl.TIMEOUT_EXPIRED && performance.now() - from < 400) return void setTimeout(look, 1)
-      gl.deleteSync(sync); wait = null; const cost = performance.now() - from; if (!still || cost > budget) core.ease(judge.hear(cost))
+      if (wait !== after || !alive()) return
+      const now = performance.now()
+      if (begins === null && passed(before)) { begins = looked === from ? from : (looked + now) / 2; gl.deleteSync(before) }
+      looked = now; if ((begins === null || !passed(after)) && now - from < 600) return void setTimeout(look, 1)
+      gl.deleteSync(after); wait = null; const cost = now - (begins ?? from)
+      if ((settled || now - begun > 9000) && (!still || cost > budget)) core.ease(judge.hear(cost))
     }
     setTimeout(look, 1)
   }
@@ -455,7 +463,11 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     /** Fulfilled when the world below is there too. */
     whole,
     size(width, height) { if (width > 0 && height > 0 && (width !== canvas.width || height !== canvas.height)) { canvas.width = width; canvas.height = height } },
-    draw(moment) { shown = moment; if (!alive()) return; const from = performance.now(); core.draw(moment); time(from, core.resting) },
+    draw(moment) {
+      shown = moment; if (!alive()) return
+      const before = judge && !wait && count++ % 7 === 0 && !document.hidden ? fence() : null, from = performance.now()
+      core.draw(moment); if (before) time(before, from, core.resting)
+    },
     async still(moment, how) { shown = moment; if (alive()) await core.still(moment, how) },
     depth: (moment, point) => alive() ? core.depth(moment, point) : -420, where: point => alive() ? core.where(point) : null,
     screen(picture) { source = picture; if (alive()) core.screen(picture) },
