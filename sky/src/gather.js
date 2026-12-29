@@ -8,7 +8,7 @@ import { program, SOUND, staged, WHOLE } from './gl.js'
 // of the clouds lies before it). `away` is how far a thing is: from the depth of a picture, or written down in kilometres.
 const GATHER = soft => `
 in vec2 uv; uniform sampler2D light, away, before, beforeFar;
-uniform mat4 fromClip, fromView, clipBefore; uniform vec3 moved; uniform vec2 full, few, nudge, deep; uniform float fresh, dimmer, keep;
+uniform mat4 fromClip, fromView, clipBefore; uniform vec3 moved; uniform vec2 full, few, nudge, deep; uniform float fresh, dimmer, keep, rushes;
 layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
 ${SOUND}float bright(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 ${soft ? `
@@ -31,13 +31,15 @@ void main() {
   vec4 sum = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), least = vec4(1e4), top = vec4(0.0); float all = 0.0, best = 0.0, near = 4000.0, own = 0.0, around = 0.0, solidOwn = 0.0, solidAll = 0.0, open = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most); vec4 s = texelFetch(light, c, 0); if (!sound(s)) continue; s = press(s); float f = farOf(c, slant);
-    vec2 d = (vec2(here + ivec2(x, y)) - p) * scale; float d2 = dot(d, d), k = exp(-d2 * 1.1), r = exp(-d2 * 0.5 / dot(scale, scale) * 2.0);
+    vec2 d = (vec2(here + ivec2(x, y)) - p) * scale; float d2 = dot(d, d), k = exp(-d2 * 1.1); vec2 t = abs(d) / scale, b = mix(0.75 - t * t, 0.5 * (1.5 - t) * (1.5 - t), step(0.5, t)) * step(t, vec2(1.5)); float r = sqrt(b.x * b.y) + 1e-4; // nothing where it leaves the nine, or they would show as squares
     sum += s * k; all += k; best = max(best, k); own += f * k; if (f < 3999.0) { solidOwn += f * k; solidAll += k; } else open++;
     mean += s * r; square += s * s * r; around += r; least = min(least, s); top = max(top, s); near = min(near, f);
   }
   if (around == 0.0) { around = 1.0; least = vec4(0.0); }
   mean /= around; vec4 spread = sqrt(max(square / around - mean * mean, 0.0)), now = all > 1e-3 ? sum / all : mean; own = all > 1e-3 ? own / all : near;
-  if (open > 0.0 && open < 5.0) own = solidAll > 1e-3 ? solidOwn / solidAll : near; // a pixel without a depth amid solid ones is a crack between two pieces of land
+  // What rushes past the camera while its shape stands still is another thing in every frame: there each pixel learns as much as the one beside it, or the rays would show as a mesh.
+  now = mix(now, mean, rushes);
+  if (open > 0.0 && open < ${soft ? '9.0' : '5.0'}) own = solidAll > 1e-3 ? solidOwn / solidAll : near; // ${soft ? 'where there is vapour in any of them it is as far away as that, or its thin rim would be taken for sky' : 'a pixel without a depth amid solid ones is a crack between two pieces of land'}
   vec4 was = clipBefore * vec4(ray * near * 1000.0 + moved, 1.0); vec2 then = was.xy / was.w * 0.5 + 0.5;
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
   float hurry = lost ? 9.0 : length((then - uv) * full), calm = 1.0 - smoothstep(0.02, 0.4, hurry);
@@ -56,7 +58,7 @@ ${soft ? '' : `  // A hull far away is lower than a pixel, and a frame may miss 
   }
   // The empty sky and the earth from far above are smooth: there this frame knows everything, and what was before is late.
   if (near > 300.0) count *= smoothstep(0.6, 0.1, length((then - uv) * full)) * step(0.0, -fresh);
-  float share = count < 0.5 ? 1.0 : best / (count + best); vec4 seen = count < 0.5 ? mix(mean, now, smoothstep(0.05, 0.6, best)) : now;
+  float share = count < 0.5 ? 1.0 : mix(best / (count + best), 0.22, rushes); vec4 seen = count < 0.5 ? mix(mean, now, smoothstep(0.05, 0.6, best)) : now;
   result = loose(mix(old, seen, share)); place = vec4(near, min(count + best, keep), own, 1.0);
 }`
 

@@ -16,6 +16,9 @@ higher up (`shear`), at a small angle to the trail; `traffic.js` gives every fli
 distances and of uneven depth. Traffic keeps its height over the round earth: an aircraft that is 300 km away flies 7 km below the level of the place that it has crossed. The strides through empty air reckon
 with that, with the lean that grows with age and with the bends: a ray that goes along with a trail comes past all of them, and once jumped over the vapour, so that trails ended in mid-air.
 
+A young trail begins a little behind the engines as two thin, clear lines that take some fifteen seconds to become thick, with rims that one sees through. For a camera that flies along with them every ray
+of every frame meets other lumps, so there each pixel learns as much as its neighbours (`rushes` in `gather.js`); otherwise the rays showed as a mesh.
+
 After sunset the bags are hardly darker than the curtain that they hang in (`sunny`): lit like the lumps of the day they were a string of beads.
 
 The lumps come from grain that stands still in the air, so they pass, and do not crawl. As a tube grows, one size of grain gives way to the next, twice as wide. What rushes past the

@@ -17,7 +17,7 @@ const FAR = 262144                                      // metres that the veils
  */
 export const KINDS = {
   snow: { boxes: [[5, 2600, 1.4], [11, 15000, 2.4], [27, 26000, 5], [70, 24000, 11]], size: 0.0026, most: 0.0098, fall: 1.05, vary: 0.6, sway: 0.09, soft: 0.006, body: 0.95, flash: 0, veil: 3600, still: 0.3, close: [0.4, 1.5], lift: 1.8 },
-  rain: { boxes: [[4, 3000, 6], [10, 12000, 13], [28, 20000, 30], [70, 16000, 70]], size: 0.0007, most: 0.0018, fall: 7.4, vary: 2.4, sway: 0.004, soft: 0.0024, body: 0.7, flash: 0, veil: 5200, still: 1, close: [0.8, 3.2], lift: 1.05 },
+  rain: { boxes: [[4, 3000, 6], [10, 12000, 13], [28, 20000, 30], [70, 16000, 70]], size: 0.0008, most: 0.0019, fall: 7.4, vary: 2.4, sway: 0.004, soft: 0.0024, body: 0.8, flash: 0, veil: 5200, still: 0.7, close: [2.2, 5], lift: 1.5 },
   drizzle: { boxes: [[2.5, 4000, 6], [7, 16000, 16], [18, 20000, 45]], size: 0.00028, most: 0.0006, fall: 1.7, vary: 0.9, sway: 0.03, soft: 0.002, body: 0.75, flash: 0, veil: 2400, still: 0.6 },
   mist: { boxes: [[2.5, 1500, 1], [8, 5000, 2]], size: 0.0002, most: 0.0008, fall: 0.12, vary: 0.2, sway: 0.05, soft: 0.004, body: 0.8, flash: 0, veil: 0 },
   crystals: { boxes: [[8, 2500, 1], [40, 9000, 2], [150, 12000, 5]], size: 0.0005, most: 0.0016, fall: 0.3, vary: 0.25, sway: 0.06, soft: 0.002, body: 0, flash: 1, veil: 0, still: 0.05 },

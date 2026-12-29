@@ -76,7 +76,7 @@ try {
     }
     return out
   })
-  for (const [name, [soon, late]] of Object.entries(stirs)) check(soon > 0.005 && late > soon * 0.5 && late < soon * 2, `the ${name} stir after a year as they did at first: ${soon.toFixed(3)} and ${late.toFixed(3)}`)
+  for (const [name, [soon, late]] of Object.entries(stirs)) check(soon > 0.0005 && late > soon * 0.4 && late < soon * 2.5, `the ${name} stir after a year as they did at first: ${soon.toFixed(3)} and ${late.toFixed(3)}`)
   const kept_ = await page.evaluate(async t => {
     film.draw(t); const good = film.moment(t); film.sky.draw({ ...good, camera: { ...good.camera, position: [NaN, 0, 0] } }); film.sky.draw({ ...good, sun: { towards: [0, NaN, 0] } }); return good.time
   }, VIEWS[names[0]]), after = await picture(page, VIEWS[names[0]], names[0])

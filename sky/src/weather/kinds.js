@@ -74,11 +74,12 @@ function storm(bodies, random, x, z, { top = 10800, wide = 5200, away = [1, 0.25
   for (const [back, side, high, round] of [[0.72, 0.1, 0.78, 1350], [0.8, -0.42, 0.62, 1250], [0.9, 0.44, 0.52, 1150], [1.1, 0, 0.5, 1100], [1.3, -0.28, 0.36, 950], [1.38, 0.3, 0.29, 900], [1.7, 0.05, 0.23, 800], [1.95, -0.14, 0.17, 700]]) plume(-wide * back + between(-300, 300), wide * side + between(-400, 400), top * high * between(0.92, 1.08), round)
   if (anvil) {
     // The ice: a fan with the wind, thick near the pillar and thin at the end, and a little of it against the wind too.
-    const reach = wide * 4.4 * anvil, many = 330
+    // It is one sheet and not many clouds: broad cushions that lie deep in each other, and only its end and its rims are thin enough to come apart.
+    const reach = wide * 5.0 * anvil, many = 460
     for (let i = 0; i < many; i++) {
-      const s = i / many, u = -wide * 1.25 + s * (reach + wide * 1.25), fan = wide * (0.85 + 1.15 * Math.sqrt(s)), v = (random() * 2 - 1) * fan, side = Math.abs(v) / fan, round = wide * between(0.24, 0.42) * (1 + 0.35 * s)
-      const high = top + 60 - 200 * random() - 250 * s, thin = Math.max(420, 2000 * (1 - s) ** 1.8 * (1 - 0.6 * side * side) * between(0.7, 1) * slope(-0.1, 0.2, s))
-      put(u, v, round, high, { low: high - thin, edge: Math.min(round, thin * 0.5), weak: 0.05 + 0.7 * Math.max(slope(0.45, 1, s), slope(0.7, 1, side), 1 - slope(0, 0.1, s)) })
+      const s = i / many, u = -wide * 1.1 + s * (reach + wide * 1.1), fan = wide * (0.62 + 0.75 * Math.sqrt(s)), v = (random() * 2 - 1) * fan, side = Math.abs(v) / fan, round = wide * between(0.36, 0.56) * (1 + 0.45 * s)
+      const rim = Math.max(slope(0.62, 1, side), slope(0.55, 1, s), 1 - slope(0, 0.08, s)), high = top + 80 - 120 * random() - 180 * s, thin = Math.max(420, 1900 * (1 - s) ** 1.25 * (1 - 0.55 * side * side) * between(0.85, 1) * slope(-0.12, 0.16, s))
+      put(u, v, round, high, { low: high - thin, edge: Math.min(round, thin * 0.5), weak: 0.9 * rim })
     }
   }
 }
@@ -196,12 +197,12 @@ export const KINDS = {
     mean: () => 0.3,
     keeps: 0.85,
     shape: ({ top = 10800 }) => ({ below: 100, above: top + 650, floors: 72 }),
-    fill(random, { across, x = -19900, z = -14700, top = 10800, away = [0.15, -1], anvil = 1 }) { // seen from the hill it stands behind the town, its ice drawn out to the right
+    fill(random, { across, x = -29500, z = -10200, top = 10900, away = [0.10, -1], anvil = 1 }) { // seen from the hill it stands far out over the sea, whole, its ice drawn out to the right
       const bodies = []
       storm(bodies, random, x, z, { top, away, anvil })
       for (let i = 0; i < 34; i++) {
         const u = random() * across, v = random() * across, half = across / 2, from = (a, b) => Math.hypot(((u - a) % across + across * 1.5) % across - half, ((v - b) % across + across * 1.5) % across - half)
-        if (from(x, z) < 9000 || from(7300, -27400) < 13000) continue // none hangs over the hill, or it would hide the storm
+        if (from(x, z) < 15000 || from(7300, -27400) < 13000 || from(7300 + (x - 7300) * 0.55, -27400 + (z + 27400) * 0.55) < 11000) continue // none stands over the hill or before the storm
         const wide = 900 + 1500 * random() ** 2
         heap(bodies, random, u, v, wide, wide * (0.7 + 0.9 * random()), { least: 260 })
       }

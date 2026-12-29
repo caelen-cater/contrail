@@ -116,7 +116,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
     layers.forEach(({ layer, layer: { less = 0, key }, plan: { scene: { across, bottom, top, base, floors }, form }, parts }, n) => {
       const put = (name, ...values) => arrays[name].set(values, 4 * n), way = wayOf(weather, layer, t), before = then?.ways.get(key) ?? way
       put('cloudBox', across, bottom, top, base); put('cloudPart', ...parts); put('cloudForm', form.size, form.push, form.soft, form.torn); put('cloudLook', form.thick, form.deep, form.flat, form.wide)
-      put('cloudWind', wrap(-way[0], across), wrap(-way[1], across), wrap(-way[0], WAVES), wrap(-way[1], WAVES)); put('cloudFade', less, 0.5 / floors, form.ice ?? 1e6, form.flat && !form.ice ? 1 : 0)
+      put('cloudWind', wrap(-way[0], across), wrap(-way[1], across), wrap(-way[0], WAVES), wrap(-way[1], WAVES)); put('cloudFade', less, 0.5 / floors, form.ice ?? 1e6, form.ice ? -1 : form.flat ? 1 : 0)
       put('cloudMoved', ...(then ? [x - then.position[0] - way[0] + before[0], y - then.position[1], z - then.position[2] - way[1] + before[1]] : [0, 0, 0]), 0)
     })
     const { closed, leaks, sun, low, mean } = coverOf(weather), way = wayOf(weather, {}, t), ROUND = 64000 * 173
@@ -255,7 +255,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
       fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, moved: before ? less(position, before.position) : [0, 0, 0], dimmer: before ? frame.camera.exposure / before.exposure : 1, of: { clip: shared.toClip, position: [...position], exposure: frame.camera.exposure } }
   }
   const gatherLand = () => {
-    flat(gl); solid[0].size(...inner).bind(); gather.solid.use().set({ ...drawn, light: land.textures[0], away: land.textures[1], before: solid[1].textures[0], beforeFar: solid[1].textures[1] }); whole(gl); swap(solid); done('gather')
+    flat(gl); solid[0].size(...inner).bind(); gather.solid.use().set({ ...drawn, rushes: 0, light: land.textures[0], away: land.textures[1], before: solid[1].textures[0], beforeFar: solid[1].textures[1] }); whole(gl); swap(solid); done('gather')
     last ??= {}; last.land = drawn.of; shared.worldLight = solid[1].textures[0]; shared.worldFar = solid[1].textures[1]
   }
 
@@ -289,7 +289,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
     filled = part[2] * part[3] / inner[0] / inner[1]
     flat(gl); trailing[0].size(...inner).bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(...part)
     // The nudge counts from the lower left corner of a cell of the small picture, here from its middle.
-    gather.soft.use().set({ ...shared, light: thin.textures[0], away: thin.textures[1], before: trailing[1].textures[0], beforeFar: trailing[1].textures[1], few: [inner[0] / often, inner[1] / often], nudge: nudge.map(v => v / often - 0.5), deep: [1, 1], keep: beside ? 7 : 12,
+    gather.soft.use().set({ ...shared, light: thin.textures[0], away: thin.textures[1], before: trailing[1].textures[0], beforeFar: trailing[1].textures[1], few: [inner[0] / often, inner[1] / often], nudge: nudge.map(v => v / often - 0.5), deep: [1, 1], keep: beside ? 7 : 12, rushes: beside ? 1 : 0,
       fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? exposure / before.exposure : 1, moved: before ? less(less(position, before.position), wind.map(v => v * gone)) : [0, 0, 0] })
     whole(gl); gl.disable(gl.SCISSOR_TEST); swap(trailing); done('trails')
     last.trails = { clip: shared.toClip, position: [...position], exposure, time: frame.time }
@@ -349,7 +349,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
     const [plain, , many, pair] = corner(), box = two({ near: true }).size(4, 4), position = [0, 10000, 0], flight = { position: [0, 9990, -90], forward: [1, 0, 0], speed: 236, seed: 1, from: 0.1, until: 60 }
     const frame = () => { const it = frameOf({ camera: { position, forward: [0, 0, -1], fov: 50 }, sun: { towards: last?.sun ?? [0.9, 0.3, 0.3] }, flights: [flight] }); give(it); return { ...it, size: [400, 300] } }, back = () => many.size(4, 4).bind()
     return [() => { const it = frame(); back(); craft.draw(it, [flight], back) }, () => { const it = frame(); back(); craft.shine(it, [flight]) }, () => { const it = frame(); trails.draw(it, [flight], { into: box, often: 3, nudge: [0.5, 0.5] }) },
-      () => { frame(); flat(gl); pair.bind(); gather.soft.use().set({ ...shared, light: box.textures[0], away: box.textures[1], before: box.textures[0], beforeFar: box.textures[1], few: [4, 4], nudge: [0, 0], deep: [1, 1], keep: 1, fresh: 1, clipBefore: shared.toClip, dimmer: 1, moved: [0, 0, 0] }); whole(gl) }, () => { for (const it of [plain, many, pair, box]) it.forget() }]
+      () => { frame(); flat(gl); pair.bind(); gather.soft.use().set({ ...shared, light: box.textures[0], away: box.textures[1], before: box.textures[0], beforeFar: box.textures[1], few: [4, 4], nudge: [0, 0], deep: [1, 1], keep: 1, rushes: 0, fresh: 1, clipBefore: shared.toClip, dimmer: 1, moved: [0, 0, 0] }); whole(gl) }, () => { for (const it of [plain, many, pair, box]) it.forget() }]
   }
 
   let still = null
@@ -376,7 +376,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
 
   const remember = frame => Object.assign(last, { position: [...frame.camera.position], time: frame.time, weather: frame.weather, forward: frame.camera.forward, sun: frame.sun.towards, exposure: frame.camera.exposure })
 
-  let places = null
+  let places = null, sheet = null
   const sky = {
     get quality() { return name },
     /** Another step, from the next frame on. What has gathered goes on, so nothing jumps. */
@@ -457,7 +457,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
       return { x: x / w * 0.5 + 0.5, y: 0.5 - y / w * 0.5, ahead: w > 0, far: long(v) }
     },
     /** What the display in the house shows: anything that a texture can be made of. */
-    screen(source) { if (!world?.screen || !source) return; const t = world.screen; gl.bindTexture(gl.TEXTURE_2D, t.texture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.width, t.height, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D) },
+    screen(source) { if (!world?.screen || !source) return; const t = world.screen, fits = (source.videoWidth ?? source.naturalWidth ?? source.width) === t.width && (source.videoHeight ?? source.naturalHeight ?? source.height) === t.height; if (!fits) { sheet ??= Object.assign(document.createElement('canvas'), { width: t.width, height: t.height }); sheet.getContext('2d').drawImage(source, 0, 0, t.width, t.height); source = sheet } /* the card takes no other size */ gl.bindTexture(gl.TEXTURE_2D, t.texture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.width, t.height, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D) },
     stop() { stopped = true; if (!gl.isContextLost()) kept.drop() },
     /** What the shaders were given last, for tools that look into the pictures between the passes. */
     get values() { return shared },
@@ -535,8 +535,9 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     size(width, height) { if (width > 0 && height > 0 && (width !== canvas.width || height !== canvas.height)) { canvas.width = width; canvas.height = height } },
     draw(moment) {
       if (!sound(moment)) { if (!deaf) console.warn('sky: a moment has a number in it that is none, and the last picture stays'); deaf = true; return }
+      const was = shown?.camera, { position, forward } = moment.camera, moves = !!was && (position.some((v, i) => v !== was.position[i]) || forward.some((v, i) => v !== was.forward[i]))
       deaf = false; shown = moment; if (!alive()) return
-      if (clock) clock.draw(() => { core.draw(moment); return core.resting }, hear); else core.draw(moment)
+      if (clock) clock.draw(() => { core.draw(moment); return core.resting }, hear, moves); else core.draw(moment)
     },
     async still(moment, how) { if (!sound(moment)) return; shown = moment; if (alive()) await core.still(moment, how) },
     depth: (moment, point) => alive() ? core.depth(moment, point) : -420, where: point => alive() ? core.where(point) : null,

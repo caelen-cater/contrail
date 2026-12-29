@@ -5,41 +5,50 @@ import { flat, into, program, texture, whole, WHOLE } from '../gl.js'
 import { OPEN_END } from '../air.js'
 import { lot, mix } from '../math.js'
 
-export function makeIce(gl, size = 1024) {
-  const picture = texture(gl, { width: size, format: 'rgba8', levels: true, repeat: true, sharp: 8 })
-  const pass = program(gl, WHOLE, `
-    in vec2 uv; layout(location = 0) out vec4 ink; ${OPEN_END}
+const NOISE = `
     float hash(ivec2 p) { uvec2 q = uvec2(p) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15; n *= 2246822519u; n ^= n >> 13; return float(n >> 8) / 16777216.0; }
     float value(vec2 p, ivec2 n) {
       p *= vec2(n); vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); ivec2 a = ivec2(i);
       #define AT(x, y) hash(((a + ivec2(x, y)) % n + n) % n + n * 31)
       return mix(mix(AT(0, 0), AT(1, 0), f.x), mix(AT(0, 1), AT(1, 1), f.x), f.y);
     }
-    float hills(vec2 p, ivec2 n, int many, float keep) { float s = 0.0, w = 1.0, all = 0.0; for (int i = 0; i < many; i++) { s += w * value(p, n); all += w; w *= keep; n *= 2; p += 0.37; } return s / all; }
-    // Where crystals are made: small tufts in rows, each of finer ones.
-    float tuft(vec2 p) {
-      float rows = hills(p + 0.11, ivec2(5, 6), 3, 0.5), one = value(p, ivec2(43, 71)), two = value(p + 0.17, ivec2(97, 230)), fine = value(p + 0.3, ivec2(190, 530));
-      return smoothstep(0.50, 0.70, rows + 0.10 * (two - 0.5)) * smoothstep(0.60, 0.98, one + 0.22 * (two - 0.5) + 0.14 * (fine - 0.5)) * (0.15 + 0.85 * two) * (0.25 + 1.2 * fine * fine);
+    float hills(vec2 p, ivec2 n, int many, float keep) { float s = 0.0, w = 1.0, all = 0.0; for (int i = 0; i < many; i++) { s += w * value(p, n); all += w; w *= keep; n *= 2; p += 0.37; } return s / all; }`
+
+export function makeIce(gl, size = 1024) {
+  const picture = texture(gl, { width: size, format: 'rgba8', levels: true, repeat: true, sharp: 8 }), seeds = texture(gl, { width: size, format: 'rgba8', repeat: true })
+  // What is to be drawn out. Red: fine tufts, green: broad patches, blue: which way the wind up there lies, alpha: where many of them stand together.
+  const sow = program(gl, WHOLE, `
+    in vec2 uv; layout(location = 0) out vec4 ink; ${NOISE}
+    void main() {
+      ink = vec4(0.45 * value(uv, ivec2(150, 170)) + 0.35 * value(uv + 0.4, ivec2(310, 340)) + 0.2 * value(uv + 0.2, ivec2(70, 80)), hills(uv + 0.31, ivec2(9, 11), 3, 0.55),
+        0.73 * hills(uv + 0.13, ivec2(3, 4), 3, 0.55) + 0.27 * hills(uv + 0.57, ivec2(9, 8), 2, 0.5), hills(uv + vec2(0.7, 0.2), ivec2(4, 5), 4, 0.5));
+    }`, 'seeds of ice')
+  // Crystals fall into slower air and stay behind: every place shows what came down along its thread. The threads follow the
+  // wind, which turns and swings, so no two bundles of them stay side by side for long.
+  const pass = program(gl, WHOLE, `
+    in vec2 uv; uniform sampler2D seeds; layout(location = 0) out vec4 ink; ${OPEN_END} ${NOISE}
+    vec4 drawn(float stride, float bend, bool tail) { // tufts and patches, drawn out, against how much they differ
+      vec2 sum = vec2(0.0), p = uv; float all = 0.0;
+      for (int i = 0; i < 64 + more_; i++) {
+        float s = (float(i) + 0.5) / 64.0, w = tail ? exp(-2.6 * s) * min(1.0, s / 0.06) : exp(-2.0 * (2.0 * s - 1.0) * (2.0 * s - 1.0)); vec4 seed = textureLod(seeds, p, 0.0);
+        sum += w * seed.rg; all += w; float a = bend * 3.3 * (seed.b - 0.5); p -= stride * vec2(cos(a), sin(a));
+      }
+      return vec4(sum / all - vec2(0.499, 0.529), 0.0, 0.0) / (tail ? vec4(0.0413, 0.118, 1.0, 1.0) : vec4(0.0304, 0.105, 1.0, 1.0));
     }
     void main() {
-      vec2 bend = vec2(hills(uv + 0.13, ivec2(3), 4, 0.5), hills(uv + 0.71, ivec2(3), 4, 0.5)) - 0.5;
-      vec2 at = uv + bend * vec2(0.05, 0.05);
-      // They fall into slower air and stay behind, at first straight down, then drawn out more and more.
-      float hooks = 0.0, reach = mix(0.35, 1.25, value(uv + bend * 0.04, ivec2(7, 90))), ragged = 0.020 * (value(uv + 0.4, ivec2(30, 190)) - 0.5) + 0.010 * (value(uv + 0.8, ivec2(60, 480)) - 0.5);
-      for (int i = 0; i < 96 + more_; i++) {
-        float s = (float(i) + 0.5) / 96.0, back = 0.27 * s * (0.08 + 0.92 * s) * reach + ragged, aside = 0.050 * s * exp(-2.5 * s) + 0.012 * s + 0.008 * sin(s * 4.0 + bend.x * 16.0) * s;
-        hooks += tuft(at + vec2(-back, aside)) * pow(1.0 - s, 1.7) * (0.35 + 1.2 * s) * smoothstep(0.0, 0.05, s);
-      }
-      hooks = 1.0 - exp(-hooks * 0.50);
-      float threads = 0.0, w = 0.5; ivec2 n = ivec2(3, 30); vec2 p = at + bend * vec2(0.03, 0.05);
-      for (int i = 0; i < 4; i++) { threads += w * hills(p, n, 3, 0.55); n *= 2; w *= 0.62; p += bend * 0.012; }
+      vec2 bend = vec2(hills(uv + 0.13, ivec2(3), 4, 0.5), hills(uv + 0.71, ivec2(3), 4, 0.5)) - 0.5, at = uv + bend * 0.05; float group = textureLod(seeds, uv, 0.0).a;
+      vec4 short_ = drawn(0.0019, 1.0, true), long_ = drawn(0.0030, 0.72, false);
+      float hooks = smoothstep(-0.3, 2.4, short_.y) * (0.22 + 0.78 * pow(clamp(short_.x * 0.30 + 0.34, 0.0, 1.5), 1.4)) * (0.15 + 0.85 * smoothstep(0.40, 0.66, group));
+      float threads = 0.75 * smoothstep(-0.7, 2.2, long_.y + 2.5 * (group - 0.5)) * (0.25 + 0.75 * pow(clamp(long_.x * 0.28 + 0.32, 0.0, 1.4), 1.4));
       float where = hills(uv + bend * 0.14 + 0.31, ivec2(4, 5), 5, 0.52);
-      float fibres = pow(smoothstep(0.42, 0.98, threads), 1.5);
       vec2 q = at + bend * 0.02; float waves = 0.5 + 0.5 * sin(6.2831853 * (q.x * 34.0 + 3.0 * sin(6.2831853 * q.y * 2.0) + 7.0 * bend.y));
-      float veil = 0.6 * hills(at + 0.5, ivec2(5, 9), 5, 0.55) + 0.32 * threads + 0.08 * waves * smoothstep(0.5, 0.75, value(uv + bend * 0.1, ivec2(9)));
-      ink = vec4(hooks, fibres, veil, where);
+      float veil = 0.6 * hills(at + 0.5, ivec2(5, 9), 5, 0.55) + 0.32 * clamp(0.5 + 0.14 * long_.x, 0.0, 1.0) + 0.08 * waves * smoothstep(0.5, 0.75, value(uv + bend * 0.1, ivec2(9)));
+      ink = vec4(hooks, threads, veil, where);
     }`, 'ice')
-  return { picture, make() { flat(gl); into(gl, picture); pass.use(); whole(gl); picture.mips(); pass.forget() } }
+  return { picture, make() {
+    flat(gl); into(gl, seeds); sow.use(); whole(gl); sow.forget()
+    into(gl, picture); pass.use().set({ seeds }); whole(gl); picture.mips(); pass.forget(); seeds.drop()
+  } }
 }
 
 export const SHEETS = 3
@@ -73,7 +82,7 @@ export function layIce(sheets, wayOf, moved) {
  * was thrown. So the sun grows a glow, then becomes a blurred disc, and then is gone. Ice throws a ring round it at 22 degrees.
  */
 export const ICE = `
-uniform sampler2D ice; uniform int sheets;
+uniform sampler2D ice; uniform int sheets; uniform float keyIsMoon;
 uniform vec4 sheetHow[${SHEETS}];   // height, thickness, how much of it is even, whether it is ice
 uniform vec4 sheetMade[${SHEETS}];  // shares of hooks, threads and waves, and how much of the sky it is in
 uniform vec4 sheetAt[${SHEETS}];    // where the wind has carried it, in shares of the pattern, and which way its threads lie
@@ -84,9 +93,9 @@ vec3 ringOf(float angle) { // the halo, red inside
 }
 float thickOf(int n, vec2 at, float size) {
   vec2 p = mat2(sheetAt[n].z, -sheetAt[n].w, sheetAt[n].w, sheetAt[n].z) * at / ${PATTERN}.0 + sheetAt[n].xy; float level = log2(max(size, 1.0) / ${(PATTERN / 1024).toFixed(1)});
-  vec4 a = textureLod(ice, p, max(level, 0.0)), far = textureLod(ice, p * 0.23 + 0.37, max(level - 2.1, 0.0)), b = textureLod(ice, p * vec2(3.0, 5.0) + 0.21, max(level + 1.9, 0.0)); // threads of threads
-  float where = smoothstep(0.78 - 0.55 * sheetMade[n].w, 1.02 - 0.55 * sheetMade[n].w, 0.62 * a.a + 0.55 * far.a), fine = 0.45 + 1.1 * b.g + 0.35 * b.r;
-  float shape = sheetMade[n].x * a.r * (0.35 + 0.65 * where) * mix(1.0, fine, 0.55) * 1.6 + sheetMade[n].y * a.g * where * fine * 1.7 + sheetMade[n].z * smoothstep(0.2, 0.8, a.b + 0.25 * (b.b - 0.5)) * where;
+  vec4 a = textureLod(ice, p, max(level, 0.0)), far = textureLod(ice, p * 0.23 + 0.37, max(level - 2.1, 0.0)), b = textureLod(ice, mat2(2.51, 1.33, -1.33, 2.51) * p + 0.21, max(level + 1.5, 0.0)); // threads of threads, which lie a little across
+  float where = smoothstep(0.78 - 0.55 * sheetMade[n].w, 1.02 - 0.55 * sheetMade[n].w, 0.62 * a.a + 0.55 * far.a), fine = 0.70 + 1.1 * b.g + 0.6 * b.r;
+  float shape = sheetMade[n].x * a.r * (0.10 + 0.90 * where) * mix(1.0, fine, 0.55) * 1.6 + sheetMade[n].y * a.g * where * fine * 1.7 + sheetMade[n].z * smoothstep(0.2, 0.8, a.b + 0.25 * (b.b - 0.5)) * where;
   return sheetHow[n].y * mix(shape, 1.0, sheetHow[n].z * (0.45 + 0.75 * a.b));
 }
 vec4 sheetTo(int n, vec3 ray, float mu, float cosine, float pixel, float shade, out float far) {
@@ -94,10 +103,10 @@ vec4 sheetTo(int n, vec3 ray, float mu, float cosine, float pixel, float shade, 
   if (!above && mu < edgeOf(h)) return vec4(0.0);
   float t = meets(h, mu, high, !above); if (t <= 0.0) return vec4(0.0); far = t * 1e3;
   vec3 at = eye + ray * far, up = upAt(at); float slant = dot(ray, up), slope = max(abs(slant), 0.07), sunUp = dot(keyTo, up);
-  // It is as thick as clouds are, so nobody flies through it like through paper.
-  float thick = thickOf(n, at.xz, far * pixel / sqrt(slope)) / slope * smoothstep(0.0, 700.0, abs(eyeUp.w - sheetHow[n].x)) * (1.0 - smoothstep(3e5, 8e5, far)); if (thick < 0.002) return vec4(0.0);
+  // Nobody flies through it like through paper: seen from its own height it would be a stack of level lines, so it is not there for who comes near.
+  float thick = thickOf(n, at.xz, far * pixel / pow(slope, above ? 1.1 : 0.8)) / slope * smoothstep(300.0, 3300.0, abs(eyeUp.w - sheetHow[n].x)) * (1.0 - smoothstep(3e5, 8e5, far)); if (thick < 0.002) return vec4(0.0);
   float straight = exp(-thick), over = 1.0 / (1.0 + 0.11 * thick), often = thick / max(1e-3, 1.0 - straight), water = 1.0 - sheetHow[n].w; // straight: what goes through as if nothing were there, over: all that comes out below
-  vec3 sun = keyAt(at), glow, left, air = airTo(at, left);
+  vec3 sun = keyAt(at) * (1.0 - 0.5 * keyIsMoon), glow, left, air = airTo(at, left); // by moonlight no more than a breath before the stars
   if (slant * sunUp > 0.0) {
     // Crystals throw much of the light hardly aside at all, the rest widely; drops do something between.
     float angle = acos(clamp(cosine, -1.0, 1.0)) * 57.29578, flank = slant - sunUp, once = straight * thick / max(over - straight, 1e-3) * sheetHow[n].w;

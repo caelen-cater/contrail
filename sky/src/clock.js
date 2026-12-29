@@ -5,12 +5,12 @@
  * second or fourth while it rests, so the time from one picture to the next says nothing by itself. What counts is how much
  * longer it was than that many turns of the screen take when nothing holds them up.
  * `ask` calls back at the next turn, `turnNow` is the time of the turn that is going on. `rests`: the camera of this page never
- * moves. Otherwise only pictures with every turn count, because a page that rests may take its time.
+ * moves. Otherwise only pictures of a camera on its way count, because a page that rests may take its time.
  */
 export function makePace({ rests = false, ask = then => requestAnimationFrame(then), turnNow = () => document.timeline?.currentTime ?? performance.now() } = {}) {
   const middle = (list, share) => [...list].sort((a, b) => a - b)[Math.floor((list.length - 1) * share)], keep = (list, one, most) => { list.push(one); if (list.length > most) list.shift() }
-  let last = null, asked = false, drew = false, soon = false, since = 0, turns = 0, turn = null, free = [], all = [], took = []
-  const picture = () => { if (rests ? turns : turns === 1) keep(took, [since, turns], 40); drew = true; since = turns = 0 }
+  let last = null, asked = false, drew = false, soon = false, counts = false, since = 0, turns = 0, turn = null, free = [], all = [], took = []
+  const picture = () => { if (turns && counts) keep(took, [since, turns], 40); drew = true; since = turns = 0 }
   const listen = () => { if (!asked) { asked = true; ask(next) } }
   const next = now => {
     asked = false; const gap = now - last; last = now; since += gap; turns++
@@ -22,9 +22,9 @@ export function makePace({ rests = false, ask = then => requestAnimationFrame(th
     soon = false; listen()
   }
   return {
-    /** Called with every picture. */
-    drawn() {
-      const now = turnNow()
+    /** Called with every picture, and whether the camera has moved since the last. */
+    drawn(moves = false) {
+      const now = turnNow(); counts = rests || moves
       if (last === null) { last = now; drew = true; soon = false; since = turns = 0 } else if (now > last + 0.5) soon = true; else if (!drew) picture() // soon: the page came first in this turn
       listen()
     },
@@ -55,9 +55,9 @@ export function makeClock(gl, { stays = false, pace = makePace({ rests: stays })
   }
   return {
     /** Draws a picture. Sometimes `heard` is told, maybe some pictures later, how many ms it took the card, { gap, due, exact } (see `weigh` in judge.js), and what `make` gave back. */
-    draw(make, heard) {
+    draw(make, heard, moves = false) {
       if (asked) answer()
-      const measured = count++ % every === 0 && !asked && !document.hidden; pace.drawn()
+      const measured = count++ % every === 0 && !asked && !document.hidden; pace.drawn(moves)
       if (!measured) return void make()
       if (timer) { const query = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, query); const note = make(); gl.endQuery(timer.TIME_ELAPSED_EXT); asked = { query, heard, note, tries: 0 } }
       else if (stays) { wait(); const from = performance.now(), note = make(); wait(); heard(performance.now() - from, { ...pace.now, exact }, note) }

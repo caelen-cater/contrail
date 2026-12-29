@@ -78,12 +78,14 @@ void main() {
   // Rain or snow everywhere: the farther away, the less is seen, and in curtains, some thicker than others.
   if (rain.x > 0.0) {
     float was = 240.0, end = far, level = max(length(ray - eyeUp.xyz * mu), 0.05); if (mu > 0.0) end = min(end, meets(h, mu, rain.z * 1e-3, true) * 1e3); vec3 glow = (sun * shadeAt(eye) * (0.25 * hazy(0.75, cosine) + 0.05) + 0.6 * fromSky + 0.4 * fromLand) * mix(0.92, 1.3, rain.w);
+    // The cover is thinner towards the sun, and low over the horizon there one looks out under its edge.
+    float gap = (1.0 - 0.6 * rain.w) * exp(-max(mu, 0.0) * 9.0) * pow(0.5 + 0.5 * dot(level > 0.06 ? normalize(ray - eyeUp.xyz * mu) : keyTo, normalize(keyTo - eyeUp.xyz * dot(keyTo, eyeUp.xyz) + 1e-4)), 2.0);
     for (int i = 0; i < 6; i++) {
       // One curtain behind the other, each at its own distance, so that they hang straight down, and lean as the wind has it.
       float next = was * 2.2, to = min(i == 5 ? end : next, end); if (to <= was || left < 0.02) break; float ring = was * 1.48 / level, y = eyeUp.w + mu * ring; vec2 at = (eye + ray * ring).xz - rainWind + rainLean * y;
       float a = swells(at, 26000.0, was * 0.2).b, b = swells(at.yx + 3000.0, 9500.0, was * 0.08).r, c = swells(at * 1.7 + 700.0, 3100.0, was * 0.03).b, much = clamp(0.5 + 3.4 * (a - 0.36) + 3.2 * (b - 0.5) + 1.4 * (c - 0.36), 0.0, 2.0), here = mix(1.0, 0.12 + 0.95 * much, rain.y);
       // Where more falls it is darker, and through the gaps the light of what lies behind comes in.
-      float took = 1.0 - exp(-rain.x * here * (to - was)); got += left * took * glow * mix(vec3(1.0), mix(vec3(1.5), vec3(0.49, 0.52, 0.56), smoothstep(0.1, 1.4, much)), rain.y); left *= 1.0 - took; was = to;
+      float took = 1.0 - exp(-rain.x * here * (to - was)); got += left * took * glow * mix(vec3(1.0), mix(vec3(1.5), vec3(0.44, 0.47, 0.51), smoothstep(0.1, 1.4, much)), rain.y) * (1.0 + 1.5 * gap * float(i) * 0.2 * (1.0 - 0.7 * smoothstep(0.2, 1.2, much))); left *= 1.0 - took; was = to;
     }
   }
 

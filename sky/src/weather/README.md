@@ -33,15 +33,18 @@ A plain object. Nobody has to write one by hand, but whoever wants to may.
 
 - **Thick clouds** are lists of bodies (`kinds.js`). The card adds them up into a volume of depths, which `../clouds/` draws. Every layer has floors of its own
   in one pair of volumes, its own size of heads, softness, thickness and wind. A thunderstorm is made of the same bodies, twice as large:
-  plumes with heads on their shoulders, a dark foot, and above 8200 m ice, whose heads turn into threads: the farther out, the softer and the thinner, so that it frays and does not end like a board.
-- **Thin sheets** (`ice.js`) are one picture that repeats: crystals that fall out of small tufts and stay behind in slower air. The light in them is the
+  plumes with heads on their shoulders, a dark foot, and above 8200 m ice: one smooth sheet of broad cushions that lie deep in each other, which comes apart into threads only at its rims and its end. From the hill it stands
+  forty kilometres away, whole. The next ones, which are the same again, stay out of sight.
+- **Thin sheets** (`ice.js`) are one picture that repeats: crystals that fall out of small tufts and stay behind in slower air, along threads that follow a wind which turns and swings (a second
+  picture says which way it lies where), so that no two bundles of them stay side by side for long. A fair day has a patch or two of them and much empty sky. Seen from near its own height a sheet
+  would be a stack of level lines, so it is not there for who comes near, and by moonlight it is a breath before the stars. The light in them is the
   light of thin clouds: some goes straight through, the rest is thrown forward, the farther aside the more often it was thrown. So the
   sun grows a glow, then is a blurred disc, and then is gone. Ice adds the ring at 22 degrees and brighter patches beside a low sun.
 - **Below a closed cover** there is one more light, `seepAt`: what comes through the clouds, almost without colour. Land, sea, air and lower clouds ask for it
   through the same functions as ever.
 - **Fog, far rain and shafts** (`mist.js`) are one pass over the finished picture that knows how far away each pixel is. A bank is cut into slabs, a shaft is a
   leaning column: how much of them lies on a ray is a formula, so there is no grain and there are no bands. Rain and snow hang in curtains,
-  one behind the other: where more falls it is darker, and through the gaps comes the light of what lies behind. Shafts hang under the tallest
+  one behind the other: where more falls it is darker, and through the gaps comes the light of what lies behind, the most of it low over the horizon towards the sun, where the cover is thinner. Shafts hang under the tallest
   clouds of a layer and go with them. Where the sun stands behind the camera there is a rainbow in them, 42 degrees from its shadow. **Drops and flakes** near by are in `motes.js`.
 - **Lightning** (`lightning.js`) is a light within the storm: what lies between it and the place where one looks at the cloud dims it, so towers show their
   inside. One discharge in seven seconds at most, sometimes with a weaker second one, never more than two in a second.

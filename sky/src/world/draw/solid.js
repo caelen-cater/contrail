@@ -104,7 +104,7 @@ void main() {
   if (glow_ > .005 && s != 9 && s != 10) light = vec3(homeRoom); // the room of the house: its light is in the colours already
   else light = lightOn(at, n, max(high, 0.), open) + homeGlow(at, n);
   if (s == 7) { vec3 r = reflect(v, n); r.y = abs(r.y); more = skyIn(r) * (.05 + .95 * pow(max(1. - abs(dot(v, n)), 0.), 5.)); c *= .4; }
-  if (s == 9) { more = tone * glow_ * lampLight * 8.; c *= .12; } else if (s == 10) { more = textureLod(screen, vec2(q.x, 1. - q.y), max(log2(ww * 256.), 0.)).rgb * homeRoom * 1.6; c = vec3(.01); }
+  if (s == 9) { more = tone * glow_ * lampLight * 5.; c *= .12; } else if (s == 10) { more = textureLod(screen, vec2(q.x, 1. - q.y), max(log2(ww * 256.), 0.)).rgb * homeRoom * 1.6; c = vec3(.01); }
   o = laid(c * light + more, at);
   if (glow_ > .5 && s == 7) { float f = .04 + .96 * pow(max(1. - abs(dot(v, n)), 0.), 5.); vec3 r = reflect(v, n); r.y = abs(r.y); o = vec4(skyIn(r) * f, f); } // a pane that one looks through
 }`

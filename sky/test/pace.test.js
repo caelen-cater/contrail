@@ -29,7 +29,7 @@ function setting({ hz = 60, one = 1, card = 'Apple GPU', budget = 13, every = 16
     clock.draw(() => { const it = cost(); measured = timer ? it * (moving && it > 6 ? 1 : 1.6) : it; busy.push(Math.max(now, busy.at(-1) ?? 0) + it); return still > 24 }, (ms, how, resting) => {
       if (resting && !stays) return
       const { rung } = judge; judge.hear(ms, false, how); if (rung !== judge.rung) { clock.forget(); still = 0; way.push([+(now / 1000).toFixed(1), judge.rung]) }
-    })
+    }, moving)
   }
   return {
     judge, way, get least() { return least },
@@ -52,6 +52,8 @@ function setting({ hz = 60, one = 1, card = 'Apple GPU', budget = 13, every = 16
 }
 /** The landing page: with every turn while it scrolls for `scroll` s, 24 pictures a second while it is read for `read` s. */
 const landing = (scroll, read) => { let last = 0; return (t, at) => { const moving = t % (scroll + read) < scroll; if (!moving && at - last < 1000 / 24) return [false, false]; last = at; return [true, moving] } }
+/** The same page when it draws no more than every 30 ms while it scrolls, to give each picture more time. */
+const calmly = (scroll, read) => { let last = 0; return (t, at) => { const moving = t % (scroll + read) < scroll; if (at - last < (moving ? 30 : 1000 / 24)) return [false, false]; last = at; return [true, moving] } }
 /** The display: thirty a second at the most, and nothing in it moves but the sky. */
 const display = () => { let due = 0; return (t, at) => { if (at < due - 4) return [false, false]; due = Math.max(due + 1000 / 30, at + 500 / 30); return [true, false] } }
 
@@ -74,6 +76,12 @@ for (const hz of [50, 60, 75, 120, 144]) for (const timer of [true, false]) {
     const { late } = it.run(300); assert.ok(late < 0.05, `${late} are late: ${JSON.stringify(it.way)}`)
   })
 }
+test('a page that scrolls with thirty pictures a second on purpose is judged by those', () => {
+  for (const timer of [true, false]) for (const hz of [60, 120]) {
+    const how = { timer, hz, budget: 20, every: 33.4 }, fast = setting({ ...how, one: 1.5, page: calmly(2, 2) }), slow = setting({ ...how, one: 11, page: calmly(3, 1) })
+    fast.run(120); assert.ok(fast.least >= GOOD, JSON.stringify(fast.way)); slow.run(60); const { late } = slow.run(200); assert.ok(slow.least <= 3 && late < 0.06, `${late} ${JSON.stringify(slow.way)}`)
+  }
+})
 test('a page that is always moving stays smooth: few frames are late, and tries for more become rare', () => {
   for (const timer of [true, false]) {
     const it = setting({ timer, one: 2.6, page: () => [true, true] }); it.run(120); const { late, rung } = it.run(600)

@@ -18,7 +18,8 @@ Thick clouds, in up to four layers over each other. `weather/kinds.js` says what
 5. **Thin vapour** hangs about clouds that stand on a level foot: over the gaps between them, along their foot, and for one who comes out of them, below it. It lies at five heights only,
    so a ray asks for it once where it goes through each of them (`mistAt`), and it is as near or far as what the ray has met by then.
 6. **Few rays, many frames** (*settle*). They are put where the clouds have moved to, by their distance, the camera's way and the wind of their layer. What does not fit its surroundings
-   any more, or lay much nearer or farther, is dropped. Averages are taken of light pressed together, without its cover: otherwise rims turn dark.
+   any more, or lay much nearer or farther, is dropped. What the nine rays round about a pixel say (their mean, how far they differ, how far away the cloud is) counts less the farther off they
+   are, and nothing where they leave the nine. With the nearest or the brightest of them, which change from one square of three pixels to the next, clouds came apart in squares as soon as anything moved. Averages are taken of light pressed together, without its cover: otherwise rims turn dark.
 7. **From the edge of space** there is only the pattern on the earth. It has a small program of its own, so that a flight that begins up there need not wait for the large one.
 
 The clouds stand still in the air, and the air moves with the wind: nothing morphs or boils. `volumes.depth` tells a camera's path how deep inside a cloud a place is.

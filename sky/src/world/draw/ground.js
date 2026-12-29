@@ -51,7 +51,7 @@ Stuff landAt(vec2 at, vec2 b, vec2 w, vec4 fact, float size, float away, float h
   // The garden of the house: a lawn, beds along its walls, a path to the door
   vec2 h = at - homeSpot.xy; h = vec2(h.x * homeSpot.z - h.y * homeSpot.w, h.x * homeSpot.w + h.y * homeSpot.z); float plot = plotAt(h);
   if (plot > -4.) {
-    vec3 lawn = mix(vec3(.040, .080, .020), vec3(.058, .100, .028), g2.g) * (.82 + .36 * g3.g) * (1. + .10 * sin(h.x * 6.2832 / 1.9) * smoothstep(1.2, .3, size));
+    vec3 lawn = mix(vec3(.040, .080, .020), vec3(.058, .100, .028), g2.g) * (.82 + .36 * g3.g) * (1. + .035 * sin(h.x * 6.2832 / 1.9 + 1.5 * g2.r) * smoothstep(1.2, .3, size));
     float bed = max(between(boxAt(h - vec2(0., -1.), vec2(4., 6.)), -1., 1.1, size), between(boxAt(h - vec2(8.3, -3.6), vec2(4.3, 2.6)), -1., .9, size));
     lawn = mix(lawn, vec3(.052, .040, .028) * (.7 + .6 * g3.r), bed); float path = min(boxAt(h - vec2(8.2, 2.2), vec2(3.2, .75)), boxAt(h - vec2(11.4, -4.), vec2(1.5, 7.)) ); path = min(path, boxAt(h - vec2(14.6, -3.), vec2(4., 1.6)));
     lawn = mix(lawn, vec3(.205, .185, .150) * (.75 + .5 * texture(grain, at / 3.1).r), between(path, -60., 0., size)); c = mix(c, lawn, between(-plot, -60., 0., size)); lived = max(lived, smoothstep(-3., 0., plot));

@@ -51,7 +51,7 @@ void main() {
       lamp *= .75 + .5 * smoothstep(.9, 2.2, y) * step(.5, unit(again(h + 6u)));
       // Far away the windows of a wall are one warm tone
       float melt = smoothstep(.8, 2.2, max(w.x, w.y)); lamp = mix(lamp * on, vec3(1., .62, .30) * .30, melt);
-      more = glass * clamp(bars, 0., 1.) * (skyIn(vec3(r.x, abs(r.y), r.z)) * shine + inside + lamp * lampLight * 3.2); wax = glass;
+      more = glass * clamp(bars, 0., 1.) * (skyIn(vec3(r.x, abs(r.y), r.z)) * shine + inside + lamp * lampLight * 2.3); wax = glass;
     }
   } else if (part == 2) {
     float t = fract(luck * 23.); c = look > 6 ? (t < .5 ? vec3(.16, .17, .175) : vec3(.17, .10, .07)) : t < .72 ? vec3(.082, .086, .096) : t < .9 ? vec3(.115, .085, .07) : vec3(.21, .10, .065);

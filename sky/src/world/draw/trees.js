@@ -99,7 +99,7 @@ ${EARTH} ${MAP} ${DICE} ${air} ${HOME} uniform float lampLight;
 vec3 leafLight(vec3 at, vec3 rel, vec3 n, float open, float hue, float leafy, vec4 kind, float look, float high, float dark) {
   vec3 to = sunTo.y < -.02 ? moonTo : sunTo, sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02), v = normalize(rel);
   float facing = max(dot(n, to) * .72 + .28 * to.y + .12, 0.) * smoothstep(.05, .7, open), through_ = pow(max(dot(v, to), 0.), 4.) * open * .8;
-  vec3 leaf = look > 1.5 && look < 2.5 ? vec3(.020, .040, .016) : mix(vec3(.030, .058, .018), vec3(.054, .080, .024), hue * .6 + .4 * fract(kind.x * 17.)); leaf = mix(vec3(.075, .060, .045), leaf, leafy); leaf = weathered(leaf, .55 * smoothstep(-.1, .8, n.y) * (.4 + .6 * open), .3 * fract(kind.x * 5.));
+  vec3 leaf = look > 1.5 && look < 2.5 ? vec3(.020, .040, .016) : mix(vec3(.030, .058, .018), vec3(.054, .080, .024), hue * .6 + .4 * fract(kind.x * 17.)); leaf = mix(vec3(.075, .060, .045), leaf, leafy); leaf = weathered(leaf * (1. - .5 * lying.x), .94 * smoothstep(-.05, .5, n.y) * smoothstep(.0, .55, open), .15 * fract(kind.x * 5.)); // snow lies on top of the crowns, and under it they are bare and dark
   vec3 light = (sun * dark * (facing + through_ * vec3(1.2, 1.3, .5)) + skyAt(at, normalize(n + vec3(0., .5, 0.))) * (.18 + .82 * open)) / PI;
   light += lampLight * factsAt(at.xz).w * vec3(1., .60, .28) * exp(-high / 4.) * .5 + homeGlow(at, n) * (.3 + .7 * open); return leaf * light;
 }

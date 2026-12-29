@@ -29,9 +29,9 @@ export function wayOf(weather, { wind, faster = 1, aside = 0 }, time) {
 const rain = amount => ({ kind: 'rain', amount }), snow = amount => ({ kind: 'snow', amount })
 /** By name: what a person would call it. `o` are options for its clouds, such as `seed`, `amount`, `living` and `hero`. */
 const NAMES = {
-  clear: o => ({ sheets: [sheet('hooks', { seed: o.seed, share: 0.11, cover: 0.12 })] }),
+  clear: o => ({ sheets: [sheet('hooks', { seed: o.seed, share: 0.3, cover: 0.14 })] }),
   scraps: o => ({ layers: [layer('cumulus', { base: 1500, amount: 0.02, tall: 0.6, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.8 })] }),
-  fair: o => ({ layers: [layer('cumulus', { amount: 0.55, tall: 1.12, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.24, cover: 0.42 })] }),
+  fair: o => ({ layers: [layer('cumulus', { amount: 0.55, tall: 1.12, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.35, cover: 0.3 })] }),
   heaped: o => ({ layers: [layer('cumulus', { amount: 0.75, tall: 2.1, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.35 })] }),
   broken: o => ({ layers: [layer('stratocumulus', { amount: 0.5, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.5 })] }),
   rolls: o => ({ layers: [layer('stratocumulus', { amount: 0.9, ...o })] }),
@@ -44,13 +44,13 @@ const NAMES = {
   mist: o => ({ layers: [layer('cumulus', { base: 1500, amount: 0.02, tall: 0.6, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.4 })], fog: { top: 26, uneven: 22, sight: 420, patchy: 0.8 }, haze: 5, still: 0.25 }),
   fog: o => ({ layers: [layer('scud', { base: 260, amount: 0.5, ...o }), layer('altocumulus', { amount: 0.55, ...o, faster: 3, aside: -0.4 })], sheets: [sheet('glass', { seed: o.seed, share: 0.32, even: 0.6, threads: 0.7 })], fog: { top: 44, uneven: 36, sight: 300, patchy: 0.2 }, haze: 7, still: 0.25 }),
   drizzle: o => ({ layers: [layer('stratus', { base: 380, ...o })], falls: [{ kind: 'drizzle', amount: 0.7 }], veil: { sight: 6000, curtains: 0.4, from: 420 }, haze: 4, wet: 0.7 }),
-  rain: o => ({ layers: [layer('scud', { amount: 0.7, ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', { base: 850, ...o })], falls: [rain(0.55)], veil: { sight: 15000, curtains: 1, from: 900 }, haze: 3, wet: 1 }),
+  rain: o => ({ layers: [layer('scud', { amount: 0.7, ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', { base: 850, ...o })], falls: [rain(0.6)], veil: { sight: 17000, curtains: 1, from: 900 }, haze: 2.4, wet: 1 }),
   downpour: o => ({ layers: [layer('scud', { amount: 0.8, ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', { base: 620, ...o })], falls: [rain(1)], veil: { sight: 5000, curtains: 1, from: 700 }, haze: 3, wet: 1 }),
   showers: o => ({ layers: [layer('cumulus', { base: 1000, amount: 0.85, tall: 2.6, rains: 0.6, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.5 })], wet: 0.6 }),
-  snow: o => ({ layers: [layer('scud', { amount: 0.8, ...o, faster: 1.4, aside: 0.15 }), layer('nimbostratus', { base: 700, ...o, form: { deep: 5.8 }, leaks: 0.25 })], falls: [snow(0.7)], veil: { sight: 11000, curtains: 1, from: 800, white: 1 }, haze: 2, lying: 1 }),
+  snow: o => ({ layers: [layer('scud', { amount: 0.8, ...o, faster: 1.4, aside: 0.15 }), layer('nimbostratus', { base: 700, ...o, form: { deep: 8.5 }, leaks: 0.38 })], falls: [snow(0.7)], veil: { sight: 11000, curtains: 1, from: 800, white: 1 }, haze: 2, lying: 1 }),
   flurries: o => ({ layers: [layer('cumulus', { base: 900, amount: 0.8, tall: 1.7, rains: 0.7, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.5 })], falls: [snow(0.2)], lying: 0.8 }),
   storm: o => ({ layers: [layer('storm', { ...o, faster: 0.3, rains: 0.2 })], sheets: [], haze: 1.3 }),
-  deck: o => ({ layers: [layer('deck', o)], sheets: [sheet('hooks', { seed: o.seed, share: 0.3 })] }),
+  deck: o => ({ layers: [layer('deck', o)], sheets: [sheet('threads', { seed: o.seed, share: 0.45, cover: 0.9 })] }),
 }
 // Older names, and the clouds of the film's flights.
 Object.assign(NAMES, { grey: o => ({ layers: [layer('stratocumulus', { amount: 1, ...o })] }), large: NAMES.fair })
@@ -105,12 +105,12 @@ function kindOf({ low, mid, high }, code, cloud, celsius, o, luck) {
   if (code === 85 || code === 86) return named('flurries', { falls: [snow(code === 86 ? 0.5 : 0.2)], lying: celsius > 2 ? 0.4 : 0.9 })
   if (code >= 95) return named('storm', { falls: code > 95 ? [rain(0.3)] : [], wet: 0.6 })
   // Dry weather: from what lies at which height, if the service says so.
-  const layers = [], sheets = [], some = low !== undefined || mid !== undefined || high !== undefined, l = some ? low ?? 0 : cloud > 85 ? cloud : cloud * 0.75, m = some ? mid ?? 0 : luck > 0.7 && cloud < 80 ? cloud * 0.6 : 0, h = some ? high ?? 0 : cloud > 85 ? 0 : (25 + 40 * luck) * clamp(cloud / 30, 0.1, 1)
+  const layers = [], sheets = [], some = low !== undefined || mid !== undefined || high !== undefined, l = some ? low ?? 0 : cloud > 85 ? cloud : cloud * 0.75, m = some ? mid ?? 0 : luck > 0.7 && cloud < 80 ? cloud * 0.6 : 0, h = some ? high ?? 0 : cloud > 85 ? 0 : (6 + 26 * luck * luck) * clamp(cloud / 30, 0.1, 1)
   if (l > 92) layers.push(luck < 0.35 ? layer('stratus', { base: 620, ...o }) : layer('stratocumulus', { amount: l > 97 ? 1.2 : 1, ...o }))
   else if (l > 55) layers.push(layer('stratocumulus', { amount: mix(0.45, 0.95, (l - 55) / 37), ...o }))
   else if (l > 4) layers.push(layer('cumulus', { base: Math.round(clamp(900 + 45 * celsius, 700, 1900) / 100) * 100, amount: Math.round(clamp(l / 55) * 9) / 10, tall: celsius > 14 && l > 30 ? 1.3 : 0.9, ...o }))
   if (m > 80) sheets.push(sheet('glass', { seed: o.seed })); else if (m > 12) layers.push(layer('altocumulus', { amount: Math.round(mix(0.35, 0.9, m / 80) * 10) / 10, ...o, faster: 1.8, aside: -0.4 }))
-  if (m <= 80) { if (h > 75) sheets.push(sheet('veil', { seed: o.seed }), sheet('threads', { seed: o.seed, share: 0.4 })); else if (h > 35) sheets.push(sheet('threads', { seed: o.seed, share: h / 75 })); else if (h > 3) sheets.push(sheet('hooks', { seed: o.seed, share: 0.08 + h / 42 })) }
+  if (m <= 80) { if (h > 75) sheets.push(sheet('veil', { seed: o.seed }), sheet('threads', { seed: o.seed, share: 0.4 })); else if (h > 40) sheets.push(sheet('threads', { seed: o.seed, share: mix(0.45, 1, (h - 40) / 35), cover: mix(0.45, 0.8, (h - 40) / 35) })); else if (h > 3) sheets.push(sheet('hooks', { seed: o.seed, share: mix(0.3, 0.8, h / 40), cover: mix(0.12, 0.6, h / 40) })) }
   return { layers, sheets, haze: l > 92 ? 3 : 1 }
 }
 

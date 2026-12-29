@@ -27,14 +27,14 @@ export const WAKE = { engine: 9.6, nozzle: 1.5, vortex: 23, sink: 1.75 }
 
 /** A stretch of trail by its age in seconds. Metres, and density as the share of light lost in a metre. */
 export function stage(age, { life = 1500, shear = SHEAR, strength = 1, bold = 1, wake = WAKE } = {}) {
-  const jet = wake.nozzle + 2.3 * (1 - Math.exp(-age / 1.3))
+  const jet = 1.0 + 2.1 * (1 - Math.exp(-age / 3.2))                       // two thin lines at first, which take some seconds to grow into each other
   const radius = (jet + 0.42 * Math.pow(age, 0.78)) * (1 + 0.6 * smooth(100, 260, age)) * bold
   const spin = 2 * Math.PI * age / (15 + age * 0.12), out = (wake.vortex - wake.engine) * Math.exp(-age / 11)
   const sunk = wake.sink * 130 * (1 - Math.exp(-age / 130))
   const apart = wake.vortex - out * Math.cos(spin), below = -2.7 - sunk - out * Math.sin(spin)
   const old = smooth(110, 330, age), leave = 1 - smooth(0.5, 1, age / life)
   // how much light a whole tube takes away in its middle
-  const through = 8 * smooth(0.1, 1, age) * (1 - 0.55 * smooth(20, 200, age))
+  const through = (1.1 * smooth(0.1, 0.8, age) + 6.9 * smooth(0.6, 14, age)) * (1 - 0.55 * smooth(20, 200, age))
   const thick = through / (1.7 * radius) * (1 - smooth(150, 420, age)) * strength
   const veil = wake.vortex * mix(0.42, 0.75, smooth(20, 160, age)) + radius * 0.4
   const curtain = 0.27 * smooth(9, 70, age) / (2 * veil) * (1 - smooth(130, 400, age)) * strength
@@ -44,7 +44,7 @@ export function stage(age, { life = 1500, shear = SHEAR, strength = 1, bold = 1,
   const swing = 0.013 * Math.exp(Math.min(age, 260) / 25)
   return {
     radius, apart, below, thick,
-    swing, puff: smooth(60, 150, age), turn: 5.2 * Math.log(1 + age / 6), soft: mix(0.16, 0.95, smooth(8, 190, age)),
+    swing, puff: smooth(60, 150, age), turn: 5.2 * Math.log(1 + age / 6), soft: mix(mix(0.62, 0.34, smooth(1, 14, age)), 0.95, smooth(12, 190, age)),
     veil, curtain, tear: mix(0.8, 1.25, smooth(20, 200, age)), old,
     wide, tall, middle: -0.5 * sunk, band,
     leanX: shear[0] * age, leanM: shear[1] * age,
