@@ -64,7 +64,7 @@ export interface Options {
   /** told the name of each piece of the start */ lap?: (name: string) => void
 }
 /** Rejects with a reason where a browser cannot draw it. */
-export type Refusal = Error & { why: 'webgl' | 'halffloat' | 'small' | 'software' }
+export type Refusal = Error & { why: 'webgl' | 'halffloat' | 'small' | 'software' | 'lost' }
 export function makeSky(canvas: HTMLCanvasElement, options?: Options): Promise<Sky>
 /** A direction by its bearing (0 north, 90 east) and its height over the horizon, in degrees. */
 export function towards(bearing: number, height: number): [number, number, number]

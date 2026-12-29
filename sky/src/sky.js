@@ -8,7 +8,7 @@ import { makeAircraft } from './flights/aircraft.js'
 import { makeGather } from './gather.js'
 import { makeGrain } from './flights/grain.js'
 import { makeTrails, QUALITY as TRAILS } from './flights/trail.js'
-import { allLinked, book, flat, pacer, prepare, program, target, texture, whole, WHOLE } from './gl.js'
+import { allLinked, book, flat, lost as taken, pacer, prepare, program, target, texture, whole, WHOLE } from './gl.js'
 import { lightOf } from './light.js'
 import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
 import { makeGlare, makePicture } from './picture.js'
@@ -46,16 +46,16 @@ const refuse = (why, words) => Object.assign(new Error(words), { why })
 /** What the graphics card calls itself. */
 function cardOf(gl) { const names = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) }
 
-/** All that is on the card, for one life of it. */
-async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
+/** All that is on the card, for one life of it. `prepare` has to be awaited before anything is drawn. */
+function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const has = { world: true, flights: true, weather: true, ...parts }, kept = book(gl)
   let q = QUALITY[name]
   gl.disable(gl.DITHER)
 
-  // Everything asks for its shaders first, so that the card can make them beside the page: those of the patterns, then
-  // those of the first picture, and last those of the world, which comes later.
+  // Everything says here which shaders it needs. The card makes them beside the page: those of the patterns, then those of
+  // every picture, and then the stages, each of which is only drawn once it is there.
   const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`, list = book(gl); list.stage = 'pattern'
-  const far = makeFar(gl, q.world, seed), billows = makeBillows(gl), ice = makeIce(gl), noise = makeGrain(gl); list.stage = ''
+  const far = makeFar(gl, q.world, seed), billows = makeBillows(gl), ice = makeIce(gl), stage = (it, make) => { list.stage = it; const made = make(); list.stage = ''; return made }; list.stage = ''
   const clouds = makeClouds(gl, air), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), gather = makeGather(gl, common), heaven = makeHeaven(gl, { source: common }), volumes = makeVolumes(gl, billows, { grid: q.grid })
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const two = more => target(gl, ['rgba16f', 'rgba16f'], more), pair = () => [two(), two()]
@@ -64,18 +64,38 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const light = target(gl, ['rgba16f', 'rg16f']), scene = { width: 0, height: 0, frame: null, far: null }
   let over = null, idle = 0, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], cloudSize = [0, 0], stopped = false
   const everything = { source: common, values: () => shared }, below = { source: `${common} ${LAID}`, corners: `${common} uniform float worldThere;`, values: () => shared }
-  const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null, mist = has.weather ? makeMist(gl, { source: `${common} ${FAR}` }) : null, lightning = has.weather ? makeLightning(gl, everything) : null
-  list.stage = 'world'; const world = has.world ? new World(gl, { air: below, step: q.world, seed }) : null; list.stage = ''
-  let since = 0 // when the world was there; it takes a second and a half to come in
-  if (world) world.ready.then(() => { since = performance.now() })
-  lap('asked'); await pause()
-  const patterns = async () => {
-    await allLinked(gl, it => it.stage === 'pattern')
-    const pace = pacer(gl); ice.make(); await pace()
-    for (const it of [far, billows, noise]) for (const _ of it.make()) await pace()
-    lap('patterns')
+  const noise = has.flights || has.weather ? stage('grain', () => makeGrain(gl)) : null
+  const [craft, trails] = has.flights ? stage('flights', () => [makeAircraft(gl, { air: everything }), makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] })]) : []
+  const [motes, mist, lightning] = has.weather ? stage('weather', () => [makeMotes(gl, { air: everything, grain: noise.cubes }), makeMist(gl, { source: `${common} ${FAR}` }), makeLightning(gl, everything)]) : []
+  const world = has.world ? stage('world', () => new World(gl, { air: below, step: q.world, seed })) : null
+  const since = {} // when a stage was there; it takes a second and a half to come in
+  const there = name => since[name] !== undefined, coming = name => !there(name) ? 0 : fade > 0 ? smooth(0, fade, performance.now() - since[name]) : 1
+  world?.ready.then(() => { since.world = performance.now() }).catch(() => {})
+  lap('asked')
+
+  const linked = (...stages) => allLinked(gl, it => stages.includes(it.stage)), paced = async makers => { const pace = pacer(gl); for (const make of makers) for (const _ of make()) await pace() }
+  let grained = null
+  const stages = {
+    grain: () => grained ??= linked('grain').then(() => paced([noise.make])),
+    async flights() { await stages.grain(); await linked('flights'); craft.make(); since.flights = performance.now(); lap('flights') },
+    async weather() { await stages.grain(); await linked('weather'); since.weather = performance.now(); lap('weather') },
   }
-  await Promise.all([patterns(), allLinked(gl, it => it.stage !== 'world')]); heaven.make(); craft?.make(); lap('shaders')
+  /** Which stages a picture cannot do without: an aircraft close by, rain, fog, a storm. */
+  const needs = moment => {
+    if (!moment) return ['flights', 'weather'].filter(name => has[name])
+    const { falls = [], fog, veil, shafts = [], layers: all } = complete(moment.weather, seed), near = (moment.flights ?? []).some(f => !f.unseen && long(less(f.position, moment.camera.position)) < 4000)
+    return [has.flights && near && 'flights', has.weather && (falls.some(it => it.amount > 0.01) || fog?.sight || veil?.sight || shafts.length || all.some(it => it.kind === 'storm' || it.rains > 0)) && 'weather'].filter(Boolean)
+  }
+  let rest = null // what comes beside the pictures
+  /** Fulfilled when this moment can be drawn: with all that is seen close by in it, and the others follow while it is shown. */
+  const getReady = async moment => {
+    const first = needs(moment), later = ['flights', 'weather'].filter(name => has[name] && !first.includes(name)), high = moment && heightOf(moment.camera.position) > 9000
+    kept.order = ['pattern', '', ...(first.length ? ['grain'] : []), ...first, ...(high ? ['grain', ...later, 'world'] : ['world', 'grain', ...later])]
+    const patterns = async () => { await linked('pattern'); ice.make(); await paced([far.make, billows.make]); lap('patterns') }
+    await Promise.all([patterns(), linked('').then(() => { heaven.make(); lap('shaders') }), ...first.map(name => stages[name]())])
+    if (gl.isContextLost()) throw taken()
+    rest = (async () => { for (const name of later) await stages[name]().catch(error => { if (error.why !== 'lost' && !stopped) console.error(error) }) })()
+  }
 
   const WAVES = 61000, arrays = Object.fromEntries(['cloudBox', 'cloudPart', 'cloudForm', 'cloudLook', 'cloudWind', 'cloudFade', 'cloudMoved'].map(name => [name, new Float32Array(4 * MOST)]))
   /** The layers of cloud, from the lowest to the highest, as the shaders want them. */
@@ -136,7 +156,6 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     }
   }
 
-  const coming = () => !since ? 0 : fade > 0 ? smooth(0, fade, performance.now() - since) : 1
   let near = [], nearFor = [1e9, 0]
   const glows = ([x, , z]) => {
     if (!world?.land) return new Float32Array(24)
@@ -149,7 +168,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     const up = upOf(position), east = unit([1 - up[0] * up[0], -up[0] * up[1], -up[0] * up[2]]), south = [east[1] * up[2] - east[2] * up[1], east[2] * up[0] - east[0] * up[2], east[0] * up[1] - east[1] * up[0]]
     return Object.assign(shared, own, {
       keyTo: key.towards, keyLight: key.light, keyFlat: [dot(key.towards, east), dot(key.towards, up), dot(key.towards, south)], keyIsMoon: key === frame.moon ? 1 : 0,
-      billows: billows.volume, ...far.values, worldThere: coming() * (1 - smooth(1.5e5, 2.3e5, own.eyeUp[3])), worldRim: world?.rim ? (world.rim[2] - world.rim[0]) / 2 : 1,
+      billows: billows.volume, ...far.values, worldThere: coming('world') * (1 - smooth(1.5e5, 2.3e5, own.eyeUp[3])), worldRim: world?.rim ? (world.rim[2] - world.rim[0]) / 2 : 1,
       mirrorThere: 0, cloudsMirrored: glass.textures[0], towns: glows(position), townLight: smooth(0.1, 0.8, frame.night) * 0.0042 * frame.camera.exposure,
       fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, effort: [q.steps, q.lights, q.shafts],
       grain: undefined, ice: ice.picture, lying: [weather.lying, weather.wet], starsTurn: frame.stars, moonNorth: frame.moonNorth, ...heaven.values,
@@ -188,7 +207,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   /** The clouds as the sea mirrors them: seen from as far below the water as the camera is above it, in few pixels. */
   const mirrorClouds = frame => {
     const { position } = frame.camera, high = heightOf(position); shared.mirrorThere = 0; shared.mirrorSpread = 1; shared.cloudsMirrored = glass.textures[0]
-    if (!world || !since || high > 6000 || q.world < 1 || covered()) return
+    if (!world || !there('world') || high > 6000 || q.world < 1 || covered()) return
     const up = upOf(position), at = position.map((v, i) => v - 2 * high * up[i]), flip = Float64Array.from({ length: 16 }, (_, i) => { const c = i >> 2, r = i & 3; return c > 2 || r > 2 ? +(c === r) : +(c === r) - 2 * up[c] * up[r] })
     flat(gl); glass.bind(); clouds.march.use().set({ ...shared, effort: [Math.min(56, q.steps), 2, 2], grain: blue, fresh: 1, eye: at, eyeUp: [...up, -high], fromView: multiply(flip, shared.fromView), full: [glass.width, glass.height], often: 1, nudge: [0.5, 0.5], turn: frames % 1024 }); whole(gl)
     glass.texture.mips(); shared.mirrorThere = smooth(6000, 2500, high); shared.mirrorSpread = frame.projection[5] / 2; done('mirror')
@@ -204,7 +223,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   /** Heaven, land and sea, smaller than they are shown and a little beside the last time. */
   let drawn = null, turns = 0
   const drawLand = (frame, cold) => {
-    const { width: w, height: h } = land, k = turns++, nudge = [halton(k % 16 + 1, 2) - 0.5, halton(k % 16 + 1, 3) - 0.5], projection = Float64Array.from(frame.projection), seen = world && since > 0 && shared.worldThere > 0 // from far above, the picture of the whole earth is enough
+    const { width: w, height: h } = land, k = turns++, nudge = [halton(k % 16 + 1, 2) - 0.5, halton(k % 16 + 1, 3) - 0.5], projection = Float64Array.from(frame.projection), seen = world && there('world') && shared.worldThere > 0 // from far above, the picture of the whole earth is enough
     projection[8] += nudge[0] * 2 / w; projection[9] += nudge[1] * 2 / h
     const small = { ...frame, projection, size: [w, h], once: q.landSamples < 2 }, own = { fromClip: shared.fromClip, full: shared.full }
     if (seen) { world.prepare(small, !cold); mirrorClouds(frame) }
@@ -227,7 +246,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   /** The trails, gathered like the clouds. They hang in the air, so they move with the wind and not with their aircraft. */
   const drawTrails = frame => {
     shared.trailsThere = 0
-    if (!trails || !frame.flights.length) {
+    if (!there('flights') || !frame.flights.length) {
       if (last) last.trails = null
       if (++idle === 600) { thin.forget(); for (const t of trailing) t.forget(); near4.forget() } // nobody has flown by for a while
       return
@@ -240,7 +259,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     last ??= {}
     if (trails.thin(frame, all)) { // threads in the distance: a ray for every pixel of them, and nothing to gather
       last.trails = null
-      if (trails.draw(frame, all, { into: trailing[0].size(...inner), often: 1, nudge: [0.5, 0.5] })) { swap(trailing); Object.assign(shared, { trailsThere: 1, trailsLight: trailing[1].textures[0], trailsFar: trailing[1].textures[1] }) }
+      if (trails.draw(frame, all, { into: trailing[0].size(...inner), often: 1, nudge: [0.5, 0.5] })) { swap(trailing); Object.assign(shared, { trailsThere: coming('flights'), trailsLight: trailing[1].textures[0], trailsFar: trailing[1].textures[1] }) }
       return done('trails')
     }
     const part = trails.draw(frame, all, { into: thin, often: q.often, nudge })
@@ -251,7 +270,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
       fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? exposure / before.exposure : 1, moved: before ? less(less(position, before.position), wind.map(v => v * gone)) : [0, 0, 0] })
     whole(gl); gl.disable(gl.SCISSOR_TEST); swap(trailing); done('trails')
     last.trails = { clip: shared.toClip, position: [...position], exposure, time: frame.time }
-    Object.assign(shared, { trailsThere: 1, trailsLight: trailing[1].textures[0], trailsFar: trailing[1].textures[1] })
+    Object.assign(shared, { trailsThere: coming('flights'), trailsLight: trailing[1].textures[0], trailsFar: trailing[1].textures[1] })
   }
 
   /** Everything over each other, then the aircraft, then what falls. */
@@ -259,19 +278,21 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   /** How far the camera has come since a picture was made, less what the wind has done to it, and how much brighter a picture is now; nothing for one of this very frame. */
   const cameSince = (of, frame, wind = [0, 0, 0]) => !of || of.clip === shared.toClip ? [0, 0, 0, 0] : [...less(less(frame.camera.position, of.position), wind), frame.camera.exposure / of.exposure]
   const compose = frame => {
-    const [w, h] = inner, { flights, weather } = frame, eye = frame.camera.position, pixel = 2 / frame.projection[5] / h, close = craft && flights.some(f => !f.unseen && 61 / (long(less(f.position, eye)) * pixel) > 3)
+    const [w, h] = inner, { flights, weather } = frame, eye = frame.camera.position, pixel = 2 / frame.projection[5] / h, close = there('flights') && flights.some(f => !f.unseen && 61 / (long(less(f.position, eye)) * pixel) > 3)
     drawVeils(); flat(gl); light.bind(); gather.compose.use().set({ trailsLight: shared.cloudsLight, trailsFar: shared.cloudsLight, ...shared, cloudsClip: last?.clouds?.clip ?? shared.toClip, cloudsCame: cameSince(last?.clouds, frame, blownSince(frame)), landClip: last?.land?.clip ?? shared.toClip, landCame: cameSince(last?.land, frame) }); whole(gl)
     const back = () => { if (close) near4.size(w, h).bind(); else { gl.bindFramebuffer(gl.FRAMEBUFFER, over); gl.viewport(0, 0, w, h) } }
     back(); heaven.draw(shared, frame)
     if (close) { back(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); flat(gl); copy.use().set({ light: light.texture }); whole(gl) }
-    if (craft && flights.length) { if (close) craft.draw(frame, flights, back); craft.shine(frame, flights) }
+    if (there('flights') && flights.length) { if (close) craft.draw(frame, flights, back); craft.shine(frame, flights) }
     if (close) near4.into(over)
     done('compose')
-    lightning?.draw(frame, scene, shared, flashes(frame.time, seed, stormsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera), weather.lightning ?? 1))
-    mist?.draw(frame, scene, shared, wayOf(weather, {}, frame.time), shaftsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera.position)); done('mist')
+    if (there('weather')) {
+    lightning.draw(frame, scene, shared, flashes(frame.time, seed, stormsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera), weather.lightning ?? 1))
+    mist.draw(frame, scene, shared, wayOf(weather, {}, frame.time), shaftsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera.position)); done('mist')
     // Near the ground the wind is half as strong as at the clouds. The far sheets of rain keep the lean that they began with.
     const falls = weather.falls.filter(it => it.amount > 0.01), half = ([x, z]) => [x * 0.5, 0, z * 0.5]; if (!falls.length) lean = null; else lean ??= half(weather.wind)
-    if (motes) for (const it of falls) motes.fall(frame, { veiled: !!weather.veil || it.amount < 0.4, share: clamp(h / 1080, 0.4, 1), wind: half(weather.wind), carried: it.wind ? undefined : half(wayOf(weather, {}, frame.time)), steady: it.wind ?? lean, ...it }, scene)
+    for (const it of falls) motes.fall(frame, { veiled: !!weather.veil || it.amount < 0.4, share: clamp(h / 1080, 0.4, 1), wind: half(weather.wind), carried: it.wind ? undefined : half(wayOf(weather, {}, frame.time)), steady: it.wind ?? lean, ...it }, scene)
+    }
     done('motes')
   }
 
@@ -317,8 +338,9 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
       name = to; q = QUALITY[to]; trails?.ease(TRAILS[q.trails]); world?.ease(q.world); volumes.ease(q.grid); still = null
       if (size[0]) resize(...size)
     },
-    /** Fulfilled when the world below is there too. */
-    whole: world ? world.ready : Promise.resolve(),
+    prepare: getReady,
+    /** Fulfilled when the world below is there too, and all that flies and falls. */
+    get whole() { return Promise.all([world?.ready, rest]) },
     get places() { return world?.land ? places ??= placesOf({ ...world.land, town: { ...world.land.town, y: world.heightAt(world.land.town.x, world.land.town.z) }, window: world.home?.window ?? [world.land.home.x, world.land.home.y + 1.7, world.land.home.z] }) : seed === 7 ? placesOf() : null },
     draw(moment) {
       if (!able()) return
@@ -400,27 +422,44 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const card = cardOf(gl)
   if (quality === 'auto' && /swiftshader|llvmpipe|softpipe|lavapipe|basic render|software/i.test(card)) throw refuse('software', 'This computer has no graphics card for this sky')
   const judge = quality === 'auto' ? makeJudge(card, budget) : null
-  let core = null, stopped = false, shown = null, watching = null, source = null, told = [], arrived, wait = null, count = 0
-  const whole = new Promise(done => { arrived = done })
+  let core = null, stopped = false, shown = null, watching = null, source = null, told = [], wait = null, count = 0, arrived, failed, losses = [], given = null
+  const whole = new Promise((yes, no) => { arrived = yes; failed = no }); whole.catch(() => {})
   const start = async () => {
-    const one = await build(canvas, gl, { name: core?.quality ?? judge?.step ?? quality, seed, parts, fade, pause, lap })
-    if (first && !shown && !stopped) { await one.open(typeof first === 'function' ? first(one) : first); lap('first') }
+    const one = build(canvas, gl, { name: judge?.step ?? core?.quality ?? quality, seed, parts, fade, pause, lap }), opens = !shown && first ? typeof first === 'function' ? first(one) : first : null
+    try { await one.prepare(shown ?? opens); if (opens && !stopped) { await one.open(opens); lap('first') } if (gl.isContextLost()) throw taken() } catch (error) { if (error.why !== 'lost') one.stop(); throw error }
     if (stopped) return one.stop()
-    core = one; core.watch = watching; one.whole.then(() => { if (source) one.screen(source); arrived(); setTimeout(() => { settled = true }, 1000) })
+    core = one; core.watch = watching
+    one.whole.then(() => { if (source) one.screen(source); arrived(); setTimeout(() => { settled = true }, 1000) }, error => { if (error.why !== 'lost' && !stopped) { console.error(error); failed(error) } })
   }
 
-  // A browser may take the card away, after sleep or when it has too much to do. Then all of it is made again.
-  const lost = event => { event.preventDefault(); wait = null; if (core) { core = Object.assign(Object.create(core), { gone: true }) } }
-  const back = async () => { if (stopped) return; prepare(gl); book(gl).lost(); try { await start(); for (const one of told) one(); if (shown) core.draw(shown) } catch (error) { console.error(error) } }
+  // A browser may take the card away, after sleep or when it has too much to do. Then all of it is made again, with less
+  // to do for the card. Not for ever: a card that is taken away three times within ten minutes cannot bear this.
+  const lost = event => {
+    if (losses.push(performance.now()) < 3 || performance.now() - losses.at(-3) > 600_000) event.preventDefault() // which asks for it back
+    book(gl).clear(); judge?.hurt(); wait = null; if (core) core = Object.assign(Object.create(core), { gone: true })
+  }
+  const back = async () => {
+    if (stopped) return
+    prepare(gl); book(gl).again(); if (given) return void given()
+    try { await start(); for (const one of told) one(); if (shown) core.draw(shown) } catch (error) { if (error.why !== 'lost') console.error(error) }
+  }
+  let settled = false; const begun = performance.now()
   canvas.addEventListener('webglcontextlost', lost); canvas.addEventListener('webglcontextrestored', back)
-  await start()
+  const leave = () => { canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', back) }
+  for (;;) {
+    const again = new Promise(done => { given = () => done(true) })
+    try { await start(); break } catch (error) {
+      if (error.why !== 'lost') { leave(); throw error }
+      if (!await Promise.race([again, new Promise(done => setTimeout(done, 12_000, false))])) { leave(); throw refuse('lost', 'The graphics card cannot bear this sky') }
+    }
+  }
+  given = null
 
   const alive = () => core && !core.gone && !stopped
   /**
    * How long the card is busy with a frame: from when it has done all that came before, to a fence behind it. Every seventh
    * frame, so that either turn is heard, and never two at once. While the world is still on its way the card has other things to do as well.
    */
-  let settled = false; const begun = performance.now()
   const fence = () => gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), passed = sync => gl.clientWaitSync(sync, 0, 0) !== gl.TIMEOUT_EXPIRED
   const time = (before, from, still) => {
     const after = wait = fence(); gl.flush(); let begins = null, looked = from
@@ -451,7 +490,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     /** Told whenever everything has been made again after the card was lost. */
     onagain(listener) { told.push(listener) },
     set watch(listener) { watching = listener; if (core) core.watch = listener },
-    stop() { stopped = true; canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', back); if (!core?.gone) core?.stop() },
+    stop() { stopped = true; leave(); if (!core?.gone) core?.stop() },
   }
 }
 

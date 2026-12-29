@@ -11,16 +11,19 @@ export const WHOLE = `out vec2 uv; void main() { uv = vec2((gl_VertexID << 1) & 
 export const whole = gl => { gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3) }
 
 const books = new WeakMap()
+/** The card was taken away while something waited for it. */
+export const lost = () => Object.assign(new Error('The graphics card has been taken away'), { why: 'lost' })
 /** Whatever is made on this context from now on is written down, so that all of it can be given back at once. */
 export function book(gl) {
   if (books.has(gl)) return books.get(gl)
   // Asked once, before the first shader: later an answer would wait for all of them.
-  const made = new Map(), more = gl.getExtension('EXT_texture_filter_anisotropic'), it = {
+  const made = new Map(), more = gl.getExtension('EXT_texture_filter_anisotropic'), beside = gl.getExtension('KHR_parallel_shader_compile'), it = {
     more, sharpest: more ? gl.getParameter(more.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1, room: gl.getParameter(gl.MAX_DRAW_BUFFERS), fine: !!gl.getExtension('EXT_color_buffer_float'),
-    waiting: [], bytes: 0, frame: null, attached: 0,
+    beside, stage: '', order: [], waiting: [], asked: new Set(), life: 0, bytes: 0, frame: null, attached: 0,
     /** The card has been taken away and everything with it. */
-    lost() { gl.getExtension('EXT_texture_filter_anisotropic'); made.clear(); it.waiting = []; it.bytes = 0; it.frame = null; it.attached = 0 },
-    drop() { for (const [thing, kind] of made) gl['delete' + kind]?.(thing); made.clear(); it.waiting = []; it.bytes = 0; it.frame = null; it.attached = 0 },
+    again() { for (const name of ['EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile']) gl.getExtension(name); it.clear() },
+    drop() { for (const [thing, kind] of made) gl['delete' + kind]?.(thing); it.clear() },
+    clear() { it.life++; const left = [...it.waiting]; made.clear(); it.waiting = []; it.asked.clear(); it.bytes = 0; it.frame = null; it.attached = 0; for (const one of left) one.tell(lost()) },
   }
   for (const kind of ['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'Program', 'VertexArray']) {
     const create = gl['create' + kind].bind(gl), remove = gl['delete' + kind].bind(gl)
@@ -36,20 +39,31 @@ export const prepare = gl => !!(gl.getExtension('EXT_color_buffer_float') || gl.
 
 /**
  * A program that is told its uniforms by name: `use().set({ sun: [0, 1, 0], picture: texture })`. A name that it does not
- * use is ignored. Compiling goes on beside the page where the browser can; asking about it earlier would wait for it.
- * `caught` are the values of the vertex shader that are written into a buffer, `cornersOnly` how many textures only that one asks for.
+ * use is ignored. The card is asked for it when its turn comes (`tend`), or at once if somebody uses it before that, which
+ * holds the page up until it is there. `caught` are the values of the vertex shader that are written into a buffer, `cornersOnly` how many textures only that one asks for.
  */
 export function program(gl, vertex, fragment, name = '', caught = [], cornersOnly = 0) {
-  const make = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text.startsWith('#version') ? text : HEAD + text); gl.compileShader(s); return s }
-  const p = Object.assign(gl.createProgram() ?? {}, { called: name }), shaders = [make(gl.VERTEX_SHADER, vertex), make(gl.FRAGMENT_SHADER, fragment)]
-  for (const s of shaders) gl.attachShader(p, s)
-  if (caught.length) gl.transformFeedbackVaryings(p, caught, gl.INTERLEAVED_ATTRIBS)
-  gl.linkProgram(p)
+  const own = book(gl), make = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text.startsWith('#version') ? text : HEAD + text); gl.compileShader(s); return s }
+  let p = null, shaders = [], fence = null, tell
+  const done = new Promise((yes, no) => { tell = wrong => wrong ? no(wrong) : yes() }); done.catch(() => {}) // whoever uses it is told as well
   let writes = null, places = null, images = []
   const it = {
-    p, name, stage: book(gl).stage ?? '', get known() { return !!writes }, gone: false,
+    name, stage: own.stage, done, tell, get known() { return !!writes }, gone: false,
+    /** Gives the card its text. */
+    ask() {
+      if (p || it.gone || gl.isContextLost()) return it
+      if (!(p = gl.createProgram())) return it
+      p.called = name; shaders = [make(gl.VERTEX_SHADER, vertex), make(gl.FRAGMENT_SHADER, fragment)]; vertex = fragment = ''
+      for (const s of shaders) gl.attachShader(p, s)
+      if (caught.length) gl.transformFeedbackVaryings(p, caught, gl.INTERLEAVED_ATTRIBS)
+      gl.linkProgram(p); if (!own.beside) fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush()
+      return it
+    },
+    /** Whether the card has made it, or has failed. A browser that cannot say so makes one after the other, and so a fence behind this one tells. */
+    get there() { return it.gone || !!writes || (p && (own.beside ? gl.getProgramParameter(p, own.beside.COMPLETION_STATUS_KHR) : gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED)) },
     check() {
-      if (writes || gl.isContextLost()) return it
+      if (writes || it.gone || gl.isContextLost()) return it
+      it.ask()
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
         for (const s of shaders) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
           const said = gl.getShaderInfoLog(s) ?? '', line = +(/ERROR: \d+:(\d+)/.exec(said)?.[1] ?? 0), text = gl.getShaderSource(s).split('\n')
@@ -58,6 +72,8 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
         throw new Error(`${name}: ${gl.getProgramInfoLog(p) || 'the card refused this program'}`)
       }
       for (const s of shaders) gl.deleteShader(s)
+      if (fence) gl.deleteSync(fence)
+      own.asked.delete(it); if (own.waiting.includes(it)) own.waiting.splice(own.waiting.indexOf(it), 1)
       writes = new Map(); places = new Map()
       let units = 0
       gl.useProgram(p)
@@ -77,6 +93,7 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
       }
       // Cards are only bound to have room for 16 in one shader, and Apple's have no more, whatever the machine at hand says.
       if (units - cornersOnly > 16) throw new Error(`${name} asks for ${units - cornersOnly} textures, and there is room for 16: ${images.join(' ')}`)
+      tell()
       return it
     },
     use() { if (!writes) it.check(); gl.useProgram(p); return it },
@@ -90,25 +107,39 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
     /** What it asks for and was not given, for whoever looks for a mistake. */
     lacks: values => [...writes.keys()].filter(key => values[key] == null),
     whole() { whole(gl); return it },
-    forget() { it.gone = true; gl.deleteProgram(p) },
+    forget() { it.gone = true; own.asked.delete(it); if (own.waiting.includes(it)) own.waiting.splice(own.waiting.indexOf(it), 1); tell(); if (p) gl.deleteProgram(p) },
   }
-  book(gl).waiting.push(it)
+  own.waiting.push(it); tend(gl)
   return it
 }
 
 /**
- * Waits until every program is there, without holding up the page where the browser can say so, and names what is wrong.
- * `which` picks some of them, by the `stage` that the book was at when they were asked for.
+ * Asks the card for the programs that are waiting: the stages in the order of `book.order`, and no more at once than the
+ * processor can work on while the page goes on. Where the browser cannot say when one is there, one after the other: any
+ * question to the card would otherwise wait for all that it has been asked for, which took half a minute in Firefox on Windows.
  */
-export async function allLinked(gl, which = () => true) {
-  const beside = gl.getExtension('KHR_parallel_shader_compile'), { waiting } = book(gl), start = performance.now()
-  for (let one; (one = waiting.find(which));) {
-    // The card says nothing about a program that has been given back.
-    while (!one.known && !one.gone && beside && performance.now() - start < 20_000 && !gl.isContextLost() && !gl.getProgramParameter(one.p, beside.COMPLETION_STATUS_KHR)) await later()
-    if (!one.gone) one.check()
-    if (waiting.includes(one)) waiting.splice(waiting.indexOf(one), 1)
+async function tend(gl) {
+  const own = book(gl), { life } = own; if (own.tending === life) return
+  own.tending = life; const most = own.beside ? Math.min(8, Math.max(2, (globalThis.navigator?.hardwareConcurrency ?? 4) - 1)) : 1
+  await null // whoever asks for one asks for more
+  while (own.life === life && own.waiting.length) {
+    if (gl.isContextLost()) break
+    const start = performance.now()
+    for (const one of [...own.asked]) if (one.there) { own.asked.delete(one); try { one.check() } catch (wrong) { one.tell(wrong) } own.waiting = own.waiting.filter(other => other !== one); if (performance.now() - start > 8) break }
+    while (own.asked.size < most && performance.now() - start < 8) {
+      const place = one => { const at = own.order.indexOf(one.stage); return at < 0 ? own.order.length : at }, next = own.waiting.reduce((best, one) => own.asked.has(one) || (best && place(best) <= place(one)) ? best : one, null)
+      if (!next) break
+      own.asked.add(next.ask())
+    }
+    await later()
   }
+  if (own.tending === life) own.tending = null
 }
+
+/** Waits until the programs are there that `which` picks, by the `stage` that the book was at when they were made. Rejects with what is wrong with one of them. */
+export async function allLinked(gl, which = () => true) { await Promise.all(book(gl).waiting.filter(which).map(one => one.done)) }
+/** Whether nothing of a stage is still waiting for the card. */
+export const linked = (gl, stage) => !book(gl).waiting.some(one => one.stage === stage)
 const later = () => new Promise(done => setTimeout(done, 1))
 
 /**

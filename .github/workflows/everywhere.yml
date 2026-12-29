@@ -46,14 +46,16 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { include: [{ api: 36, gpu: swangle_indirect }, { api: 34, gpu: swiftshader_indirect }] }
+      matrix: { include: [{ api: 36, gpu: swangle_indirect }, { api: 34, gpu: swangle_indirect }] }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with: { node-version: 24 }
       - run: .github/android-emulator.sh telephone pixel_7 "system-images;android-${{ matrix.api }};google_apis;x86_64" ${{ matrix.gpu }}
+        env: { EMULATOR_MEMORY: '6144' }
+      # The browser takes the card away from whoever keeps it busy for ten seconds, and here a processor draws.
       - run: node e2e/graphics/try.mjs android tried "${QUERY:-steps=low,least&views=bay,beside,hill-noon&size=360x780&do=facts,start,pictures,motion}" 40
-        env: { QUERY: '${{ inputs.query }}' }
+        env: { QUERY: '${{ inputs.query }}', FLAGS: --disable-gpu-watchdog }
       - if: always()
         run: adb logcat -d 2>/dev/null | grep -i -E 'chromium|gralloc|lowmemory|libc *:' | tail -n 400 > tried/logcat.txt || true; adb shell dumpsys package com.android.chrome 2>/dev/null | grep versionName || true
       - if: always()

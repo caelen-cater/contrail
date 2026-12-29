@@ -91,7 +91,7 @@ void main() {
     c = back.rgb * (1.0 - cloud.a) + (hill * (1.0 - back.a)) * cloud.a + cloud.rgb * back.a; // where no cloud is, nothing changes
   }
   if (veilsThere > 0.5) { vec4 veil = textureLod(veilsBelow, uv, 0.0); c = c * (1.0 - veil.a) + veil.rgb; }
-  if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, uv, 0.0); if (trail.a > 0.0) { vec4 there = textureLod(trailsFar, uv, 0.0); float t = there.b / max(there.a, 1e-4); c = mix(c, c * (1.0 - trail.a) + trail.rgb, smoothstep(1.02, 0.98, t / max(place.b, 1e-3))); } }
+  if (trailsThere > 0.0) { vec4 trail = textureLod(trailsLight, uv, 0.0) * trailsThere; if (trail.a > 0.0) { vec4 there = textureLod(trailsFar, uv, 0.0); float t = there.b / max(there.a, 1e-4); c = mix(c, c * (1.0 - trail.a) + trail.rgb, smoothstep(1.02, 0.98, t / max(place.b, 1e-3))); } }
   ink = vec4(sound(vec4(c, 1.0)) ? c : vec3(0.0), 1.0); far = vec4(place.b, 0.0, 0.0, 1.0);
 }`
 

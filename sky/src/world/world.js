@@ -68,15 +68,16 @@ export class World {
     this.trees = new Trees(gl, air.source, { page: this.how.page })
     this.solid = new Solid(gl, air.source); this.things = new Things(gl, air.source); this.wakes = new Wakes(gl, air.source); this.lights = new Lights(gl, air.source, WATER, air.corners)
     this.grass = new Grass(gl, air.source); this.screen = eveningPicture(gl)
+    this.crownsProgram = program(gl, WHOLE, CROWNS, 'crowns')
     this.took = {}
-    this.ready = this.build(make)
+    this.ready = this.build(make); this.ready.catch(() => {}) // whoever waits for it is told as well
   }
 
   async build(make) {
-    const { gl } = this, start = performance.now()
+    const { gl } = this, start = performance.now(), { stage } = book(gl)
     const land = this.land = await (make ?? inWorker)(this.seed, this.how.map), n = land.maps[0].n
     this.took.make = performance.now() - start
-    await allLinked(gl) // those of the world, which nobody has waited for
+    await allLinked(gl, it => it.stage === stage)
     this.mapAt = new Float32Array(land.maps.flatMap(m => [m.x0, m.z0, m.cell, m.n]))
     { const m = land.maps.at(-1), long = (m.n - 1) * m.cell; this.rim = [m.x0, m.z0, m.x0 + long, m.z0 + long] }
     this.heights = texture(gl, { width: n, deep: MAPS, format: 'r32f', near: true })
@@ -111,7 +112,7 @@ export class World {
     const made = buildSolids(this.solid, land, high); this.beacon = made.lamp
     this.calm = [land.town.x + land.harbour.out[0] * 120, land.town.z + land.harbour.out[1] * 120, 620, 0]
     buildThings(this.things); this.traffic = new Traffic(land, wet, high, made.berths, [30, 60, 120, 170][this.step]); this.lights.set(land, wet)
-    this.crowns = crowns(gl)
+    this.crowns = crowns(gl, this.crownsProgram)
     this.home = addHome(this.solid, land.home, land.shapes)
     await this.paint(land)
     this.took.longest = longest; this.took.whole = performance.now() - start
@@ -222,24 +223,24 @@ function planesOf(m) {
 }
 
 /** The roof of a wood from above: crowns beside crowns. Slopes in x and y, height, and a number for each tree. */
-function crowns(gl) {
-  const t = texture(gl, { width: 1024, format: 'rgba8', levels: true, repeat: true, sharp: 2 }), CELLS = 20
-  const p = program(gl, WHOLE, `in vec2 uv; out vec4 o; ${DICE}
-  vec2 tree(vec2 p) { // height, number
-    ivec2 c = ivec2(floor(p)); float best = 0., name = 0.;
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-      ivec2 q = c + ivec2(i, j), m = (q % ${CELLS} + ${CELLS}) % ${CELLS}; uint h = dice2(m); vec2 at = vec2(q) + .5 + .8 * (vec2(unit(h), unit(again(h))) - .5);
-      float size = .55 + .35 * unit(again(h + 5u)), a = atan(p.y - at.y, p.x - at.x), d = length(p - at) / size; d *= 1. + .10 * sin(a * 5. + unit(h) * 6.3) + .07 * sin(a * 11. + unit(h) * 20.);
-      float v = sqrt(max(1. - d * d, 0.)) * (.7 + .3 * unit(again(h + 9u))); if (v > best) { best = v; name = unit(again(h + 2u)); }
-    }
-    return vec2(best, name);
+const CELLS = 20, CROWNS = `in vec2 uv; out vec4 o; ${DICE}
+vec2 tree(vec2 p) { // height, number
+  ivec2 c = ivec2(floor(p)); float best = 0., name = 0.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    ivec2 q = c + ivec2(i, j), m = (q % ${CELLS} + ${CELLS}) % ${CELLS}; uint h = dice2(m); vec2 at = vec2(q) + .5 + .8 * (vec2(unit(h), unit(again(h))) - .5);
+    float size = .55 + .35 * unit(again(h + 5u)), a = atan(p.y - at.y, p.x - at.x), d = length(p - at) / size; d *= 1. + .10 * sin(a * 5. + unit(h) * 6.3) + .07 * sin(a * 11. + unit(h) * 20.);
+    float v = sqrt(max(1. - d * d, 0.)) * (.7 + .3 * unit(again(h + 9u))); if (v > best) { best = v; name = unit(again(h + 2u)); }
   }
-  float leaves(vec2 p) { float s = 0.; for (int o = 0; o < 3; o++) { float f = ${CELLS}. * float(5 << o); vec2 q = p / ${CELLS}. * f, i = floor(q), r = q - i; r = r * r * (3. - 2. * r); ivec2 a = ivec2(i), m = ivec2(int(f)); 
-    s += (mix(mix(unit(dice2(a % m)), unit(dice2((a + ivec2(1, 0)) % m)), r.x), mix(unit(dice2((a + ivec2(0, 1)) % m)), unit(dice2((a + 1) % m)), r.x), r.y) - .5) / float(1 << o); } return s; }
-  float high(vec2 p) { return tree(p).x + .16 * leaves(p); }
-  void main() { vec2 p = uv * ${CELLS}.; float e = ${CELLS}. / 1024.; vec2 t = tree(p); float h = high(p);
-    vec2 s = vec2(high(p + vec2(e, 0.)) - high(p - vec2(e, 0.)), high(p + vec2(0., e)) - high(p - vec2(0., e))) / (2. * e); o = vec4(clamp(-s * .28 + .5, 0., 1.), clamp(h, 0., 1.), t.y); }`, 'crowns')
-  into(gl, t); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); p.use(); whole(gl)
+  return vec2(best, name);
+}
+float leaves(vec2 p) { float s = 0.; for (int o = 0; o < 3; o++) { float f = ${CELLS}. * float(5 << o); vec2 q = p / ${CELLS}. * f, i = floor(q), r = q - i; r = r * r * (3. - 2. * r); ivec2 a = ivec2(i), m = ivec2(int(f)); 
+  s += (mix(mix(unit(dice2(a % m)), unit(dice2((a + ivec2(1, 0)) % m)), r.x), mix(unit(dice2((a + ivec2(0, 1)) % m)), unit(dice2((a + 1) % m)), r.x), r.y) - .5) / float(1 << o); } return s; }
+float high(vec2 p) { return tree(p).x + .16 * leaves(p); }
+void main() { vec2 p = uv * ${CELLS}.; float e = ${CELLS}. / 1024.; vec2 t = tree(p); float h = high(p);
+  vec2 s = vec2(high(p + vec2(e, 0.)) - high(p - vec2(e, 0.)), high(p + vec2(0., e)) - high(p - vec2(0., e))) / (2. * e); o = vec4(clamp(-s * .28 + .5, 0., 1.), clamp(h, 0., 1.), t.y); }`
+function crowns(gl, p) {
+  const t = texture(gl, { width: 1024, format: 'rgba8', levels: true, repeat: true, sharp: 2 })
+  into(gl, t); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); p.use(); whole(gl); p.forget()
   t.mips()
   return t
 }
