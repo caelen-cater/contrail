@@ -24,7 +24,8 @@ bun scripts/conformance.ts sender --port $sender --file http://127.0.0.1:$films/
 kill $one 2>/dev/null || true
 
 CONTRAIL_PUPPET=$sender CONTRAIL_WINDOW=1 "$app" > build/panel.log 2>&1 &
-pids="$pids $!"
+panel=$!
+pids="$pids $panel"
 CONTRAIL_PUPPET=$display CONTRAIL_ROLE=display CONTRAIL_WINDOW=1 CONTRAIL_NAME="Meeting room" CONTRAIL_PLACE=52.37,4.9 "$app" > build/display.log 2>&1 &
 pids="$pids $!"
 bun scripts/tell.ts $display link > /dev/null || failed=1
@@ -41,13 +42,23 @@ bun scripts/cast.ts $sender $display http://127.0.0.1:$films -- build/picture.sh
 scripts/try-nearby.sh "$app" http://127.0.0.1:$films || failed=1
 
 # The panel once more, and the settings, in both appearances.
-for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1"; do
+kill $panel 2>/dev/null || true
+for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1" "panel-which 1 0 which" "panel-hidden 1 0 hidden" "panel-blocked 1 0 blocked"; do
   set -- $look
-  env CONTRAIL_WINDOW="$2" ${3:+CONTRAIL_DARK=1} "$app" > /dev/null 2>&1 &
+  dark=${3:-0}
+  [ "$dark" = 1 ] || dark=
+  env CONTRAIL_WINDOW="$2" ${dark:+CONTRAIL_DARK=1} CONTRAIL_SCENE="${4:-}" "$app" > /dev/null 2>&1 &
   one=$!
   sleep 5
   build/picture.sh "$1" 2>/dev/null
   kill $one 2>/dev/null || true
+done
+
+# Whether the buttons that lead to the system's settings lead to the right page is for somebody to look at.
+for page in LocalNetwork ScreenCapture; do
+  open "x-apple.systempreferences:com.apple.preference.security?Privacy_$page" || true
+  sleep 7
+  build/picture.sh "system-$page" 2>/dev/null
 done
 
 tail -20 build/sender.log build/panel.log build/display.log

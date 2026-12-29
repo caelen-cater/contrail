@@ -173,6 +173,12 @@ final class Desk {
     private func stage() {
         if let site = staged.value("SITE") { sender.site = site }
         if staged.value("ROLE") == "display" { beDisplay() }
+        switch staged.value("SCENE") {
+        case "which": sender.stage(several: ["Kitchen TV", "Studio", "Another display"])
+        case "hidden": sender.isNetworkBlocked = true
+        case "blocked": sender.failure = ShareFailure(.networkBlocked)
+        default: break
+        }
         // The app itself does not exist yet while this is being made.
         if staged.value("WINDOW") != nil { DispatchQueue.main.async { self.showWindow(isDisplay: self.host != nil) } }
         let puppet = Puppet(display: host?.model, sender: sender)

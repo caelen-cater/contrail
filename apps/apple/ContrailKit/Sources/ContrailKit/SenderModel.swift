@@ -304,6 +304,11 @@ public final class SenderModel {
         isNetworkBlocked && [.noPath, .codeUnknown, .sameNetworkOnly].contains(failure.reason) ? ShareFailure(.networkBlocked, detail: "\(failure.reason)") : failure
     }
 
+    #if DEBUG
+    /// Displays that do not exist, for a picture.
+    public func stage(several names: [String]) { several = names.map { .init(id: $0, name: $0, isKnown: false, isHere: true) } }
+    #endif
+
     // MARK: What is remembered
 
     private func saved(_ id: String) -> KnownDisplay? { guests[id] ?? known.first { $0.id == id } }
