@@ -1,0 +1,99 @@
+// Tries the sky by itself, in whatever browser opens it, and sends home what it finds (../try.mjs listens). It needs no
+// other tool, so the same page runs in the browser of a telephone's simulator.
+//
+//   do      what to try, with commas: facts, start, cost, pictures, motion, auto, weeks (all but the last two if left out)
+//   steps   best, good, low, least      views   the names of sky/shots.js      size   1920x1080, in pixels of the canvas
+//   half    behave like a card that can draw into half floats only      without   parts of the sky to leave out
+import { makeSky } from '/sky/src/index.js'
+import { SHOTS } from '/sky/shots.js'
+
+const ask = new URLSearchParams(location.search), list = (name, or) => (ask.get(name) ?? or).split(',').filter(Boolean)
+const doing = list('do', 'facts,start,pictures,cost,motion'), steps = list('steps', 'good'), views = list('views', 'bay'), [width, height] = (ask.get('size') ?? '1920x1080').split('x').map(Number)
+const line = document.querySelector('p'), begun = performance.now(), round = (v, by = 10) => Math.round(v * by) / by
+const say = async (what, more = {}) => { line.textContent = `${what} ${JSON.stringify(more).slice(0, 160)}`; await fetch('/say', { method: 'POST', body: JSON.stringify({ at: Math.round(performance.now() - begun), what, ...more }) }).catch(() => {}) }
+const told = new Set(), once = text => { if (told.size < 40 && !told.has(text)) { told.add(text); say('trouble', { text: text.slice(0, 4000) }) } }
+addEventListener('error', event => once(`${event.message} ${event.filename ?? ''}:${event.lineno ?? ''}`)); addEventListener('unhandledrejection', event => once(String(event.reason?.stack ?? event.reason)))
+for (const kind of ['error', 'warn']) { const real = console[kind]; console[kind] = (...words) => { once(`${kind}: ${words.map(w => w?.stack ?? String(w)).join(' ')}`); real.apply(console, words) } }
+const nap = ms => new Promise(done => setTimeout(done, ms)), frame = () => new Promise(done => { const late = setTimeout(done, 400); requestAnimationFrame(() => { clearTimeout(late); done() }) })
+const middle = (numbers, share = 0.5) => { const s = [...numbers].sort((a, b) => a - b); return round(s[Math.floor((s.length - 1) * share)] ?? 0) }
+
+if (ask.has('half')) { const real = WebGL2RenderingContext.prototype.getExtension; WebGL2RenderingContext.prototype.getExtension = function (name) { return name === 'EXT_color_buffer_float' ? null : real.call(this, name) } }
+
+/** Notes for how long nothing else could happen on this page. */
+const gaps = () => { let last = performance.now(), on = true; const start = last, all = [], beat = new MessageChannel(); beat.port1.onmessage = () => { const now = performance.now(); if (now - last > 50) all.push(`${Math.round(now - last)}@${Math.round(last - start)}`); last = now; if (on) setTimeout(() => beat.port2.postMessage(0), 0) }; beat.port2.postMessage(0); return () => { on = false; return all } }
+const canvasOf = () => { document.querySelector('canvas')?.remove(); const c = document.createElement('canvas'); c.width = width; c.height = height; document.body.prepend(c); return c }
+/** Whether everything the card was asked for is done, without holding the page up. */
+const finished = async gl => { const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()) await nap(1); gl.deleteSync(sync) }
+const pixel = new Uint8Array(4), wait = gl => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel) }
+
+async function facts() {
+  const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return say('facts', { agent: navigator.userAgent, none: true })
+  const names = gl.getExtension('WEBGL_debug_renderer_info'), get = name => { const v = gl.getParameter(gl[name]); return v?.length ? [...v] : v }
+  const fine = kind => { const p = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl[kind]); return p && `${p.precision} bits to 2^${p.rangeMax}` }
+  await say('facts', { agent: navigator.userAgent, card: gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER), ratio: devicePixelRatio, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory, window: [innerWidth, innerHeight],
+    room: Object.fromEntries(['MAX_TEXTURE_SIZE', 'MAX_3D_TEXTURE_SIZE', 'MAX_ARRAY_TEXTURE_LAYERS', 'MAX_TEXTURE_IMAGE_UNITS', 'MAX_COMBINED_TEXTURE_IMAGE_UNITS', 'MAX_VERTEX_TEXTURE_IMAGE_UNITS', 'MAX_DRAW_BUFFERS', 'MAX_SAMPLES', 'MAX_FRAGMENT_UNIFORM_VECTORS', 'MAX_VERTEX_UNIFORM_VECTORS', 'MAX_VARYING_VECTORS', 'MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS'].map(name => [name, get(name)])),
+    high: fine('HIGH_FLOAT'), medium: fine('MEDIUM_FLOAT'), can: gl.getSupportedExtensions() })
+  gl.getExtension('WEBGL_lose_context')?.loseContext()
+}
+
+/** The wait itself: a picture of one colour, many times in one go, and then the same wait as for the sky. */
+async function empty() {
+  const canvas = canvasOf(), gl = canvas.getContext('webgl2', { alpha: false, antialias: false }), took = {}
+  for (const many of [1, 6]) { const all = []; for (let i = 0; i < 60; i++) { const from = performance.now(); for (let k = 0; k < many; k++) { gl.clearColor(i / 60, k / many, 0.5, 1); gl.clear(gl.COLOR_BUFFER_BIT) } wait(gl); all.push(performance.now() - from); if (i % 4 === 3) await frame() } took[many] = middle(all.slice(8)) }
+  const intervals = []; let last = performance.now(); for (let i = 0; i < 90; i++) { await frame(); const now = performance.now(); intervals.push(now - last); last = now; gl.clearColor(i / 90, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT) }
+  await say('empty', { wait: took, between: { middle: middle(intervals.slice(20)), slow: middle(intervals.slice(20), 0.95) } })
+  gl.getExtension('WEBGL_lose_context')?.loseContext()
+}
+
+async function tryStep(step) {
+  const canvas = canvasOf(), took = {}, stop = gaps(), start = performance.now(); let at = start
+  const parts = Object.fromEntries(list('without', '').map(name => [name, false])), moment = (view, t, sky) => SHOTS[view](t, sky)
+  await say('begins', { step })
+  let sky; try { sky = await makeSky(canvas, { quality: step, parts, first: own => moment(views[0], 0, own), lap: name => { took[name] = Math.round(performance.now() - at); at = performance.now(); say('lap', { step, name, ms: took[name] }) } }) } catch (error) { stop(); return say('failed', { step, why: error.why, text: String(error.stack ?? error).slice(0, 4000) }) }
+  const { gl } = sky; await finished(gl); const first = Math.round(performance.now() - start)
+  await Promise.race([sky.whole, nap(240_000)]); const whole = Math.round(performance.now() - start); await nap(300)
+  if (doing.includes('start')) await say('start', { step, view: views[0], first, whole, laps: took, stalls: stop(), world: sky.world?.took, megabytes: Math.round(sky.bytes / 1048576) }); else stop()
+  for (const view of views) {
+    let t = 0; const draw = () => sky.draw(moment(view, t += 1 / 60, sky)), wrong = () => { const e = gl.getError(); if (e) once(`WebGL says ${e} in ${view}, ${step}`) }
+    const loop = async seconds => { const all = [], script = [], from = performance.now(); let last = from; while (performance.now() - from < seconds * 1000) { await frame(); const now = performance.now(); all.push(now - last); last = now; draw(); script.push(performance.now() - now) } return { frames: all.length, between: { middle: middle(all.slice(5)), slow: middle(all.slice(5), 0.95), slowest: middle(all.slice(5), 1) }, script: { middle: middle(script.slice(5)), slow: middle(script.slice(5), 0.95) } } }
+    if (doing.includes('pictures')) {
+      for (let i = 0; i < 26; i++) { draw(); if (i % 3 === 2) await finished(gl) }
+      draw(); const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9)); wrong()
+      await fetch(`/picture?name=${view}-${step}`, { method: 'POST', body: blob }).catch(() => {}); await say('picture', { view, step, bytes: blob?.size })
+    }
+    if (doing.includes('cost')) {
+      for (let i = 0; i < 20; i++) { draw(); if (i % 3 === 2) await finished(gl) }
+      const cost = {}, timer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
+      for (const many of [1, 2, 6, 12]) { const all = [], from = performance.now(); for (let i = 0; i < 40 && performance.now() - from < 6000; i++) { const at = performance.now(); for (let k = 0; k < many; k++) draw(); wait(gl); all.push(performance.now() - at); if (i % 4 === 3) await frame() } cost[many] = [middle(all.slice(4)), middle(all.slice(4), 0.95)] }
+      let clock = null
+      if (timer) { const asked = []; for (let i = 0; i < 40; i++) { const q = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); draw(); gl.endQuery(timer.TIME_ELAPSED_EXT); asked.push(q); await frame() } await nap(300); if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) clock = middle(asked.filter(q => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)).map(q => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6)) }
+      wrong(); await say('cost', { view, step, together: cost, each: round((cost[12][0] - cost[2][0]) / 10, 100), clock })
+    }
+    if (doing.includes('passes')) {
+      const spent = {}; let since = 0, frames = 0; sky.watch = name => { wait(gl); const now = performance.now(); (spent[name] ??= []).push(now - since); since = now }
+      since = performance.now(); for (; frames < 60; frames++) { draw(); if (frames % 4 === 3) { await frame(); since = performance.now() } } sky.watch = null
+      await say('passes', { view, step, ms: Object.fromEntries(Object.entries(spent).map(([k, v]) => [k, middle(v)])) })
+    }
+    if (doing.includes('motion')) await say('motion', { view, step, ...await loop(3) })
+  }
+  await say('ends', { step, megabytes: Math.round(sky.bytes / 1048576), heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576) })
+  sky.stop(); gl.getExtension('WEBGL_lose_context')?.loseContext(); canvas.remove(); await nap(200)
+}
+
+/** As a page has it: the sky chooses its step by itself. */
+async function auto() {
+  const canvas = canvasOf(); let sky
+  try { sky = await makeSky(canvas, { first: own => SHOTS[views[0]](0, own) }) } catch (error) { return say('auto', { refused: error.why ?? String(error) }) }
+  const way = [], from = performance.now(); let frames = 0, last = from; const all = []
+  while (performance.now() - from < 25_000) { await frame(); const now = performance.now(), t = (now - from) / 1000; all.push(now - last); last = now; frames++; sky.draw(SHOTS[views[Math.floor(t / 6) % views.length]](t % 6, sky)); if (way.at(-1)?.[1] !== sky.quality) way.push([round(t), sky.quality, round(sky.cost)]) }
+  await say('auto', { card: sky.card, way, cost: round(sky.cost), between: { middle: middle(all), slow: middle(all, 0.95) } })
+  sky.stop(); sky.gl.getExtension('WEBGL_lose_context')?.loseContext()
+}
+
+try {
+  if (doing.includes('facts')) await facts()
+  if (doing.includes('cost') || doing.includes('motion')) await empty()
+  if (doing.some(it => ['start', 'pictures', 'cost', 'passes', 'motion'].includes(it))) for (const step of steps) await tryStep(step)
+  if (doing.includes('auto')) await auto()
+} catch (error) { once(String(error.stack ?? error)) }
+await say('done')

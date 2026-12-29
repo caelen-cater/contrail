@@ -1,0 +1,129 @@
+name: Sky everywhere
+
+# The living sky in the browsers and on the systems that people have: whether it starts, how long that takes, what a frame
+# costs and what it looks like. Started by hand, with one or several of the machines below:
+#   gh workflow run everywhere.yml -f where=windows,android,mac,phone,linux
+# Pictures and numbers are in the artifacts "try-…"; e2e/graphics/try/try.js says what a query may ask for.
+run-name: Sky on ${{ inputs.where }} ${{ inputs.query }}
+on:
+  workflow_dispatch:
+    inputs:
+      where: { description: 'Some of windows, android, mac, phone, linux', type: string, default: 'windows,android' }
+      query: { description: 'What to try, in place of what each of them has below', type: string, default: '' }
+      mac: { description: 'Which Mac', type: choice, options: [macos-15, macos-26], default: macos-15 }
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows, ${{ matrix.browser }}
+    if: contains(inputs.where, 'windows')
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Direct3D 11 without a graphics card: slow pictures, but the shaders go through the same compiler as on every Windows.
+        include: [{ browser: chromium, angle: d3d11-warp }, { browser: firefox }]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install ${{ matrix.browser }}
+        working-directory: e2e/graphics
+      - run: node e2e/graphics/try.mjs ${{ matrix.browser }} tried "${QUERY:-steps=low,good&views=bay,beside,hill-noon&size=640x360&do=facts,start,pictures}" 50
+        shell: bash
+        env: { QUERY: '${{ inputs.query }}', ANGLE: '${{ matrix.angle }}' }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'try-windows-${{ matrix.browser }}', path: tried, retention-days: 7 }
+
+  android:
+    name: Android ${{ matrix.api }}, its Chrome, ${{ matrix.gpu }}
+    if: contains(inputs.where, 'android')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { include: [{ api: 36, gpu: swangle_indirect }, { api: 34, gpu: swiftshader_indirect }] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: .github/android-emulator.sh telephone pixel_7 "system-images;android-${{ matrix.api }};google_apis;x86_64" ${{ matrix.gpu }}
+      - run: node e2e/graphics/try.mjs android tried "${QUERY:-steps=low,least&views=bay,beside,hill-noon&size=360x780&do=facts,start,pictures,motion}" 40
+        env: { QUERY: '${{ inputs.query }}' }
+      - if: always()
+        run: adb logcat -d 2>/dev/null | grep -i -E 'chromium|gralloc|lowmemory|libc *:' | tail -n 400 > tried/logcat.txt || true; adb shell dumpsys package com.android.chrome 2>/dev/null | grep versionName || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'try-android-${{ matrix.api }}', path: tried, retention-days: 7 }
+
+  mac:
+    name: A Mac with its card
+    if: contains(inputs.where, 'mac')
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install chromium firefox webkit
+        working-directory: e2e/graphics
+      - name: Chromium
+        run: node e2e/graphics/try.mjs chromium tried/chromium "${QUERY:-steps=best,good,low,least&views=bay,beside,window,hill-noon do=auto&views=bay,beside,window}" 25
+        env: { QUERY: '${{ inputs.query }}' }
+      - name: Safari's WebKit
+        if: always()
+        run: node e2e/graphics/try.mjs webkit tried/webkit "${QUERY:-steps=good,low&views=bay,beside,hill-noon do=auto&views=bay,beside}" 12
+        env: { QUERY: '${{ inputs.query }}' }
+      - name: Safari itself
+        if: always()
+        run: node e2e/graphics/try.mjs safari tried/safari "${QUERY:-steps=good&views=bay,beside,window do=auto&views=bay,beside}" 10
+        env: { QUERY: '${{ inputs.query }}' }
+      - name: Firefox
+        if: always()
+        run: node e2e/graphics/try.mjs firefox tried/firefox "${QUERY:-steps=good,low&views=bay,beside,hill-noon do=auto&views=bay,beside}" 12
+        env: { QUERY: '${{ inputs.query }}' }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: try-mac, path: tried, retention-days: 7 }
+
+  phone:
+    name: An iPhone's simulator
+    if: contains(inputs.where, 'phone')
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: |
+          phone=$(apps/apple/scripts/simulator.sh iOS "$(xcrun simctl list devicetypes | grep -o 'iPhone 1[5-9]' | sort -u | tail -1)")
+          xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone" -b | tail -2
+      - run: node e2e/graphics/try.mjs ios tried "${QUERY:-steps=low,least&views=bay,beside,window&size=590x1278 do=auto&views=bay,beside&size=590x1278}" 30
+        env: { QUERY: '${{ inputs.query }}' }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: try-phone, path: tried, retention-days: 7 }
+
+  linux:
+    name: Linux, ${{ matrix.browser }}, in software
+    if: contains(inputs.where, 'linux')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { browser: [chromium, firefox, webkit] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps ${{ matrix.browser }} && sudo apt-get install -y -qq xvfb libegl1 libgl1-mesa-dri libglx-mesa0
+        working-directory: e2e/graphics
+      - run: xvfb-run -a node e2e/graphics/try.mjs ${{ matrix.browser }} tried "${QUERY:-steps=low&views=bay,beside,hill-noon&size=480x270&do=facts,start,pictures steps=low&views=bay&size=480x270&do=pictures&half}" 40
+        env: { QUERY: '${{ inputs.query }}', HEADED: '1' }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'try-linux-${{ matrix.browser }}', path: tried, retention-days: 7 }
