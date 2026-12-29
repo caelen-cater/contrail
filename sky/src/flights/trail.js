@@ -259,6 +259,8 @@ void main() {
     if (q.x < reach.x) { if (wayIn.x <= 0.) break; t += max((reach.x - q.x) / wayIn.x, .5); continue; }
     if (q.x > reach.y) { if (wayIn.x >= 0.) break; t += max((q.x - reach.y) / -wayIn.x, .5); continue; }
     stretch(q.x);
+    // how fast the ray moves in the trail's own measures, which are bent like the earth
+    vec3 go = vec3(wayIn.x, wayIn.y - turning * q.x * wayIn.x, wayIn.z + q.x / EARTH_ * wayIn.x); across = max(length(go.yz), 1e-3);
     float see = max(t * pixel, .02), side = q.y < 0. ? -1. : 1.;
     eaten = max(smoothstep(reach.y * .75, reach.y, q.x), reach.x > 2e4 ? 1. - smoothstep(reach.x, reach.x + 4e4, q.x) : 0.); // it ends by degrees, and so it begins where its aircraft is long gone
     vec3 tl = tube(-1.), tr = tube(1.);
@@ -271,7 +273,7 @@ void main() {
     bool tubes = a0.w > 1e-5, veil = a2.y > 1e-5, band = a3.w > 1e-6;
     // how far along the ray everything begins, so that empty air is crossed in long strides that end where vapour can
     // begin and nowhere else: if they went further by chance, the chance would be seen as lines on the vapour
-    float most = (5. + .16 * q.x) / max(abs(wayIn.x), 1e-3), leap = most, own = 1e6, thickBand = 1e6, low = min(tl.y, tr.y);
+    float most = (5. + .1 * q.x) / max(abs(wayIn.x), 1e-3), leap = most, own = 1e6, thickBand = 1e6, low = min(tl.y, tr.y);
     if (tubes) {
       if (swing > .05) leap = min(leap, 60. / max(abs(wayIn.x), 1e-3));
       vec2 l = q.yz - tl.xy, r = q.yz - tr.xy; float hang = 1. + 1.1 * pinch, skin = 1.08 + .28 * a2.z;
@@ -280,12 +282,14 @@ void main() {
     }
     if (veil) {
       vec2 at_ = vec2(q.y - a4.x * (q.z - low), q.z - .5 * (low + 1.27 * (a0.x * .4 - low) + low - a0.x * .4)), half_ = vec2(a2.x * 1.35 + see, .5 * (1.27 * (a0.x * .4 - low) + a0.x * .4));
-      vec2 v = vec2(wayIn.y - a4.x * wayIn.z, wayIn.z); v = mix(vec2(1e-5), v, step(1e-5, abs(v)));
+      vec2 v = vec2(go.y - a4.x * go.z, go.z); v = mix(vec2(1e-5), v, step(1e-5, abs(v)));
       vec2 e = (-sign(v) * half_ - at_) / v, o = (sign(v) * half_ - at_) / v; float in_ = max(max(e.x, e.y), 0.);
       if (min(o.x, o.y) > in_) leap = min(leap, in_);
     }
     if (band) {
-      float y = q.z - a3.z; vec2 u = vec2(q.y - a4.x * y - w0.w * a3.x * .35, y) / a3.xy, v = vec2(wayIn.y - a4.x * wayIn.z, wayIn.z) / a3.xy;
+      // A ray that goes with the trail comes past many of its bends, and past other ages that lean more: so it looks for all of them.
+      float y = q.z - a3.z, same = smoothstep(.2, .8, across); vec2 size_ = vec2(a3.x * mix(1.5, 1., same), a3.y);
+      vec2 u = vec2(q.y - a4.x * y - w0.w * a3.x * mix(0., .5, same), y) / size_, v = vec2(go.y - a4.x * go.z - a4Lean.x / speed * go.x * y, go.z) / size_;
       // so many metres of this ray for one radius of the band, which leans and is wider than it is high
       float n = max(length(v), 1e-5), edge = 1.5 + see / a3.y, m = dot(u, v) / n, c = m * m - dot(u, u) + edge * edge; thickBand = 1. / n;
       if (c > 0. && sqrt(c) > m) leap = min(leap, max(-m - sqrt(c), 0.) / n);
