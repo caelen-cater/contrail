@@ -12,7 +12,7 @@ import { reach, type State, until } from './puppet.ts'
 
 const [port, films, folder, , ...camera] = process.argv.slice(2)
 const display = await reach(port!)
-interface Shown extends State { phase?: string; video?: boolean; volume?: number; cast?: { state: string; position: number; by: string } }
+interface Shown extends State { phase?: string; video?: boolean; volume?: number; cast?: { state: string; position: number; picture: boolean; by: string } }
 const look = () => display.tell('state') as Promise<Shown>
 const picture = async (name: string) => { await spawn([...camera, name], { stdout: 'ignore', stderr: 'ignore', timeout: 20_000, killSignal: 'SIGKILL' }).exited }
 const live = (what: string) => until(what, async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === 'playing' }, 60)
@@ -68,6 +68,8 @@ await step('a film, moved, paused and made louder, then a stream and a picture',
   await until('the stream', async () => { const { cast } = await look(); return cast?.state === 'playing' && cast.position < 15_000 }, 60)
   await picture('web-stream')
   await person.playLink(`${films}/plan.png`)
+  // The stream before it plays too, and whoever ends that has not ended the picture.
+  await until('the picture in place of the stream', async () => (await look()).cast?.picture, 60)
   await live('the picture')
   await picture('web-picture')
 })

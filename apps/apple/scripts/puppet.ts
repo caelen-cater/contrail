@@ -66,7 +66,7 @@ function linux(where: string): Puppet {
   interface Status {
     showing: string
     pairing: { code: string | null; url: string | null }
-    cast: { state: string; session?: { owner: { name: string } }; media?: { position: number }; volume: { level: number }; error?: { message: string } }
+    cast: { state: string; session?: { owner: { name: string } }; media?: { position: number; mime?: string }; volume: { level: number }; error?: { message: string } }
     approval: { id: string; name: string; number?: string } | null
   }
   const call = async (path: string, body?: unknown): Promise<Status> => {
@@ -81,7 +81,7 @@ function linux(where: string): Puppet {
     const { cast, approval, pairing } = status, isOn = status.showing === 'cast'
     return {
       link: pairing.url ?? undefined, code: pairing.code ?? undefined, phase: isOn ? 'live' : 'home', video: isOn, notice: cast.error?.message,
-      cast: cast.session && { state: cast.state, position: cast.media?.position ?? 0, by: cast.session.owner.name }, volume: cast.volume.level,
+      cast: cast.session && { state: cast.state, position: cast.media?.position ?? 0, picture: !!cast.media?.mime?.startsWith('image/'), by: cast.session.owner.name }, volume: cast.volume.level,
       question: approval ? { name: approval.name, number: approval.number ?? '' } : undefined,
     }
   }

@@ -95,6 +95,7 @@ public final class DisplayModel {
     private var load: Int64?
     /// Where the player is, which it says every second.
     private(set) var progress = Progress()
+    private(set) var isPicture = false
     private var lastReport = PlayerState.loading
     /// Offers wait here for the servers that their answer needs.
     private var offered: (RtcDescription, [RtcCandidate])?
@@ -322,6 +323,7 @@ public final class DisplayModel {
             offered = nil
             load = nil
             progress = Progress()
+            isPicture = false
             lastReport = .loading
             notice = nil
             player.begin()
@@ -330,7 +332,7 @@ public final class DisplayModel {
             isBusy?(true)
             direct { $0.castStarted($1) }
         case .load(let media):
-            let isPicture = media.mime?.lowercased().hasPrefix("image/") == true
+            isPicture = media.mime?.lowercased().hasPrefix("image/") == true
             if load != nil { direct { $0.pictureGone($1) } }
             load = media.load
             notice = nil

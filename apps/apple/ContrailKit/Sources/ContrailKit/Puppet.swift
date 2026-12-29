@@ -77,7 +77,7 @@ public final class Puppet {
             state["question"] = display.question.map { ["name": $0.name, "number": $0.number ?? ""] }
             state["notice"] = display.notice
             state["volume"] = display.settings.volume
-            state["cast"] = display.cast.map { ["by": $0.by, "state": "\($0.state)", "position": display.progress.position] as [String: Any] }
+            state["cast"] = display.cast.map { ["by": $0.by, "state": "\($0.state)", "position": display.progress.position, "picture": display.isPicture] as [String: Any] }
         }
         if let sender {
             state["known"] = sender.known.map(\.name)

@@ -10,7 +10,7 @@ import { onPort, reach, type State, until } from './puppet.ts'
 
 const [from, to, films, , ...camera] = process.argv.slice(2)
 const [sender, display] = [await onPort(Number(from)), await reach(to!)], isLinux = to!.startsWith('http')
-interface Shown extends State { phase?: string; video?: boolean; cast?: { state: string; position: number; by: string } }
+interface Shown extends State { phase?: string; video?: boolean; cast?: { state: string; position: number; picture: boolean; by: string } }
 const look = () => display.tell('state') as Promise<Shown>
 /** The system's own camera has been seen to hang, and a test must not wait for it. */
 const picture = async (name: string) => {
@@ -87,7 +87,7 @@ await step('its volume changes', async () => {
   }
 })
 await step('a stream plays', async () => { await sender.tell(`play ${films}/hls/index.m3u8`); await until('its beginning', async () => ((await look()).cast?.position ?? 1e9) < 10_000); await live(); await moves(); await picture('stream') })
-await step('a picture is shown', async () => { await sender.tell(`play ${films}/plan.png`); await live(); await Bun.sleep(500); await picture('picture') })
+await step('a picture is shown', async () => { await sender.tell(`play ${films}/plan.png`); await until('the picture in place of the stream', async () => (await look()).cast?.picture, patience); await live(); await Bun.sleep(500); await picture('picture') })
 await step('what is not there is said', async () => { await sender.tell(`play ${films}/missing.mp4`); await until('the notice', async () => (await look()).notice, 45); await Bun.sleep(600); await picture('notice') })
 await step('a file of this computer plays', async () => { await sender.tell(`file ${films}/film.mp4`); await live(); await moves(); await picture('file') })
 await step('the file goes on when its connection is replaced', async () => {
