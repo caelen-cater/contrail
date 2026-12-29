@@ -81,7 +81,7 @@ const swell = (across, a = 0) => { const t = TURN / across; return (x, z) => (Ma
 export const KINDS = {
   // Fair weather. amount: from a few scraps (0) to a sky that is half covered (1); tall: 0.5 flat, 1 fair, 2 heaped up.
   cumulus: {
-    base: 1200, across: 32000, form: { size: 1, push: 1, soft: 1, torn: 0, thick: 0.15, deep: 1, flat: 1, wide: 60 },
+    base: 1200, across: 32000, form: { size: 1, push: 1.2, soft: 0.7, torn: 0, thick: 0.17, deep: 1, flat: 1, wide: 60 },
     cover: ({ amount = 0.5 }) => [0.45 * amount, 0.35],
     mean: ({ amount = 0.5 }) => 0.1 + 0.5 * amount,
     shape: ({ tall = 1 }) => ({ below: 50, above: Math.round(1550 * Math.max(0.6, tall)), floors: Math.round(40 * Math.max(0.6, tall)) }),
