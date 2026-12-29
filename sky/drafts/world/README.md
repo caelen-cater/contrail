@@ -65,7 +65,9 @@ A weak card gets step 1 at two thirds of the size, or a still: the page can draw
 
 Time at the start: 3 to 6 s in the worker, then about 0.3 s of handing over, spread over a dozen frames; the longest single piece of work for the page is 5 to 30 ms. The card paints the picture of the land meanwhile in 48 pieces. For a second visit the worker's answer could be kept in IndexedDB (50 MB, 12 MB for step 1).
 
-JavaScript for a frame: about 2 ms on a desktop (not measured on the Mac), in some 370 draw calls, most of them patches of trees.
+JavaScript for a frame: 6 ms on a busy four-core server with the profiler on, so less on a desktop, in some 370 draw calls, most of them patches of trees.
+
+Tried in Chromium (Metal on the Mac, SwiftShader and lavapipe on Linux) and in WebKit on Linux, drawn in software at step 1. Not in Firefox, not in WebView2.
 
 ## What is weak
 
