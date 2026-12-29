@@ -15,11 +15,11 @@
   let live
   const film = window.film = {
     ready: (async () => {
-      live = await makeLive(document.getElementById('box'), engine, { quality: query.get('quality') ?? 'good', onLook() {}, onEnd: why => console.error(`the sky has ended: ${why}`) })
-      live.set({
+      const world = {
         now: new Date(), hour: number('hour', 16), place: null, view: query.get('view') ?? 'ground', freeze: 40, motion: 'full',
         weather: query.has('weather') ? { code: number('weather', 0), cloud: number('cloud', 45), wind: { speed: number('wind', 14), from: number('from', 250) } } : null,
-      })
+      }
+      live = await makeLive(document.getElementById('box'), engine, { world, quality: query.get('quality') ?? 'good', onLook() {}, onEnd: why => console.error(`the sky has ended: ${why}`) })
       live.canvas.style.opacity = 1
       film.canvas = live.canvas
       live.frame(39.9)

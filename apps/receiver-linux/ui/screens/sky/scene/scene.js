@@ -92,7 +92,7 @@ export default function scene(host, { lite: small = false, onLook = null, stills
     const mine = ++turn
     making = (async () => {
       if (!live) {
-        const { makeLive } = await import('./live.js'), made = await makeLive(box, await engine(), { quality: world.quality ?? (world.motion ? 'good' : 'auto'), onLook: () => shown && tell(), onEnd: over })
+        const { makeLive } = await import('./live.js'), made = await makeLive(box, await engine(), { world: { ...world, motion: wants() }, gap, quality: world.quality ?? (world.motion ? 'good' : 'auto'), onLook: () => shown && tell(), onEnd: over })
         if (mine !== turn) { made.destroy(); return }
         live = made
       }

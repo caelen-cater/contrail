@@ -16,6 +16,9 @@ const GLASS = 0.034                  // how far frosted glass blurs, as a share 
 const ROWS = 2160
 const BUDGET = 14                    // milliseconds of each frame's 33 that the graphics card may spend on the sky: the fan stays quiet
 const MOST = 30                      // and what is too much even for the plainest sky
+// Where the hill and the height over the clouds are in the world of this display, near enough for a first picture that
+// nobody sees: the sky knows it only once its land is there.
+const NEAR = { hill: { at: [6920, 92, -26530], bearing: -81 }, above: { at: [-1500, 10600, 0], bearing: 8 } }
 const HOPELESS = 240                 // milliseconds a frame takes at first where there is no use in trying
 const PROOF = 15_000                 // how long the sky may look for its step before anybody sees it
 const TOO_SLOW = 58, WINDOW = 45, STRIKES = 4        // milliseconds from frame to frame, over so many frames, so many times
@@ -25,11 +28,11 @@ const smooth = t => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 -
 /**
  * @param box what the canvas is laid into
  * @param engine sky/src/index.js
- * @param options.panes the glass of the face, as it is now, in CSS pixels
+ * @param options.world what the display knows as this begins, as `set` has it later, and `options.gap` as `gap` has it
  * @param options.onLook called when look() has something new to say
  * @param options.onEnd called with 'lost' when the graphics card has gone, and with 'slow' when it cannot keep up
  */
-export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLook, onEnd }) {
+export async function makeLive(box, engine, { world, gap = null, quality = 'auto', seed = 11, onLook, onEnd }) {
   const canvas = document.createElement('canvas'), before = document.createElement('canvas')
   canvas.className = 'sky-scene-sky'; before.className = 'sky-scene-before'
   canvas.style.cssText = before.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'
@@ -38,18 +41,27 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
   const end = why => { if (!ended) { ended = true; onEnd(why) } }
   canvas.addEventListener('webglcontextlost', () => end('lost'))
   size()
-  const sky = await engine.makeSky(canvas, { quality, seed, budget: BUDGET, fade: 0, lap: made => { box.dataset.made = made } })
-  // The land takes a few seconds longer than the sky, and the hill that this display stands on is on it.
-  await sky.whole
-  box.dataset.made = 'whole'
-  const glass = makeGlass(canvas.getContext('webgl2'))
-  box.append(canvas, before)
 
-  let world = null, panes = [], gap = null, seen = null, known = ''
+  let panes = [], seen = null, known = ''
   let running = false, raf = 0, due = 0, timer = 0, asked = 0, heard = 0, last = 0, gaps = [], strikes = 0
   let report = null                  // { from, to, since }: the weather, and the one it comes from
   let way = null                     // how far the wind has carried the clouds
-  let view = '', kept = null, drawn = false
+  let view = '', kept = null, drawn = false, shown = null, places = NEAR
+
+  const frozen = () => world.freeze !== null && world.freeze !== undefined
+  /** Whether nothing moves: a moment that is held, or somebody who asked for stillness. */
+  const stands = () => frozen() || world.motion === 'calm'
+  const seconds = () => (frozen() ? world.freeze : Date.now() / 1000 - EPOCH)
+
+  // The first picture is made in slices while the sky begins, so that a cast that starts meanwhile need not wait for it
+  const first = () => { const { moment } = momentAt(seconds()); report = null; return moment }
+  const sky = await engine.makeSky(canvas, { quality, seed, budget: BUDGET, fade: 0, first: stands() ? null : first, lap: made => { box.dataset.made = made } })
+  // The land takes a few seconds longer than the sky, and the hill that this display stands on is on it.
+  await sky.whole
+  places = sky.places
+  box.dataset.made = 'whole'
+  const glass = makeGlass(canvas.getContext('webgl2'))
+  box.append(canvas, before)
 
   function size() {
     const w = box.clientWidth, h = box.clientHeight
@@ -60,11 +72,6 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
     canvas.width = cw; canvas.height = ch
     return true
   }
-
-  const frozen = () => world.freeze !== null && world.freeze !== undefined
-  /** Whether nothing moves: a moment that is held, or somebody who asked for stillness. */
-  const stands = () => frozen() || world.motion === 'calm'
-  const seconds = () => (frozen() ? world.freeze : Date.now() / 1000 - EPOCH)
 
   /** The weather as it is now, on its way from the last report to this one. */
   function weatherAt(t, when, bearing) {
@@ -88,7 +95,7 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
   function momentAt(t) {
     // The heavens follow the clock on the wall; while a moment is held, so does the sun
     const when = whenAndWhere({ ...world, now: frozen() ? world.now : new Date() }, canvas.width / canvas.height, gap)
-    const { at, bearing } = standAt(when.view, sky.places), by = bearing - bearingAt(when.at, when.place, when.aside), weather = weatherAt(t, when, bearing)
+    const { at, bearing } = standAt(when.view, places), by = bearing - bearingAt(when.at, when.place, when.aside), weather = weatherAt(t, when, bearing)
     const flights = world.crossings === false ? [] : engine.traffic(t, { at, bearing, seed, from: when.view, wind: windAloft(when, bearing), damp: 0.3 + 0.6 * engine.luck(Math.floor(when.at / 86_400_000), 9) })
     return {
       when,
@@ -135,7 +142,6 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
     view = when.view; shown = moment
     sky.draw(moment); finish(now); drawn = true
   }
-  let shown = null
 
   function frame(now) {
     raf = 0
