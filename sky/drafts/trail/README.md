@@ -76,24 +76,29 @@ The same shaders need only ES 3.0: 2D and 3D textures of 8 bits, half floats to 
 ## What it costs
 
 The middle of 172 frames at 1920x1080, in milliseconds, on the Apple card of a hosted Mac (macos-26, Chromium), for the
-whole picture. The stand-in sky and the aircraft alone take 8 of them. That card is shared: the same shot can take a third
-more a minute later. WebKit on the same Mac needs the same.
+whole picture. The stand-in sky and the aircraft alone take about 8 of them. The card is shared with others, so there are
+two numbers: two runs, 20 minutes apart. Between them the grain for what rushes past was changed, which `along` does not
+use; most of the difference is probably the card, but that was not tried separately.
 
 | Shot | best, a ray for every pixel | good, for every 4th | plain, for every 9th | least, for every 16th |
 | --- | --- | --- | --- | --- |
-| beside | 20 | 15 | 12 | |
-| behind | 42 | 15 | 11 | 11 |
-| ground | 30 | 13 | 10 | |
-| crystals (12 seconds behind it, 60 m away) | 45 | 18 | 13 | 13 |
-| along (2 minutes old, 400 m away, all of the picture) | 107 | 44 | 25 | 18 |
+| beside | 20, 21 | 15, 19 | 12, 12 | |
+| behind | 42, 50 | 15, 20 | 11, 13 | 11, 11 |
+| ground | 30, 35 | 13, 14 | 10, 12 | |
+| crystals (12 seconds behind it, 60 m away) | 45, 50 | 18, 22 | 13, 14 | 13, 12 |
+| along (2 minutes old, 400 m away, all of the picture) | 107, 146 | 44, 69 | 25, 27 | 18, 20 |
 
-In step best: above 19, evening 24, night 19, snow 15, rain 15, drizzle 15, inside a cloud 35. Everything is ready after
-1.1 to 1.8 seconds, the first picture and the stand-in included. The aircraft's meshes take 3 MB on the card, the grain 13 MB.
+These are middles. One frame in twenty took up to twice as long, and single ones far longer, also with nothing but the
+stand-in to draw. In step best: above 19 and 20, evening 24 and 25, night 19, snow, rain and drizzle 15, inside a cloud 35
+and 36. An earlier version was measured in WebKit on the same Mac too: good, along 54, behind 17, ground 14. Everything is
+ready after 1.1 to 1.8 seconds, the first picture and the stand-in included. By their sizes the aircraft's meshes take
+3 MB on the card and the grain 13 MB.
 
-Vapour is soft, so good looks like best unless one stops the picture, and even least holds up in motion. A trail that
-fills the picture is what costs. On built-in graphics that means least for close views and good for the view from the
-ground, chosen by measuring. If that is not enough, an old trail could be kept in a volume that lies still in the air and is
-renewed slice by slice, because nothing in it changes quickly.
+Vapour is soft, so in still pictures good is hard to tell from best. Least loses the small lumps and shows a few broken
+rims far away; half a second of it, looked at frame by frame, moves as steadily as good. A trail that fills the picture is
+what costs. For built-in graphics, on which nothing was measured, start with least for close views and good for the view
+from the ground, and choose by measuring. If that is not enough, an old trail could be kept in a volume that lies still in
+the air and is renewed slice by slice, because nothing in it changes quickly. That is an idea, not a part of this draft.
 
 ## What is weak
 
