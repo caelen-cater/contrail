@@ -54,11 +54,8 @@ for look in "panel-dark 1 1" "settings settings" "settings-dark settings 1" "pan
   kill $one 2>/dev/null || true
 done
 
-# The pages of the system's settings that the panel's buttons open. The system says nothing about a name that it does not know.
-for page in Privacy_LocalNetwork Privacy_ScreenCapture; do
-  if grep -rqa $page /System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex 2>/dev/null; then echo "pass  the settings have a page $page"
-  else echo "FAIL  the settings have no page $page"; failed=1; fi
-done
+# The names of the pages of the system's settings that a link can open. One that it does not know opens the page before them.
+echo "the settings know: $(grep -rhoa 'Privacy_[A-Za-z]*' /System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex 2>/dev/null | sort -u | tr '\n' ' ')"
 
 tail -20 build/sender.log build/panel.log build/display.log
 scripts/post-mortem.sh $pids

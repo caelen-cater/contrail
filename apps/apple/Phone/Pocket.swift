@@ -312,6 +312,7 @@ final class Pocket {
         if let name = staged.value("NAME") { sender.rename(name) }
         if staged.value("ROLE") == "display" { beDisplay() }
         let puppet = Puppet(display: host?.model, sender: sender)
+        puppet.trouble = { [weak self] in self?.sharing.trouble }
         puppet.more["open"] = { [weak self] link in
             guard let self else { return }
             await sharing.reach { await $0.open(link: link) }

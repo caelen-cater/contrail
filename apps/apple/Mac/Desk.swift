@@ -195,6 +195,7 @@ final class Desk {
         // The app itself does not exist yet while this is being made.
         if staged.value("WINDOW") != nil { DispatchQueue.main.async { self.showWindow(isDisplay: self.host != nil) } }
         let puppet = Puppet(display: host?.model, sender: sender)
+        puppet.trouble = { [weak self] in self?.sharing.trouble }
         puppet.more["mirror"] = { [weak self] _ in
             guard let self, let link = display else { return }
             share.pattern()

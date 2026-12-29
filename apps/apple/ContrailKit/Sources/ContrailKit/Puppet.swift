@@ -10,6 +10,8 @@ public final class Puppet {
     private let sender: SenderModel?
     /// Commands that only the app itself can carry out, such as sharing a screen.
     public var more: [String: @MainActor (String) async throws -> Void] = [:]
+    /// What stands in the way of what was to be shown last.
+    public var trouble: (() -> ShareFailure?)?
     /// What only the app itself can measure.
     public var counts: [String: Double] = [:]
 
@@ -65,6 +67,7 @@ public final class Puppet {
     private func state() -> [String: Any] {
         var state: [String: Any] = [:]
         if !counts.isEmpty { state["counts"] = counts }
+        state["trouble"] = trouble?().map { "\($0.reason) \($0.detail ?? "")" }
         if let display {
             state["name"] = display.name
             state["phase"] = display.phase.rawValue

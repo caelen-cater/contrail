@@ -28,6 +28,8 @@ mirror() { # the port of the sender
   display=$(SOUND=1 scripts/linux-inside.sh "$receiver" $relay $films)
   { ONLY='let in|a mirror shows' bun scripts/cast.ts $1 "$display" http://127.0.0.1:$films -- true && sleep 15 && bun scripts/seen.ts contrail; } || failed=1
   bun scripts/tell.ts $1 leave > /dev/null || true
+  # The next one writes another.
+  [ $failed = 0 ] || inside tail -c 4000 /tmp/receiver.log
   display=$(scripts/linux-inside.sh "$receiver" $relay $films)
 }
 
@@ -52,6 +54,5 @@ if [ -d $built/Debug-iphonesimulator/Contrail.app ]; then
   mirror $phone
 fi
 
-[ $failed = 0 ] || inside tail -c 6000 /tmp/receiver.log
 scripts/post-mortem.sh $pids
 exit $failed
