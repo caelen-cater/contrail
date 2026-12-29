@@ -192,7 +192,7 @@ vec3 townsAt(vec3 at, float y) {
 
 // Thin vapour that hangs about the clouds of a layer, in shreds and swathes: where they have dissolved, over the gaps between them, along
 // their foot. It is as flat as the air is still, so a ray looks for it only where it goes through one of a few heights.
-const float HANGS[5] = float[5](-330.0, -140.0, 30.0, 300.0, 690.0);
+float hangsAt(int k) { return k < 2 ? (k < 1 ? -330.0 : -140.0) : k < 3 ? 30.0 : k < 4 ? 300.0 : 690.0; } // no table: cards keep one that a loop looks into in slow memory
 float mistAt(int n, vec3 q, int which, float wide, float t) {
   float k = float(which); vec2 p = q.xz / 16000.0 + vec2(0.37, 0.19) * k; // all of these fit into the piece of sky that repeats
   float deep = shellAt(n, q).r / cloudForm[n].x, beside = smoothstep(-430.0, -40.0, deep); if (deep > 20.0) return 0.0;
@@ -236,13 +236,14 @@ void main() {
     vec3 dim = cloudOver.x > 0.0 ? toneAt(0, 7, vec2(0.0)) * PI * 0.9 : vec3(0.0); float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under, west; float thin_ = 1.0;
 
     float t = start + luck * (within < 0 ? max(12.0, start * 0.004) : 2.5), before = start, cloud = -1.0;
-    // Where the ray goes through that vapour, the nearest first.
-    float hangs[5]; bool upwards = mu > 0.0;
-    for (int k = 0; k < hanging; k++) { float high = (foot + HANGS[upwards ? k : 4 - k] * cloudForm[m].x) * 1e-3, h = eyeUp.w * 1e-3; hangs[k] = high > h ? (mu > edge || h < 0.0 ? meets(h, mu, high, true) * 1e3 : -1.0) : mu < 0.0 ? meets(h, mu, high, false) * 1e3 : -1.0; }
+    bool upwards = mu > 0.0; float h_ = eyeUp.w * 1e-3;
     for (int i = 0; i < int(effort.x) + 5; i++) {
-      if (hung < hanging && (t > hangs[hung] || t > last || i >= int(effort.x))) {
-        float to = hangs[hung]; int which = upwards ? hung : 4 - hung; hung++; if (to <= 0.0 || to > 7e4) { i--; continue; }
-        vec3 at = eye + ray * to, q = airOf(m, at, heightOf(at)); float much = (1.0 - smoothstep(0.0, 200.0, cloudFade[m].x)) * (which < 2 ? 0.8 : 1.0) * smoothstep(0.0, 140.0, abs(eyeUp.w - foot - HANGS[which] * cloudForm[m].x)) * below, thick = much > 0.01 ? much * mistAt(m, q, which, to * pixel, to) : 0.0; i--; if (thick < 1e-3) { if (eyeUp.w > foot) { far += to * 1e-4 * through_; sum += 1e-4 * through_; } continue; } // its place is told even where there is none, or what gathers would tear between the two
+      // Where the ray goes through that vapour next, the nearest first.
+      int which = upwards ? hung : 4 - hung; float hang_ = hangsAt(which) * cloudForm[m].x, high_ = (foot + hang_) * 1e-3, to = 1e9;
+      if (hung < hanging) to = high_ > h_ ? (mu > edge || h_ < 0.0 ? meets(h_, mu, high_, true) * 1e3 : -1.0) : mu < 0.0 ? meets(h_, mu, high_, false) * 1e3 : -1.0;
+      if (hung < hanging && (t > to || t > last || i >= int(effort.x))) {
+        hung++; if (to <= 0.0 || to > 7e4) { i--; continue; }
+        vec3 at = eye + ray * to, q = airOf(m, at, heightOf(at)); float much = (1.0 - smoothstep(0.0, 200.0, cloudFade[m].x)) * (which < 2 ? 0.8 : 1.0) * smoothstep(0.0, 140.0, abs(eyeUp.w - foot - hang_)) * below, thick = much > 0.01 ? much * mistAt(m, q, which, to * pixel, to) : 0.0; i--; if (thick < 1e-3) { if (eyeUp.w > foot) { far += to * 1e-4 * through_; sum += 1e-4 * through_; } continue; } // its place is told even where there is none, or what gathers would tear between the two
         vec3 up = upAt(at); float a = 1.0 - exp(-thick / max(abs(dot(ray, up)), 0.12)), lit_ = lampAt(m, q).a * cloudOver.z;
         glow += through_ * a * (toneAt(m, 0, at.xz - eye.xz) * mix(0.016, 0.75 * tones[0] + 0.055, lit_) + toneAt(m, 5, at.xz - eye.xz) * mix(0.05, 0.13, lit_)); far += to * through_ * a; sum += through_ * a; through_ *= 1.0 - a; continue;
       }
