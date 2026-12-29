@@ -28,6 +28,8 @@ use crate::{
 const FIRST_ANSWER: Duration = Duration::from_secs(20);
 /// Both ends keep a broken connection for a minute, and what is on goes on.
 const COMING_BACK: Duration = Duration::from_secs(60);
+/// How many numbers a Contrail display takes before it gets a new code (PROTOCOL.md, section 10.3).
+const NUMBER_TRIES: u32 = 3;
 
 pub type Lines = mpsc::UnboundedReceiver<String>;
 
@@ -186,6 +188,12 @@ pub async fn play(displays: &mut Displays, wish: Wish) -> Result<()> {
         choice.code = Some(ask(&mut lines, &question, otherwise).await?);
     }
     let mut name = choice.name.clone();
+    if let Some(part) = &wish.on
+        && !part.contains("://")
+        && part.to_lowercase() != name.to_lowercase()
+    {
+        println!("Found {name}");
+    }
     if wish.leave && choice.needs_company() {
         bail!("{name} plays only while this computer is there. Leave out --leave.");
     }
@@ -205,6 +213,7 @@ pub async fn play(displays: &mut Displays, wish: Wish) -> Result<()> {
     let mut file = None;
     let mut shown: Option<Shown> = None;
     let mut asks_for_number = false;
+    let mut wrong_numbers = 0;
     let mut has_answered = false;
     let mut give_up = Some(Instant::now() + FIRST_ANSWER);
     let mut closer = 0..3;
@@ -264,6 +273,9 @@ pub async fn play(displays: &mut Displays, wish: Wish) -> Result<()> {
                             put_on(displays, &on, cast, wish.replace).await?;
                         }
                     }
+                    ConnectionState::Ended(BackendError::Refused) if wrong_numbers >= NUMBER_TRIES => {
+                        bail!(words::three_wrong_numbers(&name))
+                    }
                     ConnectionState::Ended(error) => bail!(words::refused(&error, &name)),
                 },
                 Some(BackendEvent::Playback(_, playback)) => {
@@ -311,6 +323,13 @@ pub async fn play(displays: &mut Displays, wish: Wish) -> Result<()> {
                     if let Some(what) = what {
                         let cast = cast(displays, &on, what, &wish, &mut file, &name).await?;
                         put_on(displays, &on, cast, true).await?;
+                    }
+                }
+                // The display says itself when it was the last try.
+                Some(BackendEvent::Refused(_, BackendError::Code)) if asks_for_number => {
+                    wrong_numbers += 1;
+                    if wrong_numbers < NUMBER_TRIES {
+                        screen.say(&format!("That is not the number. Look at {name} again."));
                     }
                 }
                 Some(BackendEvent::Refused(_, error)) => {

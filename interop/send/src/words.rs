@@ -150,6 +150,13 @@ pub fn doubt(display: &str) -> String {
     )
 }
 
+pub fn three_wrong_numbers(display: &str) -> String {
+    format!(
+        "Three wrong numbers. {} has a new code now. Try again with that.",
+        first(display)
+    )
+}
+
 /// A file can only be fetched over the network that both are on.
 pub fn elsewhere(display: &str) -> String {
     format!(

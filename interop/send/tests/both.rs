@@ -125,12 +125,19 @@ struct Room {
     link: String,
     /// What it was told to load.
     urls: Arc<Mutex<Vec<String>>>,
+    /// Every number that it showed, while nobody is in there.
+    numbers: Arc<Mutex<Vec<String>>>,
     tasks: JoinSet<()>,
 }
 
 impl Room {
-    /// It is on this network, or at a relay and nowhere else.
+    /// It is on this network, or at a relay and nowhere else. Somebody is in there, and
+    /// says yes to everybody.
     async fn start(name: &str, relay: Option<&str>) -> Self {
+        Self::open(name, relay, false).await
+    }
+
+    async fn open(name: &str, relay: Option<&str>, is_empty: bool) -> Self {
         let net = Net::new(&TlsOptions::default()).unwrap();
         let listener = bind(0).await.unwrap();
         let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
@@ -155,6 +162,8 @@ impl Room {
         let link = receiver.with(|receiver, _| receiver.offer().url).await;
         let urls = Arc::new(Mutex::new(Vec::new()));
         let loaded = urls.clone();
+        let numbers = Arc::new(Mutex::new(Vec::new()));
+        let showed = numbers.clone();
         let mut tasks = JoinSet::new();
         if relay.is_none() {
             let receiver = receiver.clone();
@@ -165,7 +174,10 @@ impl Room {
             while let Some(event) = events.recv().await {
                 let order = match event {
                     ReceiverEvent::Player(order) => order,
-                    // Somebody is in there, and says yes to everybody.
+                    ReceiverEvent::Prompt(Prompt { number, .. }) if is_empty => {
+                        showed.lock().unwrap().extend(number);
+                        continue;
+                    }
                     ReceiverEvent::Prompt(Prompt { id, .. }) => {
                         receiver
                             .with(move |receiver, now| receiver.answer(now, id, true, None))
@@ -202,6 +214,7 @@ impl Room {
         Self {
             link: link.unwrap().unwrap(),
             urls,
+            numbers,
             tasks,
         }
     }
@@ -269,6 +282,40 @@ async fn the_same_words_play_a_film_everywhere() {
         urls.len() == 1 && urls[0].starts_with("http://127.0.0.1:"),
         "{urls:?}"
     );
+}
+
+/// Another number than this one.
+fn another(number: &str) -> &str {
+    if number == "11" { "12" } else { "11" }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wrong_number_can_be_mended_twice() {
+    let folder = tempfile::tempdir().unwrap();
+    let film = "https://example.org/film.mp4";
+    let hall = Room::open("Hall", None, true).await;
+    let mut sender = Sender::start(folder.path(), &["play", film, "--on", &hall.link]);
+    sender.says("Type the number").await;
+    let number = hall.numbers.lock().unwrap()[0].clone();
+    sender.hears(another(&number)).await;
+    sender.says("That is not the number. Look at").await;
+    sender.hears(&number).await;
+    sender.says("Playing").await;
+    sender.hears("leave").await;
+    assert!(sender.ends().await);
+
+    let cellar = Room::open("Cellar", None, true).await;
+    let words = ["play", film, "--on", &cellar.link];
+    let mut sender = Sender::start(folder.path(), &words);
+    sender.says("Type the number").await;
+    let number = cellar.numbers.lock().unwrap()[0].clone();
+    for _ in 0..2 {
+        sender.hears(another(&number)).await;
+        sender.says("That is not the number").await;
+    }
+    sender.hears(another(&number)).await;
+    assert!(!sender.ends().await);
+    assert_eq!(*cellar.numbers.lock().unwrap(), [number]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

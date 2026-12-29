@@ -32,6 +32,8 @@ use crate::{store::Store, words::THE_DISPLAY};
 
 /// Everybody is asked at once, and again after one, three and seven seconds.
 const PATIENCE: Duration = Duration::from_secs(8);
+/// After the second time, whoever is on this network has most likely answered.
+const SETTLED: Duration = Duration::from_secs(2);
 
 /// The Contrail displays that this network has shown, by their keys, and whether with an
 /// address.
@@ -201,16 +203,23 @@ impl Displays {
                 needs_code: false,
             });
         }
-        let seen = async {
-            loop {
-                if let Some(device) = pick(&self.list().await, wanted) {
-                    return device;
-                }
-                while !matches!(self.next().await, Some(BackendEvent::Devices) | None) {}
+        let settled = self.began + SETTLED;
+        let over = Instant::now() + PATIENCE;
+        loop {
+            let now = Instant::now();
+            match pick(&self.list().await, wanted, now >= settled) {
+                Pick::One(device) => return Ok((*device).into()),
+                Pick::Several(names) => bail!(
+                    "Several displays have {wanted} in their name: {}. Use the whole name.",
+                    names.join(", ")
+                ),
+                Pick::None if now >= over => break,
+                Pick::None => {}
             }
-        };
-        if let Ok(device) = timeout(PATIENCE, seen).await {
-            return Ok(device.into());
+            let look_again = if now < settled { settled } else { over };
+            let news =
+                async { while !matches!(self.next().await, Some(BackendEvent::Devices) | None) {} };
+            let _ = timeout_at(look_again, news).await;
         }
         let list = self.list().await;
         if list.is_empty() {
@@ -405,18 +414,33 @@ fn look(io: ContrailIo, seen: Seen) -> Result<(), String> {
     Ok(())
 }
 
-/// The device with this name, or the only one that has it as a part of its own.
-fn pick(devices: &[Device], wanted: &str) -> Option<Device> {
+/// What a name leads to.
+#[derive(Debug)]
+enum Pick {
+    One(Box<Device>),
+    /// Their names.
+    Several(Vec<String>),
+    None,
+}
+
+/// The device with this name, or the only one that has it as a part of its own. That one
+/// only once the network has settled: the one with exactly this name may not have
+/// answered yet.
+fn pick(devices: &[Device], wanted: &str, settled: bool) -> Pick {
     let wanted = wanted.to_lowercase();
     let name = |device: &&Device| device.name.to_lowercase();
     if let Some(device) = devices.iter().find(|device| name(device) == wanted) {
-        return Some(device.clone());
+        return Pick::One(Box::new(device.clone()));
     }
-    let mut like = devices
+    let like: Vec<_> = devices
         .iter()
-        .filter(|device| name(device).contains(&wanted));
-    let first = like.next()?;
-    like.next().is_none().then(|| first.clone())
+        .filter(|device| settled && name(device).contains(&wanted))
+        .collect();
+    match like[..] {
+        [] => Pick::None,
+        [device] => Pick::One(Box::new(device.clone())),
+        _ => Pick::Several(like.iter().map(|device| device.name.clone()).collect()),
+    }
 }
 
 fn address(text: &str) -> Option<std::net::SocketAddr> {
@@ -430,5 +454,59 @@ fn this_computer() -> String {
     match name.unwrap_or_default().trim() {
         "" => "A computer".to_owned(),
         name => name.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use contrail_core::backend::Abilities;
+
+    fn devices(names: &[&str]) -> Vec<Device> {
+        let device = |name: &&str| Device {
+            key: DeviceKey {
+                system: "contrail".to_owned(),
+                id: (*name).to_owned(),
+            },
+            name: (*name).to_owned(),
+            kind: DeviceKind::Tv,
+            abilities: Abilities::default(),
+            needs_code: true,
+        };
+        names.iter().map(device).collect()
+    }
+
+    fn picked(names: &[&str], wanted: &str, settled: bool) -> Option<String> {
+        match pick(&devices(names), wanted, settled) {
+            Pick::One(device) => Some(device.name),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_whole_name_is_taken_at_once_and_never_for_another() {
+        assert_eq!(picked(&["Oslo TV"], "oslo", false), None);
+        assert_eq!(
+            picked(&["Oslo TV", "Oslo"], "oslo", false).as_deref(),
+            Some("Oslo")
+        );
+        assert_eq!(
+            picked(&["Oslo TV"], "oslo", true).as_deref(),
+            Some("Oslo TV")
+        );
+    }
+
+    #[test]
+    fn several_with_the_same_part_are_named() {
+        let names = ["Living room", "Living room 2", "Attic"];
+        assert!(matches!(
+            pick(&devices(&names), "living", false),
+            Pick::None
+        ));
+        let Pick::Several(like) = pick(&devices(&names), "living", true) else {
+            panic!("one of two was taken");
+        };
+        assert_eq!(like, names[..2]);
+        assert!(matches!(pick(&devices(&names), "bed", true), Pick::None));
     }
 }
