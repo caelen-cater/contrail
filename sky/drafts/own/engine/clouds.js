@@ -68,10 +68,38 @@ void main() {
   vec3 at = vec3(vAt, uHigh / uSize);
   vec2 bend = vec2(textureLod(uDetail, at * 19.0, 0.0).b, textureLod(uDetail, at * 19.0 + vec3(0.37, 0.61, 0.13), 0.0).b) - 0.5;
   bend += (vec2(textureLod(uDetail, at * 47.0, 0.0).b, textureLod(uDetail, at * 47.0 + vec3(0.71, 0.23, 0.53), 0.0).b) - 0.5) * 0.45;
-  vec2 near = textureLod(uHeap, vAt + bend * 330.0 / uSize, 0.0).rg;
-  float d = near.x > 0.0 ? -log(near.x) * ${MELT}.0 : 500.0;
+  // Between the points of the heap it is distances that have to be mixed, not their exponentials, or every point leaves a dent.
+  ivec2 wide = textureSize(uHeap, 0); vec2 spot = (vAt + bend * 330.0 / uSize) * vec2(wide) - 0.5, part = fract(spot); float d = 0.0, kind = 0.0;
+  for (int i = 0; i < 4; i++) {
+    ivec2 c = ivec2(i & 1, i >> 1);
+    vec2 near = texelFetch(uHeap, ((ivec2(floor(spot)) + c) % wide + wide) % wide, 0).rg, w = mix(1.0 - part, part, vec2(c));
+    d += w.x * w.y * (near.x > 0.0 ? clamp(-log(near.x) * ${MELT}.0, -${LOW}.0, 500.0) : 500.0); kind += w.x * w.y * (near.x > 0.0 ? near.y / near.x : 0.5);
+  }
   d += (0.62 - textureLod(uDetail, at * 13.0, 1.0).r) * 120.0;
-  ink = vec4(clamp((d + ${LOW}.0) / ${WIDE}.0, 0.0, 1.0), near.x > 0.0 ? near.y / near.x : 0.5, 0.0, 1.0);
+  ink = vec4(clamp((d + ${LOW}.0) / ${WIDE}.0, 0.0, 1.0), kind, 0.0, 1.0);
+}`
+
+// How far a ray may go without a look, for every cell of a coarse grid: first which cells hold a cloud, or could once it
+// has swollen, then again and again the way from one cell to the next.
+const CELLS = [128, 16], ROUNDS = 9
+const HELD = `
+uniform sampler3D uShape; uniform float uLayer; in vec2 vAt; out vec4 ink;
+void main() {
+  ivec3 size = textureSize(uShape, 0), each = size / ivec3(${CELLS[0]}, ${CELLS[0]}, ${CELLS[1]}), from = ivec3(ivec2(gl_FragCoord.xy), int(uLayer)) * each; float near = 1.0;
+  for (int x = 0; x < each.x; x++) for (int y = 0; y < each.y; y++) for (int z = 0; z < each.z; z++) near = min(near, texelFetch(uShape, from + ivec3(x, y, z), 0).r);
+  ink = vec4(near * ${WIDE}.0 - ${LOW}.0 < 170.0 ? 0.0 : 1.0);
+}`
+const FREE = `
+uniform sampler3D uCells; uniform float uLayer; uniform vec2 uCell; in vec2 vAt; out vec4 ink;
+void main() {
+  ivec3 here = ivec3(ivec2(gl_FragCoord.xy), int(uLayer)); float way = 1.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+    ivec3 there = here + ivec3(x, y, z);
+    if (there.z < 0 || there.z >= ${CELLS[1]}) continue;
+    there.xy = (there.xy + ${CELLS[0]}) % ${CELLS[0]};
+    way = min(way, texelFetch(uCells, there, 0).r + length(vec3(x, y, z) * uCell.xxy) / 2550.0);
+  }
+  ink = vec4(way);
 }`
 
 /** What any other shader needs to ask the clouds. */
@@ -158,8 +186,8 @@ const LIT_AROUND = COARSE + `
 
 // One picture of the clouds, smaller than the display: light and what is left of what is behind, and how far away it is.
 const MARCH = CLOUD + `
-uniform sampler2D uBlue;
-uniform mat3 uLook; uniform vec4 uSize; uniform vec2 uJitter; uniform float uFrame, uPixel, uStride;
+uniform sampler2D uBlue; uniform sampler3D uFree;
+uniform mat3 uLook; uniform vec4 uSize; uniform vec2 uJitter; uniform float uSpare; uniform float uFrame, uPixel, uStride;
 layout(location = 0) out vec4 ink; layout(location = 1) out vec4 depth;
 float lobe(float c, float g) { return 0.0795775 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5); }
 void main() {
@@ -191,7 +219,13 @@ void main() {
     float h = heightOf(at), px = t * uPixel, fine = max(4.0, t * uStride) * (1.0 + 2.5 * float(i) / float(STEPS));   // who is still under way late has to hurry
     if (h > roof + 1.0 && t > 1.0 && dot(ray, upAt(at)) > 0.0) break;
     vec2 s = shapeAt(at, h, max(0.0, log2(px / uGrain.x)));
-    if (s.x > 0.0) { wasAt = t; wasOut = s.x; t += max(s.x * 0.9, fine * 0.7); open = true; continue; }
+    if (s.x > 0.0) {
+      wasAt = t; wasOut = s.x; open = true;
+      // The balls were melted only so far around themselves: beyond that the coarse grid knows better.
+      t += max(min(s.x * 0.9, 140.0), fine * 0.7);
+      if (s.x > 120.0) t = max(t, wasAt + texture(uFree, inField(at, h)).r * 2346.0 - uSpare);
+      continue;
+    }
     vec4 c = carve(at, h, s, px);
     float body = c.x < 0.0 ? bodyAt(c.x, c.z, h, px) * c.w : 0.0;
     if (body < 1e-5) { wasAt = t; wasOut = max(c.x, 0.0); t += max(c.x * 0.6, fine * 0.5); open = true; continue; }
@@ -259,7 +293,7 @@ void main() {
     if (t < far) lessFar = less;
   }
   // Light comes into such air from the sides too, which nobody counts here: some of it always stays.
-  ink.rgb -= min(uKeyLight * lessFar, airTo(uEye + ray * max(far, 1.0)).rgb * 0.4) * (1.0 - left) + min(uKeyLight * less, domeTo(ray) * 0.4) * left;
+  ink.rgb -= min(uKeyLight * lessFar, airTo(uEye + ray * max(far, 1.0)).rgb * 0.4 * exp(-far * 2.5e-5)) * (1.0 - left) + min(uKeyLight * less, domeTo(ray) * 0.4) * left;
 #endif
 }`
 
@@ -307,6 +341,18 @@ export function clouds(kit, { seed, weather, fineness }) {
   })
   tasks.push(() => { mips(uShape); drop(heap); gl.deleteBuffer(room); gl.deleteVertexArray(heaps) })
 
+  const cell = [size / CELLS[0], (roof - foot) / CELLS[1]], cells = [0, 1].map(() => texture({ kind: 'r8', width: CELLS[0], height: CELLS[0], deep: CELLS[1], wrap: 'repeat', tall: true, near: true }))
+  const held = program('held', HELD), free = program('free', FREE)
+  for (let round = 0; round <= ROUNDS; round++) tasks.push(() => {
+    for (let i = 0; i < CELLS[1]; i++) {
+      into([cells[round % 2], i])
+      if (round) free.use({ uCells: cells[(round + 1) % 2], uLayer: i, uCell: cell }); else held.use({ uShape, uLayer: i })
+      cover()
+    }
+  })
+  tasks.push(() => drop(cells[(ROUNDS + 1) % 2]))
+  const uFree = cells[ROUNDS % 2]
+
   const uLit = texture({ kind: 'rgba8', width: litAcross, height: litAcross, deep: litTall, wrap: 'repeat', tall: true })
   const litSun = program('litSun', LIT_SUN), litAround = program('litAround', LIT_AROUND)
   const values = { uField: [1 / size, foot, 1 / (roof - foot), base], uGrain: [size / across, noise / 128, litTall] }
@@ -318,7 +364,7 @@ export function clouds(kit, { seed, weather, fineness }) {
     if (first) { gl.colorMask(false, true, true, false); litAround.use(all); cover() }
     gl.colorMask(true, true, true, true)
   }
-  return { field, tasks, litTall, shine, pictures: { uDetail, uShape, uLit }, values, drop: () => drop(uDetail, uShape, uLit) }
+  return { field, tasks, litTall, shine, pictures: { uDetail, uShape, uLit, uFree }, values: { ...values, uSpare: Math.hypot(cell[0], cell[0], cell[1]) }, drop: () => drop(uDetail, uShape, uLit, uFree) }
 }
 
 export const march = ({ steps, shafts }) => MARCH.replaceAll('STEPS', steps).replaceAll('SHAFTS', shafts)
