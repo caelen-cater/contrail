@@ -1,6 +1,6 @@
 // The views that the sky is judged by. Each turns a second into a moment. Bearings: 0 is north (-z), 90 east (+x).
 import { journey } from './src/journey.js'
-import { add, along, fallAt, less, mix, smooth, times, towards, upOf } from './src/math.js'
+import { add, along, EARTH, fallAt, less, mix, smooth, times, towards, unit, upOf } from './src/math.js'
 import { almanac } from './src/weather/almanac.js'
 import { change, weather, WEATHERS } from './src/weather/weather.js'
 
@@ -95,6 +95,23 @@ export const SHOTS = {
     if (closest === null) for (let r = 0; closest === null && r < 24000; r += 25) for (let k = 0; k < 8; k++) { const [x, , z] = towards(k * 45, 0).map(v => v * r); if (sky.depth(moment, [x, high, z]) > -150) { closest = [x, z, k * 45]; break } }
     const [x, z, way] = closest ?? [0, 0, 0], side = towards(way + 90, 0), at = add([x, high + fallAt(x, z), z], side, -220 + 26 * t)
     return { ...moment, time: 300 + t, camera: { position: at, forward: towards(way + 62, 7), fov: 55 }, sun: { towards: towards(way + 150, 34) }, flights: [] }
+  }),
+  /**
+   * A trail of any age, seen from the hill: ?shot=trail&age=600&away=14000&way=80&look=-97,34&fov=40&sun=178,52. `age`: seconds since the
+   * aircraft was where the camera looks, `away`: how far off that is over the ground, `way`: where it flew to, in degrees from the look.
+   */
+  trail: (t, sky) => {
+    const ask = new URLSearchParams(location.search), list = (name, or) => (ask.get(name) ?? or).split(',').map(Number), { hill } = sky.places, [bearing] = list('look', '-97'), age = +(ask.get('age') ?? 600), away = +(ask.get('away') ?? 14000), high = +(ask.get('high') ?? 10650)
+    const flat = towards(bearing + +(ask.get('way') ?? 80), 0), gone = SPEED * (age + t), ahead = unit([flat[0], -gone / EARTH, flat[2]]), [x, , z] = add(hill.at, towards(bearing, 0), away), look = ask.has('look') && list('look', '').length > 1 ? list('look', '') : [bearing, Math.atan2(high, away) * 57.3]
+    return {
+      time: 700 + t, camera: { position: hill.at, up: upOf(hill.at), forward: towards(...look), fov: +(ask.get('fov') ?? 40) }, sun: { towards: towards(...list('sun', '178,52')) }, moon: MOON, weather: { scene: ask.get('weather') ?? 'clear', seed: 5, wind: [8, 1.5], ...(ask.has('ice') ? { ice: +ask.get('ice') } : { ice: 0 }) },
+      flights: [{ position: add([x, fallAt(x, z) + high, z], [flat[0], -gone / (2 * EARTH), flat[2]], gone), forward: ahead, speed: SPEED, seed: +(ask.get('seed') ?? 5), until: age + 420, from: Math.max(0.13, age - 420), life: +(ask.get('life') ?? 1500), bold: +(ask.get('bold') ?? 1.25), unseen: age > 420 }],
+    }
+  },
+  /** Beside an aircraft or behind it, over the clouds: ?shot=flight&from=right,above,behind&to=right,above,behind (metres from the aircraft)&sun=24,27 */
+  flight: moving((t, sky) => {
+    const ask = new URLSearchParams(location.search), list = (name, or) => (ask.get(name) ?? or).split(',').map(Number), it = flight(t), [x, y, z] = list('from', '45,12,160'), [u, v, w] = list('to', '0,-3,0'), eye = add(it.position, [x, y, z])
+    return { time: 40 + t, camera: { position: eye, forward: less(add(it.position, [u, v, w]), eye), fov: +(ask.get('fov') ?? 48) }, sun: { towards: towards(...list('sun', '24,27')) }, moon: MOON, weather: { ...DECK, ...(ask.has('weather') ? { scene: ask.get('weather') } : {}) }, flights: [it] }
   }),
   /** For looking around: ?shot=free&at=x,height,z (metres from the town, height over the ground)&look=bearing,height&fov=50&sun=bearing,height&weather=fair */
   free: (t, sky) => {

@@ -1,11 +1,13 @@
 // Aircraft that cross a view now and then, and the trails of those that crossed before. Which there are follows from the
 // time and a seed alone: whoever looks at any moment sees a sky in which this has been going on all along.
-import { fallAt, less, towards } from '../math.js'
+import { EARTH, fallAt, less, towards, unit } from '../math.js'
 
 const SPEED = 236                                       // metres a second through the air
 const SEEN = 95_000                                     // metres: farther away a trail is lost in the air
 /** How long trails last, in seconds. Only a few lengths, because each has a table of its own. */
 const LIVES = [260, 620, 1250, 2100]
+/** How the wind draws old ones out: across the trail and along it, for each metre higher up. */
+const SHEARS = [[0.0027, 0.0068], [-0.0019, 0.0074], [0.0034, -0.0058], [-0.0025, -0.0066]]
 /**
  * The airways, as seen from the camera. `aside`: where on the horizon the middle of the way lies, in degrees to the right
  * of the way the camera looks, `far`: how far away that is, `way`: where the aircraft fly to, in the same degrees,
@@ -48,16 +50,18 @@ export function traffic(time, { at, bearing, seed = 7, from = 'ground', wind = [
   const flights = []
   WAYS[from].forEach(({ aside, far, way, high, every, chance, bold }, n) => {
     const out = towards(bearing + aside, 0), x = at[0] + out[0] * far, z = at[2] + out[2] * far, middle = [x, fallAt(x, z) + high, z]
-    const forward = towards(bearing + way, 0), longest = LIVES.at(-1) + SEEN / SPEED
+    const flat = towards(bearing + way, 0), longest = LIVES.at(-1) + SEEN / SPEED
     for (let k = Math.floor((time - longest) / every) - 1; k <= Math.ceil((time + SEEN / SPEED) / every); k++) {
       if (luck(seed, n, k, 1) > chance) continue
       const since = time - (k + 0.5 + 0.7 * (luck(seed, n, k, 2) - 0.5)) * every, life = LIVES[Math.min(LIVES.length - 1, Math.floor((damp * 0.75 + luck(seed, n, k, 3) * 0.4) * LIVES.length))]
       const gone = SPEED * since, begins = Math.max(0.13, (gone - SEEN) / SPEED), ends = Math.min(life, (gone + SEEN) / SPEED)
       if (gone < -SEEN || begins >= ends) continue
+      // It keeps its height over an earth that is round: far off it flies lower and downwards, or its trail would sink as it goes.
+      const forward = unit([flat[0], -gone / EARTH, flat[2]])
       // The trail lies still in the air, and the air moves.
-      const position = middle.map((v, i) => v + forward[i] * gone + [wind[0], 0, wind[1]][i] * since)
-      const side = less(middle, at), past = [side[0] + wind[0] * since, 0, side[2] + wind[1] * since], along = past[0] * forward[0] + past[2] * forward[2]
-      flights.push({ position, forward, speed: SPEED, seed: 1 + Math.floor(luck(seed, n, k, 4) * 6), from: begins, until: ends, life, bold, unseen: Math.abs(gone) > SEEN, since, near: Math.hypot(past[0] - forward[0] * along, past[2] - forward[2] * along) })
+      const position = middle.map((v, i) => v + [flat[0], -gone / (2 * EARTH), flat[2]][i] * gone + [wind[0], 0, wind[1]][i] * since)
+      const side = less(middle, at), past = [side[0] + wind[0] * since, 0, side[2] + wind[1] * since], along = past[0] * flat[0] + past[2] * flat[2]
+      flights.push({ position, forward, speed: SPEED, seed: 1 + Math.floor(luck(seed, n, k, 4) * 6), from: begins, until: ends, life, shear: SHEARS[Math.floor(luck(seed, n, k, 5) * SHEARS.length)], bold, unseen: Math.abs(gone) > SEEN, since, near: Math.hypot(past[0] - flat[0] * along, past[2] - flat[2] * along) })
     }
   })
   // The youngest are kept. In a list that is drawn from the front, the farthest has to come first.
