@@ -74,7 +74,7 @@ jobs:
       - run: npm install --no-save playwright@1.63.0 && npx playwright install chromium firefox webkit
         working-directory: e2e/graphics
       - name: Chromium
-        run: node e2e/graphics/try.mjs chromium tried/chromium "${QUERY:-steps=best,good,low,least&views=bay,beside,window,hill-noon do=auto&views=bay,beside,window}" 25
+        run: node e2e/graphics/try.mjs chromium tried/chromium "${QUERY:-steps=good&do=start&views=rim steps=best,good,low,least&views=bay,beside,window,along,hill-noon,w-rain do=auto&views=bay,beside,window steps=good&do=shaders}" 25
         env: { QUERY: '${{ inputs.query }}' }
       - name: Safari's WebKit
         if: always()
