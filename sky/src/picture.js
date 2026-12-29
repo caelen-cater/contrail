@@ -49,11 +49,13 @@ export function makeGlare(gl, steps = 6) {
 }
 
 // The eye gets used to what it sees, a little: worked out from this very picture, so that it can never lag behind.
-const FILM_CORNERS = `uniform sampler2D few; uniform vec2 adapt; out vec2 uv; flat out float open_;
+const FILM_CORNERS = `uniform sampler2D few; uniform vec2 adapt; uniform float night; out vec2 uv; flat out float open_;
 void main() {
-  float sum = 0.0;
-  for (int y = 0; y < 5; y++) for (int x = 0; x < 9; x++) sum += log2(0.002 + dot(textureLod(few, (vec2(x, y) + 0.5) / vec2(9.0, 5.0), 0.0).rgb, vec3(0.21, 0.72, 0.07)));
-  open_ = clamp(pow(adapt.x / exp2(sum / 45.0), adapt.y), 0.4, 3.0);
+  float sum = 0.0, square = 0.0;
+  for (int y = 0; y < 5; y++) for (int x = 0; x < 9; x++) { float l = log2(0.002 + dot(textureLod(few, (vec2(x, y) + 0.5) / vec2(9.0, 5.0), 0.0).rgb, vec3(0.21, 0.72, 0.07))); sum += l; square += l * l; }
+  float mean = sum / 45.0, spread = sqrt(max(square / 45.0 - mean * mean, 0.0)), want = adapt.x / exp2(mean);
+  // It opens in the dark, but what is white stays white. And where there is nothing but cloud or fog, that is a white one.
+  open_ = clamp(pow(want, want < 1.0 ? adapt.y * 0.9 : adapt.y) * mix(1.0, 2.1, smoothstep(0.22, 0.08, spread) * (1.0 - night)), 0.4, 3.0);
   uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
 }`
 const FILM = `in vec2 uv; flat in float open_; uniform sampler2D light, glare; uniform float night, golden, larger; uniform vec2 inner; layout(location = 0) out vec4 colour;
