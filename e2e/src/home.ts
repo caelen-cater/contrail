@@ -125,10 +125,11 @@ const tests: Record<string, (browser: Browser) => Promise<void>> = {
   async 'the pictures follow the hours, the weather and the view'(browser) {
     const { page, wrong } = await open(browser, 'lite=1&hour=12&weather=partly')
     const light = (): Promise<number> => page.evaluate(() => {
-      const small = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')!
+      const small = Object.assign(document.createElement('canvas'), { width: 32, height: 18 }).getContext('2d')!
       const front = [...document.querySelectorAll<HTMLCanvasElement>('.sky-scene-picture')].filter(canvas => canvas.style.visibility === 'visible').sort((a, b) => Number(b.style.zIndex) - Number(a.style.zIndex))[0]!
-      small.drawImage(front, 0, 0, 1, 1)
-      return small.getImageData(0, 0, 1, 1).data.slice(0, 3).reduce((a, b) => a + b)
+      small.imageSmoothingQuality = 'high'
+      small.drawImage(front, 0, 0, 32, 18)
+      return small.getImageData(0, 0, 32, 18).data.filter((_, i) => i % 4 < 3).reduce((a, b) => a + b)
     })
     await until('the picture', async () => (await box(page))['painted'] === 'picture', 5)
     const noon = await light(), set = (change: object): Promise<void> => page.evaluate(change => (window as unknown as { preview: { set(change: object): void } }).preview.set(change), change)
