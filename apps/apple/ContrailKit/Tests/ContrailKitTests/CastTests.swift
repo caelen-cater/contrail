@@ -157,6 +157,13 @@ import Testing
         #expect(room.display.devices.isEmpty)
     }
 
+    @Test func aDisplayGetsAnotherName() async throws {
+        let room = Room(), (sender, link) = try await ready(room)
+        try await until("the display to be remembered") { sender.known.map(\.name) == ["Kitchen TV"] }
+        room.display.change { $0.name = "Attic" }
+        try await until("the new name") { link.name == "Attic" && sender.known.map(\.name) == ["Attic"] }
+    }
+
     @Test func nonsenseIsRefusedHere() async throws {
         let sender = Room().sender("Ana")
         await sender.open(link: "https://example.org")
