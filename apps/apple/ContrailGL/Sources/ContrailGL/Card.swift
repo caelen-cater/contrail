@@ -34,7 +34,7 @@ public final class Card {
 
     // The pass that is being drawn, and what it has been told already.
     private var buffer: MTLCommandBuffer?, pass: MTLRenderCommandEncoder?, passFrame: Frame?, blit: MTLBlitCommandEncoder?
-    private var passShape = Shape(), passSize = (0, 0), count = 0, told = Told()
+    private var passShape = Shape(), passSize = (0, 0), passes = 0, count = 0, told = Told()
     private struct Told { var pipeline: ObjectIdentifier?, depth: Int = -1, images = [ObjectIdentifier?](repeating: nil, count: 64), samplers = [ObjectIdentifier?](repeating: nil, count: 64), viewport: MTLViewport?, scissor: MTLScissorRect?, offset: (Float, Float) = (0, 0), cull = false, blend: (Float, Float, Float, Float)? }
 
     // What is kept.
@@ -42,9 +42,9 @@ public final class Card {
     private struct Way: Hashable { var program: Int, shape: Shape, list: [List.Attribute], blend: [Int32], mask: Int32 }
     private var pipelines: [Way: MTLRenderPipelineState] = [:], depths: [Int: MTLDepthStencilState] = [:], samplers: [[Int32]: MTLSamplerState] = [:], functions: [String: MTLFunction] = [:]
     private var memory: Memory
-    private lazy var blank: [Image] = (0..<3).map(makeBlank)
+    private let blank: [Image]
     private lazy var one: MTLBuffer = { let values: [Float] = [0, 0, 0, 1]; return device.makeBuffer(bytes: values, length: 16)! }()
-    private var stretch: [Shape: MTLRenderPipelineState] = [:]
+    private var owns: [Own: MTLRenderPipelineState] = [:]
 
     // How far the card is.
     private let done = Done()
@@ -61,6 +61,7 @@ public final class Card {
         programs = try JSONDecoder().decode([Program].self, from: data)
         index = Dictionary(programs.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         memory = Memory(device)
+        blank = try Self.makeBlanks(device, queue)
         list = plain
         into = canvas
         from = canvas
@@ -341,17 +342,25 @@ public final class Card {
         copying().copy(from: texture, sourceSlice: 0, sourceLevel: spot.level, sourceOrigin: MTLOrigin(x: Int(w[0]), y: Int(w[1]), z: 0), sourceSize: MTLSize(width: Int(w[2]), height: Int(w[3]), depth: 1), to: to, destinationOffset: Int(w[5]), destinationBytesPerRow: row, destinationBytesPerImage: row * Int(w[3]))
     }
 
-    private func makeBlank(_ kind: Int) -> Image {
-        let own = Image(), shape = MTLTextureDescriptor()
-        own.kind = kind
-        shape.textureType = [.type2D, .type3D, .type2DArray][kind]
-        shape.pixelFormat = .rgba8Unorm
-        shape.usage = .shaderRead
-        own.texture = device.makeTexture(descriptor: shape)
-        var black: [UInt8] = [0, 0, 0, 255]
-        if kind == 1 { own.texture?.replace(region: MTLRegionMake3D(0, 0, 0, 1, 1, 1), mipmapLevel: 0, slice: 0, withBytes: &black, bytesPerRow: 4, bytesPerImage: 4) } else { own.texture?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, slice: 0, withBytes: &black, bytesPerRow: 4, bytesPerImage: 4) }
-        own.set(10241, 9728)
-        return own
+    /// One black pixel of each kind, for where a program looks and nobody has given it anything.
+    private static func makeBlanks(_ device: MTLDevice, _ queue: MTLCommandQueue) throws -> [Image] {
+        let black: [UInt8] = [0, 0, 0, 255]
+        guard let bytes = device.makeBuffer(bytes: black, length: 4, options: .storageModeShared), let buffer = queue.makeCommandBuffer(), let encoder = buffer.makeBlitCommandEncoder() else { throw Trouble("This card takes no commands") }
+        let all = [MTLTextureType.type2D, .type3D, .type2DArray].enumerated().map { kind, type in
+            let own = Image(), shape = MTLTextureDescriptor()
+            own.kind = kind
+            shape.textureType = type
+            shape.pixelFormat = .rgba8Unorm
+            shape.usage = .shaderRead
+            shape.storageMode = .private
+            own.texture = device.makeTexture(descriptor: shape)
+            own.set(10241, 9728)
+            if let texture = own.texture { encoder.copy(from: bytes, sourceOffset: 0, sourceBytesPerRow: 4, sourceBytesPerImage: 4, sourceSize: MTLSize(width: 1, height: 1, depth: 1), to: texture, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin()) }
+            return own
+        }
+        encoder.endEncoding()
+        buffer.commit()
+        return all
     }
 
     func sampler(_ how: [Int32]) -> MTLSamplerState {
@@ -384,6 +393,7 @@ public final class Card {
         endPass(); endCopying()
         guard let buffer else { return }
         self.buffer = nil
+        passes = 0
         memory.end()
         buffer.commit()
     }
@@ -400,10 +410,26 @@ public final class Card {
     private func endPass() { pass?.endEncoding(); pass = nil; passFrame = nil }
 
     private func clear(_ what: Int32) {
-        if able[3] { log("warning: a part of a picture was to be wiped, and all of it was") }
+        if able[3], what == 16384 { return fill() }
         if passFrame === into { endPass() }
         if what & 16384 != 0 { for (at, spot) in into.draws.enumerated() where spot >= 0 && into.spots[at].image != nil { into.wiped[at] = clearColour } }
         if what & 256 != 0, depthMask { into.wipedDepth = clearDepth }
+    }
+
+    /// Wipes a part of a picture: Metal only knows how to wipe all of it.
+    private func fill() {
+        if passFrame !== into || pass == nil { openPass(into, covers: false) }
+        guard let pass, let pipeline = ownPipeline(passShape, "fill"), let cut = cut() else { return }
+        pass.setRenderPipelineState(pipeline)
+        if passShape.depth != .invalid { pass.setDepthStencilState(depthState(7 << 1)) }
+        pass.setCullMode(.none)
+        pass.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(passSize.0), height: Double(passSize.1), znear: 0, zfar: 1))
+        pass.setScissorRect(cut)
+        var part = SIMD4<Float>(0, 0, 1, 1), tone = SIMD4<Float>(Float(clearColour.red), Float(clearColour.green), Float(clearColour.blue), Float(clearColour.alpha))
+        pass.setVertexBytes(&part, length: 16, index: 0)
+        pass.setFragmentBytes(&tone, length: 16, index: 0)
+        pass.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        told = Told()
     }
 
     /// Something is to be read that was wiped and not drawn on since.
@@ -421,6 +447,10 @@ public final class Card {
 
     private func openPass(_ frame: Frame, covers: Bool) {
         endPass(); endCopying()
+        // The system takes the card away from whoever keeps it busy for seconds with one command buffer. A picture that is made
+        // anew after a jump has hundreds of passes, and one of many has ten to twenty.
+        if passes >= 12 { commit() }
+        passes += 1
         let shape = MTLRenderPassDescriptor()
         passShape = Shape()
         passSize = (Int.max, Int.max)
@@ -471,12 +501,7 @@ public final class Card {
         }
         if told.cull != able[2] { pass.setCullMode(able[2] ? .back : .none); told.cull = able[2] }
         if told.viewport.map({ $0.originX != viewport.originX || $0.originY != viewport.originY || $0.width != viewport.width || $0.height != viewport.height }) ?? true { pass.setViewport(viewport); told.viewport = viewport }
-        var cut = MTLScissorRect(x: 0, y: 0, width: passSize.0, height: passSize.1)
-        if able[3] {
-            cut.x = min(scissor.x, passSize.0); cut.y = min(scissor.y, passSize.1)
-            cut.width = min(scissor.width, passSize.0 - cut.x); cut.height = min(scissor.height, passSize.1 - cut.y)
-            if cut.width == 0 || cut.height == 0 { return nil }
-        }
+        guard let cut = cut() else { return nil }
         if told.scissor.map({ $0.x != cut.x || $0.y != cut.y || $0.width != cut.width || $0.height != cut.height }) ?? true { pass.setScissorRect(cut); told.scissor = cut }
         if able[0], factors.contains(where: { $0 >= 32769 && $0 <= 32772 }), told.blend.map({ $0 != blendColour }) ?? true { pass.setBlendColor(red: blendColour.0, green: blendColour.1, blue: blendColour.2, alpha: blendColour.3); told.blend = blendColour }
 
@@ -500,6 +525,13 @@ public final class Card {
             if list.attributes[place].on, let memory = list.numbers[place]?.memory { pass.setVertexBuffer(memory, offset: list.offsets[place], index: 16 + place) } else { pass.setVertexBuffer(one, offset: 0, index: 16 + place) }
         }
         return pass
+    }
+
+    /// The part of the picture that may be drawn on, or nil when there is nothing of it.
+    private func cut() -> MTLScissorRect? {
+        guard able[3] else { return MTLScissorRect(x: 0, y: 0, width: passSize.0, height: passSize.1) }
+        let x = min(scissor.x, passSize.0), y = min(scissor.y, passSize.1), width = min(scissor.width, passSize.0 - x), height = min(scissor.height, passSize.1 - y)
+        return width > 0 && height > 0 ? MTLScissorRect(x: x, y: y, width: width, height: height) : nil
     }
 
     private func covers(_ frame: Frame) -> Bool {
@@ -600,7 +632,7 @@ public final class Card {
         }
         let frame = into
         openPass(frame, covers: false)
-        guard let pass, let pipeline = stretching(passShape) else { return }
+        guard let pass, let pipeline = ownPipeline(passShape, "look") else { return }
         pass.setRenderPipelineState(pipeline)
         pass.setViewport(MTLViewport(originX: Double(w[4]), originY: Double(w[5]), width: Double(wanted.0), height: Double(wanted.1), znear: 0, zfar: 1))
         var part = SIMD4<Float>(Float(w[0]) / Float(image.width), Float(w[1]) / Float(image.height), Float(w[2]) / Float(image.width), Float(w[3]) / Float(image.height))
@@ -611,21 +643,23 @@ public final class Card {
         endPass()
     }
 
-    private lazy var own: MTLLibrary? = try? device.makeLibrary(source: Self.stretch, options: nil)
-    private func stretching(_ shape: Shape) -> MTLRenderPipelineState? {
-        if let made = stretch[shape] { return made }
+    private struct Own: Hashable { var shape: Shape, name: String }
+    private lazy var own: MTLLibrary? = try? device.makeLibrary(source: Self.own, options: nil)
+    private func ownPipeline(_ shape: Shape, _ name: String) -> MTLRenderPipelineState? {
+        if let made = owns[Own(shape: shape, name: name)] { return made }
         let how = MTLRenderPipelineDescriptor()
         how.vertexFunction = own?.makeFunction(name: "corner")
-        how.fragmentFunction = own?.makeFunction(name: "look")
+        how.fragmentFunction = own?.makeFunction(name: name)
+        how.rasterSampleCount = shape.samples
         for (at, format) in shape.colours.enumerated() { how.colorAttachments[at].pixelFormat = format }
         how.depthAttachmentPixelFormat = shape.depth
         let made = try? device.makeRenderPipelineState(descriptor: how)
-        stretch[shape] = made
+        owns[Own(shape: shape, name: name)] = made
         return made
     }
 
-    /// Lays a picture over another at another size. The rows of both begin at the foot.
-    static let stretch = """
+    /// `look` lays a picture over another at another size, and the rows of both begin at the foot. `fill` wipes.
+    private static let own = """
     #include <metal_stdlib>
     using namespace metal;
     struct Corner { float4 at [[position]]; float2 uv; };
@@ -634,6 +668,8 @@ public final class Card {
         return { float4(c.x * 2 - 1, 1 - c.y * 2, 0, 1), mix(part.xy, part.zw, c) };
     }
     fragment float4 look(Corner in [[stage_in]], texture2d<float> picture [[texture(0)]], sampler how [[sampler(0)]]) { return picture.sample(how, in.uv); }
+    struct Four { float4 a [[color(0)]]; float4 b [[color(1)]]; float4 c [[color(2)]]; float4 d [[color(3)]]; };
+    fragment Four fill(constant float4 &tone [[buffer(0)]]) { return { tone, tone, tone, tone }; }
     """
 }
 

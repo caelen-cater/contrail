@@ -28,9 +28,9 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends glslang-tools spirv-cross
       - run: node apps/apple/ContrailGL/tools/words.mjs --check
       - run: bun test apps/apple/ContrailGL/tools
-      - run: bun apps/apple/ContrailGL/tools/make.mjs engine
+      - run: bun apps/apple/ContrailGL/tools/make.mjs $PWD/made
       - uses: actions/upload-artifact@v7
-        with: { name: 'engine-${{ inputs.machine }}', path: "engine\n!engine/work", retention-days: 1 }
+        with: { name: 'engine-${{ inputs.machine }}', path: "made\n!made/work", retention-days: 1 }
 
   try:
     name: From a triangle to a sky
@@ -41,15 +41,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { name: 'engine-${{ inputs.machine }}', path: apps/apple/ContrailGL/build/engine }
+        with: { name: 'engine-${{ inputs.machine }}', path: apps/apple/ContrailGL/build }
       - run: swift build -c release
       - run: swift test
       - run: xcrun metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
-      - run: scripts/metallib.sh build/engine
+      - run: scripts/metallib.sh build
       - name: Draw
         env: { ASKED: '${{ inputs.try }}' }
         run: |
-          printf '%s\n' "${ASKED:-triangle;sky good 960x540 hill-noon,bay,beside}" | tr ';' '\n' | while read -r words; do echo "== $words"; .build/release/gl-try build/engine build/pictures $words || echo "$words" >> build/failed; done
+          printf '%s\n' "${ASKED:-triangle;parts;sky good 960x540 hill-noon,bay,beside}" | tr ';' '\n' | while read -r words; do echo "== $words"; .build/release/gl-try build build/pictures $words || echo "$words" >> build/failed; done
           [ ! -f build/failed ]
       - if: always()
         uses: actions/upload-artifact@v7

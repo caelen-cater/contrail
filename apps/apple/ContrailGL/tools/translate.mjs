@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const TYPES = { float: 5126, vec2: 35664, vec3: 35665, vec4: 35666, int: 5124, bool: 35670, mat3: 35675, mat4: 35676 }
+const TYPES = { float: 5126, vec2: 35664, vec3: 35665, vec4: 35666, int: 5124, uint: 35670, /* a yes or no lies there as a whole number */ mat3: 35675, mat4: 35676 }
 const run = (tool, words) => {
   const { status, stdout, stderr, error } = spawnSync(tool, words, { encoding: 'utf8', maxBuffer: 1 << 28 })
   if (error) throw new Error(`${tool} is missing. brew install glslang spirv-cross, or apt install glslang-tools spirv-cross`)
@@ -63,6 +63,6 @@ export function translate(programs, into) {
     const from = largest.members.length
     list.push({ id, name, vertex: functions[0], fragment: functions[1], bytes: largest.size, uniforms, images: images.map((image, i) => [from + i, ...image]), blocks: [corners.block === undefined ? -1 : Number(corners.block), points.block === undefined ? -1 : Number(points.block)], corners: corners.corners, covers: COVERS.test(vertex) && !/\bdiscard\b/.test(fragment) })
   }
-  writeFileSync(join(into, 'programs.json'), JSON.stringify(list))
+  writeFileSync(join(into, 'engine/programs.json'), JSON.stringify(list))
   return { programs: list.length, functions: written.size }
 }

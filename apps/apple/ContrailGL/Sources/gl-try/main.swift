@@ -1,6 +1,7 @@
 // Draws with the sky's engine and no browser, step by step, and leaves pictures and numbers.
 //
-//   gl-try <folder of tools/make.mjs, with engine.metallib> <where the pictures go> triangle
+//   gl-try <folder of tools/make.mjs, with try/engine.metallib> <where the pictures go> triangle
+//   gl-try … parts
 //   gl-try … sky <quality> <width>x<height> <shot@second,shot@second,…> [parts left out]
 //   gl-try … pace <quality> <width>x<height> <shot,shot,…> [frames]
 import ContrailGL
@@ -17,10 +18,10 @@ func file(_ name: String) -> URL { folder.appending(path: name) }
 guard let device = MTLCreateSystemDefaultDevice() else { print("no card"); exit(2) }
 let families: [(String, MTLGPUFamily)] = [("apple2", .apple2), ("apple3", .apple3), ("apple5", .apple5), ("apple7", .apple7), ("mac2", .mac2), ("metal3", .metal3)]
 print("card: \(device.name), \(families.filter { device.supportsFamily($0.1) }.map(\.0).joined(separator: " "))")
-let card = try Card(device: device, library: device.makeLibrary(URL: file("engine.metallib")), programs: Data(contentsOf: file("programs.json")))
+let card = try Card(device: device, library: device.makeLibrary(URL: file("try/engine.metallib")), programs: Data(contentsOf: file("engine/programs.json")))
 nonisolated(unsafe) var mistakes = 0
-let machine = try Machine(card: card, script: file("try.js")) { line in if line.hasPrefix("error") { mistakes += 1; if mistakes > 40 { return } }; print(line) }
-let programs = try String(contentsOf: file("programs.json"), encoding: .utf8)
+let machine = try Machine(card: card, script: file("try/try.js")) { line in if line.hasPrefix("error") { mistakes += 1; if mistakes > 40 { return } }; print(line) }
+let programs = try String(contentsOf: file("engine/programs.json"), encoding: .utf8)
 
 func save(_ name: String) throws {
     let (width, height, bytes) = card.picture(), row = width * 4
@@ -38,7 +39,7 @@ func size(_ word: String) -> (Int, Int) { let parts = word.split(separator: "x")
 func begin(_ quality: String, _ size: (Int, Int), without: String = "") throws {
     let from = Date()
     try machine.queue.sync {
-        let land = try Data(contentsOf: file("land-7.bin"), options: .alwaysMapped), note = try String(contentsOf: file("land-7.json"), encoding: .utf8)
+        let land = try Data(contentsOf: file("try/land.bin"), options: .alwaysMapped), note = try String(contentsOf: file("try/land.json"), encoding: .utf8)
         machine.inside { $0.call("begin", card: true, [programs, size.0, size.1, quality, $0.reads(land), note, without]) }
     }
     while true {
@@ -57,6 +58,10 @@ switch what {
 case "triangle":
     machine.queue.sync { machine.inside { $0.call("triangle", card: true, [programs, 640, 360]) }; card.settle() }
     try save("triangle")
+case "parts":
+    let wrong = machine.queue.sync { () -> String in var text = "nothing was drawn"; machine.inside { text = $0.call("small", card: true, [programs])?.toString() ?? text }; return text }
+    if !wrong.isEmpty { print("error: not as in a browser:\n\(wrong)"); exit(1) }
+    print("all small things are as in a browser")
 case "sky":
     try begin(words[4], size(words[5]), without: words.count > 7 ? words[7] : "")
     for shot in words[6].split(separator: ",") {
