@@ -19,6 +19,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import org.json.JSONArray
+import sh.contrail.sky.Crop
 import sh.contrail.sky.Kind
 import sh.contrail.sky.Look
 import sh.contrail.sky.Moment
@@ -87,12 +88,8 @@ class Pictures(private val assets: AssetManager, private val pack: Pack = Pack.D
             val image = assets.open("${pack.folder}/${still.file}").use { BitmapFactory.decodeStream(it) } ?: throw IllegalStateException("${still.file} is no picture")
             paint.alpha = if (i == mixture.lastIndex) left else (255 * share).roundToInt().coerceAtMost(left)
             left -= paint.alpha
-            // The foot of the picture is kept, and across an upright display the place where the low sun stands.
-            val by = max(whole.width / image.width.toFloat(), whole.height / image.height.toFloat())
-            val wide = image.width * by
-            val high = image.height * by
-            val at = (whole.width / 2f - wide * place(whole.width / whole.height.toFloat())).coerceIn(whole.width - wide, 0f)
-            canvas.drawBitmap(image, null, RectF(at, whole.height - high, at + wide, whole.height.toFloat()), paint)
+            val at = Crop.of(whole.width, whole.height, image.width, image.height)
+            canvas.drawBitmap(image, null, RectF(at.left, at.top, at.left + at.width, at.top + at.height), paint)
             image.recycle()
         }
         val look = looks(whole, moment.height)
@@ -108,12 +105,6 @@ class Pictures(private val assets: AssetManager, private val pack: Pack = Pack.D
 
         /** No picture shows more pixels than this along the longer side of the display. */
         private const val LARGEST = 1920f
-
-        /** Where in the width of a picture the middle of the display is. */
-        private fun place(aspect: Float): Float {
-            val t = ((aspect - .8f) / .8f).coerceIn(0f, 1f)
-            return .42f + .08f * t * t * (3 - 2 * t)
-        }
 
         /** The skies of the page that sends, by the height of the sun in each (apps/web/tools/skies.mjs). The one in the evening light does for the morning as well. */
         private fun quiet(shape: String) = Stills(

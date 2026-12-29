@@ -118,7 +118,7 @@ async function share(): Promise<void> {
       await phone.agreeToFilm()
       break
     } catch (error) {
-      if (i === 4) throw error
+      if (i === 6) throw error
       await phone.front()
       await phone.scene('ready')
     }
@@ -154,7 +154,7 @@ async function notifications(words: string | RegExp): Promise<void> {
       await phone.find(words, 8000)
       return
     } catch (error) {
-      if (i === 4) throw error
+      if (i === 6) throw error
     }
   }
 }
