@@ -82,18 +82,22 @@ export async function shared(): Promise<Shared> {
   }
 }
 
-/** The skies that stand in for the live one, which is all the page that sends shows of them. */
+/** The skies that the page that sends begins with, before the living one and where there is none. They are its own: apps/web/tools/skies.mjs. */
 const FIRST_SKIES = /^sky-(dawn|day|gold|dusk|night)-(tall|wide)\.webp$/
+const FIRST = join(root, 'apps/web/skies')
 
 if (import.meta.main) {
   const out = process.argv[2]
   if (!out) throw new Error('bun shared.ts <folder>')
   const all = await shared()
-  const wanted = (path: string): boolean => path.startsWith(all.sceneFolder) || path === all.first.slice(1)
+  const wanted = (path: string): boolean => path.startsWith(all.skyFolder) || path === all.first.slice(1)
   const skies: Record<string, string> = {}
-  for (const [name, path] of all.named) {
+  for (const name of (await readdir(FIRST)).sort()) {
     const sky = FIRST_SKIES.exec(name)
-    if (sky) skies[`${sky[1]}-${sky[2]}`] = path
+    if (!sky) continue
+    const bytes = new Uint8Array(await Bun.file(join(FIRST, name)).arrayBuffer()), path = `/assets/${name.replace('.webp', `.${hashOf(bytes)}.webp`)}`
+    all.files.set(path.slice(1), bytes)
+    skies[`${sky[1]}-${sky[2]}`] = path
   }
   const font = all.named.get('contrail-sans.woff2')!
   const kept = new Set([font, ...Object.values(skies)].map(path => path.slice(1)))
@@ -102,5 +106,5 @@ if (import.meta.main) {
     await mkdir(dirname(join(out, path)), { recursive: true })
     await Bun.write(join(out, path), body)
   }
-  console.log(JSON.stringify({ font, first: all.first, scene: all.scene, skies }))
+  console.log(JSON.stringify({ font, first: all.first, scene: all.home, skies }))
 }

@@ -4,6 +4,6 @@ declare const __APP_VERSION__: string
 declare const __CORE_BUILT__: boolean
 
 declare module 'virtual:shared' {
-  /** Where the live sky is: the scene of the display's home screen, as the landing page has it. */
+  /** Where the living sky is: the scene of the display's home screen. */
   export const SCENE: string
 }

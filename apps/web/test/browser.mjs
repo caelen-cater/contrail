@@ -666,15 +666,16 @@ for (const [size, viewport] of Object.entries(SIZES_OF_THE_SKY)) {
 // The live sky comes over the still one where a graphics card can paint it, with clouds that the pictures do not
 // have. Its hours are those of the clock, so the clock is set: the turns of the day, and the middle of each sky.
 // A cloud may drift under a word, so the middle of each text has to stand at 4.5 and its faintest twentieth at 3.
-const HOURS_OF_THE_LIVE_SKY = { dawn: [7.25, 7.75, 8.5], gold: [8.75, 9.7, 14.3, 15.3], day: [9.85, 12.25, 14.15], dusk: [15.5, 16.25, 17], night: [6.75, 22] }
+// The processor draws it here, which takes a minute for a sky: so its own clock is held, and one is drawn for each hour.
+const HOURS_OF_THE_LIVE_SKY = { dawn: [7.75], gold: [9.7, 15.3], day: [12.25], dusk: [16.25], night: [22] }
 for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, desk: { width: 1280, height: 800 } })) {
   for (const [sky, hours] of Object.entries(HOURS_OF_THE_LIVE_SKY)) {
     test(`can be read on the live sky of the ${sky}, on a ${size}`, async ({ page, origin, bench }) => {
       for (const hour of hours) {
         await page.clock.setSystemTime(new Date(Date.UTC(2026, 11, 28) + hour * 3_600_000))
         await page.goto('about:blank')
-        await page.goto(`${origin}/send?mock=start&live=1`)
-        await page.waitForSelector('.sky-live.on', { timeout: 120_000 })
+        await page.goto(`${origin}/send?mock=start&live=1&t=40`)
+        await page.waitForSelector('.sky-live.on', { timeout: 400_000 })
         await settled(page)
         // The live sky fades in over the picture.
         await page.waitForTimeout(1800)

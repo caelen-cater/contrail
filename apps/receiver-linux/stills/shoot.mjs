@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const { chromium } = createRequire(process.env.PLAYWRIGHT ?? import.meta.url)('playwright')
 const [out, ...rest] = process.argv.slice(2), option = (name, or) => (rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : or)
 const [part, parts] = option('part', '1/1').split('/').map(Number), only = option('only', '').split(',').filter(Boolean), [width, height] = option('size', '1920x1080').split('x').map(Number)
-// Another list says which size each of its pictures has, and what is asked of the home screen: site/tools/skies.mjs is one.
+// Another list says which size each of its pictures has, and what is asked of the home screen: apps/web/tools/skies.mjs is one.
 const { STILLS } = await import(rest.includes('--list') ? pathToFileURL(resolve(option('list'))) : './stills.mjs')
 const wanted = STILLS.filter(({ file }) => !only.length || only.some(word => file.startsWith(word))).filter((_, i) => i % parts === part - 1)
 

@@ -4,7 +4,7 @@ import { holdsThePicture, sceneOf, type State } from '../state.ts'
 import { reducedMotion } from './dom.ts'
 import { canPaint, followSky, wordsPane } from '../../../../site/src/wear.ts'
 
-interface World { now: Date; hour: number | null; place: null; weather: null; lite: boolean; freeze: number | null; motion: string | null }
+interface World { now: Date; hour: number | null; place: null; weather: object | null; lite: boolean; freeze: number | null; motion: string | null; quality: string | null }
 interface Scene {
   set(world: World): void
   start(): void
@@ -21,6 +21,11 @@ const FOLLOW = 20_000
 /** The live sky waits until the page has been at rest for this long. Nothing that a person is waiting for waits for it. */
 const AT_REST = 1200
 const HAD_SKY = 'contrail.sky'
+/**
+ * The weather over this page: some small clouds near the horizon and next to nothing over them, because words stand there.
+ * Nobody is asked for it. The still skies have the same (site/tools/skies.mjs).
+ */
+const WEATHER = { code: 1, cloud: 20, temp: 16, unit: 'C', wind: { speed: 14, from: 240 }, sky: { low: 22, mid: 0, high: 5 } }
 
 const root = document.documentElement
 
@@ -78,7 +83,7 @@ export function startSky(host: HTMLElement, app: App): void {
   // For pictures of the page: an hour of the scene's model day, and its own clock held still.
   const hour = query.has('hour') ? Number(query.get('hour')) : null
   const freeze = query.has('t') ? Number(query.get('t')) : null
-  const world = (): World => ({ now: new Date(), hour, place: null, weather: null, lite: false, freeze, motion: null })
+  const world = (): World => ({ now: new Date(), hour, place: null, weather: WEATHER, lite: false, freeze, motion: forced ? 'full' : null, quality: forced ? 'least' : null })
 
   let asked = false
   let running = false
@@ -116,7 +121,13 @@ export function startSky(host: HTMLElement, app: App): void {
     if (!canPaint(forced)) return
     try {
       const made = (await import(/* @vite-ignore */ SCENE)) as { default: (host: HTMLElement, options: object) => Scene }
-      scene = made.default(host, { lite: false, onLook: look })
+      // The still that is there already is its first picture. It says when the living sky has taken over from that, or
+      // has gone again, as it does with a graphics card that was lost.
+      scene = made.default(host, { stills: false, onLook: look, onShown: (now: boolean) => {
+        host.classList.toggle('on', now)
+        on = now
+        look()
+      } })
     } catch {
       return
     }
@@ -124,21 +135,6 @@ export function startSky(host: HTMLElement, app: App): void {
     scene.resize()
     clear()
     run()
-    // The scene shows its canvas from its first whole sky on. That is when it takes over from the picture.
-    const canvas = host.querySelector('canvas')
-    const shown = (): boolean => {
-      if (canvas?.style.opacity !== '1') return false
-      host.classList.add('on')
-      on = true
-      look()
-      return true
-    }
-    if (canvas && !shown()) {
-      const watch = new MutationObserver(() => {
-        if (shown()) watch.disconnect()
-      })
-      watch.observe(canvas, { attributes: true, attributeFilter: ['style'] })
-    }
     addEventListener('resize', () => {
       scene?.resize()
       clear()

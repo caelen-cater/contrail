@@ -65,14 +65,17 @@ A thin picture of the display is on the card only when there is something to mat
 
 ## Sky
 
-`site/shared.ts` makes the five still skies in two shapes, the live scene (the display's home screen, `apps/receiver-linux/ui/screens/sky/scene`), the type and the small script that picks the sky of this hour before the first picture. `vite.config.ts` runs it and puts the files into this build under the names they have on the site. So a browser that comes from the landing page has them at hand, the service's bundle has each once, and a relay that serves this page alone has all of them too.
+The page has the display's own sky (`sky/`, with the scene of the home screen on it), looking out over the bay at the visitor's hour. The weather over it is always the same quiet one, some small clouds and next to nothing over them, because words stand there (`WEATHER` in `src/ui/sky.ts`). Nobody is asked for it.
+
+`skies/` has its first pictures: five hours in two shapes, taken from that sky by the tool of the home screen (`tools/skies.mjs` says how). A computer that cannot draw the living sky sees nothing else. `site/shared.ts` puts them, the living sky, the type and the small script that picks the sky of this hour into the build, under names that change when they do, and `vite.config.ts` runs it.
 
 - The sky's colours are in the stylesheet. Its picture is named once the client is in (`has-sky`), or from the start in a browser that notes it has had that picture.
 - The live scene is fetched only on the code and on the choice of what to show, after the page has been still for a moment. It stops while something is picked, sent or shared, and when the page is not seen. A cast never shares the computer with it.
+- It takes over from the picture some seconds after it was asked for, and gives way to it again when the graphics card is lost or too slow.
 - It never starts for people who asked for less motion or less data, on a computer with little memory or two cores, or where the graphics are drawn in software (`canPaint` in `site/src/wear.ts`, the same rule as on the landing page). `?live=0` keeps the still, `?live=1` forces the scene, `?sky=dusk` picks an hour.
-- Between the sky and the words lies the landing page's own air (`site/src/veil.css`): soft light over the whole width that deepens the blue and leaves white white, and a quiet place behind the lines of words. No tint.
+- Between the sky and the words lies some air (`site/src/veil.css`, and what `src/styles/sky.css` adds to it): soft light over the whole width that deepens the blue and leaves white white, a quiet place behind the lines of words, and a haze at the foot of the low light, where clouds stand dark.
 - What stands on the sky takes its ink from the hour (`data-sky`, `data-code`, `data-foot`, as on the landing page), and the hour is looked at again every minute (`site/src/wear.ts`), with the live sky or without it: a page left open through an afternoon changes its picture, its ink and the colour of the browser around it. Not during a cast.
-- `test/browser.mjs` measures what stands on the sky against pictures of it: every still sky in five window sizes, where every letter has to stand at 4.5 to what is behind it, and the live sky with the clock set to fifteen hours of a winter day, the turns between the skies among them. There a cloud may drift under a word, so the middle of each text has to stand at 4.5 and its faintest twentieth at 3. What is measured is the place of the letters and not the whole line, where a white trail further along would count as ink.
+- `test/browser.mjs` measures what stands on the sky against pictures of it: every still sky in five window sizes, where every letter has to stand at 4.5 to what is behind it, and the living sky with the clock set to six hours of a winter day. There a cloud may drift under a word, so the middle of each text has to stand at 4.5 and its faintest twentieth at 3. What is measured is the place of the letters and not the whole line, where a white trail further along would count as ink.
 
 ## Type
 

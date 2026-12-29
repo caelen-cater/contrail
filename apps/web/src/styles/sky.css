@@ -5,14 +5,22 @@
 :root {
   --light: 255 255 255;
   --dark: 12 24 38;
-  --air: linear-gradient(#4679b4, #5888bd 20%, #7ca1c6 40%, #a9bac6 60%, #dcceb4 80%, #e8c48f);
+  --air: linear-gradient(#415e86, #627898 20%, #6c85a4 40%, #8ca1b5 60%, #afb7b6 80%, #b9b9a9);
 }
 [data-sky="day"] {
-  --air: linear-gradient(#276dc7, #307ad1 20%, #458ddc 40%, #64a4e5 60%, #90bfed 80%, #b7d3ee);
+  --air: linear-gradient(#3a649e, #466ea5 20%, #517aae 40%, #608bba 60%, #88aac8 80%, #94adbf);
 }
-[data-sky="dusk"] { --air: linear-gradient(#233d7b, #2b4988 20%, #445d94 40%, #697397 60%, #a78787 80%, #ce7346); }
-[data-sky="dawn"] { --air: linear-gradient(#223d7b, #2c4988 20%, #455b95 40%, #66709e 60%, #a7889f 80%, #cc7369); }
-[data-sky="night"] { --air: linear-gradient(#0b1022, #0c1328 20%, #0f172f 40%, #121c38 60%, #152141 80%, #172445); }
+[data-sky="dusk"] { --air: linear-gradient(#60597b, #6f6789 20%, #7c7492 40%, #81788d 60%, #b8a8aa 80%, #bb9985); }
+[data-sky="dawn"] { --air: linear-gradient(#504a68, #6a6384 20%, #827999 40%, #a296ad 60%, #b3a4a7 80%, #bc9985); }
+[data-sky="night"] { --air: linear-gradient(#2e3849, #37404f 20%, #374254 40%, #374356 60%, #3a495e 80%, #434f5f); }
+
+:root:is([data-sky="dusk"], [data-sky="dawn"]) { --now-calm: linear-gradient(rgb(14 12 44 / .36) var(--dark-to, 46%), rgb(14 12 44 / 0) 78%), linear-gradient(rgb(255 212 188 / 0) var(--low-from, 84%), rgb(255 212 188 / .78) calc(var(--low-from, 84%) + 9%)); }
+@media (max-width: 359px) { :root { --low-from: 74%; } }
+:root:is(:not([data-sky]), [data-sky="gold"]) { --now-calm: linear-gradient(rgb(255 246 230 / 0) 8%, rgb(255 246 230 / var(--pale, .3)) 20%, rgb(255 246 230 / var(--pale, .3)) 60%, rgb(255 246 230 / 0) 82%); }
+@media (max-width: 639px), (max-height: 33rem) { :root { --pale: .5; } }
+@media (max-height: 33rem) { :root { --pale: .68; } }
+:root[data-sky="night"] { --now-calm: linear-gradient(rgb(6 10 22 / .42) 46%, rgb(6 10 22 / .24)); }
+@media (max-height: 33rem) { :root { --dark-to: 74%; } :root:is([data-sky="dusk"], [data-sky="dawn"]) { --now-calm: linear-gradient(rgb(14 12 44 / .42) 74%, rgb(14 12 44 / 0) 88%), linear-gradient(rgb(255 212 188 / 0) 86%, rgb(255 212 188 / .74) 93%); } }
 
 .sky { position: fixed; z-index: 0; inset: 0; overflow: hidden; background: var(--air) center / cover no-repeat; }
 /* The air between the sky and the words is the landing page's own. */
@@ -20,6 +28,10 @@
 .sky::before, .sky::after, .sky-deeper { position: absolute; z-index: 1; inset: 0; }
 .sky::before { background: var(--now-deep); mix-blend-mode: soft-light; }
 .sky-deeper { background: var(--now-deeper); mix-blend-mode: soft-light; }
+/* That air was made for the painted sky the landing page had. This one is deeper by day, has clouds that stand dark
+   before the low light, where the ink of the foot is dark too, and a moon that lights them. */
+[data-sky="day"] .sky::before, [data-sky="day"] .sky-deeper { opacity: .45; }
+@media (max-width: 359px) { [data-sky="day"] .sky::before, [data-sky="day"] .sky-deeper { opacity: .15; } }
 .sky::after { background: var(--now-calm); mix-blend-mode: var(--now-blend); -webkit-mask-image: var(--now-where); mask-image: var(--now-where); }
 
 .has-sky[data-sky="day"] .sky { background-image: url("/shared/sky-day-wide.webp"), var(--air); }
