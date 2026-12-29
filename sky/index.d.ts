@@ -9,7 +9,26 @@ export interface Flight {
   turning?: number; bold?: number; strength?: number; shear?: [number, number]; wind?: Vector; unseen?: boolean; flown?: number
 }
 export interface Falling { kind: 'rain' | 'snow' | 'drizzle' | 'crystals' | 'mist'; amount?: number; wind?: Vector; carried?: Vector; steady?: Vector; bold?: number }
-export interface Weather { scene?: string | object; seed?: number; wind?: [number, number]; ice?: number; haze?: number; living?: boolean; hero?: object | null; falls?: Falling[]; stars?: number }
+/** A layer of thick cloud, made with `layer()`. */
+export interface Layer {
+  kind: Kind; seed?: number; /** metres over the sea */ base?: number; /** how much of the sky it covers, 0 to 1 */ amount?: number; /** how high its clouds grow */ tall?: number
+  living?: boolean; /** metres by which its clouds are shrunk, 430 and none are left */ less?: number; /** how many of its tallest clouds rain, 0 to 1 */ rains?: number
+  /** how much faster than the wind below it goes, and how far aside */ faster?: number; aside?: number; wind?: [number, number]
+}
+export type Kind = 'cumulus' | 'stratocumulus' | 'stratus' | 'nimbostratus' | 'scud' | 'altocumulus' | 'storm' | 'deck'
+/** A thin sheet high up, made with `sheet()`. */
+export interface Sheet { kind: 'hooks' | 'threads' | 'veil' | 'glass'; seed?: number; share?: number; high?: number; thick?: number; cover?: number; /** which way its threads lie */ turn?: number; faster?: number; aside?: number }
+/** What `weather()` and `change()` give, or a short form of it with a `scene` by name. */
+export interface Weather {
+  scene?: string; seed?: number; living?: boolean; hero?: object | null; stars?: number
+  /** metres a second to the east and to the south */ wind?: [number, number]; /** how far the air has come, in metres, where the wind changes */ way?: [number, number]
+  /** thin clouds high up in a scene by name, 0 to 1 */ ice?: number
+  layers?: Layer[]; sheets?: Sheet[]
+  /** drops and flakes near the camera */ falls?: Falling[]
+  /** the same far away */ veil?: { sight: number; curtains?: number; from?: number; white?: number } | null
+  /** a bank up to a height over the sea, in metres */ fog?: { top: number; uneven?: number; sight: number; patchy?: number } | null
+  /** 1 for clean air */ haze?: number; /** the land, 0 to 1 */ wet?: number; /** snow on the land, 0 to 1 */ lying?: number; /** 0 for people who want less motion */ lightning?: number
+}
 export interface Moment {
   time?: number; camera: Camera; sun: { towards: Vector }; moon?: { towards: Vector; lit?: number; north?: Vector }; stars?: ArrayLike<number>; planets?: ReturnType<typeof almanac>['planets']
   weather?: Weather; flights?: Flight[]; exposure?: number
@@ -65,3 +84,5 @@ export function weather(what: string | Measured, how?: { seed?: number; living?:
 /** What lies between two weathers: at 0 it is the one, at 1 the other. */
 export function change(from: Weather, to: Weather, share: number): Weather
 export const WEATHERS: string[]
+export function layer(kind: Kind, how?: Omit<Layer, 'kind'>): Layer
+export function sheet(kind: Sheet['kind'], how?: Omit<Sheet, 'kind'>): Sheet

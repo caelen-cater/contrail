@@ -41,7 +41,7 @@ A plain object. Nobody has to write one by hand, but whoever wants to may.
   through the same functions as ever.
 - **Fog, far rain and shafts** (`mist.js`) are one pass over the finished picture that knows how far away each pixel is. A bank is cut into slabs, a shaft is a
   leaning column: how much of them lies on a ray is a formula, so there is no grain and there are no bands. Shafts hang under the tallest
-  clouds of a layer and go with them. **Drops and flakes** near by are in `motes.js`.
+  clouds of a layer and go with them. Where the sun stands behind the camera there is a rainbow in them, 42 degrees from its shadow. **Drops and flakes** near by are in `motes.js`.
 - **Lightning** (`lightning.js`) is a light within the storm: what lies between it and the place where one looks at the cloud dims it, so towers show their
   inside. One discharge in seven seconds at most, sometimes with a weaker second one, never more than two in a second.
 - **Snow and rain on the land** are one function, `weathered(colour, how much stays, where it goes first)` in `../sky.js`, which ground, roofs, trees and grass call.
