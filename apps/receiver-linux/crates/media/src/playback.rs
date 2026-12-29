@@ -1,6 +1,7 @@
 //! URL and file casts: playbin3 and its state.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -14,6 +15,10 @@ use super::{
 };
 
 const PROGRESS_EVERY: Duration = Duration::from_millis(500);
+/// Nothing that is well takes this long.
+const TIME_TO_STOP: Duration = Duration::from_secs(3);
+/// What a thread needs to begin, on a busy computer.
+const TIME_TO_BEGIN: Duration = Duration::from_millis(30);
 const USER_AGENT: &str = concat!("Contrail/", env!("CARGO_PKG_VERSION"));
 /// From here on decodebin3 can take streams that were parsed where they came from. Before, it
 /// goes through a null pointer when it stops and one of them had ended before another one
@@ -23,6 +28,7 @@ const PARSED_STREAMS_ARE_SAFE: (u32, u32, u32, u32) = (1, 24, 9, 0);
 pub(super) struct Playback {
     playbin: gst::Element,
     shared: Arc<Shared>,
+    gate: Arc<Gate>,
     worker: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -90,7 +96,7 @@ impl Playback {
             }
             let seen = seen.clone();
             let data = source.static_pad("src")?;
-            held.hold(&data);
+            held.hold(&source, &data);
             if let Some(turn) = turn.as_ref().and_then(glib::WeakRef::upgrade) {
                 upright::by_the_file(&data, &turn);
             }
@@ -120,7 +126,7 @@ impl Playback {
             shared: shared.clone(),
             report,
             traffic,
-            gate,
+            gate: gate.clone(),
             still: request.still,
         };
         let worker = std::thread::Builder::new()
@@ -129,6 +135,7 @@ impl Playback {
         Ok(Self {
             playbin,
             shared,
+            gate,
             worker: Some(worker),
         })
     }
@@ -171,10 +178,22 @@ impl Drop for Playback {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
-        if gst::version() < PARSED_STREAMS_ARE_SAFE {
-            dry_up(&self.playbin);
+        let (playbin, gate) = (self.playbin.clone(), self.gate.clone());
+        let (done, stopped) = std::sync::mpsc::channel::<()>();
+        let stopping = std::thread::Builder::new()
+            .name("stopping".into())
+            .spawn(move || {
+                let _done = done;
+                stop(&playbin, &gate);
+            });
+        match stopping {
+            // It hangs up when it is through.
+            Ok(_) if stopped.recv_timeout(TIME_TO_STOP) == Err(RecvTimeoutError::Timeout) => {
+                tracing::error!("a film does not stop, and is left behind");
+            }
+            Ok(_) => {}
+            Err(_) => stop(&self.playbin, &self.gate),
         }
-        let _ = self.playbin.set_state(gst::State::Null);
     }
 }
 
@@ -194,24 +213,45 @@ fn parse_late(playbin: &gst::Element) {
     });
 }
 
-/// Lets nothing more flow into decodebin3, and waits for what is on its way. An old one goes
-/// through a null pointer as well when it is stopped in the moment of its first picture.
+/// Stops a film from the beginning to the end. GStreamer does it the other way round, and goes
+/// through a null pointer when something comes in the wrong moment: the first picture, before
+/// 1.24.9, or the list of parts of a stream.
+fn stop(playbin: &gst::Element, gate: &Gate) {
+    dry_up(playbin);
+    gate.shut();
+    if ["hlsdemux2", "dashdemux2", "mssdemux2"]
+        .iter()
+        .any(|demuxer| !named(playbin, demuxer).is_empty())
+    {
+        // Its thread for the parts waits for ever if it is told to end before it has begun.
+        std::thread::sleep(TIME_TO_BEGIN);
+    }
+    let _ = playbin.set_state(gst::State::Null);
+}
+
+/// All elements in there that are of one kind.
+fn named(playbin: &gst::Element, factory: &str) -> Vec<gst::Element> {
+    playbin
+        .downcast_ref::<gst::Bin>()
+        .into_iter()
+        .flat_map(|bin| bin.iterate_all_by_element_factory_name(factory))
+        .flatten()
+        .collect()
+}
+
+/// Lets nothing more flow into decodebin3, and waits for what is on its way.
 fn dry_up(playbin: &gst::Element) {
     const PATIENCE: Duration = Duration::from_millis(500);
-    let Some(playbin) = playbin.downcast_ref::<gst::Bin>() else {
-        return;
-    };
-    let named = |name: &str| {
-        let elements = playbin.iterate_all_by_element_factory_name(name);
-        elements.into_iter().flatten().collect::<Vec<_>>()
-    };
-    for source in named("urisourcebin") {
+    for source in named(playbin, "urisourcebin") {
         for pad in source.src_pads() {
             pad.push_event(gst::event::FlushStart::new());
         }
     }
     let until = Instant::now() + PATIENCE;
-    for pad in named("decodebin3").iter().flat_map(|bin| bin.sink_pads()) {
+    for pad in named(playbin, "decodebin3")
+        .iter()
+        .flat_map(|bin| bin.sink_pads())
+    {
         // Whoever pushes something through a pad holds this lock until it is through.
         // SAFETY: the pad is there for as long as it is in hand here.
         let lock = unsafe { &raw mut (*pad.as_ptr()).stream_rec_lock };
@@ -284,15 +324,17 @@ impl Traffic {
     }
 }
 
-/// Holds back what the source has until everything behind it is ready. playbin3 starts its
-/// source first, and what comes at once is lost if it comes too soon: a small photo from
-/// this computer or its network would never appear.
+/// Holds back what the source has until everything behind it is ready, and stops it before
+/// everything behind it. playbin3 starts its source first, and what comes at once is lost if
+/// it comes too soon: a small photo from this computer or its network would never appear. It
+/// stops it last, and a stream whose list of parts came in that moment ended the program.
 #[derive(Default)]
 struct Gate(Mutex<Held>);
 
 #[derive(Default)]
 struct Held {
     is_open: bool,
+    sources: Vec<glib::WeakRef<gst::Element>>,
     pads: Vec<(gst::Pad, Option<gst::PadProbeId>)>,
 }
 
@@ -303,8 +345,9 @@ impl Gate {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn hold(&self, pad: &gst::Pad) {
+    fn hold(&self, source: &gst::Element, pad: &gst::Pad) {
         let mut held = self.held();
+        held.sources.push(source.downgrade());
         if !held.is_open {
             let block = gst::PadProbeType::BLOCK | gst::PadProbeType::BUFFER;
             let probe = pad.add_probe(block, |_, _| gst::PadProbeReturn::Ok);
@@ -319,6 +362,15 @@ impl Gate {
             if let Some(probe) = probe {
                 pad.remove_probe(probe);
             }
+        }
+    }
+
+    /// Nothing comes from the sources any more once this returns.
+    fn shut(&self) {
+        let sources = std::mem::take(&mut self.held().sources);
+        for source in sources.iter().filter_map(glib::WeakRef::upgrade) {
+            source.set_locked_state(true);
+            let _ = source.set_state(gst::State::Null);
         }
     }
 }
@@ -696,12 +748,21 @@ mod tests {
     /// Not a proof: one in some thousand of these ended the program before.
     #[test]
     fn a_film_can_be_stopped_as_it_begins() {
-        let film = film();
-        let film = server(answer("200 OK\r\nContent-Type: video/quicktime", &film));
-        for wait in 0..60 {
-            let (playback, _events) = play(&film);
-            std::thread::sleep(Duration::from_millis(wait / 2));
-            drop(playback);
+        let list = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n\
+                    #EXTINF:4,\npart.ts\n#EXTINF:4,\npart.ts\n#EXT-X-ENDLIST\n";
+        for (kind, body) in [
+            ("video/quicktime", film()),
+            ("application/vnd.apple.mpegurl", list.into()),
+        ] {
+            let kind = format!("200 OK\r\nContent-Type: {kind}");
+            let film = server(answer(&kind, &body));
+            for wait in 0..60 {
+                let (playback, _events) = play(&film);
+                std::thread::sleep(Duration::from_millis(wait / 2));
+                let asked = Instant::now();
+                drop(playback);
+                assert!(asked.elapsed() < TIME_TO_STOP, "it hangs");
+            }
         }
     }
 
