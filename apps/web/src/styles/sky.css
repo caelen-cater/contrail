@@ -5,14 +5,14 @@
 :root {
   --light: 255 255 255;
   --dark: 12 24 38;
-  --air: linear-gradient(#38608e, #49709b 20%, #718dac 40%, #90a8bb 60%, #b0bcbb 80%, #b0b19d);
+  --air: linear-gradient(#366191, #426e9c 20%, #5781ab 40%, #7e9eb7 60%, #acbec0 80%, #b4b6a2);
 }
 [data-sky="day"] {
-  --air: linear-gradient(#37639e, #3f6ba4 20%, #537baf 40%, #628cbb 60%, #8cadca 80%, #99afb7);
+  --air: linear-gradient(#35629e, #3968a4 20%, #4474ad 40%, #618dbd 60%, #86abc8 80%, #9bb1b8);
 }
-[data-sky="dusk"] { --air: linear-gradient(#505783, #5e6591 20%, #7278a1 40%, #9195b4 60%, #a9a4a9 80%, #a88b74); }
-[data-sky="dawn"] { --air: linear-gradient(#4f5681, #5c648f 20%, #7077a0 40%, #8f94b3 60%, #a9a4a9 80%, #a88b74); }
-[data-sky="night"] { --air: linear-gradient(#232f43, #2c384d 20%, #354257 40%, #38465d 60%, #445368 80%, #45515f); }
+[data-sky="dusk"] { --air: linear-gradient(#505782, #5e6591 20%, #737aa3 40%, #8e92af 60%, #aea8ac 80%, #a78e74); }
+[data-sky="dawn"] { --air: linear-gradient(#4e5681, #5c648f 20%, #7279a1 40%, #8d91af 60%, #aea8ac 80%, #a78e75); }
+[data-sky="night"] { --air: linear-gradient(#222e43, #273449 20%, #2b3950 40%, #34435b 60%, #43546a 80%, #475362); }
 
 :root:is([data-sky="dusk"], [data-sky="dawn"]) { --now-calm: linear-gradient(rgb(14 12 44 / .36) var(--dark-to, 46%), rgb(14 12 44 / 0) 78%), linear-gradient(rgb(255 212 188 / 0) var(--low-from, 84%), rgb(255 212 188 / .78) calc(var(--low-from, 84%) + 9%)); }
 @media (max-width: 359px) { :root { --low-from: 74%; } }
