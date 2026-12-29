@@ -103,7 +103,7 @@ mod tests {
     /// The other program starts to send long after it was there, and ends in its own way.
     #[test]
     fn the_first_picture_and_the_end_are_noticed() {
-        gst::init().unwrap();
+        crate::init().unwrap();
         let folder = tempfile::tempdir().unwrap();
         let socket = folder.path().join("video");
         let other = gst::parse::launch(&format!(

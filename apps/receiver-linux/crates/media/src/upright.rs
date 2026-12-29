@@ -327,7 +327,7 @@ mod tests {
 
     #[test]
     fn a_photo_is_upright_however_the_phone_was_held() {
-        gst::init().unwrap();
+        crate::init().unwrap();
         // Top left, top right, bottom left, bottom right, as EXIF has the eight.
         let wanted = [
             "RGBW", "GRWB", "WBGR", "BWRG", "RBGW", "BRWG", "WGBR", "GWRB",

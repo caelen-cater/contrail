@@ -10,6 +10,8 @@ pub mod peer;
 mod playback;
 mod resolve;
 mod setup;
+#[cfg(target_os = "linux")]
+mod soup;
 mod upright;
 
 pub use caps::{Decoder, Decoders, VideoCodec, probe};

@@ -858,7 +858,7 @@ mod tests {
 
     #[test]
     fn the_request_goes_back_to_where_the_packets_come_from() {
-        gst::init().unwrap();
+        crate::init().unwrap();
         // The valve stands for a decoder that waits for a picture it can begin with. The packets
         // are of sound, but have a time on them like those of a picture.
         let pipeline = gst::parse::launch(
@@ -915,7 +915,7 @@ mod tests {
                 make("fakesink")
             }
         }
-        gst::init().unwrap();
+        crate::init().unwrap();
         let pipeline = gst::parse::launch(
             "videotestsrc num-buffers=30 is-live=true ! video/x-raw,width=160,height=120,framerate=30/1 \
              ! vp8enc name=encoder deadline=1 keyframe-max-dist=1000 ! rtpvp8pay name=network",
@@ -989,7 +989,7 @@ mod tests {
 
     #[test]
     fn picks_constrained_baseline_with_congestion_control() {
-        gst::init().unwrap();
+        crate::init().unwrap();
         let offer = gst_sdp::SDPMessage::parse_buffer(CHROME.as_bytes()).unwrap();
         let lines = choose_formats(&offer, &Decoders(vec![decoder(VideoCodec::H264)])).unwrap();
         let video = lines.iter().find(|line| line.codec.is_some()).unwrap();
@@ -1024,7 +1024,7 @@ mod tests {
     /// connection away.
     #[test]
     fn every_connection_has_a_session_of_its_own() {
-        gst::init().unwrap();
+        crate::init().unwrap();
         let (events, mut inbox) = tokio::sync::mpsc::unbounded_channel();
         let volume = Volume {
             level: 50,
@@ -1054,7 +1054,7 @@ mod tests {
 
     #[test]
     fn refuses_an_offer_without_a_codec_in_common() {
-        gst::init().unwrap();
+        crate::init().unwrap();
         let offer = gst_sdp::SDPMessage::parse_buffer(CHROME.as_bytes()).unwrap();
         assert!(choose_formats(&offer, &Decoders(vec![decoder(VideoCodec::H265)])).is_err());
     }

@@ -568,6 +568,11 @@ mod tests {
 
     /// A sender with one file, answering reads in 16 KB messages.
     fn sender(files: &ChannelFiles, content: Vec<u8>) -> Channel {
+        sender_up_to(files, content, u64::MAX)
+    }
+
+    /// One that has not got round to answering what is asked of it from `limit` on.
+    fn sender_up_to(files: &ChannelFiles, content: Vec<u8>, limit: u64) -> Channel {
         let channel = files.channel();
         let to = channel.clone();
         channel.opened(Box::new(move |bytes| {
@@ -577,6 +582,9 @@ mod tests {
             let (Some(offset), Some(length)) = (get("off"), get("len")) else {
                 return;
             };
+            if offset >= limit {
+                return;
+            }
             let end = content.len().min((offset + length) as usize);
             let part = content[offset as usize..end].to_vec();
             let to = to.clone();
@@ -742,14 +750,15 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         first.closed();
         std::thread::sleep(Duration::from_millis(200));
-        let second = sender(&files, content.clone());
+        sender(&files, content.clone());
         // Nobody hears the old one any more, whatever becomes of it.
         first.message(&[0, 0, 0, 2, 2]);
         first.closed();
         let body = downloaded.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(body == content, "{} of {}", body.len(), content.len());
 
-        // Another one that takes over while the last still works.
+        // Another one that takes over while the last still works, and owes the end of the film.
+        let second = sender_up_to(&files, content.clone(), 2 * READ_LENGTH);
         let (done, downloaded) = sync_channel(1);
         let url = files.serve(1, "film.mp4", content.len() as u64, None);
         std::thread::spawn(move || done.send(get(&url, None).1));

@@ -11,6 +11,7 @@ publish.workspace = true
 anyhow = "1"
 contrail-core = { workspace = true }
 gst = { package = "gstreamer", version = "0.25" }
+gst-base = { package = "gstreamer-base", version = "0.25" }
 gst-sdp = { package = "gstreamer-sdp", version = "0.25" }
 gst-video = { package = "gstreamer-video", version = "0.25" }
 gst-webrtc = { package = "gstreamer-webrtc", version = "0.25", features = ["v1_18"] }

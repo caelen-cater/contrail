@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn a_loss_right_at_the_beginning_costs_one_packet_and_not_two() {
-        gst::init().unwrap();
+        crate::init().unwrap();
         let pipeline = gst::Pipeline::new();
         // Stands for webrtcbin, which has the same in it.
         let webrtc = gst::Bin::new();
@@ -406,7 +406,7 @@ mod tests {
 
     #[test]
     fn a_large_picture_on_a_slow_network_comes_out_whole() {
-        gst::init().unwrap();
+        crate::init().unwrap();
         let pipeline = gst::Pipeline::new();
         let make = |name: &str| gst::ElementFactory::make(name).build().unwrap();
         let (buffer, sink) = (make("rtpjitterbuffer"), make("fakesink"));

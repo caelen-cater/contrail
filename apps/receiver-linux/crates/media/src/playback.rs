@@ -15,6 +15,10 @@ use super::{
 
 const PROGRESS_EVERY: Duration = Duration::from_millis(500);
 const USER_AGENT: &str = concat!("Contrail/", env!("CARGO_PKG_VERSION"));
+/// From here on decodebin3 can take streams that were parsed where they came from. Before, it
+/// goes through a null pointer when it stops and one of them had ended before another one
+/// began: a film that is cut off after its head, for example, took the display with it.
+const PARSED_STREAMS_ARE_SAFE: (u32, u32, u32, u32) = (1, 24, 9, 0);
 
 pub(super) struct Playback {
     playbin: gst::Element,
@@ -58,6 +62,9 @@ impl Playback {
             .property("video-sink", output.sink()?)
             .property("audio-sink", audio_sink()?)
             .build()?;
+        if gst::version() < PARSED_STREAMS_ARE_SAFE {
+            parse_late(&playbin);
+        }
         let turn = request
             .still
             .then(|| {
@@ -72,13 +79,18 @@ impl Playback {
         let turn = turn.map(|turn| turn.downgrade());
         let traffic = Arc::new(Traffic::default());
         let seen = traffic.clone();
+        let gate = Arc::new(Gate::default());
+        let held = gate.clone();
         playbin.connect("source-setup", false, move |values| {
             let source = values.get(1)?.get::<gst::Element>().ok()?;
+            #[cfg(target_os = "linux")]
+            super::soup::mend(&source);
             if source.has_property("user-agent") {
                 source.set_property("user-agent", USER_AGENT);
             }
             let seen = seen.clone();
             let data = source.static_pad("src")?;
+            held.hold(&data);
             if let Some(turn) = turn.as_ref().and_then(glib::WeakRef::upgrade) {
                 upright::by_the_file(&data, &turn);
             }
@@ -108,6 +120,7 @@ impl Playback {
             shared: shared.clone(),
             report,
             traffic,
+            gate,
             still: request.still,
         };
         let worker = std::thread::Builder::new()
@@ -160,6 +173,22 @@ impl Drop for Playback {
         }
         let _ = self.playbin.set_state(gst::State::Null);
     }
+}
+
+/// Lets decodebin3 parse what comes, as GStreamer did up to 1.22.
+fn parse_late(playbin: &gst::Element) {
+    let Some(playbin) = playbin.downcast_ref::<gst::Bin>() else {
+        return;
+    };
+    playbin.connect_deep_element_added(|_, _, element| {
+        if element
+            .factory()
+            .is_some_and(|factory| factory.name() == "urisourcebin")
+            && element.has_property("parse-streams")
+        {
+            element.set_property("parse-streams", false);
+        }
+    });
 }
 
 fn set_volume(playbin: &gst::Element, volume: Volume) {
@@ -221,11 +250,51 @@ impl Traffic {
     }
 }
 
+/// Holds back what the source has until everything behind it is ready. playbin3 starts its
+/// source first, and what comes at once is lost if it comes too soon: a small photo from
+/// this computer or its network would never appear.
+#[derive(Default)]
+struct Gate(Mutex<Held>);
+
+#[derive(Default)]
+struct Held {
+    is_open: bool,
+    pads: Vec<(gst::Pad, Option<gst::PadProbeId>)>,
+}
+
+impl Gate {
+    fn held(&self) -> std::sync::MutexGuard<'_, Held> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn hold(&self, pad: &gst::Pad) {
+        let mut held = self.held();
+        if !held.is_open {
+            let block = gst::PadProbeType::BLOCK | gst::PadProbeType::BUFFER;
+            let probe = pad.add_probe(block, |_, _| gst::PadProbeReturn::Ok);
+            held.pads.push((pad.clone(), probe));
+        }
+    }
+
+    fn open(&self) {
+        let mut held = self.held();
+        held.is_open = true;
+        for (pad, probe) in held.pads.drain(..) {
+            if let Some(probe) = probe {
+                pad.remove_probe(probe);
+            }
+        }
+    }
+}
+
 struct Worker {
     playbin: gst::Element,
     shared: Arc<Shared>,
     report: Reporter,
     traffic: Arc<Traffic>,
+    gate: Arc<Gate>,
     still: bool,
 }
 
@@ -234,7 +303,9 @@ impl Worker {
         let Some(bus) = self.playbin.bus() else {
             return;
         };
-        match self.playbin.set_state(gst::State::Paused) {
+        let started = self.playbin.set_state(gst::State::Paused);
+        self.gate.open();
+        match started {
             Ok(gst::StateChangeSuccess::NoPreroll) => self.shared.want().live = true,
             Ok(_) => {}
             Err(_) => {
@@ -467,6 +538,7 @@ mod tests {
     use crate::{RunEvent, Source};
     use std::io::{Read, Write};
     use std::net::TcpListener;
+    use std::time::Instant;
     use tokio::sync::mpsc::unbounded_channel;
 
     struct Nowhere;
@@ -479,7 +551,7 @@ mod tests {
 
     /// Why an address cannot be played.
     fn failure(uri: &str) -> FailureKind {
-        gst::init().unwrap();
+        crate::init().unwrap();
         let (sender, mut events) = unbounded_channel();
         let request = LoadRequest {
             source: Source::Url(uri.to_owned()),
@@ -537,6 +609,57 @@ mod tests {
         assert_eq!(failure(&missing), FailureKind::Load);
         // It hangs up without a word.
         assert_eq!(failure(&server(Vec::new())), FailureKind::Load);
+    }
+
+    #[test]
+    fn a_film_that_is_cut_off_does_no_harm() {
+        crate::init().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let film = folder.path().join("film.mov");
+        let make = format!(
+            "qtmux name=film faststart=true ! filesink location={} \
+             videotestsrc num-buffers=30 ! video/x-raw,width=64,height=48 ! jpegenc ! film. \
+             audiotestsrc num-buffers=43 ! alawenc ! film.",
+            film.display()
+        );
+        let make = gst::parse::launch(&make).unwrap();
+        make.set_state(gst::State::Playing).unwrap();
+        let done = make.bus().unwrap().timed_pop_filtered(
+            gst::ClockTime::from_seconds(20),
+            &[gst::MessageType::Eos, gst::MessageType::Error],
+        );
+        assert!(matches!(done.unwrap().type_(), gst::MessageType::Eos));
+        make.set_state(gst::State::Null).unwrap();
+        let film = std::fs::read(film).unwrap();
+        let head = film.windows(4).position(|name| name == b"mdat").unwrap();
+        // The beginning of one of the two tracks, and nothing of the other.
+        let film = server(answer(
+            "200 OK\r\nContent-Type: video/quicktime",
+            &film[..head + 6000],
+        ));
+        for _ in 0..10 {
+            let (sender, mut events) = unbounded_channel();
+            let request = LoadRequest {
+                source: Source::Url(film.clone()),
+                start_at: 0,
+                paused: false,
+                still: false,
+            };
+            let volume = Volume {
+                level: 0,
+                muted: true,
+            };
+            let report = Reporter { run: 1, sender };
+            let playback = Playback::start(&film, &request, volume, &Nowhere, report).unwrap();
+            let long = Instant::now() + Duration::from_millis(500);
+            while Instant::now() < long {
+                match events.try_recv().map(|event| event.event) {
+                    Ok(MediaEvent::Ended | MediaEvent::Failed(_)) => break,
+                    _ => std::thread::sleep(Duration::from_millis(5)),
+                }
+            }
+            drop(playback);
+        }
     }
 
     #[test]

@@ -1,10 +1,20 @@
 //! Starting GStreamer in every program that uses it, and tidying up after it.
 
+use gst::prelude::*;
+
 /// To be called once, before anything else.
 pub fn init() -> Result<(), gst::glib::Error> {
     #[cfg(windows)]
     use_our_own();
-    gst::init()
+    #[cfg(target_os = "linux")]
+    crate::soup::load();
+    gst::init()?;
+    // It takes the place of a missing sound card, and the clock of a film goes by leaps of
+    // some seconds with it. What GStreamer does without one is better: nothing, in time.
+    if let Some(leaps) = gst::Registry::get().lookup_feature("openalsink") {
+        leaps.set_rank(gst::Rank::NONE);
+    }
+    Ok(())
 }
 
 /// Gives back to the system what nothing uses any more. The allocator of most Linux systems
