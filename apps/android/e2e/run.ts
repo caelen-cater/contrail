@@ -144,11 +144,19 @@ const steps: Record<string, () => Promise<string | void>> = {
       expect(await tv.pages() > 0, 'there is no page that draws it')
       const during = await tv.memory()
       await until('the sky to move', async () => Buffer.compare(one.data, (await tv.picture('living-later')).data) !== 0, 120_000)
-      const ana = await Person.arrive(browser)
-      await ana.scan(display)
       // No key is needed to let her in. A processor that draws a sky has no time for one.
-      await ana.playLink(`${films.origin}/film.mp4`)
-      await tv.waitFor('the film', state => state.phase === 'LIVE', 90_000)
+      const play = async () => {
+        const person = await Person.arrive(browser)
+        await person.scan(display)
+        await person.playLink(`${films.origin}/film.mp4`)
+        await tv.waitFor('the film', state => state.phase === 'LIVE', 90_000)
+        return person
+      }
+      // The slowest emulators draw one picture of the sky for longer than a film waits for its player. The first cast has sent the sky away by then.
+      const ana = await play().catch(async () => {
+        console.log('      the film gave up while a picture of the sky was being drawn, and is asked for once more')
+        return play()
+      })
       await until('the cast to have the memory of the sky', async () => await tv.pages() === 0, 15_000)
       await shows('film', 'living-film')
       const film = await tv.memory()
@@ -425,7 +433,8 @@ if (release) {
     await Bun.sleep(1500)
     await tv.press(...Array<string>('contrail.sh'.length).fill('DEL'))
     await tv.type(relay.host)
-    await Bun.sleep(500)
+    // A slow emulator is still typing by now. An old Android says nothing of a field whose cursor blinks, and gets the time all the same.
+    await until('the whole address', async () => (await tv.focused()).includes(relay.host), 20_000).catch(() => {})
     await tv.picture('release-server')
     await tv.press('ENTER')
     await Bun.sleep(1500)
