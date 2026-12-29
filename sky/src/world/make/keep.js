@@ -7,7 +7,11 @@ const open = () => new Promise((yes, no) => {
   ask.onupgradeneeded = () => ask.result.createObjectStore(STORE); ask.onsuccess = () => yes(ask.result); ask.onerror = ask.onblocked = () => no(ask.error)
 })
 const done = (store, what) => new Promise((yes, no) => { const ask = what(store); ask.onsuccess = () => yes(ask.result); ask.onerror = () => no(ask.error) })
-const through = (stream, by) => new Response(stream.pipeThrough(by))
+/** Puts pieces through a (de)compressor, letting go of each. Without a Blob, whose reading is a request of its own that WebKit reports as failed when the page goes. */
+export async function through(pieces, by) {
+  const way = by.writable.getWriter(), put = async () => { while (pieces.length) await way.write(pieces.shift()); await way.close() }
+  return (await Promise.all([new Response(by.readable).arrayBuffer(), put()]))[0]
+}
 const KINDS = { Float32Array, Uint32Array, Uint16Array, Uint8Array }
 
 /** Copies of all typed arrays, which are handed to the page meanwhile, to stand behind each other, and a note of where each of them stands. */
@@ -26,13 +30,12 @@ export const opened = (note, buffer) => JSON.parse(note, (key, v) => v?.kind_ ? 
 export async function find(name) {
   try {
     const store = await open(), found = await done(store.transaction(STORE).objectStore(STORE), it => it.get(name)); store.close()
-    return found ? opened(found.note, await through(found.body.stream(), new DecompressionStream('gzip')).arrayBuffer()) : null
+    return found ? opened(found.note, await through([new Uint8Array(found.body)], new DecompressionStream('gzip'))) : null
   } catch { return null }
 }
 export async function keep(name, { note, pieces }) {
   try {
-    const whole = new Blob(pieces); pieces.length = 0
-    const body = await through(whole.stream(), new CompressionStream('gzip')).blob(), store = await open(), all = store.transaction(STORE, 'readwrite').objectStore(STORE)
+    const body = await through(pieces, new CompressionStream('gzip')), store = await open(), all = store.transaction(STORE, 'readwrite').objectStore(STORE)
     await done(all, it => it.clear()); await done(all, it => it.put({ note, body }, name)); store.close()
   } catch { /* then it is made again the next time */ }
 }

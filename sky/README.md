@@ -152,10 +152,11 @@ it costs, and a card with little to do slows down: at sixty frames a second its 
 On the card it takes 515 MB in `best`, 255 in `good`, 185 in `low` and 140 in `least` at this size, some 50 more with aircraft or several layers of cloud; 156 and 128 in `low` and `least` on
 a telephone. Several weathers over each other take up to 390.
 
-**The start.** With shaders that the browser knows, the first picture stood after about a second and everything after three to four. On a first visit it took 3.6 to 5.7 s in Chromium on
-that Mac and 10 in Safari until the first picture, 7 to 11 and 18 for all of it: Metal takes a tenth to half a second for each of some sixty programs. On Windows the largest programs take 2
-to 4 s each, beside each other in Chromium, one after the other in Firefox. That is why they are asked for in stages, why each is used once before anybody sees it, and why the
-land is kept.
+**The start.** With shaders that the browser knows, the first picture stood after about a second and everything after three to four. On a first visit it took 3.6 to 5.7 s in
+Chromium on that Mac and 10 in Safari until the first picture, 7 to 11 and 18 for all of it: Metal takes a tenth to half a second for each of some sixty programs. On Windows the
+largest programs take 2 to 4 s each, beside each other in Chromium, one after the other in Firefox. Without a card it was 17 and 21 s there until the first picture from high
+above, 8 of them for drawing a single pattern, which is nothing for a card; what a PC with one needs nobody has seen. That is why they are asked for in stages, why each is used
+once before anybody sees it, and why the land is kept.
 
 ## What was tried where
 
