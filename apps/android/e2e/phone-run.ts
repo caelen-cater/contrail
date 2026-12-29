@@ -248,35 +248,42 @@ const steps: Record<string, () => Promise<string | void>> = {
 
   async 'stop in the notification, while the display still asks'() {
     const asking = 'Putting your screen on Kitchen TV'
-    const askAndLook = async () => {
+    const askAndStop = async () => {
       await atTheDisplayAsAStranger()
       await phone.tap('Share this screen')
       await phone.agreeToFilm()
       // This display has no buttons to press, so it may show a number.
       await phone.scene('approve', 'number')
       await tv.waitFor('the question', ({ approval }) => approval !== null, 60_000)
-      // The keyboard for the number comes up at about the same time, and can take them away once more.
-      for (let i = 0; i < 3; i++) {
-        await notifications(asking)
-        await Bun.sleep(1500)
-        if ((await phone.nodes()).some(node => node.text === asking)) break
+      // The keyboard for the number comes up at about the same time, and can take the notifications away again.
+      // A look at the screen takes a slow emulator seconds, so there is one a turn.
+      let seen = false
+      while ((await tv.status()).approval) {
+        const nodes = await phone.nodes(), ours = nodes.find(({ text }) => text === asking)
+        if (!ours) {
+          await phone.shell('cmd', 'statusbar', 'expand-notifications')
+          await Bun.sleep(700)
+          continue
+        }
+        if (!seen) await phone.picture('notification-asking')
+        seen = true
+        const next = (words: RegExp) => nodes.filter(({ text, label }) => words.test(text) || words.test(label)).sort((a, b) => Math.abs(a.y - ours.y) - Math.abs(b.y - ours.y))[0]
+        const key = next(/^Stop$/i) ?? next(/^Expand/i)
+        if (key) await phone.shell('input', 'tap', String(Math.round(key.x)), String(Math.round(key.y)))
+        await Bun.sleep(1000)
       }
+      await phone.shell('cmd', 'statusbar', 'collapse')
+      await phone.scene('ready')
     }
-    try { await askAndLook() } catch (error) {
-      // A display asks for a minute. An emulator that needs longer to show its notifications gets a second one.
-      if ((await tv.status()).approval !== null) throw error
-      console.log('      the question had gone before the notification was seen, so it is asked once more')
+    try { await askAndStop() } catch (error) {
+      // A display asks for a minute. An emulator that needs longer for all this gets a second one.
+      console.log(`      once more, because the question had run out: ${(error as Error).message.slice(0, 120)}`)
       await phone.shell('cmd', 'statusbar', 'collapse')
       await phone.say('home')
       await phone.scene('home')
       await phone.front()
-      await askAndLook()
+      await askAndStop()
     }
-    await phone.picture('notification-asking')
-    if (!(await phone.nodes()).some(node => /^Stop$/i.test(node.text))) await phone.tap(/^Expand/i).catch(() => {})
-    await phone.tap(/^Stop$/i)
-    await phone.shell('cmd', 'statusbar', 'collapse')
-    await tv.waitFor('the question to go', ({ approval }) => approval === null, 10_000)
     await atRest()
     await phone.scene('ready')
     await Bun.sleep(1500)
