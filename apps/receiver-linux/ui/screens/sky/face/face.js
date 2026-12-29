@@ -95,6 +95,7 @@ export default function face(host, first, { frost } = {}) {
   let seen = null        // the last look() from the scene
   let dark = null        // light ink on smoked glass, or not. Null until the sky has been seen
   let storm = false      // a day so dark that it wears the night's ink
+  let dims = null        // since when it has asked for the other one
   let deep = null        // the sky behind the name is dark enough for light ink. Null until it has been seen
   let turns = null       // since when it has asked for the other ink
   let heading = null     // the ink a change under way ends in
@@ -231,17 +232,16 @@ export default function face(host, first, { frost } = {}) {
     const height = seen?.sunHeight
     // A scene that does not say how high the sun is still gives its tone.
     const night = Number.isFinite(height) ? height < DUSK + (dark == null ? 0 : dark ? 0.3 : -0.3) : seen?.tone !== 'day'
-    // A storm at noon can be darker than dusk. Under about half, white digits need less help than dark ones. Clouds that
-    // drift by must not turn the ink to and fro, so the way back is longer.
-    storm = !night && brightness() < (storm ? 0.6 : 0.5)
+    // A day can be dark as well: under a storm, or above the clouds, where a gap shows the sea. The time then wears the
+    // ink that needs less help, and changes it only when that has lasted: a cloud that drifts by must not flip it.
+    if (night) { storm = false; dims = null }
+    else {
+      const gain = helpFor(false).by - helpFor(true).by, wants = gain > (storm ? -0.12 : 0.12)
+      if (wants === storm) dims = null
+      else if (dark == null || calmed() || performance.now() - (dims ??= performance.now()) > (Math.abs(gain) > 0.3 ? HOLD / 5 : HOLD)) { storm = wants; dims = null }
+    }
     return night || storm
   }
-
-  /**
-   * How bright the foot of the picture is for the eye. Above the clouds it is white cloud with a dark sea between: there
-   * the cloud counts, however much sea there is.
-   */
-  const brightness = () => Math.max(clamp(seen?.light ?? 1, 0, 1), behind('left').max * 0.75)
 
   /** The darkest, the brightest and the middle of the sky behind some words, as the scene gives them or as a guess. */
   function behind(place) {
@@ -251,27 +251,27 @@ export default function face(host, first, { frost } = {}) {
     return { min, max, mean: Number.isFinite(told.mean) ? clamp(told.mean, 0, 1) : (min + max) / 2 }
   }
 
+  /**
+   * What the sky behind the time needs for an ink to stand on it: the shade that is laid there, and by how much. Where it
+   * is uneven it is calmed by as much as it is uneven, and where it is neither dark nor bright it is helped by as much as
+   * the ink needs. The scene reads a tiny copy that has smoothed the worst away, so its ends are taken a quarter further out.
+   */
+  function helpFor(light) {
+    const foot = behind('left'), uneven = foot.max - foot.min, ground = colourFrom(seen?.ground) ?? Array(3).fill(255 * clamp(seen?.light ?? 0, 0, 1))
+    // Light ink stands at 5 to 1 on anything under 0.42. The shade is a deeper tone of the sky it lies on: near black, it
+    // looks like soot on a sunset.
+    if (light) return { shade: mix(ground, [4, 10, 22], 0.7), by: clamp(Math.max((uneven - 0.1) * 1.2, 1 - 0.42 / Math.max(foot.max + uneven / 4, 0.01)), 0, 0.6) }
+    // Dark ink wants the sky over 0.56. The mist is of the sky's own colour, which does not turn milky.
+    const shade = mix(ground, WHITE, 0.72), worst = Math.max(0, foot.min - uneven / 4)
+    return { shade, by: clamp(Math.max((uneven - 0.1) * 1.2, (0.56 - worst) / Math.max(luma(shade) - worst, 0.01)), 0, 0.7) }
+  }
+
   /** The colours that follow the sky. Those that follow only the ink are in the stylesheet, under data-ink. */
   function tint() {
     if (dark == null) dark = inkFor()
-    const ground = colourFrom(seen?.ground) ?? Array(3).fill(255 * clamp(seen?.light ?? 0, 0, 1)), foot = behind('left'), top = behind('name')
+    const ground = colourFrom(seen?.ground) ?? Array(3).fill(255 * clamp(seen?.light ?? 0, 0, 1)), top = behind('name')
     now.dataset.ink = card.dataset.ink = dark ? 'light' : 'dark'
-    // The time stands on the sky itself. Where that is uneven it is calmed by as much as it is uneven, and where it is
-    // neither dark nor bright it is helped by as much as the ink needs. The scene reads a tiny copy that has smoothed
-    // the worst away, so its ends are taken a quarter further out.
-    const uneven = foot.max - foot.min
-    let shade, by
-    if (dark) {
-      // Light ink stands at 5 to 1 on anything under 0.42. The shade is a deeper tone of the sky it lies on: near
-      // black, it looks like soot on a sunset.
-      by = clamp(Math.max((uneven - 0.1) * 1.2, 1 - 0.42 / Math.max(foot.max + uneven / 4, 0.01)), 0, 0.6)
-      shade = mix(ground, [4, 10, 22], 0.7)
-    } else {
-      // Dark ink wants the sky over 0.56. The mist is of the sky's own colour, which does not turn milky.
-      shade = mix(ground, WHITE, 0.72)
-      const worst = Math.max(0, foot.min - uneven / 4)
-      by = clamp(Math.max((uneven - 0.1) * 1.2, (0.56 - worst) / Math.max(luma(shade) - worst, 0.01)), 0, 0.7)
-    }
+    const { shade, by } = helpFor(dark)
     set(now, '--shade', shade.map(v => step(v, 6)).join(' '))
     set(now, '--shade-by', step(by, 0.04).toFixed(2))
     // The top of a sky is deeper than its foot, and a cloud drifts in now and then: the name goes by its own corner.
@@ -285,7 +285,7 @@ export default function face(host, first, { frost } = {}) {
     set(name, '--shade-by', step(clamp(deep ? 1 - 0.5 / Math.max(top.max, 0.01) : (0.56 - top.min) * 1.6, 0, 0.55), 0.05).toFixed(2))
     set(name, '--halo-by', step(clamp((deep ? 0.36 : 0.5) + cloudy * 0.4, 0, 0.7), 0.05).toFixed(2))
     // Paper by day, and the same paper by moonlight: never the brightest thing in a dark room.
-    set(card, '--paper', mix(DIM, WHITE, smooth(0.2, 0.7, brightness())).map(v => step(v, 3)).join(' '))
+    set(card, '--paper', mix(DIM, WHITE, smooth(0.2, 0.7, seen?.light ?? 1)).map(v => step(v, 3)).join(' '))
     set(card, '--glass', frosted ? '.78' : '.9')
     frostSoon()
   }

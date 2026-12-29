@@ -41,7 +41,7 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
   box.append(canvas, before)
 
   let world = null, panes = [], gap = null, seen = null, known = ''
-  let running = false, raf = 0, due = 0, timer = 0, asked = 0, last = 0, gaps = [], strikes = 0
+  let running = false, raf = 0, due = 0, timer = 0, asked = 0, heard = 0, last = 0, gaps = [], strikes = 0
   let report = null                  // { from, to, since }: the weather, and the one it comes from
   let view = '', kept = null, drawn = false
 
@@ -65,7 +65,7 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
     const said = JSON.stringify([world.weather && [world.weather.code, world.weather.cloud, world.weather.wind], when.view, !world.weather && Math.floor(when.at / 86_400_000)])
     if (report?.said !== said) {
       const to = weatherOf(engine, world.weather, { day: Math.floor(when.at / 86_400_000), above: when.view === 'above' })
-      const at = world.weather?.at ?? 0, glides = report && !frozen() && report.view === when.view && Math.abs(at - report.at) > ASKED * 1000
+      const at = world.weather?.at ?? 0, glides = engine.change && report && !frozen() && report.view === when.view && Math.abs(at - report.at) > ASKED * 1000
       report = { said, to, at, view: when.view, since: t, from: glides ? report.now : null, now: to }
     }
     const share = report.from ? smooth((t - report.since) / GLIDE) : 1
@@ -97,6 +97,7 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
   function hear() {
     const copy = glass.answer()
     if (!copy) return
+    heard++
     seen = readLook(copy)
     const key = JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Math.round(v * 50) : v))
     if (key !== known) { known = key; onLook?.() }
@@ -156,9 +157,10 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
     await sky.still(moment, { passes: 24, budget: 8 })
     if (ended) return
     asked = -Infinity; finish(performance.now()); drawn = true
-    // The copy comes a moment later. A picture that is held waits for it, because the ink depends on it
-    for (let i = 0; i < 100 && !seen; i++) { await new Promise(done => setTimeout(done, 20)); hear() }
-    if (!frozen()) hear()
+    // The copy comes when the card has done all of it, and the ink depends on it. A picture that is held is ready only then:
+    // where the processor draws, that can take minutes
+    const from = performance.now(), before = heard
+    while (!ended && heard === before && performance.now() - from < (frozen() ? 1_800_000 : 2000)) { await new Promise(done => setTimeout(done, 20)); hear() }
   }
 
   function stop() { running = false; cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; kept?.finish() }
@@ -189,6 +191,8 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
     /** One frame of a moment that is held, for whoever films the sky frame by frame. */
     frame(t) { world = { ...world, freeze: t }; draw(performance.now()) },
     look: () => seen,
+    /** What the sky has in the card's memory. */
+    bytes: () => sky.bytes,
     moment: () => shown,
     destroy() { ended = true; stop(); glass.stop(); sky.stop(); canvas.remove(); before.remove() },
   }

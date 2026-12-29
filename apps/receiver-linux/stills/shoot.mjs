@@ -36,7 +36,7 @@ for (const still of wanted) {
     const ended = await page.evaluate(() => document.querySelector('.sky-scene-box').dataset.ended)
     if (ended) throw new Error(`the sky has ${ended}`)
     await page.waitForTimeout(1200)
-    const png = await page.screenshot({ path: join(out, `${name}.png`), timeout: 120_000 })
+    const png = await page.screenshot({ path: join(out, `${name}.png`), timeout: 600_000 })
     const look = await page.evaluate(async data => {
       const { readLook } = await import('./screens/sky/scene/look.js'), image = await createImageBitmap(await (await fetch(data)).blob())
       const copy = Object.assign(document.createElement('canvas'), { width: 64, height: Math.round(64 * image.height / image.width) }), pen = copy.getContext('2d')
