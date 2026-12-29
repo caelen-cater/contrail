@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -31,9 +32,12 @@ import kotlin.math.roundToInt
 import sh.contrail.sky.Look
 import sh.contrail.sky.World
 
-/** The sky, over the whole display and behind everything that is drawn on it. */
+/**
+ * The sky, over the whole display and behind everything that is drawn on it. A finished picture can be there all night: it
+ * goes along with the [drift] of whatever else stands still, a few pixels every minute, to spare displays that burn in.
+ */
 @Composable
-fun SkyView(stage: SkyStage, world: World, modifier: Modifier = Modifier) {
+fun SkyView(stage: SkyStage, world: World, modifier: Modifier = Modifier, drift: () -> Offset = { Offset.Zero }) {
     LaunchedEffect(stage, world) { stage.world(world) }
     DisposableEffect(stage) {
         stage.show(true)
@@ -64,13 +68,13 @@ fun SkyView(stage: SkyStage, world: World, modifier: Modifier = Modifier) {
                 }
             }
         }
-        if (cover.value > 0f) Finished(stage, Modifier.graphicsLayer { alpha = cover.value })
+        if (cover.value > 0f) Finished(stage, drift, Modifier.graphicsLayer { alpha = cover.value })
     }
 }
 
 /** The finished pictures, and before the first one the colours of the hour. */
 @Composable
-private fun Finished(stage: SkyStage, modifier: Modifier) {
+private fun Finished(stage: SkyStage, drift: () -> Offset, modifier: Modifier) {
     val next by stage.picture.collectAsState()
     var before by remember { mutableStateOf<Pictures.Picture?>(null) }
     var now by remember { mutableStateOf<Pictures.Picture?>(null) }
@@ -88,14 +92,17 @@ private fun Finished(stage: SkyStage, modifier: Modifier) {
     }
     val guess = remember(stage) { stage.guess() }
     Canvas(modifier.fillMaxSize().background(remember(guess) { backdrop(guess) })) {
-        before?.let { whole(it, 1f) }
-        now?.let { whole(it, coming.value) }
+        val by = drift()
+        before?.let { whole(it, by, 1f) }
+        now?.let { whole(it, by, coming.value) }
     }
 }
 
-private fun DrawScope.whole(picture: Pictures.Picture, alpha: Float) = drawImage(
+private fun DrawScope.whole(picture: Pictures.Picture, by: Offset, alpha: Float) = drawImage(
     picture.image, srcOffset = IntOffset.Zero, srcSize = IntSize(picture.image.width, picture.image.height),
-    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = alpha, filterQuality = FilterQuality.Low,
+    // Moved by whole pixels, it stays as sharp as it is.
+    dstOffset = IntOffset(by.x.roundToInt() - Pictures.MARGIN, by.y.roundToInt() - Pictures.MARGIN),
+    dstSize = IntSize(size.width.roundToInt() + 2 * Pictures.MARGIN, size.height.roundToInt() + 2 * Pictures.MARGIN), alpha = alpha, filterQuality = FilterQuality.Low,
 )
 
 /** The colours of the hour, for the moment before a picture is there. */

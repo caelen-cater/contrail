@@ -123,7 +123,7 @@ fun Display(
     Box(modifier.fillMaxSize().background(if (home) Color.Transparent else Color.Black)) {
         if (shown != Shown.HOME || view.phase != Phase.HOME) Picture(player)
         if (home) {
-            SkyView(sky, world)
+            SkyView(sky, world, drift = { drift })
             val look by sky.look.collectAsStateWithLifecycle()
             val living by sky.living.collectAsStateWithLifecycle()
             val picture by sky.picture.collectAsStateWithLifecycle()

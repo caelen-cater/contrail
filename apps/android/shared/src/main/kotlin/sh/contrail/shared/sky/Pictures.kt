@@ -39,7 +39,7 @@ class Pictures(private val assets: AssetManager, private val pack: Pack = Pack.D
         QUIET("sky/quiet"),
     }
 
-    /** A sky that is ready to be shown. */
+    /** A sky that is ready to be shown. It is larger than the display by [MARGIN] on every side. */
     class Picture internal constructor(
         val image: ImageBitmap,
         /** The same, tiny and blurred, for glass in front of it. */
@@ -77,7 +77,8 @@ class Pictures(private val assets: AssetManager, private val pack: Pack = Pack.D
         val key = Key(mixture.map { (still, share) -> still.file to (share * 60).roundToInt() }, width, height)
         if (last?.key == key) return null
         val small = min(1f, LARGEST / max(width, height))
-        val whole = createBitmap(max(2, (width * small).roundToInt()), max(2, (height * small).roundToInt()))
+        fun size(of: Int) = max(2, ((of + 2 * MARGIN) * small).roundToInt())
+        val whole = createBitmap(size(width), size(height))
         val canvas = Canvas(whole)
         canvas.drawColor(Color.BLACK)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
@@ -102,7 +103,10 @@ class Pictures(private val assets: AssetManager, private val pack: Pack = Pack.D
     }
 
     companion object {
-        /** No picture has more pixels than this along its longer side. */
+        /** How far a picture can be moved without an edge coming in, in pixels of the display. */
+        internal const val MARGIN = 8
+
+        /** No picture shows more pixels than this along the longer side of the display. */
         private const val LARGEST = 1920f
 
         /** Where in the width of a picture the middle of the display is. */
