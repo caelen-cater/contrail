@@ -200,13 +200,15 @@ jobs:
     needs: [core, media, web, receiver]
     # The Macs with Apple's processors that GitHub rents out are guests themselves, and a guest has none of its own.
     runs-on: macos-26-intel
-    timeout-minutes: 80
+    timeout-minutes: 100
     concurrency: { group: 'apple-linux-${{ github.ref }}', cancel-in-progress: false }
     defaults:
       run:
         working-directory: apps/apple
     steps:
       - uses: actions/checkout@v7
+      # It is ready by the time that the apps are built.
+      - run: xcrun simctl boot "$(scripts/simulator.sh iOS 'iPhone 17')"
       - name: A Linux inside of this Mac
         working-directory: .
         run: |

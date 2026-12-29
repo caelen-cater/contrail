@@ -18,6 +18,13 @@ HTTP_PORT=$relay HTTPS_PORT=off PUBLIC_HOST=http://localhost:$relay DATA_DIR=$PW
 pids="$pids $!"
 bun scripts/media.ts serve "$PWD/build/media" $films > build/films.log 2>&1 &
 pids="$pids $!"
+phone_id=
+if [ -d $built/Debug-iphonesimulator/Contrail.app ]; then
+  # Its first start takes minutes of everything that this Mac has, and the next one does not. So that comes before the Linux.
+  phone_id=$(scripts/simulator.sh iOS 'iPhone 17')
+  xcrun simctl bootstatus "$phone_id" -b > /dev/null
+  xcrun simctl shutdown "$phone_id"
+fi
 inside() { limactl shell --workdir / contrail "$@"; }
 display=$(scripts/linux-inside.sh "$receiver" $relay $films)
 inside uname -srm
@@ -45,12 +52,13 @@ if [ -d "$root/apps/web/dist" ]; then
 fi
 
 # Last, because a simulator, a browser and a Linux at once are more than some Macs have memory for.
-if [ -d $built/Debug-iphonesimulator/Contrail.app ]; then
+if [ -n "$phone_id" ]; then
   echo '== from an iPhone'
-  scripts/in-simulator.sh $built/Debug-iphonesimulator/Contrail.app "$(scripts/simulator.sh iOS 'iPhone 17')" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$phone CONTRAIL_PATTERN=wide CONTRAIL_SITE=http://localhost:$relay
+  scripts/in-simulator.sh $built/Debug-iphonesimulator/Contrail.app "$phone_id" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$phone CONTRAIL_PATTERN=wide CONTRAIL_SITE=http://localhost:$relay
   # A simulator that has just been started for the first time is busy with itself for minutes.
   for i in $(seq 20); do [ "$(sysctl -n vm.loadavg | awk '{ print int($2) }')" -lt 6 ] && break; sleep 15; done
-  bun scripts/cast.ts $phone "$display" http://127.0.0.1:$films -- true || failed=1
+  # Connections that break are tried from the Mac above, and from an iPhone to an Apple TV (try-tv.sh).
+  ONLY='let in|MP4|paused|volume|stream|picture is|file of this|a mirror shows|it ends' bun scripts/cast.ts $phone "$display" http://127.0.0.1:$films -- true || failed=1
   echo '== the two together'
   bun scripts/two.ts $mac $phone "$display" http://127.0.0.1:$films || failed=1
   mirror $phone

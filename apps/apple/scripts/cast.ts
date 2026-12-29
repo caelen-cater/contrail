@@ -50,10 +50,24 @@ const moves = async () => {
 
 await step('somebody new is let in', async () => {
   const link = await until('the display to have a code', async () => (await look()).link)
-  void sender.tell(`open ${link}`).catch(() => {})
-  // One that the display knows from before is not asked about.
-  const isAsked = await until('the question', async () => (await look()).question ? 'yes' : /accepted/.test((await sender.tell('state')).approval ?? '') ? 'no' : undefined)
-  if (isAsked === 'yes') {
+  let asked: string | undefined
+  // Whoever reads that there is no connection tries again, and a computer that is busy needs that at times.
+  for (let tries = 1; !asked; tries++) {
+    void sender.tell(`open ${link}`).catch(() => {})
+    // One that the display knows from before is not asked about.
+    asked = await until('the question', async () => {
+      if ((await look()).question) return 'yes'
+      const { approval, failure } = await sender.tell('state')
+      if (/accepted/.test(approval ?? '')) return 'no'
+      return failure && `failed: ${failure}`
+    }, 40)
+    if (!asked.startsWith('failed')) break
+    if (tries === 5) throw new Error(asked)
+    console.log(`      ${asked}. Once more`)
+    asked = undefined
+    await Bun.sleep(5000)
+  }
+  if (asked === 'yes') {
     await Bun.sleep(1200)
     await picture('question')
     await display.tell('allow')
