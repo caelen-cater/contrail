@@ -2,6 +2,7 @@
 // that gathers over some frames. They are drawn as if nothing else existed; whatever stands in them asks `cloudsTo` how
 // much of them lies before it. So nothing solid ever has a halo.
 import { EARTH } from '../math.js'
+import { FAR, FAR_CLOUDS } from '../far.js'
 import { program, WHOLE } from '../gl.js'
 
 // What a cloud is, for every shader that asks. A place q has metres of air to the east and south in x and z (the air
@@ -70,7 +71,7 @@ vec3 seen(vec3 light, vec3 at) { vec3 left, air = airTo(at, left); vec4 cloud = 
 `
 
 const MARCH = (air, { steps, lights, shafts }) => `${air}
-${FORM} ${DEPTH} ${SHADE}
+${FORM} ${DEPTH} ${SHADE} ${FAR} ${FAR_CLOUDS}
 #define STEPS ${steps}
 #define LIGHTS ${lights}
 #define SHAFTS ${shafts}
@@ -113,7 +114,7 @@ void main() {
   float luck = fract(texelFetch(grain, ivec2(gl_FragCoord.xy) & 63, 0).r + turn * 0.6180339887);
   float luck2 = fract(texelFetch(grain, (ivec2(gl_FragCoord.xy) + ivec2(29, 13)) & 63, 0).r + turn * 0.7548776662);
 
-  float from, to; slab(mu, from, to);
+  float from = 0.0, to = -1.0; if (eyeUp.w < 9e4) slab(mu, from, to);
   light = vec4(0.0); where = vec4(400.0, 0.0, 0.0, 0.0);
   float through_ = 1.0, far = 0.0, sum = 0.0; vec3 glow = vec3(0.0);
   if (to > from) {
@@ -123,15 +124,16 @@ void main() {
     float tones[8]; float spread = 1.0;
     for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= 0.52; }
     // The light at the bottom and at the top of the layer, there where the ray is.
-    float known = -1e9; vec3 sunLow, sunHigh, overLow, overHigh, under;
+    float known = -1e9, asked = -1e9, spare = 0.0; vec3 sunLow, sunHigh, overLow, overHigh, under;
 
     bool outside = eyeUp.w < cloudBox.y || eyeUp.w > cloudBox.z || depthHere <= 0.0;
     float t = from + luck * (outside ? max(12.0, from * 0.004) : 2.5), before = from, cloud = -1.0;
     for (int i = 0; i < STEPS; i++) {
       if (t > to) break;
-      vec3 q = inAir(eye + ray * t);
+      vec3 at = eye + ray * t, q = inAir(at);
       float y = q.y, wide = t * pixel, least = max(3.0, t * 0.0035) * (1.0 + float(i) * 0.012);
-      vec2 e = shellAt(q);
+      if (abs(t - asked) > 5000.0) { asked = t; float c = 1.0 - coverAt(at.xz); spare = 520.0 * c * c; } // there is less of them where the weather is better
+      vec2 e = shellAt(q); e.x -= spare;
       if (e.x < -REACH) { t += max(least, (-e.x - REACH) * 0.85 + 25.0); continue; }
       float soft, crease, d = depthAt(q, e, wide, true, soft, crease);
       if (d <= 0.0) { before = t; t += max(least, -d * 0.45); outside = true; continue; }
@@ -140,12 +142,12 @@ void main() {
         float a = max(before, from), b = t;
         for (int k = 0; k < 3; k++) {
           float m = 0.5 * (a + b); vec3 g = inAir(eye + ray * m); float gs, gc;
-          if (depthAt(g, shellAt(g), wide, true, gs, gc) > 0.0) b = m; else a = m;
+          if (depthAt(g, shellAt(g) - vec2(spare, 0.0), wide, true, gs, gc) > 0.0) b = m; else a = m;
         }
         outside = false; t = b + luck * max(least, soft * 0.35); continue;
       }
       if (abs(t - known) > max(1500.0, known * 0.15)) {
-        known = t; vec3 at = eye + ray * t, up = upAt(at), low = at + up * (cloudBox.y - y), high = at + up * (cloudBox.z - y);
+        known = t; vec3 up = upAt(at), low = at + up * (cloudBox.y - y), high = at + up * (cloudBox.z - y);
         sunLow = keyAt(low); sunHigh = keyAt(high); vec3 side = normalize(cross(up, vec3(0.31, 0.0, 0.95)));
         overLow = mix(skyAt(low, up), skyAt(low, side), 0.35); overHigh = mix(skyAt(high, up), skyAt(high, side), 0.35); under = skyAt(low, -up);
       }
@@ -158,7 +160,7 @@ void main() {
         float way = 0.0, reach_ = max(1.0, wide * 0.12); cloud = 0.0;
         for (int k = 0; k < LIGHTS; k++) {
           float next = way + reach_ * (LIGHTS == 5 ? 11.0 : 18.0) * exp2(float(k) * 1.1), middle = 0.5 * (way + next);
-          vec3 s = q + keyFlat * middle; vec2 se = shellAt(s);
+          vec3 s = q + keyFlat * middle; vec2 se = shellAt(s); se.x -= spare;
           if (se.x > -REACH) { float ss, sc, sd = depthAt(s, se, max(wide, 1.6 + middle * 0.1), k < 2, ss, sc), blur = 0.4 * (next - way); cloud += cloudThick * smoothstep(-blur, ss + blur, sd) * (next - way); }
           way = next;
         }
@@ -188,11 +190,13 @@ void main() {
   }
   where.g = shade / max(weight, 1e-4);
   if (sum > 0.0) {
-    float cover = clamp((1.0 - through_) / 0.988, 0.0, 1.0), haze = 1.0 - smoothstep(130000.0, 240000.0, far); glow *= haze; cover *= haze;
+    float cover = clamp((1.0 - through_) / 0.988, 0.0, 1.0), haze = 1.0 - max(smoothstep(110e3, 230e3, far), smoothstep(45e3, 90e3, eyeUp.w)); glow *= haze; cover *= haze;
     vec3 left, air = airTo(eye + ray * far, left);
     light = vec4(glow * left + air * cover * (1.0 - 0.55 * where.g), cover); where.r = far * 0.001;
   }
-  float away; vec4 thin = iceTo(ray, mu, cosine, pixel, away);
+  float away; vec4 pattern = farClouds(ray, mu, pixel, mix(cloudBox.w, cloudBox.z, 0.45) * 1e-3, away);
+  if (pattern.a > 0.0) { if (light.a < 0.02) where.r = away * 0.001; light += pattern * (1.0 - light.a); }
+  vec4 thin = iceTo(ray, mu, cosine, pixel, away);
   if (thin.a > 0.001) {
     bool before = eyeUp.w > iceAt.y; if (light.a < 0.02 || (before && thin.a > 0.3)) where.r = away * 0.001;
     light = before ? light * (1.0 - thin.a) + thin : light + thin * (1.0 - light.a);

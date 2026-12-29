@@ -29,7 +29,7 @@ function cumulus(towers, random, x, z, wide, tall, lean = 0.12) {
 export const SCENES = {
   // Fair weather cumulus from 1200 m.
   fair: {
-    across: 32000, bottom: 1150, top: 2750, base: 1200, grid: 320, floors: 40,
+    mean: 0.35, across: 32000, bottom: 1150, top: 2750, base: 1200, grid: 320, floors: 40,
     fill(random) {
       const towers = [], cell = 3200, n = this.across / cell
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
@@ -47,7 +47,7 @@ export const SCENES = {
   },
   // A grey day: rolls and flakes that nearly close, with light between them.
   grey: {
-    across: 32000, bottom: 850, top: 1950, base: 900, grid: 320, floors: 32,
+    mean: 0.85, across: 32000, bottom: 850, top: 1950, base: 900, grid: 320, floors: 32,
     fill(random) {
       const towers = Object.assign([], { least: 130 }), cell = 1000, n = this.across / cell, turn = 6.2832 / this.across
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
@@ -62,7 +62,7 @@ export const SCENES = {
   },
   // A few scraps in a clear sky.
   scraps: {
-    across: 32000, bottom: 1450, top: 2350, base: 1500, grid: 320, floors: 24,
+    mean: 0.1, across: 32000, bottom: 1450, top: 2350, base: 1500, grid: 320, floors: 24,
     fill(random) {
       const towers = [], cell = 3600, n = Math.round(this.across / cell)
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = Math.floor(random() * 3.2); k > 0; k--) {
@@ -74,12 +74,12 @@ export const SCENES = {
   },
   // The same with one large cloud, to fly along.
   large: {
-    across: 32000, bottom: 1150, top: 4150, base: 1200, grid: 320, floors: 64,
+    mean: 0.35, across: 32000, bottom: 1150, top: 4150, base: 1200, grid: 320, floors: 64,
     fill(random) { return SCENES.fair.fill.call(this, random) },
   },
   // A broken deck, tops between 2500 and 5000 m.
   deck: {
-    across: 48000, bottom: 1550, top: 5150, base: 1600, grid: 384, floors: 48,
+    mean: 0.65, across: 48000, bottom: 1550, top: 5150, base: 1600, grid: 384, floors: 48,
     fill(random) {
       const towers = Object.assign([], { least: 150 }), cell = 2400, n = this.across / cell, turn = 6.2832 / this.across
       // Where the deck is closed and where it opens.

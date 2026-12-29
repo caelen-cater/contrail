@@ -4,7 +4,7 @@ import { EARTH, heightOf, dot, mix, smooth, unit, upOf } from './math.js'
 /** Sunlight outside the air, on a film that is balanced for noon. All light in this sky is measured against it. */
 export const SUN = [18.6, 20, 21.8]
 /** The full moon is 400,000 times fainter. Eyes that are used to the dark make up for some of that, and so does this. */
-const MOON = 1 / 20000
+const MOON = 1 / 9000
 const DEGREES = 180 / Math.PI
 
 /** How a camera opens for the light that a sun at this height over the horizon leaves, in degrees. */
@@ -22,6 +22,6 @@ export function lightOf({ camera, sun, moon, exposure }) {
   const sunNow = { towards: unit(sun.towards), light: SUN }, moonNow = { towards: unit(moon?.towards ?? [0, -1, 0]), light: night > 0 && moonHigh > -8 ? moonLight : [0, 0, 0] }
   // The clouds and everything that throws a shadow follow one of the two. They change places when neither shines on a cloud.
   const key = sunHigh > -5.5 || lit < 0.02 || moonHigh < 0 ? sunNow : moonNow
-  const dark = mix(2.4, 1, Math.min(1, lit * smooth(-2, 25, moonHigh))), found = exposureFor(sunHigh + dip * 0.85) * mix(1, dark, smooth(-6, -14, sunHigh))
+  const dark = mix(2.4, 1, Math.min(1, lit * smooth(-2, 25, moonHigh))), found = exposureFor(sunHigh + dip * mix(0.85, 0.66, smooth(3e4, 3e5, high))) * mix(1, dark, smooth(-6, -14, sunHigh))
   return { sun: sunNow, moon: moonNow, key, night, sunHigh, exposure: exposure ?? found }
 }

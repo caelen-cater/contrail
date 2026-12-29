@@ -3,6 +3,7 @@ import { makeAir } from './air.js'
 import { BLUE } from './blue.js'
 import { CLOUDS, makeClouds } from './clouds/clouds.js'
 import { depthIn, makeBillows, makeVolumes } from './clouds/volumes.js'
+import { FAR, FAR_GROUND, makeFar } from './far.js'
 import { makeAircraft } from './flights/aircraft.js'
 import { makeGrain } from './flights/grain.js'
 import { makeTrails, QUALITY as TRAILS } from './flights/trail.js'
@@ -29,7 +30,7 @@ export const QUALITY = {
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
 const breath = () => new Promise(done => setTimeout(done))
-const FAR = 6e5
+const FARTHEST = 6e5
 const COPY = 'uniform sampler2D light; layout(location = 0) out vec4 ink; void main() { ink = texelFetch(light, ivec2(gl_FragCoord.xy), 0); }'
 
 export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, pause = breath, lap = () => {} } = {}) {
@@ -40,10 +41,10 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   gl.disable(gl.DITHER)
 
   // Everything asks for its shaders first, so that the card can make them beside the page.
-  const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`
-  const clouds = makeClouds(gl, air, q), picture = makePicture(gl, { source: common }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), billows = makeBillows(gl), ice = makeIce(gl), noise = makeGrain(gl)
+  const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`, far = makeFar(gl, q.world, seed)
+  const clouds = makeClouds(gl, air, q), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), billows = makeBillows(gl), ice = makeIce(gl), noise = makeGrain(gl)
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
-  const scene = { width: 0, height: 0, near: 1, far: FAR, frame: null }, few = target(gl, ['rgba16f', 'rgba16f'], { near: true }), light = target(gl, ['rgba16f']), deep = target(gl, ['depth32'], { near: true })
+  const scene = { width: 0, height: 0, near: 1, far: FARTHEST, frame: null }, few = target(gl, ['rgba16f', 'rgba16f'], { near: true }), light = target(gl, ['rgba16f']), deep = target(gl, ['depth32'], { near: true })
   let now = target(gl, ['rgba16f', 'rgba16f']), old = target(gl, ['rgba16f', 'rgba16f']), many = null, volumes = null, plan = null, sceneKey = '', shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
 
   const everything = { source: common, values: () => shared }
@@ -54,6 +55,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   lap('asked'); await pause()
   await allLinked(gl, pause); lap('shaders')
   ice.make(); await pause()
+  for (const _ of far.make()) await pause()
   for (const _ of billows.make()) await pause()
   for (const _ of noise.make()) await pause()
   lap('noise')
@@ -86,12 +88,12 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     const { time = 0, camera, weather = {}, flights = [], piece } = moment, { position, forward, up = [0, 1, 0], fov = 50, moves = [0, 0, 0] } = camera, [w, h] = inner, lit = lightOf(moment)
     const ground = world?.land ? position[1] - world.stand(position[0], position[2])[1] : heightOf(position), nearest = flights.reduce((d, f) => f.unseen ? d : Math.min(d, long(less(f.position, position)) - 45), 1e9)
     const near = camera.near ?? clamp(Math.min(ground * 0.04, nearest * 0.8), 0.4, 2e4), angle = fov * Math.PI / 180
-    const view = looking(position, forward, up), projection = perspective(angle, piece ? piece[4] : w / h, near, FAR + Math.min(1.9e6, 6 * heightOf(position)), piece)
+    const view = looking(position, forward, up), projection = perspective(angle, piece ? piece[4] : w / h, near, FARTHEST + Math.min(1.9e6, 6 * heightOf(position)), piece)
     if (nudge) { projection[8] += nudge[0] * 2 / w; projection[9] += nudge[1] * 2 / h }
     const ahead = unit(forward)
     return {
       gl, time, step: 1 / 30, seed, view, projection, size: inner, ...lit, haze: weather.haze ?? 1, weather, flights,
-      camera: { position, forward: ahead, up, fov: 2 * Math.atan(1 / projection[5]), near, far: FAR + Math.min(1.9e6, 6 * heightOf(position)), exposure: lit.exposure, moves },
+      camera: { position, forward: ahead, up, fov: 2 * Math.atan(1 / projection[5]), near, far: FARTHEST + Math.min(1.9e6, 6 * heightOf(position)), exposure: lit.exposure, moves },
     }
   }
 
@@ -101,7 +103,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     const up = upOf(position), east = unit([1 - up[0] * up[0], -up[0] * up[1], -up[0] * up[2]]), south = [east[1] * up[2] - east[2] * up[1], east[2] * up[0] - east[0] * up[2], east[0] * up[1] - east[1] * up[0]]
     return Object.assign(shared, own, {
       keyTo: key.towards, keyLight: key.light, keyFlat: [dot(key.towards, east), dot(key.towards, up), dot(key.towards, south)], keyIsMoon: key === frame.moon ? 1 : 0,
-      shell: volumes.shell, billows: volumes.billows, cloudLamp: volumes.lamp, cloudBox: [of.across, of.bottom, of.top, of.base], cloudThick: 0.15, cloudDrift: [wrap(-wind[0] * t, of.across), wrap(-wind[1] * t, of.across)],
+      shell: volumes.shell, billows: volumes.billows, cloudLamp: volumes.lamp, cloudBox: [of.across, of.bottom, of.top, of.base], cloudThick: 0.15, cloudMean: of.mean ?? 0.4, ...far.values, cloudDrift: [wrap(-wind[0] * t, of.across), wrap(-wind[1] * t, of.across)],
       fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, few: [few.width, few.height], often: q.often,
       grain: undefined, ice: ice.picture, iceAt: [weather.ice ?? 0.3, 9500, wind[0] * 2.4 * t, wind[1] * 2.4 * t], moonSun: moonSunOf(frame), starTurn: weather.stars ?? 0,
       way: [wind[0] * t, wind[1] * t],

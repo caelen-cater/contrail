@@ -5,17 +5,23 @@ import { HEAVEN } from './weather/heaven.js'
 // Behind everything solid: heaven, air, and where the world has no maps, open sea. Clouds and ice lie over it.
 const BEHIND = air => `${air} ${HEAVEN}
 in vec2 uv; layout(location = 0) out vec4 ink; uniform mat4 fromClip, fromView; uniform vec2 full;
+// How far a ray goes through a layer of air, against the longest way that there is through it.
+float shell(float h, float mu, float low, float high) {
+  float r = (RG + h) * sqrt(max(1.0 - mu * mu, 0.0)); if (mu > 0.0) return 0.0;
+  return (sqrt(max((RG + high) * (RG + high) - r * r, 0.0)) - sqrt(max((RG + low) * (RG + low) - r * r, 0.0))) / sqrt((high - low) * (2.0 * RG + high + low));
+}
 void main() {
   vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz), light = vec3(0.0);
   float h = max(eyeUp.w * 1e-3, 0.001), mu = dot(ray, eyeUp.xyz), pixel = 2.0 * fromClip[1][1] / full.y; vec4 cloud = textureLod(cloudsLight, uv, 0.0);
   if (mu < edgeOf(h)) {
     vec3 at = eye + ray * meets(h, mu, 0.0, false) * 1e3, up = upAt(at), left, before = airTo(at, left); float slope = max(-dot(ray, up), 0.01);
-    vec3 sun = sunAt(at) + moonAt(at), to = sunLight.g * lightAt(0.0, dot(up, sunTo)).g > moonLight.g ? sunTo : moonTo, half_ = normalize(to - ray); float facing = max(dot(half_, up), 0.0), rough = 0.05, shade = shadeAt(at);
-    float lean = (1.0 - facing * facing) / (facing * facing + 1e-4), glint = exp(-lean / rough) / (PI * rough * pow(facing, 4.0) + 1e-3), mirror = 0.02 + 0.98 * pow(1.0 - slope, 5.0) * 0.55;
-    vec3 bounce = reflect(ray, up); bounce = normalize(bounce + up * 0.12);
-    light = vec3(0.0045, 0.0165, 0.024) * (sun * max(dot(up, to), 0.0) * shade + skyAt(at, up)) / PI + mirror * skyIn(bounce) + sun * shade * glint * 0.02 / (4.0 * slope + 0.1);
+    light = farGround(at, ray, length(at - eye) * pixel / sqrt(slope));
     light = light * left + before;
-  } else light = textureLod(airDome, airSpot(ray, vec2(textureSize(airDome, 0))), 0.0).rgb + airGlow() + heavenTo(ray, pixel);
+  } else {
+    light = textureLod(airDome, airSpot(ray, vec2(textureSize(airDome, 0))), 0.0).rgb + airGlow() * (1.0 - smoothstep(2e4, 9e4, eyeUp.w)) + heavenTo(ray, pixel);
+    // Seen from outside, the highest air has a faint light of its own: a thin green line, and red far above it.
+    if (h > 60.0) light += (shell(h, mu, 88.0, 99.0) * vec3(0.30, 1.0, 0.42) + shell(h, mu, 91.0, 95.0) * vec3(0.35, 1.0, 0.45) + 0.5 * shell(h, mu, 210.0, 300.0) * vec3(1.0, 0.16, 0.13)) * 1.0e-5 * exposure * smoothstep(60.0, 180.0, h);
+  }
   ink = vec4(light * (1.0 - cloud.a) + cloud.rgb, 1.0);
 }`
 

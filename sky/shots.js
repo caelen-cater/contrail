@@ -23,10 +23,10 @@ const flight = (t, more = {}) => ({ position: [-1500, HIGH, -9000 - SPEED * t], 
 
 export const SHOTS = {
   /** From the edge of space, before the sun is there. */
-  rim: t => ({ time: t, camera: { position: [0, 4e5, 0], forward: towards(70, -17.5 + 0.15 * t), fov: 50 }, sun: { towards: towards(66, -21.5) }, moon: MOON, weather: DECK }),
+  rim: t => ({ time: t, camera: { position: [0, 4e5, 0], forward: towards(70, -17.5 + 0.15 * t), fov: 50 }, sun: { towards: towards(66, -23) }, moon: MOON, weather: DECK }),
   fall: t => {
     const high = Math.exp(along(t, [[0, Math.log(4e5)], [1.5, Math.log(2.6e5)], [4.5, Math.log(2.4e4)], [6, Math.log(11000)]])), e = t / 6
-    return { time: 4 + t, camera: { position: [0, high, 12000 * (1 - e)], forward: towards(mix(70, 10, smooth(0, 1, e)), along(t, [[0, -17.3], [2, -26], [4, -22], [6, -14]])), fov: 50 }, sun: { towards: towards(66, mix(-21.2, 14, smooth(0, 1, e))) }, moon: MOON, weather: DECK }
+    return { time: 4 + t, camera: { position: [0, high, 12000 * (1 - e)], forward: towards(mix(70, 10, smooth(0, 1, e)), along(t, [[0, -17.3], [2, -26], [4, -22], [6, -14]])), fov: 50 }, sun: { towards: towards(66, mix(-22.9, 14, smooth(0, 1, e))) }, moon: MOON, weather: DECK }
   },
   beside: moving(t => {
     const it = flight(t), a = 70 + t * 5, eye = add(add(it.position, times(towards(180 - a, 0), 88)), [0, 8 + t * 0.6, 4])
