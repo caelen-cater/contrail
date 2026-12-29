@@ -18,9 +18,10 @@ export function makeClock(gl) {
     }
     beat.port2.postMessage(0)
   }
+  /** Milliseconds from frame to frame, in the middle of the last ones. */
+  const rhythm = () => beats.length > 20 ? [...beats].sort((a, b) => a - b)[beats.length >> 1] : null
   return {
-    exact: !!timer,
-    /** Around a frame that is to be measured. `heard` is told its milliseconds, some frames later. Nothing is measured while an answer is still awaited. */
+    /** Around a frame that is to be measured. `heard` is told its milliseconds, some frames later, and { gap, exact }, see `weigh` in judge.js. Nothing is measured while an answer is still awaited. */
     begin() {
       if (open || wait) return false
       if (timer) { open = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, open) } else open = [fence(), performance.now()]
@@ -31,9 +32,9 @@ export function makeClock(gl) {
       if (timer) { gl.endQuery(timer.TIME_ELAPSED_EXT); wait = { query: one, heard, tries: 0 }; return }
       const [before, from] = one
       watch([before, fence()], times => {
-        if (!times) return heard(700)
-        const took = times[1] - Math.max(from, Math.min(times[0], times[1])), smooth = beats.length > 20 && [...beats].sort((a, b) => a - b)[beats.length >> 1] < 18.5
-        const at = performance.now(); watch([fence()], nothing => { if (nothing) { quiet.push(nothing[0] - at); if (quiet.length > 7) quiet.shift() } const least = Math.min(...quiet, 12); heard(Math.max(0.1, took - least), smooth) })
+        if (!times) return heard(700, { gap: 700, exact: false })
+        const took = times[1] - Math.max(from, Math.min(times[0], times[1])), gap = rhythm()
+        const at = performance.now(); watch([fence()], nothing => { if (nothing) { quiet.push(nothing[0] - at); if (quiet.length > 7) quiet.shift() } const least = Math.min(...quiet, 12); heard(Math.max(0.1, took - least), { gap, exact: false }) })
       })
     },
     /** Called with every frame: looks whether the card's own clock has an answer, and listens to the rhythm of the page. */
@@ -41,7 +42,7 @@ export function makeClock(gl) {
       const now = performance.now(), gap = now - last; last = now; if (gap < 60 && beats.push(gap) > 40) beats.shift(); else if (gap >= 60) beats = []
       if (!wait?.query) return
       const { query, heard } = wait
-      if (gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) { const off = gl.getParameter(timer.GPU_DISJOINT_EXT), took = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(query); wait = null; if (!off && took > 0) heard(took, false) }
+      if (gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) { const off = gl.getParameter(timer.GPU_DISJOINT_EXT), took = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(query); wait = null; if (!off && took > 0) heard(took, { gap: rhythm(), exact: true }) }
       else if (++wait.tries > 90) { gl.deleteQuery(query); wait = null }
     },
     /** The card is gone, or the sky is stopped: whatever was asked will not be answered. */

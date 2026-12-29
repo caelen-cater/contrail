@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LADDER, makeJudge } from '../src/judge.js'
+import { LADDER, makeJudge, weigh } from '../src/judge.js'
 
 /** A card on which a frame of the lowest rung costs `one` ms, and the judge that finds a rung for it. */
 function setting(one, { card = 'NVIDIA GeForce RTX 3060', rests = false, cost = rung => one * LADDER[rung][2] } = {}) {
@@ -30,6 +30,16 @@ test('a rung that keeps being too much is tried less and less', () => {
   for (let i = 0; i < 14 * 24 * 60; i++) { run(1); if (judge.rung !== was && judge.rung > 3) tries++; was = judge.rung }
   assert.ok(tries < 40, `${tries} times in two weeks`)
 })
-test('a card that slows down when it has little to do still finds its rung', () => { const { run } = setting(1, { cost: rung => Math.max(8, 1.9 * LADDER[rung][2]) }); run(3); assert.equal(run(30), 6) })
+test('a card that slows down when it has little to do still finds its rung', () => { const { run } = setting(1, { cost: rung => Math.max(8, 1.9 * LADDER[rung][2]) }); run(3); assert.equal(run(30), 7) })
 test('a card that was taken away is asked for less', () => { const { judge, run } = setting(1); run(3); judge.hurt(); assert.equal(judge.rung, TOP - 2); assert.equal(run(5), TOP - 1) })
 test('cards that are known to be weak begin lower', () => { assert.equal(makeJudge('Intel(R) UHD Graphics 620', 16).step, 'low'); assert.equal(makeJudge('Apple M2', 16).step, 'good') })
+test('a page that keeps its rhythm gives nothing up for a little too much, and more than that is heard', () => {
+  assert.equal(weigh(11.8, { gap: 16.7, exact: true, every: 16.7, budget: 11 }), 11); assert.equal(weigh(13.2, { gap: 16.7, exact: true, every: 16.7, budget: 11 }), 13.2); assert.equal(weigh(11.8, { gap: 33, exact: true, every: 16.7, budget: 11 }), 11.8)
+})
+/** Safari: its fences say nothing, and a frame that takes too long comes with the next turn of the screen, or the one after. */
+const rhythm = (one, { slowest = 16.7 } = {}) => {
+  let time = 0; const judge = makeJudge('Apple GPU', 13, { now: () => time })
+  return { judge, run(seconds) { while (seconds > 0) { const gap = Math.max(slowest, Math.ceil(one * LADDER[judge.rung][2] / 16.7) * 16.7); time += 7 * gap; seconds -= 7 * gap / 1000; judge.hear(0.1, false, { gap, exact: false }) } return judge.rung } }
+}
+test('where only the rhythm speaks, the sky is as fine as sixty frames a second allow', () => { assert.equal(rhythm(2.1).run(120), 6); assert.equal(rhythm(1.2).run(120), TOP); assert.equal(rhythm(9).run(60), 2) })
+test('a browser that never draws more than thirty frames a second is not taken for a slow card', () => { const { judge, run } = rhythm(1.9, { slowest: 33.3 }); run(60); assert.ok(judge.rung >= 6, `it is at rung ${judge.rung}`) })

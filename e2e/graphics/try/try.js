@@ -32,7 +32,7 @@ if (ask.has('strict')) {
   }
 }
 
-if (ask.has('card')) { const real = WebGL2RenderingContext.prototype.getParameter; WebGL2RenderingContext.prototype.getParameter = function (what) { return what === 37446 ? ask.get('card') : real.call(this, what) } }
+if (ask.has('card')) { const real = WebGL2RenderingContext.prototype.getParameter; WebGL2RenderingContext.prototype.getParameter = function (what) { return what === 37446 ? ask.get('card') : real.call(this, what) }; WebGL2RenderingContext.prototype.clientWaitSync = () => 37146 /* and its fences lie */ }
 
 /** Notes for how long nothing else could happen on this page. */
 const gaps = () => { let last = performance.now(), on = true; const start = last, all = [], beat = new MessageChannel(); beat.port1.onmessage = () => { const now = performance.now(); if (now - last > 50) all.push(`${Math.round(now - last)}@${Math.round(last - start)}`); last = now; if (on) setTimeout(() => beat.port2.postMessage(0), 0) }; beat.port2.postMessage(0); return () => { on = false; return all } }

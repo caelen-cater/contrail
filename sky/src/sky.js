@@ -447,7 +447,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const card = cardOf(gl)
   if (quality === 'auto' && /swiftshader|llvmpipe|softpipe|lavapipe|basic render|software/i.test(card)) throw refuse('software', 'This computer has no graphics card for this sky')
   // One judge for the camera that moves, and one for how large the picture may be while it rests: that comes from fewer frames, and a page draws fewer of them.
-  const judge = quality === 'auto' ? makeJudge(card, budget) : null, calm = quality === 'auto' && !stays && !globalThis.matchMedia?.('(pointer: coarse)').matches /* a telephone has no memory to spare */ ? makeJudge(card, budget * 1.8, { ladder: CALM, start: () => 1, memory: 'contrail.sky.calm' }) : null, clock = quality === 'auto' ? makeClock(gl) : null
+  const judge = quality === 'auto' ? makeJudge(card, budget, { every: budget > 14 ? 33.4 : 16.7 }) : null, calm = quality === 'auto' && !stays && !globalThis.matchMedia?.('(pointer: coarse)').matches /* a telephone has no memory to spare */ ? makeJudge(card, budget * 1.8, { ladder: CALM, start: () => 1, memory: 'contrail.sky.calm' }) : null, clock = quality === 'auto' ? makeClock(gl) : null
   let core = null, stopped = false, shown = null, watching = null, source = null, told = [], count = 0, arrived, failed, losses = [], given = null
   const whole = new Promise((yes, no) => { arrived = yes; failed = no }); whole.catch(() => {})
   const start = async () => {
@@ -486,10 +486,9 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
 
   const alive = () => core && !core.gone && !stopped
   // Every seventh frame is measured, so that either turn is heard. While the world is still on its way the card has other things to do as well.
-  const hear = resting => (cost, smooth) => {
+  const hear = resting => (cost, how) => {
     if (!alive() || !(settled || performance.now() - begun > 25_000)) return
-    if (smooth) cost = Math.min(cost, budget) // whatever the fences say: a page that keeps sixty frames a second is not too slow
-    if (resting && !stays) { if (calm) { calm.hear(cost); core.calm = calm.size } } else { judge.hear(cost, false); core.ease(judge.step, judge.size) }
+    if (!resting || stays) { judge.hear(cost, false, how); core.ease(judge.step, judge.size) } else if (calm && how.exact) { calm.hear(cost); core.calm = calm.size }
   }
   return {
     gl, canvas, card,
