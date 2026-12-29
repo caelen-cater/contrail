@@ -45,6 +45,8 @@ jobs:
         with: { name: 'engine-${{ inputs.machine }}', path: apps/apple/ContrailGL/build }
       - run: swift build -c release
       - run: swift test
+      - name: For Apple TV
+        run: xcodebuild build -scheme ContrailGL -destination generic/platform=tvOS -derivedDataPath build/derived CODE_SIGNING_ALLOWED=NO > build/tvos.log 2>&1 || { grep -E 'error:' build/tvos.log | sort -u | head -40; tail -5 build/tvos.log; exit 1; }
       - run: xcrun metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
       - run: scripts/metallib.sh build
       - name: Draw

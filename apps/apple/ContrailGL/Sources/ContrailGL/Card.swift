@@ -20,8 +20,9 @@ public final class Card {
     /// Hears what each command buffer was for, and how many milliseconds the card had to do with it.
     public var each: (@Sendable (String, Double) -> Void)?
     private var names: [String] = []
-    /// The card has given something up that it was told to draw, and may refuse all that follows. Called on a thread of Metal's.
-    public var refused: @Sendable (String) -> Void = { _ in }
+    /// It cannot go on, with one word for why and more of them. `lost`: the card has given something up that it was told to draw, and may
+    /// refuse all that follows. `failed`: the sky wants a program that nobody has translated. Called on any thread.
+    public var refused: @Sendable (String, String) -> Void = { _, _ in }
 
     // What there is, by the number that JavaScript gave it.
     private var images: [Int32: Image] = [:], numbers: [Int32: Numbers] = [:], frames: [Int32: Frame] = [:], lists: [Int32: List] = [:], running: [Int32: Running] = [:]
@@ -83,7 +84,11 @@ public final class Card {
 
     // MARK: - Asked at once, and not through the list
 
-    func find(_ name: String) -> Int { index[name] ?? -1 }
+    func find(_ name: String, for what: String) -> Int {
+        if let at = index[name] { return at }
+        refused("failed", "nobody has translated the program \(what.isEmpty ? name : what)")
+        return -1
+    }
 
     func take(_ bytes: UnsafeRawPointer, _ count: Int) -> Int32 {
         defer { nextTaken += 1 }
@@ -396,7 +401,7 @@ public final class Card {
         buffer = made
         count += 1
         memory.begin()
-        done.begins(made, query: query, memory: memory, refused: refused)
+        done.begins(made, query: query, memory: memory) { [refused] in refused("lost", $0) }
         return made
     }
 

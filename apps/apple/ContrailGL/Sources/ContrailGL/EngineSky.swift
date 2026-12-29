@@ -108,13 +108,13 @@ private final class Work: @unchecked Sendable {
             func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
             let list = try Data(contentsOf: file("programs.json")), card = try Card(device: library.device, library: library, programs: list)
             let machine = try Machine(card: card, script: file("display.js"), queue: queue) { print("sky: \($0)") }
-            // A card that has refused something once is not asked again: whoever opened this begins anew, or not.
-            card.refused = { [weak self] why in
+            // It is not asked again: whoever opened this begins anew, or not.
+            card.refused = { [weak self] why, more in
                 guard let self else { return }
                 queue.async { [self] in
                     guard !isOver else { return }
                     isOver = true
-                    gone("lost", why)
+                    gone(why, more)
                 }
             }
             let presenter = try Presenter(library.device)

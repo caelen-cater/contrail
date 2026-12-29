@@ -36,7 +36,7 @@ public final class Machine: @unchecked Sendable {
         guard let context = JSContext() else { throw Trouble("There is no JavaScript") }
         self.context = context
         card.log = log
-        card.refused = { log("error: the card says \($0)") }
+        card.refused = { log("error: \($0), \($1)") }
         var wrong: String?
         context.exceptionHandler = { _, error in
             let words = "error: \(error?.toString() ?? "?") \(error?.objectForKeyedSubscript("stack")?.toString() ?? "")"
@@ -88,14 +88,14 @@ public final class Machine: @unchecked Sendable {
             let (bytes, count) = Self.bytes(numbers)
             return bytes.map { card.take($0, count) } ?? 0
         }
-        let find: @convention(block) (JSValue, JSValue) -> Int = { [unowned self] corners, points in
+        let find: @convention(block) (JSValue, JSValue, String) -> Int = { [unowned self] corners, points, what in
             var name = Fingerprint()
             for text in [corners, points] {
                 let letters = JSValueToStringCopy(ref, text.jsValueRef, nil)!
                 name.take(UnsafeBufferPointer(start: JSStringGetCharactersPtr(letters), count: JSStringGetLength(letters)))
                 JSStringRelease(letters)
             }
-            return card.find(name.name)
+            return card.find(name.name, for: what)
         }
         let passed: @convention(block) (Int32) -> Bool = { [unowned self] fence in card.passed(fence) }
         let took: @convention(block) (Int32) -> Double = { [unowned self] query in card.took(query) }
