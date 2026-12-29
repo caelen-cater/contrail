@@ -84,6 +84,15 @@ export function makeFar(gl, step, seed) {
 // The ground as it looks from so far away that the world has no maps of it: seas, countries, and at night the light of towns.
 // In light, without the air before it.
 export const FAR_GROUND = `
+uniform sampler2D cloudsMirrored; uniform float mirrorThere;
+/** The sky with its clouds as level water shows it: r goes up from the water. */
+vec3 mirrored(vec3 r) {
+  vec3 sky = skyIn(r); if (mirrorThere <= 0.0) return sky;
+  vec4 clip = toClip * vec4(r - 2.0 * eyeUp.xyz * dot(r, eyeUp.xyz), 0.0); if (clip.w <= 0.0) return sky;
+  vec2 spot = clip.xy / clip.w * 0.5 + 0.5, out_ = max(abs(spot - 0.5) - 0.5, 0.0); spot = clamp(spot, 0.004, 0.996); vec2 soft = 1.0 / vec2(textureSize(cloudsMirrored, 0));
+  vec4 cloud = 0.5 * textureLod(cloudsMirrored, spot, 0.0) + 0.25 * (textureLod(cloudsMirrored, spot + vec2(0.0, 1.6) * soft, 0.0) + textureLod(cloudsMirrored, spot - vec2(0.0, 1.6) * soft, 0.0)); cloud *= mirrorThere;
+  return sky * (1.0 - cloud.a) + cloud.rgb;
+}
 uniform float worldThere, worldRim; // how much of the world has come in already; half as wide as its maps are
 vec3 farGround(vec3 at, vec3 ray, float size) {
   vec2 p = at.xz; vec4 m = farAt(p, size), g = farGrainAt(p, 71000.0, size), g2 = farGrainAt(p.yx + 3100.0, 11700.0, size); vec3 up = upAt(at); float slope = max(-dot(ray, up), 0.01), land = m.r;

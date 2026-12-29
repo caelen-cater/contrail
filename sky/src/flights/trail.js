@@ -359,7 +359,7 @@ void main() {
   float mean = sum / weight; vec4 haze = airTo(eye + way * mean);
   left = max(0., left - .025) / .975;
   float clear_ = cloudsLeave(eye + way * mean);
-  float cover = (1. - left) * clear_; light = vec4((got * haze.w + haze.rgb * weight) * clear_, cover); where = vec4(mean * .001 * cover, 0., 0., cover);
+  float cover = (1. - left) * clear_; light = vec4((got * haze.w + haze.rgb * weight) * clear_, cover); where = vec4(mean * .001 * cover, 0., mean * .001 * cover, cover);
 }`
 
 // How far the grain is drawn out when it comes so many metres further from one frame to the next: a little less than that
@@ -419,6 +419,15 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
     return x2 > x && y2 > y ? [x, y, x2, y2] : null
   }
   return {
+    /** Whether all of these trails are so thin in the picture that a ray for each pixel is needed, and cheap. */
+    thin(frame, flights) {
+      const pixel = 2 / frame.projection[5] / frame.size[1]; let most = 0
+      for (const flight of flights) {
+        const { head, ahead, speed, reach: [from, to] } = placed(flight, frame), d = clamp(-dot(less([0, 0, 0], head), ahead), from, to), s = stage(d / speed, flight), away = Math.hypot(...head.map((v, i) => v - ahead[i] * d))
+        most = Math.max(most, Math.max(s.thick > 1e-5 ? s.radius : 0, s.band > 1e-7 ? s.tall : 0) / Math.max(away, 1) / pixel)
+      }
+      return most < 7
+    },
     /**
      * Draws the trails, the farther ones first, as if nothing solid existed: a ray for one pixel in `often` times `often`, at
      * the place `nudge` among them. Gives the piece of the picture that they are in, [x, y, width, height] in pixels, or null.

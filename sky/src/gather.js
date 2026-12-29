@@ -61,7 +61,7 @@ void main() {
     if (d < 390.0) { vec4 clip = toClip * vec4(ray * d * 1e3 - blown, 1.0); spot = clip.xy / clip.w * 0.5 + 0.5; }
   }
   vec4 cloud = textureLod(cloudsLight, spot, 0.0); vec3 c = back.rgb * (1.0 - cloud.a * back.a) + cloud.rgb * back.a;
-  if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, uv, 0.0); if (trail.a > 0.0) { float t = textureLod(trailsFar, uv, 0.0).b; c = mix(c, c * (1.0 - trail.a) + trail.rgb, smoothstep(1.02, 0.98, t / max(place.b, 1e-3))); } }
+  if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, uv, 0.0); if (trail.a > 0.0) { vec4 there = textureLod(trailsFar, uv, 0.0); float t = there.b / max(there.a, 1e-4); c = mix(c, c * (1.0 - trail.a) + trail.rgb, smoothstep(1.02, 0.98, t / max(place.b, 1e-3))); } }
   ink = vec4(c, 1.0); far = vec4(place.b, 0.0, 0.0, 1.0);
 }`
 

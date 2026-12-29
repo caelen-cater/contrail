@@ -57,7 +57,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const two = more => target(gl, ['rgba16f', 'rgba16f'], more), pair = () => [two(), two()]
   // What gathers has two pictures, the one of now and the one before, and a small one with the new rays of a frame.
-  const few = two({ near: true }), thin = two({ near: true }), land = target(gl, ['rgba16f', 'depth32'], { near: true }), cloudy = pair(), solid = pair(), trailing = pair()
+  const few = two({ near: true }), thin = two({ near: true }), land = target(gl, ['rgba16f', 'depth32'], { near: true }), cloudy = pair(), solid = pair(), trailing = pair(), glass = two()
   const light = two(), scene = { width: 0, height: 0, frame: null, far: null }, over = target(gl, ['rgba16f'])
   let many = null, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
   const everything = { source: common, values: () => shared }, below = { source: `${common} ${FAR} ${FAR_GROUND}`, values: () => shared }
@@ -92,7 +92,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const resize = (width, height) => {
     size = [width, height]; inner = [width, height].map(v => Math.max(1, Math.round(v * q.inner))); last = null
     const [w, h] = inner, small = [Math.ceil(w / q.often), Math.ceil(h / q.often)]
-    few.size(...small); land.size(Math.ceil(w * q.land), Math.ceil(h * q.land)); light.size(w, h); glare.size(w, h); for (const t of [...cloudy, ...solid]) t.size(w, h)
+    few.size(...small); glass.size(Math.ceil(w / 9), Math.ceil(h / 9)); land.size(Math.ceil(w * q.land), Math.ceil(h * q.land)); light.size(w, h); glare.size(w, h); for (const t of [...cloudy, ...solid]) t.size(w, h)
     if (trails) { thin.size(...small); for (const t of trailing) t.size(w, h) }
     if (many) { gl.deleteFramebuffer(many.frame); for (const b of many.buffers) gl.deleteRenderbuffer(b) }
     many = null
@@ -138,7 +138,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     return Object.assign(shared, own, {
       keyTo: key.towards, keyLight: key.light, keyFlat: [dot(key.towards, east), dot(key.towards, up), dot(key.towards, south)], keyIsMoon: key === frame.moon ? 1 : 0,
       billows: billows.volume, ...far.values, worldThere: coming(), worldRim: world?.rim ? (world.rim[2] - world.rim[0]) / 2 : 1,
-      towns: glows(position), townLight: smooth(0.1, 0.8, frame.night) * 0.0042 * frame.camera.exposure,
+      mirrorThere: 0, cloudsMirrored: glass.textures[0], towns: glows(position), townLight: smooth(0.1, 0.8, frame.night) * 0.0042 * frame.camera.exposure,
       fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, few: [few.width, few.height], often: q.often,
       grain: undefined, ice: ice.picture, starsTurn: frame.stars, moonNorth: frame.moonNorth, ...heaven.values,
     })
@@ -162,13 +162,22 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     last ??= {}; last.clouds = cast.of; shared.cloudsLight = cloudy[1].textures[0]; shared.cloudsWhere = cloudy[1].textures[1]
   }
 
+  /** The clouds as the sea mirrors them: seen from as far below the water as the camera is above it, in few pixels. */
+  const mirrorClouds = frame => {
+    const { position } = frame.camera, high = heightOf(position); shared.mirrorThere = 0; shared.cloudsMirrored = glass.textures[0]
+    if (!world || !since || high > 6000 || q.world < 1) return
+    const up = upOf(position), at = position.map((v, i) => v - 2 * high * up[i]), flip = Float64Array.from({ length: 16 }, (_, i) => { const c = i >> 2, r = i & 3; return c > 2 || r > 2 ? +(c === r) : +(c === r) - 2 * up[c] * up[r] })
+    flat(gl); glass.bind(); clouds.march.use().set({ ...shared, grain: blue, eye: at, eyeUp: [...up, -high], fromView: multiply(flip, shared.fromView), full: [glass.width, glass.height], often: 1, nudge: [0.5, 0.5], turn: frames % 1024 }); whole(gl)
+    shared.mirrorThere = smooth(6000, 2500, high); done('mirror')
+  }
+
   /** Heaven, land and sea, smaller than they are shown and a little beside the last time. */
   let drawn = null, turns = 0
   const drawLand = (frame, cold) => {
     const { width: w, height: h } = land, k = turns++, nudge = [halton(k % 16 + 1, 2) - 0.5, halton(k % 16 + 1, 3) - 0.5], projection = Float64Array.from(frame.projection), seen = world && since > 0
     projection[8] += nudge[0] * 2 / w; projection[9] += nudge[1] * 2 / h
     const small = { ...frame, projection, size: [w, h] }, own = { fromClip: shared.fromClip, full: shared.full }
-    if (seen) world.prepare(small, !cold)
+    if (seen) { world.prepare(small, !cold); mirrorClouds(frame) }
     land.bind(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)
     Object.assign(shared, { fromClip: invert(projection), full: [w, h], dieTurn: k % 64 })
     flat(gl); picture.behind.use().set(shared); whole(gl);
@@ -188,8 +197,14 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     shared.trailsThere = 0
     if (!trails || !frame.flights.length) { if (last) last.trails = null; return }
     const nudge = spotOf(turns * 3 + frames), { position, exposure } = frame.camera, before = last?.trails, wind = frame.flights[0].wind ?? [0, 0, 0], gone = before ? frame.time - before.time : 0
-    const part = trails.draw(frame, frame.flights.map(f => frame.night && !f.unseen ? { ...f, flash: craft.glow(frame, f) } : f), { into: thin, often: q.often, nudge })
+    const all = frame.flights.map(f => frame.night && !f.unseen ? { ...f, flash: craft.glow(frame, f) } : f)
     last ??= {}
+    if (trails.thin(frame, all)) { // threads in the distance: a ray for every pixel of them, and nothing to gather
+      last.trails = null
+      if (trails.draw(frame, all, { into: trailing[0], often: 1, nudge: [0.5, 0.5] })) { swap(trailing); Object.assign(shared, { trailsThere: 1, trailsLight: trailing[1].textures[0], trailsFar: trailing[1].textures[1] }) }
+      return done('trails')
+    }
+    const part = trails.draw(frame, all, { into: thin, often: q.often, nudge })
     if (!part) { last.trails = null; return }
     flat(gl); trailing[0].bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(...part)
     // The nudge counts from the lower left corner of a cell of the small picture, here from its middle.

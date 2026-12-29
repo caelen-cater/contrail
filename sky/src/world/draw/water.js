@@ -44,7 +44,7 @@ vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
   // What a rough sea mirrors: less than a smooth one when seen flat, and a higher part of the sky
   float mirror = .02 + .98 * pow(1. - facing, 5. * exp(-2.69 * sigma)) / (1. + 22.7 * pow(sigma, 1.5));
   vec3 r = reflect(v, n); r.y = abs(r.y) + sigma * .9 * (1. - clamp(e.y, 0., 1.)); r = normalize(r);
-  vec3 sky = skyIn(r), sun = sunAt(at) + (sunTo.y < -.02 ? moonAt(at) : vec3(0.)), to = sunTo.y < -.02 ? moonTo : sunTo; float dark = shadeAt(at);
+  vec3 sky = mirrored(r), sun = sunAt(at) + (sunTo.y < -.02 ? moonAt(at) : vec3(0.)), to = sunTo.y < -.02 ? moonTo : sunTo; float dark = shadeAt(at);
   vec3 half_ = normalize(to + e); vec2 want = -half_.xz / max(half_.y, .02) - slope, dev = max(spread, 1e-5);
   float chance = exp(-.5 * (want.x * want.x / dev.x + want.y * want.y / dev.y)) / (6.2832 * sqrt(dev.x * dev.y)), f = .02 + .98 * pow(1. - max(dot(half_, e), 0.), 5.);
   vec3 glint = sun * dark * f * chance / (4. * pow(half_.y, 4.) * max(e.y, sigma * .35 + .02)); if (chance > .001) glint *= glitter(p, across, chance * .35);

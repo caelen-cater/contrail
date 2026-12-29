@@ -110,7 +110,7 @@ uniform sampler2D trailsLight, trailsFar; uniform float trailsThere;
 /** The same for something that is drawn when clouds and trails lie in the picture already. */
 vec3 seen(vec3 light, vec3 at) {
   vec4 c = under(light, at), clip = toClip * vec4(at - eye, 1.0); vec2 spot = clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5; vec4 cloud = textureLod(cloudsLight, spot, 0.0) * c.a; c.rgb = c.rgb * (1.0 - cloud.a) + cloud.rgb;
-  if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, spot, 0.0) * smoothstep(0.98, 1.02, distance(at, eye) * 1e-3 / max(textureLod(trailsFar, spot, 0.0).b, 1e-3)); c.rgb = c.rgb * (1.0 - trail.a) + trail.rgb; }
+  if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, spot, 0.0) * smoothstep(0.98, 1.02, distance(at, eye) * 1e-3 / max(textureLod(trailsFar, spot, 0.0).b / max(textureLod(trailsFar, spot, 0.0).a, 1e-4), 1e-3)); c.rgb = c.rgb * (1.0 - trail.a) + trail.rgb; }
   return c.rgb;
 }
 `
@@ -219,7 +219,9 @@ void main() {
       for (int k = 0; k < 8; k++) { float l = a * tones[k] * exp(-b * cloud); if (k < 3) first += l * (k == 0 ? 1.0 : inside); else deep += l * inside; a *= 0.76; b *= 0.52; }
       deep += 0.022 * cloudLook[n].y * inside / (1.0 + 0.03 * cloud);
       float rise = clamp((y - cloudBox[n].y) / (cloudBox[n].z - cloudBox[n].y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
-      vec3 source = over * (mix(sunLow, sunHigh, rise) * (first + deep) + mix(overLow, overHigh, rise) * lit.g * 0.13 * open) + under * lit.b * 0.13 * open;
+      // Light that has been thrown about many times deep inside has lost some of the sun's colour to the sky's.
+      vec3 sun = mix(sunLow, sunHigh, rise), sky = mix(overLow, overHigh, rise); float grey = dot(sun, vec3(0.3, 0.5, 0.2));
+      vec3 source = over * (sun * first + mix(sun, vec3(grey), 0.38) * deep + sky * lit.g * 0.17 * open) + under * lit.b * 0.16 * open;
       float left = exp(-dense * stride);
       glow += through_ * (1.0 - left) * source;
       through_ *= left;
