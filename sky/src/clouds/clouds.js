@@ -3,7 +3,7 @@
 // much of them lies before it. So nothing solid ever has a halo.
 import { EARTH } from '../math.js'
 import { FAR, FAR_CLOUDS } from '../far.js'
-import { program, WHOLE } from '../gl.js'
+import { program, SOUND, WHOLE } from '../gl.js'
 import { ICE } from '../weather/ice.js'
 
 // What a cloud is, for every shader that asks. The sky has up to MOST layers of cloud, each with a wind of its own. `airOf(n, at)`
@@ -293,7 +293,7 @@ layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
 const float KEEP = 14.0;
 // Bright light is pressed together before it is averaged, or a few pixels would outshine all others. The light is that of
 // the cloud alone, without its cover, or the rims would turn dark.
-vec4 flat4(vec4 c) { float l = 1.0 + 1.2 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 1e-4); return vec4(c.rgb / l, c.a); }
+${SOUND}vec4 flat4(vec4 c) { if (!sound(c)) return vec4(0.0); float l = 1.0 + 1.2 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 1e-4); return vec4(c.rgb / l, c.a); }
 vec4 full4(vec4 c) { float l = 1.0 - 1.2 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 1e-4); return vec4(c.rgb / max(l, 0.02), c.a); }
 // No light without cover, which the curve below can make up.
 vec4 tame(vec4 c) { float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); c.a = clamp(c.a, 0.0, 1.0); return vec4(c.rgb * min(1.0, 0.80 * c.a / max(l, 1e-6)), c.a); }

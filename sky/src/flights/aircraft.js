@@ -149,7 +149,7 @@ void main() {
   // what the slope of the skin does inside one pixel makes its mirror broader, not brighter
   vec3 du = dFdx(m), dv = dFdy(m); float blur = min(.7, .6 * (dot(du, du) + dot(dv, dv))); rough = sqrt(rough * rough + blur);
   float a = rough * rough, nv = max(dot(m, -to), .02); vec3 h = normalize(towards - to); float nh = max(dot(m, h), 0.), hv = max(dot(h, -to), 0.);
-  vec3 F = f0 + (1. - f0) * pow(1. - hv, 5.), Fe = f0 + (max(vec3(1. - rough), f0) - f0) * pow(1. - nv, 5.);
+  vec3 F = f0 + (1. - f0) * pow(max(1. - hv, 0.), 5.), Fe = f0 + (max(vec3(1. - rough), f0) - f0) * pow(max(1. - nv, 0.), 5.);
   float vis = .25 / mix(nv, 1., .5 + .5 * a) ;
   vec3 back = reflect(to, m); float hidden = clear_ * clear_;
   vec3 mirrored = mix(skyTo(here, back), whiteAt(here, back), clamp(rough * 1.6, 0., 1.));

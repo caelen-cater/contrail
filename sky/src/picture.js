@@ -1,5 +1,5 @@
 // From the parts to a picture: what stands behind everything, the glare of a lens, and the film.
-import { flat, program, target, whole, WHOLE } from './gl.js'
+import { flat, program, SOUND, target, whole, WHOLE } from './gl.js'
 import { HEAVEN } from './weather/heaven.js'
 
 // Behind everything solid: heaven, air, and where the world has no maps, open sea. Clouds and ice lie over it.
@@ -26,8 +26,8 @@ void main() {
 }`
 
 // The light once more, smaller and smaller, and back up again.
-const DOWN = `in vec2 uv; uniform sampler2D light; uniform vec2 texel; uniform float first; layout(location = 0) out vec4 glare;
-vec3 at(float x, float y) { vec3 c = textureLod(light, uv + texel * vec2(x, y), 0.0).rgb; return first > 0.5 ? c / (1.0 + 0.01 * max(c.r, max(c.g, c.b))) : c; }
+const DOWN = `${SOUND}in vec2 uv; uniform sampler2D light; uniform vec2 texel; uniform float first; layout(location = 0) out vec4 glare;
+vec3 at(float x, float y) { vec3 c = textureLod(light, uv + texel * vec2(x, y), 0.0).rgb; if (first < 0.5) return c; return sound(vec4(c, 1.0)) ? c / (1.0 + 0.01 * max(c.r, max(c.g, c.b))) : vec3(0.0); }
 void main() { glare = vec4(at(0.0, 0.0) * 0.25 + (at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0)) * 0.125 + (at(-2.0, 0.0) + at(2.0, 0.0) + at(0.0, -2.0) + at(0.0, 2.0)) * 0.0625, 1.0); }`
 const UP = `in vec2 uv; uniform sampler2D small, light; uniform vec2 texel; uniform float wide; layout(location = 0) out vec4 glare;
 vec3 at(float x, float y) { return textureLod(small, uv + texel * vec2(x, y), 0.0).rgb; }

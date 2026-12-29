@@ -121,7 +121,7 @@ void main() {
   // An edge keeps its width of one pixel however large the tree is, and a tiny tree keeps its weight
   float soft = max(abs(dFdx(c.a)) + abs(dFdy(c.a)), .02), alpha = mix(c.a, clamp((c.a - .42) / soft + .5, 0., 1.), smoothstep(.10, .02, length(dx) * 8.)); if (alpha * shown < chance()) discard;
   vec4 w = textureGrad(ways, vec3(a, l), dx, dy) * part.x + textureGrad(ways, vec3(b, l), dx, dy) * part.y + textureGrad(ways, vec3(g, l), dx, dy) * part.z; c.rgb /= max(c.a, .01); w /= max(c.a, .01);
-  vec3 n = normalize(w.xyz * 2. - 1.); n = vec3(yaw.x * n.x + yaw.y * n.z, n.y, -yaw.y * n.x + yaw.x * n.z);
+  vec3 n = normalize(w.xyz * 2. - .9999); n = vec3(yaw.x * n.x + yaw.y * n.z, n.y, -yaw.y * n.x + yaw.x * n.z);
   vec3 at = eye + rel; float high = max(at.y - base, 0.);
   o = laid(leafLight(at, rel, n, c.r, c.g, smoothstep(.2, .8, c.b), vec4(kind.y, kind.z, 0., 0.), kind.x, high, treeDark(at, high, kind.z)), at);
 }`

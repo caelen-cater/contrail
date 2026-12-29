@@ -30,7 +30,7 @@ float glitter(vec2 p, float size, float dense) {
   float level = log2(max(size * 1.4, .06)), low = floor(level), f = level - low, sum = 0.;
   for (int i = 0; i < 2; i++) {
     float cell = exp2(low + float(i)); vec2 c = floor(p / cell); uint h = dice2(ivec2(c) + ivec2(int(low) + i) * 7919); float a = unit(h), b = unit(again(h)), wave = .5 + .5 * cos(6.2832 * (seaTime * (.7 + 1.1 * a) + b));
-    float flash = pow(wave, 14.) / .1445, even = 1. / (1. + dense * cell * cell); sum += (i == 0 ? 1. - f : f) * mix(1., flash, even);
+    float flash = pow(max(wave, 0.), 14.) / .1445, even = 1. / (1. + dense * cell * cell); sum += (i == 0 ? 1. - f : f) * mix(1., flash, even);
   }
   return sum;
 }
@@ -42,12 +42,12 @@ vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
   sea(p, vec4(open, (.25 + .75 * open) * still, mix(.35, .95, open), 1.) * wind, slope, spread, caps); spread += .0014 * wind + 2e-5 + .0022 * (1. - still * still) * open * wind * wind;
   vec3 n = normalize(vec3(-slope.x, 1., -slope.y)), e = -v; float facing = max(dot(n, e), .02), sigma = sqrt((spread.x + spread.y) * .5);
   // What a rough sea mirrors: less than a smooth one when seen flat, and a higher part of the sky
-  float mirror = .02 + .98 * pow(1. - facing, 5. * exp(-2.69 * sigma)) / (1. + 22.7 * pow(sigma, 1.5));
+  float mirror = .02 + .98 * pow(max(1. - facing, 0.), 5. * exp(-2.69 * sigma)) / (1. + 22.7 * pow(sigma, 1.5));
   vec3 r = reflect(v, n); r.y = abs(r.y) + sigma * .9 * (1. - clamp(e.y, 0., 1.)); r = normalize(r);
   vec3 sky = mirrored(r, sigma), sun = sunAt(at) + (sunTo.y < -.02 ? moonAt(at) : vec3(0.)), to = sunTo.y < -.02 ? moonTo : sunTo; float dark = shadeAt(at);
   vec3 half_ = normalize(to + e); vec2 want = -half_.xz / max(half_.y, .02) - slope, dev = max(spread, 1e-5);
-  float chance = exp(-.5 * (want.x * want.x / dev.x + want.y * want.y / dev.y)) / (6.2832 * sqrt(dev.x * dev.y)), f = .02 + .98 * pow(1. - max(dot(half_, e), 0.), 5.);
-  vec3 glint = sun * dark * f * chance / (4. * pow(half_.y, 4.) * max(e.y, sigma * .35 + .02)); if (chance > .001) glint *= glitter(p, across, chance * .35);
+  float chance = exp(-.5 * (want.x * want.x / dev.x + want.y * want.y / dev.y)) / (6.2832 * sqrt(dev.x * dev.y)), f = .02 + .98 * pow(max(1. - max(dot(half_, e), 0.), 0.), 5.);
+  vec3 glint = sun * dark * f * chance / (4. * pow(max(half_.y, .02), 4.) * max(e.y, sigma * .35 + .02)); if (chance > .001) glint *= glitter(p, across, chance * .35);
   // Light that went into the water and came back, and foam
   float deep = 1. - exp(-out_ / 95.); vec3 light_ = (sun * max(to.y, 0.) * dark + skyAt(at, vec3(0., 1., 0.))) / PI;
   vec3 body = mix(vec3(.050, .086, .070), vec3(.0045, .0165, .024), deep) * light_ * .9;

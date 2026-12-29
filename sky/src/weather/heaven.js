@@ -36,9 +36,9 @@ void main() {
   float light = base * (0.55 * exp(-off * off / (wide * wide)) + 0.45 * exp(-abs(off) / (wide * 1.35))) * (0.25 + 1.5 * n * n + 0.7 * fine * n);
   light += 0.55 * spot(at, 3.0, -3.5, 7.0, 4.0) + 0.30 * spot(at, 27.0, -2.5, 5.0, 3.0) + 0.20 * spot(at, 77.0, 0.5, 8.0, 4.0) + 0.42 * spot(at, 287.0, -0.6, 5.0, 2.4) + 0.12 * spot(at, 335.0, -1.0, 9.0, 4.0);
   // The great rift from the middle to Cygnus, and single dark clouds.
-  float lane = 2.4 + 2.2 * sin(at.x * 0.045 + 0.4) + 3.4 * (m - 0.5), rift = exp(-pow((at.y - lane) / (2.7 + 2.2 * n), 2.0)) * smoothstep(-28.0, -4.0, at.x) * (1.0 - smoothstep(66.0, 92.0, at.x));
+  float lane = 2.4 + 2.2 * sin(at.x * 0.045 + 0.4) + 3.4 * (m - 0.5), rift = exp(-pow(abs(at.y - lane) / (2.7 + 2.2 * n), 2.0)) * smoothstep(-28.0, -4.0, at.x) * (1.0 - smoothstep(66.0, 92.0, at.x));
   float dust = rift * (0.7 + 1.5 * (n - 0.4) + 0.8 * (fine - 0.5)) + 0.8 * spot(at, 303.0, -0.8, 3.6, 2.6) + 0.55 * spot(at, 0.5, 4.5, 6.0, 1.6) + 0.5 * spot(at, 353.0, 15.0, 6.0, 4.0) + 0.6 * spot(at, 29.0, 5.0, 9.0, 3.4) + 0.35 * spot(at, 92.0, 2.0, 7.0, 4.0) + 0.3 * spot(at, 169.0, -14.0, 9.0, 5.0);
-  dust += (1.1 * smoothstep(0.50, 0.78, hills(at + 191.0, 18, 7)) + 0.6 * smoothstep(0.50, 0.75, hills(at * vec2(1.0, 1.7) + 57.0, 60, 5))) * exp(-pow(at.y - 1.0, 2.0) / 46.0);
+  dust += (1.1 * smoothstep(0.50, 0.78, hills(at + 191.0, 18, 7)) + 0.6 * smoothstep(0.50, 0.75, hills(at * vec2(1.0, 1.7) + 57.0, 60, 5))) * exp(-pow(abs(at.y - 1.0), 2.0) / 46.0);
   light *= exp(-1.9 * clamp(dust, 0.0, 1.6));
   light += 0.34 * spot(at, 280.5, -32.9, 3.4, 2.6) * (0.6 + 0.8 * n) + 0.16 * spot(at, 302.8, -44.3, 1.8, 1.7) + 0.05 * spot(at, 121.2, -21.6, 1.2, 0.5);
   ink = vec4(sqrt(clamp(light * 0.72, 0.0, 1.0)), clamp(0.35 + 0.65 * spot(at, 0.0, -2.0, 45.0, 14.0), 0.0, 1.0), 0.0, 1.0);

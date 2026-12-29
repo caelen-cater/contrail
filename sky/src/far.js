@@ -30,7 +30,7 @@ void main() {
   // Weather: fronts that wind themselves round lows, and fields of heaps between them.
   vec2 c = p; for (int i = 0; i < 3; i++) { vec2 m = i == 0 ? vec2(1050e3, -620e3) : i == 1 ? vec2(-900e3, -1300e3) : vec2(-300e3, 1500e3), d = c - m; float r = length(d) / (i == 0 ? 430e3 : 600e3), a = (i == 1 ? -1.7 : 2.3) * exp(-r * r); c = m + mat2(cos(a), sin(a), -sin(a), cos(a)) * d; }
   c += 150e3 * vec2(many(c / 520e3, 71, 4, 0.6), many(c / 520e3, 81, 4, 0.6));
-  float field = many(c / 640e3, 101, 7, 0.62), front = exp(-pow(many(c / vec2(1500e3, 900e3), 91, 3, 0.5) * 4.2, 2.0)), broken = many(p / 90e3, 105, 5, 0.65);
+  float field = many(c / 640e3, 101, 7, 0.62), front = exp(-17.64 * pow(abs(many(c / vec2(1500e3, 900e3), 91, 3, 0.5)), 2.0)), broken = many(p / 90e3, 105, 5, 0.65);
   float cover = smoothstep(0.0, 1.0, 0.40 + 0.75 * field + 0.42 * front + 0.20 * broken);
   // Towns: thick along coasts and rivers, few in the hills; roads between them as faint threads.
   float people = smoothstep(-0.25, 0.55, many(p / 330e3, 111, 3, 0.55)) * (0.55 + 0.9 * exp(-max(coast, 0.0) / 60e3)), shine = 0.0;
@@ -94,7 +94,7 @@ vec3 farGround(vec3 at, vec3 ray, float size) {
     float towns = m.b * m.b; c += vec3(1.0, 0.50, 0.17) * dark * exposure * 6.5e-3 * (towns * (0.35 + 4.5 * g2.a * g2.a) + 0.05 * towns * g.a);
   }
   if (land < 1.0) {
-    vec3 to = sun.g > moon.g ? sunTo : moonTo, half_ = normalize(to - ray); float facing = max(dot(half_, up), 0.0), rough = 0.06, lean = (1.0 - facing * facing) / (facing * facing + 1e-4), glint = exp(-lean / rough) / (PI * rough * pow(facing, 4.0) + 1e-3), mirror = 0.02 + 0.98 * pow(1.0 - slope, 5.0) * 0.45;
+    vec3 to = sun.g > moon.g ? sunTo : moonTo, half_ = normalize(to - ray); float facing = max(dot(half_, up), 0.0), rough = 0.06, lean = (1.0 - facing * facing) / (facing * facing + 1e-4), glint = exp(-lean / rough) / (PI * rough * pow(facing, 4.0) + 1e-3), mirror = 0.02 + 0.98 * pow(max(1.0 - slope, 0.0), 5.0) * 0.45;
     vec3 bounce = normalize(reflect(ray, up) + up * 0.14); vec3 sky = eyeUp.w > 3e4 ? over / PI * 1.2 : skyIn(bounce);
     c = mix(vec3(0.0045, 0.0165, 0.024) * lit + mirror * sky + (sun + moon) * glint * 0.02 * (0.7 + 0.6 * g.b) / (4.0 * slope + 0.12), c, land);
   }

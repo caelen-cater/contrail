@@ -2,7 +2,7 @@
 // little beside the last, and put here into the picture that has gathered so far: there where the camera's way has moved
 // it to, and held within what the pixels round about say now. So a mast that is thinner than a pixel stands still, and
 // the dear parts cost a fraction of what a whole picture of them would.
-import { program, WHOLE } from './gl.js'
+import { program, SOUND, WHOLE } from './gl.js'
 
 // `soft` for something that one can look through (light with its cover), otherwise for what is solid (light, and how much
 // of the clouds lies before it). `away` is how far a thing is: from the depth of a picture, or written down in kilometres.
@@ -10,7 +10,7 @@ const GATHER = soft => `
 in vec2 uv; uniform sampler2D light, away, before, beforeFar;
 uniform mat4 fromClip, fromView, clipBefore; uniform vec3 moved; uniform vec2 full, few, nudge, deep; uniform float fresh, dimmer, keep;
 layout(location = 0) out vec4 result; layout(location = 1) out vec4 place;
-float bright(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+${SOUND}float bright(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 ${soft ? `
 vec4 press(vec4 c) { return vec4(c.rgb / (1.0 + 1.2 * bright(c.rgb) / max(c.a, 1e-4)), c.a); }
 vec4 loose(vec4 c) { c.a = clamp(c.a, 0.0, 1.0); c.rgb *= min(1.0, 0.8 * c.a / max(bright(c.rgb), 1e-6)); return vec4(c.rgb / max(1.0 - 1.2 * bright(c.rgb) / max(c.a, 1e-4), 0.02), c.a); }
@@ -30,11 +30,12 @@ void main() {
   vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 way = view.xyz / view.w; float slant = length(way) / -way.z; vec3 ray = normalize((fromView * vec4(way, 0.0)).xyz);
   vec4 sum = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), least = vec4(1e4), top = vec4(0.0); float all = 0.0, best = 0.0, near = 4000.0, own = 0.0, around = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most); vec4 s = press(texelFetch(light, c, 0)); float f = farOf(c, slant);
+    ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most); vec4 s = texelFetch(light, c, 0); if (!sound(s)) continue; s = press(s); float f = farOf(c, slant);
     vec2 d = (vec2(here + ivec2(x, y)) - p) * scale; float d2 = dot(d, d), k = exp(-d2 * 1.1), r = exp(-d2 * 0.5 / dot(scale, scale) * 2.0);
     sum += s * k; all += k; best = max(best, k); own += f * k;
     mean += s * r; square += s * s * r; around += r; least = min(least, s); top = max(top, s); near = min(near, f);
   }
+  if (around == 0.0) { around = 1.0; least = vec4(0.0); }
   mean /= around; vec4 spread = sqrt(max(square / around - mean * mean, 0.0)), now = all > 1e-3 ? sum / all : mean; own = all > 1e-3 ? own / all : near;
   vec4 was = clipBefore * vec4(ray * near * 1000.0 + moved, 1.0); vec2 then = was.xy / was.w * 0.5 + 0.5;
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
@@ -54,7 +55,7 @@ void main() {
 }`
 
 // Lays clouds and trails over what has gathered.
-const COMPOSE = air => `${air}
+const COMPOSE = air => `${air} ${SOUND}
 in vec2 uv; uniform sampler2D worldLight, worldFar, veilsAbove, veilsBelow; uniform float veilsThere; uniform mat4 fromClip, fromView; uniform vec3 blown; layout(location = 0) out vec4 ink; layout(location = 1) out vec4 far;
 const vec3 GREY = vec3(0.2126, 0.7152, 0.0722);
 void main() {
@@ -74,7 +75,7 @@ void main() {
   }
   if (veilsThere > 0.5) { vec4 veil = textureLod(veilsBelow, uv, 0.0); c = c * (1.0 - veil.a) + veil.rgb; }
   if (trailsThere > 0.5) { vec4 trail = textureLod(trailsLight, uv, 0.0); if (trail.a > 0.0) { vec4 there = textureLod(trailsFar, uv, 0.0); float t = there.b / max(there.a, 1e-4); c = mix(c, c * (1.0 - trail.a) + trail.rgb, smoothstep(1.02, 0.98, t / max(place.b, 1e-3))); } }
-  ink = vec4(c, 1.0); far = vec4(place.b, 0.0, 0.0, 1.0);
+  ink = vec4(sound(vec4(c, 1.0)) ? c : vec3(0.0), 1.0); far = vec4(place.b, 0.0, 0.0, 1.0);
 }`
 
 export const makeGather = (gl, air) => ({ solid: program(gl, WHOLE, GATHER(false), 'gather what is solid'), soft: program(gl, WHOLE, GATHER(true), 'gather what is thin'), compose: program(gl, WHOLE, COMPOSE(air), 'lay everything over each other') })

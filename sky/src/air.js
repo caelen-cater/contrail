@@ -79,12 +79,12 @@ uniform vec4 eyeUp; uniform mat3 airTurn; uniform float airBend, airEven;  // up
 vec2 airSpot(vec3 v, vec2 grid) {
   v = airTurn * v;
   float edge = acos(edgeOf(eyeUp.w * 1e-3)), angle = acos(clamp(v.y, -1.0, 1.0)), rows = grid.y * 0.5;
-  float y = angle < edge ? rows + pow(1.0 - angle / edge, airBend) * (rows - 1.0) + 0.5 : rows - 1.0 - pow((angle - edge) / (PI - edge), airBend) * (rows - 1.0) + 0.5;
+  float y = angle < edge ? rows + pow(max(1.0 - angle / edge, 0.0), airBend) * (rows - 1.0) + 0.5 : rows - 1.0 - pow(max((angle - edge) / (PI - edge), 0.0), airBend) * (rows - 1.0) + 0.5;
   return vec2(atan(v.x, -v.z) / (2.0 * PI) + 0.5, y / grid.y);
 }
 vec3 airRay(vec2 spot, vec2 grid, out bool down) { // in the eye's own directions
   float edge = acos(edgeOf(eyeUp.w * 1e-3)), rows = grid.y * 0.5, r = floor(spot.y); down = r < rows;
-  float s = pow((down ? rows - 1.0 - r : r - rows) / (rows - 1.0), 1.0 / airBend), angle = down ? edge + (PI - edge) * s : edge * (1.0 - s);
+  float s = pow(max((down ? rows - 1.0 - r : r - rows) / (rows - 1.0), 0.0), 1.0 / airBend), angle = down ? edge + (PI - edge) * s : edge * (1.0 - s);
   float a = (spot.x / grid.x - 0.5) * 2.0 * PI; return vec3(sin(angle) * sin(a), cos(angle), -sin(angle) * cos(a));
 }
 // Where the air begins and ends in a direction, in km.
@@ -189,7 +189,7 @@ vec3 airTo(vec3 at, out vec3 left) {
   vec3 v = at - eye; float d = length(v) * 1e-3; v /= max(d * 1e3, 1e-4); vec2 spot = airSpot(v, vec2(${way.slice(0, 2)}));
   float h = max(eyeUp.w * 1e-3, 0.001); bool down = spot.y < 0.5; float mu = dot(v, eyeUp.xyz); vec2 span = airSpan(h, mu, down); left = vec3(1.0);
   if (d <= span.x || span.y <= span.x) return vec3(0.0);
-  float x = clamp((d - span.x) / max(airFar(span, down) - span.x, 1e-5), 0.0, 1.0), s = x / max(airEven + sqrt(airEven * airEven + (1.0 - 2.0 * airEven) * x), 1e-5) * ${way[2]}.0;
+  float x = clamp((d - span.x) / max(airFar(span, down) - span.x, 1e-5), 0.0, 1.0), s = x / max(airEven + sqrt(max(airEven * airEven + (1.0 - 2.0 * airEven) * x, 0.0)), 1e-5) * ${way[2]}.0;
   vec3 place = vec3(spot, (max(s, 1.0) - 0.5) / ${way[2]}.0), sum = textureLod(airWay, place, 0.0).rgb; left = textureLod(airLeft, place, 0.0).rgb;
   if (s < 1.0) { sum *= s; left = mix(vec3(1.0), left, s); }
   return sum + airGlow() * (1.0 - left.g);

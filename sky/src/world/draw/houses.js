@@ -45,7 +45,7 @@ void main() {
       float bars = 1. - between(x, -.035, .035, w.x) - between(y, 1.55, 1.62, w.y) * .8;
       if (door) { glass = 0.; frame = between(x, -.6, .6, w.x) * between(y, -1., 2.25, w.y); c = mix(c, vec3(.55), frame); vec3 paint = unit(h) < .3 ? vec3(.10, .03, .025) : unit(h) < .6 ? vec3(.025, .055, .10) : vec3(.03, .07, .05); c = mix(c, paint, between(x, -.47, .47, w.x) * between(y, -1., 2.1, w.y)); }
       else c = mix(c, vec3(.62), frame * (look == 2 ? .8 : .55));
-      vec3 r = reflect(v, m); float shine = .04 + .96 * pow(1. - abs(dot(v, m)), 5.);
+      vec3 r = reflect(v, m); float shine = .04 + .96 * pow(max(1. - abs(dot(v, m)), 0.), 5.);
       vec3 inside = skyAt(at, m) / PI * .05 * (unit(again(h)) < .5 ? vec3(1.6, 1.5, 1.3) : vec3(.7));
       float on = step(unit(h), .44); vec3 lamp = mix(vec3(1., .52, .20), vec3(1., .74, .45), unit(again(h + 3u))) * (.35 + 1.5 * unit(again(h + 4u)) * unit(again(h + 5u)));
       lamp *= .75 + .5 * smoothstep(.9, 2.2, y) * step(.5, unit(again(h + 6u)));

@@ -1,6 +1,6 @@
 // Plays one of the shots: index.html?shot=beside. For the film tool it waits to be asked for each picture.
 // More words for the address: quality=best|good|low|least, crop=x,y (a piece of the picture of 1920 by 1080 at its full
-// size), without=world,flights,weather, took (what the start costs), each=8 (so many pictures in one go, to measure).
+// size), without=world,flights,weather, sound (looks after every pass for pixels that are no number), took (what the start costs), each=8 (so many pictures in one go, to measure).
 import { makeSky } from './src/index.js'
 import { SHOTS } from './shots.js'
 
@@ -27,11 +27,25 @@ film.ready = (async () => {
   }
   await film.sky.whole
   if (ask.has('passes')) watch(film.sky)
+  if (ask.has('sound')) listen(film.sky)
   film.took.all = Math.round(performance.now() - start)
   if (ask.has('took')) console.warn(`took ${JSON.stringify(film.took)}, ${Math.round(film.sky.bytes / 1048576)} MB of textures, held up for ${long.join(' ')}`)
 })()
 film.ready.catch(error => console.error(error))
 film.draw = t => { for (let i = Number(ask.get('each') ?? 1) - 1; i >= 0; i--) film.sky.draw(momentAt(t - i / 240)); const wrong = film.sky.gl.getError(); if (wrong) console.error(`WebGL says ${wrong} at ${t}`) }
+// Looks after every pass for pixels that are no number or an endless one, and says where the first of them are.
+const listen = sky => {
+  const { gl } = sky, found = {}; let frames = 0
+  sky.watch = name => {
+    if (name === 'film') { if (++frames % 30 === 0) console.warn(`sound after ${frames} frames: ${JSON.stringify(found)}`); return }
+    const target = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), [, , w, h] = gl.getParameter(gl.VIEWPORT); if (!target) return
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target); if (gl.getParameter(gl.SAMPLES)) return
+    const data = new Float32Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, data); if (gl.getError()) return void (found[name] = 'not readable')
+    const it = found[name] ??= { frames: 0, pixels: 0, most: 0, first: [] }; let n = 0
+    for (let i = 0; i < data.length; i++) { if (data[i] > it.most) it.most = Math.round(data[i]); if (Number.isFinite(data[i])) continue; const p = i >> 2; n++; if (it.first.length < 24 && n < 6) it.first.push([frames, p % w, h - 1 - Math.floor(p / w), w, h].join(',')); i |= 3 }
+    it.pixels += n; if (n) it.frames++
+  }
+}
 // What each piece of a frame costs, with a wait for the card after each of them.
 const watch = sky => {
   const { gl } = sky, bytes = new Uint8Array(4), floats = new Float32Array(4), cost = {}; let since = 0, frames = 0

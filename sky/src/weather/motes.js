@@ -67,7 +67,7 @@ void main() {
   if (flash > 0.) {
     // plates of ice that lie nearly level and rock: each flashes when it stands right, most often 22 degrees from the sun and right below it
     float rock = floor(${HOUR}. * (.25 + .9 * c.w)) * 6.2831853 / ${HOUR}., t = pow(max(0., sin(rock * clock + b.w * 6.2831853)), 70.);
-    float angle = acos(clamp(cosine, -1., 1.)) * 57.29578, ring = exp(-pow((angle - 22.4) / 1.6, 2.)) * step(21.2, angle), pillar = exp(-pow(length(cross(vec3(to_.x, 0., to_.z), vec3(towards.x, 0., towards.z))) / .09, 2.)) * step(0., dot(to_.xz, towards.xz));
+    float angle = acos(clamp(cosine, -1., 1.)) * 57.29578, ring = exp(-pow(abs(angle - 22.4) / 1.6, 2.)) * step(21.2, angle), pillar = exp(-pow(length(cross(vec3(to_.x, 0., to_.z), vec3(towards.x, 0., towards.z))) / .09, 2.)) * step(0., dot(to_.xz, towards.xz));
     colour = vec4(sun * flash * t * share * (3. + 60. * ring + 26. * pillar + 30. * exp(-angle / 9.)), 0.);
   }
 }`

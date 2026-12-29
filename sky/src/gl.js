@@ -4,6 +4,8 @@
 export const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D; precision highp sampler2DArray; precision highp sampler2DShadow;
 `
+/** One pixel that is no number, or an endless one, would spread over the whole picture. Asked by its bits, since fast arithmetic takes isnan away. */
+export const SOUND = 'bool sound(vec4 c) { return all(notEqual(floatBitsToUint(c) & 0x7f800000u, uvec4(0x7f800000u))); }\n'
 /** The corners of one triangle that covers the picture. `uv` is 0 to 1 from the lower left. */
 export const WHOLE = `out vec2 uv; void main() { uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0); }`
 export const whole = gl => { gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3) }
