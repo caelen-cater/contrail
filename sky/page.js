@@ -21,10 +21,20 @@ film.ready = (async () => {
     lap: name => { film.took[name] = Math.round(performance.now() - at); at = performance.now() },
   })
   await film.sky.whole
+  if (ask.has('passes')) watch(film.sky)
   film.took.all = Math.round(performance.now() - start)
   if (ask.has('took')) console.warn(`took ${JSON.stringify(film.took)}, ${Math.round(film.sky.bytes / 1048576)} MB of textures`)
 })()
 film.ready.catch(error => console.error(error))
 film.draw = t => { for (let i = Number(ask.get('each') ?? 1) - 1; i >= 0; i--) film.sky.draw(momentAt(t - i / 240)); const wrong = film.sky.gl.getError(); if (wrong) console.error(`WebGL says ${wrong} at ${t}`) }
+// What each piece of a frame costs, with a wait for the card after each of them.
+const watch = sky => {
+  const { gl } = sky, bytes = new Uint8Array(4), floats = new Float32Array(4), cost = {}; let since = 0, frames = 0
+  const wait = () => { if (gl.getParameter(gl.FRAMEBUFFER_BINDING)) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, floats); else gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, bytes); gl.getError() }
+  sky.watch = name => {
+    wait(); const now = performance.now(); (cost[name] ??= []).push(now - since); since = now
+    if (name === 'film' && ++frames === 120) console.warn(`${sky.quality} passes ` + JSON.stringify(Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, Math.round(v.slice(8).sort((a, b) => a - b)[(v.length - 8) >> 1] * 10) / 10]))))
+  }
+}
 window.film = film
 if (play) film.ready.then(() => { const start = performance.now(), length = Number(ask.get('play')) || 6, go = now => { film.draw(((now - start) / 1000) % length); requestAnimationFrame(go) }; requestAnimationFrame(go) })

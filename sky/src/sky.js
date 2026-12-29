@@ -144,6 +144,8 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     })
   }
 
+  /** For whoever wants to know what each piece of a frame costs. */
+  const done = name => sky.watch?.(name)
   const swap = list => list.push(list.shift())
   const spotOf = n => { const spots = NUDGES[q.often], spot = spots[n % spots.length], round = 1 + Math.floor(n / spots.length) % 16; return [spot[0] + halton(round, 2), spot[1] + halton(round, 3)] }
 
@@ -151,12 +153,12 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const castClouds = frame => {
     const { position } = frame.camera, before = last?.clouds, nudge = spotOf(frames)
     cast = { ...shared, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
-    flat(gl); few.bind(); clouds.march.use().set(cast); whole(gl)
+    flat(gl); few.bind(); clouds.march.use().set(cast); whole(gl); done('clouds')
     frames++
   }
   let cast = null
   const settleClouds = () => {
-    flat(gl); cloudy[0].bind(); clouds.settle.use().set({ ...cast, light: few.textures[0], where: few.textures[1], before: cloudy[1].textures[0], beforeWhere: cloudy[1].textures[1] }); whole(gl); swap(cloudy)
+    flat(gl); cloudy[0].bind(); clouds.settle.use().set({ ...cast, light: few.textures[0], where: few.textures[1], before: cloudy[1].textures[0], beforeWhere: cloudy[1].textures[1] }); whole(gl); swap(cloudy); done('settle')
     last ??= {}; last.clouds = cast.of; shared.cloudsLight = cloudy[1].textures[0]; shared.cloudsWhere = cloudy[1].textures[1]
   }
 
@@ -170,13 +172,14 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     land.bind(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)
     Object.assign(shared, { fromClip: invert(projection), full: [w, h], dieTurn: k % 64 })
     flat(gl); picture.behind.use().set(shared); whole(gl);
+    done('behind')
     if (seen) world.draw(small)
-    Object.assign(shared, own)
+    Object.assign(shared, own); done('land')
     const { position } = frame.camera, before = last?.land
     drawn = { ...shared, few: [w, h], nudge, deep: [frame.camera.near, frame.camera.far], keep: 12, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, moved: before ? less(position, before.position) : [0, 0, 0], dimmer: before ? frame.camera.exposure / before.exposure : 1, of: { clip: shared.toClip, position: [...position], exposure: frame.camera.exposure } }
   }
   const gatherLand = () => {
-    flat(gl); solid[0].bind(); gather.solid.use().set({ ...drawn, light: land.textures[0], away: land.textures[1], before: solid[1].textures[0], beforeFar: solid[1].textures[1] }); whole(gl); swap(solid)
+    flat(gl); solid[0].bind(); gather.solid.use().set({ ...drawn, light: land.textures[0], away: land.textures[1], before: solid[1].textures[0], beforeFar: solid[1].textures[1] }); whole(gl); swap(solid); done('gather')
     last ??= {}; last.land = drawn.of; shared.worldLight = solid[1].textures[0]; shared.worldFar = solid[1].textures[1]
   }
 
@@ -192,7 +195,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     // The nudge counts from the lower left corner of a cell of the small picture, here from its middle.
     gather.soft.use().set({ ...shared, light: thin.textures[0], away: thin.textures[1], before: trailing[1].textures[0], beforeFar: trailing[1].textures[1], few: [inner[0] / q.often, inner[1] / q.often], nudge: nudge.map(v => v / q.often - 0.5), deep: [1, 1], keep: 12,
       fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? exposure / before.exposure : 1, moved: before ? less(less(position, before.position), wind.map(v => v * gone)) : [0, 0, 0] })
-    whole(gl); gl.disable(gl.SCISSOR_TEST); swap(trailing)
+    whole(gl); gl.disable(gl.SCISSOR_TEST); swap(trailing); done('trails')
     last.trails = { clip: shared.toClip, position: [...position], exposure, time: frame.time }
     Object.assign(shared, { trailsThere: 1, trailsLight: trailing[1].textures[0], trailsFar: trailing[1].textures[1] })
   }
@@ -207,14 +210,16 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     if (craft && flights.length) { if (close) craft.draw(frame, flights, back); craft.shine(frame, flights) }
     if (close) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, into); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, over.frame); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST) }
     if (motes) for (const it of weather.falls ?? []) motes.fall(frame, it, scene)
+    done('compose')
   }
 
   let shine = null
   const finish = (frame, from = over.texture, again = true) => {
     if (again || !shine) shine = glare.draw(from)
+    done('glare')
     const { glare: soft, few: small } = shine
     flat(gl); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, ...size)
-    picture.film.use().set({ light: from, glare: soft, few: small, night: frame.night, larger: size[0] / inner[0], inner, adapt: frame.weather.adapt ?? [mix(0.20, 0.10, frame.night), 0.4] }); whole(gl)
+    picture.film.use().set({ light: from, glare: soft, few: small, night: frame.night, larger: size[0] / inner[0], inner, adapt: frame.weather.adapt ?? [mix(0.20, 0.10, frame.night), 0.4] }); whole(gl); done('film')
   }
 
   let still = null
@@ -231,7 +236,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     const frame = frameOf(moment, nudge), values = give(frame)
     layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, 2, cold || !!frame.weather.fast)
     Object.assign(shared, lay(frame), { shell: volumes.shell, cloudLamp: volumes.lamp })
-    air.ready(frame, values)
+    air.ready(frame, values); done('air')
     return frame
   }
   const sameAs = (a, b, most) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > most) return false; return true }
@@ -290,7 +295,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     /** What the display in the house shows: anything that a texture can be made of. */
     screen(source) { if (!world?.land || !source) return; const t = world.screen; gl.bindTexture(gl.TEXTURE_2D, t.texture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.width, t.height, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D) },
     stop() { stopped = true; kept.drop() },
-    get bytes() { return kept.bytes }, world,
+    get bytes() { return kept.bytes }, world, watch: null,
   }
   return sky
 }
