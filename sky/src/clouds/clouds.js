@@ -210,7 +210,7 @@ void main() {
   // Clouds go on a little way below the horizon. The land hides that, and its rim finds them where it asks between two rays.
   bool lifted = false;
   if (mu < edge && mu > edge - 4.0 * often * pixel && eyeUp.w > 0.0 && eyeUp.w < cloudBox[0].y) { lifted = true; ray = normalize(ray + eyeUp.xyz * (edge - mu + 2e-5)); mu = max(dot(ray, eyeUp.xyz), edge + 1e-5); }
-  float cosine = dot(ray, keyTo);
+  float cosine = dot(ray, keyTo), sunward = 0.5 + 0.5 * cosine; sunward *= sunward * sunward;
   float luck = fract(texelFetch(grain, ivec2(gl_FragCoord.xy) & 63, 0).r + turn * 0.6180339887);
   float luck2 = fract(texelFetch(grain, (ivec2(gl_FragCoord.xy) + ivec2(29, 13)) & 63, 0).r + turn * 0.7548776662);
 
@@ -302,7 +302,7 @@ void main() {
       // closed cover comes all the light that falls on its top, and what hangs below another layer has what seeps through that.
       vec3 warm = mix(sun, grey * vec3(0.97, 1.0, 1.05), mix(0.26, 0.85, smoothstep(0.05, 0.45, keyFlat.y))), source = over * lone * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(mix(grey * vec3(0.94, 0.98, 1.1), warm, smoothstep(0.02, 0.3, keyFlat.y)), dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
         + mix(mix(sky, dim, cloudOver.x), sky, over) * lit.g * mix(0.25, 0.17, smoothstep(0.08, 0.4, keyFlat.y)) * open + under * lit.b * 0.16 * open + west * (0.022 + 0.05 * lit.g + 0.055 * lit.b) * (0.4 + 0.6 * open);
-      source = mix(source, dot(source, vec3(0.3, 0.5, 0.2)) * vec3(0.94, 1.0, 1.07), 0.82 * closed) * mix(1.0, mix(0.5, 1.0, over) * thin_ * mix(0.86, 1.34, pow(0.5 + 0.5 * cosine, 3.0)), closed);
+      source = mix(source, dot(source, vec3(0.3, 0.5, 0.2)) * vec3(0.94, 1.0, 1.07), 0.82 * closed) * mix(1.0, mix(0.5, 1.0, over) * thin_ * mix(0.86, 1.34, sunward), closed);
       source *= mix(vec3(1.0), vec3(1.56, 1.53, 1.49), smoothstep(0.12, 0.5, keyFlat.y) * (1.0 - cloudOver.x)); // by day clouds are the whitest thing there is
       source *= mix(1.0, (1.28 - 0.36 * pockets + 0.25 * crease) * (1.0 + 0.2 * cosine), deep_ * (1.0 - smoothstep(ahead, ahead * 3.0, t))); // within: slow light and dark, and brighter where the sun is
       float left = exp(-dense * stride);
