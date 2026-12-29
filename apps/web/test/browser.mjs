@@ -124,6 +124,35 @@ test('answers Enter on an empty box and on half a code', async ({ page, open }) 
   await scene(page, 'ready')
 })
 
+test('opens the keyboard of a phone wherever the question is tapped', async ({ page, open }) => {
+  await open(link('number'))
+  await button(page, 'Play a link').or(button(page, 'Share this screen')).first().waitFor()
+  await page.locator('[data-source="link"]').tap()
+  await page.locator('#address').fill('https://example.org/film.mp4')
+  await page.keyboard.press('Enter')
+  await scene(page, 'number')
+  const box = page.locator('.ask-number')
+  const focused = () => page.evaluate(() => document.activeElement?.className)
+  const missed = await box.evaluate(input => {
+    const { left, top, width, height } = input.getBoundingClientRect()
+    const points = [0.1, 0.25, 0.5, 0.75, 0.9].flatMap(x => [0.1, 0.5, 0.9].map(y => [x, y]))
+    return points.filter(([x, y]) => document.elementFromPoint(left + width * x, top + height * y) !== input)
+  })
+  assert.deepEqual(missed, [], 'something lies over the box')
+  const { x, y, width, height } = await box.boundingBox()
+  for (const [at, digit] of [[0.25, '4'], [0.75, '7']]) {
+    await page.touchscreen.tap(x + width * at, y + height / 2)
+    assert.equal(await focused(), 'ask-number')
+    if (digit === '4') {
+      // On the words of the question, which is where somebody taps who does not see a box.
+      await page.locator('.ask-title').tap()
+      assert.equal(await focused(), 'ask-number')
+    }
+    await page.keyboard.type(digit)
+  }
+  await scene(page, 'remote')
+}, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
 for (const [size, viewport] of Object.entries({ 'a phone': { width: 390, height: 844 }, 'a desk': { width: 1440, height: 900 } })) {
   test(`sets the longest code no wider than the picture of the display, on ${size}`, async ({ page, open }) => {
     await open('/?mock=unsure&pace=0.2')

@@ -1,5 +1,5 @@
 import type { App } from '../app.ts'
-import type { Content, Scene } from '../state.ts'
+import { sceneOf, type Content, type Scene } from '../state.ts'
 import { fadeIn, h, reducedMotion, setText, show } from './dom.ts'
 
 export interface Tv {
@@ -18,7 +18,12 @@ export function tv(app: App): Tv {
   const name = h('p', { class: 'tv-name' })
   const picture = h('div', { class: 'tv-picture', hidden: true, 'aria-hidden': 'true' })
   const { ask, number, updateAsk } = question(app)
-  const screen = h('div', { class: 'tv-screen' }, picture, name, ask)
+  const screen = h('div', { class: 'tv-screen', onclick: () => {
+    if (sceneOf(app.store.value) !== 'number') return
+    // A phone opens its keyboard only for a tap, and not for a box that has the focus already.
+    number.blur()
+    number.focus()
+  } }, picture, name, ask)
   const el = h('section', { class: 'tv', 'aria-label': 'On the display', hidden: true }, screen)
 
   let shown: Content | null = null
@@ -103,7 +108,7 @@ function question(app: App): { ask: HTMLElement; number: HTMLInputElement; updat
       if (number.value.length === 2) void app.answer(number.value)
     },
   })
-  // The digits of the typeface are of many widths, so each is drawn in a place of its own, and the box to type in lies over both.
+  // The digits of the typeface are of many widths, so each is drawn in a place of its own, and the box to type in is where both are.
   const places = [h('i', {}), h('i', {})]
   const digits = h('div', { class: 'ask-digits' }, number, h('span', { class: 'ask-places', 'aria-hidden': 'true' }, ...places))
   const drawDigits = () => places.forEach((place, at) => setText(place, number.value[at] ?? ''))

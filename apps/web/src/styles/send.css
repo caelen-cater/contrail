@@ -359,12 +359,12 @@ main:has(> .card) { padding-top: 5.5rem; }
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance;
   font-size: max(1.0625rem, 6cqw); font-weight: 640; font-stretch: 112%; font-variation-settings: "opsz" 24; line-height: 1.12; color: rgb(244 248 251);
 }
-/* Two places, a digit in each. The box to type in lies over both and shows nothing of its own. */
+/* Two places, a digit in each. The box to type in shows nothing of its own, and every tap on the two reaches it. */
 .ask-digits {
   position: relative; width: max-content; margin-top: 2.4cqw;
   font-family: var(--font); font-size: max(2.5rem, 13cqw); font-weight: 640; font-stretch: 112%; font-variation-settings: "opsz" 64; line-height: 1.16;
 }
-.ask-places { display: flex; gap: .16em; }
+.ask-places { display: flex; gap: .16em; pointer-events: none; }
 .ask-places i { position: relative; width: .92em; height: 1.2em; font-style: normal; text-align: center; box-shadow: inset 0 -3px 0 rgb(244 248 251 / .22); }
 .ask-places i:not(:empty) { box-shadow: inset 0 -3px 0 rgb(244 248 251 / .6); }
 .ask-digits:focus-within :is(i:empty:first-child, i:not(:empty) + i:empty) { box-shadow: inset 0 -3px 0 var(--colour-signal); }
