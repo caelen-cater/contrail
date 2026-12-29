@@ -97,15 +97,20 @@ extension LKRTCPeerConnection {
         }
     }
 
-    /// What WebRTC has counted of the sound that comes in or goes out, for a test.
+    /// What WebRTC has counted of the pictures and the sound that come in or go out, for a test.
     @MainActor
-    func soundCounts() async -> [String: Double] {
+    func counts() async -> [String: Double] {
         await withCheckedContinuation { continuation in
             statistics { report in
                 var counts: [String: Double] = [:]
                 for one in report.statistics.values where one.values["kind"] as? String == "audio" {
                     for name in ["totalAudioEnergy", "packetsReceived", "packetsSent", "totalSamplesReceived"] {
                         if let count = one.values[name] as? NSNumber { counts["\(one.type).\(name)"] = count.doubleValue }
+                    }
+                }
+                for one in report.statistics.values where one.values["kind"] as? String == "video" {
+                    for name in ["framesPerSecond", "framesEncoded", "framesSent", "framesReceived", "framesDecoded", "framesDropped", "totalEncodeTime", "totalDecodeTime", "frameWidth"] {
+                        if let count = one.values[name] as? NSNumber { counts["video.\(one.type).\(name)"] = count.doubleValue }
                     }
                 }
                 continuation.resume(returning: counts)

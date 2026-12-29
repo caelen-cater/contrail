@@ -170,7 +170,7 @@ final class Desk {
         var awake: (any NSObjectProtocol)?
         host.model.isBusy = { isBusy in
             if let token = awake { ProcessInfo.processInfo.endActivity(token) }
-            awake = isBusy ? ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "Something is being cast") : nil
+            awake = isBusy ? ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "Something is being cast") : nil
         }
         host.start()
         host.model.input()
@@ -203,7 +203,7 @@ final class Desk {
         }
         puppet.more["count"] = { [weak self, weak puppet] _ in
             guard let self else { return }
-            puppet?.counts = host == nil ? await MirrorPeer.latest?.soundCounts() ?? [:] : await player.counts()
+            puppet?.counts = host == nil ? await MirrorPeer.latest?.counts() ?? [:] : await player.counts()
         }
         puppet.more["looking"] = { [weak self, weak puppet] _ in
             self?.look()

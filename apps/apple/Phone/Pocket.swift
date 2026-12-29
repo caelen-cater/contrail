@@ -325,7 +325,7 @@ final class Pocket {
         puppet.more["camera"] = { [weak self] _ in self?.share(.camera) }
         puppet.more["count"] = { [weak self, weak puppet] _ in
             guard let self else { return }
-            puppet?.counts = host == nil ? await MirrorPeer.latest?.soundCounts() ?? [:] : await player.counts()
+            puppet?.counts = host == nil ? await MirrorPeer.latest?.counts() ?? [:] : await player.counts()
         }
         puppet.more["file"] = { [weak self] address in
             guard let url = URL(string: address) else { return }

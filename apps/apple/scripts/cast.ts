@@ -84,8 +84,9 @@ if (!isLinux) await step('its sound comes too', async () => {
   console.log(`      ${JSON.stringify(all)}`)
   // The first seconds are those of a connection that is still finding its speed.
   await Bun.sleep(10_000)
-  const ages = Object.entries((await display.tell('count')).counts as Record<string, number>).filter(([name]) => /age of the pictures|pictures a second/.test(name))
-  if (ages.length) console.log(`      from the sender's hand to the display's decoder: ${ages.map(([name, value]) => `${name}: ${value}`).join(', ')}`)
+  const [here, there] = [(await sender.tell('count')).counts, (await display.tell('count')).counts] as Record<string, number>[]
+  const say = (counts: Record<string, number>, which: RegExp) => Object.entries(counts).filter(([name]) => which.test(name)).map(([name, value]) => `${name.replace('video.', '')}: ${Math.round(value * 100) / 100}`).sort().join(', ')
+  console.log(`      from the sender's hand to the display's decoder: ${say(there!, /age of the pictures|pictures a second/)}\n      ${say(here!, /^video/)}\n      ${say(there!, /^video/)}`)
 })
 await step('the mirror goes on when its connection is replaced', async () => { await sender.tell('reconnect'); await Bun.sleep(4000); await live(); if (!/mirror/.test(String((await sender.tell('state')).mine))) throw new Error('the sender has given up') })
 if (!isLinux) await step('the code comes over it', async () => { await display.tell('input'); await Bun.sleep(700); await picture('mirror-code') })

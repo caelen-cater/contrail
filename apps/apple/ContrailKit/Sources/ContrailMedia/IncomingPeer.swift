@@ -79,7 +79,7 @@ final class IncomingPeer {
 
     #if DEBUG
     /// What has come in, for a test.
-    func counts() async -> [String: Double] { await connection.soundCounts().merging(clock.counts) { $1 } }
+    func counts() async -> [String: Double] { await connection.counts().merging(clock.counts) { $1 } }
     #endif
 
     func close() {

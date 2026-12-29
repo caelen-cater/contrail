@@ -245,7 +245,7 @@ public final class MirrorPeer: Peer {
     #endif
 
     /// What has gone out, for a test.
-    public func soundCounts() async -> [String: Double] { await connection.soundCounts() }
+    public func counts() async -> [String: Double] { await connection.counts() }
 
     public func close() {
         beat?.invalidate()
