@@ -688,13 +688,16 @@ mod tests {
         crate::init().unwrap();
         let folder = tempfile::tempdir().unwrap();
         let film = folder.path().join("film.mov");
-        let make = format!(
-            "qtmux name=film faststart=true ! filesink location={} \
+        let make = gst::parse::launch(
+            "qtmux name=film faststart=true ! filesink name=file \
              videotestsrc num-buffers=30 ! video/x-raw,width=64,height=48 ! jpegenc ! film. \
              audiotestsrc num-buffers=43 ! alawenc ! film.",
-            film.display()
         );
-        let make = gst::parse::launch(&make).unwrap();
+        let make = make.unwrap().downcast::<gst::Pipeline>().unwrap();
+        // In the words above, the path of another system could mean something else.
+        make.by_name("file")
+            .unwrap()
+            .set_property("location", film.to_str());
         make.set_state(gst::State::Playing).unwrap();
         let done = make.bus().unwrap().timed_pop_filtered(
             gst::ClockTime::from_seconds(20),

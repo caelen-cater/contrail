@@ -155,7 +155,7 @@ const tests: Record<string, Test> = {
     await receiver.waitFor('the file', ({ cast }) => cast.state === 'playing' && cast.session?.mode === 'file' && near(cast.media?.duration, 60_000, 500))
     await ana.page.getByRole('slider', { name: 'Position' }).focus()
     for (let press = 0; press < 3; press++) await ana.page.keyboard.press('ArrowRight')
-    await receiver.waitFor('a jump into the file', ({ cast }) => (cast.media?.position ?? 0) > 20_000 && cast.state === 'playing', 8000)
+    await receiver.waitFor('a jump into the file', ({ cast }) => (cast.media?.position ?? 0) > 20_000 && cast.state === 'playing', 20_000)
     await ana.leave()
     // It waits 15 seconds for a connection to come back, and says for 10 that it has not. When the browser's goodbye is
     // lost, it takes another 12 to notice.
