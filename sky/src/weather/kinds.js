@@ -70,7 +70,8 @@ const swell = (across, a = 0) => { const t = TURN / across; return (x, z) => (Ma
 
 /**
  * Every kind: how large the piece of sky is, where the layer lies above its base, how many floors its volume has, and
- * `cover` how closed it is and how much light seeps through where it is, `mean` how much of the sky is cloud, and
+ * `cover` how closed it is and how much light seeps through where it is, `mean` how much of the sky is cloud, `keeps` how much
+ * of a cloud is left when those that live are at their weakest, and
  * `form`: `size` of its heads against those of a fair cumulus, `push` how far they stand out, `soft` its rims, `torn` how
  * much it is in shreds, `thick` how much light it takes in a metre, `deep` how well light seeps through all of it,
  * `flat` whether it stands on a level base, `ice` the height from which on it is ice, `wide` how many metres the large waves of the sky take from it here and there.
@@ -102,6 +103,7 @@ export const KINDS = {
     base: 900, across: 32000, form: { size: 1, push: 0.85, soft: 1, torn: 0, thick: 0.15, deep: 1.7, flat: 1, wide: 40 },
     cover: ({ amount = 0.8 }) => [slope(0.35, 1, amount) * 0.9, 0.24],
     mean: ({ amount = 0.8 }) => 0.35 + 0.5 * amount,
+    keeps: 0.55,
     shape: () => ({ below: 50, above: 1050, floors: 32 }),
     fill(random, { across, amount = 0.8 }) {
       const bodies = [], cell = 1000, n = across / cell, turn = TURN / across, open = swell(across, 2)
@@ -151,6 +153,7 @@ export const KINDS = {
     base: 3800, across: 16000, form: { size: 0.25, push: 0.9, soft: 1.5, torn: 0.1, thick: 0.05, deep: 2.5, flat: 0, wide: 210 },
     cover: ({ amount = 0.6 }) => [0.45 * amount, 0.65],
     mean: ({ amount = 0.6 }) => 0.7 * amount,
+    keeps: 0.3,
     shape: () => ({ below: 60, above: 330, floors: 20 }),
     fill(random, { across, amount = 0.6 }) {
       const bodies = [], step = 320, row = 400, n = Math.round(across / step), m = Math.round(across / row), open = swell(across, 1), t = TURN / across
@@ -172,6 +175,7 @@ export const KINDS = {
     base: 900, across: 64000, form: { size: 2, push: 0.8, soft: 1, torn: 0, thick: 0.12, deep: 1.4, flat: 1, wide: 0, ice: 8200 },
     cover: () => [0.12, 0.2],
     mean: () => 0.3,
+    keeps: 0.85,
     shape: ({ top = 10800 }) => ({ below: 100, above: top + 650, floors: 72 }),
     fill(random, { across, x = -19900, z = -14700, top = 10800, away = [0.15, -1], anvil = 1 }) { // seen from the hill it stands behind the town, its ice drawn out to the right
       const bodies = []
@@ -190,6 +194,7 @@ export const KINDS = {
     base: 1600, across: 48000, form: { size: 1, push: 1, soft: 1, torn: 0, thick: 0.15, deep: 1, flat: 1, wide: 0 },
     cover: () => [0.4, 0.35],
     mean: () => 0.65,
+    keeps: 0.4,
     shape: () => ({ below: 50, above: 3550, floors: 48 }),
     fill(random, { across }) {
       const bodies = [], cell = 2400, n = across / cell, open = swell(across), more = { least: 150 }
@@ -215,7 +220,7 @@ const girth = (round, high, y) => round * (1 + 0.15 * Math.exp(-((y - 0.25 * hig
  */
 export function makePlan(layer) {
   const kind = KINDS[layer.kind], { seed = 11, hero = null, living = false } = layer, across = layer.across ?? kind.across, base = layer.base ?? kind.base, form = { ...kind.form, ...layer.form }
-  const { below, above, floors } = kind.shape(layer), scene = { across, base, bottom: base - below, top: base + Math.max(above, hero ? hero.tall * 1.12 + 100 : 0), floors: Math.round(floors * Math.max(1, hero ? (hero.tall * 1.12 + 100) / above : 1)) }, size = form.size
+  const { keeps = 0 } = kind, { below, above, floors } = kind.shape(layer), scene = { across, base, bottom: base - below, top: base + Math.max(above, hero ? hero.tall * 1.12 + 100 : 0), floors: Math.round(floors * Math.max(1, hero ? (hero.tall * 1.12 + 100) / above : 1)) }, size = form.size
   const all = kind.fill?.(chance(seed), { across, ...layer }) ?? [], bodies = all.filter(b => !hero || Math.hypot(b.x - hero.x, b.z - hero.z) > hero.wide * 1.5 + 300)
   bodies.clouds = all.clouds
   if (hero) heap(bodies, chance(hero.seed ?? 5), hero.x, hero.z, hero.wide, hero.tall, { lean: hero.lean ?? 0.1 })
@@ -233,7 +238,7 @@ export function makePlan(layer) {
       for (const b of bodies) {
         b.r = b.round; b.h = b.high; b.torn = b.weak ?? 1 - slope(160 * size, 420 * size, b.high)
         if (living) {
-          const [long, start] = lives[b.cloud], x = (time / long + start) % 1, strong = slope(0, 0.32, x) * (1 - slope(0.6, 1, x)), less = 260 * size
+          const [long, start] = lives[b.cloud], x = (time / long + start) % 1, life = slope(0, 0.32, x) * (1 - slope(0.6, 1, x)), strong = keeps + (1 - keeps) * life, less = 260 * size
           b.r = (b.round + less) * Math.sqrt(strong) - less; b.h = (b.low ?? 0) + (b.high - (b.low ?? 0)) * (0.3 + 0.7 * strong)
           b.torn = Math.max(b.torn, x > 0.5 ? 1 - strong : 0.6 * (1 - strong))
         }
