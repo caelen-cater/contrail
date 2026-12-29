@@ -70,7 +70,7 @@ void main() {
 }`
 const LISTED = `layout(location = 0) in vec4 one; void main() { float r = fract(one.w * 7.31); bool bush = one.w >= 2.; near_ = nearTree * (bush ? .45 : 1.); show(one.xy, heightAt(one.xy), one.z * (bush ? 9. : 11.), one.z * (bush ? 13. : mix(9., 11.5, r)), one.w * 40., bush ? 3. : r < .55 ? 0. : r < .8 ? 1. : 2., one.w); }`
 // Every square of a grid around the eye asks the fields what grows there
-const FOUND = `layout(location = 0) in vec4 patch_; uniform vec4 ring; ${LANDUSE}
+const FOUND = `uniform vec4 patch_, ring; ${LANDUSE}
 void main() {
   int i = gl_InstanceID & 255; ivec2 c = ivec2(patch_.xy) + ivec2(i & 15, i >> 4); uint h = dice2(c + ivec2(int(ring.x) * 977, 0)); vec2 p = (vec2(c) + .5 + .85 * (vec2(unit(h), unit(again(h))) - .5)) * ring.x;
   float away = distance(vec3(p.x, 0., p.y), vec3(eye.x, 0., eye.z)); if (away > ring.z) { none(); return; }
@@ -177,8 +177,9 @@ export class Trees {
     this.growProgram = program(gl, GROW_V, GROW_F, 'grow')
     this.near = program(gl, NEAR_V, NEAR_F(air), 'near trees'); this.listed = program(gl, SHEET_V(LISTED), SHEET_F(air), 'trees'); this.listedShadow = program(gl, SHEET_V(LISTED, true), SHADOW_F(air), 'tree shadows'); this.foundShadow = program(gl, SHEET_V(FOUND, true), SHADOW_F(air), 'found shadows'); this.found = program(gl, SHEET_V(FOUND), SHEET_F(air), 'trees found')
     this.book = texture(gl, { width: page, deep: KINDS, format: 'rgba8', levels: Math.log2(page / SIDES) - 1, sharp: 2 }); this.ways = texture(gl, { width: page, deep: KINDS, format: 'rgba8', levels: Math.log2(page / SIDES) - 1, sharp: 2 })
-    this.array = gl.createVertexArray(); this.buffer = gl.createBuffer(); this.left = [0, 1, 2, 3]; this.grown = []
-    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null)
+    // Neither of the two is changed again: where the same place is read now from a list and now not, Firefox on Windows read nothing at all.
+    this.array = gl.createVertexArray(); this.none = gl.createVertexArray(); this.buffer = gl.createBuffer(); this.left = [0, 1, 2, 3]; this.grown = []
+    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(0, 1); gl.bindVertexArray(null)
   }
   set(list) { this.list = list; this.some = new Float32Array(list.length) }
   /** Draws the pages that are still empty. One tree takes a few milliseconds. */
@@ -216,9 +217,8 @@ export class Trees {
   /** One draw for each patch of 256: a browser cannot start counting instances elsewhere, so each is told where it is. */
   scatter(program, patches, ring) {
     const { gl } = this
-    gl.uniform4fv(program.at('ring'), ring); gl.disableVertexAttribArray(0)
-    for (let i = 0; i < patches.length; i += 2) { gl.vertexAttrib4f(0, patches[i], patches[i + 1], 0, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 256) }
-    gl.enableVertexAttribArray(0)
+    gl.uniform4fv(program.at('ring'), ring); gl.bindVertexArray(this.none); const at = program.at('patch_')
+    for (let i = 0; i < patches.length; i += 2) { gl.uniform4f(at, patches[i], patches[i + 1], 0, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 256) }
     return patches.length * 128
   }
   /** What single trees throw on the ground. Drawn right after it: it only makes darker what is there. */
@@ -228,10 +228,10 @@ export class Trees {
     for (let i = 0; i < list.length; i += 4) { const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey; if (x * x + y * y + z * z > ring[0] ** 2 || !inside(planes, x, y, z, 90)) continue; for (let k = 0; k < 4; k++) some[a++] = list[i + k] }
     const all = { ...values, book: this.book, nearTree: [-2, -1] }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -10)
-    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.vertexAttribDivisor(0, 1)
+    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
     if (a) { this.listedShadow.use().set(all); gl.bufferData(gl.ARRAY_BUFFER, some.subarray(0, a), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, a / 4) }
     this.foundShadow.use().set(all); this.scatter(this.foundShadow, this.patches(values, planes, 7.5, ring[0], 0, 60), [7.5, 0, ring[0], 0])
-    gl.vertexAttribDivisor(0, 0); gl.bindVertexArray(null); gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND)
+    gl.bindVertexArray(null); gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND)
   }
   draw(values, planes, ring) {
     const { gl, list, some } = this, [ex, ey, ez] = values.eye; let a = 0, count = 0
@@ -246,17 +246,16 @@ export class Trees {
       some[a++] = list[i]; some[a++] = list[i + 1]; some[a++] = list[i + 2] * Math.min(1, (ring[0] * 3 - d) / ring[0] * 1.5); some[a++] = list[i + 3]
     }
     gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
-    if (a) { this.listed.use().set(all); gl.bufferData(gl.ARRAY_BUFFER, some.subarray(0, a), gl.STREAM_DRAW); gl.vertexAttribDivisor(0, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, a / 4); count += a / 4 }
+    if (a) { this.listed.use().set(all); gl.bufferData(gl.ARRAY_BUFFER, some.subarray(0, a), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, a / 4); count += a / 4 }
     this.near.use().set(all)
     for (const [kind, ones] of close.entries()) if (ones.length && this.grown[kind]) {
       gl.bindVertexArray(this.grown[kind].array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ones), gl.STREAM_DRAW); gl.uniform1f(this.near.at('bush'), kind === 3 ? 1 : 0)
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.grown[kind].count, ones.length / 4); count += ones.length / 4
     }
-    gl.bindVertexArray(this.array)
     this.found.use().set(all)
     // Rings: single trees, larger ones further out, and hedges close by
     for (const [cell, what, far, near] of [[7.5, 0, ring[0], 0], [30, 1, ring[1], ring[0] * 0.9], [3.4, 2, ring[0] * 0.42, 0]]) count += this.scatter(this.found, this.patches(values, planes, cell, far, near), [cell, what, far, near])
-    gl.vertexAttribDivisor(0, 0); gl.bindVertexArray(null)
+    gl.bindVertexArray(null)
     return count
   }
 }

@@ -7,7 +7,7 @@ import { DICE, EARTH, FIELDS, HOME, LANDUSE, MAP, PLOT } from './common.js'
 const CELL = 0.42, SPAN = 24, BLADES = 7
 
 const VERTEX = `
-layout(location = 0) in vec4 patch_; uniform mat4 turn; uniform vec3 eye; uniform float time, reach;
+uniform vec4 patch_; uniform mat4 turn; uniform vec3 eye; uniform float time, reach;
 out vec3 rel; flat out vec3 n, tone; out float up; flat out vec2 root;
 ${EARTH} ${MAP} ${DICE} ${FIELDS} ${LANDUSE} ${PLOT}
 void main() {
@@ -43,12 +43,12 @@ export class Grass {
   draw(values, planes, reach) {
     const { gl } = this, [ex, ey, ez] = values.eye
     if (values.lift > reach * 0.6) return 0
-    this.program.use().set({ ...values, reach }); gl.bindVertexArray(this.array); gl.disableVertexAttribArray(0)
+    this.program.use().set({ ...values, reach }); gl.bindVertexArray(this.array); const at = this.program.at('patch_')
     const size = CELL * SPAN; let count = 0
     for (let j = Math.floor((ez - reach) / size); j <= Math.floor((ez + reach) / size); j++) for (let i = Math.floor((ex - reach) / size); i <= Math.floor((ex + reach) / size); i++) {
       const x = (i + 0.5) * size - ex, z = (j + 0.5) * size - ez, y = -values.lift
       if (Math.hypot(x, z) > reach + size * 0.7 || !inside(planes, x, y, z, size * 0.95)) continue
-      gl.vertexAttrib4f(0, i * SPAN, j * SPAN, 0, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, BLADES * 3, SPAN * SPAN); count += SPAN * SPAN
+      gl.uniform4f(at, i * SPAN, j * SPAN, 0, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, BLADES * 3, SPAN * SPAN); count += SPAN * SPAN
     }
     gl.bindVertexArray(null)
     return count
