@@ -48,6 +48,8 @@ fi
 if [ -d $built/Debug-iphonesimulator/Contrail.app ]; then
   echo '== from an iPhone'
   scripts/in-simulator.sh $built/Debug-iphonesimulator/Contrail.app "$(scripts/simulator.sh iOS 'iPhone 17')" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$phone CONTRAIL_PATTERN=wide CONTRAIL_SITE=http://localhost:$relay
+  # A simulator that has just been started for the first time is busy with itself for minutes.
+  for i in $(seq 20); do [ "$(sysctl -n vm.loadavg | awk '{ print int($2) }')" -lt 6 ] && break; sleep 15; done
   bun scripts/cast.ts $phone "$display" http://127.0.0.1:$films -- true || failed=1
   echo '== the two together'
   bun scripts/two.ts $mac $phone "$display" http://127.0.0.1:$films || failed=1

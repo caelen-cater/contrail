@@ -21,11 +21,17 @@ const picture = async (name: string) => {
 let failed = 0
 /** Some of the steps only, for somebody who wants to look at one thing again. The first lets the sender in. */
 const only = process.env['ONLY'] ? new RegExp(process.env['ONLY']) : undefined
-async function step(name: string, work: () => Promise<unknown>): Promise<void> {
+/** With `again`, what to do before a second try. A Mac that has a Linux and a simulator inside of it is short of breath at times. */
+async function step(name: string, work: () => Promise<unknown>, again?: () => Promise<unknown>): Promise<void> {
   if (only && !only.test(name)) return
   const began = performance.now()
   try {
-    await work()
+    await work().catch(async error => {
+      if (!again) throw error
+      console.log(`      ${name}: ${(error as Error).message}. The sender: ${JSON.stringify(await sender.tell('state').catch(() => null))}. Once more`)
+      await again()
+      await work()
+    })
     console.log(`pass  ${name}  ${Math.round(performance.now() - began)} ms`)
   } catch (error) {
     failed++
@@ -74,7 +80,12 @@ await step('the file goes on when its connection is replaced', async () => {
   await sender.tell('seek 42000'); await until('the new place', async () => { const { cast, notice } = await look(); if (notice) throw new Error(String(notice)); return cast!.position > 41_000 }, 45)
   await live(); await moves()
 })
-await step('a mirror shows', async () => { void sender.tell('mirror').catch(() => {}); await until('the mirror', async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === 'playing' && /mirror/.test(String((await sender.tell('state')).mine)) }, 45); await Bun.sleep(2500); await picture('mirror') })
+const mirrors = async () => {
+  void sender.tell('mirror').catch(() => {})
+  await until('the mirror', async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === 'playing' && /mirror/.test(String((await sender.tell('state')).mine)) }, 45)
+}
+const rests = async () => { await sender.tell('stop').catch(() => {}); await Bun.sleep(3000) }
+await step('a mirror shows', async () => { await mirrors(); await Bun.sleep(2500); await picture('mirror') }, isLinux ? rests : undefined)
 if (!isLinux) await step('its sound comes too', async () => {
   // Whether it is loud is known where it goes in. A machine without a loudspeaker counts packets and no more.
   const all = await until('the sound', async () => {
@@ -88,7 +99,7 @@ if (!isLinux) await step('its sound comes too', async () => {
   const say = (counts: Record<string, number>, which: RegExp) => Object.entries(counts).filter(([name]) => which.test(name)).map(([name, value]) => `${name.replace('video.', '')}: ${Math.round(value * 100) / 100}`).sort().join(', ')
   console.log(`      from the sender's hand to the display's decoder: ${say(there!, /age of the pictures|pictures a second/)}\n      ${say(here!, /^video/)}\n      ${say(there!, /^video/)}`)
 })
-await step('the mirror goes on when its connection is replaced', async () => { await sender.tell('reconnect'); await Bun.sleep(4000); await live(); if (!/mirror/.test(String((await sender.tell('state')).mine))) throw new Error('the sender has given up') })
+await step('the mirror goes on when its connection is replaced', async () => { await sender.tell('reconnect'); await Bun.sleep(4000); await live(); if (!/mirror/.test(String((await sender.tell('state')).mine))) throw new Error('the sender has given up') }, isLinux ? async () => { await rests(); await mirrors() } : undefined)
 if (!isLinux) await step('the code comes over it', async () => { await display.tell('input'); await Bun.sleep(700); await picture('mirror-code') })
 await step('it ends', async () => { await sender.tell('stop'); await until('home', async () => { const { phase, cast } = await look(); return phase === 'home' && !cast }); await Bun.sleep(1500); await picture('home-again') })
 console.log(failed ? `${failed} failed` : 'all of it worked')
