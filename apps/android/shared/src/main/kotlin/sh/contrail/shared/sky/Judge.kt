@@ -18,18 +18,23 @@ import sh.contrail.engine.Log
 internal open class Judge(private val context: Context) {
     private val memory = context.getSharedPreferences("sky", Context.MODE_PRIVATE)
     private val power = context.getSystemService(PowerManager::class.java)
+    private val activity = context.getSystemService(ActivityManager::class.java)
 
-    /** What speaks against a sky that moves just now: somebody who has asked for less motion or for a battery that lasts, or the heat. */
+    /**
+     * What speaks against a sky that moves just now: somebody who has asked for less motion or for a battery that lasts, the
+     * heat, or a system that is about to end other apps. Android 14 and later no longer tell an app on the display of
+     * that, so it has to be asked.
+     */
     open fun notNow(): String? = when {
         !ValueAnimator.areAnimatorsEnabled() -> "animations are switched off"
         power.isPowerSaveMode -> "the battery is being saved"
         Build.VERSION.SDK_INT >= 29 && power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> "the device is too hot"
+        ActivityManager.MemoryInfo().also(activity::getMemoryInfo).let { it.lowMemory || it.availMem < it.threshold * 5 / 4 } -> "the device is short of memory"
         else -> null
     }
 
     /** Why there will be no living sky here, or nothing. */
     open fun never(): String? {
-        val activity = context.getSystemService(ActivityManager::class.java)
         val total = ActivityManager.MemoryInfo().also(activity::getMemoryInfo).totalMem / MEGABYTE
         if (activity.isLowRamDevice || total < ENOUGH) return "it has $total MB of memory"
         if (activity.deviceConfigurationInfo.reqGlEsVersion < 0x30000) return "it has no OpenGL ES 3"

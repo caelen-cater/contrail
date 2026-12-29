@@ -389,7 +389,10 @@ private fun read(pairing: View.Pairing, strong: SpanStyle, address: SpanStyle): 
             pairing.code != null && site != null -> Reading(
                 pairing,
                 words = if (isAddress(site)) {
-                    listOf(AnnotatedString("Go to")) + site.split(Regex("(?<=://)")).map { AnnotatedString(it, address) } + AnnotatedString("and enter")
+                    // An address breaks after its scheme and nowhere else, and the scheme stands beside the words, so that the card is no taller than it has to be.
+                    val pieces = site.split(Regex("(?<=://)"))
+                    val go = buildAnnotatedString { append("Go to"); if (pieces.size > 1) { append(" "); withStyle(address) { append(pieces.first()) } } }
+                    listOf(go) + pieces.drop(if (pieces.size > 1) 1 else 0).map { AnnotatedString(it, address) } + AnnotatedString("and enter")
                 } else {
                     listOf(buildAnnotatedString { append("Go to "); withStyle(strong) { append(site) } }, AnnotatedString("and enter"))
                 },

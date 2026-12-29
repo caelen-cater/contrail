@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: ['apps/android/**', 'core/**', 'design/**', '.github/workflows/android.yml', '.github/android-*.sh']
+  # The apps carry the engine of the sky and its finished pictures, which change more often than the apps do.
+  schedule: [{ cron: '23 3 * * *' }]
   workflow_dispatch:
     inputs:
       only:

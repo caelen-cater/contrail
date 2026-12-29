@@ -118,7 +118,8 @@ const steps: Record<string, () => Promise<string | void>> = {
     const { why } = await tv.waitFor('a word about the sky', state => state.why, 90_000)
     expect(/^finished pictures/.test(why!), `it draws with the processor: ${why}`)
     await tv.waitFor('the picture to stay', state => state.sky && !state.living)
-    await until('nothing of the page to be left', async () => await tv.pages() === 0, 20_000)
+    // An old WebView is never opened, and whatever pages there are then belong to other apps of the television.
+    if (!/WebView is version/.test(why!)) await until('nothing of the page to be left', async () => await tv.pages() === 0, 20_000)
     return why
   },
 
