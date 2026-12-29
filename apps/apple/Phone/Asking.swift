@@ -53,7 +53,7 @@ struct AskPicture: View {
         .frame(maxWidth: .infinity, minHeight: 184)
         .background {
             LinearGradient(colors: sky.isEmpty ? [Tokens.Colour.skyDeep, Tokens.Colour.ink] : sky, startPoint: .top, endPoint: .bottom)
-                .overlay { LinearGradient(colors: [.black.opacity(0.36), .black.opacity(0.7)], startPoint: .top, endPoint: .bottom) }
+                .overlay { LinearGradient(colors: [Color(Tokens.Sheet.veil).opacity(0.2), Color(Tokens.Sheet.veil).opacity(0.62)], startPoint: .top, endPoint: .bottom) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .padding(4).background(Color(Tokens.Sheet.frame), in: RoundedRectangle(cornerRadius: 16, style: .continuous))

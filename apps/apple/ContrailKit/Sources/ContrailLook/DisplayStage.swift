@@ -62,7 +62,7 @@ public struct DisplayStage<Picture: View>: View {
                 NoticeView(text: notice, vmin: vmin).frame(maxHeight: .infinity, alignment: .top).transition(.opacity)
             }
             if model.question != nil {
-                LinearGradient(colors: [.black.opacity(0.34), .black.opacity(0.74)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Color(Tokens.Sheet.veil).opacity(0.2), Color(Tokens.Sheet.veil).opacity(0.62)], startPoint: .top, endPoint: .bottom)
                     .padding(-6 * vmin).transition(.opacity)
             }
             if let question = model.question {

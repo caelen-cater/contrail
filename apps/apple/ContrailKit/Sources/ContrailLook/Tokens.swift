@@ -36,6 +36,8 @@ public enum Tokens {
         public static let glassPlate = SIMD3<Double>(226, 234, 241) / 255
         /// The shadow of a pane.
         public static let glassShadow = SIMD3<Double>(2, 6, 12) / 255
+        /// Over everything while a question is up.
+        public static let veil = SIMD3<Double>(8, 16, 34) / 255
         /// The dot of a notice.
         public static let notice = SIMD3<Double>(255, 122, 92) / 255
         /// The mark in it.

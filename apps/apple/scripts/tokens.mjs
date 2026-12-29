@@ -27,6 +27,7 @@ const borrowed = [
   ['glassInk', 'What is written on it', 'display', /--glass-ink: rgb\(([\d ]+)\)/],
   ['glassPlate', 'Under a small QR code', 'display', /--glass-plate: rgb\(([\d ]+)\)/],
   ['glassShadow', 'The shadow of a pane', 'display', /--glass-shadow:[^;]*?rgb\(([\d ]+) \//],
+  ['veil', 'Over everything while a question is up', 'display', /inset: 0; background: linear-gradient\(rgb\(([\d ]+) \//],
   ['notice', 'The dot of a notice', 'display', /background: (#ff[\da-f]{4})/],
   ['noticeInk', 'The mark in it', 'display', /color: (#[\da-f]{6}); background: #ff/],
   ['faceDark', 'Ink on a bright sky', 'face', /--f-dark: ([\d ]+);/],
