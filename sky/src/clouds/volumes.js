@@ -259,14 +259,15 @@ export function makeVolumes(gl, billows, { grid = 320 } = {}) {
     /**
      * Follows the light and the clouds, `pieces` at a time, or all at once when what is there would be wrong (`cold`). The
      * light is taken in steps too small to see, so that the same moment gets the same shade whatever came before.
+     * `slowly`: never all at once, even if a layer is not there at all. Safari gives a page up that asks for so much in one go.
      * Gives the layers that can be drawn: [{ layer, plan, parts }], from the lowest to the highest.
      */
-    follow(list, time, light, pieces, cold = false) {
+    follow(list, time, light, pieces, cold = false, slowly = false) {
       const want = light.map(v => Math.round(v * 512) / 512), asked = list.map(layer => ({ layer, it: entry(layer) })); calls++
       for (const { layer: { less = 0 }, it } of asked) {
         it.seen = calls; it.want = less
         const lives = it.plan.living && Math.abs(time - it.made), fades = Math.abs(less - it.less) > (cold ? 5 : 60 * it.plan.form.size), hidden = less > 260 * it.plan.form.size
-        if (!it.now ? cold || !hidden : (cold ? lives > 0 || fades || away(it.lit, want) > 1e-4 : lives > 60 || away(it.lit, want) > 0.12)) for (const _ of all(it, { time, light: want, less, clouds: !it.now || lives > 0 }));
+        if (!slowly && (!it.now ? cold || !hidden : (cold ? lives > 0 || fades || away(it.lit, want) > 1e-4 : lives > 60 || away(it.lit, want) > 0.12))) for (const _ of all(it, { time, light: want, less, clouds: !it.now || lives > 0 }));
       }
       // A layer that is not there yet comes first, and faster: it may be wanted in a second or two.
       if (asked.some(({ it }) => !it.now)) pieces *= 4

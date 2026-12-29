@@ -134,7 +134,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
   const sampled = samples => {
     const it = { frame: null, buffers: [], width: 0, height: 0,
       size(w, h) {
-        const count = Math.min(samples(), gl.getParameter(gl.MAX_SAMPLES)); if (it.frame && it.width === w && it.height === h && it.count === count) return it
+        const count = Math.min(samples(), kept.samples); if (it.frame && it.width === w && it.height === h && it.count === count) return it
         it.forget(); Object.assign(it, { frame: gl.createFramebuffer(), width: w, height: h, count }); gl.bindFramebuffer(gl.FRAMEBUFFER, it.frame)
         for (const [format, point] of [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT32F, gl.DEPTH_ATTACHMENT]]) {
           const b = gl.createRenderbuffer(); it.buffers.push(b); gl.bindRenderbuffer(gl.RENDERBUFFER, b); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, count, format, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, b)
@@ -356,7 +356,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
   const begin = (moment, cold, nudge = null) => {
     if (cold) { last = null; frames = turns = turn = filled = sparse = 0 } // after a jump the same moment gives the same picture, whatever came before
     const frame = frameOf(moment, nudge), values = give(frame)
-    layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, cold && gently ? 8 : 2, (cold && !gently || !!frame.weather.fast) && heightOf(frame.camera.position) < 9.5e4) // from the edge of space nobody sees them: they are made a little in every frame
+    layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, cold && gently ? 8 : 2, (cold && !gently || !!frame.weather.fast) && heightOf(frame.camera.position) < 9.5e4, gently) // from the edge of space nobody sees them: they are made a little in every frame
     Object.assign(shared, lay(frame), { shell: volumes.shell, cloudLamp: volumes.lamp })
     air.ready(frame, values, !cold && !nudge); shared.cloudTones = clouds.tones; clouds.light(shared); done('air')
     return frame

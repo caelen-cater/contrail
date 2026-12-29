@@ -38,7 +38,7 @@ if (ask.has('card')) { const real = WebGL2RenderingContext.prototype.getParamete
 const gaps = () => { let last = performance.now(), on = true; const start = last, all = [], beat = new MessageChannel(); beat.port1.onmessage = () => { const now = performance.now(); if (now - last > 50) all.push(`${Math.round(now - last)}@${Math.round(last - start)}`); last = now; if (on) setTimeout(() => beat.port2.postMessage(0), 0) }; beat.port2.postMessage(0); return () => { on = false; return all } }
 const canvasOf = () => { document.querySelector('canvas')?.remove(); const c = document.createElement('canvas'); c.width = width; c.height = height; document.body.prepend(c); c.addEventListener('webglcontextlost', event => say('lost', { said: event.statusMessage, hidden: document.hidden })); c.addEventListener('webglcontextrestored', () => say('back')); return c }
 /** Whether everything the card was asked for is done, without holding the page up. */
-const finished = async gl => { const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); while ((gl.flush(), gl.clientWaitSync(sync, 0, 0)) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()) await nap(1); gl.deleteSync(sync) }
+const finished = async gl => { const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()) await nap(1); gl.deleteSync(sync) }
 const pixel = new Uint8Array(4), wait = gl => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel) }
 
 async function facts() {
@@ -134,15 +134,17 @@ async function shaders(step) {
 }
 
 async function tryStep(step) {
+  const gauging = doing.includes('cost') || doing.includes('parts')
   const canvas = canvasOf(), took = {}, stop = gaps(), start = performance.now(); let at = start
   const parts = Object.fromEntries(list('without', '').map(name => [name, false])), moment = (view, t, sky) => SHOTS[view](t, sky)
   await say('begins', { step })
-  let sky; try { sky = await makeSky(canvas, { quality: step, parts, first: own => moment(views[0], 0, own), lap: name => { took[name] = Math.round(performance.now() - at); at = performance.now(); say('lap', { step, name, ms: took[name] }) } }) } catch (error) { stop(); return say('failed', { step, why: error.why, text: String(error.stack ?? error).slice(0, 4000) }) }
+  let sky; try { sky = await makeSky(canvas, { quality: step, parts, ...(ask.has('gently') && { gently: true }), first: own => moment(views[0], 0, own), lap: name => { took[name] = Math.round(performance.now() - at); at = performance.now(); say('lap', { step, name, ms: took[name] }) } }) } catch (error) { stop(); return say('failed', { step, why: error.why, text: String(error.stack ?? error).slice(0, 4000) }) }
   const { gl } = sky; await finished(gl); const first = Math.round(performance.now() - start)
   await Promise.race([sky.whole, nap(240_000)]); const whole = Math.round(performance.now() - start); await nap(300)
   if (doing.includes('start')) await say('start', { step, view: views[0], first, whole, laps: took, programs: Object.fromEntries(Object.entries(book(gl).took).sort((a, b) => b[1] - a[1]).slice(0, 14)), stalls: stop(), world: sky.world?.took, megabytes: Math.round(sky.bytes / 1048576) }); else stop()
   for (const view of views) {
-    let t = 0; const draw = () => sky.draw(moment(view, t += 1 / 60, sky)), wrong = () => { const e = gl.getError(); if (e) once(`WebGL says ${e} in ${view}, ${step}: ${blame(gl, draw)}`) }
+    // A frame that holds the page up for a second or more tells where: the passes that nothing came after for long.
+    let t = 0; const draw = () => { const marks = [['begin', performance.now()]]; if (!gauging) sky.watch = name => marks.push([name, performance.now()]); sky.draw(moment(view, t += 1 / 60, sky)); marks.push(['end', performance.now()]); if (marks.at(-1)[1] - marks[0][1] > 1000) say('held', { view, step, t: round(t), ms: Math.round(marks.at(-1)[1] - marks[0][1]), before: marks.slice(1).map(([name, at], i) => [Math.round(at - marks[i][1]), name]).filter(([ms]) => ms > 200) }) }, wrong = () => { const e = gl.getError(); if (e) once(`WebGL says ${e} in ${view}, ${step}: ${blame(gl, draw)}`) }
     const loop = async seconds => { const all = [], script = [], from = performance.now(); let last = from; while (performance.now() - from < seconds * 1000) { await frame(); const now = performance.now(); all.push(now - last); last = now; draw(); script.push(performance.now() - now) } return { frames: all.length, between: { middle: middle(all.slice(5)), slow: middle(all.slice(5), 0.95), slowest: middle(all.slice(5), 1) }, script: { middle: middle(script.slice(5)), slow: middle(script.slice(5), 0.95) } } }
     if (doing.includes('pictures')) {
       for (let i = 0; i < 26; i++) { draw(); if (i % 3 === 2) await finished(gl) }

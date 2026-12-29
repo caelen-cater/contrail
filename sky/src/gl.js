@@ -18,8 +18,8 @@ export function book(gl) {
   if (books.has(gl)) return books.get(gl)
   // Asked once, before the first shader: later an answer would wait for all of them.
   const made = new Map(), more = gl.getExtension('EXT_texture_filter_anisotropic'), beside = gl.getExtension('KHR_parallel_shader_compile'), it = {
-    more, sharpest: more ? gl.getParameter(more.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1, room: gl.getParameter(gl.MAX_DRAW_BUFFERS), fine: !!gl.getExtension('EXT_color_buffer_float'),
-    beside, took: {}, fresh: 0, quiet: 0, hold: false, stage: '', order: [], waiting: [], asked: new Set(), life: 0, bytes: 0, frame: null, attached: 0,
+    more, sharpest: more ? gl.getParameter(more.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1, room: gl.getParameter(gl.MAX_DRAW_BUFFERS), samples: gl.getParameter(gl.MAX_SAMPLES), fine: !!gl.getExtension('EXT_color_buffer_float'),
+    beside, took: {}, fresh: 0, quiet: 0, told: 0, hold: false, stage: '', order: [], waiting: [], asked: new Set(), life: 0, bytes: 0, frame: null, attached: 0,
     /** The card has been taken away and everything with it. */
     again() { for (const name of ['EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile']) gl.getExtension(name); it.clear() },
     drop() { for (const [thing, kind] of made) gl['delete' + kind]?.(thing); it.clear() },
@@ -140,10 +140,11 @@ async function tend(gl) {
 /** Waits until the programs are there that `which` picks, by the `stage` that the book was at when they were made. Rejects with what is wrong with one of them. */
 export async function allLinked(gl, which = () => true) { await Promise.all(book(gl).waiting.filter(which).map(one => one.done)) }
 /**
- * Whether the card has come as far as a fence. Firefox only looks at its fences when it is told something, so whoever
- * asks has to say that nothing is left to say: without the flush a sky took seven minutes to begin there.
+ * Whether the card has come as far as a fence. Whoever asks says now and then that there is nothing left to say, or a
+ * browser that does its drawing in another process may never look. Not with every question: after a hundred of those
+ * Firefox waits until all is done, and a page stood still for as long as the largest program took.
  */
-export const passed = (gl, fence) => { gl.flush(); return gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED }
+export const passed = (gl, fence) => { const own = book(gl), now = performance.now(); if (now - own.told > 100) { own.told = now; gl.flush() } return gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED }
 /** What `make` asks for belongs to this stage: programs that may come later than others, see `tend`. */
 export const staged = (gl, stage, make) => { const own = book(gl), was = own.stage; own.stage = stage; const made = make(); own.stage = was; return made }
 const later = (ms = 1) => new Promise(done => setTimeout(done, ms))

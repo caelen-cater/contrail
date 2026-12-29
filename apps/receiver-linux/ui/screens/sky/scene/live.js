@@ -262,7 +262,7 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
 async function done(gl) {
   const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
   gl.flush()
-  while (sync && (gl.flush(), gl.clientWaitSync(sync, 0, 0)) === gl.TIMEOUT_EXPIRED) await new Promise(rest => setTimeout(rest, 1))
+  while (sync && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise(rest => setTimeout(rest, 1))
   gl.deleteSync(sync)
 }
 
