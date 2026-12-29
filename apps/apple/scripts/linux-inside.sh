@@ -13,7 +13,9 @@ receiver=$1 site=$2 films=$3
 name=contrail port=27990
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 if ! limactl list --quiet 2>/dev/null | grep -qx $name; then
-  limactl start --name=$name --tty=false --vm-type=vz --cpus=3 --memory=4 --disk=20 --mount-none template:ubuntu-24.04 >&2
+  # Whatever listens in there can be reached here too. The site and the films must not be, or they would lead to themselves.
+  limactl start --name=$name --tty=false --vm-type=vz --cpus=3 --memory=4 --disk=20 --mount-none --containerd=none \
+    --set ".portForwards = [{\"guestPort\": $site, \"ignore\": true}, {\"guestPort\": $films, \"ignore\": true}]" template:ubuntu-24.04 >&2
 fi
 inside() { limactl shell --workdir / $name "$@"; }
 if ! inside test -x /tmp/contrail-receiver; then
@@ -31,4 +33,11 @@ inside sh -c "[ ! -s /tmp/pid ] || { kill \$(cat /tmp/pid); sleep 2; }; rm -rf /
   CONTRAIL_FRAMES_TO=/tmp/frames ${SOUND:+CONTRAIL_SOUND_TO=/tmp/sound} RUST_LOG=info,contrail_receiver=debug,contrail_display=debug,contrail_media=debug \
   setsid nohup /tmp/contrail-receiver --display headless --config /tmp/receiver.toml --state /tmp/state > /tmp/receiver.log 2>&1 < /dev/null & echo \$! > /tmp/pid
   for i in \$(seq 60); do [ -s /tmp/state/api-key ] && break; sleep 1; done; cat /tmp/state/api-key" > "${TMPDIR:-/tmp}/contrail-key"
-echo "http://127.0.0.1:$port#$(cat "${TMPDIR:-/tmp}/contrail-key")"
+key=$(cat "${TMPDIR:-/tmp}/contrail-key")
+for i in $(seq 40); do
+  curl -s -m 3 -H "authorization: Bearer $key" "http://127.0.0.1:$port/v1/status" | grep -q '"online": *true' && { echo "http://127.0.0.1:$port#$key"; exit 0; }
+  sleep 1
+done
+echo 'The display does not get to the site:' >&2
+inside tail -20 /tmp/receiver.log >&2
+exit 1
