@@ -33,7 +33,7 @@ A plain object. Nobody has to write one by hand, but whoever wants to may.
 
 - **Thick clouds** are lists of bodies (`kinds.js`). The card adds them up into a volume of depths, which `../clouds/` draws. Every layer has floors of its own
   in one pair of volumes, its own size of heads, softness, thickness and wind. A thunderstorm is made of the same bodies, twice as large:
-  plumes with heads on their shoulders, a dark foot, and above 8200 m ice, whose heads turn into threads.
+  plumes with heads on their shoulders, a dark foot, and above 8200 m ice, whose heads turn into threads: the farther out, the softer and the thinner, so that it frays and does not end like a board.
 - **Thin sheets** (`ice.js`) are one picture that repeats: crystals that fall out of small tufts and stay behind in slower air. The light in them is the
   light of thin clouds: some goes straight through, the rest is thrown forward, the farther aside the more often it was thrown. So the
   sun grows a glow, then is a blurred disc, and then is gone. Ice adds the ring at 22 degrees and brighter patches beside a low sun.
