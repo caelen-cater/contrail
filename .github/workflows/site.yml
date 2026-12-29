@@ -36,7 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: site-${{ github.ref }}
+  # A run started by hand is its own: the pushes of others do not stop it.
+  group: site-${{ github.ref }}-${{ github.event_name }}-${{ inputs.look }}
   cancel-in-progress: true
 
 jobs:

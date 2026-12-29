@@ -436,7 +436,8 @@ form.code .code-says:empty { margin-top: 0; }
   .scene { padding-bottom: 11.4rem; }
   .hand { position: absolute; left: -2.5rem; bottom: 0; margin: 0; }
 }
-.told .story { --gap: 0vh; height: 215vh; }
+.flown .story { --gap: 0vh; }
+.told .story { height: 215vh; }
 .told .story-pin { position: sticky; top: 0; height: 100vh; height: 100svh; align-content: center; }
 /* A little above the middle, where the sky is deep. */
 @media (min-width: 1200px) { .told .story-pin { padding-bottom: 20vh; } }
@@ -672,7 +673,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5
 .flown .approach-in::before { --shade: .55; background: linear-gradient(0deg, rgb(4 8 20 / .6), rgb(4 8 20 / 0) 60%); }
 /* A leg that is read while it moves, as on a phone, has the shade under all of it. */
 .flown .leg:not(.held, .story, .name, .last) > .leg-in { position: relative; isolation: isolate; }
-.flown .leg:not(.held, .story, .name, .last) > .leg-in::before { content: ""; position: absolute; z-index: -1; inset: -12vh calc(50% - 50vw); pointer-events: none; background: linear-gradient(rgb(4 8 20 / 0), rgb(4 8 20 / .5) 12vh, rgb(4 8 20 / .5) calc(100% - 12vh), rgb(4 8 20 / 0)); }
+.flown .leg:not(.held, .story, .name, .last) > .leg-in::before { content: ""; position: absolute; z-index: -1; inset: -12vh calc(50% - 50vw); pointer-events: none; background: linear-gradient(rgb(4 8 20 / 0), rgb(4 8 20 / .62) 12vh, rgb(4 8 20 / .62) calc(100% - 12vh), rgb(4 8 20 / 0)); }
 /* Under the way back to the code a narrow window has a band of dusk, so that no headline ever stands against the pill. */
 @media (max-width: 899px) {
   .flown main::before { content: ""; position: fixed; z-index: 3; left: 0; right: 0; top: 0; height: 5.5rem; pointer-events: none; background: linear-gradient(rgb(4 7 13 / .94), rgb(4 7 13 / .84) 50%, rgb(4 7 13 / 0)); opacity: 0; transition: opacity var(--motion-base) linear; }

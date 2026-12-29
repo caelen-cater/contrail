@@ -25,6 +25,7 @@ for (let i = 0; i < +count; i++) {
   await page.waitForTimeout(living ? 2200 : 650)
   const items = await page.evaluate(() => {
     const found = []
+    const again = document.querySelector('.again.on'), pill = again ? again.getBoundingClientRect() : null
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       if (!n.textContent.trim()) continue
@@ -37,6 +38,8 @@ for (let i = 0; i < +count; i++) {
       const range = document.createRange(); range.selectNodeContents(n)
       for (const r of range.getClientRects()) {
         if (r.bottom < 4 || r.top > innerHeight - 4 || r.width < 4) continue
+        // What the way back to the code covers cannot be read there, and is read a moment before or after.
+        if (pill && r.right > pill.left && r.left < pill.right && r.bottom > pill.top && r.top < pill.bottom) continue
         const m = (el instanceof SVGElement ? cs.fill : cs.color).match(/[\d.]+/g).map(Number)
         found.push({ x: r.left, y: r.top, w: r.width, h: r.height, c: m, size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), what: (el.closest('[class]')?.className || el.tagName) + ' / ' + n.textContent.trim().slice(0, 28) })
       }
