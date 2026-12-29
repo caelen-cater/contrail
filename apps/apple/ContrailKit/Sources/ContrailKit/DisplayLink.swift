@@ -431,7 +431,7 @@ public final class DisplayLink: Identifiable {
             self.servers = []
         case .ended(let failure):
             var failure = ShareFailure(failure, wasScanned: wasScanned)
-            if failure.reason == .noConnection, isOnlyNearby { failure.reason = .sameNetworkOnly }
+            if isOnlyNearby, !hasBeenReached, [.noConnection, .offline].contains(failure.reason) { failure.reason = .sameNetworkOnly }
             over(failure)
         case .routeChanged, .relayToken: break
         }

@@ -81,6 +81,16 @@ import Testing
         gone.found([room.announcement(code.id, half: code.half)])
         await gone.open(code: code.whole)
         #expect(gone.failure?.reason == .sameNetworkOnly)
+
+        // Nor when it is one from before and nobody on this network has announced it.
+        sender.found([room.announcement(code.id, half: code.half)])
+        await sender.open(code: code.whole)
+        try await until("the question") { room.display.question != nil }
+        room.display.answer(room.display.question!, allow: true)
+        try await sender.display?.untilReady()
+        sender.found([])
+        await sender.open(sender.known[0])
+        #expect(sender.failure?.reason == .sameNetworkOnly)
     }
 }
 
