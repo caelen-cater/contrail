@@ -1,7 +1,7 @@
 # The sky, second draft ("three")
 
 It began as three.js with @takram/three-clouds and ended without either. The library is still here for the comparison
-(`stock.html`); everything else is some 1100 lines of plain modules and Bruneton's shaders, without a build step and without a dependency.
+(`stock.html`); everything else is some 1300 lines of plain modules and Bruneton's shaders, without a build step and without a dependency.
 
 ```js
 import { makeSky } from './src/sky.js'
@@ -49,7 +49,8 @@ curve is in every height. The clouds stand still in the air, and the air moves w
 ## What it costs
 
 Milliseconds for a frame of 1920 x 1080 in Chromium on a hosted Mac (its card says "Apple Paravirtual device", an M1 or M2 that
-is shared; the same shot took twice as long whenever a neighbour was busy, so these are from a quiet run). First with a wait for
+is shared; the same shot took twice as long whenever a neighbour was busy, so these are from quiet runs; two numbers are
+two runs). First with a wait for
 the card after every frame, as a page would feel it, then with one wait for eight frames, which is what the card really needs:
 
 | | best | needs | good | low | least | few |
@@ -57,10 +58,11 @@ the card after every frame, as a page would feel it, then with one wait for eigh
 | ground-noon | 16.5 | 16.0 | 10.5 | 5.5 | 4.0 | 3.3 |
 | ground-evening | 18.8 | 16.6 | | | | |
 | cruise | 21.4 | 20.4 | | | 4.3 | 3.2 |
-| dive | 21.8 | 20.9 | | | | 3.6 |
-| close | 37.0 | 31.2 | 15.0 | | | 3.6 |
+| dive | 22 to 23.5 | 21 to 23.4 | | | | 3.6 to 4.8 |
+| close | 37 to 39.5 | 31 to 36.6 | 15.0 | | | 3.6 |
 | night | 18.4 | | | | | |
 | sun, dusk | 20.0, 18.7 | | | | | |
+| grey, scraps | 24.7, 15.3 | | | | | |
 
 WebKit on the same Mac: ground-noon 18, cruise 22, close 36. In the top step the rays take about two thirds, the rest is a full
 picture's worth of settling, sky, glare and film.
