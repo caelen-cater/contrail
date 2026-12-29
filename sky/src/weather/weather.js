@@ -29,7 +29,7 @@ export function wayOf(weather, { wind, faster = 1, aside = 0 }, time) {
 const rain = amount => ({ kind: 'rain', amount }), snow = amount => ({ kind: 'snow', amount })
 /** By name: what a person would call it. `o` are options for its clouds, such as `seed`, `amount`, `living` and `hero`. */
 const NAMES = {
-  clear: o => ({ sheets: [sheet('hooks', { seed: o.seed, share: 0.3, cover: 0.12 })] }),
+  clear: o => ({ sheets: [sheet('hooks', { seed: o.seed, share: 0.11, cover: 0.12 })] }),
   scraps: o => ({ layers: [layer('cumulus', { base: 1500, amount: 0.02, tall: 0.6, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.8 })] }),
   fair: o => ({ layers: [layer('cumulus', { amount: 0.55, tall: 1.12, ...o })], sheets: [sheet('hooks', { seed: o.seed, share: 0.24, cover: 0.42 })] }),
   heaped: o => ({ layers: [layer('cumulus', { amount: 0.75, tall: 2.1, ...o })], sheets: [sheet('threads', { seed: o.seed, share: 0.35 })] }),
