@@ -48,7 +48,7 @@ A plain object. Nobody has to write one by hand, but whoever wants to may.
   one behind the other: where more falls it is darker, and through the gaps comes the light of what lies behind, the most of it low over the horizon towards the sun, where the cover is thinner. Shafts hang under the tallest
   clouds of a layer and go with them, and are dark where their cloud takes the sky from them. Where the sun stands behind the camera there is a rainbow in them, 42 degrees from its shadow. **Drops and flakes** near by are in `motes.js`.
 - **A rainy day** is a broken field of dark rolls, at the height where rolls lie on any day, under the grey cloud that rains, so its underside has form, and the curtains hang before the light gaps low over the
-  horizon. **Fog** has nothing over it but a pale sheet that leaves a disc of the sun: a bank up to the height of the hill, its top uneven, so the land near by goes in and out of it.
+  horizon. **Fog** has nothing over it but a pale sheet that leaves a disc of the sun: a bank a little higher than the hill, its top uneven, so that only trees and rises near by stand out of the white.
 - **Lightning** (`lightning.js`) is a light within the storm: what lies between it and the place where one looks at the cloud dims it, so towers show their
   inside. One discharge in seven seconds at most, sometimes with a weaker second one, never more than two in a second.
 - **Snow and rain on the land** are one function, `weathered(colour, how much stays, where it goes first)` in `../sky.js`, which ground, roofs, trees and grass call.
