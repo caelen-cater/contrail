@@ -16,11 +16,13 @@ final class Parcel {
     @ObservationIgnored var close: (() -> Void)?
     @ObservationIgnored var holds: ((Bool) -> Void)?
 
+    @ObservationIgnored private var network: NetworkWatch?
     static let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
     var view: SendView { sharing.view(device: Self.device) }
 
     init(_ attachments: [NSItemProvider]) {
         nonisolated(unsafe) let attachments = attachments
+        network = NetworkWatch { [sharing] in if $0 { sharing.display?.hurry() } }
         Task {
             for attachment in attachments {
                 nonisolated(unsafe) let attachment = attachment

@@ -43,6 +43,8 @@ struct HomeFace: View {
     let ink: FaceInk
     /// Comes in from a little below, and goes the same way.
     let isIn: Bool
+    /// Whether the time and the card at the foot are there as well.
+    let hasFoot: Bool
     /// Told where the card's glass is.
     let glass: (SkyPane?) -> Void
 
@@ -63,10 +65,10 @@ struct HomeFace: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(edge)
                 }
                 NowBlock(content: content, ink: ink, vmin: vmin)
-                    .modifier(Entrance(isIn: isIn, from: 1.2 * vmin, to: 0.8 * vmin, delay: 0.04))
+                    .modifier(Entrance(isIn: hasFoot, from: 1.2 * vmin, to: 0.8 * vmin, delay: 0.04))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(edge)
                 InviteCard(content: content, ink: ink, vmin: vmin, glass: glass)
-                    .modifier(Entrance(isIn: isIn, from: 1.8 * vmin, to: 1.2 * vmin, delay: 0.08))
+                    .modifier(Entrance(isIn: hasFoot, from: 1.8 * vmin, to: 1.2 * vmin, delay: 0.08))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(edge)
             }
         }
@@ -205,7 +207,7 @@ private struct InviteCard: View {
                 .padding(.horizontal, pad).padding(.bottom, pad).padding(.top, isWide || matrix == nil ? pad : pad - 0.1 * vmin)
                 .frame(width: isWide ? 53 * m : modules * m, alignment: .leading)
                 .frame(maxHeight: isWide ? .infinity : nil)
-                .background(ink.isDark ? Color(.sRGB, red: 18 / 255, green: 27 / 255, blue: 45 / 255, opacity: 0.78) : Color(ink.paper))
+                .background(ink.isDark ? Color(Tokens.Sheet.faceGlass).opacity(0.78) : Color(ink.paper))
                 .overlay(alignment: isWide ? .leading : .top) {
                     // The dividing bar is as long as the QR code. Where paper meets glass, that edge is the bar.
                     if matrix != nil, !ink.isDark {
@@ -224,7 +226,7 @@ private struct InviteCard: View {
                 }
             }
         }
-        .shadow(color: Color(.sRGB, red: 8 / 255, green: 18 / 255, blue: 34 / 255).opacity(ink.isDark ? 0.3 : 0.16), radius: 1.8 * vmin, y: 1.2 * vmin)
+        .shadow(color: Color(ink.isDark ? Tokens.Sheet.faceShadowDark : Tokens.Sheet.faceShadow).opacity(ink.isDark ? 0.3 : 0.16), radius: 1.8 * vmin, y: 1.2 * vmin)
         .animation(.easeInOut(duration: 0.9), value: ink.isDark)
         .onChange(of: content.invitation.link, initial: true) { _, link in matrix = link.flatMap(QRMatrix.init) }
     }

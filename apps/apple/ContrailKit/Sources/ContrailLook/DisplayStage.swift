@@ -22,7 +22,7 @@ public struct DisplayStage<Picture: View>: View {
             let vmin = min(box.size.width, box.size.height) / 100
             ZStack {
                 picture
-                if curtain.hasHome { HomeView(content: FaceContent(model), scene: scene, ink: ink, isIn: curtain.isFaceIn) }
+                if curtain.hasHome { HomeView(content: FaceContent(model), scene: scene, ink: ink, isIn: curtain.isFaceIn, isAsking: model.question != nil) }
                 Color.black.opacity(curtain.black).allowsHitTesting(false)
                 if let name = label {
                     CastLabel(name: name, vmin: vmin).transition(.opacity.animation(.easeOut(duration: Tokens.Motion.base).delay(0.35)))
@@ -104,20 +104,22 @@ public enum Staging {
 
 /// The sky and its face, without a display behind them.
 public struct HomeView: View {
-    let content: FaceContent, scene: SkyScene, isIn: Bool
+    let content: FaceContent, scene: SkyScene, isIn: Bool, isAsking: Bool
     let ink: FaceInk
 
-    init(content: FaceContent, scene: SkyScene, ink: FaceInk, isIn: Bool) {
+    /// - Parameter isAsking: whether a question stands in front of it, which wants the foot of the screen for itself.
+    init(content: FaceContent, scene: SkyScene, ink: FaceInk, isIn: Bool, isAsking: Bool = false) {
         self.content = content
         self.scene = scene
         self.ink = ink
         self.isIn = isIn
+        self.isAsking = isAsking
     }
 
     public var body: some View {
         ZStack {
             SkyView(scene)
-            HomeFace(content: content, ink: ink, isIn: isIn) { pane in scene.panes = isIn ? [pane].compactMap { $0 } : [] }
+            HomeFace(content: content, ink: ink, isIn: isIn, hasFoot: isIn && !isAsking) { pane in scene.panes = isIn ? [pane].compactMap { $0 } : [] }
         }
     }
 }

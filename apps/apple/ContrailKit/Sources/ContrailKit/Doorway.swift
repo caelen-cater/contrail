@@ -234,7 +234,7 @@ public enum HomeNetwork {
 public final class DisplayHost {
     public let model: DisplayModel
     private let doorway: Doorway
-    private let monitor = NWPathMonitor()
+    private var network: NetworkWatch?
 
     public init(profile: DeviceProfile, player: any CastPlayer, vault: any Vault, drawer: Drawer) {
         let wire = DisplayWire()
@@ -248,24 +248,26 @@ public final class DisplayHost {
         doorway.opened = { [weak self] _ in self?.look() }
         model.start()
         doorway.open()
-        monitor.pathUpdateHandler = { [weak self] _ in
-            MainActor.assumeIsolated { self?.look() }
+        network = NetworkWatch { [weak self] isThere in
+            self?.look()
+            if isThere { self?.model.hurry() }
         }
-        monitor.start(queue: .main)
     }
 
     /// The app is in front again, after the system had stopped its sockets.
     public func wake() {
         if doorway.port == nil { doorway.open() }
         look()
+        model.hurry()
     }
 
     private func look() {
-        model.hurry(addresses: doorway.port.map(HomeNetwork.addresses))
+        if let port = doorway.port { model.listens(at: HomeNetwork.addresses(port: port)) }
     }
 
     public func stop() {
-        monitor.cancel()
+        network?.stop()
+        network = nil
         doorway.close()
         model.stop()
     }

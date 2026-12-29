@@ -9,7 +9,9 @@ import Network
 public final class Finder {
     public var changed: (([DiscoveredReceiver]) -> Void)?
     /// Whether the person, or whoever manages the device, does not let the app look around.
-    public private(set) var isBlocked = false
+    public private(set) var isBlocked = false { didSet { if isBlocked != oldValue { blocked?(isBlocked) } } }
+    /// Told when that changes.
+    public var blocked: ((Bool) -> Void)?
 
     private var browser: NWBrowser?
     private var found: [NWEndpoint: Found] = [:]
@@ -48,6 +50,13 @@ public final class Finder {
         }
         self.browser = browser
         browser.start(queue: .main)
+    }
+
+    /// The person may have been in the settings and allowed it.
+    public func wake() {
+        guard isBlocked else { return }
+        stop()
+        start()
     }
 
     public func stop() {

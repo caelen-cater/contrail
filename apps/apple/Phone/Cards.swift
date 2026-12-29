@@ -42,6 +42,7 @@ private struct MainCard: View {
         switch view.scene {
         case .home: HomeCard(pocket: pocket, view: view)
         case .finding: EmptyView()
+        case .which(let displays): WhichCard(pocket: pocket, view: view, displays: displays)
         case .ready: ReadyCard(pocket: pocket, view: view)
         case .asking, .queue, .sending: WaitingCard(view: view) { pocket.leave() }
         case .approve(let until): AskingCard(pocket: pocket, view: view, until: until, hasNumber: false, room: room)
@@ -84,10 +85,50 @@ private struct HomeCard: View {
                 }
                 .padding(.horizontal, margin).padding(.top, 10)
             }
+            if view.isNetworkBlocked { HiddenNote().padding(.horizontal, margin).padding(.top, 18) }
             if view.wish != nil { Button("Cancel") { pocket.leave() }.buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 10) }
             else if Pocket.isPad, view.choices.isEmpty {
                 Button("Use this iPad as a display") { pocket.beDisplay() }.buttonStyle(BroadStyle(.quiet, icon: .display)).padding(.horizontal, margin).padding(.top, 10)
             }
+        }
+        .padding(.bottom, margin)
+    }
+}
+
+/// Why there are fewer displays than in the room, with the way to change it.
+private struct HiddenNote: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(Words.hidden).typed(.small).foregroundStyle(Paper.soft).fixedSize(horizontal: false, vertical: true)
+            Button { if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) } } label: {
+                HStack(spacing: 5) {
+                    Text("Allow it in Settings").typed(Mona(14.5, weight: 620, width: 102))
+                    IconView(.next, weight: 2.4).frame(width: 13, height: 13)
+                }
+                .foregroundStyle(Paper.ink).frame(minHeight: 40).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// More than one display has the code that was typed.
+private struct WhichCard: View {
+    let pocket: Pocket, view: SendView, displays: [SendView.Choice]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Heading(view)
+            VStack(spacing: 0) {
+                ForEach(Array(displays.enumerated()), id: \.element.id) { i, choice in
+                    if i > 0 { Hair().padding(.horizontal, margin) }
+                    Button(choice.name) { pocket.choose(choice) }.buttonStyle(RowStyle())
+                }
+            }
+            .padding(.top, 10)
+            Button("Cancel") { pocket.leave() }.buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 10)
         }
         .padding(.bottom, margin)
     }
@@ -110,16 +151,18 @@ private struct WaitingCard: View {
 private struct AskingCard: View {
     let pocket: Pocket, view: SendView, until: Date, hasNumber: Bool, room: Room
     @State private var digits = DigitEntry()
+    @Environment(\.dynamicTypeSize) private var type
+
+    /// What the keyboard leaves is not always enough for the picture, and half of one is worse than none.
+    private var isPlain: Bool { hasNumber && (type.isAccessibilitySize || room.most < (Pocket.isPad ? 470 : 404)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if room.isLow, hasNumber {
-                // A phone on its side with its keyboard up has room for the two digits and nothing else.
-                Heading(Words.heading(view).title)
-                Digits(digits, line: Paper.track, wrong: Paper.problem, answer: answer).padding(.horizontal, margin).padding(.top, 6)
+            if isPlain {
+                if room.isLow { Heading(Words.heading(view).title) } else { Heading(view) }
+                Digits(digits, line: Paper.track, wrong: Paper.problem, answer: answer).padding(.horizontal, margin).padding(.top, room.isLow ? 6 : 12)
             } else {
-                // The keyboard of the smallest iPhones leaves no room for the sentence.
-                if hasNumber, room.whole.height < 700 { Heading(Words.heading(view).title) } else { Heading(view) }
+                Heading(view)
                 AskPicture(view: view, sky: pocket.scene.backdrop.map { Color($0) }, until: until, digits: hasNumber ? digits : nil, answer: answer).padding(.horizontal, margin).padding(.top, 18)
                 // Over the keyboard of a phone there is no room for it, and the way back is at the top.
                 if !hasNumber || Pocket.isPad { Button("Cancel") { pocket.leave() }.buttonStyle(BroadStyle(.quiet)).padding(.horizontal, margin).padding(.top, 14) }

@@ -24,7 +24,7 @@ final class Room {
             $0.site = ""
             change(&$0)
         }
-        display.hurry(addresses: ["10.0.0.7:27272"])
+        display.listens(at: ["10.0.0.7:27272"])
         wire.onSend = { [weak self] socket, message in
             guard let self, !isSilent, let (there, id) = ends[socket] else { return }
             there.hear(message, on: id)
@@ -36,19 +36,20 @@ final class Room {
     }
 
     /// What the display says on its network.
-    func announcement(_ id: String) -> DiscoveredReceiver {
+    func announcement(_ id: String, name: String = "Kitchen TV", half: String? = nil) -> DiscoveredReceiver {
         DiscoveredReceiver(
-            receiver: id, name: "Kitchen TV", fingerprint: nil, protocols: [1], compatible: true, modes: [.url], relay: nil,
-            publicHalf: nil, addresses: ["10.0.0.7:27272"]
+            receiver: id, name: name, fingerprint: nil, protocols: [1], compatible: true, modes: [.url], relay: nil,
+            publicHalf: half, addresses: ["10.0.0.7:27272"]
         )
     }
 
     /// Somebody who sends. Their sockets lead straight to the display.
-    func sender(_ name: String, vault: MemoryVault = MemoryVault()) -> SenderModel {
+    /// - Parameter ask: what the site answers. Nothing, unless a test says otherwise.
+    func sender(_ name: String, vault: MemoryVault = MemoryVault(), ask: @escaping @MainActor (HttpRequest) async -> HttpResponse? = { _ in nil }) -> SenderModel {
         SenderModel(
             profile: DeviceProfile(name: name, kind: .laptop, app: "test/1", capabilities: Capabilities(modes: [.url, .mirror, .file])),
-            vault: vault, drawer: Drawer(nil)
-        ) { [unowned self] in wire() }
+            vault: vault, drawer: Drawer(nil), ask: ask
+        ) { [self] in wire() }
     }
 
     private func wire() -> LoopWire {

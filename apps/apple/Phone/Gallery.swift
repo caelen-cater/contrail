@@ -35,6 +35,13 @@ enum Gallery {
                 shown.problem = "\(said.title). \(said.body)"
             }
             if name == "finding-code" { shown.view.scene = .finding }
+        case "which":
+            shown.view.display = nil
+            shown.view.scene = .which([.init(id: "a", name: "Kitchen TV", isKnown: false, isHere: true), .init(id: "b", name: "Studio", isKnown: false, isHere: true), .init(id: "c", name: "Another display", isKnown: false)])
+        case "hidden":
+            shown.view.display = nil
+            shown.view.choices = [displays[1]]
+            shown.view.isNetworkBlocked = true
         case "finding":
             shown.view.display = nil
             shown.view.scene = .finding
@@ -65,6 +72,9 @@ enum Gallery {
             (shown.view.scene, shown.view.source, shown.backdrop) = (.remote(photo), .file("Harbour"), "photo")
         case "trouble": trouble(.noPath)
         case "trouble-code": trouble(.declined)
+        case "trouble-network":
+            shown.view.display = nil
+            trouble(.networkBlocked)
         case "dropped":
             shown.view.scene = .remote(film)
             shown.view.isConnected = false

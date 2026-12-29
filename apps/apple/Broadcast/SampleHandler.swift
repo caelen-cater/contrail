@@ -8,6 +8,7 @@ import ReplayKit
 final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     private let feed = MirrorFeed(hasSound: true)
     @MainActor private var sender: SenderModel?
+    @MainActor private var network: NetworkWatch?
     @MainActor private var isOver = false
 
     override func broadcastStarted(withSetupInfo _: [String: NSObject]?) { Task { @MainActor in await begin() } }
@@ -34,33 +35,25 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     private func begin() async {
         let sender = SenderModel(profile: Vaults.profile(part: "ios"), vault: Vaults.shared, drawer: Drawer(nil)) { URLSessionWire() }
         self.sender = sender
-        await sender.openLent()
-        guard let link = sender.display else { return end(sender.failure ?? ShareFailure(.forgotten)) }
+        network = NetworkWatch { [weak sender] in if $0 { sender?.display?.hurry() } }
+        let replaces = await sender.openLent()
+        guard let link = sender.display else { return end(sender.failure ?? ShareFailure(.noDisplay)) }
         link.castEnded = { [weak self] how in
             if case .failed(let failure) = how { self?.end(failure) } else { self?.end(nil) }
         }
         do {
-            do { try await mirror(link, nil) } catch let failure as ShareFailure where failure.reason == .busy {
-                // The app has shown what is on, and the person has gone on.
-                try await mirror(link, failure.sid)
-            }
+            // Only what the person has seen and agreed to replace gives way. Anything else that is on by now stays.
+            try await link.mirror(takeover: replaces) { [feed] in try MirrorPeer(feed, servers: $0, capabilities: $1) }
         } catch { end(.from(error)) }
-    }
-
-    @MainActor
-    private func mirror(_ link: DisplayLink, _ takeover: String?) async throws {
-        try await link.mirror(takeover: takeover) { [feed] in try MirrorPeer(feed, servers: $0, capabilities: $1) }
     }
 
     /// The system shows why, in a sentence of its own that ends with this.
     @MainActor
     private func end(_ failure: ShareFailure?) {
         guard !isOver else { return }
-        let display = sender?.display?.name, said = failure.map { Words.explain($0, display: display, device: UIDevice.current.model) }
+        let why = Words.ending(failure, display: sender?.display?.name, device: UIDevice.current.model)
         leave()
-        finishBroadcastWithError(NSError(domain: "sh.contrail", code: 1, userInfo: [
-            NSLocalizedFailureReasonErrorKey: said.map { "\($0.title). \($0.body)" } ?? "Your screen is no longer on \(display ?? "the display").",
-        ]))
+        finishBroadcastWithError(NSError(domain: "sh.contrail", code: 1, userInfo: [NSLocalizedFailureReasonErrorKey: why]))
     }
 
     @MainActor

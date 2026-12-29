@@ -138,6 +138,8 @@ public final class Sharing {
 public struct SendView: Equatable, Sendable {
     public enum Scene: Equatable, Sendable {
         case home, finding, ready
+        /// The code that was typed is that of each of these.
+        case which([Choice])
         /// Being let in: other people are asked about first, somebody has to press a button there, or a number is typed here.
         case asking, queue, approve(until: Date), number(until: Date)
         case sending, replace(owner: String?)
@@ -203,6 +205,8 @@ public struct SendView: Equatable, Sendable {
     public var note: Note?
     /// A live picture that comes from another part of the app, which only the display can stop.
     public var isElsewhere = false
+    /// The app may not use the network, so that displays on it stay hidden.
+    public var isNetworkBlocked = false
 
     public init() {}
 
@@ -216,6 +220,7 @@ extension Sharing {
         view.me = sender.name
         view.device = device
         view.site = sender.siteName
+        view.isNetworkBlocked = sender.isNetworkBlocked
         view.wish = wish
         view.source = source
         view.note = note
@@ -223,7 +228,8 @@ extension Sharing {
         view.choices = sender.known.map { .init(id: $0.id, name: $0.name, isHere: here.contains($0.id)) }
             + sender.nearby.filter { $0.compatible && !sender.isKnown($0) }.map { .init(id: $0.receiver, name: $0.name, isKnown: false, isHere: true) }
         guard let link = display else {
-            view.scene = if let failure = trouble ?? sender.failure { .trouble(failure) } else if sender.isFinding { .finding } else { .home }
+            view.scene = if let failure = trouble ?? sender.failure { .trouble(sender.why(failure)) } else if sender.isFinding { .finding }
+                else if !sender.several.isEmpty { .which(sender.several) } else { .home }
             return view
         }
         view.display = link.name
@@ -239,7 +245,7 @@ extension Sharing {
     }
 
     private func scene(_ link: DisplayLink) -> SendView.Scene {
-        if let failure = link.ended ?? trouble { return failure.reason == .busy ? .replace(owner: failure.owner) : .trouble(failure) }
+        if let failure = link.ended ?? trouble { return failure.reason == .busy ? .replace(owner: failure.owner) : .trouble(sender.why(failure)) }
         switch link.approval {
         case .waiting: return link.capabilities == nil ? .asking : .ready
         case .queued: return .queue

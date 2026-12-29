@@ -21,8 +21,8 @@ final class Pocket {
 
     var page = Page.main
     let code = CodeEntry()
-    /// How large the card is, for what stands beside it.
-    var card = CGSize.zero
+    /// Where the card is on the screen, for what stands beside it.
+    var card = CGRect.zero
     /// The photo that is on a display, to be seen here as well.
     private(set) var still: Stills.Still?
     /// Something was picked, and is being made ready.
@@ -30,6 +30,7 @@ final class Pocket {
 
     private let screen: (any ScreenSource)?
     private let finder = Finder()
+    @ObservationIgnored private var network: NetworkWatch?
     private let vault: any Vault, drawer: Drawer
     /// What has to be kept for as long as it is shown.
     @ObservationIgnored private var held: URL?
@@ -97,7 +98,11 @@ final class Pocket {
         sharing = Sharing(SenderModel(profile: Vaults.profile(part: "ios"), vault: vault, drawer: drawer) { URLSessionWire() })
         sharing.letGo = { [weak self] in self?.letGo() }
         screen?.stopped = { [weak self] in self?.sharing.stop() }
+        // Whatever was lent before the app was closed is nobody's any more.
+        sender.takeBack()
         finder.changed = { [weak self] in self?.sender.found($0) }
+        finder.blocked = { [weak self] in self?.sender.isNetworkBlocked = $0 }
+        network = NetworkWatch { [weak self] in if $0 { self?.sharing.display?.hurry() } }
         #if DEBUG
         stage()
         #endif
@@ -107,6 +112,7 @@ final class Pocket {
     func wake() {
         // The system asks about the network the first time, which nobody should have to answer before they know what it is for.
         if !sender.known.isEmpty { finder.start() }
+        finder.wake()
         sender.refresh()
         sharing.display?.hurry()
         host?.wake()
@@ -122,6 +128,7 @@ final class Pocket {
     func open(link: String) {
         stopBeingDisplay()
         page = .main
+        finder.start()
         Task { await sharing.reach { await $0.open(link: link) } }
     }
 
@@ -131,6 +138,9 @@ final class Pocket {
             Task { await sharing.reach { await $0.open(known) } }
         } else { type() }
     }
+
+    /// One of several displays that have the code which was typed.
+    func choose(_ choice: SendView.Choice) { Task { await sharing.reach { await $0.open(oneOf: choice.id) } } }
 
     /// Asks for a code, on the sky.
     func type() {
@@ -143,7 +153,8 @@ final class Pocket {
     func send(code typed: TypedCode) {
         Task {
             await sharing.reach { await $0.open(code: typed.characters) }
-            if sender.display != nil {
+            // What cannot be put right by typing again is said on the card, with a button for what can be done.
+            if sender.display != nil || !sender.several.isEmpty || sender.failure.map(sender.why)?.reason == .networkBlocked {
                 page = .main
                 code.clear()
             } else if let failure = sender.failure {

@@ -44,7 +44,7 @@ struct ShareView: View {
                     Heading("No display yet", "Open Contrail and scan the code on a display. From then on it is listed here.")
                     quiet("Close", nil, parcel.leave)
                 }
-            case .finding, .asking, .queue, .approve, .number, .ready, .sending:
+            case .finding, .which, .asking, .queue, .approve, .number, .ready, .sending:
                 waiting(view)
                 Way().padding(.horizontal, margin).padding(.top, 20)
                 quiet("Cancel", nil, parcel.leave)

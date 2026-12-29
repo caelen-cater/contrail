@@ -227,12 +227,18 @@ public final class DisplayModel {
         engine?.run { receiver, now in _ = receiver.forgetDevice(now: now, device: device.id) }
     }
 
-    /// The device has woken up, or the network has changed.
-    public func hurry(addresses: [String]? = nil) {
-        watch.look()
-        guard let addresses, addresses != self.addresses else { return }
+    /// Where devices on the same network reach this one.
+    public func listens(at addresses: [String]) {
+        guard addresses != self.addresses else { return }
         self.addresses = addresses
         engine?.run { receiver, now in receiver.setAddresses(now: now, addresses: addresses) }
+    }
+
+    /// The device has woken up, or its network is back. The next attempt to reach the site is made now, and a connection that
+    /// may have died without a word has to answer.
+    public func hurry() {
+        watch.look()
+        engine?.run { receiver, now in receiver.hurry(now: now) }
     }
 
     /// Somebody on the same network has connected to our own port.

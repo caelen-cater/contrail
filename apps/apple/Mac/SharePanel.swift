@@ -15,10 +15,11 @@ struct SharePanel: View {
         VStack(alignment: .leading, spacing: 0) {
             DisplayPicture(desk: desk).frame(height: 132).padding(.bottom, 18)
             Group {
-                if let failure = desk.trouble ?? desk.sender.failure { Trouble(desk: desk, failure: failure) }
+                if let failure = desk.trouble ?? desk.sender.failure { Trouble(desk: desk, failure: desk.sender.why(failure)) }
                 else if desk.sender.isFinding { Finding(desk: desk) }
+                else if !desk.sender.several.isEmpty { Which(desk: desk) }
                 else if let link = desk.display {
-                    if let failure = link.ended { Trouble(desk: desk, failure: failure) } else { Showing(desk: desk, link: link) }
+                    if let failure = link.ended { Trouble(desk: desk, failure: desk.sender.why(failure)) } else { Showing(desk: desk, link: link) }
                 } else { Choosing(desk: desk) }
             }
             .padding(.horizontal, 20)
@@ -27,6 +28,8 @@ struct SharePanel: View {
         }
         .frame(width: Self.width).background(Paper.ground).foregroundStyle(Paper.ink)
         .tint(Tokens.Colour.signal)
+        // The system asks about the network the first time, and here somebody can see what it is for.
+        .onAppear { desk.look() }
     }
 
     private var foot: some View {
@@ -137,11 +140,17 @@ private struct Choosing: View {
                     .accessibilityLabel("Code on the display")
                     .onChange(of: code) { _, now in tidy(now) }
             }
-            if !others.isEmpty { list("Your displays") { ForEach(others) { known in row(known.name, isHere: desk.sender.nearby.contains { $0.receiver == known.id }) { desk.open(known) } } } }
+            if !others.isEmpty { PanelList("Your displays") { ForEach(others) { known in PanelRow(known.name, isHere: desk.sender.nearby.contains { $0.receiver == known.id }) { desk.open(known) } } } }
             if !strangers.isEmpty {
-                list("On this network") {
+                PanelList("On this network") {
                     // Being on the same network is no permission: the code on the screen is.
-                    ForEach(strangers, id: \.receiver) { found in row(found.name, isHere: true) { isTyping = true } }
+                    ForEach(strangers, id: \.receiver) { found in PanelRow(found.name, isHere: true) { isTyping = true } }
+                }
+            }
+            if desk.sender.isNetworkBlocked {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(Words.hidden).mona(Mona(12)).foregroundStyle(Paper.soft).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    Button("Allow it in System Settings") { Words.Remedy.openNetworkSettings.openSettings() }.buttonStyle(QuietStyle()).padding(.leading, -8)
                 }
             }
         }
@@ -164,14 +173,23 @@ private struct Choosing: View {
         code = ""
     }
 
-    private func list(_ title: String, @ViewBuilder _ rows: () -> some View) -> some View {
+}
+
+private struct PanelList<Rows: View>: View {
+    let title: String, rows: Rows
+    init(_ title: String, @ViewBuilder _ rows: () -> Rows) { (self.title, self.rows) = (title, rows()) }
+    var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).mona(Mona(12, weight: 560, width: 104)).foregroundStyle(Paper.soft).padding(.bottom, 3)
-            rows()
+            rows
         }
     }
+}
 
-    private func row(_ name: String, isHere: Bool, _ act: @escaping () -> Void) -> some View {
+private struct PanelRow: View {
+    let name: String, isHere: Bool, act: () -> Void
+    init(_ name: String, isHere: Bool, _ act: @escaping () -> Void) { (self.name, self.isHere, self.act) = (name, isHere, act) }
+    var body: some View {
         Button(action: act) {
             HStack(spacing: 10) {
                 Circle().fill(isHere ? Tokens.Colour.signal : Paper.line).frame(width: 7, height: 7)
@@ -182,6 +200,19 @@ private struct Choosing: View {
             .padding(.horizontal, 10).frame(height: 34)
         }
         .buttonStyle(RowStyle()).padding(.horizontal, -10)
+    }
+}
+
+/// More than one display has the code that was typed.
+private struct Which: View {
+    let desk: Desk
+    var body: some View {
+        let displays = desk.sender.several, said = Words.heading(.which(displays))
+        VStack(alignment: .leading, spacing: 16) {
+            Heading(title: said.title, words: said.body)
+            VStack(spacing: 2) { ForEach(displays) { choice in PanelRow(choice.name, isHere: choice.isHere) { desk.choose(choice) } } }
+            Button("Cancel") { desk.leave() }.buttonStyle(WideStyle(.quiet))
+        }
     }
 }
 
@@ -396,7 +427,7 @@ private struct Trouble: View {
     let desk: Desk, failure: ShareFailure
 
     var body: some View {
-        let said = Words.explain(failure, display: desk.display?.name)
+        let said = Words.explain(failure, display: desk.display?.name, device: "Mac")
         VStack(alignment: .leading, spacing: 16) {
             Heading(title: said.title, words: said.body)
             if let remedy = said.remedy {
@@ -416,12 +447,20 @@ private struct Trouble: View {
         case .typeCode: desk.leave()
         case .replace: desk.replace()
         case .somethingElse: desk.dismiss()
-        case .openPrivacySettings, .openSettings: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+        case .openPrivacySettings, .openNetworkSettings, .openSettings: remedy.openSettings()
         case .tryAgain:
             if desk.display?.ended == nil, desk.display != nil { desk.dismiss() }
             else if let known = desk.sender.known.first(where: { $0.id == desk.display?.id }) ?? desk.sender.known.first { desk.open(known) }
             else { desk.leave() }
         }
+    }
+}
+
+private extension Words.Remedy {
+    /// The page of the system's settings that this is about.
+    func openSettings() {
+        let page = self == .openNetworkSettings ? "Privacy_LocalNetwork" : "Privacy_ScreenCapture"
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(page)") { NSWorkspace.shared.open(url) }
     }
 }
 

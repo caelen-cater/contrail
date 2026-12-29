@@ -50,12 +50,16 @@ public final class DisplayLink: Identifiable {
 
     @ObservationIgnored var saved: ((StoredPairing) -> Void)?
     @ObservationIgnored var forgotten: ((String) -> Void)?
+    /// Told when the conversation is over, whoever ended it.
+    @ObservationIgnored var closed: (() -> Void)?
     /// Told when what we show has ended.
     @ObservationIgnored public var castEnded: ((End) -> Void)?
 
     private let engine: SenderEngine
     private let me: String
     private let wasScanned: Bool
+    /// It has no site, so without a way straight to it there is none.
+    private let isOnlyNearby: Bool
     private var reached: [CheckedContinuation<Void, any Error>] = []
     private var letIn: [CheckedContinuation<Void, any Error>] = []
     private var waiting: [Int64: CheckedContinuation<Answer, any Error>] = [:]
@@ -82,10 +86,11 @@ public final class DisplayLink: Identifiable {
     }
 
     init(
-        identity: Data, profile: DeviceProfile, target: LinkTarget, receiver: String, name: String?, wire: any Wire
+        identity: Data, profile: DeviceProfile, target: LinkTarget, receiver: String, name: String?, isOnlyNearby: Bool, wire: any Wire
     ) throws {
         id = receiver
         self.name = name
+        self.isOnlyNearby = isOnlyNearby
         me = try deviceId(identity: identity)
         wasScanned = if case .link = target { true } else { false }
         engine = try SenderEngine(identity: identity, profile: profile, target: target, wire: wire)
@@ -104,7 +109,7 @@ public final class DisplayLink: Identifiable {
         late.set(after: 20_000) { [weak self] in
             guard let self else { return }
             // The core looks for a display that it knows for as long as it takes. A person does not.
-            close(ShareFailure(isOnline == nil ? .noConnection : isOnline == true ? .timeout : .offline))
+            close(ShareFailure(isOnline == nil ? isOnlyNearby ? .sameNetworkOnly : .noConnection : isOnline == true ? .timeout : .offline))
         }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             if let ended { continuation.resume(throwing: ended) }
@@ -424,7 +429,10 @@ public final class DisplayLink: Identifiable {
         case .iceServersReady(let servers, let ttl):
             for waiting in self.servers { waiting.resume(returning: (servers, ttl)) }
             self.servers = []
-        case .ended(let failure): over(ShareFailure(failure, wasScanned: wasScanned))
+        case .ended(let failure):
+            var failure = ShareFailure(failure, wasScanned: wasScanned)
+            if failure.reason == .noConnection, isOnlyNearby { failure.reason = .sameNetworkOnly }
+            over(failure)
         case .routeChanged, .relayToken: break
         }
     }
@@ -466,5 +474,6 @@ public final class DisplayLink: Identifiable {
         for waiting in servers { waiting.resume(returning: ([], 0)) }
         (reached, letIn, servers) = ([], [], [])
         waiting = [:]
+        closed?()
     }
 }

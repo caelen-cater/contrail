@@ -17,6 +17,7 @@ final class Desk {
     let scene: SkyScene
 
     private let finder = Finder()
+    @ObservationIgnored private var network: NetworkWatch?
     private let vault: any Vault, drawer: Drawer
     #if DEBUG
     private let staged = Staged()
@@ -53,7 +54,8 @@ final class Desk {
             vault: vault, drawer: drawer
         ) { URLSessionWire() })
         finder.changed = { [weak self] in self?.sender.found($0) }
-        finder.start()
+        finder.blocked = { [weak self] in self?.sender.isNetworkBlocked = $0 }
+        network = NetworkWatch { [weak self] in if $0 { self?.display?.hurry() } }
         share.stopped = { [weak self] in self?.sharing.stop() }
         sharing.letGo = { [weak self] in self?.share.stop() }
         ContrailMacApp.Delegate.open = { [weak self] url in self?.open(link: url.absoluteString) }
@@ -80,7 +82,17 @@ final class Desk {
 
     // MARK: Finding a display
 
-    func open(link: String) { Task { await sharing.reach { await $0.open(link: link) } } }
+    /// Looks for displays on this network, from now on.
+    func look() {
+        finder.start()
+        finder.wake()
+    }
+
+    func open(link: String) {
+        look()
+        Task { await sharing.reach { await $0.open(link: link) } }
+    }
+    func choose(_ choice: SendView.Choice) { Task { await sharing.reach { await $0.open(oneOf: choice.id) } } }
     func open(code: String) { Task { await sharing.reach { await $0.open(code: code) } } }
     func open(_ known: KnownDisplay) { Task { await sharing.reach { await $0.open(known) } } }
     func leave() { sharing.leave() }
@@ -174,7 +186,10 @@ final class Desk {
             guard let self else { return }
             puppet?.counts = host == nil ? await MirrorPeer.latest?.soundCounts() ?? [:] : await player.soundCounts()
         }
-        puppet.more["looking"] = { [weak self, weak puppet] _ in puppet?.counts = ["is blocked": self?.finder.isBlocked == true ? 1 : 0] }
+        puppet.more["looking"] = { [weak self, weak puppet] _ in
+            self?.look()
+            puppet?.counts = ["is blocked": self?.finder.isBlocked == true ? 1 : 0]
+        }
         puppet.more["open"] = { [weak self] link in
             guard let self else { return }
             await sharing.reach { await $0.open(link: link) }

@@ -13,7 +13,7 @@ public struct ShareFailure: Error, Equatable, Sendable {
         // Showing something
         case busy, notSupported, nothingOn, badAddress, loadFailed, format, protected, fileGone, noPath, connectionLost
         // This device
-        case screenBlocked, screenFailed, cameraBlocked, cameraFailed, cancelled
+        case screenBlocked, screenFailed, cameraBlocked, cameraFailed, networkBlocked, noDisplay, cancelled
         case unexpected
     }
 

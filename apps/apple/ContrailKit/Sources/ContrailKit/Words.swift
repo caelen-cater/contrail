@@ -29,7 +29,7 @@ public enum Words {
     }
 
     public enum Remedy: Sendable {
-        case tryAgain, typeCode, somethingElse, replace, openPrivacySettings, openSettings
+        case tryAgain, typeCode, somethingElse, replace, openPrivacySettings, openNetworkSettings, openSettings
 
         public var label: String {
             switch self {
@@ -37,7 +37,7 @@ public enum Words {
             case .typeCode: "Type the code"
             case .somethingElse: "Show something else"
             case .replace: "Replace it"
-            case .openPrivacySettings: "Open System Settings"
+            case .openPrivacySettings, .openNetworkSettings: "Open System Settings"
             case .openSettings: "Open Settings"
             }
         }
@@ -129,6 +129,10 @@ public enum Words {
             return say("Contrail may not use the camera", "Allow it in Settings, then come back.", .openSettings)
         case .cameraFailed:
             return say("The camera is not free", "Another app may be using it. Close that app, then try again.", .tryAgain)
+        case .networkBlocked:
+            return say("Contrail may not use your network", "So it cannot find displays here or share to them directly. Switch on Contrail in \(device == "Mac" ? "System Settings" : "Settings"), under Privacy & Security, Local Network.", device == "Mac" ? .openNetworkSettings : .openSettings)
+        case .noDisplay:
+            return say("No display has been chosen", "Open Contrail, go to a display and press Share this screen there.")
         case .cancelled:
             return say("Nothing was shared", "You closed the window before choosing.", .tryAgain)
         case .unexpected:
@@ -136,7 +140,24 @@ public enum Words {
         }
     }
 
+    /// Why the screen is not on the display, or not any more, as the system says it over whatever is on the screen then.
+    public static func ending(_ failure: ShareFailure?, display: String?, device: String) -> String {
+        let tv = display ?? "the display"
+        guard let failure else { return "Your screen is no longer on \(tv)." }
+        // Nobody can press a button there.
+        if failure.reason == .busy { return "\(failure.owner ?? "Someone") is showing something on \(tv). To put your screen in its place, open Contrail and press Share this screen there." }
+        let said = explain(failure, display: display, device: device)
+        return "\(said.title). \(said.body)"
+    }
+
     // MARK: What a sending device says
+
+    /// The heading of a scene that says nothing about a display or a device.
+    public static func heading(_ scene: SendView.Scene) -> (title: String, body: String) {
+        var view = SendView()
+        view.scene = scene
+        return heading(view)
+    }
 
     /// The heading of a scene, and the sentence under it.
     public static func heading(_ view: SendView) -> (title: String, body: String) {
@@ -148,6 +169,7 @@ public enum Words {
             if view.choices.isEmpty { return ("Share to a display", "Scan its QR code, or type the code under it.") }
             return (view.choices.contains(where: \.isKnown) ? "Your displays" : "On this network", "")
         case .finding: return ("Finding the display", "This takes a moment.")
+        case .which: return ("Which one is it?", "More than one display shows a code like that.")
         case .ready: return ("Share to \(view.display.map(together) ?? "this display")", "Nothing is shown until you choose something.")
         case .asking: return ("Asking \(tv)", "This takes a moment.")
         case .queue: return ("Waiting for \(tv)", "It asks about one person at a time. Yours comes up by itself.")
@@ -177,6 +199,9 @@ public enum Words {
         }
         return (title, playing.needsUs ? "Keep Contrail open. It comes from this \(device)." : "You can leave. It goes on without this \(device).")
     }
+
+    /// Why the list of displays is shorter than the room is full of them.
+    public static let hidden = "Displays on this network stay hidden, because Contrail may not use it."
 
     /// What stands between this device and the cast, or what has just happened to it.
     public static func line(_ view: SendView) -> String? {

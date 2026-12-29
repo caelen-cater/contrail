@@ -13,6 +13,8 @@ const look = () => display.tell('state') as Promise<Known>
 try {
   const { name } = await look()
   await sender.tell('leave')
+  // A Mac looks around once somebody has opened its panel.
+  await sender.tell('looking').catch(() => {})
   const found = await until('the display to be found', async () => (await sender.tell('state') as Known).nearby?.find(one => one.name === name && one.addresses.length), 60)
   console.log(`found   ${found.name} at ${found.addresses.length} address${found.addresses.length === 1 ? '' : 'es'}`)
   const code = await until('a code', async () => (await look()).code)

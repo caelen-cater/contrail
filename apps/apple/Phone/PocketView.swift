@@ -49,7 +49,7 @@ struct PocketView: View {
             } else {
                 // The card grows out of the edge that it lies at.
                 Card(most: room.most) { CardContent(pocket: pocket, room: room) }
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { pocket.card = $0 }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pocket.card = $0 }
                     .frame(width: room.width).padding(.horizontal, room.edge).padding(.bottom, room.foot).padding(.top, 8)
                     .transition(.offset(y: 40).combined(with: .opacity))
             }
@@ -97,9 +97,13 @@ private struct Backdrop: View {
     let pocket: Pocket, room: Room
 
     private var hasPicture: Bool { pocket.camera.isOn || pocket.stagedBackdrop != nil && pocket.isStill && pocket.page != .scan }
-    /// Where the card is not.
+    /// Where neither the card nor the bar is.
     private var free: EdgeInsets {
-        room.isWide ? EdgeInsets() : room.isLow ? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: pocket.card.width + 30) : EdgeInsets(top: 110, leading: 0, bottom: pocket.card.height + 50, trailing: 0)
+        let card = pocket.card, whole = room.whole
+        if room.isWide || card.isEmpty { return EdgeInsets() }
+        // On its side, the phone's camera is at the left edge as wide as whatever is at the right one.
+        if room.isLow { return EdgeInsets(top: 58, leading: max(20, whole.width - card.maxX), bottom: 22, trailing: whole.width - card.minX + 22) }
+        return EdgeInsets(top: 110, leading: 0, bottom: whole.height - card.minY + 16, trailing: 0)
     }
 
     var body: some View {
@@ -257,7 +261,7 @@ private struct SkyCode: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var shade: Color { ink.isNameLight ? Color(.sRGB, red: 6 / 255, green: 20 / 255, blue: 60 / 255) : .white }
+    private var shade: Color { ink.isNameLight ? Color(Tokens.Sheet.skyShade) : .white }
 
     private var colour: Color { Color(ink.isNameLight ? FaceInk.light : FaceInk.dark) }
 
