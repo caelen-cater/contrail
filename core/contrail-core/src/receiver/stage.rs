@@ -206,6 +206,8 @@ struct Rtc {
     early: Vec<RtcIce>,
     up: bool,
     was_up: bool,
+    /// Whether the player says itself when the connection comes up and goes down.
+    is_told: bool,
     fail_at: Option<Millis>,
 }
 
@@ -766,7 +768,9 @@ impl Stage {
                 // Someone used the display's own controls.
                 session.wants_play = playing;
             }
-            if session.mode != Mode::Url && playing {
+            // A film goes on from what has been read ahead when its sender is gone, so this
+            // says nothing about the connection once the player does.
+            if session.mode != Mode::Url && playing && !session.rtc.is_told {
                 session.rtc.connected();
             }
         }
@@ -799,6 +803,7 @@ impl Stage {
         if session.mode == Mode::Url || session.is_over() {
             return;
         }
+        session.rtc.is_told = true;
         if up {
             session.rtc.connected();
         } else if std::mem::replace(&mut session.rtc.up, false) {

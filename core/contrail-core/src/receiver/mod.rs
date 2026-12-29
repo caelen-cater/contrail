@@ -518,9 +518,18 @@ impl Receiver {
         }
     }
 
-    /// Changes the display name. Senders hear of it when they next connect.
+    /// Changes the display name, and tells everybody who has been told the old one.
     pub fn set_name(&mut self, now: Millis, name: &str) {
+        let before = self.profile.hello();
         self.profile.name = name.to_owned();
+        let hello = self.profile.hello();
+        if hello != before {
+            for at in 0..self.channels.len() {
+                if self.channels[at].greeted {
+                    self.say(at, None, None, &Body::Hello(hello.clone()));
+                }
+            }
+        }
         self.after(now);
     }
 

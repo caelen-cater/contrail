@@ -41,7 +41,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                name: { type: string, minLength: 1, description: What people see when they pick a display }
+                name: { type: string, minLength: 1, maxLength: 64, description: "What people see when they pick a display. At most 64 bytes in UTF-8, which is 64 plain letters or 16 emoji. A longer one is answered with 400" }
                 volume: { type: integer, minimum: 0, maximum: 100 }
       responses:
         "200": { $ref: "#/components/responses/Status" }

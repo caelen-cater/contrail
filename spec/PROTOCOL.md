@@ -575,6 +575,8 @@ A sender MAY finish the handshake and send `hello` later, when the person decide
 
 A sender whose name has changed says `hello` again. The receiver uses the name and kind of the latest one. A prompt that is up keeps the name it has, so that nobody says yes to one name and lets in another.
 
+A receiver whose name has changed says `hello` again too, without a `re`, to every sender that has said it. The sender shows and stores the new name.
+
 Before `accepted` the receiver answers every request except `hello`, `pair.answer`, `ping` and `bye` with `error` code `not_approved`.
 
 ### 10.3 Table of messages

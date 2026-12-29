@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
+use contrail_core::text::{MAX_NAME, cut};
 use serde::{Deserialize, Serialize};
 use toml_edit::{DocumentMut, Item, Table, value};
 
@@ -635,6 +636,11 @@ impl Store {
 
     /// Changes one setting, such as `home.url`, and writes the file.
     pub fn set(&mut self, changes: &[(&str, toml_edit::Value)]) -> anyhow::Result<()> {
+        let name = changes.iter().find(|(key, _)| *key == "name");
+        anyhow::ensure!(
+            name.is_none_or(|(_, name)| name.as_str().is_none_or(|name| name.len() <= MAX_NAME)),
+            "name is too long. It has {MAX_NAME} bytes at most: {MAX_NAME} plain letters, or 16 emoji"
+        );
         let changes: Vec<_> = changes
             .iter()
             .map(|(key, new)| (*key, Some(new.clone())))
@@ -709,7 +715,9 @@ impl Store {
 }
 
 fn parse(document: &DocumentMut) -> anyhow::Result<Settings> {
-    let settings: Settings = toml_edit::de::from_document(document.clone())?;
+    let mut settings: Settings = toml_edit::de::from_document(document.clone())?;
+    // Everybody else sees no more of a longer one, so the display does not either.
+    settings.name = cut(&settings.name, MAX_NAME).to_owned();
     anyhow::ensure!(settings.volume <= 100, "volume goes from 0 to 100");
     anyhow::ensure!(
         HOME_SCREENS.contains(&settings.home.screen.as_str()),
@@ -1171,6 +1179,13 @@ mod tests {
         let after = Store::open(&path).unwrap();
         assert_eq!(after.settings().name, "Meeting room");
         assert_eq!(after.settings().volume, 30);
+
+        // A name of which others would only see a part is refused, and cut in a file.
+        assert!(running.set(&[("name", "n".repeat(65).into())]).is_err());
+        assert_eq!(running.settings().name, "Meeting room");
+        std::fs::write(&path, format!("name = \"{}\"\n", "é".repeat(40))).unwrap();
+        assert_eq!(Store::open(&path).unwrap().settings().name, "é".repeat(32));
+        std::fs::write(&path, "name = \"Meeting room\"\n").unwrap();
 
         // A file that makes no sense is not taken over.
         std::fs::write(&path, "volume = 900\n").unwrap();

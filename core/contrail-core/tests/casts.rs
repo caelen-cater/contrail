@@ -1117,6 +1117,48 @@ fn a_file_cast_needs_its_connection() {
 }
 
 #[test]
+fn a_film_from_a_file_does_not_outlive_its_connection() {
+    let mut world = stage(29, &["Alice"]);
+    world.autoplay = false;
+    world.ask(0, open("alice-01", Mode::File, None)).unwrap();
+    let source = MediaSource::File {
+        id: 1,
+        name: "film.mp4".to_owned(),
+        size: 9,
+    };
+    let file = MediaLoad {
+        source,
+        poster: None,
+        ..film("alice-01")
+    };
+    world.ask(0, Body::MediaLoad(file)).unwrap();
+    world.senders[0]
+        .engine
+        .send(world.now, offer("alice-01", 1));
+    world.run(SECOND);
+    world.receiver.engine.rtc_connected(world.now, true);
+    let plays = |world: &mut World, seconds: u64| {
+        for _ in 0..seconds {
+            world.player(PlayerState::Playing);
+            world.run(SECOND);
+        }
+    };
+    plays(&mut world, 60);
+
+    // It plays on from what the player has read ahead, and that says nothing about the sender.
+    world.receiver.engine.rtc_connected(world.now, false);
+    plays(&mut world, 10);
+    assert_eq!(state(&world), PlaybackState::Playing);
+    world.receiver.engine.rtc_connected(world.now, true);
+    plays(&mut world, 60);
+    assert_eq!(state(&world), PlaybackState::Playing);
+    world.receiver.engine.rtc_connected(world.now, false);
+    plays(&mut world, 16);
+    let status = world.receiver.engine.status(world.now);
+    assert_eq!(status.error.unwrap().0, ErrorCode::RtcFailed);
+}
+
+#[test]
 fn a_url_cast_outlives_its_sender() {
     let mut world = stage(20, &["Alice", "Bob"]);
     world.ask(0, open("alice-01", Mode::Url, None)).unwrap();

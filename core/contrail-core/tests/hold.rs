@@ -5,7 +5,7 @@ use contrail_core::{
     Millis,
     message::{Body, DenyReason, PairState},
     pairing::TypedCode,
-    sender::{Failure, Phase, Target},
+    sender::{Failure, Phase, SenderEvent, Target},
 };
 use contrail_testkit::World;
 
@@ -95,6 +95,37 @@ fn a_display_that_knows_a_device_hears_of_its_new_name_at_once() {
     assert!(after > said);
     rename(&mut world, sender, "Mia");
     assert_eq!(world.log.len(), after, "the same name is no news");
+}
+
+#[test]
+fn everybody_who_is_connected_hears_when_the_display_is_renamed() {
+    let mut world = World::new(79);
+    let known = world.paired_sender("phone");
+    let target = Target::Link(world.link());
+    let new = world.sender("laptop", target);
+    world.run(1_000);
+    assert_eq!(world.receiver.prompt().name, "laptop");
+    let now = world.now;
+    world.receiver.engine.set_name(now, "Attic");
+    world.run(1_000);
+    let names = |world: &World, sender: usize| -> Vec<String> {
+        let events = world.senders[sender].events.iter();
+        events
+            .filter_map(|event| match event {
+                SenderEvent::Hello(hello) => Some(hello.name.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    for sender in [known, new] {
+        assert_eq!(names(&world, sender).last().unwrap(), "Attic");
+    }
+    assert!(world.senders[known].is_ready());
+    let said = world.log.len();
+    let now = world.now;
+    world.receiver.engine.set_name(now, "Attic");
+    world.run(1_000);
+    assert_eq!(world.log.len(), said, "the same name is no news");
 }
 
 #[test]

@@ -1713,7 +1713,12 @@ mod tests {
         let status = display.api(change(None, Some(0))).await.unwrap();
         assert_eq!(status["name"], "Kitchen");
         assert_eq!(status["cast"]["volume"]["level"], 0);
-        for wrong in [change(Some("  "), None), change(Some("Hall"), Some(101))] {
+        let long = "😀".repeat(17);
+        for wrong in [
+            change(Some("  "), None),
+            change(Some(&long), None),
+            change(Some("Hall"), Some(101)),
+        ] {
             assert!(display.api(wrong).await.is_err());
         }
         let status = display.api(Call::Status).await.unwrap();
