@@ -50,11 +50,22 @@ world.draw(frame, samples)   // land, water, and everything on them. Depth is te
 
 ## What it costs
 
-STEPS
+| step | samples | maps | memory | bay | house | night | descent | land from 300 m |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 3, nothing is spared | 4 | 1024 | 279 MB | 35 to 40 | 37 | 42 to 49 | 37 to 40 | 43 |
+| 2, ordinary computers | 4 | 1024 | 279 MB | 30 | 29 | 36 | 34 | 40 |
+| 1, small ones and a display that runs for weeks | none | 512 | 87 MB | 19 | 20 | | | 26 |
+| 0, the least that is still this place | none | 512 | about 75 MB | 18 | | | | |
+
+Milliseconds for a whole frame at 1920 by 1080 on the graphics card of a hosted Mac (an M1 behind a virtual machine, about as quick as good built-in graphics), stand-in included. **With four samples a pixel, 13.6 ms of them are the stand-in's own**: the tables of the air, the sky, the samples in 16 bit colour, the tone curve. So the world itself costs about 22 to 35 ms at step 3 and 15 to 27 at step 2. From 10,600 m it is 7 to 13 ms at step 3, in the display's view 5 to 11 (18 to 24 for the whole frame). The same Mac was up to a quarter slower from one run to the next, so take the numbers as ranges.
+
+Most of it is the ground (18 of 23 ms over the bay): working out the fields for each pixel close by. `world.how.procedural`, `taps` and `reach` move that cost, and so does the size of the picture (two thirds of it are less than half the pixels; not measured). The trees take 2 to 10 ms, the houses 1, the lamps of a night 2.
+
+A weak card gets step 1 at two thirds of the size, or a still: the page can draw one frame with step 3 and leave it.
 
 Time at the start: 3 to 6 s in the worker, then about 0.3 s of handing over, spread over a dozen frames; the longest single piece of work for the page is 5 to 30 ms. The card paints the picture of the land meanwhile in 48 pieces. For a second visit the worker's answer could be kept in IndexedDB (50 MB, 12 MB for step 1).
 
-JavaScript for a frame: about 2 ms, in some 370 draw calls, most of them patches of trees.
+JavaScript for a frame: about 2 ms on a desktop (not measured on the Mac), in some 370 draw calls, most of them patches of trees.
 
 ## What is weak
 
