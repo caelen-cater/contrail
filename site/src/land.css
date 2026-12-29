@@ -664,16 +664,21 @@ footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5
 /* Shade under the column of words and nowhere else, without an edge: it comes and goes with them. */
 .flown .leg.held > .leg-in::before, .told .story-pin::before, .flown .leg.name .leg-in::before, .flown .approach-in::before {
   content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(50% - 50vw); width: 100vw; pointer-events: none;
-  background: linear-gradient(90deg, rgb(4 8 20 / var(--shade, .5)), rgb(4 8 20 / calc(var(--shade, .5) * .7)) 40%, rgb(4 8 20 / 0) 78%), linear-gradient(rgb(4 8 20 / calc(var(--shade, .5) * .5)), rgb(4 8 20 / 0) 42%);
+  background: linear-gradient(90deg, rgb(4 8 20 / var(--shade, .5)), rgb(4 8 20 / calc(var(--shade, .5) * .7)) 40%, rgb(4 8 20 / 0) 78%), linear-gradient(rgb(4 8 20 / calc(var(--shade, .5) * .5)), rgb(4 8 20 / 0) 42%), linear-gradient(0deg, rgb(4 8 20 / var(--foot, 0)), rgb(4 8 20 / 0) 34%);
 }
 .flown .leg.held > .leg-in, .told .story-pin, .flown .leg.name .leg-in, .flown .approach-in { position: sticky; isolation: isolate; }
 .flown .leg.name .leg-in::before { opacity: var(--shaded, 0); --shade: .3; }
 .told .story-pin::before { --shade: .44; }
-.send { --shade: .56; } .route { --shade: .6; } .waits { --shade: .62; }
+.send { --shade: .56; --foot: .6; } .route { --shade: .6; } .waits { --shade: .62; }
 .flown .approach-in::before { --shade: .55; background: linear-gradient(0deg, rgb(4 8 20 / .6), rgb(4 8 20 / 0) 60%); }
-/* A leg that is read while it moves, as on a phone, has the shade under all of it. */
+/* A leg that is read while it moves has the shade under all of it: to the left in a wide window, right across a narrow one. */
 .flown .leg:not(.held, .story, .name, .last) > .leg-in { position: relative; isolation: isolate; }
-.flown .leg:not(.held, .story, .name, .last) > .leg-in::before { content: ""; position: absolute; z-index: -1; inset: -12vh calc(50% - 50vw); pointer-events: none; background: linear-gradient(rgb(4 8 20 / 0), rgb(4 8 20 / .62) 12vh, rgb(4 8 20 / .62) calc(100% - 12vh), rgb(4 8 20 / 0)); }
+.flown .leg:not(.held, .story, .name, .last) > .leg-in::before {
+  content: ""; position: absolute; z-index: -1; inset: -12vh calc(50% - 50vw); pointer-events: none;
+  background: linear-gradient(90deg, rgb(4 8 20 / .66), rgb(4 8 20 / .5) 45%, rgb(4 8 20 / .3) 85%);
+  -webkit-mask-image: linear-gradient(transparent, #000 12vh, #000 calc(100% - 12vh), transparent); mask-image: linear-gradient(transparent, #000 12vh, #000 calc(100% - 12vh), transparent);
+}
+@media (max-width: 899px) { .flown .leg:not(.held, .story, .name, .last) > .leg-in::before { background: rgb(4 8 20 / .62); } }
 /* Under the way back to the code a narrow window has a band of dusk, so that no headline ever stands against the pill. */
 @media (max-width: 899px) {
   .flown main::before { content: ""; position: fixed; z-index: 3; left: 0; right: 0; top: 0; height: 5.5rem; pointer-events: none; background: linear-gradient(rgb(4 7 13 / .94), rgb(4 7 13 / .84) 50%, rgb(4 7 13 / 0)); opacity: 0; transition: opacity var(--motion-base) linear; }

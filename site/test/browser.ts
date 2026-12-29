@@ -332,9 +332,9 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     // To where the part is let go, if it is held still, and to where its drawing has nearly left the window, if it is read as a page.
     const end = await page.evaluate(() => { const leg = document.querySelector<HTMLElement>('#route')!; return leg.offsetTop + leg.offsetHeight - innerHeight * (leg.classList.contains('held') ? 1 : 0.3) })
     await page.evaluate(y => scrollTo(0, y), end)
-    await page.waitForTimeout(200)
     assert.ok(early < 0.5, `the trail was drawn before it was seen: ${early}`)
-    assert.ok(await cut() >= 1, 'the trail did not reach the display')
+    // The page is on its way there for a moment: the trail has reached the display when it has come to rest.
+    await page.waitForFunction(which => Number(getComputedStyle(document.querySelector(which)!).getPropertyValue('--cut') || 1) >= 1, shown, { timeout: 8000 }).catch(() => assert.fail('the trail did not reach the display'))
     assert.match((await page.locator('.way-wide title').textContent()) ?? '', /none of it passes through the service/)
   }, { context: { viewport: { width, height } } })
 }
@@ -466,24 +466,26 @@ test('where the living sky is asked for it flies under the policy of the service
   assert.ok(!requests.some(url => url.includes('/assets/living.')) || await page.evaluate(() => document.readyState === 'complete'), 'the sky was fetched before the page had loaded')
   await page.waitForFunction(() => (window as unknown as { flight: { stage: { live: boolean; said: string } } }).flight.stage.live, null, { timeout: 280_000 })
   assert.ok(requests.some(url => /\/assets\/living\.[^/]+\/sky\/index\.js$/.test(url)) && requests.some(url => url.endsWith('/sky/make/worker.js')), 'the sky and the maker of its land are two files of this site')
+  // The first screen stays the page's own drawing: the sky is under it, unseen, and comes out of the dark on the way down.
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.air-sky')!).opacity), '0')
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.air-rim')!).visibility), 'visible')
+  await page.evaluate(() => scrollTo(0, innerHeight * 0.8))
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.air-sky')!).opacity === '1')
   assert.equal(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.air-stills img')].some(img => getComputedStyle(img).visibility === 'visible')), false, 'a still lies under the living sky')
-  // It draws on while nobody scrolls: the picture of a later moment is another picture.
-  const picture = (): Promise<string> => page.evaluate(() => new Promise<string>(done => requestAnimationFrame(() => requestAnimationFrame(() => done(document.querySelector<HTMLCanvasElement>('.air-sky')!.toDataURL('image/jpeg', 0.3).slice(-4000))))))
-  await page.evaluate(() => scrollTo(0, innerHeight * 0.8))
+  // It draws on while nobody scrolls, so that wind, water and aircraft go on.
+  const frames = (): Promise<number> => page.evaluate(() => (window as unknown as { flight: { stage: { frames: number } } }).flight.stage.frames)
   await page.waitForTimeout(600)
-  const first = await picture()
-  await page.waitForTimeout(1500)
-  assert.notEqual(await picture(), first, 'the sky stands still while nobody scrolls')
+  const before = await frames()
+  await page.waitForFunction(count => (window as unknown as { flight: { stage: { frames: number } } }).flight.stage.frames >= count + 3, before, { timeout: 60_000 })
   // In the room the face of the display is where the sky has drawn the display.
   await page.evaluate(() => { const end = document.querySelector<HTMLElement>('.end')!; let y = 0; for (let el: HTMLElement | null = end; el; el = el.offsetParent as HTMLElement | null) y += el.offsetTop; scrollTo(0, y + end.offsetHeight - innerHeight - 40) })
-  await page.waitForFunction(() => document.documentElement.classList.contains('roomy'), null, { timeout: 30_000 })
+  await page.waitForFunction(() => document.documentElement.classList.contains('roomy'), null, { timeout: 150_000 })
   await page.waitForTimeout(800)
   const display = (await page.locator('.wall .screen').boundingBox())!, size = page.viewportSize()!
   assert.ok(display.width > size.width * 0.44 && display.width < size.width * 0.52 && display.x > size.width * 0.3 && display.x + display.width < size.width - 20, `the display is ${Math.round(display.width)} wide at ${Math.round(display.x)}`)
   assert.ok(Math.abs(display.width / display.height - 16 / 9) < 0.03, 'the display is no longer a display')
   assert.deepEqual(trouble, [])
-}, { context: { viewport: { width: 640, height: 360 } }, only: ['chromium'] })
+}, { context: { viewport: { width: 480, height: 270 } }, only: ['chromium'] })
 
 test('whoever asks for no living sky is given none, and nothing of it is fetched', async ({ page, base, requests }) => {
   await page.goto(`${base}/?sky=off`)

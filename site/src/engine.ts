@@ -33,13 +33,15 @@ export interface Living extends Stage {
   /** How far it is: waiting, fetching, starting, living, or why it is not there. */
   readonly said: string
   /** The step the sky runs at, and the milliseconds of the card that a frame costs there, as far as it says. */
+  /** How many pictures it has drawn. */
+  readonly frames: number
   readonly pace: { step: string; cost: number; size: [number, number] } | null
 }
 
 /** How many pixels the picture may have: the engine draws its dear parts smaller still, by its own step. */
-const MOST = { desk: 1.7e6, hand: 0.8e6 }
-/** Milliseconds between two pictures while nothing moves. */
-const AT_REST = 1000 / 24
+const MOST = { desk: 1.7e6, hand: 1.2e6 }
+/** Milliseconds between two pictures while nothing moves, and after half a minute in which nobody has moved the page. */
+const AT_REST = 1000 / 24, ASLEEP = 1000 / 15
 /** Milliseconds of the card that a frame may cost. Above it the engine takes a plainer step, and on the plainest the stills come back. */
 const BUDGET = 13
 
@@ -50,7 +52,7 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
   let state: State | null = null, drawn = '', clock = 0, last = 0, frame = 0, slow = 0
   let width = innerWidth, height = innerHeight
   let before: number[] | null = null
-  let shown = 0
+  let shown = 0, touched = 0, count = 0
   let hook: (() => void) | null = null
 
   const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true
@@ -93,7 +95,8 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
     if (!sky || !state || document.hidden || covered || (shown <= 0 && drawn)) { last = 0; return }
     const key = `${state.from} ${state.to} ${state.mix.toFixed(5)} ${state.through(state.from).toFixed(5)} ${state.tall}`
     const moving = key !== drawn
-    if (!moving && now - last < AT_REST) return
+    if (moving) touched = now
+    if (!moving && now - last < (now - touched > 30_000 ? ASLEEP : AT_REST)) return
     const passed = last ? Math.min(0.1, (now - last) / 1000) : 0
     clock += passed
     last = now
@@ -103,6 +106,7 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
     if (moving && before && passed > 0) camera.moves = camera.position.map((v, i) => Math.max(-600, Math.min(600, (v - before![i]!) / passed)))
     before = camera.position
     sky.draw(moment)
+    count++
     hook?.()
     // The plainest step and still too dear: this computer is better off with the stills.
     if (force === null && sky.quality === 'least' && sky.cost > BUDGET * 1.6) { if (++slow > 240) giveUp('slow') } else slow = Math.max(0, slow - 1)
@@ -125,17 +129,20 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
     said = 'starting'
     fit()
     const first = (one: { places: unknown }): Record<string, unknown> => momentAt(state!, 0, one.places)
-    sky = await lib.makeSky(canvas, { quality: force && force !== 'off' ? force : 'auto', budget: BUDGET, fade: 0, first })
+    sky = await lib.makeSky(canvas, { quality: force && force !== 'off' ? force : 'auto', budget: BUDGET, first })
     fit()
-    await sky.whole
+    // High up the first picture is all there is to see, and the land may come while the page flies. Lower down it has to be there.
+    if (state && viewAt(stations, state).u > 0.3) await sky.whole
     if (!wanted()) return giveUp('unwanted')
     // The display in the house shows a home screen from the first moment it can be seen.
     const face = document.querySelector<HTMLImageElement>('.home-wall img.home-sky')
     if (face) {
       // As small as the display's own picture in the sky is.
-      const give = (): void => { const small = document.createElement('canvas'); small.width = 256; small.height = 144; small.getContext('2d')?.drawImage(face, 0, 0, 256, 144); sky?.screen(small) }
+      const give = (): void => { if (!sky) return; const small = document.createElement('canvas'); small.width = 256; small.height = 144; small.getContext('2d')?.drawImage(face, 0, 0, 256, 144); sky?.screen(small) }
       if (face.dataset.src) { face.src = face.dataset.src; delete face.dataset.src }
-      if (face.complete && face.naturalWidth) give(); else face.addEventListener('load', give, { once: true })
+      // The house is part of the land, which may still be on its way.
+      const hang = (): void => { void sky?.whole.then(give) }
+      if (face.complete && face.naturalWidth) hang(); else face.addEventListener('load', hang, { once: true })
     }
     live = true
     said = 'living'
@@ -154,6 +161,7 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
   return {
     get live() { return live },
     get said() { return said },
+    get frames() { return count },
     get pace() { return sky && canvas ? { step: sky.quality, cost: sky.cost, size: [canvas.width, canvas.height] as [number, number] } : null },
     get ondraw() { return hook },
     set ondraw(listener) { hook = listener },
