@@ -8,7 +8,7 @@
 import { extname, join, normalize } from 'node:path'
 import { chromium } from 'playwright'
 
-const UI = join(import.meta.dir, '../../apps/receiver-linux/ui'), SECONDS = Number(process.argv[2] ?? 40)
+const UI = join(import.meta.dir, '../../apps/receiver-linux/ui'), SECONDS = Number(process.argv[2] ?? 25)
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp' }
 const server = Bun.serve({
   port: 0, hostname: '127.0.0.1',
@@ -20,7 +20,10 @@ const server = Bun.serve({
 })
 const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] })
 
-for (const query of ['hour=16&weather=2&cloud=42', 'hour=18.6&weather=2&cloud=42', 'hour=21.6&weather=2&cloud=42', 'hour=14&weather=3&cloud=100', 'hour=14&weather=63&cloud=100', 'hour=14&weather=73&cloud=100', 'hour=16&weather=95&cloud=80', 'hour=16&view=above', 'hour=18.6&view=above']) {
+const SCENES = ['hour=16&weather=2&cloud=42', 'hour=16&view=above', 'hour=18.6&weather=2&cloud=42', 'hour=21.6&weather=2&cloud=42', 'hour=14&weather=3&cloud=100', 'hour=14&weather=63&cloud=100', 'hour=14&weather=73&cloud=100', 'hour=16&weather=95&cloud=80', 'hour=18.6&view=above']
+// As a display does it, and then the steps one by one for the views that are seen most, to know what each takes here
+const TRIES = [...SCENES, ...['good', 'low', 'least'].flatMap(quality => [SCENES[0], SCENES[1], SCENES[5]].map(scene => `${scene}&motion=full&quality=${quality}`))]
+for (const query of TRIES) {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
   page.on('pageerror', error => console.log(`  ${error}`))
   page.on('console', line => { if (line.type() === 'error' || line.text().startsWith('sky:')) console.log(`  ${line.text().slice(0, 300)}`) })
@@ -28,8 +31,8 @@ for (const query of ['hour=16&weather=2&cloud=42', 'hour=18.6&weather=2&cloud=42
   await page.goto(`http://127.0.0.1:${server.port}/preview.html?screen=sky&tools=0&${query}`)
   const box = (): Promise<Record<string, string | undefined>> => page.evaluate(() => ({ ...document.querySelector<HTMLElement>('.sky-scene-box')?.dataset }))
   while ((await box())['mode'] !== 'full' && !(await box())['ended'] && Date.now() - began < 90_000) await Bun.sleep(100)
-  const came = (Date.now() - began) / 1000, { mode, ended } = await box()
-  if (mode !== 'full') { console.log(`${query}: pictures${ended ? `, because the sky was ${ended}` : ''}`); await page.close(); continue }
+  const came = (Date.now() - began) / 1000, { mode, ended, ...begin } = await box()
+  if (mode !== 'full') { console.log(`${query}: pictures after ${came.toFixed(1)} s${ended ? `, because the sky was ${ended}` : ''} (${JSON.stringify(begin)})`); await page.close(); continue }
   // Frames as the page shows them: a frame of the sky is one in which the canvas was drawn on
   const { gaps, long } = await page.evaluate(async seconds => {
     const { drawArrays } = WebGL2RenderingContext.prototype, gaps: number[] = []
@@ -43,8 +46,8 @@ for (const query of ['hour=16&weather=2&cloud=42', 'hour=18.6&weather=2&cloud=42
     }
     return { gaps: gaps.sort((a, b) => a - b), long }
   }, SECONDS)
-  const { quality, cost, pace } = await box(), at = (share: number): number => Math.round(gaps[Math.floor((gaps.length - 1) * share)] ?? 0)
-  console.log(`${query}: there after ${came.toFixed(1)} s; step ${quality}, ${cost} ms of the card a frame; ${(gaps.length / SECONDS).toFixed(1)} frames a second, ${at(0.5)} ms from one to the next, one in twenty over ${at(0.95)}, the longest ${at(1)}; longest work ${Math.round(long)} ms (${pace} by its own count)`)
+  const { quality, cost, first, ended: later } = await box(), at = (share: number): number => Math.round(gaps[Math.floor((gaps.length - 1) * share)] ?? 0)
+  console.log(`${query}: there after ${came.toFixed(1)} s, a first frame ${first} ms; step ${quality}, ${cost} ms of the card; ${(gaps.length / SECONDS).toFixed(1)} frames a second, ${at(0.5)} ms from one to the next, one in twenty over ${at(0.95)}, the longest ${at(1)}; longest work of the page ${Math.round(long)} ms${later ? `; then ${later}` : ''}`)
   await page.close()
 }
 await browser.close()

@@ -20,6 +20,7 @@ const MOST = 30                      // and what is too much even for the plaine
 // nobody sees: the sky knows it only once its land is there.
 const NEAR = { hill: { at: [6920, 92, -26530], bearing: -81 }, above: { at: [-1500, 10600, 0], bearing: 8 } }
 const HOPELESS = 240                 // milliseconds a frame takes at first where there is no use in trying
+const WARM = 4                       // the first frames, which say nothing of the later ones
 const PROOF = 15_000                 // how long the sky may look for its step before anybody sees it
 const TOO_SLOW = 58, WINDOW = 45, STRIKES = 4        // milliseconds from frame to frame, over so many frames, so many times
 
@@ -140,7 +141,7 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
       sky.draw(shown); finish(now); dissolve(DISSOLVE)
     }
     view = when.view; shown = moment
-    sky.draw(moment); finish(now); drawn = true
+    sky.draw(moment); finish(now); drawn = true; cost()
   }
 
   function frame(now) {
@@ -153,8 +154,26 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
     draw(now)
     hear()
   }
+  /**
+   * What a frame of the present step takes the card, in ms, and nought until that is known. For a while after a change of
+   * step the sky still tells what a frame of the last one took, and a dear step before says nothing against this one.
+   */
+  function cost() {
+    if (sky.quality !== step) { step = sky.quality; stale = sky.cost }
+    return sky.cost === stale ? 0 : sky.cost
+  }
+  let step = '', stale = 0
+  /** Which step the sky has found, and what a frame of it takes, for whoever looks at the page. */
+  const note = () => { box.dataset.quality = sky.quality ?? ''; box.dataset.cost = Math.round(cost() * 10) / 10 }
+  /** Once the card has drawn all that it was told to. */
+  async function done() {
+    const { gl } = sky, sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    gl.flush()
+    while (!ended && sync && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise(rest => setTimeout(rest, 1))
+    gl.deleteSync(sync)
+  }
   /** Whether the card is too busy even with the plainest step. */
-  const tooMuch = () => quality === 'auto' && sky.quality === 'least' && sky.cost > MOST
+  const tooMuch = () => quality === 'auto' && cost() > MOST && sky.quality === 'least'
   /** Whether this computer keeps up. Only what lasts counts: every computer is busy with something else now and then. */
   function pace(now) {
     const since = now - last
@@ -165,7 +184,7 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
     const middle = gaps.sort((a, b) => a - b)[WINDOW >> 1]
     gaps = []
     strikes = middle > TOO_SLOW || tooMuch() ? strikes + 1 : 0
-    box.dataset.pace = Math.round(middle); box.dataset.quality = sky.quality ?? ''; box.dataset.cost = Math.round((sky.cost ?? 0) * 10) / 10
+    box.dataset.pace = Math.round(middle); note()
     if (strikes >= STRIKES) end('slow')
   }
 
@@ -195,19 +214,27 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
      */
     async first(wanted) {
       if (stands()) return still(false)
-      const began = performance.now()
-      let warm = 0
+      const began = performance.now(), took = []
       for (let i = 0; !ended; i++) {
         await new Promise(requestAnimationFrame)
         if (!wanted()) return
-        // The first frames make things that later ones have. Where the next are still this slow, a processor draws, whatever
-        // the browser says of it, and even the plainest sky would keep it busy for ever
-        if (i === 3) warm = performance.now()
-        if (i === 7 && quality === 'auto' && (performance.now() - warm) / 4 > HOPELESS) return end('slow')
-        draw(performance.now()); hear()
-        const found = quality !== 'auto' || (sky.cost > 0 && (sky.cost <= BUDGET || sky.quality === 'least'))
-        if (i >= 40 && seen && (found || performance.now() - began > PROOF)) break
+        const from = performance.now()
+        // Each is finished before the next begins, so that what it takes is known and nothing piles up
+        draw(from); await done(); hear()
+        // The first make things that later ones have, and a card may have to get ready for them. Where the next are still
+        // this slow, a processor draws, whatever the browser says of it, and even the plainest sky would keep it busy for ever
+        if (i >= WARM && i < WARM + 5) took.push(performance.now() - from)
+        if (i === WARM + 4) {
+          const middle = took.sort((a, b) => a - b)[2]
+          box.dataset.first = Math.round(middle)
+          if (quality === 'auto' && middle > HOPELESS) return end('slow')
+        }
+        if (i < WARM && quality === 'auto' && performance.now() - began > 2 * PROOF) return end('slow')
+        const found = quality !== 'auto' || (cost() > 0 && (cost() <= BUDGET || sky.quality === 'least'))
+        const late = performance.now() - began > PROOF
+        if (i >= (late ? 12 : 40) && seen && (found || late)) break
       }
+      note()
       if (!ended && tooMuch()) end('slow')
     },
     start() {
