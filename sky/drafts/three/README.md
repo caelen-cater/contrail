@@ -1,7 +1,7 @@
 # The sky, second draft ("three")
 
 It began as three.js with @takram/three-clouds and ended without either. The library is still here for the comparison
-(`stock.html`); everything else is about 1000 lines of plain modules, without a build step and without a dependency.
+(`stock.html`); everything else is some 1100 lines of plain modules and Bruneton's shaders, without a build step and without a dependency.
 
 ```js
 import { makeSky } from './src/sky.js'
@@ -12,8 +12,9 @@ sky.draw({ time, view, projection, camera: { position, exposure }, night })   //
 ```
 
 `index.html?shot=cruise&play` plays a shot. The shots are in `src/shots.js`; `sun`, `dusk`, `living` (clouds that come and go,
-two minutes in a second), `waiting` (the same as it is on a display), `grey` and `scraps` are more than were asked for. `sky.draw` needs nothing
-from the frame before except what has gathered: it may be called for any time, forwards, backwards or standing still.
+two minutes in a second), `waiting` (the same as it is on a display), `grey` and `scraps` are more than were asked for.
+`&back=6` runs the dive backwards, `&stop=2.9` stops it half way. `sky.draw` needs nothing from the frame before except what
+has gathered: it may be called for any time, forwards, backwards or standing still.
 `sky.forget()` after a jump. A page that has WebGL objects of its own has to set its own state again afterwards.
 
 ## How it works
@@ -72,7 +73,7 @@ picture's worth of settling, sky, glare and film.
   Everything follows from time, so any number of pictures a second is right.
 - **Start**: 0.4 to 1.4 s, mostly 0.6 to 0.8: tables of the air 0.4 to 0.6, volumes 0.1, ice clouds and shaders 0.2, in pieces between
   which the page can breathe (`pause`). 31 KB with gzip for all of it; nothing is fetched.
-- **Clouds that live** cost 0.8 ms in a frame at two floors a frame; all volumes at once take about 45 ms.
+- **Clouds that live**: all volumes at once take about 45 ms, so two floors in a frame are less than 1 ms.
 - **Flicker**, measured with `e2e/graphics/sheet.py` (what goes and comes back within three frames, of 255): ground 0.14, evening
   0.17, night 0.13, cruise 0.38, close 0.97, of which most is the real motion of fine threads.
 
