@@ -20,7 +20,7 @@
   --mono: "Mona Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --edge: clamp(1.25rem, 5vw, 4rem);
   --col: min(70rem, 100vw - 2 * var(--edge));
-  --head: clamp(2rem, 1.35rem + 2.3vw, 3.25rem);
+  --head: clamp(1.875rem, 1.3rem + 2.1vw, 3rem);
   --light: 255 255 255;
   --dark: 12 24 38;
   --ink: var(--light);
@@ -66,42 +66,21 @@ i { font-style: normal; }
 .top nav a:hover, footer nav a:hover { color: #fff; text-decoration: underline; }
 @media (max-width: 639px) { .top nav a:not(:first-child) { display: none; } }
 
-/* ---- The air: what is seen out of the window on the way down. One camera, moved by the page (flight.ts). Until a
-   real sky takes its place this is painted: the edge of the world and its light here, the clouds and the ground in
-   flight.ts. Without scripts it is the first picture only, and scrolls away with the first screen. ---- */
+/* ---- The air: what is seen out of the window, from the edge of space down to a lit room. Before any script runs it
+   is the first picture only, drawn here, and scrolls away with the first screen. With the flight it stays behind
+   the page, and stage.ts is given the place in the flight and paints it: stills of the real world today (stills.ts),
+   the living sky later. ---- */
 .air {
   position: absolute; z-index: 0; inset: 0 0 auto; height: var(--S); overflow: hidden; pointer-events: none; contain: strict;
   background: linear-gradient(#03050a, #050914 58%, #070d1c);
 }
 .flown .air { position: fixed; height: 100vh; height: 100lvh; }
-.air.away { visibility: hidden; }
-.air > * { position: absolute; left: 0; top: 0; }
-/* Two sheets of stars of different sizes, so that no eye finds the pattern. */
-.air-stars {
-  width: 100%; height: 100%; opacity: .9;
-  background:
-    radial-gradient(1.1px 1.1px at 12% 18%, #fff 50%, transparent 51%), radial-gradient(.9px .9px at 31% 62%, #dfe9ff 50%, transparent 51%),
-    radial-gradient(1.3px 1.3px at 47% 9%, #fff 50%, transparent 51%), radial-gradient(.8px .8px at 58% 41%, #fff 50%, transparent 51%),
-    radial-gradient(1px 1px at 69% 77%, #cfe0ff 50%, transparent 51%), radial-gradient(1.2px 1.2px at 83% 26%, #fff 50%, transparent 51%),
-    radial-gradient(.8px .8px at 92% 58%, #fff 50%, transparent 51%), radial-gradient(.9px .9px at 6% 84%, #fff 50%, transparent 51%),
-    radial-gradient(.7px .7px at 39% 33%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 76% 6%, #ffe9d0 50%, transparent 51%);
-  background-size: 31rem 23rem;
-  -webkit-mask-image: linear-gradient(#000 40%, transparent 82%); mask-image: linear-gradient(#000 40%, transparent 82%);
-}
-.air-stars-far { opacity: .5; background-size: 19rem 29rem; background-position: 7rem 3rem; }
-/* The sky of the last light, from overhead down to the horizon. It comes in as the air gets thicker. */
-.air-blue {
-  width: 100%; height: 200vh; opacity: 0;
-  background: linear-gradient(#0a1230 0, #13214d 50%, #1d3470 62%, #2c4687 74%, #4a5f97 84%, #7a7499 91%, #b9877f 96.5%, #de8a55 100%);
-}
-.air-dusk, .air-night { width: 100%; height: 100%; opacity: 0; background: #233d7b center bottom / cover no-repeat; }
-.air-dusk.lit { background-image: url("../assets/sky-dusk-wide.webp"); }
-.air-night { background-color: #0b1022; background-position: center; }
-.air-night.lit { background-image: url("../assets/sky-night-wide.webp"); }
-@media (orientation: portrait) {
-  .air-dusk.lit { background-image: url("../assets/sky-dusk-tall.webp"); }
-  .air-night.lit { background-image: url("../assets/sky-night-tall.webp"); }
-}
+.air > *, .air-rim > * { position: absolute; left: 0; top: 0; }
+.air-rim, .air-stills, .air-dim { width: 100%; height: 100%; }
+.air-rim { transform-origin: 50% 100%; }
+/* Stars, each in its own place and of its own brightness, and none where words stand: build.ts scatters them. */
+.air-stars { width: 1px; height: 1px; border-radius: 50%; background: none; /*stars-wide*/ }
+@media (orientation: portrait) { .air-stars { /*stars-tall*/ } }
 /* The light in the air over the edge of the world: white where it lies on the ground, then the blue that thins out
    into nothing, a breath of the green that the high air gives off at night, and the place where the sun has just gone. */
 .air-glow {
@@ -123,59 +102,68 @@ i { font-style: normal; }
     radial-gradient(circle at 50% var(--R), #04070e 0, #050a14 calc(var(--R) - var(--S) * .3), #08111f calc(var(--R) - var(--S) * .09), #0c1a2e calc(var(--R) - var(--S) * .03), #13294a calc(var(--R) - var(--S) * .009), #1e4270 calc(var(--R) - var(--S) * .002), #2c5c92 calc(var(--R) - .6px), transparent var(--R));
   transform: translate3d(0, var(--rim), 0);
 }
-/* Lower down the world is no longer a dark disc: it is cloud as far as one can see, in the last light. */
-.air-low {
-  left: -50%; width: 200%; height: 240vh; opacity: 0;
-  background: radial-gradient(circle at 50% var(--R), #232a52 0, #2b3360 calc(var(--R) - var(--S) * .5), #454a7c calc(var(--R) - var(--S) * .2), #6f6a94 calc(var(--R) - var(--S) * .08), #a98490 calc(var(--R) - var(--S) * .025), #d2957c calc(var(--R) - .6px), transparent var(--R));
-  transform: translate3d(0, var(--rim), 0);
-}
-.air-room { width: 100%; height: 100%; overflow: hidden; }
-.air-cam { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
-.air-cam > * { position: absolute; transform-origin: 50% 50%; backface-visibility: visible; }
-.air-haze { width: 100%; height: 60vh; opacity: 0; background: linear-gradient(transparent, rgb(222 142 96 / .55) 46%, rgb(196 120 96 / .7) 50%, rgb(60 62 100 / .5) 56%, transparent); }
-.air-fog { width: 100%; height: 100%; opacity: 0; background: linear-gradient(#5d6690, #8a86a4 55%, #a8929a); }
-/* Deeper overhead, as a sky is, while words stand there. */
-.air-shade { width: 100%; height: 100%; opacity: 0; background: linear-gradient(rgb(8 14 44 / .82), rgb(8 14 44 / .6) 42%, rgb(8 14 44 / 0) 66%); }
-/* The aircraft: a light, and the trail behind it. From this far away it is a scratch in the light at the edge of the world. */
-.air-craft { width: 0; height: 0; transform: translate3d(calc(50vw - var(--S) * .265), calc(var(--rim) - var(--S) * .0085), 0) rotate(-3.2deg); }
+.air-stills img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: transform, opacity; }
+/* The whole picture a little darker while words stand on it: an exposure, not a panel. */
+.air-dim { background: #040814; opacity: 0; }
+/* The aircraft: a light, and the trail it leaves. On the first screen the trail runs under both columns. */
+.air-craft { width: 0; height: 0; transform: translate3d(calc(50vw + min(35rem, 50vw - var(--edge)) * .62), calc(var(--rim) - var(--S) * .105), 0) rotate(-4.5deg); }
 .air-trail {
-  position: absolute; right: 0; top: -1px; width: 15vw; height: 2px; transform-origin: 100% 50%;
-  background: linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / .5) 60%, rgb(255 255 255 / .92)); clip-path: polygon(0 50%, 100% 0, 100% 100%);
-  animation: drawn 16s var(--motion-ease-out) both;
+  position: absolute; right: 0; top: -1.5px; width: min(58vw, 62rem); height: 3px; transform-origin: 100% 50%;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0), rgb(214 228 255 / .34) 40%, rgb(255 255 255 / .94)); clip-path: polygon(0 50%, 100% 0, 100% 100%);
+  animation: drawn 14s var(--motion-ease-out) both;
 }
-.air-light { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: #d8fff8; box-shadow: 0 0 6px 1.5px rgb(45 212 191 / .9); }
-@keyframes drawn { from { transform: scaleX(.12); } }
-.air-craft.near .air-trail { top: 0; animation: none; }
+.air-light { position: absolute; left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: #d8fff8; box-shadow: 0 0 6px 1.5px rgb(45 212 191 / .9), 0 0 16px 4px rgb(45 212 191 / .3); }
+@keyframes drawn { from { transform: scaleX(.3); } }
+@media (orientation: portrait) {
+  .air-craft { transform: translate3d(84vw, calc(var(--rim) - var(--S) * .07), 0) rotate(-5deg); }
+  .air-trail { width: 66vw; height: 2px; top: -1px; }
+}
 
 main { position: relative; z-index: 1; }
+/* Once the first screen is gone, the way back to the code stays at the top of the window. */
+.again {
+  position: fixed; z-index: 4; top: clamp(.9rem, 2.4vh, 1.6rem); right: var(--edge); padding: .55rem 1.05rem .6rem; border-radius: 99em;
+  background: var(--colour-signal); color: var(--colour-text-on-signal); font-size: .9375rem; font-weight: 620; line-height: 1.2; text-decoration: none; box-shadow: 0 .5rem 1.5rem -.4rem rgb(2 8 24 / .5);
+  opacity: 0; visibility: hidden; transform: translateY(-.5rem); transition: opacity var(--motion-base) linear, transform var(--motion-base) var(--motion-ease-out), visibility 0s var(--motion-base);
+}
+.again:hover { background: #2dd4bf; }
+.again.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.again:focus-visible { outline-color: #fff; }
 
 /* ---- The first screen ---- */
 .hero { position: relative; min-height: var(--S); }
 .hero-in {
   width: var(--col); margin: 0 auto; min-height: var(--S); display: grid; align-content: center;
-  grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr); column-gap: clamp(2.5rem, 7vw, 7rem);
-  padding: clamp(5.5rem, 14vh, 8rem) 0 calc(var(--S) * .16 + clamp(3.5rem, 12vh, 7rem));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: clamp(2.5rem, 7vw, 7rem);
+  padding: clamp(5.5rem, 14vh, 8rem) 0 calc(var(--S) * .16 + clamp(4.5rem, 15vh, 8.5rem));
 }
-.pitch h1 { font-size: var(--head); font-weight: 560; line-height: 1.05; letter-spacing: -.024em; font-variation-settings: "opsz" 72; text-wrap: balance; }
-.pitch p { max-width: 27em; margin-top: 1.25rem; font-size: clamp(1.0625rem, 1rem + .24vw, 1.1875rem); line-height: 1.5; color: rgb(255 255 255 / .8); text-wrap: pretty; }
-.pitch .plain { display: flex; flex-wrap: wrap; gap: .3rem 0; margin-top: 1.5rem; font-size: .875rem; font-weight: 540; color: rgb(255 255 255 / .7); }
+.say h1 { font-size: clamp(2.25rem, 1.2rem + 3.1vw, 4rem); font-weight: 560; line-height: 1.04; letter-spacing: -.026em; font-variation-settings: "opsz" 72; text-wrap: balance; }
+.say p { max-width: 25em; margin-top: 1.35rem; font-size: clamp(1.0625rem, 1rem + .3vw, 1.25rem); line-height: 1.5; color: rgb(255 255 255 / .84); text-wrap: pretty; }
+.say .plain { display: flex; flex-wrap: wrap; gap: .3rem 0; margin-top: 1.6rem; font-size: .875rem; font-weight: 540; color: rgb(255 255 255 / .72); }
 .plain span + span::before { content: ""; display: inline-block; width: 3px; height: 3px; margin: 0 .85em; border-radius: 50%; background: var(--colour-signal); vertical-align: .22em; }
-.pitch { align-self: center; }
-form.code { align-self: center; }
+.say, form.code { align-self: center; }
 
-/* The one sign that the page goes on, set on the edge of the world. */
-.down { position: absolute; left: 0; right: 0; top: var(--rim); height: 0; text-align: center; font-size: .8125rem; font-weight: 540; letter-spacing: .02em; }
-.down a { position: absolute; left: 50%; bottom: -3.4rem; transform: translateX(-50%); display: grid; justify-items: center; gap: 1.15rem; padding: .5rem 1rem; color: rgb(255 255 255 / .82); text-decoration: none; white-space: nowrap; text-shadow: 0 0 1em rgb(4 8 20 / .8); }
-.down a:hover { color: #fff; }
-.down svg { width: 1.75rem; height: 1.75rem; padding: .2rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .26); background: rgb(8 16 30 / .5); animation: nod 2.6s var(--motion-ease-both) infinite; }
+/* The one sign that the page goes on, written along the edge of the world. */
+.down { position: absolute; z-index: 1; left: 50%; top: var(--rim); width: 0; height: 0; color: rgb(255 255 255 / .86); text-decoration: none; }
+.down-arc { position: absolute; left: -300px; top: -52px; width: 600px; height: 60px; overflow: visible; }
+.down-arc text { font-size: 12.5px; font-weight: 540; font-stretch: 108%; letter-spacing: .1em; fill: currentColor; }
+.down-tip { position: absolute; left: -17px; top: 22px; width: 34px; height: 34px; padding: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3); background: rgb(8 16 30 / .45); animation: nod 2.6s var(--motion-ease-both) infinite; }
+.down:hover { color: #fff; }
+.down:hover .down-tip { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .7); }
+.down:focus-visible { outline: none; }
+.down:focus-visible .down-tip { outline: 2px solid #fff; outline-offset: 3px; }
+/* Room to touch it. */
+.down::before { content: ""; position: absolute; left: -9rem; top: -3.4rem; width: 18rem; height: 7.4rem; }
 @keyframes nod { 50% { transform: translateY(.22rem); } }
 
 @media (max-width: 899px) {
   .hero-in { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: clamp(2rem, 5.5vh, 3.25rem); padding-top: clamp(5.75rem, 15vh, 9rem); }
-  .pitch h1 { font-size: clamp(1.875rem, 1.2rem + 3.4vw, 2.75rem); }
+  .say h1 { font-size: clamp(2rem, 1.2rem + 4vw, 3rem); }
 }
-@media (max-width: 899px) and (max-height: 700px) { .pitch p:not(.plain) { display: none; } }
+@media (max-width: 899px) and (max-height: 700px) { .say p:not(.plain) { display: none; } }
+@media (max-height: 520px) { .down, .air-craft { display: none; } }
 
+/* ---- The code ---- */
 /* ---- The code ---- */
 form.code { --size: clamp(2.75rem, 11.5vw, 4.25rem); width: min(100%, calc(var(--size) * 7.4)); color: #fff; }
 form.code label { display: block; font-size: clamp(1.0625rem, 1rem + .5vw, 1.375rem); font-weight: 560; letter-spacing: -.005em; }
@@ -228,12 +216,6 @@ form.code:focus-within .code-line { opacity: 1; }
 .code-says:not(:empty) ~ .code-hint { display: none; }
 /* A finished code is on its way: it stays where it is with its line, which is now the trail of that way, and the rest
    of the page steps back. The page that sends begins with the same sky, the same code and the same line. */
-.flight, .arrive { position: fixed; z-index: 4; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; }
-.flight-trail {
-  position: absolute; left: 0; top: -3px; width: var(--reach, 100vw); height: 6px; background: linear-gradient(90deg, rgb(var(--trail, 255 255 255) / 0), rgb(var(--trail, 255 255 255)) 55%);
-  clip-path: polygon(0 50%, 100% 0, 100% 100%); transform-origin: 0 50%; transform: scaleX(0);
-}
-.flight-light { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--colour-signal); box-shadow: 0 0 14px 2px rgb(20 184 166 / .7); }
 .code-line { position: relative; }
 .code-line::after {
   content: ""; position: absolute; left: 0; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--colour-signal);
@@ -246,11 +228,6 @@ form.code:focus-within .code-line { opacity: 1; }
 .flying .code-box input { caret-color: transparent; }
 @keyframes reach { to { transform: scaleX(1); } }
 @keyframes fly { to { transform: translateX(var(--reach, 100vw)); } }
-/* An empty box shows what a code looks like, faintly, so that it is seen to be the place for one. */
-.code-box input:placeholder-shown ~ .code-shadow::after {
-  content: "K7 4M9X"; position: absolute; left: .3em; top: 50%; transform: translateY(-50%); color: rgb(255 255 255 / .17);
-  font: 640 calc(var(--size) * var(--fit, 1)) / 1 var(--font); font-stretch: 112%; font-variation-settings: "opsz" 72; letter-spacing: .03em; word-spacing: .667em; white-space: pre;
-}
 form.code .code-says, form.code .code-hint { max-width: 26em; text-wrap: balance; margin-top: .9em; font-size: .9375rem; line-height: 1.45; font-weight: 500; color: rgb(255 255 255 / .78); }
 form.code .code-says { color: #fff; }
 form.code .code-says:empty { margin-top: 0; }
@@ -265,40 +242,53 @@ form.code .code-says:empty { margin-top: 0; }
   font-size: .9375rem; font-weight: 600; font-stretch: 106%; line-height: 1.2; overflow-wrap: anywhere;
 }
 .known svg { flex: none; color: var(--colour-text-on-ink-soft); }
-.flying .hero :is(.code-hint, .code-says, .code-go, .known, .pitch, .down), .flying .top nav { opacity: 0 !important; transition: opacity 240ms linear; }
+.flying .hero :is(.code-hint, .code-says, .code-go, .known, .say, .down), .flying .top nav { opacity: 0 !important; transition: opacity 240ms linear; }
+/* An empty box shows what a code looks like, faintly, with the small trail between its halves, so that it is seen to be the place for one. */
+.code-ghost { position: absolute; inset: 0; pointer-events: none; opacity: 0; color: rgb(255 255 255 / .2); }
+.code-box input:placeholder-shown ~ .code-ghost { opacity: 1; }
+.code-ghost .code-dash::after { opacity: .62; }
+.code-ghost .code-dash::before { opacity: .8; }
 
-/* ---- The way down ---- */
-.descent { position: relative; padding: 16vh 0 30vh; background: linear-gradient(#070d1c, #13214d 30%, #2c4687 62%, #7a7499 84%, #de8a55); }
-.descent-words { width: var(--col); margin: 0 auto; }
-.descent h2 { max-width: 15.5em; font-size: var(--head); font-weight: 560; line-height: 1.08; letter-spacing: -.022em; font-variation-settings: "opsz" 72; text-wrap: balance; text-shadow: 0 0 1.2em rgb(6 14 40 / .5); }
-.descent h2 span { display: block; }
-.descent h2 span + span { margin-top: .5em; color: rgb(255 255 255 / .86); }
-.flown .descent { height: 430vh; margin-top: -100vh; padding: 0; background: none; pointer-events: none; }
-.flown .descent-words { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: start; padding-top: clamp(6.5rem, 19vh, 11rem); }
-.flown .descent h2 { display: grid; }
-.flown .descent h2 span { grid-area: 1 / 1; margin: 0; color: #fff; }
-.flown .descent h2 span { opacity: var(--said, 0); transform: translate3d(0, var(--shift, 0), 0); will-change: opacity, transform; }
 
-/* ---- The ground: a dark, quiet page ---- */
-.ground { position: relative; background: var(--page); }
-.skyline { position: absolute; left: 0; bottom: calc(100% - 1px); width: 100%; height: clamp(3rem, 8.4vw, 7.5rem); fill: var(--page); }
-.band { width: var(--col); margin: 0 auto; padding: clamp(5rem, 15vh, 9.5rem) 0 0; }
-.band:last-child { padding-bottom: clamp(6rem, 18vh, 11rem); }
+/* ---- The legs of the flight. Without it each stands on the colour of its hour, one under the other. ---- */
+.leg { position: relative; padding: clamp(5rem, 15vh, 9rem) 0; background: var(--ground, #0b1326); }
+.leg-in { width: var(--col); margin: 0 auto; }
+.name { --ground: linear-gradient(#070d1c, #14224c 45%, #1c2f63); }
+.story { --ground: linear-gradient(#1c2f63, #1b2a55); }
+.send { --ground: linear-gradient(#1b2a55, #1a2444); }
+.route { --ground: linear-gradient(#1a2444, #1a1d38); }
+.waits { --ground: linear-gradient(#1a1d38, #14172c); }
+.works { --ground: linear-gradient(#14172c, #0c0f1c); }
+.last { --ground: #0c0f1c; }
 .kicker { font-size: .8125rem; font-weight: 620; font-stretch: 106%; letter-spacing: .1em; text-transform: uppercase; color: var(--mark-2-on-ink); }
-.band h2 { margin-top: .85rem; max-width: 17em; font-size: var(--head); font-weight: 560; line-height: 1.07; letter-spacing: -.022em; font-variation-settings: "opsz" 72; text-wrap: balance; }
-.band-head > p:not(.kicker), .pair p, .notes p { color: var(--soft); text-wrap: pretty; }
-.band-head > p:not(.kicker) { max-width: 33em; margin-top: 1.35rem; font-size: clamp(1.0625rem, 1rem + .24vw, 1.1875rem); }
-.band-head a, .notes a { color: #fff; }
-.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.75rem clamp(2rem, 4vw, 4rem); margin-top: clamp(3rem, 8vh, 4.5rem); padding-top: 1.75rem; border-top: 1px solid var(--hair); font-size: .9375rem; line-height: 1.5; }
-.notes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.notes b { display: block; margin-bottom: .3rem; font-weight: 560; color: #fff; }
-.notes a { display: inline-block; margin-right: 1.5em; font-weight: 540; }
-@media (max-width: 767px) { .notes, .notes.two { grid-template-columns: minmax(0, 1fr); } }
+.leg h2 { max-width: 17em; font-size: var(--head); font-weight: 560; line-height: 1.07; letter-spacing: -.022em; font-variation-settings: "opsz" 72; text-wrap: balance; }
+.kicker + h2 { margin-top: .85rem; }
+.band-head > p:not(.kicker), .works-part > p:not(.kicker), .notes p { color: rgb(255 255 255 / .84); text-wrap: pretty; }
+.band-head > p:not(.kicker), .works-part > p:not(.kicker) { max-width: 31em; margin-top: 1.25rem; font-size: clamp(1.0625rem, 1rem + .24vw, 1.1875rem); }
+.leg .links { display: flex; flex-wrap: wrap; gap: .4em 1.75em; margin-top: 1.1rem; font-size: 1rem; font-weight: 540; color: #fff; }
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem clamp(2rem, 4vw, 4rem); margin-top: clamp(2rem, 5vh, 3rem); font-size: .9375rem; line-height: 1.5; }
+.notes b { display: block; margin-bottom: .25rem; font-weight: 560; color: #fff; }
+@media (max-width: 767px) { .notes { grid-template-columns: minmax(0, 1fr); } }
 
-/* A display: a thin dark frame around its screen. Everything on the screen is counted in hundredths of its shorter
-   side, as the display itself counts, so the face is the real one at any size. */
-/* A display: a thin dark frame around its screen, standing in the same morning. Everything on the screen is counted
-   in hundredths of its height, as the display itself counts, so the face is the real one at any size. */
+/* With the flight the legs stand in the air, apart from each other, and their words come and go with the camera's
+   holds (--said, from land.ts). A leg whose content fits the window is held still for a while. */
+.flown .leg { padding: 0; background: none; margin-top: var(--gap, 38vh); }
+.flown .leg-in { opacity: var(--said, 1); will-change: opacity; }
+.flown .leg:not(.story, .name, .last) { min-height: 100vh; min-height: 100svh; display: grid; align-content: center; padding: clamp(4.5rem, 10vh, 6rem) 0 clamp(2rem, 6vh, 4rem); }
+.flown .leg.held { height: calc(100vh + var(--hold, 30vh)); min-height: 0; display: block; padding: 0; }
+.flown .leg.held > .leg-in { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: center; padding: clamp(4.5rem, 10vh, 6rem) 0 clamp(1.5rem, 4vh, 3rem); }
+
+/* What the name means, said once on the way down. */
+.name h2 { max-width: 15.5em; }
+.name h2 span { display: block; }
+.name h2 span + span { margin-top: .5em; color: rgb(255 255 255 / .86); }
+.flown .name { height: 150vh; margin-top: -62vh; pointer-events: none; }
+.flown .name .leg-in { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: start; padding-top: clamp(6.5rem, 21vh, 12rem); opacity: 1; }
+.flown .name h2 { display: grid; text-shadow: 0 0 1.4em rgb(10 22 60 / .55); }
+.flown .name h2 span { grid-area: 1 / 1; margin: 0; color: #fff; opacity: var(--said, 0); transform: translate3d(0, var(--shift, 0), 0); will-change: opacity, transform; }
+
+/* A display: a thin dark frame around its screen. Everything on the screen is counted in hundredths of its height,
+   as the display itself counts, so the face is the real one at any size. */
 .display { --u: .5625cqw; }
 .frame {
   padding: clamp(3px, .4vw, 7px); border-radius: clamp(6px, .75vw, 12px); background: #0a0e14;
@@ -384,12 +374,12 @@ form.code .code-says:empty { margin-top: 0; }
 /* On a small screen the first moment is close to the card, where the code is. */
 @media (max-width: 899px) { .story[data-step="1"] .home { transform: scale(1.75); } }
 /* The code somebody typed arrives as a trail, and its light is the light in the code on the card. */
-.arrive { --trail: 12 24 38; }
-.arrive .flight-trail { top: -2px; height: 4px; opacity: .6; }
-.arrive .flight-light { left: -5px; top: -5px; width: 10px; height: 10px; box-shadow: 0 0 10px 1px rgb(20 184 166 / .5); }
+.arrive { position: fixed; z-index: 4; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; }
+.arrive-trail { position: absolute; left: 0; top: -2px; width: var(--reach, 0); height: 4px; background: linear-gradient(90deg, rgb(255 255 255 / 0), #fff 60%); clip-path: polygon(0 50%, 100% 0, 100% 100%); transform-origin: 0 50%; transform: scaleX(0); }
+.arrive-light { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--colour-signal); box-shadow: 0 0 12px 2px rgb(20 184 166 / .8); }
 .arrive.go { visibility: visible; animation: gone 1ms linear 1150ms forwards; }
-.arrive.go .flight-trail { animation: reach 820ms var(--motion-ease-both) forwards, fade 320ms linear 820ms forwards; }
-.arrive.go .flight-light { animation: fly 820ms var(--motion-ease-both) forwards, fade 200ms linear 940ms forwards; }
+.arrive.go .arrive-trail { animation: reach 820ms var(--motion-ease-both) forwards, fade 320ms linear 820ms forwards; }
+.arrive.go .arrive-light { animation: fly 820ms var(--motion-ease-both) forwards, fade 200ms linear 940ms forwards; }
 .story[data-step="2"] .face-code .code-dash::after { animation: landed 700ms var(--motion-ease-out) 800ms; }
 @keyframes fade { to { opacity: 0; } }
 @keyframes gone { to { visibility: hidden; } }
@@ -398,10 +388,9 @@ form.code .code-says:empty { margin-top: 0; }
 .display { width: 100%; max-width: none; }
 .display.tall { --u: 1cqw; }
 .display.tall .screen { aspect-ratio: 9 / 16; }
-
 /* ---- How it works: the display, and the device that sends to it ---- */
-.story { padding-top: clamp(4rem, 12vh, 8rem); width: min(78rem, 100vw - 2 * var(--edge)); }
-.story-pin { display: grid; gap: clamp(2rem, 6vh, 3.5rem); }
+.story-pin { width: min(78rem, 100vw - 2 * var(--edge)); margin: 0 auto; }
+.story-pin { opacity: var(--said, 1); display: grid; gap: clamp(2rem, 6vh, 3.5rem); }
 .story h2 { font-size: clamp(1.5rem, 6.4vw, 2.125rem); line-height: 1.14; white-space: nowrap; }
 .story h2 span { display: block; transition: color var(--motion-base) linear; }
 .story[data-step] h2 span { color: rgb(255 255 255 / .5); }
@@ -446,8 +435,7 @@ form.code .code-says:empty { margin-top: 0; }
   .scene { padding-bottom: 11.4rem; }
   .hand { position: absolute; left: -2.5rem; bottom: 0; margin: 0; }
 }
-.told .story { padding-top: 0; height: 330vh; }
-.told .send { padding-top: 2vh; }
+.told .story { --gap: 0vh; height: 245vh; }
 .told .story-pin { position: sticky; top: 0; height: 100vh; height: 100svh; align-content: center; }
 @media (max-width: 1199px) {
   .story .display { max-width: calc(50vh * 16 / 9); }
@@ -456,9 +444,11 @@ form.code .code-says:empty { margin-top: 0; }
   .told .story .aside { display: none; }
   .hand { width: min(100%, 19rem); margin-top: .9rem; }
 }
+.story h2 { max-width: none; }
+.story .aside { color: rgb(255 255 255 / .84); }
 
 /* ---- What you can send ---- */
-.send-grid { display: grid; gap: clamp(2rem, 6vh, 3rem); margin-top: clamp(2.5rem, 7vh, 4rem); }
+.send-grid { display: grid; gap: clamp(1.5rem, 4vh, 2.5rem); margin-top: clamp(1.75rem, 4.5vh, 3rem); }
 .kinds { display: flex; flex-wrap: wrap; gap: .1rem 1.5rem; margin: 0; padding: 0; list-style: none; }
 .kinds button {
   position: relative; padding: .28rem 0; border: 0; background: none; color: rgb(255 255 255 / .56); cursor: pointer;
@@ -520,38 +510,37 @@ form.code .code-says:empty { margin-top: 0; }
   .send-show { padding-bottom: 3rem; }
   .says { position: absolute; left: -3.5rem; bottom: 0; margin: 0; }
 }
+.send .display { max-width: calc(52vh * 16 / 9); }
+@media (min-width: 900px) { .send-show { justify-self: end; width: min(100%, calc(52vh * 16 / 9 + 3.5rem)); padding-left: 3.5rem; } .says { left: 0; } }
 
-/* ---- How it gets there ---- */
-.way { margin-top: clamp(2rem, 6vh, 3.5rem); }
+
+/* ---- How it gets there: a trail from your device to the display, over the land, and the service under it ---- */
+.way { margin-top: clamp(1rem, 3vh, 2rem); }
 .way svg { display: block; width: 100%; height: auto; overflow: visible; }
-.way-stars { opacity: .5; }
-.way-land { fill: url(#way-ground); }
-.way-glow { fill: none; stroke: #fff; stroke-width: 14; stroke-linecap: round; opacity: calc(.07 * var(--sealed, 1)); filter: blur(6px); }
-.way-end rect { fill: #0a1420; stroke: rgb(255 255 255 / .34); stroke-width: 1.2; }
+.way-tall { display: none; }
+@media (max-width: 699px) { .way-wide { display: none; } .way-tall { display: block; max-width: 26rem; margin: 0 auto; } }
+.way-ground { stroke: rgb(255 255 255 / .22); stroke-width: 1; }
+.way-end rect { fill: #0a1220; stroke: rgb(255 255 255 / .5); stroke-width: 1.2; }
 .way-end .lit { fill: #1d3b63; stroke: none; }
-.way-tv .lit { fill: #ce8a5c; fill-opacity: calc(.25 + .75 * var(--arc, 1)); }
-.way-end path, .way-mid path { fill: none; stroke: rgb(255 255 255 / .34); stroke-width: 1.2; stroke-linecap: round; }
-.way-mid circle { fill: #0a1420; stroke: rgb(255 255 255 / .6); stroke-width: 1.2; }
-.way-hello { fill: none; stroke: rgb(255 255 255 / .5); stroke-width: 1.2; stroke-linecap: round; stroke-dasharray: .004 .022; opacity: var(--hello, 1); }
-.way-arc { fill: none; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: calc(1 - var(--arc, 1)); }
-.way-head { fill: var(--mark-2-on-ink); offset-path: path("M190 300Q560 -60 930 300"); offset-distance: calc(var(--arc, 1) * 100%); filter: drop-shadow(0 0 5px rgb(45 212 191 / .9)); }
-.way-words text { fill: #fff; font-size: 15px; font-weight: 540; }
-.way-words .soft { fill: var(--soft); font-weight: 450; }
-.way-words .small { font-size: 13.5px; }
+.way-tv .lit { fill: #d59a6c; opacity: calc(.2 + .8 * var(--played, 1)); }
+.way-end path, .way-mid path { fill: none; stroke: rgb(255 255 255 / .5); stroke-width: 1.2; stroke-linecap: round; }
+.way-mid circle { fill: #0a1220; stroke: rgb(255 255 255 / .7); stroke-width: 1.2; }
+.way-hello { fill: none; stroke: rgb(255 255 255 / .62); stroke-width: 1.3; stroke-linecap: round; stroke-dasharray: 1 7; opacity: var(--hello, 1); }
+.way-glow { fill: none; stroke: #fff; stroke-width: 12; stroke-linecap: round; opacity: calc(.08 * var(--sealed, 1)); filter: blur(6px); }
+.way-arc { fill: none; stroke-width: 2.6; stroke-linecap: round; }
+/* The trail is drawn by uncovering it from the left: two layers moved against each other, so nothing but transforms change while the page moves. */
+.way-wide, .way-tall { position: relative; }
+.way-cover { position: absolute; inset: 0; overflow: hidden; pointer-events: none; transform: translate3d(calc((var(--cut, 1) - 1) * 100%), 0, 0); }
+.way-cover > div { transform: translate3d(calc((1 - var(--cut, 1)) * 100%), 0, 0); }
+.way-head { fill: var(--mark-2-on-ink); filter: drop-shadow(0 0 5px rgb(45 212 191 / .9)); transform: translate(var(--hx, 0), var(--hy, 0)); opacity: var(--lit, 0); }
+.way text { fill: #fff; font-size: 15px; font-weight: 540; }
+.way .soft { fill: rgb(255 255 255 / .8); font-weight: 450; }
+.way .small { font-size: 13.5px; }
 .way-says-hello { opacity: var(--hello, 1); }
 .way-says-sealed { opacity: var(--sealed, 1); }
-.way-key { display: none; }
-@media (max-width: 699px) {
-  .way-words { display: none; }
-  .way-key { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: .5rem; margin-top: .6rem; font-size: .8125rem; line-height: 1.3; font-weight: 540; text-align: center; }
-  .way-key span:first-child { text-align: left; } .way-key span:last-child { text-align: right; }
-  .way-key .soft { color: var(--soft); font-weight: 450; }
-  .way-arc { stroke-width: 5; }
-  .way-hello { stroke-width: 2.4; }
-}
 
 /* ---- The sky a display shows while it waits ---- */
-.skies { position: relative; margin-top: clamp(2.5rem, 7vh, 4rem); padding: 0 0 clamp(3.5rem, 9vw, 6rem); }
+.skies { position: relative; margin-top: clamp(1.5rem, 4vh, 2.5rem); width: min(100%, calc(50vh * 16 / 9 / .773)); }
 .skies { display: grid; grid-template-columns: minmax(0, 1fr) 19.5%; column-gap: 3.2%; align-items: center; }
 .skies .display.tall { transform: translate3d(0, var(--lift, 0), 0); }
 .dial { grid-column: 1; }
@@ -575,7 +564,7 @@ form.code .code-says:empty { margin-top: 0; }
 .skies .screen :is(.face-name, .face-now) { color: #fff; transition: color 900ms linear; }
 .skies:is([data-hour="dawn"], [data-hour="day"], [data-hour="gold"], [data-hour="dusk"]) .face-now { color: rgb(var(--dark)); }
 /* The day, and where in it the display is. */
-.dial { position: relative; display: flex; justify-content: space-between; width: 100%; margin-top: 1.6rem; padding-top: .9rem; border-top: 1px solid var(--hair); font-size: .8125rem; font-weight: 540; color: rgb(255 255 255 / .56); }
+.dial { position: relative; display: flex; justify-content: space-between; width: 100%; margin-top: 1.25rem; padding-top: .8rem; border-top: 1px solid rgb(255 255 255 / .2); font-size: .8125rem; font-weight: 540; color: rgb(255 255 255 / .72); }
 .dial span { transition: color var(--motion-base) linear; }
 .dial i { position: absolute; left: 0; top: -1px; width: 20%; height: 1px; background: var(--colour-signal); box-shadow: 0 0 .5rem rgb(20 184 166 / .9); transition: transform 700ms var(--motion-ease-both); transform: translate3d(calc(var(--at, 0) * 100%), 0, 0); }
 .skies[data-hour="dawn"] .dial [data-sky="dawn"], .skies[data-hour="day"] .dial [data-sky="day"], .skies[data-hour="gold"] .dial [data-sky="gold"],
@@ -588,41 +577,17 @@ form.code .code-says:empty { margin-top: 0; }
   .dial { margin-top: 2rem; }
 }
 
-/* ---- What it runs on ---- */
-/* Three lists, as a board has them: a name, and how far it is. */
-.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(2.5rem, 5vw, 6rem); align-items: start; margin-top: clamp(3rem, 8vh, 4.5rem); }
-.where h3 { padding-bottom: .8rem; border-bottom: 1px solid rgb(var(--ink) / .2); font-size: .9375rem; font-weight: 500; line-height: 1.4; color: rgb(var(--ink) / .7); }
-.where ul { list-style: none; margin: .45rem 0 0; padding: 0; }
-.where li { display: flex; justify-content: space-between; align-items: baseline; column-gap: 1rem; padding: .42rem 0; }
-.where .name { font-size: 1.125rem; font-weight: 540; letter-spacing: -.006em; line-height: 1.35; text-decoration: none; }
-.where .name:hover { text-decoration: underline; }
-.where .state { flex: none; font-size: .875rem; font-weight: 500; white-space: nowrap; color: rgb(var(--ink) / .86); }
-.where li[data-state="building"] :is(.name, .state) { font-weight: 450; color: rgb(var(--ink) / .7); }
-/* The light is on where it works. The lights stand in one line down the edge. */
-.where .state::after { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-left: .7em; border-radius: 50%; vertical-align: .04em; }
-.where li[data-state="today"] .state::after { background: var(--colour-signal); box-shadow: 0 0 .6em rgb(20 184 166 / .8); }
-.where li[data-state="testing"] .state::after { box-shadow: inset 0 0 0 1.5px var(--colour-signal); }
-.where li[data-state="building"] .state::after { box-shadow: inset 0 0 0 1.5px rgb(var(--ink) / .4); }
-.where code { font: inherit; }
-@media (max-width: 1199px) {
-  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 2.75rem; }
-  .where:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
-}
-@media (max-width: 699px) {
-  .board { grid-template-columns: minmax(0, 1fr); }
-  .where:nth-child(2) { grid-column: auto; grid-row: auto; }
-}
-.board { --ink: var(--light); margin-top: clamp(2.5rem, 7vh, 4rem); }
-.where h3 { font-size: .8125rem; font-weight: 620; font-stretch: 106%; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); border-bottom-color: var(--hair); }
+/* ---- Where it works, and that it is open: two short columns on the dark land ---- */
+.works .leg-in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.5rem clamp(2.5rem, 6vw, 6rem); align-items: start; }
+@media (max-width: 899px) { .works .leg-in { grid-template-columns: minmax(0, 1fr); } }
+.works-part { scroll-margin-top: 5rem; }
+.works h2 { font-size: clamp(1.75rem, 1.3rem + 1.5vw, 2.5rem); }
+.tested { margin: 1.5rem 0 0; padding: 0; list-style: none; max-width: 31em; font-size: 1rem; line-height: 1.5; color: rgb(255 255 255 / .84); }
+.tested li + li { margin-top: .5rem; }
+.tested b { font-weight: 560; color: #fff; }
+.tested code { font: inherit; }
 
-/* ---- Open, and yours to run ---- */
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.5rem clamp(2rem, 4vw, 4rem); margin-top: clamp(2.5rem, 7vh, 4rem); }
-@media (max-width: 899px) { .pair { grid-template-columns: minmax(0, 1fr); } }
-.pair > div { display: flex; flex-direction: column; min-width: 0; scroll-margin-top: 4rem; }
-.pair h3 { font-size: 1.5rem; font-weight: 560; line-height: 1.15; letter-spacing: -.016em; font-variation-settings: "opsz" 72; }
-.pair p { margin-top: .8rem; max-width: 30em; }
-.pair .links { display: flex; flex-wrap: wrap; gap: .4em 1.75em; margin-top: 1.25rem; font-weight: 540; color: #fff; }
-figure.code { order: 3; margin-top: 1.5rem; border-radius: 12px; background: #091320; box-shadow: inset 0 0 0 1px var(--hair); }
+figure.code { max-width: 31rem; margin-top: 1.5rem; border-radius: 12px; background: #091320; box-shadow: inset 0 0 0 1px var(--hair); }
 .pair .links { order: 4; }
 figure.code pre { overflow-x: auto; padding: 1.2rem 1.35rem; font: 430 .8125rem / 1.7 var(--mono); font-variant-ligatures: none; tab-size: 2; color: #dbe6ee; }
 figure.code pre:focus-visible { outline-offset: 2px; }
@@ -630,28 +595,39 @@ figure.code code { font: inherit; }
 figure.code .c { color: var(--soft); }
 figure.code .s, figure.code .k { color: var(--mark-1-on-ink); }
 
-/* ---- The end: the ground lets go of the sky, and the code is asked for once more ---- */
-.last { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; background: #0b1022; }
-.flown .last { background: none; }
-.ground::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 34vh; background: linear-gradient(var(--page), rgb(12 24 38 / .86) 30%, rgb(12 24 38 / .4) 70%, transparent); pointer-events: none; }
-form.code-again { position: relative; margin: auto; padding: 22vh 0 6vh; width: min(var(--col), calc(var(--size) * 7.4)); }
-.last footer { width: var(--col); margin: 0 auto; padding: 2.5rem 0 max(2rem, env(safe-area-inset-bottom)); font-size: .9375rem; border-top: 1px solid var(--hair); }
+/* ---- The end: the house at nightfall, in through its window, and the display on the wall with the code once more ---- */
+.last { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; }
+.last .leg-in { display: grid; justify-items: center; gap: clamp(2rem, 6vh, 3.5rem); margin: auto; padding: 2rem 0; text-align: left; }
+.wall { width: min(100%, 44rem, calc(46vh * 16 / 9)); }
+.wall .frame { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09), 0 0 0 1px #000, 0 0 9rem 1rem rgb(70 100 190 / .16), 0 3rem 5rem -2rem rgb(0 0 0 / .8); }
+.home-wall { background: #1a2a52; }
+.last.lit .home-wall, html:not(.flown) .home-wall { background-image: url("../assets/sky-dusk-wide.webp"); }
+.home-wall :is(.face-name, .face-now) { color: #fff; }
+.last-words { width: min(100%, 44rem); }
+.last h2 { font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2.125rem); }
+.last form.code { margin-top: 1.75rem; }
+.approach { display: none; }
+.flown .last { --gap: 0vh; }
+.flown .last .approach { display: block; height: 95vh; }
+.flown .last .leg-in { min-height: 100vh; min-height: 100svh; margin: 0 auto; align-content: center; padding: clamp(4.5rem, 10vh, 6rem) 0 2rem; }
+/* In the room the display on the wall is the picture's own, and the page lays its face over it (land.ts). */
+.flown.roomy .wall { visibility: hidden; }
+.last footer { width: var(--col); margin: 0 auto; padding: 2.25rem 0 max(2rem, env(safe-area-inset-bottom)); font-size: .9375rem; }
+.flown .last footer { opacity: var(--said, 1); }
 .last footer .logo svg { height: 1.75rem; }
-.last footer p { margin-top: 1.25rem; color: rgb(255 255 255 / .74); }
+.last footer p { margin-top: 1.25rem; color: rgb(255 255 255 / .8); }
 footer nav { display: flex; flex-wrap: wrap; gap: .5em clamp(1.25rem, 2.4vw, 2.5rem); margin-top: 1rem; font-weight: 540; }
 
 @media (prefers-reduced-motion: reduce) {
-  .code-dash::before, .code-dash::after, .code-box input:placeholder-shown ~ .code-caret, .air-trail, .down svg, .hand-typed > i { animation: none; }
+  .code-dash::before, .code-dash::after, .code-box input:placeholder-shown ~ .code-caret, .air-trail, .down-tip, .hand-typed > i { animation: none; }
   .code-go, .code-line, .home, .home > *, .story h2 span, .hours i, .dial i, .send-show .screen > .kind, .hand-page > * { transition: none; }
   .flying .code-line::after { animation: none; }
+  .air-stills img { transition: opacity 500ms linear; }
 }
 @media (forced-colors: active) {
-  .code-shadow { visibility: hidden; }
+  .code-shadow, .code-ghost { visibility: hidden; }
   .code-line, .code-caret { background: CanvasText; opacity: 1; }
 }
-.air-shreds { left: -25% !important; top: -160% !important; width: 150%; height: 420%; opacity: 0; }
-@media (orientation: portrait) { .air-shreds { left: -150% !important; width: 400%; } }
 /* A very large window: everything a little larger, so that the page does not become a column in a field. */
 @media (min-width: 1800px) and (min-height: 1000px) { html { font-size: 112.5%; } }
-.skyline .far { fill: #0a1420; opacity: .82; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }

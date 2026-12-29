@@ -1,312 +1,83 @@
 {
-  "about": "The flight of the landing page, from the edge of space down to a town on a coast at dusk. One camera, moved by how far the page has been scrolled. `at` runs from 0 (the top of the page) to 1 (the ground comes up over the picture). Between keys, height is eased in its logarithm and everything else as it is. Lengths are kilometres, angles degrees. Pitch is up from level, bearing is right of straight ahead. The painted stand-in in flight.ts reads this file, and a real sky should read the same one.",
-  "camera": {
-    "fovVertical": 60,
-    "note": "From top to foot of the window, on a desk and on a phone alike. A tall window sees less to the sides, so there the flight begins higher up, where the world is rounder: the `tall` values of the first keys."
-  },
-  "scroll": {
-    "windows": 3.4,
-    "note": "How many heights of the window the page is moved through between at 0 and at 1. The first window is the first screen."
-  },
-  "world": {
-    "radius": 6371,
-    "sun": {
-      "bearing": 14,
-      "note": "Just set. Its place on the horizon is 14 degrees right of ahead, and the light at the edge of the world is warmest there."
+  "about": "The flight of the landing page, in the metres of the real world (sky/drafts/world): x east and z south of the harbour town, height above the ground there. Bearings run from north through east. Above the clouds (sky/drafts/three) the place is the eye above the sea. One evening: the sun goes down on the way.",
+  "house": { "at": [646.5, 288.7], "faces": 231.8, "window": "5 m in front of the middle of the house, 2.5 m above its floor" },
+  "stations": [
+    {
+      "id": "rim", "draft": "page", "tone": "#04070d",
+      "focus": { "wide": [0.5, 0.84], "tall": [0.5, 0.84] }, "dim": { "wide": 0, "tall": 0 }, "travel": 0,
+      "says": "The edge of the world from very high, almost black above, with the thin light of the air on it and one warm place where the sun has gone. Drawn by the stylesheet, so that it is there before any script."
     },
-    "deck": {
-      "base": 8.8,
-      "top": 10,
-      "cover": 0.62,
-      "note": "One broken deck of cloud, lit pink from under the horizon. The camera goes through it between at 0.56 and 0.70."
+    {
+      "id": "tops", "draft": "three", "tone": "#31457c",
+      "scene": "deck", "sun": [250, 4], "exposure": 9,
+      "wide": { "at": [0, 6200, 0], "look": [0, 7], "fov": 55 },
+      "tall": { "at": [0, 6200, 0], "look": [0, 12], "fov": 80 },
+      "focus": { "wide": [0.5, 0.66], "tall": [0.5, 0.7] }, "dim": { "wide": 0, "tall": 0.12 }, "travel": 0.14,
+      "says": "Above the clouds in the last sun. The upper two thirds are deep, calm sky: the name is explained there, and the display and the page that sends stand in it."
     },
-    "aircraft": {
-      "height": 11,
-      "note": "Crosses from left to right, above the deck. Seen from far above it is a scratch in the light at the edge of the world. Under the deck its trail lies across the sky overhead."
+    {
+      "id": "cloud", "draft": "three", "tone": "#6d7390",
+      "scene": "deck", "sun": [250, 4], "exposure": 9,
+      "wide": { "at": [0, 3600, -2000], "look": [0, -10], "fov": 55 },
+      "tall": { "at": [0, 3600, -2000], "look": [0, -10], "fov": 80 },
+      "focus": { "wide": [0.5, 0.5], "tall": [0.5, 0.5] }, "dim": { "wide": 0, "tall": 0 }, "travel": 0.3,
+      "says": "Down through the clouds. Nothing is said."
     },
-    "ground": {
-      "note": "A coast that runs away to the right, sea on the left. A small town on a bay, 17 km ahead of where the camera comes out of the cloud and 1.5 km to the right. Its lights are on. Two villages further along the coast, and a road between them.",
-      "town": {
-        "ahead": 17,
-        "right": 1.5
-      }
+    {
+      "id": "sea", "draft": "world", "tone": "#4a4f78",
+      "sun": [300, 5], "exposure": 2.3,
+      "wide": { "at": [-2432, 1500, 8746], "look": [20, -10], "fov": 50 },
+      "tall": { "at": [-2432, 1500, 8746], "look": [20, -14], "fov": 78 },
+      "focus": { "wide": [0.52, 0.5], "tall": [0.5, 0.42] }, "dim": { "wide": 0.3, "tall": 0.45 }, "travel": 0.12,
+      "says": "Out under the clouds, the estuary ahead and the sea below in the evening light. The sea is the dark, calm part."
+    },
+    {
+      "id": "dusk", "draft": "world", "tone": "#3b2f52",
+      "sun": [305, -1.5], "exposure": 18,
+      "wide": { "at": [-1075, 420, 2746], "look": [35, -4], "fov": 50 },
+      "tall": { "at": [-1075, 420, 2746], "look": [35, -6], "fov": 78 },
+      "focus": { "wide": [0.55, 0.48], "tall": [0.5, 0.45] }, "dim": { "wide": 0.3, "tall": 0.45 }, "travel": 0.12,
+      "says": "Low over the water at sunset, the town across it. The trail from the device to the display is drawn over this horizon."
+    },
+    {
+      "id": "town", "draft": "world", "tone": "#2c2440",
+      "sun": [308, -4], "exposure": 100,
+      "wide": { "at": [-202, 160, 1137], "look": [45, -6], "fov": 50 },
+      "tall": { "at": [-202, 160, 1137], "look": [45, -9], "fov": 78 },
+      "focus": { "wide": [0.55, 0.45], "tall": [0.5, 0.42] }, "dim": { "wide": 0.35, "tall": 0.5 }, "travel": 0.12,
+      "says": "Over the town as its lamps come on."
+    },
+    {
+      "id": "field", "draft": "world", "tone": "#17131f",
+      "sun": [310, -5.5], "exposure": 135,
+      "wide": { "at": [447, 22, 456], "look": [50, -3], "fov": 50 },
+      "tall": { "at": [447, 22, 456], "look": [50, -5], "fov": 78 },
+      "focus": { "wide": [0.5, 0.4], "tall": [0.5, 0.36] }, "dim": { "wide": 0.2, "tall": 0.3 }, "travel": 0.14,
+      "says": "The dark field under the house at the edge of the town. The quiet parts stand on this ground."
+    },
+    {
+      "id": "house", "draft": "world", "tone": "#0d0c14",
+      "sun": [312, -6.5], "exposure": 150,
+      "wide": { "at": [611, 3.2, 317], "look": [51.8, 0], "fov": 42 },
+      "tall": { "at": [611, 3.2, 317], "look": [51.8, 0], "fov": 62 },
+      "focus": { "wide": [0.5, 0.44], "tall": [0.5, 0.47] }, "dim": { "wide": 0, "tall": 0 }, "travel": 0.5,
+      "says": "The house at nightfall, one window lit. The camera goes to that window."
+    },
+    {
+      "id": "window", "draft": "world", "tone": "#3a2f22",
+      "sun": [312, -6.5], "exposure": 150,
+      "wide": { "at": [639.4, 2.6, 294.3], "look": [51.8, 0], "fov": 42 },
+      "tall": { "at": [639.4, 2.6, 294.3], "look": [51.8, 0], "fov": 62 },
+      "focus": { "wide": [0.5, 0.6], "tall": [0.5, 0.55] }, "dim": { "wide": 0, "tall": 0 }, "travel": 0.6,
+      "says": "At the glass: the room, and the display on its far wall."
+    },
+    {
+      "id": "room", "draft": "world", "tone": "#2a2118",
+      "sun": [312, -6.5], "exposure": 150,
+      "wide": { "at": [643.7, 2.4, 290.9], "look": [51.8, 0], "fov": 50 },
+      "tall": { "at": [643.7, 2.4, 290.9], "look": [51.8, 0], "fov": 70 },
+      "focus": { "wide": [0.5, 0.5], "tall": [0.5, 0.4] }, "dim": { "wide": 0.5, "tall": 0.6 }, "travel": 0.06,
+      "says": "Indoors. The display on the wall shows its code, and the box for the code stands under it."
     }
-  },
-  "keys": [
-    {
-      "at": 0,
-      "name": "The edge of space",
-      "height": 120,
-      "pitch": 10.4,
-      "advance": 0,
-      "sunHeight": -3,
-      "aircraft": {
-        "distance": 1050,
-        "bearing": -17,
-        "trail": 190,
-        "tilt": -3.2
-      },
-      "calm": {
-        "desk": [
-          0.08,
-          0.2,
-          0.84,
-          0.5
-        ],
-        "phone": [
-          0.05,
-          0.12,
-          0.9,
-          0.62
-        ],
-        "note": "x, y, width, height in parts of the window: keep this part of the picture quiet and dark enough for white words"
-      },
-      "words": "The code box on the left, the headline on the right, both over black sky. The edge of the world is at 0.84 of the height, and 'Scroll down to learn more' stands on it in the middle.",
-      "tall": {
-        "height": 400,
-        "pitch": 1.6,
-        "aircraft": {
-          "distance": 1900,
-          "bearing": -13,
-          "trail": 330,
-          "tilt": -2
-        }
-      }
-    },
-    {
-      "at": 0.16,
-      "name": "Falling",
-      "height": 70,
-      "pitch": 6,
-      "advance": 0,
-      "sunHeight": -3.4,
-      "aircraft": {
-        "distance": 620,
-        "bearing": -13,
-        "trail": 120,
-        "tilt": -3
-      },
-      "calm": {
-        "desk": [
-          0.08,
-          0.14,
-          0.7,
-          0.36
-        ],
-        "phone": [
-          0.05,
-          0.12,
-          0.9,
-          0.36
-        ],
-        "note": "x, y, width, height in parts of the window: keep this part of the picture quiet and dark enough for white words"
-      },
-      "words": "Nothing is said yet: the first screen is still leaving.",
-      "tall": {
-        "height": 150,
-        "pitch": 2.5,
-        "aircraft": {
-          "distance": 900,
-          "bearing": -10,
-          "trail": 160,
-          "tilt": -2
-        }
-      }
-    },
-    {
-      "at": 0.32,
-      "name": "Blue comes back",
-      "height": 28,
-      "pitch": -2,
-      "advance": 0,
-      "sunHeight": -3.8,
-      "aircraft": {
-        "distance": 240,
-        "bearing": -3,
-        "trail": 60,
-        "tilt": -2
-      },
-      "calm": {
-        "desk": [
-          0.08,
-          0.14,
-          0.7,
-          0.3
-        ],
-        "phone": [
-          0.05,
-          0.12,
-          0.9,
-          0.3
-        ],
-        "note": "x, y, width, height in parts of the window: keep this part of the picture quiet and dark enough for white words"
-      },
-      "words": "First sentence: A contrail is the line an aircraft draws across the sky. It arrives between 0.2 and 0.27 and leaves between 0.36 and 0.42, over the deep sky above the horizon."
-    },
-    {
-      "at": 0.46,
-      "name": "Over the deck",
-      "height": 13,
-      "pitch": -11.5,
-      "advance": 1,
-      "sunHeight": -4.2,
-      "aircraft": {
-        "distance": 42,
-        "bearing": 4,
-        "trail": 13,
-        "tilt": -1
-      },
-      "calm": null,
-      "words": "Nothing is said. The deck fills the lower two thirds, the aircraft crosses just under the horizon."
-    },
-    {
-      "at": 0.56,
-      "name": "Touching the tops",
-      "height": 10.6,
-      "pitch": -11,
-      "advance": 2.5,
-      "sunHeight": -4.5,
-      "aircraft": {
-        "distance": 15,
-        "bearing": 10,
-        "trail": 9,
-        "tilt": 2
-      },
-      "calm": null,
-      "words": "Nothing is said."
-    },
-    {
-      "at": 0.64,
-      "name": "In cloud",
-      "height": 9.3,
-      "pitch": -6,
-      "advance": 4,
-      "sunHeight": -4.8,
-      "aircraft": {
-        "distance": 12,
-        "bearing": 12,
-        "trail": 10,
-        "tilt": 6
-      },
-      "calm": null,
-      "words": "Nothing can be seen but cloud going by."
-    },
-    {
-      "at": 0.72,
-      "name": "Out under it",
-      "height": 7.6,
-      "pitch": 6,
-      "advance": 6,
-      "sunHeight": -5,
-      "aircraft": {
-        "distance": 6,
-        "bearing": 14,
-        "trail": 12,
-        "tilt": -6
-      },
-      "calm": {
-        "desk": [
-          0.08,
-          0.14,
-          0.7,
-          0.3
-        ],
-        "phone": [
-          0.05,
-          0.12,
-          0.9,
-          0.3
-        ],
-        "note": "x, y, width, height in parts of the window: keep this part of the picture quiet and dark enough for white words"
-      },
-      "words": "Nothing is said yet. The aircraft passes overhead and leaves by the top right."
-    },
-    {
-      "at": 0.86,
-      "name": "The coast",
-      "height": 2.6,
-      "pitch": 7.5,
-      "advance": 10,
-      "sunHeight": -5.4,
-      "aircraft": {
-        "distance": 4,
-        "bearing": 16,
-        "trail": 12,
-        "tilt": -8
-      },
-      "calm": {
-        "desk": [
-          0.08,
-          0.14,
-          0.7,
-          0.3
-        ],
-        "phone": [
-          0.05,
-          0.12,
-          0.9,
-          0.3
-        ],
-        "note": "x, y, width, height in parts of the window: keep this part of the picture quiet and dark enough for white words"
-      },
-      "words": "Second sentence: This one goes from your device to a display. It arrives between 0.78 and 0.84 and leaves between 0.93 and 0.98. The horizon is at 0.64 of the height, the sky over it is the evening."
-    },
-    {
-      "at": 1,
-      "name": "The town",
-      "height": 0.5,
-      "pitch": 8.5,
-      "advance": 14,
-      "sunHeight": -6,
-      "aircraft": {
-        "distance": 4,
-        "bearing": 16,
-        "trail": 12,
-        "tilt": -8
-      },
-      "calm": {
-        "desk": [
-          0,
-          0.7,
-          1,
-          0.3
-        ],
-        "phone": [
-          0,
-          0.7,
-          1,
-          0.3
-        ],
-        "note": "x, y, width, height in parts of the window: keep this part of the picture quiet and dark enough for white words"
-      },
-      "words": "The dark ground of the page comes up from the foot, with the heading 'How it works'. The lights of the town are the last thing seen."
-    }
-  ],
-  "end": {
-    "name": "Looking up, at night",
-    "height": 0.002,
-    "pitch": 38,
-    "sunHeight": -24,
-    "aircraft": {
-      "distance": 14,
-      "bearing": -6,
-      "trail": 30,
-      "tilt": -14
-    },
-    "calm": {
-      "desk": [
-        0.2,
-        0.25,
-        0.6,
-        0.4
-      ],
-      "phone": [
-        0.05,
-        0.25,
-        0.9,
-        0.4
-      ]
-    },
-    "words": "The last screen of the page. The ground lets go, the stars are out, an aircraft crosses slowly, and the code box stands in the middle once more."
-  }
+  ]
 }

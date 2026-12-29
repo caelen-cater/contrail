@@ -10,6 +10,8 @@ import { brotliCompressSync, gzipSync } from 'node:zlib'
 import { qrTrailsPath } from '../apps/receiver-linux/ui/lib/qr.js'
 import sampleQr from '../apps/receiver-linux/ui/lib/sample-qr.json'
 import data from './src/platforms.json'
+import flight from './src/flight.json'
+import { stars } from './src/stars.ts'
 import { highlight, isLanguage } from './src/highlight.ts'
 import { PAGES } from './src/pages.ts'
 import { escaped, problems, render, renderApps, renderKey, type Platforms } from './src/platforms.ts'
@@ -72,6 +74,13 @@ const asset = (name: string): string => {
 }
 
 // The stylesheet, with the tokens it stands on and the pictures under their new names, and the two scripts.
+// The stills of the flight are the landing page's own: the page that sends has no use for them.
+for (const name of (await readdir(join(here, 'stills'))).sort()) {
+  const bytes = new Uint8Array(await Bun.file(join(here, 'stills', name)).arrayBuffer())
+  const dot = name.lastIndexOf('.')
+  named.set(`flight-${name}`, `/assets/flight-${name.slice(0, dot)}.${hashOf(bytes)}${name.slice(dot)}`)
+  await Bun.write(join(dist, named.get(`flight-${name}`)!), bytes)
+}
 const tokens = await Bun.file(join(here, '../design/tokens.css')).text()
 const veil = await Bun.file(join(here, 'src/veil.css')).text()
 const sheets: string[] = []
@@ -80,6 +89,7 @@ for (const name of ['site.css', 'paper.css', 'land.css']) {
     .replace('@import "../../design/tokens.css";', tokens)
     .replace('@import "./veil.css";', veil)
     .replace(/url\("\.\.\/assets\/([^"]+)"\)/g, (_, picture: string) => `url("${asset(picture)}")`)
+    .replace('/*stars-wide*/', stars(false)).replace('/*stars-tall*/', stars(true))
   sheets.push(join(dist, name))
   await Bun.write(join(dist, name), styles)
 }
@@ -132,7 +142,18 @@ function sample(code: string, language: string, from?: string, free = 0): string
   return `<figure class="code"><pre tabindex="0"><code>${highlight(text, language)}</code></pre></figure>`
 }
 
+// The pictures of the flight, without an address yet: the page fetches each when the flight comes near it.
+const stills = (flight.stations as { id: string; draft: string }[]).filter(station => station.draft !== 'page')
+  .map(station => `<img alt="" data-station="${station.id}" data-wide="${asset(`flight-${station.id}-wide.webp`)}" data-tall="${asset(`flight-${station.id}-tall.webp`)}">`).join('')
+// What is being tested, by name, in two calm lines.
+const names = (which: 'sends' | 'shows'): string => {
+  const list = platforms.platforms.filter(item => item[which] && item.state === 'testing').map(item => escaped(item.name))
+  return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
+}
+const tested = `<ul class="tested"><li><b>Apps that send, in testing:</b> ${names('sends')}.</li><li><b>Displays, in testing:</b> ${names('shows')}.</li><li>None of them is in a store yet. Each is built from source.</li></ul>`
+
 const fill: Record<string, string> = {
+  stills, tested,
   css: made('site'), first: common.first, main: made('main'), land: madeAs('land', '.css'), landjs: madeAs('land', '.js'),
   paper: made('paper'), reading: made('reading'), lost: made('lost'),
   font: asset('contrail-sans.woff2'),
@@ -192,7 +213,7 @@ const total = async (paths: string[]): Promise<[number, number]> => {
 const kb = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`
 const assets = await readdir(join(dist, 'assets'))
 const poster = Math.max(...await Promise.all(assets.filter(name => /^sky-(dawn|day|gold|dusk|night)-/.test(name)).map(async name => (await sent(`assets/${name}`))[0])))
-const first = await total(['index.html', fill.land!.slice(1), fill.first!.slice(1), fill.landjs!.slice(1), fill.font!.slice(1)])
+const first = await total(['index.html', fill.land!.slice(1), fill.landjs!.slice(1), fill.font!.slice(1)])
 const scene = await total(['scene.js', 'almanac.js', 'camera.js', 'noise.js', 'painted.js', 'palette.js', 'ribbons.js', 'shaders.js', 'stage.js', 'traffic.js'].map(name => `${sceneFolder}/${name}`))
 console.log(`the first screen: ${kb(first[0])} gzip, ${kb(first[1])} brotli (page, stylesheet, scripts and type: its sky is drawn by the stylesheet)`)
 console.log(`the scene:        ${kb(scene[0])} gzip, ${kb(scene[1])} brotli`)

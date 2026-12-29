@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Contrail. Type the code your display shows</title>
+<title>Contrail. Your screen on any display</title>
 <meta name="description" content="Contrail puts your screen, a tab, a file, a link, a photo or the camera on any display. Type the code it shows. Open source, no accounts, no trackers.">
 <meta name="theme-color" content="#04070d">
 <meta name="format-detection" content="telephone=no">
@@ -22,10 +22,15 @@
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="preload" href="{{font}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{land}}">
-<script src="{{first}}"></script>
 <script type="module" src="{{landjs}}"></script>
 </head>
 <body>
+<div class="air" aria-hidden="true">
+  <div class="air-rim"><i class="air-stars"></i><i class="air-glow"></i><i class="air-limb"></i></div>
+  <div class="air-stills">{{stills}}</div>
+  <i class="air-dim"></i>
+  <i class="air-craft"><i class="air-trail"></i><i class="air-light"></i></i>
+</div>
 <header class="top">
   <a class="logo" href="/" aria-label="Contrail, home">{{logo}}</a>
   <nav aria-label="Contrail">
@@ -34,24 +39,10 @@
     <a href="{{developers}}">Developers</a>
   </nav>
 </header>
-
-<div class="air" aria-hidden="true">
-  <i class="air-stars"></i><i class="air-stars air-stars-far"></i>
-  <i class="air-blue"></i>
-  <i class="air-dusk"></i>
-  <i class="air-night"></i>
-  <i class="air-glow"></i>
-  <i class="air-limb"></i>
-  <i class="air-low"></i>
-  <div class="air-room"><div class="air-cam"></div></div>
-  <i class="air-haze"></i>
-  <i class="air-craft"><i class="air-trail"></i><i class="air-light"></i></i>
-  <i class="air-fog"></i>
-  <i class="air-shade"></i>
-</div>
+<a class="again" href="#code">Enter a code</a>
 
 <main>
-  <section class="plate-now hero" aria-labelledby="code-label">
+  <section class="hero plate-now" id="top" aria-labelledby="say">
     <div class="hero-in">
       <form class="code" id="code" novalidate>
         <label id="code-label" for="code-input">Enter the code on your display</label>
@@ -59,6 +50,7 @@
           <div class="code-box">
             <input id="code-input" class="code-type" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="400" placeholder=" " aria-describedby="code-says code-hint" autofocus>
             <i class="code-caret" aria-hidden="true"></i>
+            <div class="code-ghost code-type" aria-hidden="true"><span>K7</span><span class="code-dash"> </span><span>4M9X</span></div>
             <div class="code-shadow code-type" aria-hidden="true"><span class="code-run"><span></span><span class="code-dash" hidden> </span><span></span></span></div>
           </div>
           <button class="code-go" type="submit" disabled aria-label="Continue">
@@ -71,25 +63,26 @@
         <div class="known" hidden><p id="known-label">Your displays</p><ul aria-labelledby="known-label"></ul></div>
         <noscript><p class="code-hint">Sending needs JavaScript. Switch it on and load this page again, or go on to <a href="/send">the page that sends</a>.</p></noscript>
       </form>
-      <div class="pitch">
-        <h1>From your screen to&nbsp;any&nbsp;display.</h1>
-        <p>Contrail puts your screen, a tab, a file, a link, a photo or the camera on a display. It shows a code, you type it, and it plays.</p>
+      <div class="say">
+        <h1 id="say">Your screen on any&nbsp;display.</h1>
+        <p>The display shows a code. Type it here, and your screen, a film or a photo is on it.</p>
         <p class="plain"><span>Open source</span><span>No accounts</span><span>No trackers</span></p>
       </div>
     </div>
-    <p class="down"><a href="#how"><span>Scroll down to learn more</span><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7.5 10l4.5 4.5 4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
+    <a class="down" href="#how">
+      <svg class="down-arc" viewBox="-300 -40 600 60" aria-hidden="true"><path id="down-path" d="M-300 11.3A4000 4000 0 0 1 300 11.3" fill="none"/><text><textPath href="#down-path" startOffset="50%" text-anchor="middle">Scroll down to learn more</textPath></text></svg>
+      <span class="unseen">Scroll down to learn more</span>
+      <svg class="down-tip" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 1.5v8.4M2.4 6.400 6 10l3.600-3.600" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
   </section>
 
-  <section class="descent" aria-labelledby="name">
-    <div class="descent-words">
+  <section class="leg name" data-station="tops" aria-labelledby="name">
+    <div class="leg-in">
       <h2 id="name"><span>A contrail is the line an aircraft draws across the sky.</span> <span>This one goes from your device to a display.</span></h2>
     </div>
   </section>
 
-  <div class="ground">
-    <svg class="skyline" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="M0 120V58c90-14 150-22 250-10s170 30 290 18 190-44 330-36 200 34 310 30 170-22 260-26v86z"/><path d="M0 120V92c70-10 130-26 230-22s180 30 300 28 210-30 330-28 190 26 300 24 190-20 280-16v42z"/></svg>
-
-    <section class="story band" id="how" aria-labelledby="how-title">
+    <section class="leg story" id="how" data-station="tops" aria-labelledby="how-title">
       <div class="story-pin">
         <div class="story-words">
           <p class="kicker">How it works</p>
@@ -154,10 +147,12 @@
           <figcaption class="unseen">A Contrail display. Its home screen is the sky of a foggy morning, with its name, the time and the weather, and a small card with a QR code and the words: go to contrail.sh and enter K7 4M9X. When somebody types that code, the display asks: Sam’s laptop wants to share here. Allow, just this once, or don’t allow. After Allow, the screen of Sam’s laptop is on the display: a recipe for lemon drizzle cake. The laptop says: Your screen is on Kitchen TV.</figcaption>
         </figure>
       </div>
-      <i class="arrive" aria-hidden="true"><i class="flight-trail"></i><i class="flight-light"></i></i>
+      <i class="arrive" aria-hidden="true"><i class="arrive-trail"></i><i class="arrive-light"></i></i>
     </section>
 
-    <section class="band send" aria-labelledby="what">
+    
+    <section class="leg send" id="send" data-station="sea" aria-labelledby="what">
+      <div class="leg-in">
       <div class="band-head">
         <p class="kicker">What you can send</p>
         <h2 id="what">Whatever is in front of&nbsp;you.</h2>
@@ -212,53 +207,74 @@
         <p><b>A phone’s browser cannot share the whole screen.</b> From there it is files, links, photos and the camera.</p>
         <p><b>Protected video cannot be cast.</b> Netflix, Disney+ and the like stay black, and we say so.</p>
       </div>
+    </div>
     </section>
 
-    <section class="band route" aria-labelledby="private">
+
+    <section class="leg route" id="route" data-station="dusk" aria-labelledby="private">
+      <div class="leg-in">
       <div class="band-head">
         <p class="kicker">How it gets there</p>
         <h2 id="private">Only the two ends can&nbsp;see&nbsp;it.</h2>
-        <p>What you send is encrypted between your device and the display. Video goes straight from one to the other. The service in the middle only introduces them, and cannot look inside.</p>
+        <p>What you send is encrypted between your device and the display, and video goes straight from one to the other. The service in the middle only introduces them. It cannot look inside.</p>
+        <p class="links"><a href="{{privacy}}">What is known, and by whom</a></p>
       </div>
       <figure class="way">
-        <svg viewBox="0 0 1120 420" role="img" aria-labelledby="way-says">
-          <title id="way-says">Two devices under a night sky. Thin dotted lines lead from each to a small service between them, which introduces them. A bright trail then arcs straight from your device to the display, over the service, and nothing of it passes through the service.</title>
-          <defs>
-            <linearGradient id="way-trail" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff"/></linearGradient>
-            <radialGradient id="way-dusk" cx=".5" cy="1" r=".62" gradientTransform="translate(0 .42) scale(1 .58)"><stop offset="0" stop-color="#ce7346" stop-opacity=".4"/><stop offset=".3" stop-color="#5a6aa0" stop-opacity=".24"/><stop offset=".7" stop-color="#233d7b" stop-opacity=".1"/><stop offset="1" stop-color="#233d7b" stop-opacity="0"/></radialGradient>
-            <linearGradient id="way-ground" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#070f1a" stop-opacity="0"/><stop offset=".14" stop-color="#070f1a"/><stop offset=".86" stop-color="#070f1a"/><stop offset="1" stop-color="#070f1a" stop-opacity="0"/></linearGradient>
-          </defs>
-          <rect class="way-air" x="0" y="0" width="1120" height="356" fill="url(#way-dusk)"/>
-          <g class="way-stars" fill="#fff"><circle cx="96" cy="58" r="1"/><circle cx="212" cy="120" r=".8"/><circle cx="340" cy="40" r="1.1"/><circle cx="468" cy="96" r=".7"/><circle cx="700" cy="52" r="1"/><circle cx="836" cy="110" r=".8"/><circle cx="960" cy="44" r="1.1"/><circle cx="1050" cy="132" r=".7"/><circle cx="596" cy="24" r=".8"/></g>
-          <path class="way-land" d="M0 356l60-8 70 5 54-16 40 6 38-11 64 14 80 5 0-12 4 0 0 12 62 3 70-9 44 4 78-13 52 9 30-6 70 12 86 3 0-14 4 0 0 14 50 3 62-10 48 6 54-7v70H0z"/>
-          <path class="way-hello way-hello-a" d="M190 318Q380 300 554 314" pathLength="1"/>
-          <path class="way-hello way-hello-b" d="M930 318Q740 300 566 314" pathLength="1"/>
-          <path class="way-glow" d="M190 300Q560 -60 930 300"/>
-          <path class="way-arc" d="M190 300Q560 -60 930 300" pathLength="1" stroke="url(#way-trail)"/>
-          <circle class="way-head" r="5.5"/>
-          <g class="way-end way-you"><rect x="150" y="304" width="80" height="50" rx="6"/><rect class="lit" x="156" y="310" width="68" height="38" rx="2.5"/><path d="M136 356h108"/></g>
-          <g class="way-end way-tv"><rect x="868" y="286" width="124" height="70" rx="5"/><rect class="lit" x="873" y="291" width="114" height="60" rx="2"/></g>
-          <g class="way-mid"><circle cx="560" cy="316" r="5"/><path d="M560 322v34M548 356h24"/></g>
+        <div class="way-wide" data-from="0.1683" data-to="0.8350">
+        <svg viewBox="0 0 1200 480" role="img" aria-labelledby="way-says">
+          <title id="way-says">Your device and the display stand on the land at dusk. Thin dotted lines lead from each down to a small service between them, which only introduces them. A bright trail then arcs straight from your device to the display, high over the land, and none of it passes through the service.</title>
+          <path class="way-ground" d="M0 372h1200"/>
+          <path class="way-hello" d="M262 396Q430 436 590 434"/><path class="way-hello" d="M940 396Q770 436 610 434"/>
+          <g class="way-mid"><circle cx="600" cy="434" r="5"/></g>
+          <g class="way-end way-you"><rect x="160" y="318" width="84" height="52" rx="6"/><rect class="lit" x="166" y="324" width="72" height="40" rx="2.500"/><path d="M144 372h116"/></g>
+          <g class="way-end way-tv"><rect x="928" y="290" width="148" height="82" rx="5"/><rect class="lit" x="933" y="295" width="138" height="72" rx="2"/></g>
           <g class="way-words">
-            <text x="190" y="392" text-anchor="middle">Your device</text>
-            <text x="930" y="392" text-anchor="middle">The display</text>
-            <text class="soft" x="560" y="392" text-anchor="middle">The service in the middle</text>
-            <text class="soft small way-says-hello" x="372" y="290" text-anchor="middle">introduces them</text>
-            <text class="small way-says-sealed" x="560" y="96" text-anchor="middle">Sealed, and straight from one to the other</text>
+          <text x="202" y="402" text-anchor="middle">Your device</text>
+          <text x="1002" y="402" text-anchor="middle">The display</text>
+          <text class="soft small" x="600" y="466" text-anchor="middle">The service in the middle only introduces them</text>
+          <text class="small way-says-sealed" x="600" y="136" text-anchor="middle">Encrypted, and straight from one to the other</text>
           </g>
+          <circle class="way-head" r="5.5" data-curve="202 312 600 -150 1002 286"/>
         </svg>
-        <p class="way-key" aria-hidden="true"><span>Your device</span><span class="soft">The service in the middle introduces them</span><span>The display</span></p>
+        <div class="way-cover" aria-hidden="true"><div><svg viewBox="0 0 1200 480">
+          <defs><linearGradient id="way-trail-wide" gradientUnits="userSpaceOnUse" x1="202" x2="1002" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".5" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+          <path class="way-glow" d="M202 312Q600 -150 1002 286"/>
+          <path class="way-arc" d="M202 312Q600 -150 1002 286" stroke="url(#way-trail-wide)"/>
+        </svg></div></div>
+        </div>
+        <div class="way-tall" data-from="0.1795" data-to="0.7821">
+        <svg viewBox="0 0 390 520" aria-hidden="true">
+          
+          <path class="way-ground" d="M0 392h390"/>
+          <path class="way-hello" d="M70 430Q112 464 178 464"/><path class="way-hello" d="M305 430Q262 464 196 464"/>
+          <g class="way-mid"><circle cx="187" cy="464" r="5"/></g>
+          <g class="way-end way-you"><rect x="51" y="330" width="38" height="62" rx="7"/><rect class="lit" x="55" y="336" width="30" height="48" rx="3"/></g>
+          <g class="way-end way-tv"><rect x="248" y="318" width="114" height="66" rx="5"/><rect class="lit" x="253" y="323" width="104" height="56" rx="2"/><path d="M305 384v8M285 392h40"/></g>
+          <g class="way-words">
+          <text x="70" y="416" text-anchor="middle">Your device</text>
+          <text x="305" y="416" text-anchor="middle">The display</text>
+          <text class="soft small" x="187" y="492" text-anchor="middle">The service in the middle</text>
+          <text class="soft small" x="187" y="510" text-anchor="middle">only introduces them</text>
+          <text class="small way-says-sealed" x="187" y="150" text-anchor="middle">Encrypted, and straight</text>
+          <text class="small way-says-sealed" x="187" y="169" text-anchor="middle">from one to the other</text>
+          </g>
+          <circle class="way-head" r="5.5" data-curve="70 324 187 -230 305 312"/>
+        </svg>
+        <div class="way-cover" aria-hidden="true"><div><svg viewBox="0 0 390 520">
+          <defs><linearGradient id="way-trail-tall" gradientUnits="userSpaceOnUse" x1="70" x2="305" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".5" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+          <path class="way-glow" d="M70 324Q187 -230 305 312"/>
+          <path class="way-arc" d="M70 324Q187 -230 305 312" stroke="url(#way-trail-tall)"/>
+        </svg></div></div>
+        </div>
       </figure>
-      <div class="notes two">
-        <p><b>No accounts, no trackers.</b> There is nothing to sign up for, and nothing follows you around.</p>
-        <p><b>Open source, under Apache-2.0.</b> <a href="{{privacy}}">What is known, and by whom</a> <a href="{{source}}" rel="noopener">Read the source</a></p>
       </div>
     </section>
 
-    <section class="band waits" aria-labelledby="sky">
+    <section class="leg waits" id="sky" data-station="town" aria-labelledby="sky-title">
+      <div class="leg-in">
       <div class="band-head">
         <p class="kicker">While it waits</p>
-        <h2 id="sky">A display that waits shows&nbsp;the&nbsp;sky.</h2>
+        <h2 id="sky-title">A display that waits shows&nbsp;the&nbsp;sky.</h2>
         <p>Tell it where it is, and the sun, the moon and the stars stand where they really are, and the clouds follow the weather. Now and then an aircraft crosses and leaves a trail, which is where the name comes from.</p>
       </div>
       <figure class="skies" data-hour="dawn">
@@ -289,65 +305,70 @@
         <p class="dial" aria-hidden="true"><i></i><span data-sky="dawn">Dawn</span><span data-sky="day">Noon</span><span data-sky="gold">Evening</span><span data-sky="dusk">Dusk</span><span data-sky="night">Night</span></p>
         <figcaption class="unseen">Two displays that wait, one wide and one tall. Each shows the sky of its hour, from dawn through noon and evening to night, with its name, the time, the weather, and a small card with a QR code and the code to type.</figcaption>
       </figure>
+    </div>
     </section>
 
-    <section class="band works" id="where" aria-labelledby="where-title">
-      <div class="band-head">
-        <p class="kicker">What it runs on</p>
-        <h2 id="where-title">Send from what you have. Show on what you&nbsp;own.</h2>
-        <p>Nothing is in a store yet, and there is nothing to download: everything is built from source. <a href="{{apps}}">Apps</a> says what each part does and how to build it.</p>
-      </div>
-      <div class="board">
-{{platforms}}
-      </div>
-    </section>
 
-    <section class="band open" aria-labelledby="open-title">
-      <div class="band-head">
+    <section class="leg works" id="where" data-station="field" aria-labelledby="where-title">
+      <div class="leg-in">
+      <div class="works-part">
+        <p class="kicker">Where it works</p>
+        <h2 id="where-title">Any browser sends today.</h2>
+        <p>From a browser to a display on a Linux PC: that is what runs today. There is nothing to install on the thing you send from.</p>
+        {{tested}}
+        <p class="links"><a href="{{apps}}">What each app does, and how to build it</a></p>
+      </div>
+      <div class="works-part" id="own">
         <p class="kicker">Open source</p>
         <h2 id="open-title">Open, and yours to&nbsp;run.</h2>
-      </div>
-      <div class="pair">
-        <div id="own">
-          <h3>Run your own.</h3>
-          <p>The service in the middle is small. It introduces two devices to each other and passes their sealed messages. Run it yourself with Docker, or on Cloudflare.</p>
-          <pre data-lang="bash" data-from="relay/bun/README.md">
+        <p>Apache-2.0, no accounts, no trackers. The service in the middle is small: run it yourself with Docker, or on Cloudflare. A button and a JavaScript library put sending on your own pages.</p>
+        <pre data-lang="bash" data-from="relay/bun/README.md">
 docker compose up -d
-docker compose logs relay
 </pre>
-          <p class="links"><a href="{{own}}#docker">With Docker</a><a href="{{own}}#cloudflare">On Cloudflare</a></p>
-        </div>
-        <div id="build">
-          <h3>Build it in.</h3>
-          <p>A button and a JavaScript library for your own pages, so that what is on them can be sent to a display. The protocol is written down, with tests for anyone who makes another app.</p>
-          <pre data-lang="html" data-from="sdk/js/README.md">
-<script type="module" src="/contrail/button.js"></script>
-
-<contrail-button src="https://example.org/film.mp4" title="Film"></contrail-button>
-</pre>
-          <p class="links"><a href="{{developers}}">The button and the library</a><a href="{{developers}}#protocol">The protocol</a></p>
-        </div>
+        <p class="links"><a href="{{own}}">Run your own</a><a href="{{developers}}">Build it in</a><a href="{{source}}" rel="noopener">Read the source</a></p>
+      </div>
       </div>
     </section>
-  </div>
 
-  <section class="last" aria-labelledby="last-label">
-    <form class="code code-again" id="code-again" novalidate>
-      <label id="last-label" for="code-again-input">Enter the code on your display</label>
-      <div class="code-row">
-        <div class="code-box">
-          <input id="code-again-input" class="code-type" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="400" placeholder=" " aria-describedby="code-again-says code-again-hint">
-          <i class="code-caret" aria-hidden="true"></i>
-          <div class="code-shadow code-type" aria-hidden="true"><span class="code-run"><span></span><span class="code-dash" hidden> </span><span></span></span></div>
+  <section class="leg last" id="end" data-station="room" aria-labelledby="end-title">
+    <div class="approach" aria-hidden="true"></div>
+    <div class="leg-in">
+      <figure class="wall" aria-label="A Contrail display on the wall of a lit room at nightfall. Its home screen shows a sky, the name Living room, the time, and a card with a QR code and the code K7 4M9X.">
+        <div class="display" aria-hidden="true"><div class="frame"><div class="screen">
+          <div class="home home-wall">
+            <p class="face-name">Living room</p>
+            <p class="face-now"><span class="face-time">8:25</span><span class="face-half">pm</span>{{weather}}<span class="face-temp">12°</span></p>
+            <div class="face-card">
+              <img class="face-qr" src="{{qr}}" alt="" width="64" height="64" loading="lazy">
+              <p class="face-how">Go to <b>contrail.sh</b><br>and enter</p>
+              <p class="face-code"><span>K7</span><span class="code-dash"> </span><span>4M9X</span></p>
+            </div>
+          </div>
+        </div></div></div>
+      </figure>
+      <div class="last-words">
+        <h2 id="end-title">Somewhere a display is showing its&nbsp;code.</h2>
+        <form class="code" id="code-again" novalidate>
+        <label id="code-again-label" for="code-again-input">Enter the code on your display</label>
+        <div class="code-row">
+          <div class="code-box">
+            <input id="code-again-input" class="code-type" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="400" placeholder=" " aria-describedby="code-again-says code-again-hint">
+            <i class="code-caret" aria-hidden="true"></i>
+            <div class="code-ghost code-type" aria-hidden="true"><span>K7</span><span class="code-dash"> </span><span>4M9X</span></div>
+            <div class="code-shadow code-type" aria-hidden="true"><span class="code-run"><span></span><span class="code-dash" hidden> </span><span></span></span></div>
+          </div>
+          <button class="code-go" type="submit" disabled aria-label="Continue">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 12h13M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
         </div>
-        <button class="code-go" type="submit" disabled aria-label="Continue">
-          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 12h13M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+        <span class="code-line"></span>
+        <p class="code-says" id="code-again-says" role="status"></p>
+        <p class="code-hint" id="code-again-hint">It looks like K7&nbsp;4M9X. Or point your camera at the QR code on the display.</p>
+        
+        
+      </form>
       </div>
-      <span class="code-line"></span>
-      <p class="code-says" id="code-again-says" role="status"></p>
-      <p class="code-hint" id="code-again-hint">It looks like K7&nbsp;4M9X. Or point your camera at the QR code on the display.</p>
-    </form>
+    </div>
     <footer>
       <a class="logo" href="/" aria-label="Contrail, home">{{logo}}</a>
       <p>Open source under Apache-2.0. No accounts, no trackers, no cookies.</p>

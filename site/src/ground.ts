@@ -2,15 +2,16 @@
 // takes, and the sky of a display that waits. Places are measured when the window changes, never while it moves.
 import { clockParts } from './hours.ts'
 
-export interface Ground { paint(scrollY: number): void; measure(): void }
+export interface Ground { paint(scrollY: number): void; measure(): void; holds(): { station: string; from: number; to: number }[] }
+
+import { ramp } from './flight.ts'
 
 const clamp = (value: number, low = 0, high = 1): number => Math.min(high, Math.max(low, value))
-const ramp = (at: number, from: number, to: number): number => clamp((at - from) / (to - from))
 
 /** How far the story is moved, in window heights, when each of its moments begins. Typing takes the first stretch. */
-const TYPING = [0.3, 0.95] as const
-const ASKS = 1.3
-const PLAYS = 1.8
+const TYPING = [0.12, 0.56] as const
+const ASKS = 0.8
+const PLAYS = 1.1
 /** Where the light in the code on the display's card is, as shares of its screen. */
 const CARD_LIGHT = [0.888, 0.892] as const
 const KINDS = ['screen', 'tab', 'file', 'link', 'photo', 'camera'] as const
@@ -28,7 +29,19 @@ export function startGround(calm: MediaQueryList): Ground {
   const skies = document.querySelector<HTMLElement>('.skies')
   const tall = skies?.querySelector<HTMLElement>('.display.tall') ?? null
   const hours = [...document.querySelectorAll<HTMLElement>('.hours')]
+  const legs = [...document.querySelectorAll<HTMLElement>('.leg')]
+  const name = document.querySelector<HTMLElement>('.name')
+  const lines = [...(name?.querySelectorAll<HTMLElement>('h2 span') ?? [])]
+  const last = document.querySelector<HTMLElement>('.last')
+  const room = last?.querySelector<HTMLElement>('.leg-in') ?? null
 
+  const heads = [...document.querySelectorAll<SVGElement>('.way-head')].map(el => ({ el: el as unknown as HTMLElement, curve: (el.dataset.curve ?? '').split(' ').map(Number) }))
+  /** The place on a curve of the second degree that lies at `x`, where x only grows along it. */
+  const solve = (a: number, b: number, c: number, x: number): number => {
+    const p = a - 2 * b + c, q = 2 * (b - a), r = a - x
+    return Math.abs(p) < 1e-6 ? -r / q : (-q + Math.sqrt(Math.max(0, q * q - 4 * p * r))) / (2 * p)
+  }
+  const parts = [...(way?.querySelectorAll<HTMLElement>('[data-from]') ?? [])].map(el => ({ el, from: Number(el.dataset.from), to: Number(el.dataset.to) }))
   let height = 1
   let told = false
   let step = 0, typed = -1
@@ -46,8 +59,8 @@ export function startGround(calm: MediaQueryList): Ground {
     const near = new IntersectionObserver(entries => {
       for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add('lit'); near.unobserve(entry.target) }
     }, { rootMargin: '200% 0px' })
-    for (const el of [story, send, skies]) if (el) near.observe(el)
-  } else for (const el of [story, send, skies]) el?.classList.add('lit')
+    for (const el of [story, send, skies, last]) if (el) near.observe(el)
+  } else for (const el of [story, send, skies, last]) el?.classList.add('lit')
 
   function place(el: HTMLElement): [number, number] {
     let top = 0
@@ -62,26 +75,74 @@ export function startGround(calm: MediaQueryList): Ground {
 
   function measure(): void {
     height = innerHeight || 1
+    const flown = root.classList.contains('flown')
     // The story is held still and told by the page where there is room for it, and to those who have not asked for less motion.
-    const room = story?.querySelector<HTMLElement>('.story-pin')
+    const pin = story?.querySelector<HTMLElement>('.story-pin')
     root.classList.remove('told')
     told = false
-    if (story && room && !calm.matches) {
+    if (story && pin && flown && !calm.matches) {
       root.classList.add('told')
-      told = room.scrollHeight <= room.clientHeight + 1
+      told = pin.scrollHeight <= pin.clientHeight + 1
       root.classList.toggle('told', told)
     }
     if (story) {
       if (told) { step = 0; typed = -1 } else { delete story.dataset.step; if (hand) hand.dataset.typed = '7' }
     }
+    // A leg whose content fits the window is held still for a while.
+    for (const leg of legs) {
+      if (leg === story || leg === name || leg === last) continue
+      leg.classList.remove('held')
+      const inner = leg.querySelector<HTMLElement>('.leg-in')
+      if (flown && inner && leg.offsetHeight <= height + 1) leg.classList.add('held')
+    }
     tops.clear()
-    for (const el of [story, show, way, skies]) if (el) tops.set(el, place(el))
+    for (const el of [...legs, show, way, skies, room]) if (el) tops.set(el, place(el))
     written.clear()
+  }
+
+  /** Where in the scroll each leg's picture is held: from when its words come until they go. */
+  function holds(): { station: string; from: number; to: number }[] {
+    const list = [{ station: 'rim', from: 0, to: height * 0.16 }]
+    for (const leg of legs) {
+      const [top, tall] = tops.get(leg) ?? [0, 0]
+      const station = leg.dataset.station ?? ''
+      if (leg === name) list.push({ station, from: height * 0.94, to: height })
+      else if (leg === last) {
+        list.push({ station: 'house', from: top - height * 0.28, to: top + height * 0.16 })
+        list.push({ station, from: (tops.get(room!)?.[0] ?? top) - height * 0.2, to: top + tall })
+      } else list.push({ station, from: top - height * (leg === story ? 0.5 : 0.22), to: top + tall - height * 0.9 })
+    }
+    return list
+  }
+
+  /** The words of a leg come when its picture is nearly there, and are gone before the next one comes. */
+  function say(y: number): void {
+    for (const leg of legs) {
+      if (leg === name) continue
+      const [top, tall] = tops.get(leg) ?? [0, 0]
+      const upper = (top - y) / height, lower = (top + tall - y) / height
+      const held = leg.classList.contains('held') || (leg === story && told)
+      let said = held ? ramp(upper, 0.5, 0.08) * (1 - ramp(lower, 0.92, 0.55)) : ramp(upper, 0.86, 0.5) * (1 - ramp(lower, 0.5, 0.14))
+      if (leg === last) said = ramp(((tops.get(room!)?.[0] ?? top) - y) / height, 0.42, 0.1)
+      write(leg, '--said', said.toFixed(3), `said${top}`)
+      const off = said <= 0
+      if (leg.classList.contains('off') !== off) leg.classList.toggle('off', off)
+    }
+    // The two sentences about the name, one after the other, in the same place.
+    if (name) {
+      const at = y / height
+      const first = ramp(at, 0.5, 0.74) * (1 - ramp(at, 1.02, 1.2)), second = ramp(at, 1.22, 1.4) * (1 - ramp(at, 1.62, 1.78))
+      for (const [i, line] of lines.entries()) {
+        const said = i === 0 ? first : second, from = i === 0 ? 0.5 : 1.22
+        write(line, '--said', said.toFixed(3), `line${i}`)
+        write(line, '--shift', `${((from + 0.35 - at) * 26).toFixed(1)}px`, `shift${i}`)
+      }
+    }
   }
 
   /** The typed code crosses to the display as a trail, and its light is the light in the code on the card. */
   function arrive(): void {
-    const trail = story?.querySelector<HTMLElement>('.arrive')
+    const trail = document.querySelector<HTMLElement>('.arrive')
     const from = hand?.querySelector<HTMLElement>('.hand-typed')?.getBoundingClientRect()
     const last = hand?.querySelector<HTMLElement>('.hand-typed span:last-of-type')?.getBoundingClientRect()
     const screen = story?.querySelector<HTMLElement>('.screen')?.getBoundingClientRect()
@@ -130,6 +191,7 @@ export function startGround(calm: MediaQueryList): Ground {
   }
 
   function paint(y: number): void {
+    if (root.classList.contains('flown')) say(y)
     tell(y)
     if (show) {
       const at = through(show, y)
@@ -141,9 +203,20 @@ export function startGround(calm: MediaQueryList): Ground {
     }
     if (way && !calm.matches) {
       const at = through(way, y)
+      const arc = ramp(at, 0.34, 0.6)
       write(way, '--hello', ramp(at, 0.2, 0.32).toFixed(3), 'hello')
-      write(way, '--arc', ramp(at, 0.32, 0.56).toFixed(3), 'arc')
-      write(way, '--sealed', ramp(at, 0.52, 0.6).toFixed(3), 'sealed')
+      for (const [i, part] of parts.entries()) write(part.el, '--cut', (part.from + (part.to - part.from) * arc + (arc >= 1 ? 1 : 0.004)).toFixed(4), `cut${i}`)
+      write(way, '--lit', arc > 0 && arc < 1 ? '1' : '0', 'lit')
+      write(way, '--played', ramp(at, 0.58, 0.64).toFixed(3), 'played')
+      write(way, '--sealed', ramp(at, 0.56, 0.64).toFixed(3), 'sealed')
+      // The light at the head of the trail, on the same curve: each drawing says where its curve begins, bends and ends.
+      for (const [i, head] of heads.entries()) {
+        const [x0 = 0, y0 = 0, cx = 0, cy = 0, x1 = 1, y1 = 0] = head.curve
+        const x = x0 + (x1 - x0) * arc, t = solve(x0, cx, x1, x)
+        const py = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1
+        write(head.el, '--hx', `${x.toFixed(1)}px`, `hx${i}`)
+        write(head.el, '--hy', `${py.toFixed(1)}px`, `hy${i}`)
+      }
     }
     if (skies) {
       const at = through(skies, y)
@@ -156,5 +229,5 @@ export function startGround(calm: MediaQueryList): Ground {
   }
 
   setHour(0)
-  return { paint, measure }
+  return { paint, measure, holds }
 }
