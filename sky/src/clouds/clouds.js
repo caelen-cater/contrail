@@ -71,7 +71,7 @@ float depthAt(int n, vec3 q, vec2 e, float wide, bool near, out float soft, out 
       crease += show * smoothstep(1.6, 0.6, wide) * (0.5 * f.r + 0.5 * f.g + 0.4 * f.b);
     }
   }
-  soft = max(mix(mix(60.0, mix(26.0, 7.0, knobs), smoothstep(0.0, 380.0, y) * level + 0.6 * (1.0 - level)), 75.0, torn * torn) * cloudForm[n].z * (1.0 + 0.9 * weak * weak) + 90.0 * ice, wide * 2.0) * size;
+  soft = max(mix(mix(60.0, mix(30.0, 7.5, knobs), smoothstep(0.0, 380.0, y) * level + 0.6 * (1.0 - level)), 75.0, torn * torn) * cloudForm[n].z * (1.0 + 0.9 * weak * weak) + 90.0 * ice, wide * 2.0) * size;
   frail = (1.0 - 0.6 * weak) * (1.0 - 0.6 * ice) * mix(1.0, mix(0.2, 1.0, smoothstep(0.0, 420.0, y)), level); pockets = clamp((b.r + 0.30) * 2.2 + (b.g + 0.28) * 1.1, -1.0, 1.0); // the higher over its foot, the more water a cloud carries
   return d * size;
 }
@@ -238,7 +238,7 @@ void main() {
     for (int i = 0; i < int(effort.x) + 5; i++) {
       if (hung < hanging && (t > hangs[hung] || t > last || i >= int(effort.x))) {
         float to = hangs[hung]; int which = upwards ? hung : 4 - hung; hung++; if (to <= 0.0 || to > 7e4) { i--; continue; }
-        vec3 at = eye + ray * to, q = airOf(m, at, heightOf(at)); float thick = mistAt(m, q, which, to * pixel, to) * (1.0 - smoothstep(0.0, 200.0, cloudFade[m].x)) * (which < 2 ? 0.8 * below : mix(1.0, 0.22, smoothstep(0.0, -200.0, eyeUp.w - foot))) * smoothstep(0.0, 140.0, abs(eyeUp.w - foot - HANGS[which] * cloudForm[m].x)); i--; if (thick < 1e-3) { if (eyeUp.w > foot) { far += to * 1e-4 * through_; sum += 1e-4 * through_; } continue; } // its place is told even where there is none, or what gathers would tear between the two
+        vec3 at = eye + ray * to, q = airOf(m, at, heightOf(at)); float thick = mistAt(m, q, which, to * pixel, to) * (1.0 - smoothstep(0.0, 200.0, cloudFade[m].x)) * (which < 2 ? 0.8 * below : mix(1.0, 0.14, smoothstep(0.0, -200.0, eyeUp.w - foot))) * smoothstep(0.0, 140.0, abs(eyeUp.w - foot - HANGS[which] * cloudForm[m].x)); i--; if (thick < 1e-3) { if (eyeUp.w > foot) { far += to * 1e-4 * through_; sum += 1e-4 * through_; } continue; } // its place is told even where there is none, or what gathers would tear between the two
         vec3 up = upAt(at); float a = 1.0 - exp(-thick / max(abs(dot(ray, up)), 0.12)), lit_ = lampAt(m, q).a * cloudOver.z;
         glow += through_ * a * (toneAt(m, 0, at.xz - eye.xz) * mix(0.016, 0.75 * tones[0] + 0.055, lit_) + toneAt(m, 5, at.xz - eye.xz) * mix(0.05, 0.13, lit_)); far += to * through_ * a; sum += through_ * a; through_ *= 1.0 - a; continue;
       }
@@ -289,10 +289,10 @@ void main() {
         * mix(mix(airy, airy * 0.65 * exp2(2.0 * pocket), deep_), 1.0, smoothstep(6.0, ahead, t)); // close to the lens vapour is thin enough to look into it, and farther ahead when one is fast
       float stride = min(max(fine * (1.0 + float(i) * 0.012), soft * 0.35) * (1.0 + 2.0 * (1.0 - through_)), 2.5 + 0.1 * t); // short ones before the lens, or thin mist would be grain
 
-      vec4 lit = lampAt(n, q); float whole = 1.0 - 0.42 * smoothstep(0.12, 0.62, lit.b) * smoothstep(0.1, 0.4, keyFlat.y); // seen in high light, thin cloud is dimmer than thick
-      float a = 1.0, b = 1.0, first = 0.0, deep = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(mix(0.66, 0.42, smoothstep(900.0, 200.0, t)), 1.07, smoothstep(-0.75, 0.25, crease));
+      vec4 lit = lampAt(n, q); float whole = 1.0 - 0.42 * smoothstep(0.12, 0.62, lit.b) * smoothstep(0.1, 0.4, keyFlat.y); whole *= mix(1.0, mix(0.58, 1.0, smoothstep(-40.0, 480.0, (y - cloudBox[n].w) / cloudForm[n].x)), cloudLook[n].z * smoothstep(0.05, 0.3, keyFlat.y)); // seen in high light, thin cloud is dimmer than thick
+      float a = 1.0, b = 1.0, first = 0.0, deep = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(mix(0.72, 0.42, smoothstep(1100.0, 200.0, t)), 1.06, smoothstep(-0.8, 0.2, crease));
       for (int k = 0; k < 8; k++) { float l = a * tones[k] * exp(-b * cloud); if (k < 3) first += l * (k == 0 ? 1.0 : inside * whole); else deep += l * inside * whole; a *= 0.76; b *= wane; }
-      float seeps = 0.036 * cloudLook[n].y * inside / (1.0 + 0.068 * cloud); // what comes from everywhere at last
+      float seeps = 0.036 * cloudLook[n].y * inside * whole / (1.0 + 0.068 * cloud); // what comes from everywhere at last
       float rise = clamp((y - cloudBox[n].y) / (cloudBox[n].z - cloudBox[n].y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
       // Light that has been thrown about many times deep inside has lost some of the sun's colour to the sky's. Through a
       vec3 sun = mix(sunLow, sunHigh, rise), sky = mix(overLow, overHigh, rise); sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))), 0.08); // between the heads it is thrown to and fro and loses blue

@@ -18,7 +18,7 @@ function heap(bodies, random, x, z, wide, tall, { least = 110, lean = 0.12, grow
   const lobes = Math.max(1, Math.round(1.4 + wide / 240)), girths = []
   for (let i = 0; i < lobes; i++) {
     const s = lobes > 1 ? i / (lobes - 1) : 0.5, [u, v] = line(s), round = girths[i] = Math.max(least, wide * between(0.36, 0.62) * (1 - 0.35 * Math.abs(2 * s - 1) ** 2))
-    put(u + between(-0.1, 0.1) * wide, v + between(-0.22, 0.22) * wide, round, Math.min(tall * 0.42, round * between(0.42, 0.72)), { weak: 0.3 - 0.35 * grow })
+    put(u + between(-0.1, 0.1) * wide, v + between(-0.22, 0.22) * wide, round, Math.min(tall * 0.42, round * between(0.42, 0.72)), { weak: 0.3 - 0.35 * grow + (grow < 0.2 ? 0.35 * random() : 0) })
   }
   for (let i = Math.round(2 + wide / 170); i > 0; i--) {
     const s = random(), [u, v] = line(s), side = random() < 0.5 ? -1 : 1, girth = girths[Math.min(lobes - 1, Math.floor(s * lobes))]
@@ -41,7 +41,7 @@ function heap(bodies, random, x, z, wide, tall, { least = 110, lean = 0.12, grow
 function scrap(bodies, random, x, z, wide, { least = 110, lean = 0.3 } = {}) {
   const turn = random() * 0.9 - 0.3, cloud = bodies.clouds = (bodies.clouds ?? 0) + 1, between = (a, b) => a + (b - a) * random(), whole = between(0.25, 0.7)
   for (let i = Math.round(3 + wide / 55); i > 0; i--) {
-    const u = between(-1, 1) * wide * 1.35, v = between(-1, 1) * wide * 0.6, out = Math.abs(u) / wide / 1.35, round = Math.max(least * 0.8, wide * between(0.32, 0.6) * (1 - 0.35 * out)), low = between(-20, 90) + 60 * out
+    const u = between(-1, 1) * (wide * 1.6 + 90), v = between(-1, 1) * wide * 0.75, out = Math.abs(u) / (wide * 1.6 + 90), round = Math.max(least * 0.68, wide * between(0.3, 0.55) * (1 - 0.35 * out)), low = between(-20, 90) + 60 * out
     bodies.push({ cloud, x: x + u * Math.cos(turn) - v * Math.sin(turn), z: z + u * Math.sin(turn) + v * Math.cos(turn), round, low, high: low + Math.max(90, round * between(0.7, 1.5)), edge: Math.min(round, 80), lean, weak: whole + 0.45 * out })
   }
 }
@@ -234,7 +234,7 @@ export const KINDS = {
 
 // Bodies flow into each other: what is added up for a place is e to the power of the depth in each of them. For clouds of size 1.
 export const MELT = 35, FAR = 420, LESS = 22
-const girth = (round, high, y) => round * (1 + 0.15 * Math.exp(-((y - 0.25 * high) ** 2) / (0.06 * high * high + 1)))
+const girth = (round, high, y) => { const slim = slope(1, 2, high / Math.max(round, 1)); return round * ((1 - slim) * (1 + 0.15 * Math.exp(-((y - 0.25 * high) ** 2) / (0.06 * high * high + 1))) + slim * (1.15 - 0.4 * clamp(y / Math.max(high, 1), 0, 1))) }
 
 /**
  * What a layer is made of. `layer`: { kind, seed, base, amount, tall, living, hero, … }; `hero` is a cloud that has to be

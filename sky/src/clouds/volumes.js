@@ -59,7 +59,7 @@ const makeShell = gl => program(gl, SHELL_CORNERS, `
       float y = height - box.w, high = one.w, depth;
       if (two.z < -1e4) {
         float above = max(0.0, y - max(0.0, high - max(0.0, one.z))), low = y - 0.25 * high;
-        float girth = one.z * (1.0 + 0.15 * exp(-low * low / (0.06 * high * high + 1.0)));
+        float girth = one.z * mix(1.0 + 0.15 * exp(-low * low / (0.06 * high * high + 1.0)), 1.15 - 0.40 * clamp(y / max(high, 1.0), 0.0, 1.0), smoothstep(1.0, 2.0, high / max(one.z, 1.0))); // what rises high grows narrower
         depth = girth - sqrt(dot(at, at) + above * above * 1.05);
       } else {
         vec2 out2 = vec2(length(at) - one.z, abs(y - 0.5 * (two.z + high)) - 0.5 * (high - two.z)) + two.w;

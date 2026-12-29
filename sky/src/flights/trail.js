@@ -170,7 +170,7 @@ void stretch(float d) {
   a0 = byAge(c, 0.); a1 = byAge(c, 1.); a2 = byAge(c, 2.); a3 = d > 100. * speed ? byAge(c, 3.) : vec4(1., 1., 0., 0.); a4 = vec4(a4Lean * d / speed, 0., 0.);
   w0 = byPlace(m, 0.); w1 = byPlace(m, 1.); w2 = byPlace(m, 2.); along = m;
   float s = a1.x * w0.y; swing = 1.25 * level_(s * .8);
-  linked = smoothstep(.6, 1.2, swing); pinch = linked * sqrt(clamp(w0.x * 1.15 + .1 + .25 * w1.y, 0., 1.)) * clamp(.12 + .42 * w0.y + .5 * w1.z, 0., 1.35);   // round bags, some deep and some hardly there
+  linked = smoothstep(.6, 1.2, swing); pinch = linked * sqrt(clamp(w0.x * 1.15 + .1 + .25 * w1.y, 0., 1.)) * clamp(-.34 + .50 * w0.y + .75 * w1.z, 0., 1.35);   // round bags, some deep and some hardly there
 }
 // the middle and the radius of the tube on one side
 vec3 tube(float side) {
@@ -248,6 +248,8 @@ void main() {
   // ice crystals throw most light on, and a little back
   float one = .55 * hg_(c, .78) + .45 * .0796;
   vec3 sun0 = keyAt(eye + way * t) * shadeAt(eye + way * t), sun1 = keyAt(eye + way * far) * shadeAt(eye + way * far), above = whiteAt(eye + way * t, upAt(eye + way * t)), below = whiteAt(eye + way * t, -upAt(eye + way * t));
+  // the last light of a day is red, but not like paint: some of the pale sky is always in it
+  sun0 = mix(sun0, vec3(dot(sun0, vec3(.3, .5, .2))) * vec3(1.12, .95, .88), .34); sun1 = mix(sun1, vec3(dot(sun1, vec3(.3, .5, .2))) * vec3(1.12, .95, .88), .34);
   float first = t, left = 1., sum = 0., weight = 0., slow = 0., was = -1., wasAt = 0.; vec3 got = vec3(0.);
   for (int i = 0; i < int(effort.x); i++) {
     if (t >= far || left < .025) break;
