@@ -24,6 +24,7 @@
   {"name": "least-behind", "page": "index.html?shot=behind&quality=least", "from": 2, "stills": [2], "measure": true},
   {"name": "least-along", "page": "index.html?shot=along&quality=least", "from": 2, "stills": [2], "measure": true},
   {"name": "least-crystals", "page": "index.html?shot=crystals&quality=least", "from": 2, "stills": [2], "measure": true},
+  {"name": "start", "page": "index.html?shot=behind&quality=good&start=1", "stills": [0]},
   {"name": "base-beside", "page": "index.html?shot=beside&bare=1", "from": 2, "measure": true},
   {"name": "base-behind", "page": "index.html?shot=behind&bare=1", "from": 2, "measure": true},
   {"name": "base-along", "page": "index.html?shot=along&bare=1", "from": 2, "measure": true},

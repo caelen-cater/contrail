@@ -52,9 +52,11 @@ function makeScene() {
 
 let parts
 async function start() {
+  const began = performance.now()
   const grain = makeGrain(gl, Number(ask.get('grain') ?? 128)), air = makeAir(gl, grain)
   parts = { grain, air, scene: makeScene(), craft: makeAircraft(gl, { air }), trails: makeTrails(gl, { air, grain, quality: { ...QUALITY[ask.get('quality') ?? 'best'], ...Object.fromEntries(['steps', 'relief', 'fine', 'skim', 'share'].filter(k => ask.has(k)).map(k => [k, Number(ask.get(k))])), count: ask.has('count') } }), motes: makeMotes(gl, { air, grain }), tone: program(gl, WHOLE, TONE) }
   gl.getError()
+  if (ask.has('start')) { draw(0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); console.warn(`the start took ${Math.round(performance.now() - began)} ms, first picture and stand-in sky and all`) }
 }
 
 let last = null
