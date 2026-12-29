@@ -15,7 +15,7 @@ const ROWS = [
   { view: 'ground', weather: 'rain', ask: 'weather=63&cloud=100', t: 40, at: 'night twilight low day' },
   { view: 'ground', weather: 'thunder', ask: 'weather=95&cloud=100', t: 40, at: 'night twilight low day' },
   { view: 'ground', weather: 'snow', ask: 'weather=73&cloud=100&temp=-2', t: 40, at: 'night twilight low day' },
-  { view: 'ground', weather: 'fog', ask: 'weather=45&cloud=100', t: 160, at: 'night twilight low day' },
+  { view: 'ground', weather: 'fog', ask: 'weather=45&cloud=100', t: 3400, at: 'night twilight low day' },
   { view: 'above', weather: 'fair', ask: 'weather=2&cloud=42', t: 1700, at: 'night dawn sunrise morning day evening sunset dusk' },
   { view: 'above', weather: 'overcast', ask: 'weather=3&cloud=100', t: 2100, at: 'night twilight low day' },
 ]
