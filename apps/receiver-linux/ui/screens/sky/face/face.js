@@ -258,9 +258,9 @@ export default function face(host, first, { frost } = {}) {
    */
   function helpFor(light) {
     const foot = behind('left'), uneven = foot.max - foot.min, ground = colourFrom(seen?.ground) ?? Array(3).fill(255 * clamp(seen?.light ?? 0, 0, 1))
-    // Light ink stands at 5 to 1 on anything under 0.42. The shade is a deeper tone of the sky it lies on: near black, it
-    // looks like soot on a sunset.
-    if (light) return { shade: mix(ground, [4, 10, 22], 0.7), by: clamp(Math.max((uneven - 0.1) * 1.2, 1 - 0.42 / Math.max(foot.max + uneven / 4, 0.01)), 0, 0.6) }
+    // Light ink stands at 6 to 1 on anything under 0.37, and the shade is weaker towards its edges, where the date stands. It is a
+    // deeper tone of the sky it lies on: near black, it looks like soot on a sunset.
+    if (light) return { shade: mix(ground, [4, 10, 22], 0.7), by: clamp(Math.max((uneven - 0.1) * 1.2, 1 - 0.37 / Math.max(foot.max + uneven / 4, 0.01)), 0, 0.6) }
     // Dark ink wants the sky over 0.56. The mist is of the sky's own colour, which does not turn milky.
     const shade = mix(ground, WHITE, 0.72), worst = Math.max(0, foot.min - uneven / 4)
     return { shade, by: clamp(Math.max((uneven - 0.1) * 1.2, (0.56 - worst) / Math.max(luma(shade) - worst, 0.01)), 0, 0.7) }
