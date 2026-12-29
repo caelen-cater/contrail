@@ -75,8 +75,8 @@ function curve(): void {
 function hang(): void {
   const state = now
   const there = state && wall && stage && (state.from === ROOM || (state.to === ROOM && state.mix > 0.72)) ? stage.display(state) : null
-  // Indoors the air is the navy of the first screen, and the display lights it.
-  if (lit && state) lit.style.opacity = (state.from === ROOM ? 1 : state.to === ROOM ? ramp(state.mix, 0.5, stage?.live ? 0.96 : 0.62) : 0).toFixed(3)
+  // Night falls on the way in: by the time the glass is passed the lamps are out, and the display lights the room.
+  if (lit && state) lit.style.opacity = (state.from === ROOM ? 1 : state.to === ROOM ? ramp(state.mix, 0.3, 0.7) : 0).toFixed(3)
   if (!there || !wall || !state) { root.classList.remove('roomy'); return }
   const [x, down, wide, high] = there
   // When the room is left for the ground under it, the display goes up with the wall it hangs on.

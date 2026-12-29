@@ -21,14 +21,17 @@ const EDGE = 0.895
 /**
  * Where the camera stands in the room, in metres of the house (to the side, up, and out from the middle of the house
  * towards the window), square before the wall. In a wide window the display takes the right half and leaves the wall
- * beside it to the box for the code. In a narrower one it stands in the middle, and the box under it.
+ * beside it to the box for the code. In a narrower one it stands in the middle, and the box under it: in an
+ * upright one in the upper part of the window.
  * @param {number} aspect the window's width over its height
  * @param {number} fov degrees from the top of the window to its foot
  */
 export function roomCamera(aspect, fov) {
   const beside = aspect >= 1.4, share = beside ? Math.min(0.48, 1.1 / aspect) : Math.min(0.86, Math.max(0.58, 1.05 - 0.34 * aspect))
   const wide = DISPLAY[2] - DISPLAY[0], across = wide / share, far = across / (2 * Math.tan(fov * Math.PI / 360) * aspect)
-  return [beside ? -(EDGE - share / 2 - 0.5) * across : 0, (DISPLAY[1] + DISPLAY[3]) / 2, DISPLAY[4] + far]
+  // In an upright window the camera stands lower, so that the display hangs in the upper part and the box has the rest.
+  const lower = beside ? 0 : Math.min(0.2, Math.max(0, (1 / aspect - 1.2) * 0.25)) * across / aspect
+  return [beside ? -(EDGE - share / 2 - 0.5) * across : 0, (DISPLAY[1] + DISPLAY[3]) / 2 - lower, DISPLAY[4] + far]
 }
 
 /** Where the display is in a picture taken from there: left, top, width and height as shares of the picture. */

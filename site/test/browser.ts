@@ -392,7 +392,7 @@ test('the page ends in the room, with the display on the wall and the box for th
   assert.equal(new URL(page.url()).hash, '#code=K74M9X')
 }, { context: { viewport: { width: 1440, height: 900 } } })
 
-for (const [width, height] of [[360, 640], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 1080], [844, 390]] as const) {
+for (const [width, height] of [[320, 568], [360, 640], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 1080], [844, 390]] as const) {
   test(`at ${width} by ${height} nothing runs out of the window, and the first screen has the code, the sentence and the way on`, async ({ page, base }) => {
     await page.goto(base)
     await ready(page)
