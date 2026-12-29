@@ -40,7 +40,8 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
     moves: [0, 0, 0],                          // metres a second, for what rushes past the lens
   },
   sun: { towards: [x, y, z] },                 // also below the horizon
-  moon: { towards: [x, y, z], lit: 0.9 },      // lit: 0 new to 1 full; may be left out
+  moon: { towards: [x, y, z], lit: 0.9 },      // lit: 0 new to 1 full; its horns follow from the sun; may be left out
+  stars, planets,                              // from `almanac(date, latitude, longitude)`, which gives sun and moon as well; may be left out
   weather: { scene: 'fair', seed: 28, wind: [8, 1.5], ice: 0.35, haze: 1, living: false, falls: [], stars: 0 },
   flights: [{ position, forward, speed: 236, seed: 3, from: 0, until: 900, life: 1500, turning: 0, unseen: false }],
   exposure: 0.3,                               // left out, the camera finds its own

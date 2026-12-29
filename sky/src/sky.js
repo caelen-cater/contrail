@@ -11,6 +11,7 @@ import { allLinked, book, flat, prepare, program, target, texture, whole, WHOLE 
 import { lightOf } from './light.js'
 import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
 import { makeGlare, makePicture } from './picture.js'
+import { makeHeaven, starsOf } from './weather/heaven.js'
 import { layIce, makeIce } from './weather/ice.js'
 import { makeMotes } from './weather/motes.js'
 import { complete, coverOf, wayOf } from './weather/weather.js'
@@ -49,7 +50,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
 
   // Everything asks for its shaders first, so that the card can make them beside the page.
   const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`, far = makeFar(gl, q.world, seed)
-  const clouds = makeClouds(gl, air, q), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), billows = makeBillows(gl), volumes = makeVolumes(gl, billows), ice = makeIce(gl), noise = makeGrain(gl)
+  const clouds = makeClouds(gl, air, q), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), billows = makeBillows(gl), volumes = makeVolumes(gl, billows), ice = makeIce(gl), heaven = makeHeaven(gl, { source: common }), noise = makeGrain(gl)
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const scene = { width: 0, height: 0, near: 1, far: FARTHEST, frame: null }, few = target(gl, ['rgba16f', 'rgba16f'], { near: true }), light = target(gl, ['rgba16f']), deep = target(gl, ['depth32'], { near: true })
   let now = target(gl, ['rgba16f', 'rgba16f']), old = target(gl, ['rgba16f', 'rgba16f']), many = null, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
@@ -61,7 +62,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   if (world) world.ready.then(() => { since = performance.now() })
   lap('asked'); await pause()
   await allLinked(gl, pause); lap('shaders')
-  ice.make(); await pause()
+  ice.make(); heaven.make(); await pause()
   for (const _ of far.make()) await pause()
   for (const _ of billows.make()) await pause()
   for (const _ of noise.make()) await pause()
@@ -105,7 +106,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     if (nudge) { projection[8] += nudge[0] * 2 / w; projection[9] += nudge[1] * 2 / h }
     const ahead = unit(forward)
     return {
-      gl, time, step: 1 / 30, seed, view, projection, size: inner, ...lit, haze: weather.haze ?? 1, weather, flights,
+      gl, time, step: 1 / 30, seed, view, projection, size: inner, ...lit, stars: starsOf(moment), planets: moment.planets ?? [], moonNorth: moment.moon?.north ?? Array.from(starsOf(moment)).slice(6), haze: weather.haze ?? 1, weather, flights,
       camera: { position, forward: ahead, up, fov: 2 * Math.atan(1 / projection[5]), near, far: FARTHEST + Math.min(1.9e6, 6 * heightOf(position)), exposure: lit.exposure, moves },
     }
   }
@@ -126,7 +127,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
       billows: billows.volume, ...far.values, worldThere: coming(), worldRim: world?.rim ? (world.rim[2] - world.rim[0]) / 2 : 1,
       towns: glows(position), townLight: smooth(0.1, 0.8, frame.night) * 0.0042 * frame.camera.exposure,
       fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, few: [few.width, few.height], often: q.often,
-      grain: undefined, ice: ice.picture, moonSun: moonSunOf(frame), starTurn: weather.stars ?? 0,
+      grain: undefined, ice: ice.picture, starsTurn: frame.stars, moonNorth: frame.moonNorth, ...heaven.values,
     })
   }
 
@@ -150,7 +151,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     if (seen) world.prepare(frame, !cold)
     const back = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, many.frame); gl.viewport(0, 0, w, h) }
     back(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)
-    flat(gl); picture.behind.use().set(shared); whole(gl)
+    flat(gl); picture.behind.use().set(shared); whole(gl); heaven.draw(shared, frame)
     if (seen) world.draw(frame)
     if (craft && flights.length) { craft.draw(frame, flights, back); craft.shine(frame, flights) }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many.frame)
@@ -249,11 +250,6 @@ vec3 skyTo(vec3 at, vec3 way) {
   return c;
 }
 `
-/** Which way the lit side of the moon looks, in its own right, up and depth. */
-function moonSunOf({ sun, moon }) {
-  const m = moon.towards, s = sun.towards, side = unit([m[2], 0, -m[0]]), up = [m[1] * side[2] - m[2] * side[1], m[2] * side[0] - m[0] * side[2], m[0] * side[1] - m[1] * side[0]]
-  return unit([dot(s, side), dot(s, up), dot(s, m)])
-}
 /** The places of the world, each with its position in metres and, where it has one, the way that it looks. */
 function placesOf(world) {
   const { land } = world, { town, hill, home } = land, at = (x, z, above = 0) => world.stand(x, z, above), way = Math.atan2(town.x - hill.x, hill.z - town.z) * 180 / Math.PI, [wx, wy, wz] = world.home?.window ?? [home.x, home.y + 1.7, home.z]

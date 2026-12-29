@@ -11,7 +11,7 @@ export interface Flight {
 export interface Falling { kind: 'rain' | 'snow' | 'drizzle' | 'crystals' | 'mist'; amount?: number; wind?: Vector; carried?: Vector; steady?: Vector; bold?: number }
 export interface Weather { scene?: string | object; seed?: number; wind?: [number, number]; ice?: number; haze?: number; living?: boolean; hero?: object | null; falls?: Falling[]; stars?: number }
 export interface Moment {
-  time?: number; camera: Camera; sun: { towards: Vector }; moon?: { towards: Vector; lit?: number }
+  time?: number; camera: Camera; sun: { towards: Vector }; moon?: { towards: Vector; lit?: number; north?: Vector }; stars?: ArrayLike<number>; planets?: ReturnType<typeof almanac>['planets']
   weather?: Weather; flights?: Flight[]; exposure?: number
   /** x, y, width, height in shares of the whole picture from the top left, and the whole picture's width over its height */
   piece?: [number, number, number, number, number]

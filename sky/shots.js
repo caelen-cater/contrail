@@ -1,6 +1,7 @@
 // The views that the sky is judged by. Each turns a second into a moment. Bearings: 0 is north (-z), 90 east (+x).
 import { journey } from './src/journey.js'
 import { add, along, fallAt, less, mix, smooth, times, towards } from './src/math.js'
+import { almanac } from './src/weather/almanac.js'
 
 const FAIR = { scene: 'fair', seed: 28, wind: [8, 1.5], ice: 0.35 }, DECK = { scene: 'deck', seed: 11, wind: [8, 1.5], ice: 0.2 }
 const MOON = { towards: towards(76, 31), lit: 0.9 }
@@ -21,7 +22,14 @@ const crossing = (time, from, bearing) => {
 
 const flight = (t, more = {}) => ({ position: [-1500, HIGH, -9000 - SPEED * t], forward: [0, 0, -1], speed: SPEED, seed: 3, ...more })
 
+/** The real sky over a place: ?shot=heaven&date=2026-08-12T22:00Z&lat=52&lon=0&look=180,30&fov=70 */
+const heaven = t => {
+  const ask = new URLSearchParams(location.search), list = (name, or) => (ask.get(name) ?? or).split(',').map(Number), sky = almanac(Date.parse(ask.get('date') ?? '2026-08-12T22:00Z') + t * 1000, +(ask.get('lat') ?? 48), +(ask.get('lon') ?? 0))
+  return { time: +(ask.get('time') ?? 40) + t, camera: { position: [0, +(ask.get('high') ?? 60), 0], forward: towards(...list('look', '180,25')), fov: +(ask.get('fov') ?? 60) }, ...sky, weather: { scene: ask.get('weather') ?? 'scraps', seed: 5 }, exposure: ask.has('exposure') ? +ask.get('exposure') : undefined }
+}
+
 export const SHOTS = {
+  heaven,
   /** From the edge of space, before the sun is there. */
   rim: t => ({ time: t, camera: { position: [0, 4e5, 0], forward: towards(70, -17.5 + 0.15 * t), fov: 50 }, sun: { towards: towards(66, -23) }, moon: MOON, weather: DECK }),
   fall: t => {
