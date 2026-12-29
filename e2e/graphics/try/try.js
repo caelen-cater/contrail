@@ -5,6 +5,7 @@
 //   steps   best, good, low, least      views   the names of sky/shots.js      size   1920x1080, in pixels of the canvas
 //   only    the shaders with these words in their names      loops   try them with loops of unknown length
 //   strict  asks after every call whether something was wrong with it
+//   card    another name for the card, so that software is not refused      budget   milliseconds for a frame, for `auto`
 //   half    behave like a card that can draw into half floats only      without   parts of the sky to leave out
 import { makeSky } from '/sky/src/index.js'
 import { book } from '/sky/src/gl.js'
@@ -30,6 +31,8 @@ if (ask.has('strict')) {
     P[name] = function (...words) { const answer = it.apply(this, words), e = getError.call(this); if (name === 'useProgram') called = words[0]?.called; const now = `${name}(${words.map(w => typeof w === 'object' ? w?.constructor?.name : String(w).slice(0, 20)).join(', ')})`; if (e) once(`${e} after ${now}, before that ${since}, with ${called}: ${new Error().stack.split('\n').slice(2, 6).map(line => line.trim().replace(/https?:\/\/[^/]*/, '')).join(' < ')}`); since = now; return answer }
   }
 }
+
+if (ask.has('card')) { const real = WebGL2RenderingContext.prototype.getParameter; WebGL2RenderingContext.prototype.getParameter = function (what) { return what === 37446 ? ask.get('card') : real.call(this, what) } }
 
 /** Notes for how long nothing else could happen on this page. */
 const gaps = () => { let last = performance.now(), on = true; const start = last, all = [], beat = new MessageChannel(); beat.port1.onmessage = () => { const now = performance.now(); if (now - last > 50) all.push(`${Math.round(now - last)}@${Math.round(last - start)}`); last = now; if (on) setTimeout(() => beat.port2.postMessage(0), 0) }; beat.port2.postMessage(0); return () => { on = false; return all } }
@@ -165,9 +168,10 @@ async function tryStep(step) {
 /** As a page has it: the sky chooses its step by itself. */
 async function auto() {
   const canvas = canvasOf(); let sky
-  try { sky = await makeSky(canvas, { first: own => SHOTS[views[0]](0, own) }) } catch (error) { return say('auto', { refused: error.why ?? String(error) }) }
+  try { sky = await makeSky(canvas, { budget: Number(ask.get('budget') ?? 11), first: own => SHOTS[views[0]](0, own) }) } catch (error) { return say('auto', { refused: error.why ?? String(error) }) }
   const way = [], from = performance.now(); let frames = 0, last = from; const all = []
-  while (performance.now() - from < 25_000) { await frame(); const now = performance.now(), t = (now - from) / 1000; all.push(now - last); last = now; frames++; sky.draw(SHOTS[views[Math.floor(t / 6) % views.length]](t % 6, sky)); if (way.at(-1)?.[1] !== sky.quality) way.push([round(t), sky.quality, round(sky.cost)]) }
+  while (performance.now() - from < 25_000) { await frame(); const now = performance.now(), t = (now - from) / 1000; all.push(now - last); last = now; frames++; sky.draw(SHOTS[views[Math.floor(t / 6) % views.length]](t % 6, sky)); const { inner } = sky; if (way.at(-1)?.[2] !== inner?.join('x')) way.push([round(t), sky.quality, inner?.join('x'), round(sky.cost)]) }
+  await say('memory', { rung: localStorage.getItem('contrail.sky.rung'), calm: localStorage.getItem('contrail.sky.calm') })
   await say('auto', { card: sky.card, way, cost: round(sky.cost), between: { middle: middle(all), slow: middle(all, 0.95) } })
   sky.stop(); sky.gl.getExtension('WEBGL_lose_context')?.loseContext()
 }

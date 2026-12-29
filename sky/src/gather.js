@@ -48,7 +48,7 @@ ${soft ? '' : `  // A hull far away is lower than a pixel, and a frame may miss 
   now = min(now, mean + spread * mix(9.0, 0.25, (1.0 - calm) * smoothstep(0.10, 0.35, spread.a)));
 `}  float count = 0.0; vec4 old = mean;
   if (!lost) {
-    vec4 o = old4(then), f = textureLod(beforeFar, then, 0.0); o.rgb *= dimmer; old = press(o); count = f.g;
+    vec4 o = old4(then), f = textureLod(beforeFar, then, 0.0); o.rgb *= dimmer; old = press(o); count = f.g * min(1.0, pow(float(textureSize(before, 0).x) / full.x, 2.0)); // a smaller picture knows less
     // What fits the neighbours of now stays. Where nothing moves they may all have missed a thin thing, so there is more room.
     vec4 room = spread * mix(1.5, 4.0, calm) + 0.012 * mean + 0.0015 * calm, low = max(mean - room, mix(least - room * 0.3, vec4(-1.0), calm)), high = min(mean + room, mix(top + room * 0.3, vec4(9.0), calm)), kept = clamp(old, min(low, now), max(high, now)); kept.rgb = mix(kept.rgb, old.rgb, sure); // but whether a cloud is before it, this frame knows best
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));

@@ -385,7 +385,7 @@ void main() {
   if (!lost) {
     vec4 oldPlace = textureLod(beforeWhere, then, 0.0), then4 = sharp(before, then, vec2(textureSize(before, 0))); then4.rgb *= dimmer;
     old = flat4(then4);
-    count = oldPlace.b;
+    count = oldPlace.b * min(1.0, pow(float(textureSize(before, 0).x) / full.x, 2.0)); // what has gathered in a smaller picture counts for less
     // Something else was there before, if it was much nearer or farther. That only happens when the camera has come a long way.
     float before2 = length(ray * spot.r * 1000.0 + moved) * 0.001, apart = abs(oldPlace.r - before2) / max(min(oldPlace.r, before2), 0.03);
     float other = smoothstep(0.35, 0.8, apart) * smoothstep(0.003, 0.02, length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01));
