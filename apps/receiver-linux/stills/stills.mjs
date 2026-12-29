@@ -13,10 +13,11 @@ const ROWS = [
   { view: 'ground', weather: 'clear', ask: 'weather=0&cloud=4', t: 40, at: 'night dawn sunrise morning day evening sunset dusk' },
   { view: 'ground', weather: 'overcast', ask: 'weather=3&cloud=100', t: 40, at: 'night twilight low day' },
   { view: 'ground', weather: 'rain', ask: 'weather=63&cloud=100', t: 40, at: 'night twilight low day' },
-  { view: 'ground', weather: 'thunder', ask: 'weather=95&cloud=100', t: 40, at: 'night day' },
+  { view: 'ground', weather: 'thunder', ask: 'weather=95&cloud=100', t: 40, at: 'night twilight low day' },
   { view: 'ground', weather: 'snow', ask: 'weather=73&cloud=100&temp=-2', t: 40, at: 'night twilight low day' },
   { view: 'ground', weather: 'fog', ask: 'weather=45&cloud=100', t: 40, at: 'night twilight low day' },
   { view: 'above', weather: 'fair', ask: 'weather=2&cloud=42', t: 40, at: 'night first-light dawn sunrise morning day evening sunset dusk nightfall' },
+  { view: 'above', weather: 'overcast', ask: 'weather=3&cloud=100', t: 40, at: 'night twilight low day' },
 ]
 
 const { modelMoment, sunAt } = await import(new URL('../ui/screens/sky/scene/bearing.js', import.meta.url))

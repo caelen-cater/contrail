@@ -9,7 +9,7 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t *
 const mix = (a, b, t) => a + (b - a) * t
 
 /** What stands in for a weather that has no pictures of its own. */
-const INSTEAD = { thunder: 'rain', sleet: 'rain', drizzle: 'rain', showers: 'rain', scattered: 'fair', broken: 'fair', few: 'fair', clear: 'fair' }
+const INSTEAD = { thunder: 'rain', rain: 'overcast', snow: 'overcast', fog: 'overcast', overcast: 'fair', clear: 'fair' }
 /** Degrees the sun goes round before and after its highest and its lowest place, in which morning turns into afternoon. */
 const TURN = 7
 
