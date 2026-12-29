@@ -69,7 +69,7 @@ function paint(): void {
     if (wall && stage && screen && (state.to === ROOM || state.from === ROOM)) {
       const [x, top, wide] = stage.where(ROOM, screen, state)
       root.classList.add('roomy')
-      wall.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) scale(${(wide / 640).toFixed(4)})`
+      wall.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) scale(${(wide / 320).toFixed(4)})`
     } else root.classList.remove('roomy')
   }
   if (craft && start) {

@@ -205,7 +205,7 @@ export function startGround(calm: MediaQueryList): Ground {
       const at = moved(route, way, y, 0.2, 0.64)
       const arc = ramp(at, 0.24, 0.84)
       write(way, '--hello', ramp(at, 0, 0.2).toFixed(3), 'hello')
-      for (const [i, part] of parts.entries()) write(part.el, '--cut', (part.from + (part.to - part.from) * arc + (arc >= 1 ? 1 : 0.004)).toFixed(4), `cut${i}`)
+      for (const [i, part] of parts.entries()) write(part.el, '--cut', (arc >= 1 ? 1 : part.from + (part.to - part.from) * arc + 0.004).toFixed(4), `cut${i}`)
       write(way, '--lit', arc > 0 && arc < 1 ? '1' : '0', 'lit')
       write(way, '--played', ramp(at, 0.84, 0.96).toFixed(3), 'played')
       write(way, '--sealed', ramp(at, 0.8, 0.96).toFixed(3), 'sealed')

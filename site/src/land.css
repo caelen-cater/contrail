@@ -520,13 +520,16 @@ form.code .code-says:empty { margin-top: 0; }
 .way { margin-top: clamp(1rem, 3vh, 2rem); }
 /* In a wide window the words stand under the arc of the trail, which frames them. */
 @media (min-width: 700px) {
-  .route .leg-in { position: relative; }
-  .route .way { margin: 0 auto; width: min(100%, calc((100vh - 9rem) * 1200 / 590)); }
-  .route .band-head { position: absolute; z-index: 1; left: 50%; top: 37%; width: min(31rem, 46%); transform: translateX(-50%); text-align: center; }
+  .route { --way: min(var(--col), calc((100vh - 11rem) * 1200 / 590)); }
+  .route .leg-in { display: grid; }
+  .route .leg-in > * { grid-area: 1 / 1; }
+  .flown .route.held > .leg-in { align-content: end; padding-bottom: clamp(1.5rem, 5vh, 3.5rem); }
+  .route .way { justify-self: center; width: var(--way); margin: 0; }
+  .route .band-head { position: relative; z-index: 1; justify-self: center; align-self: start; margin-top: calc(var(--way) * .136); width: min(34rem, 50%); text-align: center; }
   .route .band-head h2 { max-width: 9em; margin: 0 auto; font-size: clamp(1.625rem, 1.1rem + 1.5vw, 2.375rem); }
   .route .kicker { display: none; }
-  .route .band-head > p:not(.kicker) { margin-top: 1rem; font-size: 1.0625rem; }
-  .route .links { justify-content: center; }
+  .route .band-head > p:not(.kicker) { margin-top: .9rem; font-size: 1.0625rem; }
+  .route .links { justify-content: center; margin-top: .9rem; }
 }
 .way svg { display: block; width: 100%; height: auto; overflow: visible; }
 .way-tall { display: none; }
@@ -610,15 +613,17 @@ figure.code .s, figure.code .k { color: var(--mark-1-on-ink); }
 .approach { display: none; }
 .flown .last { --gap: 0vh; }
 .flown .last .approach { display: block; height: 65vh; }
-.flown .last .leg-in { min-height: 100vh; min-height: 100svh; margin: 0 auto; align-content: center; padding: clamp(4.5rem, 10vh, 6rem) 0 2rem; }
+.flown .end { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; }
+.flown .last .leg-in { flex: 1; margin: 0 auto; align-content: center; padding: clamp(4.5rem, 10vh, 6rem) 0 1.5rem; }
 /* In the room the display on the wall is the picture's own, and the page lays its face exactly over it (land.ts).
    The words stand beside it on the wall, or under it in a tall window. */
-.flown .wall { position: fixed; left: 0; top: 0; width: 640px; max-width: none; margin: 0; transform-origin: 0 0; visibility: hidden; }
+.flown .wall { position: fixed; left: 0; top: 0; width: 320px; max-width: none; margin: 0; transform-origin: 0 0; visibility: hidden; }
 .flown.roomy .wall { visibility: visible; }
-.flown .wall .frame { padding: 5px; border-radius: 6px; box-shadow: none; }
+.flown .wall .frame { padding: 2.5px; border-radius: 3px; box-shadow: none; }
+.flown .wall .screen { border-radius: 1px; }
 .flown .last .leg-in { justify-items: start; align-content: center; }
 .flown .last-words { width: min(100%, 29rem); }
-@media (orientation: portrait) { .flown .last .leg-in { align-content: end; padding-bottom: 2.5rem; } }
+@media (orientation: portrait) { .flown .last .leg-in { align-content: end; padding-bottom: 1.25rem; } .flown .last footer { padding-top: 1.25rem; } .flown .last footer p { margin-top: .75rem; } .flown .last form.code { margin-top: 1.1rem; } }
 .last footer { width: var(--col); margin: 0 auto; padding: 2.25rem 0 max(2rem, env(safe-area-inset-bottom)); font-size: .9375rem; }
 .flown .last footer { opacity: var(--said, 1); }
 .last footer .logo svg { height: 1.75rem; }
