@@ -5,7 +5,8 @@
  *
  *   bun apps/apple/scripts/sky.ts <port of the display> <port of a sender> <films> <name of the pictures> -- <a command that takes a picture and is given its name>
  *
- * With JUDGE=1 it only says what the app decides by itself, and answers 3 when that is pictures. With BACK=1 the app has just
+ * With JUDGE=1 it only says what the app decides by itself, and answers 3 when that is pictures, and 4 when no page can
+ * draw here: the Macs with Intel's processor that GitHub rents out lose what a page has of their graphics card at once. With BACK=1 the app has just
  * been in the background. With LOOK=1 it only waits for the sky and takes a picture.
  */
 import { spawn, spawnSync } from 'bun'
@@ -44,7 +45,7 @@ if (process.env['JUDGE']) {
   const { said, living, notes } = await sky()
   console.log(`info  ${set}: by itself ${living ? 'it draws the living sky' : 'it shows pictures'}: ${said}\n      ${notes.join('\n      ')}\n      ${pages()}`)
   await picture('by-itself')
-  process.exit(living ? 0 : 3)
+  process.exit(living ? 0 : /halffloat|webgl|software/.test(said + notes) ? 4 : 3)
 }
 const comes = async () => {
   await until('the living sky', async () => { const now = await sky(); if (/failed|webgl|halffloat|nothing/.test(now.said)) throw new Error(now.said); return now.living }, patience)

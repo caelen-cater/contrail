@@ -26,7 +26,13 @@ try() { # the name of the set, a command that takes a picture, and one that star
   name=$1 picture=$2 begin=$3 mode=CONTRAIL_SKY=moving
   $begin CONTRAIL_HOUR=17.6 CONTRAIL_SKY=moving
   bun scripts/tell.ts $display link > /dev/null || failed=1
-  JUDGE=1 bun scripts/sky.ts $display $sender http://127.0.0.1:$films "$name" -- $picture || mode=CONTRAIL_SKY=living
+  answer=0
+  JUDGE=1 bun scripts/sky.ts $display $sender http://127.0.0.1:$films "$name" -- $picture || answer=$?
+  if [ $answer = 4 ]; then
+    echo "SKIPPED  $name: no page can draw a living sky here, and the finished picture has stayed"
+    return
+  fi
+  [ $answer = 0 ] || mode=CONTRAIL_SKY=living
   $begin CONTRAIL_HOUR=17.6 $mode
   bun scripts/tell.ts $display link > /dev/null || failed=1
   bun scripts/sky.ts $display $sender http://127.0.0.1:$films "$name" -- $picture || failed=1
@@ -43,6 +49,7 @@ start_mac() {
   one=$!
 }
 try mac-sky build/picture-mac.sh start_mac
+[ $answer = 4 ] ||
 # Other weathers and the other place, one after the other, as somebody would see them who looks at the display for a while.
 for view in ground:63,100,8:rain ground:0,5,9:clear above:2,48,14:above; do
   rest=${view#*:}
