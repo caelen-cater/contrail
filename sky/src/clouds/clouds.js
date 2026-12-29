@@ -194,12 +194,14 @@ vec3 townsAt(vec3 at, float y) {
 const float HANGS[5] = float[5](-330.0, -140.0, 30.0, 300.0, 690.0);
 float mistAt(int n, vec3 q, int which, float wide, float t) {
   float k = float(which); vec2 p = q.xz / 16000.0 + vec2(0.37, 0.19) * k; // all of these fit into the piece of sky that repeats
+  float deep = shellAt(n, q).r / cloudForm[n].x, beside = smoothstep(-430.0, -40.0, deep); if (deep > 20.0) return 0.0;
   vec4 a = textureLod(billows, vec3(p.x * 3.0, 0.13 + 0.31 * k, p.y * 4.0), max(0.0, log2(wide * 4.0 / 125.0)));
+  float there = smoothstep(0.60, 0.86, dot(a, vec4(0.5, 0.25, 0.15, 0.1)) + 0.10 * beside); if (there <= 0.0) return 0.0;
   vec2 bend = (a.gb - 0.74) * vec2(0.10, 0.11);
   vec4 b = textureLod(billows, vec3(p.x * 7.0, 0.57 + 0.31 * k, p.y * 15.0) + vec3(bend.x, 0.0, bend.y * 2.0), max(0.0, log2(wide * 15.0 / 125.0)));
-  float there = dot(a, vec4(0.5, 0.25, 0.15, 0.1)), torn = dot(b, vec4(0.35, 0.3, 0.2, 0.15)), deep = shellAt(n, q).r / cloudForm[n].x, beside = smoothstep(-430.0, -40.0, deep);
-  if (wide < 8.0) { vec4 c = textureLod(billows, vec3(p.x * 36.0, 0.23 + 0.31 * k, p.y * 64.0) + (b.gbr - 0.74) * 0.35, max(0.0, log2(wide * 64.0 / 125.0))) - 0.74; torn += smoothstep(8.0, 1.5, wide) * dot(c, vec4(0.16, 0.13, 0.10, 0.07)); }
-  return ((which == 2 ? 0.10 : 0.035) + 0.40 * beside) * smoothstep(20.0, -60.0, deep) * smoothstep(0.60, 0.86, there + 0.10 * beside) * smoothstep(0.54, 0.88, torn + 0.10 * beside) * smoothstep(60.0, 420.0, t) * (1.0 - smoothstep(30e3, 70e3, t));
+  float torn = dot(b, vec4(0.35, 0.3, 0.2, 0.15));
+  if (wide < 6.0 && torn > 0.35) { vec4 c = textureLod(billows, vec3(p.x * 36.0, 0.23 + 0.31 * k, p.y * 64.0) + (b.gbr - 0.74) * 0.35, max(0.0, log2(wide * 64.0 / 125.0))) - 0.74; torn += smoothstep(6.0, 1.5, wide) * dot(c, vec4(0.16, 0.13, 0.10, 0.07)); }
+  return ((which == 2 ? 0.10 : 0.035) + 0.40 * beside) * smoothstep(20.0, -60.0, deep) * there * smoothstep(0.54, 0.88, torn + 0.10 * beside) * smoothstep(60.0, 420.0, t) * (1.0 - smoothstep(30e3, 70e3, t));
 }
 
 void main() {
@@ -220,9 +222,9 @@ void main() {
   float through_ = 1.0, far = 0.0, sum = 0.0; vec3 glow = vec3(0.0);
   // Thin vapour hangs about clouds that stand on a level foot, and below that foot for one who comes out of it.
   int hung = 0, hanging = 0, m = 0; for (int n = 0; n < cloudLayers; n++) if (cloudFade[n].w > 0.5 && (hanging == 0 || cloudFade[n].x < cloudFade[m].x)) { m = n; hanging = 5; } // of two weathers that change places, about the one that is more there
-  float foot = cloudBox[m].w, below = smoothstep(-520.0, -120.0, eyeUp.w - foot);
+  float foot = cloudBox[m].w, below = smoothstep(-520.0, -120.0, eyeUp.w - foot); if (below <= 0.0) hanging = 0; // from the ground nobody sees it
   if (last > start || (hanging > 0 && mu < 0.0 && below > 0.0 && eyeUp.w < foot)) {
-    int within = -1; float ahead = lens, airy = mix(0.65, 0.2, smoothstep(90.0, 300.0, lens)), over = 1.0, spare = 1.0 - coverAt(eye.xz), asked = 0.0; spare *= spare;
+    int within = -1, deeper = 0; float ahead = lens, airy = mix(0.65, 0.2, smoothstep(90.0, 300.0, lens)), over = 1.0, spare = 1.0 - coverAt(eye.xz), asked = 0.0; spare *= spare;
     for (int n = 0; n < cloudLayers; n++) if (eyeUp.w > cloudBox[n].y && eyeUp.w < cloudBox[n].z) {
       vec3 q = airOf(n, eye, eyeUp.w); vec2 e = shellAt(n, q); e.x -= lessAt(n, q, spare); float s, c, d = depthAt(n, q, e, 0.1, true, s, c);
       if (d > 0.0) { within = n; over = shadeOver(n, eye, eyeUp.w); } ahead = max(ahead, lens + clamp((d + 20.0) * 2.0, 0.0, 280.0)); airy = min(airy, mix(0.65, 0.2, smoothstep(-40.0, 15.0, d))); // who is in the middle of it sees farther into it too
@@ -239,13 +241,13 @@ void main() {
     for (int i = 0; i < int(effort.x) + 5; i++) {
       if (hung < hanging && (t > hangs[hung] || t > last || i >= int(effort.x))) {
         float to = hangs[hung]; int which = upwards ? hung : 4 - hung; hung++; if (to <= 0.0 || to > 7e4) { i--; continue; }
-        vec3 at = eye + ray * to, q = airOf(m, at, heightOf(at)); float thick = mistAt(m, q, which, to * pixel, to) * (1.0 - smoothstep(0.0, 200.0, cloudFade[m].x)) * (which < 2 ? 0.8 * below : mix(1.0, 0.14, smoothstep(0.0, -200.0, eyeUp.w - foot))) * smoothstep(0.0, 140.0, abs(eyeUp.w - foot - HANGS[which] * cloudForm[m].x)); i--; if (thick < 1e-3) { if (eyeUp.w > foot) { far += to * 1e-4 * through_; sum += 1e-4 * through_; } continue; } // its place is told even where there is none, or what gathers would tear between the two
+        vec3 at = eye + ray * to, q = airOf(m, at, heightOf(at)); float much = (1.0 - smoothstep(0.0, 200.0, cloudFade[m].x)) * (which < 2 ? 0.8 : 1.0) * smoothstep(0.0, 140.0, abs(eyeUp.w - foot - HANGS[which] * cloudForm[m].x)) * below, thick = much > 0.01 ? much * mistAt(m, q, which, to * pixel, to) : 0.0; i--; if (thick < 1e-3) { if (eyeUp.w > foot) { far += to * 1e-4 * through_; sum += 1e-4 * through_; } continue; } // its place is told even where there is none, or what gathers would tear between the two
         vec3 up = upAt(at); float a = 1.0 - exp(-thick / max(abs(dot(ray, up)), 0.12)), lit_ = lampAt(m, q).a * cloudOver.z;
         glow += through_ * a * (toneAt(m, 0, at.xz - eye.xz) * mix(0.016, 0.75 * tones[0] + 0.055, lit_) + toneAt(m, 5, at.xz - eye.xz) * mix(0.05, 0.13, lit_)); far += to * through_ * a; sum += through_ * a; through_ *= 1.0 - a; continue;
       }
       if (t > last || i >= int(effort.x)) break;
       vec3 at = eye + ray * t, q; vec2 e = vec2(-1e9, 0.0); int n = -1;
-      float y = heightOf(at), wide = t * pixel, fine = max(3.0, t * 0.0035), least = fine * (1.0 + float(i) * 0.012 + float(i * i) * 0.0005), jump = 1e9;
+      float y = heightOf(at), wide = t * pixel, fine = max(3.0, t * 0.0039), least = fine * (1.0 + float(i) * 0.012 + float(i * i) * 0.0005), jump = 1e9;
       if (t - asked > 5000.0) { asked = t; float c = 1.0 - coverAt(at.xz); spare = c * c; } // there is less of them where the weather is better
       // Which layer the place is in, or how far away the next one is.
       for (int k = 0; k < cloudLayers; k++) {
@@ -253,7 +255,7 @@ void main() {
         if (t > tos[k]) continue;
         vec3 here = airOf(k, at, y); vec2 s = shellAt(k, here); float most = REACH * cloudForm[k].x * cloudForm[k].y;
         if (s.x - cloudFade[k].x > -most) s.x -= lessAt(k, here, spare); else s.x -= cloudFade[k].x;
-        if (s.x < -most) jump = min(jump, (-s.x - most) * 0.85 + 25.0 * cloudForm[k].x);
+        if (s.x < -most) jump = min(jump, (-s.x - most) * 0.92 + 28.0 * cloudForm[k].x);
         else if (s.x > e.x) { e = s; q = here; n = k; }
       }
       if (n < 0) { before = t; t += max(max(least, jump), t * 0.006 * cloudForm[cloudLayers - 1].x * (1.0 + 0.03 * float(max(i - 36, 0)))); within = -1; continue; } // the farther and the longer it has been under way, the larger are its strides
@@ -263,7 +265,8 @@ void main() {
       // places near by in full detail, and then what the volume knows. Both ask in one place of this text, because every
       // place where depthAt stands costs a computer with Windows half a second before anything is seen.
       bool enters = within != n; float from_ = max(before, froms[n]), to_ = t, water = frail, pocket = pockets;
-      if (enters || through_ > 0.17 || cloud < 0.0) {
+      deeper = enters ? 0 : deeper + 1; // at the surface light is looked for at every step, farther in at every second
+      if (enters || cloud < 0.0 || (through_ > 0.17 && (deeper < 4 || (deeper & 1) == 0))) {
         float way = 0.0, reach_ = max(1.0, wide * 0.12) * cloudForm[n].x, out_ = 1.0; if (!enters) cloud = 0.0; int looks = enters ? 6 : int(effort.y);
         for (int k = 0; k < looks; k++) {
           if (enters && k > 2 && to_ - from_ <= fine * 0.3) break;
@@ -288,7 +291,7 @@ void main() {
       // Inside there are thinner places too, which one sees go by.
       float deep_ = smoothstep(10.0, 70.0, d / cloudForm[n].x), dense = cloudLook[n].x * water * smoothstep(0.0, soft, d) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), deep_)
         * mix(mix(airy, airy * 0.65 * exp2(2.0 * pocket), deep_), 1.0, smoothstep(6.0, ahead, t)); // close to the lens vapour is thin enough to look into it, and farther ahead when one is fast
-      float stride = min(max(fine * (1.0 + float(i) * 0.012), soft * 0.35) * (1.0 + 2.0 * (1.0 - through_)), 2.5 + 0.1 * t); // short ones before the lens, or thin mist would be grain
+      float stride = min(max(fine * (1.0 + float(i) * 0.012), soft * 0.35) * (1.0 + 2.4 * (1.0 - through_)) * (1.9 - 0.9 * water), 2.5 + 0.1 * t); // short ones before the lens, or thin mist would be grain
 
       vec4 lit = lampAt(n, q); float whole = 1.0 - 0.42 * smoothstep(0.12, 0.62, lit.b) * smoothstep(0.1, 0.4, keyFlat.y); whole *= mix(1.0, mix(0.58, 1.0, smoothstep(-40.0, 480.0, (y - cloudBox[n].w) / cloudForm[n].x)), cloudLook[n].z * smoothstep(0.05, 0.3, keyFlat.y)); // seen in high light, thin cloud is dimmer than thick
       float a = 1.0, b = 1.0, first = 0.0, deep = 0.0, inside = mix(1.0, 0.7, exp(-d * 0.06)) * mix(mix(0.72, 0.42, smoothstep(1100.0, 200.0, t)), 1.06, smoothstep(-0.8, 0.2, crease));

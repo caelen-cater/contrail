@@ -38,8 +38,8 @@ uniform vec4 calmAt; // the harbour: no wave breaks there
 vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
   out_ = max(out_, 0.); vec2 p = at.xz; float open = smoothstep(0., 2600., out_), calm = smoothstep(0., 200., out_);
   // Gusts, and the lanes that a wind draws on the sea for miles: rough ones and smooth ones side by side
-  vec2 lane = vec2(dot(p, vec2(.8645, .5026)), dot(p, vec2(-.5026, .8645))); vec4 wide_ = texture(grain, p / 11000. + .13);
-  float gust = texture(grain, p / 5300. + seaTime * vec2(.0006, .0003)).r * .34 + texture(grain, p / 1500. + seaTime * vec2(.0023, .0011)).g * .2 + texture(grain, lane / vec2(17000., 1900.) + (wide_.rg - .5) * .5).b * .26 + texture(grain, lane / vec2(5200., 430.) + seaTime * vec2(.0009, 0.)).r * .2, wind = mix(.42, 1., calm) * mix(.60, 1.24, smoothstep(.34, .66, gust));
+  vec2 lane = vec2(dot(p, vec2(.8645, .5026)), dot(p, vec2(-.5026, .8645))); vec4 wide_ = texture(grain, p / 9700. + .13);
+  float gust = wide_.r * .34 + texture(grain, lane / vec2(17000., 1900.) + (wide_.gb - .5) * .5 + seaTime * vec2(.0002, 0.)).b * .34 + texture(grain, lane / vec2(5200., 520.) + seaTime * vec2(.0009, 0.)).r * .32, wind = mix(.42, 1., calm) * mix(.60, 1.24, smoothstep(.34, .66, gust));
   vec2 slope, spread; float caps; float still = mix(1., .4, smoothstep(4., 12., size)); // from high up, waves of one tile would show that it repeats: they become roughness
   sea(p, vec4(open, (.25 + .75 * open) * still, mix(.35, .95, open), 1.) * wind, slope, spread, caps); spread += .0014 * wind + 2e-5 + .0022 * (1. - still * still) * open * wind * wind;
   vec3 n = normalize(vec3(-slope.x, 1., -slope.y)), e = -v; float facing = max(dot(n, e), .02), sigma = sqrt((spread.x + spread.y) * .5);
