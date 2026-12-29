@@ -122,7 +122,7 @@ export function startGround(calm: MediaQueryList): Ground {
       const [top, tall] = tops.get(leg) ?? [0, 0]
       const upper = (top - y) / height, lower = (top + tall - y) / height
       const held = leg.classList.contains('held') || (leg === story && told)
-      let said = held ? ramp(upper, 0.5, 0.08) * (1 - ramp(lower, 0.92, 0.55)) : ramp(upper, 0.86, 0.5) * (1 - ramp(lower, 0.5, 0.14))
+      let said = held ? ramp(upper, leg === story ? 0.3 : 0.5, leg === story ? 0.02 : 0.08) * (1 - ramp(lower, 0.92, 0.55)) : ramp(upper, 0.86, 0.5) * (1 - ramp(lower, 0.5, 0.14))
       if (leg === last) said = ramp(((tops.get(room!)?.[0] ?? top) - y) / height, 0.42, 0.1)
       write(leg, '--said', said.toFixed(3), `said${top}`)
       const off = said <= 0
