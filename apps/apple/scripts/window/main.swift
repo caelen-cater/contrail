@@ -23,6 +23,8 @@ let questions = [
     "webkit.messageHandlers.sky.postMessage('straight from the page'); return 'sent something'",
     "return await fetch('/page.js').then(answer => `fetched ${answer.status}`, error => `fetch: ${error}`)",
     "return await import('/page.js').then(() => 'page.js is there', error => `page.js: ${error} ${error.stack}`)",
+    "return await new Promise(done => { const { port1, port2 } = new MessageChannel(); port2.onmessage = ({ data }) => done(data); port1.postMessage('through a port'); setTimeout(() => done('nothing through a port'), 1500) })",
+    "return await new Promise(done => { addEventListener('message', ({ ports, data }) => done(`${data} with ${ports.length}`)); postMessage('a message', '*', [new MessageChannel().port2]); setTimeout(() => done('no message'), 1500) })",
     "return await import('/scene/scene.js').then(() => 'scene.js is there', error => `scene.js: ${error} ${error.stack}`)",
 ]
 Task { @MainActor in

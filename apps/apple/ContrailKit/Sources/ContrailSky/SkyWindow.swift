@@ -9,12 +9,12 @@ import WebKit
 @MainActor
 public final class SkyWindow: NSObject, LivingSky {
     private static let scheme = "contrail-sky", page = URL(string: "contrail-sky://sky/index.html")!
-    /// The page waits for a port, as it does in the apps for Android.
+    /// The page waits for a port, as it does in the apps for Android. This one is made of what a web view has for that: nothing
+    /// that is sent through a real one arrives here.
     private static let port = """
-        const { port1, port2 } = new MessageChannel();
-        port1.onmessage = ({ data }) => webkit.messageHandlers.sky.postMessage(data);
-        globalThis.fromTheApp = text => port1.postMessage(text);
-        postMessage('', '*', [port2]);
+        const port = { onmessage: null, postMessage: text => webkit.messageHandlers.sky.postMessage(text) };
+        globalThis.fromTheApp = data => port.onmessage?.({ data });
+        dispatchEvent(Object.assign(new Event('message'), { ports: [port] }));
         """
 
     /// Whatever goes wrong in the page before it has its port, and what it complains of afterwards.
