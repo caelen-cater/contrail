@@ -43,6 +43,7 @@ const under = name => (t, sky) => {
   }
 }
 
+let closest = null
 export const SHOTS = {
   ...Object.fromEntries(WEATHERS.map(name => ['w-' + name, under(name)])),
   /** All of them after each other, a second for each: for a sheet. */
@@ -86,6 +87,13 @@ export const SHOTS = {
   'hill-night': hill(330, -24, FAIR),
   /** The landing page's flight, all of it in 20 seconds. */
   journey: moving((t, sky) => ({ ...journey(t / 20, sky.places, { time: 100 + t }), weather: DECK, flights: [] })),
+  /** Along the flank of a large cloud, a stone's throw away from it. */
+  close: moving((t, sky) => {
+    const moment = { time: 300, weather: { scene: 'large', seed: 5, wind: [0, 0], ice: 0.3 } }, high = 2300
+    if (closest === null) for (let r = 0; closest === null && r < 24000; r += 25) for (let k = 0; k < 8; k++) { const [x, , z] = towards(k * 45, 0).map(v => v * r); if (sky.depth(moment, [x, high, z]) > -150) { closest = [x, z, k * 45]; break } }
+    const [x, z, way] = closest ?? [0, 0, 0], side = towards(way + 90, 0), at = add([x, high + fallAt(x, z), z], side, -220 + 26 * t)
+    return { ...moment, time: 300 + t, camera: { position: at, forward: towards(way + 62, 7), fov: 55 }, sun: { towards: towards(way + 150, 34) }, flights: [] }
+  }),
   /** For looking around: ?shot=free&at=x,height,z (metres from the town, height over the ground)&look=bearing,height&fov=50&sun=bearing,height&weather=fair */
   free: (t, sky) => {
     const ask = new URLSearchParams(location.search), list = (name, or) => (ask.get(name) ?? or).split(',').map(Number), [x, y, z] = list('at', '0,60,0'), { town } = sky.places ?? { town: { at: [0, 0, 0] } }, px = town.at[0] + x, pz = town.at[2] + z

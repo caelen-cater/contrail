@@ -77,7 +77,12 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
     },
     use() { if (!writes) it.check(); gl.useProgram(p); return it },
     at: key => places?.get(key) ?? null,
-    set(values) { if (writes) for (const key in values) writes.get(key)?.(values[key]); return it },
+    set(values) {
+      if (!writes) return it
+      if ('eyeUp' in values) for (const [key, write] of writes) { const v = values[key]; if (v !== undefined) write(v) } // all that a frame has: more than any one shader asks for
+      else for (const key in values) writes.get(key)?.(values[key])
+      return it
+    },
     /** What it asks for and was not given, for whoever looks for a mistake. */
     lacks: values => [...writes.keys()].filter(key => values[key] == null),
     whole() { whole(gl); return it },
