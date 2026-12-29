@@ -343,7 +343,7 @@ components:
         `turns` has each of them for half an hour.
       type: string
       enum: [ground, above, turns]
-      default: ground
+      default: turns
     Unit:
       description: >
         `auto` is Fahrenheit when the country of the place is US, LR, MM, BS, BZ, KY,

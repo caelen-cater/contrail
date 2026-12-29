@@ -51,7 +51,7 @@ What the home screen shows: contrail-receiver set <name> <value>
                                         Off asks nobody for it
   home.card tall|wide                   the code under the QR code, or beside it (tall)
   home.view ground|above|turns          the sky from a hill, from above the clouds, or each
-                                        for a while (ground)
+                                        for a while (turns)
 
 iPhones, iPads and Macs, with UxPlay, which you install yourself
   airplay.enabled on|off                show this display in their AirPlay list (off)
@@ -756,7 +756,7 @@ mod tests {
             ("home.show_date", "on"),
             ("home.weather", "detailed"),
             ("home.card", "wide"),
-            ("home.view", "turns"),
+            ("home.view", "above"),
         ] {
             set(&paths, name, word, &nobody).unwrap();
         }
@@ -766,7 +766,7 @@ mod tests {
             show_date: true,
             weather: crate::config::HomeWeather::Detailed,
             card: crate::config::Card::Wide,
-            view: crate::config::Outlook::Turns,
+            view: crate::config::Outlook::Above,
             ..usual
         };
         assert_eq!(home(), changed);

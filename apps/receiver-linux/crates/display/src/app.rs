@@ -1782,7 +1782,7 @@ mod tests {
             .await;
         let mut show = json!({
             "name": true, "clock": true, "date": false, "weather": "simple", "card": "tall",
-            "view": "ground",
+            "view": "turns",
         });
         assert_eq!(state["show"], show);
         let mut home = display.api(Call::Status).await.unwrap()["home"].clone();
@@ -1794,7 +1794,7 @@ mod tests {
             (&home["weather"], &home["card"], &home["clock"]),
             (&json!("simple"), &json!("tall"), &json!("24"))
         );
-        assert_eq!(home["view"], "ground");
+        assert_eq!(home["view"], "turns");
 
         let nothing = HomeChange::default;
         let name = HomeChange {

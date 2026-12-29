@@ -258,7 +258,7 @@ mod tests {
         assert_eq!(
             json["show"],
             serde_json::json!({
-                "name": true, "clock": true, "date": false, "weather": "simple", "card": "tall", "view": "ground",
+                "name": true, "clock": true, "date": false, "weather": "simple", "card": "tall", "view": "turns",
             })
         );
         // What is wanted is one thing and what there is another: no place, so no weather.
@@ -270,14 +270,14 @@ mod tests {
             show_date: true,
             weather: config::HomeWeather::Detailed,
             card: config::Card::Wide,
-            view: config::Outlook::Turns,
+            view: config::Outlook::Above,
             ..config::Home::default()
         };
         let json = serde_json::to_value(View::new(&settings)).unwrap();
         assert_eq!(
             json["show"],
             serde_json::json!({
-                "name": false, "clock": false, "date": true, "weather": "detailed", "card": "wide", "view": "turns",
+                "name": false, "clock": false, "date": true, "weather": "detailed", "card": "wide", "view": "above",
             })
         );
         // Hidden is not gone: the chart draws its map from the name.

@@ -148,11 +148,11 @@ impl<'de> Deserialize<'de> for Card {
 #[serde(rename_all = "lowercase")]
 pub enum Outlook {
     /// From a hill over a bay, under the weather there is.
-    #[default]
     Ground,
     /// From the height at which aircraft fly, over a sea of cloud.
     Above,
-    /// Each for a while.
+    /// Each for a while: above the clouds it is fine on grey days too.
+    #[default]
     Turns,
 }
 
@@ -511,7 +511,7 @@ impl Default for Home {
             show_date: false,
             weather: HomeWeather::Simple,
             card: Card::Tall,
-            view: Outlook::Ground,
+            view: Outlook::Turns,
         }
     }
 }
@@ -1001,7 +1001,7 @@ mod tests {
         let home = Home::default();
         assert!(home.show_name && home.show_clock && !home.show_date);
         assert_eq!((home.weather, home.card), (HomeWeather::Simple, Card::Tall));
-        assert_eq!(home.view, Outlook::Ground);
+        assert_eq!(home.view, Outlook::Turns);
 
         // As the receiver wrote it before there was any of this.
         let old = "relay = \"contrail.sh\"\nport = 27272\nvolume = 80\n\n[home]\nurl = \"\"\nrefresh_sec = 0\nclock = 24\n\n[place]\n\n[weather]\nunit = \"auto\"\n";
@@ -1083,7 +1083,7 @@ mod tests {
                     ..home()
                 },
             ),
-            ("view", "ground".into(), home()),
+            ("view", "turns".into(), home()),
             (
                 "view",
                 "above".into(),
@@ -1094,9 +1094,9 @@ mod tests {
             ),
             (
                 "view",
-                "turns".into(),
+                "ground".into(),
                 Home {
-                    view: Outlook::Turns,
+                    view: Outlook::Ground,
                     ..home()
                 },
             ),

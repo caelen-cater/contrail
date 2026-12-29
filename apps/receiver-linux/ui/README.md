@@ -85,7 +85,7 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
     date: false,
     weather: 'simple',                 // 'off', 'simple' (a picture of the sky and the temperature) or 'detailed' (also the sky in words, today's high and low, and the place)
     card: 'tall',                      // the card with the QR code and the code: 'tall' (the code under the QR code) or 'wide' (the code beside it)
-    view: 'ground',                    // where the sky is seen from: 'ground' (a hill over a bay), 'above' (over the clouds) or 'turns' (each for half an hour)
+    view: 'turns',                     // where the sky is seen from: 'ground' (a hill over a bay), 'above' (over the clouds) or 'turns' (each for half an hour). Left out: 'ground'
   },
   place: null,                         // or { name: 'Chicago', lat: 41.88, lon: -87.63 }: where the display is, once its owner has said.
                                        // The name is '' when they gave only numbers. Two decimals, never more
