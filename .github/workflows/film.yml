@@ -1,7 +1,7 @@
 name: Film
 
 # Films a sky on the graphics card of a hosted Mac and measures its frames. Started by hand:
-#   gh workflow run film.yml -f folder=sky/drafts/one -f shots=ground-noon,cruise
+#   gh workflow run film.yml -f folder=sky -f shots=bay,beside
 # The films, the sheets of frames and the numbers are in the artifact "film-<name>".
 run-name: Film ${{ inputs.folder }} ${{ inputs.shots }} on ${{ inputs.machine }}
 on:

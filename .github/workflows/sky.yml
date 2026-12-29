@@ -4,7 +4,7 @@ name: Sky
 on:
   push:
     branches: [main]
-    paths: ['sky/**', '!sky/drafts/**', 'e2e/graphics/sky.mjs', '.github/workflows/sky.yml']
+    paths: ['sky/**', 'e2e/graphics/sky.mjs', '.github/workflows/sky.yml']
   workflow_dispatch:
 
 permissions:

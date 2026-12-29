@@ -111,7 +111,8 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
 ## Working on it
 
 `src/sky.js` puts it together. `air.js`, `light.js`, `clouds/`, `gather.js`, `picture.js`, `far.js`, `gl.js` and `math.js` are the join; `weather/` has the kinds of
-cloud, ice, mist, what falls, sun, moon and stars; `world/` the land and what stands on it; `flights/` the aircraft, their trails and the traffic.
+cloud, ice, mist, what falls, sun, moon and stars; `world/` the land and what stands on it; `flights/` the aircraft, their trails and the traffic. Each of the folders has
+a README that says how it works.
 
 - No shader may ask for more than 16 textures: many cards have no more. `gl.js` refuses it everywhere. The ground has 16, so whoever adds
   one to the text that all share has to take one away.
