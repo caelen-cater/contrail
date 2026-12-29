@@ -63,7 +63,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
   // What gathers has two pictures, the one of now and the one before, and a small one with the new rays of a frame.
   const few = two({ near: true }), thin = two({ near: true }), land = target(gl, ['rgba16f', 'depth32'], { near: true }), cloudy = pair(), solid = pair(), trailing = pair(), glass = target(gl, ['rgba16f', 'rgba16f'], { levels: true }), veil = two()
   const light = target(gl, ['rgba16f', 'rg16f']), scene = { width: 0, height: 0, frame: null, far: null }
-  let over = null, idle = 0, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], cloudSize = [0, 0], stopped = false
+  let over = null, idle = 0, layers = [], shared = { trailsLight: blue, trailsFar: blue }, last = null, frames = 0, size = [0, 0], inner = [0, 0], cloudSize = [0, 0], stopped = false
   const everything = { source: common, values: () => shared }, below = { source: `${common} ${LAID}`, corners: `${common} uniform float worldThere;`, values: () => shared }
   const noise = has.flights || has.weather ? stage('grain', () => makeGrain(gl)) : null
   const [craft, trails] = has.flights ? stage('flights', () => [makeAircraft(gl, { air: everything, shadow: q.shadow }), makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] })]) : []
@@ -93,7 +93,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
   const getReady = async moment => {
     const first = needs(moment), later = ['clouds', 'flights', 'weather'].filter(name => (has[name] ?? true) && !first.includes(name)), high = moment && heightOf(moment.camera.position) > 9000
     kept.order = ['pattern', '', ...(first.some(name => name !== 'clouds') ? ['grain'] : []), ...first, ...(high ? ['clouds', 'grain', ...later, 'world'] : ['world', 'grain', ...later])]
-    const patterns = async () => { await linked('pattern'); ice.make(); await paced([far.make, billows.make]); lap('patterns') }
+    const patterns = async () => { await linked('pattern'); lap('asked patterns'); ice.make(); await paced([far.make]); lap('far'); await paced([billows.make]); lap('patterns') }
     await Promise.all([patterns(), linked('').then(() => { heaven.make(); lap('shaders') }), ...first.map(name => stages[name]())])
     if (gl.isContextLost()) throw taken()
     rest = (async () => { for (const name of later) await stages[name]().catch(error => { if (error.why !== 'lost' && !stopped) console.error(error) }) })()
@@ -258,7 +258,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
     shared.trailsThere = 0
     if (!there('flights') || !frame.flights.length) {
       if (last) last.trails = null
-      if (++idle === 600) { thin.forget(); for (const t of trailing) t.forget(); near4.forget() } // nobody has flown by for a while
+      if (++idle === 600) { thin.forget(); for (const t of trailing) t.forget(); near4.forget(); shared.trailsLight = shared.trailsFar = blue } // nobody has flown by for a while
       return
     }
     const often = Math.min(5, q.often + sparser()); idle = 0; thin.size(Math.ceil(inner[0] / often), Math.ceil(inner[1] / often))
@@ -290,7 +290,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
   const cameSince = (of, frame, wind = [0, 0, 0]) => !of || of.clip === shared.toClip ? [0, 0, 0, 0] : [...less(less(frame.camera.position, of.position), wind), frame.camera.exposure / of.exposure]
   const compose = frame => {
     const [w, h] = inner, { flights, weather } = frame, eye = frame.camera.position, pixel = 2 / frame.projection[5] / h, close = there('flights') && flights.some(f => !f.unseen && 61 / (long(less(f.position, eye)) * pixel) > 3)
-    drawVeils(); flat(gl); light.bind(); gather.compose.use().set({ trailsLight: shared.cloudsLight, trailsFar: shared.cloudsLight, ...shared, cloudsClip: last?.clouds?.clip ?? shared.toClip, cloudsCame: cameSince(last?.clouds, frame, blownSince(frame)), landClip: last?.land?.clip ?? shared.toClip, landCame: cameSince(last?.land, frame) }); whole(gl)
+    drawVeils(); flat(gl); light.bind(); gather.compose.use().set({ ...shared, cloudsClip: last?.clouds?.clip ?? shared.toClip, cloudsCame: cameSince(last?.clouds, frame, blownSince(frame)), landClip: last?.land?.clip ?? shared.toClip, landCame: cameSince(last?.land, frame) }); whole(gl)
     const back = () => { if (close) near4.size(w, h).bind(); else { gl.bindFramebuffer(gl.FRAMEBUFFER, over); gl.viewport(0, 0, w, h) } }
     back(); heaven.draw(shared, frame)
     if (close) { back(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); flat(gl); copy.use().set({ light: light.texture }); whole(gl) }

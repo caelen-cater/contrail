@@ -2,13 +2,13 @@ name: Sky everywhere
 
 # The living sky in the browsers and on the systems that people have: whether it starts, how long that takes, what a frame
 # costs and what it looks like. Started by hand, with one or several of the machines below:
-#   gh workflow run everywhere.yml -f where=windows,android,mac,safari,phone,linux
+#   gh workflow run everywhere.yml -f where=windows,android,mac,safari,firefox,phone,linux
 # Pictures and numbers are in the artifacts "try-…"; e2e/graphics/try/try.js says what a query may ask for.
 run-name: Sky on ${{ inputs.where }}
 on:
   workflow_dispatch:
     inputs:
-      where: { description: 'Some of windows, android, mac, safari, phone, linux', type: string, default: 'windows,android' }
+      where: { description: 'Some of windows, android, mac, safari, firefox, phone, linux', type: string, default: 'windows,android' }
       query: { description: 'What to try, in place of what each of them has below', type: string, default: '' }
       mac: { description: 'Which Mac', type: choice, options: [macos-15, macos-26], default: macos-15 }
 
@@ -64,7 +64,7 @@ jobs:
 
   mac:
     name: A Mac with its card
-    if: contains(inputs.where, 'mac')
+    if: contains(format(',{0},', inputs.where), ',mac,')
     runs-on: ${{ inputs.mac }}
     timeout-minutes: 75
     steps:
@@ -108,6 +108,23 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: try-safari, path: tried, retention-days: 7 }
+
+  firefox:
+    name: Firefox alone, on a Mac
+    if: contains(inputs.where, 'firefox')
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install firefox
+        working-directory: e2e/graphics
+      - run: node e2e/graphics/try.mjs firefox tried "${QUERY:-steps=low&do=shaders steps=low&views=bay&size=960x540&do=start,pictures,cost,motion}" 30
+        env: { QUERY: '${{ inputs.query }}' }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: try-firefox, path: tried, retention-days: 7 }
 
   phone:
     name: An iPhone's simulator

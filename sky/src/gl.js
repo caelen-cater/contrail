@@ -19,7 +19,7 @@ export function book(gl) {
   // Asked once, before the first shader: later an answer would wait for all of them.
   const made = new Map(), more = gl.getExtension('EXT_texture_filter_anisotropic'), beside = gl.getExtension('KHR_parallel_shader_compile'), it = {
     more, sharpest: more ? gl.getParameter(more.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1, room: gl.getParameter(gl.MAX_DRAW_BUFFERS), fine: !!gl.getExtension('EXT_color_buffer_float'),
-    beside, stage: '', order: [], waiting: [], asked: new Set(), life: 0, bytes: 0, frame: null, attached: 0,
+    beside, took: {}, stage: '', order: [], waiting: [], asked: new Set(), life: 0, bytes: 0, frame: null, attached: 0,
     /** The card has been taken away and everything with it. */
     again() { for (const name of ['EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile']) gl.getExtension(name); it.clear() },
     drop() { for (const [thing, kind] of made) gl['delete' + kind]?.(thing); it.clear() },
@@ -44,7 +44,7 @@ export const prepare = gl => !!(gl.getExtension('EXT_color_buffer_float') || gl.
  */
 export function program(gl, vertex, fragment, name = '', caught = [], cornersOnly = 0) {
   const own = book(gl), make = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text.startsWith('#version') ? text : HEAD + text); gl.compileShader(s); return s }
-  let p = null, shaders = [], fence = null, tell
+  let p = null, shaders = [], fence = null, since = 0, tell
   const done = new Promise((yes, no) => { tell = wrong => wrong ? no(wrong) : yes() }); done.catch(() => {}) // whoever uses it is told as well
   let writes = null, places = null, images = []
   const it = {
@@ -53,6 +53,7 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
     ask() {
       if (p || it.gone || gl.isContextLost()) return it
       if (!(p = gl.createProgram())) return it
+      since = performance.now()
       p.called = name; shaders = [make(gl.VERTEX_SHADER, vertex), make(gl.FRAGMENT_SHADER, fragment)]; vertex = fragment = ''
       for (const s of shaders) gl.attachShader(p, s)
       if (caught.length) gl.transformFeedbackVaryings(p, caught, gl.INTERLEAVED_ATTRIBS)
@@ -74,7 +75,7 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
       for (const s of shaders) gl.deleteShader(s)
       if (fence) gl.deleteSync(fence)
       own.asked.delete(it); if (own.waiting.includes(it)) own.waiting.splice(own.waiting.indexOf(it), 1)
-      writes = new Map(); places = new Map()
+      writes = new Map(); places = new Map(); own.took[name] = Math.round(performance.now() - since)
       let units = 0
       gl.useProgram(p)
       for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
