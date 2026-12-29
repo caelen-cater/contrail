@@ -589,6 +589,20 @@ mod tests {
         (web, inbox)
     }
 
+    /// The sky lies in a folder of its own, which a link brings here. A copy of the code without links would build without it.
+    #[test]
+    fn the_page_and_its_sky_are_inside() {
+        for file in [
+            "index.html",
+            "screens/sky/scene/live.js",
+            "screens/sky/stills/list.js",
+            "sky/index.js",
+            "sky/clouds/clouds.js",
+        ] {
+            assert!(UI.get_file(file).is_some(), "{file} is missing");
+        }
+    }
+
     #[test]
     fn a_key_fits_however_it_was_copied() {
         let key = "4T9MAC-X7KDQ2-HH5YPV-93RWEN";
