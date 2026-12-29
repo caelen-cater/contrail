@@ -129,11 +129,13 @@ void main() {
     vec3 m = normalize(n + vec3(s.lean.x, 0., s.lean.y)); float facing = max(dot(m, to), 0.), wood = s.wood;
     facing = mix(facing, max(facing * .8 + .2 * (to.y + .15), 0.) * smoothstep(.12, .7, s.open + .35 * to.y), wood);
     dark *= smoothstep(soft + wood, -soft, shade - stand.y * 10. - wood * (1. - stand.y) * 9.) * (1. - .85 * s.shadow);
+    if (lying.x + lying.y > 0.) { vec4 k1 = texture(crowns, p / 47.), k2 = texture(crowns, p.yx / 383. + .37); s.colour = weathered(s.colour, mix(1., .42, wood) * smoothstep(1.3, .55, steep), clamp(.35 * k1.r + .45 * k2.g + .3 * s.shadow, 0., 1.)); }
     c = s.colour * (sun * facing * dark + sky * mix(1., .35 + .65 * s.open, wood));
     // A road narrower than a cell of the map would be a row of dots: it is drawn wider there, and paler by as much
     float cells = mix(mapAt[min(l + 1, 4)].z, mapAt[l].z, w), more = .42 * cells * step(3., cells), asphalt = between(fact.y, -30., more, max(abs(dFdx(fact.y)) + abs(dFdy(fact.y)), .02)) * 3. / (3. + more);
     float path = smoothstep(.2, .5, fact.z) * between(fact.y, -1.05, 0., max(across, .02)), kerb = smoothstep(.2, .5, fact.z) * between(fact.y, -1.2, -1.05, max(across, .02));
     vec3 road = mix(mix(vec3(.112, .110, .108), vec3(.175, .168, .155), path), vec3(.21, .205, .19), kerb) * (.88 + .24 * texture(grain, p / 5.7).r);
+    road = weathered(road, .5, .55 + .35 * path);
     c = mix(c, road * (sun * max(dot(n, to), 0.) * dark + sky), asphalt);
     c += lampLight * fact.w * vec3(.95, .56, .24) * mix(s.colour * 2.6, vec3(.32), asphalt) * (1. - .7 * wood);
     if (length(far) < 900.) c += homeGlow(at, n) * mix(s.colour, vec3(.2), asphalt);

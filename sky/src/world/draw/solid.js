@@ -99,6 +99,7 @@ void main() {
   else if (s == 5) { float f = fract(q.x / .14) * .14; c *= mix(1., .82 + .36 * unit(dice2(ivec2(int(floor(q.x / .14)), 7))), smoothstep(.2, .05, ww)) * (1. - .55 * between(f, 0., .012, w.x)) * (.85 + .3 * texture(grain, vec2(q.x * 2.1, q.y * .16)).g); }
   else if (s == 12) { float f = fract(q.y / .16) * .16; c *= (.85 + .3 * unit(dice2(ivec2(int(floor(q.y / .16)), int(floor(q.x / 1.9 + .37 * floor(q.y / .16))))))) * (1. - .4 * between(f, 0., .006, w.y)) * (.9 + .2 * texture(grain, q.yx * vec2(1.7, .2)).g); }
   else if (s == 8) c *= (.7 + .6 * g.g) * (.8 + .4 * g2.r);
+  if (inside < .5) c = weathered(c, .8 * smoothstep(.45, .9, n.y), .15);
   vec3 to = sunTo.y < -.02 ? moonTo : sunTo; vec3 light;
   if (glow_ > .005 && s != 9 && s != 10) light = vec3(homeRoom); // the room of the house: its light is in the colours already
   else light = lightOn(at, n, max(high, 0.), open) + homeGlow(at, n);

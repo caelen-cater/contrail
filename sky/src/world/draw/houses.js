@@ -59,6 +59,7 @@ void main() {
     c *= (.78 + .44 * g2.r) * (.85 + .3 * g.g) * (1. - (look > 6 ? 0. : .35) * between(row * .28, 0., .035, ww));
     if (look > 6) c *= 1. - .22 * between(fract(local.x / .9) * .9, 0., .08, w.x);
     c *= 1. - .3 * between(local.y, size.z + size.w - .12, size.z + size.w + 1., max(w.y, .01)) ;
+    c = weathered(c, .95, .25 * g2.r);
   } else c = local.y > size.z + size.w + .75 ? vec3(.24, .12, .08) : mix(vec3(.22, .12, .085), vec3(.30, .27, .23), step(.5, fract(luck * 5.))) * (.8 + .4 * g2.g);
   float l0; int l = mapFor(place, 0, l0); float dark = smoothstep(.6, -.6, textureLod(shades, onMap(l, at.xz + m.xz * mapAt[l].z), 0.).r - max(local.y, 0.)) * shadeAt(at);
   vec3 sun = sunAt(at) + moonAt(at) * step(sunTo.y, -.02), to = sunTo.y < -.02 ? moonTo : sunTo; float open = part == 2 ? 1. : mix(.55, .95, low);

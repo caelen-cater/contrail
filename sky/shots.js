@@ -2,6 +2,7 @@
 import { journey } from './src/journey.js'
 import { add, along, fallAt, less, mix, smooth, times, towards } from './src/math.js'
 import { almanac } from './src/weather/almanac.js'
+import { change, weather, WEATHERS } from './src/weather/weather.js'
 
 const FAIR = { scene: 'fair', seed: 28, wind: [8, 1.5], ice: 0.35 }, DECK = { scene: 'deck', seed: 11, wind: [8, 1.5], ice: 0.2 }
 const MOON = { towards: towards(76, 31), lit: 0.9 }
@@ -28,7 +29,22 @@ const heaven = t => {
   return { time: +(ask.get('time') ?? 40) + t, camera: { position: [0, +(ask.get('high') ?? 60), 0], forward: towards(...list('look', '180,25')), fov: +(ask.get('fov') ?? 60) }, ...sky, weather: { scene: ask.get('weather') ?? 'scraps', seed: 5 }, exposure: ask.has('exposure') ? +ask.get('exposure') : undefined }
 }
 
+/**
+ * Every kind of weather, from the hill: ?shot=w-storm&hour=noon|evening|dusk|night. `&to=rain` turns one into another
+ * within four seconds, `&look=bearing,height&fov=` looks elsewhere, `&report={"code":61,…}` takes the numbers of a service.
+ */
+const HOURS = { noon: [168, 48], morning: [96, 24], evening: [250, 5], low: [262, 1.5], dusk: [262, -5], night: [300, -24] }
+const under = name => (t, sky) => {
+  const ask = new URLSearchParams(location.search), { hill } = sky.places ?? { hill: { at: [7316, 66, -27393], bearing: -103 } }, sun = ask.has('sun') ? ask.get('sun').split(',').map(Number) : HOURS[ask.get('hour') ?? 'noon'], look = ask.has('look') ? ask.get('look').split(',').map(Number) : [hill.bearing + 6, 13]
+  const options = { seed: +(ask.get('seed') ?? 28), living: ask.has('living') }, one = weather(ask.has('report') ? JSON.parse(ask.get('report')) : ask.get('kind') ?? name, options)
+  return {
+    time: +(ask.get('time') ?? 700) + t, camera: { position: hill.at, forward: towards(...look), fov: +(ask.get('fov') ?? 56) }, sun: { towards: towards(...sun) }, moon: MOON,
+    weather: ask.has('to') ? change(one, weather(ask.get('to'), options), smooth(0.3, 3.7, t)) : one,
+  }
+}
+
 export const SHOTS = {
+  ...Object.fromEntries(WEATHERS.map(name => ['w-' + name, under(name)])),
   heaven,
   /** From the edge of space, before the sun is there. */
   rim: t => ({ time: t, camera: { position: [0, 4e5, 0], forward: towards(70, -17.5 + 0.15 * t), fov: 50 }, sun: { towards: towards(66, -23) }, moon: MOON, weather: DECK }),

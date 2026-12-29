@@ -140,7 +140,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
       billows: billows.volume, ...far.values, worldThere: coming(), worldRim: world?.rim ? (world.rim[2] - world.rim[0]) / 2 : 1,
       mirrorThere: 0, cloudsMirrored: glass.textures[0], towns: glows(position), townLight: smooth(0.1, 0.8, frame.night) * 0.0042 * frame.camera.exposure,
       fromClip: invert(projection), fromView: invert(turn), toClip: multiply(projection, turn), full: inner, effort: [q.steps, q.lights, q.shafts],
-      grain: undefined, ice: ice.picture, starsTurn: frame.stars, moonNorth: frame.moonNorth, ...heaven.values,
+      grain: undefined, ice: ice.picture, lying: [weather.lying, weather.wet], starsTurn: frame.stars, moonNorth: frame.moonNorth, ...heaven.values,
     })
   }
 
@@ -435,6 +435,15 @@ vec3 skyUnder(vec3 at, vec3 n) { vec3 open = skyAt(at, n); float cover = covered
 vec3 skyInUnder(vec3 v) { vec3 open = skyIn(v); float cover = covered(eye); return cover > 0.0 ? mix(open, seeping(eye) / PI * (0.7 + 0.6 * max(0.0, dot(v, eyeUp.xyz))), cover) : open; }
 #define skyAt skyUnder
 #define skyIn skyInUnder
+/**
+ * What snow and rain make of the colour of a thing. \`much\` is how much snow stays on it, \`patch_\` (0 to 1) where it goes first
+ * when there is not enough for everything.
+ */
+uniform vec2 lying; // how much snow lies on the land, and how wet it is
+vec3 weathered(vec3 c, float much, float patch_) {
+  if (lying.x + lying.y <= 0.0) return c;
+  return mix(c * (1.0 - 0.32 * lying.y), vec3(0.80, 0.84, 0.90), much * clamp((lying.x * 1.6 - patch_) * 2.5, 0.0, 1.0) * min(1.0, lying.x * 2.0));
+}
 /** How bright a white, matt surface is that faces n, in the light of everything but the sun. */
 vec3 whiteAt(vec3 at, vec3 n) { return skyAt(at, n) / PI; }
 vec3 skyTo(vec3 at, vec3 way) {
