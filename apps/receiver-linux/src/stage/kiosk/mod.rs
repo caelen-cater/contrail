@@ -38,7 +38,7 @@ use super::{CornerCode, Layering, Notice, Order, Overlay, StageEvent, StageOptio
 use crate::config::Corner;
 use crate::director::Phase;
 use crate::web::Shown;
-use browser::{Act, Browser, From, Page};
+use browser::{ASK_AGAIN, Act, Browser, From, Page};
 use curtain::{Curtain, ease_out};
 use draw::Painter;
 use globals::Globals;
@@ -65,6 +65,11 @@ enum Message {
     PageIsThere {
         question: u64,
         act: Act,
+        there: bool,
+    },
+    /// About the page of the owner's that was not there.
+    HomeIsThere {
+        url: String,
         there: bool,
     },
 }
@@ -213,6 +218,9 @@ struct Kiosk {
 
     ui_url: String,
     home: Option<String>,
+    /// The page of the owner's is not there, and the display has its own home screen until
+    /// it is. This says when somebody looks again.
+    home_fails: Option<Instant>,
     show: Option<String>,
     takeover: Takeover,
     video_on: bool,
@@ -283,6 +291,7 @@ impl Kiosk {
             notice,
             ui_url,
             home: None,
+            home_fails: None,
             show: None,
             takeover: Takeover::None,
             video_on: false,
@@ -322,7 +331,16 @@ impl Kiosk {
                 question,
                 act,
                 there,
-            } => self.browser.page_is_there(question, act, there),
+            } => {
+                if let Some(there) = self.browser.page_is_there(question, act, there) {
+                    self.home_page(there);
+                }
+            }
+            Message::HomeIsThere { url, there } => {
+                if self.home.as_ref() == Some(&url) && self.home_fails.is_some() && there {
+                    self.home_page(true);
+                }
+            }
             Message::Order(order) => self.follow(order),
         }
         self.settle();
@@ -333,6 +351,7 @@ impl Kiosk {
             Order::Home(url) => {
                 let was_ours = self.page_is_ours();
                 self.home = url;
+                self.home_fails = None;
                 self.take_charge(was_ours);
                 if self.show.is_none() {
                     self.show_page();
@@ -369,7 +388,33 @@ impl Kiosk {
 
     /// Whether the page in cog is our own, which does its own transitions.
     fn page_is_ours(&self) -> bool {
-        self.home.is_none() && self.show.is_none()
+        self.show.is_none() && (self.home.is_none() || self.home_fails.is_some())
+    }
+
+    /// The owner's page is there, or it is not. What has been there stays up when it is not
+    /// there later: nobody asks about it then.
+    fn home_page(&mut self, there: bool) {
+        if there == self.home_fails.is_none() {
+            return;
+        }
+        self.send(StageEvent::HomePage { loaded: there });
+        let was_ours = self.page_is_ours();
+        self.home_fails = (!there).then(|| Instant::now() + ASK_AGAIN);
+        self.take_charge(was_ours);
+        if self.show.is_none() {
+            self.show_page();
+        }
+    }
+
+    fn look_for_home(&mut self, now: Instant) {
+        if let (Some(url), Some(at)) = (&self.home, &mut self.home_fails)
+            && *at <= now
+        {
+            *at = now + ASK_AGAIN;
+            let page = url.clone();
+            self.browser
+                .ask(url, move |there| Message::HomeIsThere { url: page, there });
+        }
     }
 
     /// After a change of page the stage may have to go on where our own page was.
@@ -386,8 +431,8 @@ impl Kiosk {
     fn show_page(&mut self) {
         let (url, from) = match (&self.show, &self.home) {
             (Some(url), _) => (url, From::Show),
-            (None, Some(url)) => (url, From::Home),
-            (None, None) => (&self.ui_url, From::Us),
+            (None, Some(url)) if self.home_fails.is_none() => (url, From::Home),
+            _ => (&self.ui_url, From::Us),
         };
         self.browser.open(Page {
             url: url.clone(),
@@ -673,6 +718,7 @@ impl Kiosk {
 
     fn advance(&mut self, now: Instant) {
         self.browser.advance(now);
+        self.look_for_home(now);
         if self.is_animated(now) && (self.frame || now >= self.stepped + PACE) {
             self.frame = false;
             self.stepped = now;
@@ -707,6 +753,7 @@ impl Kiosk {
             label,
             page,
             prompt,
+            self.home_fails,
             self.browser.deadline(),
             Some(self.drift.next),
         ]

@@ -2,7 +2,6 @@
 //! brings it back when it goes away. Pages are changed over the session bus with
 //! `cogctl`, which keeps the old page up until the new one has something to show.
 
-use std::net::{TcpStream, ToSocketAddrs};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -17,6 +16,7 @@ use smithay_client_toolkit::reexports::calloop::generic::Generic;
 use smithay_client_toolkit::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 
 use super::{Kiosk, Message};
+use contrail_display::wire;
 
 /// More options for cog, separated by spaces. `cog --help-all` lists them.
 const MORE_OPTIONS: &str = "CONTRAIL_COG_OPTIONS";
@@ -24,7 +24,7 @@ const FIRST_RETRY: Duration = Duration::from_millis(300);
 const LAST_RETRY: Duration = Duration::from_secs(30);
 /// After running this long, a crash counts as the first one again.
 const SETTLED: Duration = Duration::from_secs(60);
-const ASK_AGAIN: Duration = Duration::from_secs(5);
+pub(super) const ASK_AGAIN: Duration = Duration::from_secs(5);
 /// The receiver's own server is either up or about to be.
 const ASK_OURS_AGAIN: Duration = Duration::from_millis(200);
 /// How often `cogctl` may fail before cog is started afresh.
@@ -104,11 +104,11 @@ impl Browser {
         self.shown.as_ref() == Some(page)
     }
 
-    /// The host that the wanted page is on, while it does not answer.
+    /// The host that a page of someone else's is on, while it does not answer.
     pub fn waits_for(&self) -> Option<String> {
         self.want
             .as_ref()
-            .filter(|page| self.waiting && page.from != From::Us)
+            .filter(|page| self.waiting && page.from == From::Show)
             .and_then(|page| host(&page.url))
             .map(|(host, _)| host)
     }
@@ -157,50 +157,58 @@ impl Browser {
         self.next = None;
         self.question += 1;
         let Some(page) = &self.want else { return };
-        let Some(address) = host(&page.url) else {
-            self.carry_out(act);
-            return;
-        };
-        let (messages, question) = (self.messages.clone(), self.question);
-        let asked = std::thread::Builder::new()
-            .name("page-check".into())
-            .spawn(move || {
-                let _ = messages.send(Message::PageIsThere {
-                    question,
-                    act,
-                    there: answers(&address),
-                });
-            });
-        if asked.is_err() {
+        let question = self.question;
+        let asked = self.ask(&page.url, move |there| Message::PageIsThere {
+            question,
+            act,
+            there,
+        });
+        if !asked {
             self.carry_out(act);
         }
     }
 
-    pub fn page_is_there(&mut self, question: u64, act: Act, there: bool) {
-        if question != self.question {
-            return;
+    /// Asks the server of a page in a thread of its own. False when there is nobody to ask.
+    pub fn ask(&self, url: &str, answer: impl FnOnce(bool) -> Message + Send + 'static) -> bool {
+        if host(url).is_none() {
+            return false;
         }
+        let (messages, url) = (self.messages.clone(), url.to_owned());
+        std::thread::Builder::new()
+            .name("page-check".into())
+            .spawn(move || {
+                let _ = messages.send(answer(answers(&url)));
+            })
+            .is_ok()
+    }
+
+    /// Says whether the page that the owner has chosen as the home screen is there, when it
+    /// was about that.
+    pub fn page_is_there(&mut self, question: u64, act: Act, there: bool) -> Option<bool> {
+        if question != self.question {
+            return None;
+        }
+        let from = self.want.as_ref()?.from;
         if there {
             self.waiting = false;
             self.carry_out(act);
-        } else if act == Act::Open {
-            self.waiting = true;
-            let from = self.want.as_ref().map(|page| page.from);
-            if from == Some(From::Home) {
-                self.stop();
-            }
-            self.next = Some((
-                Instant::now()
-                    + if from == Some(From::Us) {
-                        ASK_OURS_AGAIN
-                    } else {
-                        ASK_AGAIN
-                    },
-                act,
-            ));
-        } else {
-            tracing::info!("the page's server does not answer, so the page is left as it is");
+            return (from == From::Home).then_some(true);
         }
+        if act == Act::Reload {
+            tracing::info!("the page's server does not answer, so the page is left as it is");
+            return None;
+        }
+        if from == From::Home {
+            return Some(false);
+        }
+        self.waiting = true;
+        let wait = if from == From::Us {
+            ASK_OURS_AGAIN
+        } else {
+            ASK_AGAIN
+        };
+        self.next = Some((Instant::now() + wait, act));
+        None
     }
 
     fn carry_out(&mut self, act: Act) {
@@ -406,13 +414,13 @@ fn host(url: &str) -> Option<(String, u16)> {
     (!host.is_empty()).then(|| (host.to_owned(), port))
 }
 
-fn answers((host, port): &(String, u16)) -> bool {
-    let Ok(addresses) = (host.as_str(), *port).to_socket_addrs() else {
-        return false;
-    };
-    addresses
-        .take(4)
-        .any(|address| TcpStream::connect_timeout(&address, Duration::from_secs(3)).is_ok())
+fn answers(url: &str) -> bool {
+    let trusts_all =
+        std::env::var(MORE_OPTIONS).is_ok_and(|options| options.contains("ignore-tls-errors"));
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .is_ok_and(|runtime| runtime.block_on(wire::answers(url, trusts_all)))
 }
 
 #[cfg(test)]
@@ -440,15 +448,5 @@ mod tests {
                 "{url}"
             );
         }
-    }
-
-    #[test]
-    fn asks_whether_a_server_is_there() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        assert!(answers(&("localhost".into(), port)));
-        drop(listener);
-        assert!(!answers(&("localhost".into(), port)));
-        assert!(!answers(&("nothing.invalid".into(), 80)));
     }
 }

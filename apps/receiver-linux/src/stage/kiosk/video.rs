@@ -22,6 +22,10 @@ use crate::media::VideoOutput;
 static CONNECTION: OnceLock<Connection> = OnceLock::new();
 
 const DISPLAY_CONTEXT: &str = "GstWlDisplayHandleContextType";
+/// From here on the sink has the compositor turn what was filmed with an upright phone.
+/// Before, it named a part of the turned picture that is not there, and the compositor ended
+/// the connection.
+const SINK_TURNS: (u32, u32, u32, u32) = (1, 24, 6, 0);
 
 pub(super) struct Target {
     pub surface: WlSurface,
@@ -81,8 +85,19 @@ impl VideoOutput for KioskOutput {
             .map_or(1, usize::from)
             .min(4) as u32;
         convert.set_property("n-threads", threads);
+        let mut parts = vec![convert, sink];
+        if gst::version() >= SINK_TURNS {
+            parts[1].set_property_from_str("rotate-method", "auto");
+        } else {
+            // The processor does it then, and what a decoder gives is turned with a third of
+            // the work that the converted picture would take.
+            let turn = gst::ElementFactory::make("videoflip")
+                .property_from_str("video-direction", "auto")
+                .build()?;
+            parts.insert(0, turn);
+        }
         let bin = glib::Object::new::<sink_bin::SinkBin>();
-        bin.set_up(&convert, &sink)?;
+        bin.set_up(&parts)?;
         Ok(bin.upcast())
     }
 }
@@ -115,7 +130,7 @@ fn display_context(display: *mut std::ffi::c_void) -> gst::Context {
 }
 
 mod sink_bin {
-    //! A converter and the sink in one element, which lets the settings of the
+    //! A converter and the sink in one element, and what turns the pictures, which lets the settings of the
     //! sink through. Whoever builds the pipeline decides whether it follows the clock.
 
     use super::*;
@@ -175,12 +190,14 @@ mod sink_bin {
     }
 
     impl SinkBin {
-        pub fn set_up(&self, convert: &gst::Element, sink: &gst::Element) -> anyhow::Result<()> {
-            self.add_many([convert, sink])?;
-            convert.link(sink)?;
-            let pad = convert
-                .static_pad("sink")
-                .context("videoconvert has no input")?;
+        /// The last of them is the sink.
+        pub fn set_up(&self, parts: &[gst::Element]) -> anyhow::Result<()> {
+            self.add_many(parts)?;
+            gst::Element::link_many(parts)?;
+            let (Some(first), Some(sink)) = (parts.first(), parts.last()) else {
+                anyhow::bail!("there is no sink");
+            };
+            let pad = first.static_pad("sink").context("the bin has no input")?;
             self.add_pad(&gst::GhostPad::with_target(&pad)?)?;
             let _ = self.imp().sink.set(sink.clone());
             Ok(())

@@ -21,7 +21,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
-use tokio_rustls::rustls::{ClientConfig, pki_types::ServerName};
+use tokio_rustls::rustls::{self, ClientConfig, pki_types::ServerName};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, WebSocketConfig};
@@ -30,6 +30,8 @@ use crate::trust;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long the server of a page may take until it says anything.
+const ANSWER: Duration = Duration::from_secs(10);
 const LARGEST_ANSWER: usize = 64 * 1024;
 const LARGEST_FRAME: usize = 65_536;
 /// How many frames may wait for one socket. A device that never reads what it is sent could
@@ -224,6 +226,49 @@ async fn connect(url: &str, tls: Option<Arc<ClientConfig>>) -> anyhow::Result<Bo
     ))
 }
 
+/// Whether a browser would get anything from this address: its server is there, has a
+/// certificate that this machine trusts, and says something. What it says does not matter.
+/// Where a browser may know better, as with the oldest ways to encrypt, the answer is yes.
+pub async fn answers(url: &str, trusts_all: bool) -> bool {
+    let tls = trust::client_config(None, None).ok().map(Arc::new);
+    let ask = async {
+        let stream = match connect(url, tls).await {
+            Ok(stream) => stream,
+            Err(error) => return !is_refused(&error, trusts_all),
+        };
+        let Ok(uri) = url.parse::<hyper::Uri>() else {
+            return true;
+        };
+        let request = hyper::Request::builder()
+            .uri(uri.path_and_query().map_or("/", |path| path.as_str()))
+            .header("host", uri.authority().map_or("", |host| host.as_str()))
+            .body(Full::new(Bytes::new()));
+        let (Ok(request), Ok((mut sender, connection))) = (
+            request,
+            hyper::client::conn::http1::handshake(TokioIo::new(stream)).await,
+        ) else {
+            return true;
+        };
+        let connection = tokio::spawn(connection);
+        let answer = sender.send_request(request).await;
+        connection.abort();
+        // Some other protocol is the browser's matter, and silence is nobody's.
+        answer.map_or_else(|error| error.is_parse(), |_| true)
+    };
+    timeout(ANSWER, ask).await.unwrap_or(false)
+}
+
+fn is_refused(error: &anyhow::Error, trusts_all: bool) -> bool {
+    let tls = error
+        .downcast_ref::<std::io::Error>()
+        .and_then(|error| error.get_ref()?.downcast_ref::<rustls::Error>());
+    match tls {
+        Some(rustls::Error::InvalidCertificate(_)) => !trusts_all,
+        Some(_) => false,
+        None => true,
+    }
+}
+
 pub async fn fetch(
     request: HttpRequest,
     tls: Option<Arc<ClientConfig>>,
@@ -402,6 +447,42 @@ mod tests {
 
     /// `ping` as a browser sends it, with a mask of zeros.
     const PING: &[u8] = b"\x81\x84\0\0\0\0ping";
+
+    /// A server that gives everybody the same answer, and hangs up.
+    async fn server(answer: &'static [u8]) -> String {
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = server.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = server.accept().await {
+                let _ = stream.read(&mut [0; 4096]).await;
+                let _ = stream.write_all(answer).await;
+            }
+        });
+        format!("{address}/board")
+    }
+
+    #[tokio::test]
+    async fn a_page_is_there_when_its_server_says_anything_at_all() {
+        let there = server(b"HTTP/1.1 500 Oh no\r\nContent-Length: 0\r\n\r\n").await;
+        assert!(answers(&format!("http://{there}"), false).await);
+        let strange = server(b"\0\0\x12\x04 something newer").await;
+        assert!(answers(&format!("http://{strange}"), false).await);
+
+        let silent = server(b"").await;
+        assert!(!answers(&format!("http://{silent}"), false).await);
+        assert!(!answers("http://nothing.invalid/", false).await);
+        assert!(!answers("http://127.0.0.1:9/", false).await);
+    }
+
+    #[test]
+    fn a_certificate_that_nobody_knows_is_refused_unless_all_are_trusted() {
+        let of = |error: rustls::Error| std::io::Error::other(error).into();
+        let unknown = rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer);
+        assert!(is_refused(&of(unknown.clone()), false));
+        assert!(!is_refused(&of(unknown), true));
+        // The browser may know an older way.
+        assert!(!is_refused(&of(rustls::Error::HandshakeNotComplete), false));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_device_that_does_not_listen_is_given_up() {

@@ -15,8 +15,8 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use contrail_receiver::config::{Corner, Size};
@@ -38,12 +38,16 @@ const HEIGHT: usize = 720;
 /// six hundredths of the height above the foot, and this is a little higher.
 const PROMPT_FOOT: usize = HEIGHT - 53;
 
+const FILM: &str = "videotestsrc pattern=green is-live=true \
+                    ! video/x-raw,width=1920,height=1080,framerate=30/1";
+
 type Colour = [u8; 3];
 const OURS: Colour = [0, 128, 128];
 const THEIRS: Colour = [240, 230, 200];
 const NEWS: Colour = [120, 30, 80];
 const BLACK: Colour = [0, 0, 0];
 const GREEN: Colour = [0, 255, 0];
+const BLUE: Colour = [0, 0, 255];
 const SIGNAL: Colour = [20, 184, 166];
 /// The words on the overlay's dark glass.
 const INK: Colour = [242, 247, 250];
@@ -108,9 +112,11 @@ fn inside() {
     kiosk.shows_our_page_and_then_theirs();
     kiosk.puts_the_code_in_every_corner();
     kiosk.plays_over_their_page_and_asks();
+    kiosk.turns_what_was_filmed_with_an_upright_phone();
     kiosk.brings_back_the_browser();
     kiosk.shows_a_page_over_a_cast();
     kiosk.shows_the_pictures_of_another_program();
+    kiosk.has_a_home_screen_of_its_own_while_theirs_is_not_there();
 
     let Kiosk { started, .. } = kiosk;
     (started.control)(Order::Quit);
@@ -233,7 +239,7 @@ impl Kiosk {
         assert_eq!(self.event(), StageEvent::Shown(Shown::Black));
         assert!(look().is(1200, 200, BLACK));
 
-        let video = self.play();
+        let video = self.play(FILM);
         std::thread::sleep(Duration::from_millis(300));
         assert!(
             look().is(1200, 200, BLACK),
@@ -295,6 +301,49 @@ impl Kiosk {
         video.set_state(gst::State::Null).unwrap();
     }
 
+    /// Phones store a film as their sensor lies, and say how to turn it.
+    fn turns_what_was_filmed_with_an_upright_phone(&mut self) {
+        let video = self.play(
+            "videotestsrc pattern=green is-live=true ! video/x-raw,width=640,height=720 \
+             ! videobox right=-640 fill=blue ! taginject tags=image-orientation=rotate-90",
+        );
+        self.overlay(|overlay| overlay.phase = Phase::Starting);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Black));
+        self.order(Order::Video(true));
+        self.overlay(|overlay| overlay.phase = Phase::Live);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Cast));
+        // What was on the left is above now, and there is nothing at the sides.
+        until("the film upright", |screen| {
+            screen.is(640, 100, GREEN)
+                && screen.is(640, 620, BLUE)
+                && screen.is(300, 360, BLACK)
+                && screen.is(980, 360, BLACK)
+        });
+        self.overlay(|overlay| overlay.phase = Phase::Ending);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Black));
+        self.order(Order::Video(false));
+        self.overlay(|overlay| overlay.phase = Phase::Home);
+        assert_eq!(self.event(), StageEvent::Shown(Shown::Home));
+        video.set_state(gst::State::Null).unwrap();
+    }
+
+    fn has_a_home_screen_of_its_own_while_theirs_is_not_there(&mut self) {
+        let later = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = later.local_addr().unwrap().port();
+        // It takes connections and hangs up, as a server that is only just starting.
+        let is_up = Arc::new(AtomicBool::new(false));
+        let up = is_up.clone();
+        std::thread::spawn(move || serve_on(&later, &up));
+        self.order(Order::Home(Some(format!("http://127.0.0.1:{port}/news"))));
+        assert_eq!(self.event(), StageEvent::HomePage { loaded: false });
+        until("our own page in its place", |screen| {
+            screen.is(640, 360, OURS)
+        });
+        is_up.store(true, Ordering::Relaxed);
+        until("their page after all", |screen| screen.is(640, 360, NEWS));
+        assert_eq!(self.event(), StageEvent::HomePage { loaded: true });
+    }
+
     fn brings_back_the_browser(&mut self) {
         Command::new("pkill")
             .args(["-KILL", "-x", "cog"])
@@ -305,7 +354,7 @@ impl Kiosk {
     }
 
     fn shows_a_page_over_a_cast(&mut self) {
-        let video = self.play();
+        let video = self.play(FILM);
         self.overlay(|overlay| overlay.phase = Phase::Starting);
         assert_eq!(self.event(), StageEvent::Shown(Shown::Black));
         self.order(Order::Video(true));
@@ -400,22 +449,14 @@ impl Kiosk {
         });
     }
 
-    /// A green picture, straight into the sink that the player would get.
-    fn play(&self) -> gst::Element {
+    /// Straight into the sink that the player would get.
+    fn play(&self, pictures: &str) -> gst::Element {
         let pipeline = gst::Pipeline::new();
-        let source = gst::ElementFactory::make("videotestsrc")
-            .property_from_str("pattern", "green")
-            .property("is-live", true)
-            .build()
-            .unwrap();
-        let caps = gst::Caps::builder("video/x-raw")
-            .field("width", 1920)
-            .field("height", 1080)
-            .field("framerate", gst::Fraction::new(30, 1))
-            .build();
+        let source = gst::parse::bin_from_description(pictures, true).unwrap();
         let sink = self.started.output.sink().unwrap();
-        pipeline.add_many([&source, &sink]).unwrap();
-        source.link_filtered(&sink, &caps).unwrap();
+        pipeline.add(&source).unwrap();
+        pipeline.add(&sink).unwrap();
+        source.link(&sink).unwrap();
         pipeline.set_state(gst::State::Playing).unwrap();
         pipeline.upcast()
     }
@@ -539,28 +580,34 @@ fn processes(name: &str) -> usize {
 fn serve() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            std::thread::spawn(move || {
-                let mut request = [0; 2048];
-                let length = stream.read(&mut request).unwrap_or(0);
-                let request = String::from_utf8_lossy(&request[..length]);
-                let [r, g, b] = match request.split(' ').nth(1) {
-                    Some("/ours") => OURS,
-                    Some("/news") => NEWS,
-                    _ => THEIRS,
-                };
-                let body = format!(
-                    "<!doctype html><title>page</title><body style=\"margin:0;background:rgb({r},{g},{b})\">"
-                );
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-            });
-        }
-    });
+    std::thread::spawn(move || serve_on(&listener, &Arc::new(AtomicBool::new(true))));
     port
+}
+
+fn serve_on(listener: &TcpListener, is_up: &Arc<AtomicBool>) {
+    for stream in listener.incoming() {
+        let Ok(mut stream) = stream else { continue };
+        let is_up = is_up.clone();
+        std::thread::spawn(move || {
+            let mut request = [0; 2048];
+            let length = stream.read(&mut request).unwrap_or(0);
+            if !is_up.load(Ordering::Relaxed) {
+                return;
+            }
+            let request = String::from_utf8_lossy(&request[..length]);
+            let [r, g, b] = match request.split(' ').nth(1) {
+                Some("/ours") => OURS,
+                Some("/news") => NEWS,
+                _ => THEIRS,
+            };
+            let body = format!(
+                "<!doctype html><title>page</title><body style=\"margin:0;background:rgb({r},{g},{b})\">"
+            );
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        });
+    }
 }

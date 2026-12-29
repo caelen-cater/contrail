@@ -149,7 +149,8 @@ wlr-randr --output HDMI-A-1 --mode 1280x720
 
 | What you see | What to try |
 | --- | --- |
-| "Waiting for" and an address | Your own page does not answer. It appears by itself once it does |
+| The display's own home screen, and "Your own page did not load" | Its server does not answer, or has a certificate that this computer does not trust. The page appears by itself once it does |
+| "Waiting for" and an address | The same, for a page that was put on the display for a while |
 | "This display is a copy of another one" | Its card was copied. See [More than one display](#more-than-one-display) |
 | "No connection right now" | The relay cannot be reached: is it on, and is the address right? `sudo -Hu contrail contrail-receiver status` shows the address |
 | A text console instead of Contrail | `journalctl -b -t contrail`. If labwc could not open the display, a desktop may be running already |
