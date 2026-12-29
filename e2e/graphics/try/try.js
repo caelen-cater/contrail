@@ -1,7 +1,7 @@
 // Tries the sky by itself, in whatever browser opens it, and sends home what it finds (../try.mjs listens). It needs no
 // other tool, so the same page runs in the browser of a telephone's simulator.
 //
-//   do      what to try, with commas: facts, start, pictures, cost, motion (these if left out), and passes, shaders, auto
+//   do      what to try, with commas: facts, start, pictures, cost, motion (these if left out), and parts, shaders, auto
 //   steps   best, good, low, least      views   the names of sky/shots.js      size   1920x1080, in pixels of the canvas
 //   only    the shaders with these words in their names      loops   try them with loops of unknown length
 //   half    behave like a card that can draw into half floats only      without   parts of the sky to leave out
@@ -59,6 +59,21 @@ function blame(gl, draw) {
 }
 
 /**
+ * What each program of a frame costs: how much sooner a dozen frames are done without it. A wait after every pass would
+ * let the card fall asleep in between, and say more about the wait than about the pass.
+ */
+async function without(gl, draw) {
+  let now = null, out = null; const used = new Map(), names = ['useProgram', 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']
+  for (const name of names) { const real = gl[name].bind(gl); gl[name] = name === 'useProgram' ? p => { now = p; real(p) } : (...words) => { const it = now?.called; used.set(it, (used.get(it) ?? 0) + 1); if (it !== out) real(...words) } }
+  const time = async () => { const all = []; for (let i = 0; i < 6; i++) { const at = performance.now(); for (let k = 0; k < 12; k++) draw(); wait(gl); all.push((performance.now() - at) / 12); if (i % 2) await frame() } return all.sort((a, b) => a - b)[2] }
+  await time(); used.clear(); const whole = [await time()], took = {}, list = [...used.keys()]
+  for (const [i, name] of list.entries()) { out = name; took[name] = await time(); out = null; if (i % 6 === 5) whole.push(await time()) }
+  for (const name of names) delete gl[name]
+  const mean = whole.reduce((a, b) => a + b) / whole.length
+  return { frame: whole.map(v => round(v, 100)), each: Object.fromEntries(Object.entries(took).map(([k, v]) => [k, round(mean - v, 100)]).sort((a, b) => b[1] - a[1])) }
+}
+
+/**
  * How long each program takes by itself, from its text until the card can use it, and then until it has drawn once into
  * as many pictures as it writes: Windows makes a program once more when it is first used for more than one.
  */
@@ -68,6 +83,8 @@ async function shaders(step) {
   const first = canvasOf(); try { await makeSky(first, { quality: step, lap: () => { for (const one of [...book(first.getContext('webgl2')).waiting]) one.ask(); throw new Error('that is all') } }) } catch { /* only their texts were wanted */ }
   Object.assign(P, real)
   const canvas = canvasOf(), gl = canvas.getContext('webgl2'), beside = gl.getExtension('KHR_parallel_shader_compile'), took = []; gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float')
+  // Other texts of a shader, to find out what in it takes so long: [[its name, what this is called, from, to, from, to …], …] as base64
+  if (ask.has('edits')) for (const [of, name, ...pairs] of JSON.parse(atob(ask.get('edits')))) { const [, [vertex, text]] = [...all].find(([it]) => it.called === of); let other = text; for (let i = 0; i < pairs.length; i += 2) { if (!other.includes(pairs[i])) once(`${name}: no ${pairs[i].slice(0, 60)}`); other = other.replaceAll(pairs[i], pairs[i + 1]) } all.set({ called: `${of}: ${name}` }, [vertex, other]) }
   for (let [{ called }, [vertex, fragment]] of all) {
     if (ask.has('only') && !list('only', '').some(word => called.includes(word))) continue
     // Whether loops that end nobody knows when are made faster than those that may be written out one turn after the other.
@@ -111,11 +128,7 @@ async function tryStep(step) {
       if (timer) { const asked = []; for (let i = 0; i < 40; i++) { const q = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); draw(); gl.endQuery(timer.TIME_ELAPSED_EXT); asked.push(q); await frame() } await nap(300); if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) clock = middle(asked.filter(q => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)).map(q => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6)) }
       wrong(); await say('cost', { view, step, together: cost, each: round((cost[12][0] - cost[2][0]) / 10, 100), clock })
     }
-    if (doing.includes('passes')) {
-      const spent = {}; let since = 0, frames = 0; sky.watch = name => { wait(gl); const now = performance.now(); (spent[name] ??= []).push(now - since); since = now }
-      since = performance.now(); for (; frames < 60; frames++) { draw(); if (frames % 4 === 3) { await frame(); since = performance.now() } } sky.watch = null
-      await say('passes', { view, step, ms: Object.fromEntries(Object.entries(spent).map(([k, v]) => [k, middle(v)])) })
-    }
+    if (doing.includes('parts')) await say('parts', { view, step, ...await without(gl, draw) })
     if (doing.includes('motion')) await say('motion', { view, step, ...await loop(3) })
   }
   await say('ends', { step, megabytes: Math.round(sky.bytes / 1048576), heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576) })
@@ -136,7 +149,7 @@ try {
   if (doing.includes('facts')) await facts()
   if (doing.includes('shaders')) for (const step of steps) await shaders(step)
   if (doing.includes('cost') || doing.includes('motion')) await empty()
-  if (doing.some(it => ['start', 'pictures', 'cost', 'passes', 'motion'].includes(it))) for (const step of steps) await tryStep(step)
+  if (doing.some(it => ['start', 'pictures', 'cost', 'parts', 'motion'].includes(it))) for (const step of steps) await tryStep(step)
   if (doing.includes('auto')) await auto()
 } catch (error) { once(String(error.stack ?? error)) }
 await say('done')

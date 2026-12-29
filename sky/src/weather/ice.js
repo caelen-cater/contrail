@@ -2,12 +2,13 @@
 // Their pattern is drawn once, as a picture that repeats: crystals that fall out of small tufts and stay behind in slower air.
 // Red: hooks, green: long threads, blue: the uneven thickness of a veil, alpha: where there is any.
 import { flat, into, program, texture, whole, WHOLE } from '../gl.js'
+import { OPEN_END } from '../air.js'
 import { lot, mix } from '../math.js'
 
 export function makeIce(gl, size = 1024) {
   const picture = texture(gl, { width: size, format: 'rgba8', levels: true, repeat: true, sharp: 8 })
   const pass = program(gl, WHOLE, `
-    in vec2 uv; layout(location = 0) out vec4 ink;
+    in vec2 uv; layout(location = 0) out vec4 ink; ${OPEN_END}
     float hash(ivec2 p) { uvec2 q = uvec2(p) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15; n *= 2246822519u; n ^= n >> 13; return float(n >> 8) / 16777216.0; }
     float value(vec2 p, ivec2 n) {
       p *= vec2(n); vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); ivec2 a = ivec2(i);
@@ -25,7 +26,7 @@ export function makeIce(gl, size = 1024) {
       vec2 at = uv + bend * vec2(0.05, 0.05);
       // They fall into slower air and stay behind, at first straight down, then drawn out more and more.
       float hooks = 0.0, reach = mix(0.35, 1.25, value(uv + bend * 0.04, ivec2(7, 90))), ragged = 0.020 * (value(uv + 0.4, ivec2(30, 190)) - 0.5) + 0.010 * (value(uv + 0.8, ivec2(60, 480)) - 0.5);
-      for (int i = 0; i < 96; i++) {
+      for (int i = 0; i < 96 + more_; i++) {
         float s = (float(i) + 0.5) / 96.0, back = 0.27 * s * (0.08 + 0.92 * s) * reach + ragged, aside = 0.050 * s * exp(-2.5 * s) + 0.012 * s + 0.008 * sin(s * 4.0 + bend.x * 16.0) * s;
         hooks += tuft(at + vec2(-back, aside)) * pow(1.0 - s, 1.7) * (0.35 + 1.2 * s) * smoothstep(0.0, 0.05, s);
       }

@@ -15,6 +15,9 @@ import { cross, EARTH, heightOf, smooth, unit, upOf } from './math.js'
 const MANY = [48, 32], LIGHT = [96, 40], HIGH = 14
 const size = quality => [{ dome: [128, 96], way: [48, 40, 20], steps: 20 }, { dome: [128, 112], way: [64, 40, 20], steps: 22 }, { dome: [192, 128], way: [64, 48, 24], steps: 26 }, { dome: [224, 160], way: [80, 56, 28], steps: 32 }][Math.min(quality, 3)]
 
+// A loop whose end nobody knows beforehand is not written out turn by turn by the compiler of Windows, which takes ten times
+// as long and gives no faster picture. Never set, so it is always 0.
+export const OPEN_END = 'uniform highp int more_;\n'
 const ROUND = `
 const float PI = 3.14159265, RG = ${EARTH / 1000}.0, RT = ${EARTH / 1000 + 100}.0;
 uniform float haze;
@@ -97,26 +100,26 @@ vec2 airSpan(float h, float mu, bool down) {
 float airFar(vec2 span, bool down) { return down ? span.y : min(span.y, span.x + 420.0 + span.x); }
 `
 
-const THROUGH = `${ROUND}
+const THROUGH = `${ROUND} ${OPEN_END}
 in vec2 uv; out vec4 ink;
 void main() {
   vec2 at = (uv - vec2(0.5 / 256.0, 0.5 / 64.0)) / vec2(255.0 / 256.0, 63.0 / 64.0);
   float H = sqrt(RT * RT - RG * RG), rho = H * at.y, r = sqrt(rho * rho + RG * RG), h = rho * rho / (r + RG);
   float least = RT - RG - h, d = least + at.x * (rho + H - least), mu = d == 0.0 ? 1.0 : clamp((H * H - rho * rho - d * d) / (2.0 * r * d), -1.0, 1.0);
   vec3 sum = vec3(0.0);
-  for (int i = 0; i < 64; i++) { vec3 thin, lost; float thick; medium(climb(h, mu, (float(i) + 0.5) / 64.0 * d), thin, thick, lost); sum += lost; }
+  for (int i = 0; i < 64 + more_; i++) { vec3 thin, lost; float thick; medium(climb(h, mu, (float(i) + 0.5) / 64.0 * d), thin, thick, lost); sum += lost; }
   ink = vec4(exp(-sum * d / 64.0), 1.0);
 }`
-const MANY_MAKE = `${ROUND}
+const MANY_MAKE = `${ROUND} ${OPEN_END}
 uniform sampler2D airThrough; in vec2 uv; out vec4 ink;
 vec3 lightAt(float h, float mu) { return textureLod(airThrough, throughAt(h, mu), 0.0).rgb * smoothstep(-0.0047, 0.0047, mu - edgeOf(h)); }
 void main() {
   vec2 at = floor(gl_FragCoord.xy) / (vec2(${MANY}) - 1.0); float sun = fromLow(at.x), h = max(at.y * at.y * 100.0, 0.002);
   vec3 light = vec3(0.0), share = vec3(0.0);
-  for (int i = 0; i < 64; i++) {
+  for (int i = 0; i < 64 + more_; i++) {
     float mu = (float(i >> 3) + 0.5) / 4.0 - 1.0, phi = (float(i & 7) + 0.5) * PI / 4.0, turn = mu * sun + sqrt(max((1.0 - mu * mu) * (1.0 - sun * sun), 0.0)) * cos(phi);
     float ground = mu < edgeOf(h) ? meets(h, mu, 0.0, false) : -1.0, far = ground > 0.0 ? ground : meets(h, mu, RT - RG, true), last = 0.0; vec3 left = vec3(1.0);
-    for (int k = 0; k < 24; k++) {
+    for (int k = 0; k < 24 + more_; k++) {
       float s = (float(k) + 1.0) / 24.0, next = far * s * s, t = mix(last, next, 0.5), width = next - last; last = next;
       float here = climb(h, mu, t), angle = ((RG + h) * sun + t * turn) / (RG + here); vec3 thin, lost; float thick; medium(here, thin, thick, lost);
       vec3 stay = exp(-lost * width), took = left * (1.0 - stay) / max(lost, 1e-9) * (thin + thick);
@@ -127,12 +130,12 @@ void main() {
   ink = vec4(log2(light / 64.0 / (1.0 - share / 64.0) + 1e-9), 1.0);
 }`
 // Five sides (up, down, towards the light, away from it, beside it) at eight heights.
-const LIGHT_MAKE = `${ROUND} ${LOOK} ${WALK}
+const LIGHT_MAKE = `${ROUND} ${LOOK} ${WALK} ${OPEN_END}
 in vec2 uv; out vec4 ink;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy); int side = at.y / 8; float share = float(at.y % 8) / 7.0, h = 0.03 + ${HIGH}.0 * share * share, low = fromLow(float(at.x) / ${LIGHT[0] - 1}.0);
   vec3 normal = side == 0 ? vec3(0, 1, 0) : side == 1 ? vec3(0, -1, 0) : side == 2 ? vec3(1, 0, 0) : side == 3 ? vec3(-1, 0, 0) : vec3(0, 0, 1), sun = vec3(sqrt(max(0.0, 1.0 - low * low)), low, 0.0), sum = vec3(0.0), left;
-  for (int i = 0; i < 128; i++) {
+  for (int i = 0; i < 128 + more_; i++) {
     float mu = 1.0 - (float(i) + 0.5) / 64.0, phi = float(i) * 2.39996; vec3 ray = vec3(sqrt(1.0 - mu * mu) * vec2(cos(phi), sin(phi)), mu).xzy;
     float weight = max(0.0, dot(ray, normal)); if (weight == 0.0) continue;
     bool down = mu < edgeOf(h); float far = down ? meets(h, mu, 0.0, false) : meets(h, mu, RT - RG, true), turn = min(dot(ray, sun), 0.97);
