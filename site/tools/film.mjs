@@ -21,7 +21,7 @@ console.log('the sky is', await page.evaluate(() => window.flight.stage.said))
 await page.waitForTimeout(2500)
 const began = await page.evaluate(() => performance.now())
 // The page notes its own frames while it is moved.
-await page.evaluate(() => { window.took = []; let last = performance.now(); const tick = now => { window.took.push(Math.round((now - last) * 10) / 10); last = now; requestAnimationFrame(tick) }; requestAnimationFrame(tick) })
+await page.evaluate(() => { window.took = []; window.stood = []; let last = performance.now(); const tick = now => { window.took.push(Math.round((now - last) * 10) / 10); window.stood.push(Math.round(scrollY)); last = now; requestAnimationFrame(tick) }; requestAnimationFrame(tick) })
 const total = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
 await page.mouse.move(+w / 2, +h / 2)
 for (let y = 0; y < total; y += +step) { await page.mouse.wheel(0, +step); await page.waitForTimeout(16) }
@@ -29,6 +29,7 @@ await page.waitForTimeout(1500)
 const took = await page.evaluate(() => window.took), sorted = [...took].sort((a, b) => a - b), at = share => sorted[Math.floor((sorted.length - 1) * share)]
 const note = { query, size: [+w, +h], filmFrom: Math.round(began), frames: took.length, middle: at(0.5), slow: at(0.95), slowest: at(1), over50: took.filter(ms => ms > 50).length, pace: await page.evaluate(() => window.flight.stage.pace), said: await page.evaluate(() => window.flight.stage.said) }
 console.log(JSON.stringify(note))
-writeFileSync(`${out}/frames.json`, JSON.stringify({ ...note, took }))
+// Where the page stood at each frame, so that a stall can be laid to a place of the flight.
+writeFileSync(`${out}/frames.json`, JSON.stringify({ ...note, height: +h, took, stood: await page.evaluate(() => window.stood) }))
 await context.close()
 await browser.close()
