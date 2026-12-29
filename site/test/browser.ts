@@ -503,7 +503,7 @@ test('nothing of the lower parts is fetched before the flight is near it', async
   await ready(page)
   await page.waitForLoadState('networkidle')
   assert.ok(!requests.some(url => /flight-(coast|gold|rose|house|room)-/.test(url)), `pictures of the lower parts were fetched on the first screen: ${requests.filter(url => url.includes('flight-')).join(' ')}`)
-  assert.ok(!requests.some(url => /home-(night|dusk|evening)-/.test(url)), 'the skies of the display that waits were fetched on the first screen')
+  assert.ok(!requests.some(url => /home-(night|dusk|dawn)-/.test(url)), 'the skies of the display that waits were fetched on the first screen')
   assert.ok(!requests.some(url => url.includes('/assets/living.')), 'this computer draws in software, and the living sky was fetched all the same')
 }, { context: { viewport: { width: 1440, height: 900 } } })
 
@@ -515,7 +515,7 @@ test('without scripts the page reads the same, and says how to go on', async ({ 
   assert.equal(await page.locator('#how').isVisible(), true)
   assert.equal(await page.locator('.way-tall').isVisible(), true)
   assert.match((await page.locator('main').innerText()).replace(/\s+/g, ' '), /Only the two ends can see it\..*A display that waits shows the sky\..*Any browser sends today\..*Open, and yours to run\..*Somewhere a display is showing its code\./)
-  assert.ok(requests.some(url => url.includes('home-noon')), 'the pictures are there without scripts')
+  assert.ok(requests.some(url => url.includes('home-evening')), 'the pictures are there without scripts')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
 }, { context: { javaScriptEnabled: false } })
 

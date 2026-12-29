@@ -316,6 +316,7 @@ form.code .code-says:empty { margin-top: 0; }
 .home-sky:not([src]), .still:not([src]), .hours img:not([src]) { visibility: hidden; }
 .hours noscript img:nth-child(n) { opacity: 0; } .hours noscript img:first-child { opacity: 1; }
 .screen .face-name { left: calc(7 * var(--u)); top: calc(7 * var(--u)); font-weight: 560; font-stretch: 106%; letter-spacing: .012em; }
+.story .screen .face-name { color: #fff; text-shadow: 0 0 calc(4 * var(--u)) rgb(8 18 34 / .4); }
 .screen .face-now { left: calc(7 * var(--u)); bottom: calc(7 * var(--u)); display: flex; align-items: baseline; }
 .face-time { font-size: calc(7 * var(--u)); font-weight: 320; letter-spacing: .01em; font-variation-settings: "opsz" 72; margin-bottom: -.115em; }
 .face-half { margin-left: calc(2.9 * var(--u)); font-weight: 560; font-stretch: 106%; letter-spacing: .03em; }
@@ -557,7 +558,7 @@ form.code .code-says:empty { margin-top: 0; }
 .hours [data-sky="dawn"] { background-color: #445b95; } .hours [data-sky="day"] { background-color: #327cd3; } .hours [data-sky="gold"] { background-color: #a9bac6; }
 .hours [data-sky="dusk"] { background-color: #445d94; } .hours [data-sky="night"] { background-color: #0f172f; }
 .skies .screen :is(.face-name, .face-now) { color: #fff; transition: color 900ms linear; }
-.skies:is([data-hour="dawn"], [data-hour="day"], [data-hour="gold"], [data-hour="dusk"]) .face-now { color: rgb(var(--dark)); }
+.skies:is([data-hour="day"], [data-hour="gold"]) .face-now { color: rgb(var(--dark)); }
 /* The day, and where in it the display is. */
 .dial { position: relative; display: flex; justify-content: space-between; width: 100%; margin-top: 1.25rem; padding-top: .8rem; border-top: 1px solid rgb(255 255 255 / .2); font-size: .8125rem; font-weight: 540; color: rgb(255 255 255 / .72); }
 .dial span { transition: color var(--motion-base) linear; }
