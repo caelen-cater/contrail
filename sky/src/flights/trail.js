@@ -258,7 +258,7 @@ void main() {
     if (q.x > reach.y) { if (wayIn.x >= 0.) break; t += max((q.x - reach.y) / -wayIn.x, .5); continue; }
     stretch(q.x);
     float see = max(t * pixel, .02), side = q.y < 0. ? -1. : 1.;
-    eaten = smoothstep(reach.y * .75, reach.y, q.x);
+    eaten = max(smoothstep(reach.y * .75, reach.y, q.x), reach.x > 2e4 ? 1. - smoothstep(reach.x, reach.x + 4e4, q.x) : 0.); // it ends by degrees, and so it begins where its aircraft is long gone
     vec3 tl = tube(-1.), tr = tube(1.);
     // what is finer than a pixel is drawn a pixel wide and that much thinner
     float grow = sqrt(1. + see * see / (a0.x * a0.x)), whole = a0.w * 1.7 * a0.x; tl.z *= grow; tr.z *= grow;

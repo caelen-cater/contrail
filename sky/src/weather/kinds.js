@@ -200,8 +200,8 @@ export const KINDS = {
       const bodies = []
       storm(bodies, random, x, z, { top, away, anvil })
       for (let i = 0; i < 34; i++) {
-        const u = random() * across, v = random() * across, half = across / 2, far = Math.hypot(((u - x) % across + across * 1.5) % across - half, ((v - z) % across + across * 1.5) % across - half)
-        if (far < 9000) continue
+        const u = random() * across, v = random() * across, half = across / 2, from = (a, b) => Math.hypot(((u - a) % across + across * 1.5) % across - half, ((v - b) % across + across * 1.5) % across - half)
+        if (from(x, z) < 9000 || from(7300, -27400) < 13000) continue // none hangs over the hill, or it would hide the storm
         const wide = 900 + 1500 * random() ** 2
         heap(bodies, random, u, v, wide, wide * (0.7 + 0.9 * random()), { least: 260 })
       }

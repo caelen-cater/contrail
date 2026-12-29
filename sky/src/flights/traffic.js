@@ -3,7 +3,7 @@
 import { EARTH, fallAt, less, towards, unit } from '../math.js'
 
 const SPEED = 236                                       // metres a second through the air
-const SEEN = 95_000                                     // metres: farther away a trail is lost in the air
+const SEEN = 230_000                                    // metres: farther away a trail is lost in the haze over the horizon
 /** How long trails last, in seconds. Only a few lengths, because each has a table of its own. */
 const LIVES = [260, 620, 1250, 2100]
 /** How the wind draws old ones out: across the trail and along it, for each metre higher up. */
