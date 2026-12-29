@@ -80,7 +80,7 @@ export const SHOTS = {
   }),
   /** The last approach to the house. */
   window: moving((t, sky) => {
-    const { home } = sky.places, [lx, , lz] = home.look, u = t / 4, e = u * u * (3 - 2 * u) * 0.5 + u * 0.5, far = mix(120, 25, e ** 0.8), side = mix(26, 3.5, e), up = mix(24, 3.6, e)
+    const { home } = sky.places, [lx, , lz] = home.look, u = Math.max(t, 0) / 4, e = u * u * (3 - 2 * u) * 0.5 + u * 0.5, far = mix(120, 25, e ** 0.8), side = mix(26, 3.5, e), up = mix(24, 3.6, e)
     const eye = add(home.at, [lx * (far + 5) + lz * side, up, lz * (far + 5) - lx * side]), to = add(home.at, [lx * 5, mix(3.2, 2.5, e), lz * 5])
     return { time: 400 + t, camera: { position: eye, forward: less(to, eye), fov: 42 }, sun: { towards: towards(288, -4.4) }, moon: MOON, weather: FAIR }
   }),

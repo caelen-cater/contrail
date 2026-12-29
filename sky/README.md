@@ -117,20 +117,21 @@ cloud, ice, mist, what falls, sun, moon and stars; `world/` the land and what st
 ## What it costs
 
 Milliseconds for a frame of 1920 by 1080 in Chromium on a hosted Mac (its card is an "Apple Paravirtual device": an M1 or M2 behind a virtual machine, shared
-with others), six frames in one go and then a wait for the card. Measured at commit 3859745; `low` and `least` have been made a little smaller since.
+with others), six frames in one go and then a wait for the card. `best` was measured at commit 3859745, the others at e7f3c22.
 
 | | best | good | low | least |
 | --- | --- | --- | --- | --- |
-| the bay, moving | 20 | 13 | 10.6 | 5.1 |
-| beside an aircraft, above the clouds | 27 | 19 | 10.6 | 6.6 |
-| down to the window at dusk | 20 | 13 | 8.2 | 4.4 |
-| the display's hill, standing still | 15 | 10.5 | 4.9 | 3.3 |
+| the bay, moving | 20 | 12.5 | 7.7 | 4.8 |
+| beside an aircraft, above the clouds | 27 | 20 | 10 | 5.9 |
+| down to the window at dusk | 20 | 13 | 7.9 | 5.1 |
+| the display's hill, standing still | 15 | 10.5 | 4.5 | 2.8 |
 
-Other views in `good`: falling from 60 km 10.5, through the clouds 14, along a cloud from close by 11, along a trail that fills the picture 36. The worst
-frames of a second take up to half as long again. The page's own script needs 1 to 1.5 ms a frame, 0.3 to 0.6 without the world.
+Other views in `good`: falling from 60 km 10.5, through the clouds 14, along a cloud from close by 11, along a trail that fills the picture 36. The slowest
+frames take up to half as long again. The page's own script needs about 1 ms a frame, 0.4 while the camera stands still.
 
-On the card it takes 515 MB in `best`, 255 in `good`, 190 in `low` and 150 in `least`, some 50 more with aircraft or several layers of cloud. The first
-picture stood after 2.6 to 5 s, on a first visit (no shader known yet) after up to 9; the world followed 1 to 3 s later.
+On the card it takes 515 MB in `best`, 255 in `good`, 185 in `low` and 140 in `least`, some 50 more with aircraft or several layers of cloud. With shaders that the
+browser knows already, the first picture stood after 2 to 3.7 s and the world 1 to 2 s later, and after the first quarter of a second nothing held the page up for
+longer than 90 ms. On a first visit it took 4 to 9 s, with several stretches of half a second and more while that machine made its shaders.
 
 ## What is weak
 
