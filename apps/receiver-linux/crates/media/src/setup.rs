@@ -1,10 +1,21 @@
-//! Starting GStreamer, in every program that uses it.
+//! Starting GStreamer in every program that uses it, and tidying up after it.
 
 /// To be called once, before anything else.
 pub fn init() -> Result<(), gst::glib::Error> {
     #[cfg(windows)]
     use_our_own();
     gst::init()
+}
+
+/// Gives back to the system what nothing uses any more. The allocator of most Linux systems
+/// keeps for itself what it has had: after an evening of casts, more than a gigabyte that
+/// decoded pictures were in.
+pub fn give_back_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    std::thread::spawn(|| {
+        // SAFETY: it looks at nothing but what is free, and other threads may go on.
+        unsafe { libc::malloc_trim(0) }
+    });
 }
 
 /// The installer puts GStreamer next to the program. Whoever has another one installed has

@@ -165,6 +165,13 @@ export class World {
     return Promise.race([process.exited, late])
   }
 
+  /** How much memory of its own a program has, in megabytes. */
+  memory(name: string): number {
+    if (process.platform !== 'linux') throw new NotHere('only Linux says how much memory a program has')
+    const { pid } = this.#processes.findLast(running => running.name === name)!.process
+    return Number(/RssAnon:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))![1]) / 1024
+  }
+
   /** Pulls the plug of a display. */
   unplug(name: string): Promise<void> {
     return this.#end(name, 'SIGKILL')

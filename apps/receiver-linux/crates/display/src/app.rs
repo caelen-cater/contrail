@@ -40,6 +40,8 @@ use crate::wire::{Wire, WireEvent};
 const CODE_AFTER_INPUT: Millis = 15_000;
 /// Someone who drags a slider should not wear out a memory card.
 const SAVE_VOLUME_AFTER: Millis = 3_000;
+/// By then nothing of the last cast is left, unless there is another one.
+const TIDY_AFTER: Millis = 5_000;
 /// How often to look at the clocks and the network. A computer that has slept shows a code
 /// that may no longer work until somebody notices.
 const LOOK_EVERY: Millis = 5_000;
@@ -92,6 +94,7 @@ pub struct App {
     input_at: Option<Millis>,
     reload_at: Option<Millis>,
     save_volume: Option<(Millis, u8)>,
+    tidy_at: Option<Millis>,
     /// Where apps on the same network find this receiver.
     addresses: Vec<String>,
     /// When to see whether that has changed.
@@ -197,6 +200,7 @@ impl App {
             input_at: None,
             reload_at: None,
             save_volume: None,
+            tidy_at: None,
             addresses: engine::addresses(parts.address.port()),
             look_at: LOOK_EVERY,
             overlay: None,
@@ -257,6 +261,7 @@ impl App {
             code,
             self.reload_at,
             volume,
+            self.tidy_at,
             self.parts.airplay.as_ref().and_then(AirPlay::deadline),
         ]
         .into_iter()
@@ -301,6 +306,9 @@ impl App {
                 .set(&[("volume", i64::from(level).into())])
         {
             tracing::warn!(%error, "the volume could not be saved");
+        }
+        if self.tidy_at.take_if(|at| now >= *at).is_some() && self.cast.is_none() {
+            media::give_back_memory();
         }
         if self.reload_at.is_some_and(|at| now >= at) {
             if self.director.phase() == Phase::Home && self.show.is_none() {
@@ -479,6 +487,7 @@ impl App {
                 tracing::info!(?reason, "the cast is over");
                 let last = self.cast.take();
                 self.offered = None;
+                self.tidy_at = Some(now + TIDY_AFTER);
                 self.director.cast_ended(now);
                 if last.is_some_and(|cast| cast.is_airplay)
                     && let Some(airplay) = &mut self.parts.airplay

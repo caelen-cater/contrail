@@ -250,6 +250,28 @@ const tests: Record<string, Test> = {
     await ana.reads(/^Share to Pantry/, 100)
   },
 
+  async 'an evening of casts leaves no memory behind'({ world, relay, browser, media }) {
+    const receiver = await world.receiver('Lounge', relay, '[policy]\napproval = "open"\n')
+    const ana = await Person.arrive(browser)
+    await ana.scan(receiver)
+    const casts = async (times: number) => {
+      for (let cast = 0; cast < times; cast++) {
+        await ana.playLink(`${media.origin}/film.mp4`)
+        await receiver.waitFor('the film', ({ cast }) => cast.state === 'playing' && (cast.media?.position ?? 0) > 500)
+        await ana.click(/^Stop$/)
+        await receiver.waitFor('the home screen', ({ showing }) => showing === 'home')
+        await ana.reads(/^Share to Lounge/)
+      }
+      await Bun.sleep(8000)
+      return Math.round(world.memory('Lounge'))
+    }
+    const few = await casts(2)
+    const many = await casts(18)
+    // Without tidying up it is 170 MB and more, and a gigabyte in a window.
+    expect(many < 130, `the display has ${many} MB after 20 casts, and had ${few} after two`)
+    return `${few} MB after two casts, ${many} after twenty`
+  },
+
   async 'a picture from a link is known to be a picture'({ world, relay, browser, media }) {
     const receiver = await world.receiver('Hallway', relay, '[policy]\napproval = "open"\n')
     const sam = await Person.arrive(browser)

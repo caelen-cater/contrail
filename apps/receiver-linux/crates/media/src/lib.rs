@@ -14,7 +14,7 @@ mod upright;
 
 pub use caps::{Decoder, Decoders, VideoCodec, probe};
 pub use peer::IceServer;
-pub use setup::init;
+pub use setup::{give_back_memory, init};
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
