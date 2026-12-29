@@ -4,7 +4,7 @@ name: Sky everywhere
 # costs and what it looks like. Started by hand, with one or several of the machines below:
 #   gh workflow run everywhere.yml -f where=windows,android,mac,phone,linux
 # Pictures and numbers are in the artifacts "try-…"; e2e/graphics/try/try.js says what a query may ask for.
-run-name: Sky on ${{ inputs.where }} ${{ inputs.query }}
+run-name: Sky on ${{ inputs.where }}
 on:
   workflow_dispatch:
     inputs:
