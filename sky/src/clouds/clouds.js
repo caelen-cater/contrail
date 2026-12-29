@@ -170,7 +170,7 @@ void main() {
 const MARCH = air => `${air}
 ${FORM} ${DEPTH} ${TONES} ${SHADE.replaceAll('seepAt(eye)', 'toneAt(0, 7, vec2(0.0))')} ${FAR} ${FAR_CLOUDS}
 uniform vec3 effort; // places looked at along a ray, towards the sun, and in the air
-uniform sampler2D grain, cloudsWhere; uniform float fresh, lens; uniform mat4 clipBefore; uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often, turn;
+uniform sampler2D grain, cloudsWhere; uniform float fresh, lens; uniform mat4 clipBefore; uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often, turn, haste;
 uniform vec4 towns[6]; uniform float townLight;
 layout(location = 0) out vec4 light; layout(location = 1) out vec4 where;
 
@@ -333,7 +333,7 @@ void main() {
   }
   where.g = shade / max(weight, 1e-4); float dim_ = where.g;
   // A few places say little about a long way: what the pictures before have found out about the shade counts for more.
-  if (fresh < 0.5) { vec4 was = clipBefore * vec4(ray * end, 1.0); vec2 then = was.xy / was.w * 0.5 + 0.5; if (was.w > 0.0 && then == clamp(then, 0.0, 1.0)) dim_ = mix(textureLod(cloudsWhere, then, 0.0).g, dim_, 0.12); }
+  if (fresh < 0.5) { vec4 was = clipBefore * vec4(ray * end, 1.0); vec2 then = was.xy / was.w * 0.5 + 0.5; if (was.w > 0.0 && then == clamp(then, 0.0, 1.0)) dim_ = mix(textureLod(cloudsWhere, then, 0.0).g, dim_, mix(0.12, 1.0, haste)); /* but not in a hurry: the picture before would stand in this one with its edges */ }
   if (sum > 0.0) {
     float cover = clamp((1.0 - through_) / 0.978, 0.0, 1.0), haze = 1.0 - max(smoothstep(110e3, 230e3, far), smoothstep(45e3, 90e3, eyeUp.w)); if (eyeUp.w < cloudOver.w) haze = mix(haze, 1.0, smoothstep(0.6, 0.9, cloudOver.x)) /* a closed cover goes on to the horizon */; glow *= haze; cover *= haze;
     if (lifted) far = max(far, sqrt(max(eyeUp.w, 0.0) * (2.0e3 * RG + eyeUp.w)) * 1.2); // no land in the picture is as far away
@@ -429,12 +429,12 @@ void main() {
     wrong = max(wrong, smoothstep(0.02, 0.09, off)); old = mix(tame(kept), rough, other); count *= clamp(1.0 - off * 2.0, 0.15, 1.0) * (1.0 - other);
     // What rushes by, or is so far away that it is only a pattern, is better soft and right than sharp and late.
     count *= (1.0 - 0.85 * smoothstep(6.0, 40.0, parallax)) * (1.0 - haste);
-    shade = mix(shade, oldPlace.g, 0.9 * (1.0 - other));
+    shade = mix(shade, oldPlace.g, 0.9 * (1.0 - other) * (1.0 - haste));
     if (oldPlace.a < 390.0) distant = covered > 1e-3 ? mix(distant, oldPlace.a, (1.0 - other) * (1.0 - 0.6 * best)) : oldPlace.a; // what is left of thin vapour still lies where it was
   }
   // Until enough has gathered, what lies round about helps out.
   // While the light changes, every pixel has to learn it at the same time, or those that were hit in this frame would stand out as a mesh.
-  float share = count < 0.5 ? 1.0 : best / (count + best); if (!lost) share = mix(share, 0.3, wrong);
+  float share = count < 0.5 ? 1.0 : best / (count + best); if (!lost) share = mix(share, 0.3, wrong * (1.0 - haste));
   vec4 seen = mix(rough, now, (often > 1.5 ? smoothstep(0.8, 4.0, count) : 1.0) * step(0.02, best) * (1.0 - wrong));
   result = full4(tame(mix(old, seen, share)));
   place = vec4(spot, shade, min(count + best, KEEP), distant);

@@ -224,7 +224,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
     const { position } = frame.camera, high = heightOf(position); shared.mirrorThere = 0; shared.mirrorSpread = 1; shared.cloudsMirrored = glass.textures[0]
     if (!world || !there('world') || !there('clouds') || high > 6000 || q.world < 1 || covered()) return
     const up = upOf(position), at = position.map((v, i) => v - 2 * high * up[i]), flip = Float64Array.from({ length: 16 }, (_, i) => { const c = i >> 2, r = i & 3; return c > 2 || r > 2 ? +(c === r) : +(c === r) - 2 * up[c] * up[r] })
-    flat(gl); glass.bind(); clouds.march.use().set({ ...shared, effort: [Math.min(56, q.steps), 2, 2], grain: blue, fresh: 1, eye: at, eyeUp: [...up, -high], fromView: multiply(flip, shared.fromView), full: [glass.width, glass.height], often: 1, nudge: [0.5, 0.5], turn: frames % 1024 }); whole(gl)
+    flat(gl); glass.bind(); clouds.march.use().set({ ...shared, effort: [Math.min(56, q.steps), 2, 2], grain: blue, fresh: 1, haste: 0, eye: at, eyeUp: [...up, -high], fromView: multiply(flip, shared.fromView), full: [glass.width, glass.height], often: 1, nudge: [0.5, 0.5], turn: frames % 1024 }); whole(gl)
     glass.texture.mips(); shared.mirrorThere = smooth(6000, 2500, high); shared.mirrorSpread = frame.projection[5] / 2; done('mirror')
   }
 
@@ -240,7 +240,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
   const drawLand = (frame, cold) => {
     const { width: w, height: h } = land, k = turns++, nudge = [halton(k % 16 + 1, 2) - 0.5, halton(k % 16 + 1, 3) - 0.5], projection = Float64Array.from(frame.projection), seen = world && there('world') && shared.worldThere > 0 // from far above, the picture of the whole earth is enough
     projection[8] += nudge[0] * 2 / w; projection[9] += nudge[1] * 2 / h
-    const small = { ...frame, projection, size: [w, h], once: samplesOfLand() < 2 }, own = { fromClip: shared.fromClip, full: shared.full }
+    const small = { ...frame, projection, size: [w, h], once: samplesOfLand() < 2, finer: 1 - 0.7 * (1 - Math.min(1, h / inner[1])) }, own = { fromClip: shared.fromClip, full: shared.full }
     if (seen) { world.prepare(small, !cold); mirrorClouds(frame) }
     const into = seen && samplesOfLand() > 1 ? land4.size(w, h) : land
     into.bind(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)

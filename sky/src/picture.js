@@ -79,8 +79,11 @@ vec3 seen(vec2 at) {
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w = w1 + w2;
   vec2 a = (m - 1.0) / inner, b = (m + w2 / w) / inner, c = (m + 2.0) / inner;
   #define AT(x, y) min(textureLod(light, vec2(x, y), 0.0).rgb, 8.0)
-  return max(AT(b.x, b.y) * w.x * w.y + AT(b.x, a.y) * w.x * w0.y + AT(a.x, b.y) * w0.x * w.y + AT(c.x, b.y) * w3.x * w.y + AT(b.x, c.y) * w.x * w3.y
+  vec3 e = max(AT(b.x, b.y) * w.x * w.y + AT(b.x, a.y) * w.x * w0.y + AT(a.x, b.y) * w0.x * w.y + AT(c.x, b.y) * w3.x * w.y + AT(b.x, c.y) * w.x * w3.y
     + AT(a.x, a.y) * w0.x * w0.y + AT(c.x, a.y) * w3.x * w0.y + AT(a.x, c.y) * w0.x * w3.y + AT(c.x, c.y) * w3.x * w3.y, 0.0);
+  // And some of the edge back, as above.
+  vec2 o = 0.8 / inner; vec3 n0 = AT(at.x - o.x, at.y), n1 = AT(at.x + o.x, at.y), n2 = AT(at.x, at.y - o.y), n3 = AT(at.x, at.y + o.y);
+  return clamp(e + (e - 0.25 * (n0 + n1 + n2 + n3)) * 0.9, min(e, min(min(n0, n1), min(n2, n3))), max(e, max(max(n0, n1), max(n2, n3))));
 }
 void main() {
   vec3 c = mix(seen(uv), textureLod(glare, uv, 0.0).rgb, 0.05) * open_;

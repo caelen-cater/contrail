@@ -192,7 +192,7 @@ export class World {
     const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, woods: this.woods, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.018 * frame.camera.exposure, homeRoom: smooth(0.02, 0.3, frame.night) * 0.018 * Math.min(frame.camera.exposure, 30) + smooth(-0.06, 0.25, frame.sun.towards[1]) * 0.2 * frame.camera.exposure, screen: this.screen, time: wrap(frame.time, LAP), angle: pixel, calmAt: this.calm }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE)
     const has = name => !this.skip.includes(name)
-    if (has('ground')) this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: this.how.taps, procedural: this.how.procedural, wideLand: this.wideLand, wideAt: this.wideAt }, tiles)
+    if (has('ground')) this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: this.how.taps, procedural: this.how.procedural, finer: frame.finer ?? 1, wideLand: this.wideLand, wideAt: this.wideAt }, tiles)
     gl.disable(gl.CULL_FACE)
     if (has('trees')) this.trees.shadows(shared, planes, treeRing)
     const houses = has('houses') && this.houses.draw(shared, planes, houseRing)
