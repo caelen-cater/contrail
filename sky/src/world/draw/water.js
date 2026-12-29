@@ -1,5 +1,6 @@
 // The sea: waves that are sums of many small ones and repeat without a seam, the sky and the sun in them, foam at the shore.
 import { WHOLE, into, program, texture, whole } from '../../gl.js'
+import { LAP, wrap } from '../../math.js'
 
 const TILES = [2311, 523, 101, 23]
 
@@ -29,7 +30,7 @@ void sea(vec2 p, vec4 strong, out vec2 slope, out vec2 spread, out float foam) {
 float glitter(vec2 p, float size, float dense) {
   float level = log2(max(size * 1.4, .06)), low = floor(level), f = level - low, sum = 0.;
   for (int i = 0; i < 2; i++) {
-    float cell = exp2(low + float(i)); vec2 c = floor(p / cell); uint h = dice2(ivec2(c) + ivec2(int(low) + i) * 7919); float a = unit(h), b = unit(again(h)), wave = .5 + .5 * cos(6.2832 * (seaTime * (.7 + 1.1 * a) + b));
+    float cell = exp2(low + float(i)); vec2 c = floor(p / cell); uint h = dice2(ivec2(c) + ivec2(int(low) + i) * 7919); float a = unit(h), b = unit(again(h)), wave = .5 + .5 * cos(seaTime * floor(4400. + 6900. * a) * .001 + 6.2832 * b);
     float flash = pow(max(wave, 0.), 14.) / .1445, even = 1. / (1. + dense * cell * cell); sum += (i == 0 ? 1. - f : f) * mix(1., flash, even);
   }
   return sum;
@@ -39,7 +40,7 @@ vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
   out_ = max(out_, 0.); vec2 p = at.xz; float open = smoothstep(0., 2600., out_), calm = smoothstep(0., 200., out_);
   // Gusts, and the lanes that a wind draws on the sea for miles: rough ones and smooth ones side by side
   vec2 lane = vec2(dot(p, vec2(.8645, .5026)), dot(p, vec2(-.5026, .8645))); vec4 wide_ = texture(grain, p / 9700. + .13);
-  float gust = wide_.r * .34 + texture(grain, lane / vec2(17000., 1900.) + (wide_.gb - .5) * .5 + seaTime * vec2(.0002, 0.)).b * .34 + texture(grain, lane / vec2(5200., 520.) + seaTime * vec2(.0009, 0.)).r * .32, wind = mix(.42, 1., calm) * mix(.60, 1.24, smoothstep(.34, .66, gust));
+  float gust = wide_.r * .34 + texture(grain, lane / vec2(17000., 1900.) + (wide_.gb - .5) * .5 + seaTime * vec2(${1 / LAP}, 0.)).b * .34 + texture(grain, lane / vec2(5200., 520.) + seaTime * vec2(${6 / LAP}, 0.)).r * .32, wind = mix(.42, 1., calm) * mix(.60, 1.24, smoothstep(.34, .66, gust));
   vec2 slope, spread; float caps; float still = mix(1., .4, smoothstep(4., 12., size)); // from high up, waves of one tile would show that it repeats: they become roughness
   sea(p, vec4(open, (.25 + .75 * open) * still, mix(.35, .95, open), 1.) * wind, slope, spread, caps); spread += .0014 * wind + 2e-5 + .0022 * (1. - still * still) * open * wind * wind;
   vec3 n = normalize(vec3(-slope.x, 1., -slope.y)), e = -v; float facing = max(dot(n, e), .02), sigma = sqrt((spread.x + spread.y) * .5);
@@ -57,7 +58,7 @@ vec3 water(vec3 at, vec3 v, float out_, float size, float across, float lived) {
   vec3 tint = mix(mix(vec3(.0125, .0430, .0420), vec3(.0068, .0265, .0345), smoothstep(150., 900., shelf)), vec3(.0036, .0142, .0262), smoothstep(700., 3600., shelf));
   vec3 body = mix(vec3(.050, .086, .070), tint * mix(.74, 1.34, smoothstep(.3, .7, wide_.r)), deep) * light_ * .9;
   vec4 g = texture(grain, p / 31.), g2 = texture(grain, p / 7.3); float reach = out_ + 9. * (texture(grain, p / 140.).g - .5) + 2. * (g.r - .5);
-  float train = reach / 13. + seaTime * .21, crest = fract(train), breaker = smoothstep(.0, .12, crest) * smoothstep(.55, .12, crest) * smoothstep(34., 9., reach) * smoothstep(-1., 2., out_), swash = smoothstep(3.2 + 1.6 * sin(seaTime * .9 + p.x * .05), .4, reach);
+  float train = reach / 13. + seaTime * ${1320 / LAP}, crest = fract(train), breaker = smoothstep(.0, .12, crest) * smoothstep(.55, .12, crest) * smoothstep(34., 9., reach) * smoothstep(-1., 2., out_), swash = smoothstep(3.2 + 1.6 * sin(seaTime * .9 + p.x * .05), .4, reach);
   if (out_ < 60.) { // only the open sea breaks on the shore, not the still water of a bay
     float w; int l = mapFor(p, 2, w); vec2 off = vec2(textureLod(facts, onMap(l, p + vec2(150., 0.)), 0.).x - textureLod(facts, onMap(l, p - vec2(150., 0.)), 0.).x, textureLod(facts, onMap(l, p + vec2(0., 150.)), 0.).x - textureLod(facts, onMap(l, p - vec2(0., 150.)), 0.).x);
     float bold = smoothstep(500., 1500., -textureLod(facts, onMap(3, p - normalize(off + 1e-4) * 1500.), 0.).x) * smoothstep(calmAt.z * .8, calmAt.z, distance(p, calmAt.xy)); breaker *= .06 + .94 * bold; swash *= .25 + .75 * bold;
@@ -103,5 +104,5 @@ export class Water {
     }
     this.one.mips()
   }
-  values(time) { return { waves: this.one, waveSize: this.size, seaTime: time } }
+  values(time) { return { waves: this.one, waveSize: this.size, seaTime: wrap(time, LAP) } }
 }

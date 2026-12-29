@@ -66,6 +66,31 @@ try {
     const go = async way => { let last; for (let i = 14; i >= 0; i--) last = await picture(page, t - way * i / 30, i === 14 ? name : null); return last }
     const off = apart(await go(1), await go(-1)); check(off < 2.5, `${name} is the same forwards and backwards: ${off.toFixed(2)}`)
   }
+  // A display counts its seconds from the beginning of 2026, and a number of 32 bits steps by two of them after a year. What stirs has to go on stirring.
+  const stirs = await page.evaluate(async () => {
+    const { towards, weather } = await import('./src/index.js'), { at } = film.sky.places.hill, out = {}, copy = Object.assign(document.createElement('canvas'), { width: film.canvas.width, height: film.canvas.height }), x = copy.getContext('2d', { willReadFrequently: true })
+    const read = async (time, forward, fov, exposure) => { await film.sky.still({ time, camera: { position: at, forward, fov }, sun: { towards: towards(255, 25) }, weather: { ...weather('clear'), wind: [0, 0], layers: [], sheets: [] }, exposure }, { passes: 4 }); x.drawImage(film.canvas, 0, 0); return x.getImageData(0, 0, copy.width, copy.height).data }
+    for (const [name, forward, fov, exposure] of [['sea', towards(262, -1.2), 5, 0.05], ['trees', towards(268.1, -10.9), 8]]) for (const time of [100, 31_320_000]) {
+      const [a, b] = [await read(time, forward, fov, exposure), await read(time + 0.5, forward, fov, exposure)]; let sum = 0; for (let i = 1; i < a.length; i += 4) sum += Math.abs(a[i] - b[i])
+      ;(out[name] ??= []).push(sum * 4 / a.length)
+    }
+    return out
+  })
+  for (const [name, [soon, late]] of Object.entries(stirs)) check(soon > 0.005 && late > soon * 0.5 && late < soon * 2, `the ${name} stir after a year as they did at first: ${soon.toFixed(3)} and ${late.toFixed(3)}`)
+  const kept_ = await page.evaluate(async t => {
+    film.draw(t); const good = film.moment(t); film.sky.draw({ ...good, camera: { ...good.camera, position: [NaN, 0, 0] } }); film.sky.draw({ ...good, sun: { towards: [0, NaN, 0] } }); return good.time
+  }, VIEWS[names[0]]), after = await picture(page, VIEWS[names[0]], names[0])
+  check(apart(first[names[0]], after) < 0.6, `a number that is none in a moment leaves no trace: ${apart(first[names[0]], after).toFixed(2)}`)
+  const early = await page.evaluate(async () => {
+    const { makeSky, weather } = await import('./src/index.js'), screen = Object.assign(document.createElement('canvas'), { width: 32, height: 18 }), wrong = []; screen.getContext('2d').fillRect(0, 0, 32, 18)
+    const sky = await makeSky(Object.assign(document.createElement('canvas'), { width: 64, height: 36 }), { quality: 'least' }); let there = false; sky.whole.then(() => { there = true })
+    for (let i = 0; !there; i++) { try { sky.screen(screen) } catch (error) { wrong.push(String(error)) } await new Promise(done => setTimeout(done, 5)) }
+    const heard = []; sky.onlost(again => heard.push(again)); const lose = sky.gl.getExtension('WEBGL_lose_context')
+    for (let i = 0; lose && i < 3; i++) { lose.loseContext(); await new Promise(done => setTimeout(done, 100)); if (i < 2) { lose.restoreContext(); await new Promise(done => sky.onagain(done)) } }
+    sky.stop(); return { wrong: [...new Set(wrong)], heard: lose ? heard : [true, true, false] }
+  })
+  check(!early.wrong.length, `the picture for the house may come before the house${early.wrong.length ? `: ${early.wrong}` : ''}`)
+  check(early.heard.join() === 'true,true,false', `whoever shows it is told whether a lost card comes back: ${early.heard}`)
   const back = await page.evaluate(async () => {
     const lose = film.sky.gl.getExtension('WEBGL_lose_context'); if (!lose) return 'not to be tried here'
     const again = new Promise(done => film.sky.onagain(done)); lose.loseContext(); await new Promise(done => setTimeout(done, 300)); lose.restoreContext(); await again; await new Promise(done => setTimeout(done, 100)); return film.sky.gl.isContextLost() ? 'lost' : 'back'

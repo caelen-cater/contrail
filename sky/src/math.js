@@ -14,6 +14,8 @@ export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 /** What is left of x after whole turns of `by`, never negative. */
 export const wrap = (x, by) => x - Math.floor(x / by) * by
+/** Seconds after which the clock of the world's shaders begins anew, or numbers of 32 bits could not count them after some weeks. What swings there does so a whole number of times in it (rates of a thousandth), so nobody sees it. */
+export const LAP = 2000 * Math.PI
 
 /** A direction by its bearing (0 is north, which is -z, and 90 east, which is +x) and its height over the horizon, in degrees. */
 export const towards = (bearing, height) => { const b = bearing * Math.PI / 180, h = height * Math.PI / 180; return [Math.sin(b) * Math.cos(h), Math.sin(h), -Math.cos(b) * Math.cos(h)] }

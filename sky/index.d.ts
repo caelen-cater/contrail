@@ -50,9 +50,16 @@ export interface Sky {
   still(moment: Moment, how?: { passes?: number; budget?: number; signal?: AbortSignal }): Promise<void>
   where(point: Vector): { x: number; y: number; ahead: boolean; far: number } | null
   depth(moment: Moment, point: Vector): number
+  /** What the display in the house shows. May be given at any time, and is kept until the house is there. */
   screen(source: TexImageSource): void
   /** Told whenever everything has been made again after the browser took the card away. */
   onagain(listener: () => void): void
+  /** Told when the browser takes the card away: with true while it may come back, with false when it will not: then show something else and call `stop`. */
+  onlost(listener: (again: boolean) => void): void
+  /** For whoever draws over the picture, as the display does for its frosted glass. */ readonly gl: WebGL2RenderingContext
+  readonly canvas: HTMLCanvasElement
+  /** The land, once `whole` is fulfilled. `stand`: a place over the ground, in metres of the picture. `heightAt`: how high the ground is over the sea, `waterAt`: metres to the water's edge, below 0 on the water */
+  readonly world: { stand(x: number, z: number, above?: number): Vector; heightAt(x: number, z: number): number; waterAt(x: number, z: number): number } | null
   stop(): void
 }
 export interface Options {

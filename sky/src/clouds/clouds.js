@@ -380,30 +380,32 @@ vec4 sharp(sampler2D map, vec2 at, vec2 size) {
   return clamp(sum / (w.x * w0.y + w0.x * w.y + w.x * w.y + w3.x * w.y + w.x * w3.y), min(min(p0, p1), min(p2, p3)), max(max(p0, p1), max(p2, p3)));
 }
 void main() {
-  ivec2 here = ivec2(gl_FragCoord.xy / often), most = ivec2(few) - 1;
-  vec4 sum = vec4(0.0), rough = vec4(0.0), mean = vec4(0.0), square = vec4(0.0), least = vec4(1e4), top = vec4(0.0), spot = vec4(1e4, 0.0, 0.0, 0.0);
-  float all = 0.0, allRough = 0.0, best = 0.0, shade = 0.0, way = 0.0, covered = 1e-5;
+  // Every ray round about counts less the farther off it is, and nothing where it leaves the nine: whatever is worked out from
+  // them flows from pixel to pixel, or the few rays would show as a pattern of squares as soon as something moves.
+  ivec2 here = ivec2(floor((gl_FragCoord.xy - nudge) / often + 0.5)), most = ivec2(few) - 1;
+  vec4 sum = vec4(0.0), rough = vec4(0.0), mean = vec4(0.0), square = vec4(0.0);
+  float all = 0.0, allRough = 0.0, allMean = 0.0, best = 0.0, shade = 0.0, way = 0.0, covered = 1e-5, hit = 0.0, close = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 c = clamp(here + ivec2(x, y), ivec2(0), most);
     vec4 s = flat4(texelFetch(light, c, 0)), w = texelFetch(where, c, 0);
-    vec2 off = (vec2(here + ivec2(x, y)) * often + nudge) - gl_FragCoord.xy; float d2 = dot(off, off);
-    float k = exp(-d2 * (often > 2.5 ? 0.6 : often > 1.5 ? 1.4 : 5.0)), r = exp(-d2 * 0.7 / (often * often));
+    vec2 off = (vec2(here + ivec2(x, y)) * often + nudge) - gl_FragCoord.xy, t = abs(off) / often, b = mix(0.75 - t * t, 0.5 * (1.5 - t) * (1.5 - t), step(0.5, t)) * step(t, vec2(1.5)); float d2 = dot(off, off);
+    float k = exp(-d2 * (often > 2.5 ? 0.6 : often > 1.5 ? 1.4 : 5.0)), v = sqrt(b.x * b.y) + 1e-4, r = b.x * b.y + 0.2 * v;
     sum += s * k; all += k; best = max(best, k); rough += s * r; allRough += r; shade += w.g * r;
     float near = (0.02 * r + k) * s.a; way += near * w.r; covered += near;
-    mean += s; square += s * s; least = min(least, s); top = max(top, s);
-    if (w.r < spot.r) spot = w;
+    mean += s * v; square += s * s * v; allMean += v;
+    if (w.r < 390.0) { float n = v / max(w.r, 0.01); hit += n; close += n / max(w.r, 0.01); }
   }
-  mean /= 9.0; vec4 spread = sqrt(max(square / 9.0 - mean * mean, 0.0));
-  rough /= allRough; shade /= allRough;
-  float distant = covered > 1e-4 ? way / covered : 400.0; // of the cloud that is seen here, for what is drawn among the clouds
+  mean /= allMean; vec4 spread = sqrt(max(square / allMean - mean * mean, 0.0));
+  rough = mix(rough / allRough, mean, haste); shade /= allRough; // in a hurry nothing gathers that would even out the grain of the rays
+  float distant = covered > 1e-4 ? way / covered : 400.0, spot = hit > 0.0 ? hit / close : 400.0; // distant: of the cloud that is seen here, for what is drawn among the clouds; spot: of what is nearest round about, by which this place is found in the picture before
   vec4 now = all > 1e-3 ? sum / all : rough;
   vec2 uvHere = gl_FragCoord.xy / full;
   vec4 view = fromClip * vec4(uvHere * 2.0 - 1.0, 1.0, 1.0);
   vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
   // The camera and the wind have moved on since the picture before, and every layer has a wind of its own.
-  float across = spot.r * 1000.0, high = eyeUp.w + dot(ray, eyeUp.xyz) * across + across * across * (1.0 - dot(ray, eyeUp.xyz) * dot(ray, eyeUp.xyz)) / 12742000.0, nearest = 1e9; vec3 moved = still;
+  float across = spot * 1000.0, high = eyeUp.w + dot(ray, eyeUp.xyz) * across + across * across * (1.0 - dot(ray, eyeUp.xyz) * dot(ray, eyeUp.xyz)) / 12742000.0, nearest = 1e9; vec3 moved = still;
   for (int n = 0; n < cloudLayers; n++) { float off = max(max(cloudBox[n].y - high, high - cloudBox[n].z), 0.0); if (off <= nearest) { nearest = off; moved = cloudMoved[n].xyz; } }
-  vec4 was = clipBefore * vec4(ray * spot.r * 1000.0 + moved, 1.0);
+  vec4 was = clipBefore * vec4(ray * spot * 1000.0 + moved, 1.0);
   vec2 then = was.xy / was.w * 0.5 + 0.5;
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
   float count = 0.0, wrong = drift; vec4 old = rough;
@@ -412,15 +414,14 @@ void main() {
     old = flat4(then4);
     count = oldPlace.b * min(1.0, pow(float(textureSize(before, 0).x) / full.x, 2.0)); // what has gathered in a smaller picture counts for less
     // Something else was there before, if it was much nearer or farther. That only happens when the camera has come a long way.
-    float before2 = length(ray * spot.r * 1000.0 + moved) * 0.001, apart = abs(oldPlace.r - before2) / max(min(oldPlace.r, before2), 0.03);
-    float other = smoothstep(0.35, 0.8, apart) * smoothstep(0.003, 0.02, length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01));
-    vec4 middle = mean, room = top.a > 0.0 ? spread * 1.6 + 0.02 * mean + 0.002 : vec4(0.0);
-    // With few rays the edge of a cloud may lie between them.
+    float before2 = length(ray * spot * 1000.0 + moved) * 0.001, apart = abs(oldPlace.r - before2) / max(min(oldPlace.r, before2), 0.03);
+    float other = smoothstep(0.35, 0.8, apart) * smoothstep(0.003, 0.02, length(moved) * 0.001 / max(min(spot, oldPlace.r), 0.01));
+    // With few rays the edge of a cloud may lie between them: then there is more room.
     // It is drawn back towards the middle as a whole and not colour by colour, or rims would turn blue.
-    vec4 low = min(least, middle - room), high = often > 2.5 ? max(top, middle + room) : middle + room, half_ = max(0.5 * (high - low), 1e-5), from = old - 0.5 * (low + high), over = abs(from) / half_;
+    vec4 room = 0.02 * mean + 0.002 * smoothstep(0.0, 0.004, mean.a), low = mean - spread * 2.2 - room, high = mean + spread * (often > 2.5 ? 2.2 : 1.6) + room, half_ = max(0.5 * (high - low), 1e-5), from = old - 0.5 * (low + high), over = abs(from) / half_;
     vec4 kept = 0.5 * (low + high) + from / max(1.0, max(max(over.r, over.g), max(over.b, over.a)));
     // Where hardly anything moves, near or far, what has gathered is right even if this frame's rays have missed a small cloud.
-    float parallax = length(moved) * 0.001 / max(min(spot.r, oldPlace.r), 0.01) * full.y / (2.0 * fromClip[1][1]);
+    float parallax = length(moved) * 0.001 / max(min(spot, oldPlace.r), 0.01) * full.y / (2.0 * fromClip[1][1]);
     kept = mix(old, kept, smoothstep(0.1, 0.5, max(parallax, 0.3 * length((then - uvHere) * full))));
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
     wrong = max(wrong, smoothstep(0.02, 0.09, off)); old = mix(tame(kept), rough, other); count *= clamp(1.0 - off * 2.0, 0.15, 1.0) * (1.0 - other);
@@ -434,7 +435,7 @@ void main() {
   float share = count < 0.5 ? 1.0 : best / (count + best); if (!lost) share = mix(share, 0.3, wrong);
   vec4 seen = mix(rough, now, (often > 1.5 ? smoothstep(0.8, 4.0, count) : 1.0) * step(0.02, best) * (1.0 - wrong));
   result = full4(tame(mix(old, seen, share)));
-  place = vec4(spot.r, shade, min(count + best, KEEP), distant);
+  place = vec4(spot, shade, min(count + best, KEEP), distant);
 }`
 
 // What there is of clouds for one who looks down from the edge of space: only the pattern on the earth. A program of its own,

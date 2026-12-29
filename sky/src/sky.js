@@ -24,17 +24,18 @@ import { complete, coverOf, paceOf, wayOf } from './weather/weather.js'
 import { World } from './world/world.js'
 
 /**
- * The steps. inner: how large the picture is, against the size it is shown in, and with how many pixels at the most; clouds: how large that of the clouds is against it; land: how large the land is drawn against
+ * The steps. most: with how many pixels the picture is drawn, where it is shown with more; clouds: how large that of the clouds is against it; land: how large the land is drawn against
  * that, before it gathers, landSamples: with how many samples for a pixel; often: rays into clouds and trails for one pixel in often times often in every frame; steps, lights,
  * shafts: places looked at along such a ray, towards the sun, and in the air; samples: how often a pixel of an aircraft is
  * looked at; world, trails, air: the steps of those parts; phases: over how many frames a picture is spread while the camera stands still;
- * turns: 2 when clouds and land are drawn in turn while it moves; veils: how much smaller the thin ice is drawn; shadow: the side of the picture that an aircraft's own shadow comes from.
+ * turns: 2 when clouds and land are drawn in turn while it moves; veils: how much smaller the thin ice is drawn; shadow: the side of the picture that an aircraft's own shadow comes from;
+ * near: what land and landSamples are for a camera close to the ground, where houses and trees have rims that one sees.
  */
 export const QUALITY = {
-  best: { inner: 1, most: 3.7e6, clouds: 0.85, land: 0.7, landSamples: 2, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 2, trails: 'best', glare: 7, phases: 5, turns: 2, veils: 2, shadow: 2048 },
-  good: { inner: 0.86, most: 1.55e6, clouds: 0.75, land: 0.58, landSamples: 0, often: 3, grid: 320, steps: 84, lights: 4, shafts: 7, samples: 4, air: 2, world: 1, trails: 'good', glare: 7, phases: 6, turns: 2, veils: 2, shadow: 2048 },
-  low: { inner: 0.58, most: 0.7e6, clouds: 0.72, land: 0.6, landSamples: 0, often: 3, grid: 256, steps: 64, lights: 3, shafts: 5, samples: 2, air: 1, world: 1, trails: 'plain', glare: 6, phases: 6, turns: 2, veils: 3, shadow: 1024 },
-  least: { inner: 0.4, most: 0.34e6, clouds: 0.7, land: 0.62, landSamples: 0, often: 4, grid: 192, steps: 48, lights: 2, shafts: 4, samples: 2, air: 0, world: 0, trails: 'least', glare: 5, phases: 6, turns: 2, veils: 3, shadow: 1024 },
+  best: { most: 3.7e6, clouds: 0.85, land: 0.7, landSamples: 2, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 2, trails: 'best', glare: 7, phases: 5, turns: 2, veils: 2, shadow: 2048, near: [0.85, 4] },
+  good: { most: 1.55e6, clouds: 0.75, land: 0.58, landSamples: 0, often: 3, grid: 320, steps: 84, lights: 4, shafts: 7, samples: 4, air: 2, world: 1, trails: 'good', glare: 7, phases: 6, turns: 2, veils: 2, shadow: 2048, near: [0.75, 4] },
+  low: { most: 0.7e6, clouds: 0.72, land: 0.6, landSamples: 0, often: 3, grid: 256, steps: 64, lights: 3, shafts: 5, samples: 2, air: 1, world: 1, trails: 'plain', glare: 6, phases: 6, turns: 2, veils: 3, shadow: 1024, near: [0.7, 2] },
+  least: { most: 0.34e6, clouds: 0.7, land: 0.62, landSamples: 0, often: 4, grid: 192, steps: 48, lights: 2, shafts: 4, samples: 2, air: 0, world: 0, trails: 'least', glare: 5, phases: 6, turns: 2, veils: 3, shadow: 1024, near: [0.62, 0] },
 }
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 3: [4, 0, 8, 2, 6, 1, 7, 3, 5].map(i => [i % 3, Math.floor(i / 3)]), 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]), 5: Array.from({ length: 25 }, (_, k) => k * 7 % 25).map(i => [i % 5, Math.floor(i / 5)]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
@@ -44,11 +45,13 @@ const COLD = 5 // so many pictures of the land are gathered at once after a jump
 const COPY = 'uniform sampler2D light; layout(location = 0) out vec4 ink; void main() { ink = texelFetch(light, ivec2(gl_FragCoord.xy), 0); }'
 
 const refuse = (why, words) => Object.assign(new Error(words), { why })
+/** Whether a moment can be drawn. A number that is none would stay in all that gathers, and the picture would be black from then on. */
+const sound = ({ time = 0, camera, sun, moon, exposure = 1 }) => [time, ...camera.position, ...camera.forward, camera.fov ?? 50, ...sun.towards, ...(moon?.towards ?? []), moon?.lit ?? 1, exposure].every(Number.isFinite)
 /** What the graphics card calls itself. */
 function cardOf(gl) { const names = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) }
 
 /** All that is on the card, for one life of it. `prepare` has to be awaited before anything is drawn. */
-function build(canvas, gl, { name, portion = 1, demands = false, gently = false, seed, parts, fade, pause, lap }) {
+function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gently = false, seed, parts, fade, pause, lap }) {
   const has = { world: true, flights: true, weather: true, ...parts }, kept = book(gl)
   let q = QUALITY[name]
   gl.disable(gl.DITHER)
@@ -121,11 +124,13 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     return { ...Object.fromEntries(Object.entries(arrays).map(([k, v]) => [k, v.slice()])), ...layIce(weather.sheets, sheet => wayOf(weather, sheet, t), go), cloudLayers: layers.length, cloudOver: [closed, leaks, sun, low], cloudMean: mean, cloudDrift: [wrap(-way[0], ROUND), wrap(-way[1], ROUND)] }
   }
 
+  let low = false // whether the camera is close to the ground
+  const samplesOfLand = () => low ? q.near[1] : q.landSamples, sizeLand = () => { const share = low ? q.near[0] : q.land; land.size(Math.ceil(inner[0] * share), Math.ceil(inner[1] * share)) }
   /** Makes room for a picture of this size, in pixels of the canvas. */
   const resize = (width, height) => {
-    size = [width, height]; const most = zoom > 1 ? Math.max(q.most * portion * portion, Math.min(q.most * zoom * zoom, 1.3 * Math.max(q.most, 1e6))) : q.most * portion * portion, by = Math.min(1, q.inner * portion * zoom, Math.sqrt(most / (width * height))); inner = [width, height].map(v => Math.max(1, Math.round(v * by))); cloudSize = inner.map(v => Math.max(1, Math.round(v * q.clouds)))
+    size = [width, height]; const own = q.most * room * portion * portion, most = zoom > 1 ? Math.max(own, Math.min(q.most * zoom * zoom, 1.3 * Math.max(q.most, 1e6))) : own, by = Math.min(1, Math.sqrt(most / (width * height))); inner = [width, height].map(v => Math.max(1, Math.round(v * by))); cloudSize = inner.map(v => Math.max(1, Math.round(v * q.clouds)))
     const [w, h] = inner
-    often = 0; glass.size(Math.ceil(w / 12), Math.ceil(h / 12)); veil.size(Math.ceil(w / q.veils), Math.ceil(h / q.veils)); land.size(Math.ceil(w * q.land), Math.ceil(h * q.land)); light.size(w, h); glare.size(w, h)
+    often = 0; glass.size(Math.ceil(w / 12), Math.ceil(h / 12)); veil.size(Math.ceil(w / q.veils), Math.ceil(h / q.veils)); sizeLand(); light.size(w, h); glare.size(w, h)
     if (over) gl.deleteFramebuffer(over)
     over = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, over); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, light.texture.texture, 0)
     near4.forget(); land4.forget(); still = shine = null // a picture that was put together over some frames begins anew
@@ -149,7 +154,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     }
     return it
   }
-  const near4 = sampled(() => q.samples), land4 = sampled(() => q.landSamples)
+  const near4 = sampled(() => q.samples), land4 = sampled(samplesOfLand)
 
   /** A moment in the terms that every part understands. `piece` is a part of the picture, for a close look. */
   const frameOf = (moment, nudge = null) => {
@@ -160,7 +165,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     if (nudge) { projection[8] += nudge[0] * 2 / w; projection[9] += nudge[1] * 2 / h }
     const ahead = unit(forward)
     return {
-      gl, time, step: 1 / 30, seed, view, projection, size: inner, ...lit, stars: starsOf(moment), planets: moment.planets ?? [], moonNorth: moment.moon?.north ?? Array.from(starsOf(moment)).slice(6), haze: weather.haze ?? 1, weather, flights,
+      ground, gl, time, step: 1 / 30, seed, view, projection, size: inner, ...lit, stars: starsOf(moment), planets: moment.planets ?? [], moonNorth: moment.moon?.north ?? Array.from(starsOf(moment)).slice(6), haze: weather.haze ?? 1, weather, flights,
       camera: { position, forward: ahead, up, fov: 2 * Math.atan(1 / projection[5]), near, far: FARTHEST + Math.min(1.9e6, 6 * heightOf(position)), exposure: lit.exposure, moves },
     }
   }
@@ -235,9 +240,9 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
   const drawLand = (frame, cold) => {
     const { width: w, height: h } = land, k = turns++, nudge = [halton(k % 16 + 1, 2) - 0.5, halton(k % 16 + 1, 3) - 0.5], projection = Float64Array.from(frame.projection), seen = world && there('world') && shared.worldThere > 0 // from far above, the picture of the whole earth is enough
     projection[8] += nudge[0] * 2 / w; projection[9] += nudge[1] * 2 / h
-    const small = { ...frame, projection, size: [w, h], once: q.landSamples < 2 }, own = { fromClip: shared.fromClip, full: shared.full }
+    const small = { ...frame, projection, size: [w, h], once: samplesOfLand() < 2 }, own = { fromClip: shared.fromClip, full: shared.full }
     if (seen) { world.prepare(small, !cold); mirrorClouds(frame) }
-    const into = seen && q.landSamples > 1 ? land4.size(w, h) : land
+    const into = seen && samplesOfLand() > 1 ? land4.size(w, h) : land
     into.bind(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)
     Object.assign(shared, { fromClip: invert(projection), full: [w, h], dieTurn: k % 64 })
     // Behind everything, and so only where nothing solid stands, but before what one can look through.
@@ -328,15 +333,17 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
    * which takes a tenth of a second or two, and all of the land together would hold the page up for a second or more.
    */
   async function rehearse(scenes) { const pace = pacer(gl); for (const scene of scenes) { if (!able()) return; const kept = { ...shared }; scene(); Object.assign(shared, kept); await breather(gl); await pace() } }
-  const corner = () => [target(gl, ['rgba16f', 'depth32']).size(4, 4), sampled(() => q.landSamples), sampled(() => q.samples), two().size(4, 4)]
+  const corner = () => [target(gl, ['rgba16f', 'depth32']).size(4, 4), sampled(() => Math.max(q.near[1], 2)), sampled(() => q.samples), two().size(4, 4)]
   /** Some 40 m beside the house, after sunset: there is a little of everything there. */
   const nearHome = () => { const { home } = world.land, at = world.stand(home.x + 32, home.z + 26, 5), frame = frameOf({ camera: { position: at, forward: unit(less(world.stand(home.x, home.z, 3), at)), fov: 60 }, sun: { towards: last?.sun ?? [0.9, 0.3, 0.3] } }); give(frame); return { ...frame, night: 1, size: [4, 4] } }
   const building = () => {
     const parts = ['ground', 'trees', 'houses', 'solid', 'grass', 'lights'], kept = world.skip, [plain, many, , pair] = corner()
-    return [() => world.prepare(nearHome(), true), ...parts.map(part => () => {
-      const frame = nearHome(), into = q.landSamples > 1 ? many.size(4, 4) : plain; world.skip = [...kept, ...parts.filter(other => other !== part)]
+    // A card gets ready anew for a picture with several samples: near the ground it is one, and higher up mostly not.
+    const ways = [...new Set([q.landSamples > 1, q.near[1] > 1])]
+    return [() => world.prepare(nearHome(), true), ...ways.flatMap(fine => parts.map(part => () => {
+      const frame = nearHome(), into = fine ? many.size(4, 4) : plain; world.skip = [...kept, ...parts.filter(other => other !== part)]
       into.bind(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); world.draw(frame, () => {}); world.skip = kept
-    }), () => { plain.forget(); many.forget(); pair.forget() }]
+    })), () => { plain.forget(); many.forget(); pair.forget() }]
   }
   const flying = () => {
     const [plain, , many, pair] = corner(), box = two({ near: true }).size(4, 4), position = [0, 10000, 0], flight = { position: [0, 9990, -90], forward: [1, 0, 0], speed: 236, seed: 1, from: 0.1, until: 60 }
@@ -390,6 +397,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
       const want = still.frames > 2 ? sky.calm : 1; if (want !== zoom) { const kept = still; zoom = want; resize(...size); still = kept }
       let warm = 0
       const frame = begin(moment, cold)
+      if (low !== (low = frame.ground < (low ? 620 : 480))) sizeLand()
       if (sky.resting = rest && still.frames > 24) {
         // The camera stands still: a new picture of clouds and land is made over some frames, a part of it in each. Aircraft and wind go on.
         const step = still.frames % q.phases
@@ -399,9 +407,10 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
         // The weaker steps draw clouds and land in turn. The other is moved to where the camera is now. Not when everything rushes by.
         // After a jump a picture is built anew: within this frame, which takes as long as a dozen, or gently, blurred at first and sharp after ten.
         young = cold ? 0 : young + 1; const many = most => cold ? gently ? 2 : most : 1
-        const both = cold || (gently && young < 10) || q.turns < 2 || haste > 0.05; turn = both ? 0 : 1 - turn; apart = both ? 1 : 2
+        // Close to the ground what one passes moves too far within a frame for that: there the land is drawn in every one.
+        const both = cold || (gently && young < 10) || q.turns < 2 || haste > 0.05, passes = !cold && long(less(camera.position, last.position)) > 0.0025 * Math.max(frame.ground, 2); turn = both ? 0 : 1 - turn; apart = both ? 1 : 2
         if (both || turn) do { castClouds(frame); settleClouds() } while (++warm < many(often * often))
-        if (both || !turn) for (let i = many(COLD); i > 0; i--) { drawLand(frame, cold); gatherLand() }
+        if (both || passes || !turn) for (let i = many(COLD); i > 0; i--) { drawLand(frame, cold); gatherLand() }
         for (let i = frame.flights.length ? many(q.often * q.often) : 1; i > 0; i--) { drawTrails(frame); if (i > 1) turns++ }
         compose(frame); finish(frame)
       }
@@ -411,7 +420,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     /** The first picture of a moment, made in slices, so that a page goes on meanwhile. After it `draw` begins with what has gathered. */
     async open(moment) {
       if (!able()) return
-      const pace = pacer(gl), early = frameOf(moment)
+      const pace = pacer(gl), early = frameOf(moment); low = early.ground < 480; sizeLand()
       if (heightOf(moment.camera.position) < 9.5e4) for (const _ of volumes.start(early.weather.layers.slice(0, MOST), early.time, give(early).keyFlat)) await pace()
       if (!able()) return
       const frame = begin(moment, true); let warm = 0
@@ -424,7 +433,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     /** The same picture, finished with many passes that each look a little beside the last, a slice at a time. */
     async still(moment, { passes = 16, budget = 12, signal } = {}) {
       if (!able()) return
-      begin(moment, true)
+      low = begin(moment, true).ground < 480; sizeLand()
       let from = performance.now()
       const rest = async () => { gl.flush(); if (performance.now() - from > budget) { await pause(); from = performance.now() } return able() && !signal?.aborted }
       const sum = target(gl, ['rgba16f']).size(...inner)
@@ -448,7 +457,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
       return { x: x / w * 0.5 + 0.5, y: 0.5 - y / w * 0.5, ahead: w > 0, far: long(v) }
     },
     /** What the display in the house shows: anything that a texture can be made of. */
-    screen(source) { if (!world?.land || !source) return; const t = world.screen; gl.bindTexture(gl.TEXTURE_2D, t.texture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.width, t.height, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D) },
+    screen(source) { if (!world?.screen || !source) return; const t = world.screen; gl.bindTexture(gl.TEXTURE_2D, t.texture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.width, t.height, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D) },
     stop() { stopped = true; if (!gl.isContextLost()) kept.drop() },
     /** What the shaders were given last, for tools that look into the pictures between the passes. */
     get values() { return shared },
@@ -471,11 +480,11 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const card = cardOf(gl)
   if (quality === 'auto' && /swiftshader|llvmpipe|softpipe|lavapipe|basic render|software/i.test(card)) throw refuse('software', 'This computer has no graphics card for this sky')
   // One judge for the camera that moves, and one for how large the picture may be while it rests: that comes from fewer frames, and a page draws fewer of them.
-  const judge = quality === 'auto' ? makeJudge(card, budget, { every: budget > 14 ? 33.4 : 16.7 }) : null, calm = quality === 'auto' && !stays && !globalThis.matchMedia?.('(pointer: coarse)').matches /* a telephone has no memory to spare */ ? makeJudge(card, budget * 1.8, { ladder: CALM, start: () => 1, memory: 'contrail.sky.calm' }) : null, clock = quality === 'auto' ? makeClock(gl) : null
-  let core = null, stopped = false, shown = null, watching = null, source = null, told = [], count = 0, arrived, failed, losses = [], given = null
+  const hand = globalThis.matchMedia?.('(pointer: coarse)').matches, judge = quality === 'auto' ? makeJudge(card, budget, { every: budget > 14 ? 33.4 : 16.7 }) : null, calm = quality === 'auto' && !stays && !hand /* a telephone has no memory to spare */ ? makeJudge(card, budget * 1.8, { ladder: CALM, start: () => 1, memory: 'contrail.sky.calm' }) : null, clock = quality === 'auto' ? makeClock(gl, { stays }) : null
+  let core = null, stopped = false, shown = null, watching = null, source = null, told = [], losers = [], waiting = 0, deaf = false, arrived, failed, losses = [], given = null
   const whole = new Promise((yes, no) => { arrived = yes; failed = no }); whole.catch(() => {})
   const start = async () => {
-    const one = build(canvas, gl, { name: judge?.step ?? core?.quality ?? quality, portion: judge?.size, demands: quality === 'auto', gently, seed, parts, fade, pause, lap }), opens = !shown && first ? typeof first === 'function' ? first(one) : first : null
+    const one = build(canvas, gl, { name: judge?.step ?? core?.quality ?? quality, portion: judge?.size, room: hand ? 0.75 : 1, demands: quality === 'auto', gently, seed, parts, fade, pause, lap }), opens = !shown && first ? typeof first === 'function' ? first(one) : first : null
     try { await one.prepare(shown ?? opens); await pause(); if (opens && !stopped) { await one.open(opens); lap('first') } one.release(); if (gl.isContextLost()) throw taken() } catch (error) { if (error.why !== 'lost') one.stop(); throw error }
     if (stopped) return one.stop()
     core = one; core.watch = watching; core.calm = calm?.size ?? 1
@@ -485,18 +494,21 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   // A browser may take the card away, after sleep or when it has too much to do. Then all of it is made again, with less
   // to do for the card. Not for ever: a card that is taken away three times within ten minutes cannot bear this.
   const lost = event => {
-    if (losses.push(performance.now()) < 3 || performance.now() - losses.at(-3) > 600_000) event.preventDefault() // which asks for it back
+    const hope = losses.push(performance.now()) < 3 || performance.now() - losses.at(-3) > 600_000, tell = again => { for (const one of losers) one(again) }
+    if (hope) event.preventDefault() // which asks for it back
+    clearTimeout(waiting); if (hope) waiting = setTimeout(tell, 15_000, false) // a browser may keep silent for good
+    tell(hope)
     book(gl).clear(); judge?.hurt(); clock?.drop(); if (core) core = Object.assign(Object.create(core), { gone: true })
   }
   const back = async () => {
-    if (stopped) return
+    clearTimeout(waiting); if (stopped) return
     prepare(gl); book(gl).again(); if (given) return void given()
     try { await start(); for (const one of told) one(); if (shown) core.draw(shown) } catch (error) { if (error.why !== 'lost') console.error(error) }
   }
   let settled = false; const begun = performance.now()
   canvas.addEventListener('webglcontextlost', lost); canvas.addEventListener('webglcontextrestored', back)
   const leave = () => { canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', back) }
-  const end = () => { stopped = true; clock?.drop(); leave(); if (!gl.isContextLost()) book(gl).drop() }
+  const end = () => { stopped = true; clearTimeout(waiting); clock?.drop(); leave(); if (!gl.isContextLost()) book(gl).drop() }
   if (signal?.aborted) end(); signal?.addEventListener('abort', end)
   for (;;) {
     const again = new Promise(done => { given = () => done(true) })
@@ -509,10 +521,11 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   given = null; signal?.removeEventListener('abort', end); if (stopped) throw refuse('stopped', 'This sky was stopped while it began')
 
   const alive = () => core && !core.gone && !stopped
-  // Every seventh frame is measured, so that either turn is heard. While the world is still on its way the card has other things to do as well.
-  const hear = resting => (cost, how) => {
+  // While the world is still on its way the card has other things to do as well.
+  const hear = (cost, how, resting) => {
     if (!alive() || !(settled || performance.now() - begun > 25_000)) return
-    if (!resting || stays) { judge.hear(cost, false, how); core.ease(judge.step, judge.size) } else if (calm && how.exact) { calm.hear(cost); core.calm = calm.size }
+    if (resting && !stays) { if (calm && how.exact) { const { rung } = calm; calm.hear(cost, false, how); core.calm = calm.size; if (rung !== calm.rung) clock.forget() } return }
+    const { rung } = judge; judge.hear(cost, false, how); if (rung !== judge.rung) { clock.forget(); core.ease(judge.step, judge.size) }
   }
   return {
     gl, canvas, card,
@@ -521,17 +534,19 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
     whole,
     size(width, height) { if (width > 0 && height > 0 && (width !== canvas.width || height !== canvas.height)) { canvas.width = width; canvas.height = height } },
     draw(moment) {
-      shown = moment; if (!alive()) return
-      clock?.tick(core.resting && !stays); const measured = clock && count++ % 7 === 0 && !document.hidden && clock.begin()
-      core.draw(moment); if (measured) clock.end(hear(core.resting))
+      if (!sound(moment)) { if (!deaf) console.warn('sky: a moment has a number in it that is none, and the last picture stays'); deaf = true; return }
+      deaf = false; shown = moment; if (!alive()) return
+      if (clock) clock.draw(() => { core.draw(moment); return core.resting }, hear); else core.draw(moment)
     },
-    async still(moment, how) { shown = moment; if (alive()) await core.still(moment, how) },
+    async still(moment, how) { if (!sound(moment)) return; shown = moment; if (alive()) await core.still(moment, how) },
     depth: (moment, point) => alive() ? core.depth(moment, point) : -420, where: point => alive() ? core.where(point) : null,
     screen(picture) { source = picture; if (alive()) core.screen(picture) },
     /** Told whenever everything has been made again after the card was lost. */
     onagain(listener) { told.push(listener) },
+    /** Told when the browser takes the card away: with true while it may come back, with false when it will not, and whoever shows this sky has to show something else. */
+    onlost(listener) { losers.push(listener) },
     set watch(listener) { watching = listener; if (core) core.watch = listener },
-    stop() { stopped = true; clock?.drop(); leave(); if (!core?.gone) core?.stop() },
+    stop() { stopped = true; clearTimeout(waiting); clock?.drop(); leave(); if (!core?.gone) core?.stop() },
   }
 }
 

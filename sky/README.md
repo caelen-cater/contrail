@@ -23,11 +23,12 @@ sky.size(width, height)   // in pixels of the canvas (it sets canvas.width and h
 sky.draw(moment)          // one frame, for any moment in any order: forwards, backwards, standing still, after a jump
 await sky.still(moment, { passes, budget, signal })   // the same picture finished with many passes, in slices of `budget` ms
 sky.onagain(listener)     // told when all was made again after the browser took the card away; the last moment has been drawn then
+sky.onlost(listener)      // told when the card is taken away: with true while it may come back, with false when it will not. Then show something else, and stop()
 await sky.whole           // fulfilled when all is there: with `first`, aircraft and their trails, rain, fog and storms, and the world below come after the first picture, each fades in (until then open sea)
 sky.where(point)          // { x, y (shares of the picture, from the top left), ahead, far (metres) } in the last frame
                           // The point is where a thing is drawn, and what stands on the land is drawn round the earth: 11 cm beside its place on the map at the house (`inHouse` in site/src/way.js)
 sky.places                // known from the start for seed 7, for others null until the world is there: hill and above (the display's two views), home, town, bay, each { at: [x, y, z], bearing?, look? }
-sky.screen(source)        // what the display in the house shows: a canvas, a video, an image
+sky.screen(source)        // what the display in the house shows: a canvas, a video, an image. It may be given at any time, and is kept until the house is there
 sky.quality, sky.cost     // the step it runs at, and what a frame costs the card in ms, as measured (0 while nothing is known)
 sky.stop()                // gives everything back
 ```
@@ -101,9 +102,13 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   neighbours of this frame say. While the light changes quickly, as at a sunset, every pixel of a cloud learns it at the same time.
 - **A camera that stands still** gets a new picture of clouds and land over five or six frames, a part of it in each. Aircraft go on in every
   frame, and between two pictures the wind takes the clouds along.
-- **Steps**: `best`, `good`, `low`, `least` (`QUALITY` in `sky.js`). With 'auto' a frame's cost is measured (`clock.js`: the card's own clock where the browser has one, fences
-  elsewhere), and a ladder of nine rungs is climbed by it (`judge.js`): a step, and how large its picture is, which goes first because nobody sees it. Down at once and as far as it
-  takes, up slowly, for a long time not again to a rung that was too dear, and it is remembered. Nothing jumps when it changes, because what has gathered goes on.
+- **Steps**: `best`, `good`, `low`, `least` (`QUALITY` in `sky.js`). A step says with how many pixels it draws at the most; a window that has no more than that gets a picture of its own size.
+- **'auto'** climbs a ladder of nine rungs (`judge.js`): a step, and how large its picture is, which goes first because nobody sees it. Two things speak (`clock.js`). One is the screen: how much
+  longer it takes from picture to picture than the turns of the screen between them, so that a page which rests on purpose, a screen with fifty turns a second and a browser that saves its
+  battery are not taken for a slow card. As long as the pictures come in time, nothing is given up. The other is the card's own clock, where the browser has one; where it has none, a camera that
+  always rests waits for the card now and then. Down at once and as far as it takes; up within seconds, but not again to a rung that was too dear for twenty seconds, and for twice as long after
+  each further try. Nothing jumps when it changes, because what has gathered goes on.
+- **Close to the ground** (below some 500 m) the land gets more pixels with several samples each, and while the camera passes things it is drawn in every frame: the rims of roofs and trees are what one looks at there.
 - **A camera that rests** gets a larger picture from its fourth frame on, as large as the card can bear, and loses it with its first step. So a scroll that stops becomes sharp by itself.
 - **A trail that fills the picture** gets fewer rays, one for sixteen or twenty-five pixels: it is close by, and its lumps are wide.
 - **A lost card** is noticed, and everything is made again, with a step or two less. Not for ever: a card that is taken away three times within ten minutes is left alone.
@@ -116,6 +121,8 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
 cloud, ice, mist, what falls, sun, moon and stars; `world/` the land and what stands on it; `flights/` the aircraft, their trails and the traffic. Each of the folders has
 a README that says how it works.
 
+- A time that goes to a shader is wrapped first (`LAP` in `math.js`, or an hour): a display counts from the beginning of 2026, and numbers of 32 bits step by two seconds after a year.
+- Whatever is worked out from the few rays of a frame has to flow from pixel to pixel (`settle` in `clouds.js`): the nearest or the brightest of nine changes from one square of three to the next, and that is seen as soon as something moves.
 - No shader may ask for more than 16 textures: many cards have no more. `gl.js` refuses it everywhere. The ground has 16, so whoever adds
   one to the text that all share has to take one away.
 - Windows makes its programs with a compiler that writes every function out wherever it is called. What asks for much stands in one place of a shader's text, inside a loop if need
