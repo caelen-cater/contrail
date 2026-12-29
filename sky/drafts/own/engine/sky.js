@@ -10,9 +10,9 @@ import { BLUE } from './blue.js'
  * `across`, `tall`, `lit` and `noise` the sizes of the volumes. With `every`, a camera that stands still gets a new sky only
  * with every so many frames, one pass of it in a frame, and the wind is made up for in between. */
 export const QUALITY = {
-  full: { share: 1 / 2, steps: 120, shafts: 12, across: 512, tall: 64, lit: [256, 48], noise: 128, warm: 16, every: 1 },
-  good: { share: 1 / 3, steps: 100, shafts: 8, across: 512, tall: 64, lit: [192, 40], noise: 128, warm: 16, every: 4 },
-  weak: { share: 1 / 3, steps: 96, shafts: 0, across: 384, tall: 48, lit: [128, 32], noise: 96, warm: 16, every: 6 },
+  full: { share: 1 / 2, steps: 144, shafts: 12, across: 512, tall: 64, lit: [256, 48], noise: 128, warm: 16, every: 1 },
+  good: { share: 1 / 3, steps: 120, shafts: 8, across: 512, tall: 64, lit: [192, 40], noise: 128, warm: 16, every: 4 },
+  weak: { share: 1 / 3, steps: 110, shafts: 0, across: 384, tall: 48, lit: [128, 32], noise: 96, warm: 16, every: 6 },
 }
 const HALTON = Array.from({ length: 16 }, (_, i) => [2, 3].map(base => { let n = i + 1, f = 1, r = 0; while (n) { f /= base; r += f * (n % base); n = Math.floor(n / base) } return r - 0.5 }))
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]

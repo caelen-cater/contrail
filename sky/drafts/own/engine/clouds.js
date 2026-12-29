@@ -214,9 +214,11 @@ void main() {
   float known = -1e9;
   t = t < 0.0 ? 1e9 : t + dither * max(4.0, t * uStride);
   bool open = true; float wasAt = t, wasOut = 0.0;
-  for (int i = 0; i < STEPS && t < end; i++) {
+  int i = 0; float creeping = 0.0;
+  for (; i < STEPS && t < end; i++) {
     vec3 at = uEye + ray * t;
-    float h = heightOf(at), px = t * uPixel, fine = max(4.0, t * uStride) * (1.0 + 2.5 * float(i) / float(STEPS));   // who is still under way late has to hurry
+    // Who creeps along the flank of a cloud for long has to hurry in the end, or the flank would show holes.
+    float late = creeping / float(STEPS), h = heightOf(at), px = t * uPixel, fine = max(4.0, t * uStride) * (1.0 + 1.6 * float(i) / float(STEPS) + late * (2.0 + late * late * 40.0));
     if (h > roof + 1.0 && t > 1.0 && dot(ray, upAt(at)) > 0.0) break;
     vec2 s = shapeAt(at, h, max(0.0, log2(px / uGrain.x)));
     if (s.x > 0.0) {
@@ -228,7 +230,7 @@ void main() {
     }
     vec4 c = carve(at, h, s, px);
     float body = c.x < 0.0 ? bodyAt(c.x, c.z, h, px) * c.w : 0.0;
-    if (body < 1e-5) { wasAt = t; wasOut = max(c.x, 0.0); t += max(c.x * 0.6, fine * 0.5); open = true; continue; }
+    if (body < 1e-5) { creeping++; wasAt = t; wasOut = max(c.x, 0.0); t += max(c.x * 0.6, fine * 0.5); open = true; continue; }
     // Every ray meets the rim at another depth of its first step, or the steps would show as rings.
     if (open) { open = false; t = mix(wasAt, t, wasOut / (wasOut - c.x)) + (0.08 + 0.92 * dither) * fine; continue; }
     float width = fine * (1.0 + 1.5 * (1.0 - left));
@@ -242,16 +244,16 @@ void main() {
     if (left > 0.55 || (seen2++ & 1) == 0) {
       float depthTo = 0.0, reachTo = 0.0, first = max(7.0, fine), slope = 0.0, luck = fract(dither + float(i) * 0.7548777);
       for (int k = 0; k < 4; k++) {
-        float wide = first * exp2(float(k) * 1.15), way = reachTo + wide * (0.15 + 0.7 * fract(luck + float(k) * 0.5698403));
-        vec3 there = at + uKey * way;
-        float hh = h + uKey.y * way;
+        float wide = first * exp2(float(k) * 1.15), off = reachTo + wide * (0.15 + 0.7 * fract(luck + float(k) * 0.5698403));
+        vec3 there = at + uKey * off;
+        float hh = h + uKey.y * off;
         reachTo += wide;
         vec2 ss = shapeAt(there, hh, 0.0); vec4 cc = vec4(ss.x + uBody.y * 0.45, 0.5, ss.y, 0.7);
         if (ss.x < 0.0) {
           if (k < 3) cc = carve(there, hh, ss, max(px, wide * 0.35));
           depthTo += bodyAt(cc.x, cc.z, hh, px) * cc.w * wide;
         }
-        if (k < 3) slope += clamp((cc.x - c.x) / max(way, 5.0), -1.0, 1.0) * (k == 1 ? 0.4 : 0.3);
+        if (k < 3) slope += clamp((cc.x - c.x) / max(off, 5.0), -1.0, 1.0) * (k == 1 ? 0.4 : 0.3);
       }
       vec3 beyond = at + uKey * reachTo;
       depthTo += litSun(textureLod(uLit, inField(beyond, h + uKey.y * reachTo), 0.0));
@@ -269,6 +271,15 @@ void main() {
     if (left < 0.015) { left = 0.0; break; }
     t += width;
   }
+  if (i >= STEPS && t < end && creeping > 0.15 * float(STEPS)) {
+    // Out of steps in the folds of a flank: what lies behind them is cloud, lit as far as the coarse volume knows.
+    if (ways < 0.1) {
+      vec3 at = uEye + ray * t; float h = heightOf(at), depthTo = litSun(textureLod(uLit, inField(at + uKey * 120.0, h + uKey.y * 120.0), 0.0)); vec4 lit = textureLod(uLit, inField(at, h), 0.0);
+      sum = sunAt(at) * (even * 1.7 / (1.0 + depthTo * (KAPPA + depthTo * 9e-4))) + (mix(aroundAt(h, 0.0), aroundAt(h, 4.0), 0.5) * pow(lit.g, 0.7) + aroundAt(h, 1.0) * pow(lit.b, 0.7)) * 0.11;
+      way = t; ways = 1.0;
+    } else sum /= ways;
+    left = 0.0;
+  }
   float far = ways > 1e-4 ? way / ways : 0.0;
   if (ways > 1e-4) {
     vec3 seen = uEye + ray * far;
@@ -277,7 +288,7 @@ void main() {
   }
 #if SHAFTS > 0
   // The air was lit as if there were no clouds. What they keep from it is taken away again: shafts, and dusk under a deck.
-  float ends = min(left < 0.03 ? far : floorAt, 45e3), stay = 1.0, thinly = phaseThin(turn), thickly = phaseThick(min(turn, 0.985));
+  float ends = min(left < 0.03 ? far : floorAt, 45e3), thinly = phaseThin(turn), thickly = phaseThick(min(turn, 0.985));
   vec3 less = vec3(0.0), lessFar = vec3(0.0), gone = vec3(0.0);
   for (int i = 0; i < SHAFTS; i++) {
     float s = (float(i) + dither) / float(SHAFTS), t = ends * s * s, width = ends * 2.0 * s / float(SHAFTS);
