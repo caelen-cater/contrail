@@ -391,7 +391,8 @@ export const QUALITY = { best: { steps: 220, relief: 2, fine: 0.26, share: 1 }, 
  * Trails. `air` is { glsl, values(frame) }: the four functions of the engine and what they need. A flight is
  *   { position, forward, speed, turning, seed, from, until, life, strength, bold, shear, wind, flash }
  * with `position` where the aircraft is now, `flash` what `glow` of aircraft.js gives, `from` and `until` how many seconds behind it its trail begins and ends;
- * `bold` widens its tubes, for a view from so far away that a true one would be a hair.
+ * `bold` widens its tubes, for a view from so far away that a true one would be a hair. An aircraft that does not keep
+ * its speed has to say how many metres it has `flown`.
  */
 export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
   gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float')
@@ -418,8 +419,8 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
   /** What a flight's shaders need, seen from the camera. */
   const placed = (flight, frame) => {
     const { forward, speed = 236, turning = 0, seed = 1, from = 0.13, until = 900, life = 1500 } = flight
-    const over = [0, 1, 0], right = [-forward[2], 0, forward[0]]
-    return { head: less(flight.position, frame.camera.position), ahead: forward, right, over, speed, turning, flown: frame.time * speed + seed * 1234.5, mark: wrap(frame.time * speed + seed * 1234.5, ROUND), ages: agesOf(flight), waves: wavesOf(seed), reach: [from * speed, Math.min(until, life) * speed] }
+    const flown = (flight.flown ?? frame.time * speed) + seed * 1234.5, over = [0, 1, 0], right = [-forward[2], 0, forward[0]]
+    return { head: less(flight.position, frame.camera.position), ahead: forward, right, over, speed, turning, flown, mark: wrap(flown, ROUND), ages: agesOf(flight), waves: wavesOf(seed), reach: [from * speed, Math.min(until, life) * speed] }
   }
   return {
     /** Draws the trails over what is bound: `scene` is { frame, depth, near, far } with a depth to look up. */

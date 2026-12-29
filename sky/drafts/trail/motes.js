@@ -6,8 +6,8 @@
 import { HEAD, WHOLE, program, wrap, turned } from './gl.js'
 import { INTO, DRAWN } from './noise.js'
 
-const HOUR = 3600                                       // every speed is a whole number of boxes an hour, so that nothing jumps when the clock starts again
-const DAY = 86400
+const HOUR = 3600                                       // what each drop does by itself fits into an hour, so that nothing jumps when the clock starts again
+const FAR = 262144                                      // metres that the veils travel before they begin again
 
 /**
  * Kinds of weather. Boxes are [metres, how many, how many real ones each stands for]; `size` and `most` are radii in
@@ -151,18 +151,22 @@ export function makeMotes(gl, { air, grain }) {
   const over = scene => { gl.bindFramebuffer(gl.FRAMEBUFFER, scene.frame); gl.viewport(0, 0, scene.width, scene.height); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE) }
   const done = () => { gl.disable(gl.BLEND); gl.depthMask(true) }
   return {
-    /** Weather: { kind, amount (0 to 1), wind: [x, y, z] in m/s, bold }. Drawn over the finished scene. */
-    fall(frame, { kind, amount = 1, wind = [0, 0, 0], share = 1, bold = 1 }, scene) {
-      const it = KINDS[kind], { fall } = it, mean = [wind[0], wind[1] - fall, wind[2]], eye = frame.camera.position, clock = wrap(frame.time, HOUR), moves = frame.camera.moves ?? [0, 0, 0]
-      const shutter = frame.shutter ?? 1 / 50, whole = (v, by) => Math.round(v * HOUR / by) * by / HOUR
+    /**
+     * Weather: { kind, amount (0 to 1), wind: [x, y, z] in m/s, carried, steady, bold }, drawn over the finished scene. If
+     * the wind changes, `carried` has to say how many metres it has gone since time 0, because wind times time would tear at
+     * the drops, and `steady` which wind the veils hang in: that one has to stay as it is while they can be seen.
+     */
+    fall(frame, { kind, amount = 1, wind = [0, 0, 0], carried, steady = wind, share = 1, bold = 1 }, scene) {
+      const it = KINDS[kind], { fall } = it, mean = [wind[0], wind[1] - fall, wind[2]], eye = frame.camera.position, clock = wrap(frame.time, HOUR), gone = (carried ?? wind.map(v => v * frame.time)).map((v, i) => i === 1 ? v - fall * frame.time : v), moves = frame.camera.moves ?? [0, 0, 0]
+      const shutter = frame.shutter ?? 1 / 50
       const shared = { ...air.values(frame), eye, towards: light(frame).towards, moves, shutter, clock, depth: scene.depth, deep: [scene.near, scene.far], grid: frame.size, pixel: 2 / frame.projection[5] / frame.size[1] }
-      const day = wrap(frame.time + DAY / 2, DAY)                 // the sheets have no seam to close: they thin out for a moment once a day
+      // the veils have no seam to close: where they begin again, every few hours, they thin out for a moment
+      const way = gone.map(v => wrap(v + FAR / 2, FAR)), seam = Math.min(1, ...way.map((v, i) => Math.min(v, FAR - v) / (4 * Math.abs(mean[i]) + 1e-3)))
       over(scene)
-      if (it.veil && amount > 0) veil.use().set({ ...shared, ...cubes, corner: basis(frame), mean, drift: mean.map(v => v * day), reach: it.veil, amount: amount * Math.min(1, day / 4, (DAY - day) / 4) }).whole()
+      if (it.veil && amount > 0) veil.use().set({ ...shared, ...cubes, corner: basis(frame), mean: [steady[0], steady[1] - fall, steady[2]], drift: way, reach: it.veil, amount: amount * seam }).whole()
       gl.bindVertexArray(empty)
       for (const [box, many, stands] of [...it.boxes].reverse()) {
-        const steady = mean.map(v => whole(v, box))
-        drops.use().set({ ...shared, view: turned(frame.view), projection: frame.projection, box, drift: steady.map(v => wrap(v * clock, box)), passed: eye.map(v => wrap(v, box)), mean: steady, shutter: shutter * (it.still ?? 1), size: it.size, most: it.most, vary: it.vary, sway: it.sway, soft: it.soft, body: it.body, flash: it.flash, seed: frame.seed, bold: bold * stands })
+        drops.use().set({ ...shared, view: turned(frame.view), projection: frame.projection, box, drift: gone.map(v => wrap(v, box)), passed: eye.map(v => wrap(v, box)), mean, shutter: shutter * (it.still ?? 1), size: it.size, most: it.most, vary: it.vary, sway: it.sway, soft: it.soft, body: it.body, flash: it.flash, seed: frame.seed, bold: bold * stands })
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(many * share * amount))
       }
       gl.bindVertexArray(null); done()

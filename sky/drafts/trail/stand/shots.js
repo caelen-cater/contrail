@@ -58,7 +58,7 @@ export const SHOTS = {
     return { eye: add(at, [Math.sin(a) * 84, 14, Math.cos(a) * 84 - 4]), look: add(at, [0, -1, 26]), fov: 50, sun: [0, -1, 0.2], moon: sunAt(38, 60), night: 1, exposure: 120, flights: [flight(t)] }
   },
   snow(t) {
-    return { eye: [0.4 * t, 14, 0], look: [30, 17, -100], fov: 44, sun: [0, 1, 0], exposure: 1.5, dull: [0.95, 1.2, 1.65, 4200, 3], falls: [{ kind: 'snow', wind: [1.5 + 0.35 * Math.sin(t * 0.5), 0, 0.5] }] }
+    return { eye: [0.4 * t, 14, 0], look: [30, 17, -100], fov: 44, sun: [0, 1, 0], exposure: 1.5, dull: [0.95, 1.2, 1.65, 4200, 3], falls: [{ kind: 'snow', wind: [1.5 + 0.35 * Math.sin(t * 0.5), 0, 0.5], carried: [1.5 * t - 0.7 * Math.cos(t * 0.5), 0, 0.5 * t], steady: [1.5, 0, 0.5] }] }
   },
   rain(t) {
     return { eye: [0.4 * t, 14, 0], look: [30, 17, -100], fov: 44, sun: [0, 1, 0], exposure: 1.5, dull: [1.2, 1.38, 1.6, 6000, 2], falls: [{ kind: 'rain', wind: [1.9, 0, 0.6] }] }
