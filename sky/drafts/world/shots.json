@@ -24,5 +24,13 @@
   {"name": "p-house-2", "page": "index.html?film=1&shot=house&step=2", "width": 1920, "height": 1080, "from": 2, "fps": 30, "measure": true},
   {"name": "p-house-1", "page": "index.html?film=1&shot=house&step=1", "width": 1920, "height": 1080, "from": 2, "fps": 30, "measure": true},
   {"name": "p-strip-2", "page": "index.html?film=1&shot=strip-noon&step=2", "width": 1920, "height": 1080, "from": 1, "fps": 30, "measure": true},
-  {"name": "p-strip-1", "page": "index.html?film=1&shot=strip-noon&step=1", "width": 1920, "height": 1080, "from": 1, "fps": 30, "measure": true}
+  {"name": "p-strip-1", "page": "index.html?film=1&shot=strip-noon&step=1", "width": 1920, "height": 1080, "from": 1, "fps": 30, "measure": true},
+  {"name": "high-part-1", "page": "index.html?film=1&shot=high", "width": 1920, "height": 1080, "from": 0, "seconds": 2, "fps": 30},
+  {"name": "high-part-2", "page": "index.html?film=1&shot=high", "width": 1920, "height": 1080, "from": 2, "seconds": 2, "fps": 30},
+  {"name": "bay-part-1", "page": "index.html?film=1&shot=bay", "width": 1920, "height": 1080, "from": 0, "seconds": 2, "fps": 30},
+  {"name": "bay-part-2", "page": "index.html?film=1&shot=bay", "width": 1920, "height": 1080, "from": 2, "seconds": 2, "fps": 30},
+  {"name": "descent-part-1", "page": "index.html?film=1&shot=descent", "width": 1920, "height": 1080, "from": 0, "seconds": 2, "fps": 30},
+  {"name": "descent-part-2", "page": "index.html?film=1&shot=descent", "width": 1920, "height": 1080, "from": 2, "seconds": 2, "fps": 30},
+  {"name": "descent-part-3", "page": "index.html?film=1&shot=descent", "width": 1920, "height": 1080, "from": 4, "seconds": 2, "fps": 30},
+  {"name": "descent-part-4", "page": "index.html?film=1&shot=descent", "width": 1920, "height": 1080, "from": 6, "seconds": 2, "fps": 30}
 ]
