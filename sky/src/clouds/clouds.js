@@ -96,7 +96,11 @@ vec3 shaded(vec3 air, vec3 left, float shade) {
   return mix(air, cloudOver.x > 0.0 ? mix(air * 0.45, seepAt(eye) * 1.15 * (1.0 - left), cloudOver.x) : air * 0.45, shade);
 }
 /** How much of the sun, or of the moon, reaches a place past all clouds. */
-float shadeAt(vec3 at) { float high = heightOf(at), left = cloudOver.z; for (int n = 0; n < cloudLayers; n++) left *= shadeIn(n, at, high); return left; }
+float shadeAt(vec3 at) {
+  float high = heightOf(at), left = cloudOver.z; for (int n = 0; n < cloudLayers; n++) left *= shadeIn(n, at, high);
+  if (cloudOver.x > 0.85 && high < cloudOver.w + 900.0) left *= mix(1.0, smoothstep(0.02, 0.14, keyFlat.y), smoothstep(0.85, 1.0, cloudOver.x)); // a low sun would have to come through a hundred kilometres of a closed cover
+  return left;
+}
 `
 
 /** For whoever looks into the clouds itself. Comes after CLOUDS. */
@@ -162,7 +166,10 @@ void main() {
   vec2 spot = (floor(gl_FragCoord.xy) * often + nudge) / full;
   vec4 view = fromClip * vec4(spot * 2.0 - 1.0, 1.0, 1.0);
   vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz);
-  float pixel = 2.0 * fromClip[1][1] / full.y, mu = dot(ray, eyeUp.xyz), cosine = dot(ray, keyTo);
+  float pixel = 2.0 * fromClip[1][1] / full.y, mu = dot(ray, eyeUp.xyz), edge = edgeOf(eyeUp.w * 1e-3);
+  // Clouds go on a little way below the horizon. The land hides that, and its rim finds them where it asks between two rays.
+  if (mu < edge && mu > edge - 4.0 * often * pixel && eyeUp.w < cloudBox[0].y) { ray = normalize(ray + eyeUp.xyz * (edge - mu + 2e-5)); mu = max(dot(ray, eyeUp.xyz), edge + 1e-5); }
+  float cosine = dot(ray, keyTo);
   float luck = fract(texelFetch(grain, ivec2(gl_FragCoord.xy) & 63, 0).r + turn * 0.6180339887);
   float luck2 = fract(texelFetch(grain, (ivec2(gl_FragCoord.xy) + ivec2(29, 13)) & 63, 0).r + turn * 0.7548776662);
 
@@ -237,19 +244,21 @@ void main() {
       float rise = clamp((y - cloudBox[n].y) / (cloudBox[n].z - cloudBox[n].y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
       // Light that has been thrown about many times deep inside has lost some of the sun's colour to the sky's. Through a
       vec3 sun = mix(sunLow, sunHigh, rise), sky = mix(overLow, overHigh, rise); sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))), 0.15); // between the heads it is thrown to and fro and loses blue
-      float grey = dot(sun, vec3(0.3, 0.5, 0.2));
+      // Seen from below a closed cover: no straight light of a low sun has come through all of it, and nothing shows by its colour where the sun is.
+      float grey = dot(sun, vec3(0.3, 0.5, 0.2)), closed = cloudOver.x * smoothstep(150.0, -50.0, eyeUp.w - cloudOver.w), lone = mix(1.0, smoothstep(0.0, 0.11, keyFlat.y), closed);
       // closed cover comes all the light that falls on its top, and what hangs below another layer has what seeps through that.
-      vec3 warm = mix(sun, grey * vec3(0.97, 1.0, 1.05), mix(0.26, 0.85, smoothstep(0.05, 0.45, keyFlat.y))), source = over * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(mix(grey * vec3(0.94, 0.98, 1.1), warm, smoothstep(0.02, 0.3, keyFlat.y)), dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
+      vec3 warm = mix(sun, grey * vec3(0.97, 1.0, 1.05), mix(0.26, 0.85, smoothstep(0.05, 0.45, keyFlat.y))), source = over * lone * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(mix(grey * vec3(0.94, 0.98, 1.1), warm, smoothstep(0.02, 0.3, keyFlat.y)), dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
         + mix(mix(sky, dim, cloudOver.x), sky, over) * lit.g * mix(0.25, 0.17, smoothstep(0.08, 0.4, keyFlat.y)) * open + under * lit.b * 0.16 * open;
+      source = mix(source, dot(source, vec3(0.3, 0.5, 0.2)) * vec3(0.94, 1.0, 1.07), 0.82 * closed);
       float left = exp(-dense * stride);
       float took = through_ * (1.0 - left); glow += took * source; far += t * took; sum += took;
       through_ *= left;
       if (through_ < 0.012) break;
       t += stride;
     }
-    // A ray that skims along under a closed cover would find it at last, if it had strides enough.
-    if (t < last && through_ > 0.012 && cloudOver.x > 0.6 && eyeUp.w < cloudOver.w) {
-      float rest = through_ * smoothstep(0.6, 0.9, cloudOver.x); glow += rest * seepAt(eye) * 1.05; through_ -= rest; far += t * rest; sum += rest;
+    // A ray that skims along under a closed cover would find it at last, if it had strides enough. And far away nobody sees a gap in it.
+    if (through_ > 0.012 && cloudOver.x > 0.6 && eyeUp.w < cloudOver.w) {
+      float rest = through_ * smoothstep(0.6, 0.9, cloudOver.x) * (t < last ? 1.0 : smoothstep(25e3, 55e3, start)); glow += rest * seepAt(eye) * 1.05; through_ -= rest; far += t * rest; sum += rest;
     }
   }
   // How much of the air in front lies in the shade of clouds: the shafts of light.

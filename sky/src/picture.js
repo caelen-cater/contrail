@@ -14,9 +14,9 @@ void main() {
   vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz), light = vec3(0.0);
   float h = max(eyeUp.w * 1e-3, 0.001), mu = dot(ray, eyeUp.xyz), pixel = 2.0 * fromClip[1][1] / full.y;
   if (mu < edgeOf(h)) {
-    vec3 at = eye + ray * meets(h, mu, 0.0, false) * 1e3, up = upAt(at), left, before = airTo(at, left); float slope = max(-dot(ray, up), 0.01);
+    vec3 at = eye + ray * meets(h, mu, 0.0, false) * 1e3, up = upAt(at); float slope = max(-dot(ray, up), 0.01);
     light = farGround(at, ray, length(at - eye) * pixel / sqrt(slope));
-    light = light * left + before;
+    light = under(light, at).rgb;
   } else {
     light = textureLod(airDome, airSpot(ray, vec2(textureSize(airDome, 0))), 0.0).rgb + airGlow() * (1.0 - smoothstep(2e4, 9e4, eyeUp.w)) + heavenTo(ray, pixel);
     // Seen from outside, the highest air has a faint light of its own: a thin green line, and red far above it.
