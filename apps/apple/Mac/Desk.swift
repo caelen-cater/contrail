@@ -65,6 +65,7 @@ final class Desk {
                 self?.host?.wake()
             }
         }
+        stayAwake()
         #if DEBUG
         stage()
         #endif
@@ -98,6 +99,18 @@ final class Desk {
     func leave() { sharing.leave() }
 
     // MARK: Showing something
+
+    @ObservationIgnored private var awake: (any NSObjectProtocol)?
+
+    /// What comes from this Mac ends when it sleeps, and the system slows down an app that has no window.
+    private func stayAwake() {
+        let isNeeded = withObservationTracking { sharing.isStarting || display?.mine.map { $0.mode != .url } == true } onChange: { [weak self] in
+            Task { @MainActor in self?.stayAwake() }
+        }
+        guard isNeeded != (awake != nil) else { return }
+        if let awake { ProcessInfo.processInfo.endActivity(awake) }
+        awake = isNeeded ? ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "Something of this Mac is on a display") : nil
+    }
 
     func shareScreen() {
         Task {
