@@ -1,0 +1,41 @@
+name: The sky without a browser
+
+# The engine of the sky in JavaScriptCore, drawn by Metal (apps/apple/ContrailGL), on a real card.
+on:
+  push:
+    branches: [main]
+    paths: ['apps/apple/ContrailGL/**', '.github/workflows/apple-sky.yml']
+  workflow_dispatch:
+    inputs:
+      machine: { description: 'macos-26 (Apple), macos-26-intel', default: 'macos-26-intel' }
+      try: { description: 'What gl-try is asked for, several with a semicolon between', default: '' }
+
+permissions:
+  contents: read
+
+concurrency: { group: 'apple-sky-${{ inputs.machine }}', cancel-in-progress: true }
+
+jobs:
+  try:
+    name: From a triangle to a sky
+    runs-on: ${{ inputs.machine || 'macos-26-intel' }}
+    timeout-minutes: 40
+    defaults: { run: { working-directory: apps/apple/ContrailGL } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: brew install --quiet glslang spirv-cross
+      - run: xcrun metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+      - run: swift build -c release
+      - run: bun tools/make.mjs build/engine
+      - run: scripts/metallib.sh build/engine
+      - name: Draw
+        env: { ASKED: '${{ inputs.try }}' }
+        run: |
+          failed=0
+          printf '%s\n' "${ASKED:-triangle;sky good 960x540 hill-noon,bay,beside}" | tr ';' '\n' | while read -r words; do echo "== $words"; .build/release/gl-try build/engine build/pictures $words || echo "$words" >> build/failed; done
+          [ ! -f build/failed ]
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'pictures-${{ inputs.machine }}', path: apps/apple/ContrailGL/build/pictures, retention-days: 7 }
