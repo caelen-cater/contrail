@@ -15,12 +15,12 @@ import sh.contrail.engine.Log
  * found out by the page itself, behind a finished picture, and once a graphics card has turned out to be too slow this
  * remembers it, so that a television is not kept busy with the same question every evening.
  */
-internal class Judge(private val context: Context) {
+internal open class Judge(private val context: Context) {
     private val memory = context.getSharedPreferences("sky", Context.MODE_PRIVATE)
     private val power = context.getSystemService(PowerManager::class.java)
 
     /** What speaks against a sky that moves just now: somebody who has asked for less motion or for a battery that lasts, or the heat. */
-    fun notNow(): String? = when {
+    open fun notNow(): String? = when {
         !ValueAnimator.areAnimatorsEnabled() -> "animations are switched off"
         power.isPowerSaveMode -> "the battery is being saved"
         Build.VERSION.SDK_INT >= 29 && power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> "the device is too hot"
@@ -28,7 +28,7 @@ internal class Judge(private val context: Context) {
     }
 
     /** Why there will be no living sky here, or nothing. */
-    fun never(): String? {
+    open fun never(): String? {
         val activity = context.getSystemService(ActivityManager::class.java)
         val total = ActivityManager.MemoryInfo().also(activity::getMemoryInfo).totalMem / MEGABYTE
         if (activity.isLowRamDevice || total < ENOUGH) return "it has $total MB of memory"
@@ -41,7 +41,7 @@ internal class Judge(private val context: Context) {
     }
 
     /** The graphics card cannot keep up. That holds until the app or the WebView is another one. */
-    fun tooSlow() {
+    open fun tooSlow() {
         val browser = browser() ?: return
         memory.edit { putString(FOUND, mark(browser)) }
     }

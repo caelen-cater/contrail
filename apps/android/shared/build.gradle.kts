@@ -159,6 +159,16 @@ android {
     }
     buildFeatures { compose = true }
     sourceSets["main"].jniLibs.directories.add(repository.resolve("core/contrail-ffi/generated/android/jniLibs").path)
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.maxHeapSize = "1g"
+                it.systemProperty("robolectric.graphicsMode", "NATIVE")
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            }
+        }
+    }
     lint {
         abortOnError = true
         warningsAsErrors = true
@@ -189,4 +199,5 @@ dependencies {
     implementation(libs.webrtc)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }

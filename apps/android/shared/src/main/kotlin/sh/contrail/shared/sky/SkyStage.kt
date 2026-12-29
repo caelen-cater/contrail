@@ -33,10 +33,16 @@ data class SkyPane(val x: Float, val y: Float, val width: Float, val height: Flo
  *
  * [SkyView] shows it. [quiet] is a calm weather of the app's own, for screens that are not the home screen of a display.
  */
-class SkyStage(private val context: Context, private val quiet: Boolean = false) {
+class SkyStage internal constructor(
+    private val context: Context,
+    private val quiet: Boolean,
+    private val judge: Judge,
+    private val open: (hear: (JSONObject) -> Unit, gone: (String, String) -> Unit) -> Window,
+) {
+    constructor(context: Context, quiet: Boolean = false) : this(context, quiet, Judge(context.applicationContext), { hear, gone -> SkyWindow(context, hear, gone) })
+
     private val scope: CoroutineScope = MainScope()
     private val pictures = Pictures(context.assets, if (quiet) Pictures.Pack.QUIET else Pictures.Pack.DISPLAY)
-    private val judge = Judge(context.applicationContext)
 
     private val seen = MutableStateFlow<Look?>(null)
 
@@ -54,8 +60,8 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
     /** How much of the picture is in front of the living sky, 0 to 1. */
     internal val cover = Animatable(1f)
 
-    private val open = MutableStateFlow<SkyWindow?>(null)
-    internal val window: StateFlow<SkyWindow?> = open.asStateFlow()
+    private val opened = MutableStateFlow<Window?>(null)
+    internal val window: StateFlow<Window?> = opened.asStateFlow()
 
     /** What a test wants: `living` draws the sky with whatever there is, and `pictures` never tries. */
     var wish: String? = null
@@ -94,7 +100,7 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
         }
 
         private fun short() {
-            if (open.value != null) leave("memory", "the system has none left")
+            if (opened.value != null) leave("memory", "the system has none left")
         }
     }
 
@@ -107,7 +113,7 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
     fun world(next: World) {
         if (next == world) return
         world = next
-        open.value?.tell(JSONObject().put("do", "world").put("world", told()))
+        opened.value?.tell(JSONObject().put("do", "world").put("world", told()))
         if (there && front) paint()
     }
 
@@ -123,7 +129,7 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
     fun panes(next: List<SkyPane>) {
         if (next == panes) return
         panes = next
-        open.value?.tell(JSONObject().put("do", "panes").put("width", width).put("panes", glass()))
+        opened.value?.tell(JSONObject().put("do", "panes").put("width", width).put("panes", glass()))
     }
 
     /** The screen with the sky has come, or has gone: then nothing of it is kept but this. */
@@ -159,7 +165,7 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
         held = on
         // A sky that is only being tried behind the picture begins again later.
         if (on && !alive.value) return drop()
-        open.value?.tell(JSONObject().put("do", "run").put("on", !on))
+        opened.value?.tell(JSONObject().put("do", "run").put("on", !on))
         letting?.cancel()
         // What stands still for long is as good as a picture, and takes a lot more memory.
         if (!on) attempt() else letting = scope.launch {
@@ -183,7 +189,7 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
         painting = scope.launch {
             while (isActive) {
                 if (alive.value) seen.value = seen.value?.copy(sunHeight = world.at(System.currentTimeMillis()).height) else picture()
-                val why = if (wish == null && open.value != null) judge.notNow() else null
+                val why = if (wish == null && opened.value != null) judge.notNow() else null
                 if (why != null) leave("rest", why) else attempt()
                 delay(60_000 - System.currentTimeMillis() % 60_000 + 25)
             }
@@ -220,7 +226,7 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
 
     /** Opens the window when there is time for it and nothing speaks against it. */
     private fun attempt() {
-        if (!there || !front || held || open.value != null || trying?.isActive == true || wish == "pictures") return
+        if (!there || !front || held || opened.value != null || trying?.isActive == true || wish == "pictures") return
         never?.let {
             // Another screen of the app has found that out before this one.
             if (last.isEmpty()) tell("finished pictures, because $it")
@@ -247,7 +253,7 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
     private fun begin() {
         val from = System.nanoTime()
         val window = try {
-            SkyWindow(context, ::hear, ::leave).also { Log.info("the sky: a window for it after ${(System.nanoTime() - from) / 1_000_000} ms") }
+            open(::hear, ::leave).also { Log.info("the sky: a window for it after ${(System.nanoTime() - from) / 1_000_000} ms") }
         } catch (error: RuntimeException) {
             // A WebView that is being updated, or that somebody has taken out of the system.
             Log.error("there is no WebView", error)
@@ -258,7 +264,7 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
         card = ""
         window.tell(JSONObject().put("do", "run").put("on", !held).put("width", width))
         window.tell(JSONObject().put("do", "begin").put("world", told()).put("panes", glass()).put("forced", wish == "living"))
-        open.value = window
+        opened.value = window
     }
 
     private fun hear(said: JSONObject) {
@@ -296,7 +302,7 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
 
     /** The living sky has to go. The picture of this moment comes first, and then the window closes behind it. */
     private fun leave(why: String, detail: String) {
-        if (open.value == null) return
+        if (opened.value == null) return
         tell("finished pictures again, $why${if (detail.isEmpty()) "" else ": $detail"}")
         // One that has kept up for a while was stopped by something else that keeps the card busy, and is tried again.
         val proven = since != 0L && System.nanoTime() - since > PROVEN
@@ -332,8 +338,8 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
         trying?.cancel()
         trying = null
         letting?.cancel()
-        val was = open.value ?: return
-        open.value = null
+        val was = opened.value ?: return
+        opened.value = null
         ahead = null
         since = 0
         alive.value = false
@@ -389,30 +395,35 @@ class SkyStage(private val context: Context, private val quiet: Boolean = false)
         return Look(look.getDouble("light"), tone("ground"), tone("top"), place("name"), place("left"), place("right"), world.at(System.currentTimeMillis()).height)
     }
 
-    private companion object {
+    internal companion object {
         /** Why there will be no living sky for as long as the app runs, on any of its screens. */
-        var never: String? = null
+        private var never: String? = null
 
-        const val ARRIVE = 4_000L
+        /** For a test, which begins as the app does. */
+        fun forget() {
+            never = null
+        }
+
+        private const val ARRIVE = 4_000L
 
         /** After the screen has been away, a cast for example, somebody may well show the next thing at once. */
-        const val AGAIN = 20_000L
+        private const val AGAIN = 20_000L
 
         /** How long the page may take until there is something to see. Making the shaders is most of it. */
-        const val PATIENCE = 90_000L
+        private const val PATIENCE = 90_000L
 
         /** And until it says anything at all. An old WebView that cannot read the page says nothing. */
-        const val HELLO = 25_000L
-        const val LOSSES = 3
+        private const val HELLO = 25_000L
+        private const val LOSSES = 3
 
         /** Below the minute after which the scene itself lets go of what it has. */
-        const val STILL = 45_000L
-        const val PROVEN = 600_000_000_000L
+        private const val STILL = 45_000L
+        private const val PROVEN = 600_000_000_000L
 
         /**
          * Some small clouds near the horizon and next to nothing over them, because words stand there. Nobody is asked for
          * it. The page that sends has the same (apps/web/src/ui/sky.ts), and so do its finished skies.
          */
-        val QUIET: JSONObject = JSONObject("""{"code":1,"cloud":20,"temp":16,"unit":"C","wind":{"speed":14,"from":240},"sky":{"low":16,"mid":0,"high":5}}""")
+        private val QUIET: JSONObject = JSONObject("""{"code":1,"cloud":20,"temp":16,"unit":"C","wind":{"speed":14,"from":240},"sky":{"low":16,"mid":0,"high":5}}""")
     }
 }

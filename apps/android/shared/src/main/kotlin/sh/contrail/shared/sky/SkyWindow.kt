@@ -26,6 +26,13 @@ import java.io.IOException
 import org.json.JSONObject
 import sh.contrail.engine.Log
 
+/** Something that draws the living sky, says how it does, and can be closed at any time. */
+internal interface Window {
+    val view: View
+    fun tell(what: JSONObject)
+    fun close()
+}
+
 /**
  * A window onto the engine in `sky/`: a WebView with one page out of the assets of the app, which draws the living sky.
  *
@@ -34,7 +41,7 @@ import sh.contrail.engine.Log
  * It does not react to fingers and keys, and nobody who reads the display aloud hears of it.
  */
 @SuppressLint("SetJavaScriptEnabled")
-internal class SkyWindow(context: Context, private val hear: (JSONObject) -> Unit, private val gone: (why: String, detail: String) -> Unit) {
+internal class SkyWindow(context: Context, private val hear: (JSONObject) -> Unit, private val gone: (why: String, detail: String) -> Unit) : Window {
     private val main = Handler(Looper.getMainLooper())
     private var port: WebMessagePort? = null
     private val waiting = ArrayList<String>()
@@ -52,7 +59,7 @@ internal class SkyWindow(context: Context, private val hear: (JSONObject) -> Uni
     }
 
     /** What is put on the screen. The WebView can leave it at any time, whatever the screen is doing just then. */
-    val view = FrameLayout(context).apply {
+    override val view = FrameLayout(context).apply {
         isFocusable = false
         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -93,14 +100,14 @@ internal class SkyWindow(context: Context, private val hear: (JSONObject) -> Uni
         }
     }
 
-    fun tell(what: JSONObject) {
+    override fun tell(what: JSONObject) {
         if (over) return
         val text = what.toString()
         port?.postMessage(WebMessage(text)) ?: waiting.add(text)
     }
 
     /** Ends the page and gives back what it had, the memory of the graphics card and its process included. */
-    fun close() {
+    override fun close() {
         if (over) return
         over = true
         port?.close()

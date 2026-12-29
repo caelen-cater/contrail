@@ -79,7 +79,7 @@ jobs:
         run: node apps/android/tools/sky.mjs --check
       - name: Tests on this computer, and pictures of the screens
         working-directory: apps/android
-        run: ./gradlew :engine:test :sky:test :tv:testDebugUnitTest :phone:testDebugUnitTest
+        run: ./gradlew :engine:test :sky:test :shared:testDebugUnitTest :tv:testDebugUnitTest :phone:testDebugUnitTest
       - name: Lint
         working-directory: apps/android
         run: ./gradlew :shared:lintDebug :tv:lintDebug :phone:lintDebug

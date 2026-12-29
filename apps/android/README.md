@@ -124,10 +124,10 @@ The WebView shows one page out of the assets at an address that does not exist. 
 ## Test it
 
 ```bash
-./gradlew :engine:test :sky:test :tv:testDebugUnitTest :phone:testDebugUnitTest
+./gradlew :engine:test :sky:test :shared:testDebugUnitTest :tv:testDebugUnitTest :phone:testDebugUnitTest
 ```
 
-They need the core for this computer, which `core/build-bindings.sh android` has built along the way. The last two also make a picture of every screen, in `tv/build/pictures` and `phone/build/pictures`, without a device: every weather, both views, phones, tablets, light and dark.
+They need the core for this computer, which `core/build-bindings.sh android` has built along the way. `SkyStageTest` goes through all the ways in which the living sky comes and goes. The last two also make a picture of every screen, in `tv/build/pictures` and `phone/build/pictures`, without a device: every weather, both views, phones, tablets, light and dark.
 
 The page of the living sky by itself, in a browser on this computer (`SAMPLE=1` on one with a graphics card says how the first look at a card compares with the sky):
 
