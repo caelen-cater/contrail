@@ -15,13 +15,17 @@ import Metal
 import UniformTypeIdentifiers
 
 setvbuf(stdout, nil, _IOLBF, 0)
-var words = CommandLine.arguments
-/// Before any of them: whatever is drawn goes to the card alone, and those that take long are named.
-let each = words.count > 3 && words[3] == "each"
-if each { words.remove(at: 3) }
-var leavesOut: Set<String> = []
-if words.count > 4, words[3] == "but" { leavesOut = Set(words[4].split(separator: "+").map { $0.replacingOccurrences(of: "_", with: " ") }); words.removeSubrange(3...4) }
-if words.count > 3, words[3] == "nojit" { setenv("JSC_useJIT", "0", 1); words.remove(at: 3) }
+var words = CommandLine.arguments, each = false, leavesOut: Set<String> = []
+// What may stand before the others, in any order.
+prefixes: while words.count > 4 {
+    switch words[3] {
+    case "each": each = true
+    case "nojit": setenv("JSC_useJIT", "0", 1)
+    case "but": leavesOut = Set(words.remove(at: 4).split(separator: "+").map { $0.replacingOccurrences(of: "_", with: " ") })
+    default: break prefixes
+    }
+    words.remove(at: 3)
+}
 let folder = URL(filePath: words[1]), out = URL(filePath: words[2]), what = words[3]
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 func file(_ name: String) -> URL { folder.appending(path: name) }
