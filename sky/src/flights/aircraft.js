@@ -6,7 +6,7 @@ import { program, target, texture } from '../gl.js'
 import { add, cross, dot, less, long, mix, multiply, smooth, times, turned, unit } from '../math.js'
 import { build, FLOATS, SKIN, NOSE, LIGHTS, ENGINE } from './shape.js'
 
-const SHADOW = 2048, REACH = 37                         // the depth picture's side in pixels, and how much it holds, in metres each way
+const REACH = 37                                        // how much the depth picture holds, in metres each way
 const SEEN = 40, SMALL = 384                            // from how many directions the sky is looked for, and in pictures of what size
 const WIDE = 256                                        // corners in a row of the picture that keeps the result
 const TEAL = ['#2dd4bf', '#0d9488', '#115e59'], GROUND = '#0b2026'
@@ -145,7 +145,7 @@ void main() {
   vec3 m = normalize(n + turn * ripple * (skin == ${SKIN.body} || skin == ${SKIN.cowl} || skin == ${SKIN.wing} ? clamp(.12 / w, 0., 1.) : 0.));
   vec3 here = eye + at, sun = keyAt(here) * shadeAt(here); float nl = dot(n, towards);
   float lit = 0.;
-  if (nl > 0.) { for (int i = 0; i < 9; i++) lit += texture(shade, vec3(shadow.xy + vec2(i % 3 - 1, i / 3 - 1) * .8 / ${SHADOW}., shadow.z - .0007)); lit *= smoothstep(0., .14, nl) / 9.; }
+  if (nl > 0.) { for (int i = 0; i < 9; i++) lit += texture(shade, vec3(shadow.xy + vec2(i % 3 - 1, i / 3 - 1) * .8 / float(textureSize(shade, 0).x), shadow.z - .0007)); lit *= smoothstep(0., .14, nl) / 9.; }
   // what the slope of the skin does inside one pixel makes its mirror broader, not brighter
   vec3 du = dFdx(m), dv = dFdy(m); float blur = min(.7, .6 * (dot(du, du) + dot(dv, dv))); rough = sqrt(rough * rough + blur);
   float a = rough * rough, nv = max(dot(m, -to), .02); vec3 h = normalize(towards - to); float nh = max(dot(m, h), 0.), hv = max(dot(h, -to), 0.);
@@ -187,7 +187,8 @@ void main() {
 /** Lamps are as bright by day as by night, but no film is opened so far that they would be all it shows. */
 const ownLight = frame => Math.min(frame.camera.exposure, 23)
 
-export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
+/** `shadow`: the side of the depth picture in pixels. */
+export function makeAircraft(gl, { air, details = [1, 0.4, 0.15], shadow: side = 2048 }) {
   const depth = program(gl, DEPTH, NOTHING, 'shadow of the aircraft'), look = program(gl, LOOK, KEEP, 'what the aircraft sees'), body = program(gl, BODY, PAINT(air.source), 'aircraft'), shine = program(gl, POINT, SHINE, 'lights of the aircraft')
   const map = (size, compare) => {
     const it = { size, frame: gl.createFramebuffer(), depth: texture(gl, { width: size, format: 'depth', near: !compare, compare }) }
@@ -195,7 +196,7 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
     gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE)
     return it
   }
-  const shadow = map(SHADOW, true), small = map(SMALL, false)
+  const shadow = map(side, true), small = map(SMALL, false)
   const shapes = [], shapeOf = function* (detail) {
     const { corners, faces } = yield* build(detail), it = { count: faces.length, points: corners.length / FLOATS, list: gl.createVertexArray() }
     gl.bindVertexArray(it.list)

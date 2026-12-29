@@ -90,7 +90,8 @@ float shadeOver(int but, vec3 at, float high) { float left = cloudOver.z; for (i
 /** Light that has found its way through a closed cover has lost most of its colour. */
 vec3 dulled(vec3 c) { return mix(c, dot(c, vec3(0.3, 0.5, 0.2)) * mix(vec3(0.90, 1.0, 1.13), vec3(0.965, 1.0, 1.04), smoothstep(0.05, 0.35, keyFlat.y)), 0.84); }
 /** How bright everything is below a closed cover: what seeps through it. */
-vec3 seepAt(vec3 at) { vec3 up = upAt(at); vec3 all = cloudOver.y * (keyLight * lightAt(heightOf(at) * 1e-3, dot(up, keyTo)) * exposure * max(dot(up, keyTo), 0.0) + skyAt(at, up)) / PI; return dulled(all); }
+vec3 seepFrom(vec3 at, vec3 sky) { vec3 up = upAt(at); return dulled(cloudOver.y * (keyLight * lightAt(heightOf(at) * 1e-3, dot(up, keyTo)) * exposure * max(dot(up, keyTo), 0.0) + sky) / PI); }
+vec3 seepAt(vec3 at) { return seepFrom(at, skyAt(at, upAt(at))); }
 /**
  * What clouds leave of the light that the air adds on a way that lies in their shade by this much. Under a closed cover the
  * sun is not in it at all: the air throws about the grey light that is there, as much of every colour as it has taken, and

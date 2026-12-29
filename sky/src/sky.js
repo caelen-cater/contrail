@@ -28,13 +28,13 @@ import { World } from './world/world.js'
  * that, before it gathers, landSamples: with how many samples for a pixel; often: rays into clouds and trails for one pixel in often times often in every frame; steps, lights,
  * shafts: places looked at along such a ray, towards the sun, and in the air; samples: how often a pixel of an aircraft is
  * looked at; world, trails, air: the steps of those parts; phases: over how many frames a picture is spread while the camera stands still;
- * turns: 2 when clouds and land are drawn in turn while it moves; veils: how much smaller the thin ice is drawn.
+ * turns: 2 when clouds and land are drawn in turn while it moves; veils: how much smaller the thin ice is drawn; shadow: the side of the picture that an aircraft's own shadow comes from.
  */
 export const QUALITY = {
-  best: { inner: 1, most: 3.7e6, clouds: 0.85, land: 0.7, landSamples: 2, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 2, trails: 'best', glare: 7, phases: 5, turns: 2, veils: 2 },
-  good: { inner: 0.86, most: 1.55e6, clouds: 0.75, land: 0.58, landSamples: 0, often: 3, grid: 320, steps: 84, lights: 4, shafts: 7, samples: 4, air: 2, world: 1, trails: 'good', glare: 7, phases: 6, turns: 2, veils: 2 },
-  low: { inner: 0.58, most: 0.7e6, clouds: 0.72, land: 0.6, landSamples: 0, often: 3, grid: 256, steps: 64, lights: 3, shafts: 5, samples: 2, air: 1, world: 1, trails: 'plain', glare: 6, phases: 6, turns: 2, veils: 3 },
-  least: { inner: 0.4, most: 0.34e6, clouds: 0.7, land: 0.62, landSamples: 0, often: 4, grid: 192, steps: 48, lights: 2, shafts: 4, samples: 2, air: 0, world: 0, trails: 'least', glare: 5, phases: 6, turns: 2, veils: 3 },
+  best: { inner: 1, most: 3.7e6, clouds: 0.85, land: 0.7, landSamples: 2, often: 3, grid: 320, steps: 110, lights: 5, shafts: 12, samples: 4, air: 3, world: 2, trails: 'best', glare: 7, phases: 5, turns: 2, veils: 2, shadow: 2048 },
+  good: { inner: 0.86, most: 1.55e6, clouds: 0.75, land: 0.58, landSamples: 0, often: 3, grid: 320, steps: 84, lights: 4, shafts: 7, samples: 4, air: 2, world: 1, trails: 'good', glare: 7, phases: 6, turns: 2, veils: 2, shadow: 2048 },
+  low: { inner: 0.58, most: 0.7e6, clouds: 0.72, land: 0.6, landSamples: 0, often: 3, grid: 256, steps: 64, lights: 3, shafts: 5, samples: 2, air: 1, world: 1, trails: 'plain', glare: 6, phases: 6, turns: 2, veils: 3, shadow: 1024 },
+  least: { inner: 0.4, most: 0.34e6, clouds: 0.7, land: 0.62, landSamples: 0, often: 4, grid: 192, steps: 48, lights: 2, shafts: 4, samples: 2, air: 0, world: 0, trails: 'least', glare: 5, phases: 6, turns: 2, veils: 3, shadow: 1024 },
 }
 const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 3: [4, 0, 8, 2, 6, 1, 7, 3, 5].map(i => [i % 3, Math.floor(i / 3)]), 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
@@ -66,7 +66,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
   let over = null, idle = 0, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], cloudSize = [0, 0], stopped = false
   const everything = { source: common, values: () => shared }, below = { source: `${common} ${LAID}`, corners: `${common} uniform float worldThere;`, values: () => shared }
   const noise = has.flights || has.weather ? stage('grain', () => makeGrain(gl)) : null
-  const [craft, trails] = has.flights ? stage('flights', () => [makeAircraft(gl, { air: everything }), makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] })]) : []
+  const [craft, trails] = has.flights ? stage('flights', () => [makeAircraft(gl, { air: everything, shadow: q.shadow }), makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] })]) : []
   const [motes, mist, lightning] = has.weather ? stage('weather', () => [makeMotes(gl, { air: everything, grain: noise.cubes }), makeMist(gl, { source: `${common} ${FAR}` }), makeLightning(gl, everything)]) : []
   const world = has.world ? stage('world', () => new World(gl, { air: below, step: q.world, seed })) : null
   const since = {} // when a stage was there; it takes a second and a half to come in
@@ -502,7 +502,11 @@ vec3 keyAt(vec3 at) { return keyLight * lightAt(heightOf(at) * 1e-3, dot(upAt(at
 /** What seeps through a closed cover of cloud, onto a level surface below it. */
 vec3 seeping(vec3 at) { return seepAt(at) * PI; }
 float covered(vec3 at) { return cloudOver.x * (1.0 - smoothstep(cloudOver.w, cloudOver.w + 700.0, heightOf(at))); }
-vec3 skyUnder(vec3 at, vec3 n) { vec3 open = skyAt(at, n); float cover = covered(at); return cover > 0.0 ? mix(open, seeping(at) * (0.56 + 0.44 * dot(n, upAt(at))), cover) : open; }
+vec3 skyUnder(vec3 at, vec3 n) {
+  vec3 up = upAt(at), open = vec3(0.0), above = vec3(0.0); float cover = covered(at); int asked = cover > 0.0 ? 2 : 1;
+  for (int i = 0; i < asked; i++) { vec3 c = skyAt(at, i == 0 ? n : up); if (i == 0) open = c; else above = c; }
+  return cover > 0.0 ? mix(open, seepFrom(at, above) * PI * (0.56 + 0.44 * dot(n, up)), cover) : open;
+}
 vec3 skyInUnder(vec3 v) { vec3 open = skyIn(v); float cover = covered(eye); return cover > 0.0 ? mix(open, seeping(eye) / PI * (0.7 + 0.6 * max(0.0, dot(v, eyeUp.xyz))), cover) : open; }
 #define skyAt skyUnder
 #define skyIn skyInUnder

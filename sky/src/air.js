@@ -183,8 +183,8 @@ vec3 airLightOn(vec3 up, float h, vec3 n, vec3 to) {
 }
 /** Light from sky and ground on a surface that faces n: irradiance, so what a white, matt one throws back is this over pi. */
 vec3 skyAt(vec3 at, vec3 n) {
-  vec3 up = upAt(at); float h = heightOf(at) * 1e-3; vec3 sum = sunLight * airLightOn(up, h, n, sunTo);
-  if (moonLight.g > 0.0) sum += moonLight * airLightOn(up, h, n, moonTo);
+  vec3 up = upAt(at), sum = vec3(0.0); float h = heightOf(at) * 1e-3; int bodies = moonLight.g > 0.0 ? 2 : 1;
+  for (int i = 0; i < bodies; i++) sum += (i == 0 ? sunLight : moonLight) * airLightOn(up, h, n, i == 0 ? sunTo : moonTo); // one place in the text for both, see OPEN_END
   return sum * exposure + airGlow() * PI * (0.6 + 0.4 * dot(n, up));
 }
 /** The sky in a direction from the eye. Below the horizon: the air in front of the ground there. */
