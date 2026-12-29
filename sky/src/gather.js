@@ -19,7 +19,7 @@ vec4 press(vec4 c) { return vec4(c.rgb / (1.0 + bright(c.rgb)), c.a); }
 vec4 loose(vec4 c) { return vec4(c.rgb / max(1.0 - bright(c.rgb), 0.004), clamp(c.a, 0.0, 1.0)); }
 float farOf(ivec2 c, float slant) { float z = texelFetch(away, c, 0).r; return z >= 1.0 ? 4000.0 : min(deep.x * deep.y / (deep.y - z * (deep.y - deep.x)) * slant * 0.001, 4000.0); }`}
 vec4 old4(vec2 at) {
-  vec2 p = at * full, m = floor(p - 0.5) + 0.5, f = p - m;
+  vec2 full = vec2(textureSize(before, 0)), p = at * full, m = floor(p - 0.5) + 0.5, f = p - m;
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
   vec2 w = w1 + w2, a = (m - 1.0) / full, b = (m + w2 / w) / full, c = (m + 2.0) / full;
   vec4 sum = textureLod(before, vec2(b.x, a.y), 0.0) * w.x * w0.y + textureLod(before, vec2(a.x, b.y), 0.0) * w0.x * w.y + textureLod(before, b, 0.0) * w.x * w.y + textureLod(before, vec2(c.x, b.y), 0.0) * w3.x * w.y + textureLod(before, vec2(b.x, c.y), 0.0) * w.x * w3.y;

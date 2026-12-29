@@ -136,6 +136,9 @@ export class World {
   glows(x, z, many = 6) { const { town, cities, places } = this.land, all = [[town.x, town.z, 620, 0.5], ...cities.map(([a, b, big]) => [a, b, 2200 + 3400 * big, 0.6 + 1.1 * big]), ...places.filter(p => p[2] > 250).map(([a, b, r]) => [a, b, r, 0.25])]; return all.sort((a, b) => Math.hypot(a[0] - x, a[1] - z) / a[2] - Math.hypot(b[0] - x, b[1] - z) / b[2]).slice(0, many) }
   spot() { const { home } = this.land; return [home.x, home.z, Math.cos(home.yaw), Math.sin(home.yaw)] }
 
+  /** Another step while it runs: what is drawn changes, the maps stay as they were made. */
+  ease(step) { this.step = step; Object.assign(this.how, { taps: [1, 1, 2, 3][step], procedural: [0.12, 0.3, 0.6, 0.9][step], reach: [1.1, 1.3, 1.6, 2][step] }) }
+
   maps() { return { useful: this.useful, mapAt: this.mapAt, heights: this.heights, facts: this.facts, slopes: this.slopes, grain: this.grain } }
 
   /** Follows the sun with the shadows. `most` maps are renewed in one frame: all of them for a film, one for a screen. */

@@ -14,6 +14,8 @@ export function book(gl) {
   if (books.has(gl)) return books.get(gl)
   const made = new Map(), it = {
     waiting: [], bytes: 0, frame: null, attached: 0,
+    /** The card has been taken away and everything with it. */
+    lost() { made.clear(); it.waiting = []; it.bytes = 0; it.frame = null; it.attached = 0 },
     drop() { for (const [thing, kind] of made) gl['delete' + kind]?.(thing); made.clear(); it.waiting = []; it.bytes = 0; it.frame = null; it.attached = 0 },
   }
   for (const kind of ['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'Program', 'VertexArray']) {

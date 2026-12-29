@@ -42,7 +42,7 @@ export const SHOTS = {
   }),
   along: moving(t => {
     const it = flight(t), back = it.position[2] + SPEED * 120 + SPEED * t
-    return { time: 40 + t, camera: { position: [-1100, HIGH - 70, back - 150 * t], forward: [-460, -70, -330], fov: 50 }, sun: { towards: towards(70, 32) }, weather: DECK, flights: [it] }
+    return { time: 40 + t, camera: { position: [-1100, HIGH - 70, back - 150 * t], forward: [-460, -70, -330], fov: 50 }, sun: { towards: towards(342, 26) }, weather: DECK, flights: [it] }
   }),
   /** Down through the deck to the coast. */
   through: moving((t, sky) => {

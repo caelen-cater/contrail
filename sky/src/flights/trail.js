@@ -121,12 +121,13 @@ void main() {
 const NEARFAR = `in vec3 from; out vec4 way;
 void main() { float t = log2(1. + length(from)); way = vec4(-t, t, 0., 1.); }`
 
-const MARCH = (air, { steps, relief, fine = 0.22, skim = 0.02, count }) => `in vec2 uv;
+const MARCH = air => `in vec2 uv;
 layout(location = 0) out vec4 light;                    // what comes from the trail, and how much it hides
 layout(location = 1) out vec4 where;                    // how far away it is, in kilometres, times that
 uniform sampler2D hull;
 uniform sampler3D grain, grain1, grain2, grain3;
-uniform vec3 corner[4]; uniform vec2 full, nudge; uniform float often; uniform vec2 reach;
+uniform vec3 corner[4]; uniform vec2 full, nudge; uniform float often; uniform vec4 effort; uniform vec2 reach; // effort: strides, looks for the shade of lumps, how fine, how close
+
 uniform float pixel, inside, rush, ride; const float LONGER = ${LONGER.toFixed(4)}; uniform vec2 a4Lean; uniform vec3 bandLap;
 uniform vec3 towards; uniform vec3 flashAt[3], flash[3];  // the aircraft's own lights: where they are from the eye, and how strong
 ${air}
@@ -248,11 +249,9 @@ void main() {
   float one = .55 * hg_(c, .78) + .45 * .0796;
   vec3 sun0 = keyAt(eye + way * t) * shadeAt(eye + way * t), sun1 = keyAt(eye + way * far) * shadeAt(eye + way * far), above = whiteAt(eye + way * t, upAt(eye + way * t)), below = whiteAt(eye + way * t, -upAt(eye + way * t));
   float first = t, left = 1., sum = 0., weight = 0., slow = 0., was = -1., wasAt = 0.; vec3 got = vec3(0.);
-  ${count ? 'int loops = 0, felt = 0, vapour = 0;' : ''}
-  for (int i = 0; i < ${steps}; i++) {
+  for (int i = 0; i < int(effort.x); i++) {
     if (t >= far || left < .025) break;
-    ${count ? 'loops++;' : ''}
-    vec3 q = toTrail(way * t);
+      vec3 q = toTrail(way * t);
     if (q.x < reach.x) { if (wayIn.x <= 0.) break; t += max((reach.x - q.x) / wayIn.x, .5); continue; }
     if (q.x > reach.y) { if (wayIn.x >= 0.) break; t += max((q.x - reach.y) / -wayIn.x, .5); continue; }
     stretch(q.x);
@@ -273,7 +272,7 @@ void main() {
       if (swing > .05) leap = min(leap, 60. / max(abs(wayIn.x), 1e-3));
       vec2 l = q.yz - tl.xy, r = q.yz - tr.xy; float hang = 1. + 1.5 * pinch, skin = 1.08 + .28 * a2.z;
       l.y /= l.y < 0. ? hang : 1.; r.y /= r.y < 0. ? hang : 1.;
-      own = min(length(l) - tl.z * skin, length(r) - tr.z * skin) - see * .5; leap = min(leap, own > 0. ? max(own * .92, ${skim.toFixed(3)} * here.z) / across : 0.);
+      own = min(length(l) - tl.z * skin, length(r) - tr.z * skin) - see * .5; leap = min(leap, own > 0. ? max(own * .92, effort.w * here.z) / across : 0.);
     }
     if (veil) {
       vec2 at_ = vec2(q.y - a4.x * (q.z - low), q.z - .5 * (low + 1.27 * (a0.x * .4 - low) + low - a0.x * .4)), half_ = vec2(a2.x * 1.35 + see, .5 * (1.27 * (a0.x * .4 - low) + a0.x * .4));
@@ -292,13 +291,12 @@ void main() {
     float size = own < 0. ? here.z : veil && !band ? a2.x * .8 : a3.y * .55;
     float wide = clamp(own < 0. || !band ? size * (own < 0. ? .14 : .5) / max(across, .5) : thickBand * .15, see * (own < 0. ? .4 : 1.), most), dt = wide;
     // short steps where vapour begins, long ones deep inside it and where there is none
-    if (slow > 0.) dt = max(wide * mix(.8, ${(fine * 1.4).toFixed(3)}, smoothstep(.1, .6, left) * smoothstep(.2, 2.5, whole) * (1. - .75 * smoothstep(.25, .8, a1.w))), see * .4);
-    dt *= 1. + 3. * smoothstep(.55, 1., float(i) / ${steps}.);    // rather coarse at the end than nothing
+    if (slow > 0.) dt = max(wide * mix(.8, effort.z * 1.4, smoothstep(.1, .6, left) * smoothstep(.2, 2.5, whole) * (1. - .75 * smoothstep(.25, .8, a1.w))), see * .4);
+    dt *= 1. + 3. * smoothstep(.55, 1., float(i) / effort.x);    // rather coarse at the end than nothing
     if (own > 0.) dt = min(dt, max(own * .92 / across, here.z * .03));
     dt = min(dt, max(far - t, .01));
     fine_ = max(see, dt * .2);
     q = toTrail(way * (t + dt * .5)); side = q.y < 0. ? -1. : 1.; here = side < 0. ? tl : tr;
-    ${count ? 'felt++;' : ''}
     float dens = 0., shade = 0., core = 0., thin = 0., r = 2., near = -1.;
     if (tubes && own < size * .3) {
       vec3 h = here; float f = tubeField(q, side, h, r), soft = a1.w + min(see / h.z, 1.), seam = abs(q.y) / (.45 * h.z);
@@ -314,14 +312,13 @@ void main() {
       if (it > 1e-6) {
         vec2 l = q.yz - h.xy;
         float smooth_ = tubeShade(l, h.z, sunIn), relief = 0.;
-        ${relief ? `
         float care = smoothstep(.2, .45, left);
-        if (care > 0.) for (int k = 1; k <= ${relief}; k++) {
-          float s = h.z * (k == 1 ? ${relief > 1 ? '.13' : '.2'} : .38), rr; vec3 p = q + sunIn * s;
-          relief += a0.w * smoothstep(0., soft, tubeField(p, side, h, rr)) * h.z * (k == 1 ? ${relief > 1 ? '.22' : '.42'} : .4);
+        if (care > 0.) for (int k = 1; k <= int(effort.y); k++) {
+          float s = h.z * (k == 1 ? (effort.y > 1.5 ? .13 : .2) : .38), rr; vec3 p = q + sunIn * s;
+          relief += a0.w * smoothstep(0., soft, tubeField(p, side, h, rr)) * h.z * (k == 1 ? (effort.y > 1.5 ? .22 : .42) : .4);
         }
-        relief = mix(.35 * h.z * it, relief, care);` : ''}
-        shade += it * (relief + ${relief ? '.75' : '1.'} * smooth_ + tubeShade(q.yz - (side < 0. ? tr.xy : tl.xy), h.z, sunIn));
+        if (effort.y > .5) relief = mix(.35 * h.z * it, relief, care);
+        shade += it * (relief + (effort.y > .5 ? .75 : 1.) * smooth_ + tubeShade(q.yz - (side < 0. ? tr.xy : tl.xy), h.z, sunIn));
         core += it * max(0., 1. - r) * h.z * a0.w;
       }
     }
@@ -337,8 +334,7 @@ void main() {
     if (slow <= 0. && near > -.34 && dt > see * .5) { slow = 2.; continue; }
     slow = near > -.34 ? 2. : slow - 1.;
     if (dens > 1e-7) {
-      ${count ? 'vapour++;' : ''}
-      shade /= dens; core /= dens;
+          shade /= dens; core /= dens;
       // light that has been thrown about once, and light that has been thrown about many times
       float body = max(1. - exp(-(shade + core) * .9 - dens * size * .6), .45 * thin / dens);
       float often = body * (.2 * exp(-.9 * shade) + .12 * exp(-.32 * shade) + .028 * exp(-.07 * shade));
@@ -354,7 +350,6 @@ void main() {
     }
     t += dt;
   }
-  ${count ? 'light = vec4(float(loops) / 100., float(felt) / 100., float(vapour) / 100., 0.); return;' : ''}
   if (weight < 1e-4) return;
   float mean = sum / weight; vec4 haze = airTo(eye + way * mean);
   left = max(0., left - .025) / .975;
@@ -378,7 +373,7 @@ export const QUALITY = { best: { steps: 180, relief: 2, fine: 0.30 }, good: { st
  * its speed has to say how many metres it has `flown`.
  */
 export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
-  const hull = program(gl, HULL, NEARFAR, 'hull of a trail'), march = program(gl, WHOLE, MARCH(air.source, quality), 'trail')
+  const hull = program(gl, HULL, NEARFAR, 'hull of a trail'), march = program(gl, WHOLE, MARCH(air.source), 'trail')
   const box = target(gl, ['rgba16f'], { near: true })
   const kinds = new Map(), rings = new Map()
   const none = [0, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -406,19 +401,25 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
   /** Which part of the picture a trail is in, or null: its box at some places along it, thrown onto the picture. */
   const bounds = (at, m, pixel, width, height) => {
     const out = [1e9, 1e9, -1e9, -1e9], { reach: [from, to], head, ahead, right, over, turning, speed, table } = at
+    let was = 0
     for (let i = 0; i <= 48; i++) {
+      let front = 0
       const d = from + (to - from) * (Math.exp(5 * i / 48) - 1) / (Math.exp(5) - 1), k = Math.min(AGES - 1, Math.round(Math.log2(1 + d / speed * 10) / COLUMN * (AGES - 1))) * 4 + AGES * 16, bend = 0.5 * turning * d * d, fall = d * d / (2 * EARTH), step = (to - from) * 0.02 * Math.exp(5 * i / 48) / 30
       for (let c = 0; c < 4; c++) {
         const y = table[k + (c & 1)] * 1.15 + bend, z = table[k + 2 + (c >> 1)] * 1.15 - fall + (c >> 1 ? step * 0.1 : -step * 0.1), p = [0, 1, 2].map(j => head[j] - ahead[j] * d + right[j] * y + over[j] * z), w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]
         if (w < 3) { if (Math.hypot(...p) < 4000) return [0, 0, width, height]; continue }
+        front++
         const sx = ((m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w * 0.5 + 0.5) * width, sy = ((m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w * 0.5 + 0.5) * height
         out[0] = Math.min(out[0], sx); out[1] = Math.min(out[1], sy); out[2] = Math.max(out[2], sx); out[3] = Math.max(out[3], sy)
       }
+      if (i && front !== was) return [0, 0, width, height] // it passes beside the camera
+      was = front
     }
     const x = Math.max(0, Math.floor(out[0] - 12)), y = Math.max(0, Math.floor(out[1] - 12)), x2 = Math.min(width, Math.ceil(out[2] + 12)), y2 = Math.min(height, Math.ceil(out[3] + 12))
     return x2 > x && y2 > y ? [x, y, x2, y2] : null
   }
   return {
+    ease(step) { quality = step },
     /** Whether all of these trails are so thin in the picture that a ray for each pixel is needed, and cheap. */
     thin(frame, flights) {
       const pixel = 2 / frame.projection[5] / frame.size[1]; let most = 0
@@ -435,7 +436,9 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
     draw(frame, flights, { into, often, nudge }) {
       const [width, height] = frame.size, { width: w, height: h } = into
       box.size(w, h); into.bind(); gl.clearColor(0, 0, 0, 0); gl.colorMask(true, true, true, true); gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT)
-      const lens = multiply(frame.projection, turned(frame.view)), tall = 1 / frame.projection[5], wide = 1 / frame.projection[0], pixel = 2 * tall / height, ox = frame.projection[8] * wide, oy = frame.projection[9] * tall
+      // The land may be cut off a long way before the camera, a trail never.
+      const own = Float64Array.from(frame.projection); own[10] = -1.000001; own[14] = -1
+      const lens = multiply(own, turned(frame.view)), tall = 1 / frame.projection[5], wide = 1 / frame.projection[0], pixel = 2 * tall / height, ox = frame.projection[8] * wide, oy = frame.projection[9] * tall
       const v = frame.view, r = [v[0], v[4], v[8]], u = [v[1], v[5], v[9]], f = [-v[2], -v[6], -v[10]], corner = (x, y) => f.map((n, i) => n + r[i] * (wide * x + ox) + u[i] * (tall * y + oy))
       const corners = [...corner(-1, -1), ...corner(1, -1), ...corner(-1, 1), ...corner(1, 1)], lit = frame.key
       let all = null
@@ -456,7 +459,7 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
         const drift = less(frame.camera.moves ?? [0, 0, 0], flight.wind ?? [0, 0, 0]), past = Math.abs(dot(drift, at.ahead)) * (frame.step ?? 1 / 30)
         into.bind(); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         march.use().set({
-          ...air.values(frame), ...values, pixel: pixel * 1.2, hull: box.textures[0], corner: corners, full: frame.size, often, nudge,
+          ...air.values(frame), ...values, pixel: pixel * 1.2, hull: box.textures[0], corner: corners, full: frame.size, often, nudge, effort: [quality.steps, quality.relief, quality.fine, quality.skim ?? 0.02],
           grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: hurry(past), ride: smooth(5.5, 7.5, past),
           towards: lit.towards, a4Lean: flight.shear ?? SHEAR, bandLap: lapOf(at.flown, flight.shear ?? SHEAR), flashAt: flight.flash ? flight.flash.places.flat() : none, flash: flight.flash ? flight.flash.lights.flat() : none,
         }).whole()

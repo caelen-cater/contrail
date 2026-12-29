@@ -115,11 +115,9 @@ vec3 seen(vec3 light, vec3 at) {
 }
 `
 
-const MARCH = (air, { steps, lights, shafts }) => `${air}
+const MARCH = air => `${air}
 ${FORM} ${DEPTH} ${SHADE} ${FAR} ${FAR_CLOUDS}
-#define STEPS ${steps}
-#define LIGHTS ${lights}
-#define SHAFTS ${shafts}
+uniform vec3 effort; // places looked at along a ray, towards the sun, and in the air
 uniform sampler2D grain; uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often, turn;
 uniform vec3 keyTo, keyLight; uniform vec4 towns[6]; uniform float townLight;
 layout(location = 0) out vec4 light; layout(location = 1) out vec4 where;
@@ -168,7 +166,7 @@ void main() {
     float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under;
 
     float t = start + luck * (within < 0 ? max(12.0, start * 0.004) : 2.5), before = start, cloud = -1.0;
-    for (int i = 0; i < STEPS; i++) {
+    for (int i = 0; i < int(effort.x); i++) {
       if (t > last) break;
       vec3 at = eye + ray * t, q; vec2 e = vec2(-1e9, 0.0); int n = -1;
       float y = heightOf(at), wide = t * pixel, least = max(3.0, t * 0.0035) * (1.0 + float(i) * 0.012), jump = 1e9;
@@ -206,8 +204,8 @@ void main() {
       // Towards the sun: a few places near by in full detail, and then what the volume knows.
       if (through_ > 0.12 || cloud < 0.0) {
         float way = 0.0, reach_ = max(1.0, wide * 0.12) * cloudForm[n].x; cloud = 0.0;
-        for (int k = 0; k < LIGHTS; k++) {
-          float next = way + reach_ * (LIGHTS == 5 ? 11.0 : 18.0) * exp2(float(k) * 1.1), middle = 0.5 * (way + next);
+        for (int k = 0; k < int(effort.y); k++) {
+          float next = way + reach_ * (effort.y > 4.5 ? 11.0 : 18.0) * exp2(float(k) * 1.1), middle = 0.5 * (way + next);
           vec3 s = q + keyFlat * middle; vec2 se = shellAt(n, s); se.x -= cloudFade[n].x + 520.0 * cloudForm[n].x * spare;
           if (se.x > -REACH * cloudForm[n].x) { float ss, sc, sd = depthAt(n, s, se, max(wide, 1.6 + middle * 0.1), k < 2, ss, sc), blur = 0.4 * (next - way); cloud += cloudLook[n].x * smoothstep(-blur, ss + blur, sd) * (next - way); }
           way = next;
@@ -234,8 +232,8 @@ void main() {
   if (sum > 0.0) far /= sum;
   float end = through_ < 0.5 ? min(far, 60000.0) : 60000.0, ground = mu < edgeOf(eyeUp.w * 1e-3) ? meets(eyeUp.w * 1e-3, mu, 0.0, false) * 1e3 : 1e9; end = min(end, ground);
   float shade = 0.0, weight = 0.0;
-  if (eyeUp.w < 6e4) for (int i = 0; i < SHAFTS; i++) {
-    float s = (float(i) + luck2) / float(SHAFTS), t = end * s * s, w = s * exp(-t / 22000.0);
+  if (eyeUp.w < 6e4) for (int i = 0; i < int(effort.z); i++) {
+    float s = (float(i) + luck2) / effort.z, t = end * s * s, w = s * exp(-t / 22000.0);
     shade += w * (1.0 - shadeAt(eye + ray * t)); weight += w;
   }
   where.g = shade / max(weight, 1e-4);
@@ -309,7 +307,7 @@ void main() {
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
   float count = 0.0; vec4 old = rough;
   if (!lost) {
-    vec4 oldPlace = textureLod(beforeWhere, then, 0.0), then4 = sharp(before, then, full); then4.rgb *= dimmer;
+    vec4 oldPlace = textureLod(beforeWhere, then, 0.0), then4 = sharp(before, then, vec2(textureSize(before, 0))); then4.rgb *= dimmer;
     old = flat4(then4);
     count = oldPlace.b;
     // Something else was there before, if it was much nearer or farther. That only happens when the camera has come a long way.
@@ -334,5 +332,5 @@ void main() {
   place = vec4(spot.r, shade, min(count + best, KEEP), distant);
 }`
 
-export const makeClouds = (gl, air, quality) => ({ march: program(gl, WHOLE, MARCH(air.source, quality), 'clouds'), settle: program(gl, WHOLE, SETTLE, 'settle') })
+export const makeClouds = (gl, air) => ({ march: program(gl, WHOLE, MARCH(air.source), 'clouds'), settle: program(gl, WHOLE, SETTLE, 'settle') })
 export { EARTH }
