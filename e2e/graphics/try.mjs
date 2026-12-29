@@ -39,7 +39,7 @@ const { port } = server.address(), address = (query, host = '127.0.0.1') => `htt
 async function opener() {
   if (kind === 'none') return { show: async query => console.log(address(query, process.env.HOST)), close: async () => {}, see: async () => {} }
   if (kind === 'safari') return { show: query => run('open', ['-a', 'Safari', address(query)]), close: () => run('killall', ['Safari']).catch(() => {}), see: file => run('screencapture', ['-x', file]) }
-  if (kind === 'ios') return { show: query => run('xcrun', ['simctl', 'openurl', 'booted', address(query)]), close: async () => {}, see: file => run('xcrun', ['simctl', 'io', 'booted', 'screenshot', file]) }
+  if (kind === 'ios') return { show: async query => { for (let i = 0; ; i++) try { return await run('xcrun', ['simctl', 'openurl', 'booted', address(query)], { timeout: 90_000 }) } catch (error) { if (i > 5) throw error; await new Promise(done => setTimeout(done, 15_000)) } } /* right after its start it does not answer */, close: async () => {}, see: file => run('xcrun', ['simctl', 'io', 'booted', 'screenshot', file]) }
   if (kind === 'android') {
     const adb = (...words) => run('adb', words, { encoding: 'buffer', maxBuffer: 1 << 26 })
     await adb('reverse', `tcp:${port}`, `tcp:${port}`)

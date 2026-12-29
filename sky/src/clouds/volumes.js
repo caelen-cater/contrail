@@ -152,7 +152,7 @@ function makeStack(gl, shapeNow) {
   const move = (deep, to) => {
     const old = volume; volume = make(deep); if (!old) return
     for (const p of pieces) { const first = to(p); for (let i = 0; i < p.floors; i++) { into(gl, old, p.first + i); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, volume.texture); gl.copyTexSubImage3D(gl.TEXTURE_3D, 0, 0, 0, first + i, 0, 0, old.width, old.height) } p.first = first }
-    old.drop()
+    into(gl, volume); old.drop() // some cards mind when what they were last told to draw into goes away
   }
   return {
     get volume() { return volume ??= make(1) },   // a sky without clouds needs something to look up too
