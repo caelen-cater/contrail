@@ -1,5 +1,6 @@
 package sh.contrail.shared.sky
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -79,15 +80,18 @@ private fun Finished(stage: SkyStage, drift: () -> Offset, modifier: Modifier) {
     var before by remember { mutableStateOf<Pictures.Picture?>(null) }
     var now by remember { mutableStateOf<Pictures.Picture?>(null) }
     val coming = remember { Animatable(1f) }
+    val since = remember { SystemClock.uptimeMillis() }
     LaunchedEffect(next) {
         val last = now
         now = next ?: return@LaunchedEffect
-        if (last != null && last.sort != next?.sort) {
+        val first = last == null
+        // Where the first one takes its time, the colours of the hour have been seen, and it comes in over them.
+        if (if (first) SystemClock.uptimeMillis() - since > SEEN else last.sort != next?.sort) {
             before = last
             coming.snapTo(0f)
         }
         // Another weather or another view comes in slowly. The same sky a minute later takes the place of the one before.
-        if (coming.value < 1f) coming.animateTo(1f, tween((OTHER * (1 - coming.value)).roundToInt(), easing = LinearEasing))
+        if (coming.value < 1f) coming.animateTo(1f, tween(((if (first) BACK else OTHER) * (1 - coming.value)).roundToInt(), easing = LinearEasing))
         before = null
     }
     val guess = remember(stage) { stage.guess() }
@@ -115,3 +119,6 @@ private fun backdrop(look: Look): Brush {
 private const val OVER = 1_500
 private const val BACK = 500
 private const val OTHER = 6_000
+
+/** So long after the screen came up the colours of the hour are there without the black over them. */
+private const val SEEN = 1_500

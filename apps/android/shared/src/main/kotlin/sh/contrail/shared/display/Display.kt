@@ -86,7 +86,7 @@ fun Display(
                 next == Shown.HOME -> {
                     home = true
                     // The black lifts on a sky that is there, or on the colours of the hour where that takes too long.
-                    withTimeoutOrNull(1_000) { snapshotFlow { sky.look.value != null }.first { it } }
+                    withTimeoutOrNull(1_500) { snapshotFlow { sky.look.value != null }.first { it } }
                     coroutineScope {
                         launch { black.animateTo(0f, tween(Tokens.Motion.arrive, easing = LinearEasing)) }
                         launch { motion.enter() }
