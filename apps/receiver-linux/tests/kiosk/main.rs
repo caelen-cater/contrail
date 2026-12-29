@@ -39,7 +39,7 @@ const HEIGHT: usize = 720;
 const PROMPT_FOOT: usize = HEIGHT - 53;
 
 const FILM: &str = "videotestsrc pattern=green is-live=true \
-                    ! video/x-raw,width=1920,height=1080,framerate=30/1";
+                    ! video/x-raw,width=1920,height=1080,framerate=30/1 ! identity";
 
 type Colour = [u8; 3];
 const OURS: Colour = [0, 128, 128];
