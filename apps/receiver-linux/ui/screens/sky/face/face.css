@@ -55,6 +55,9 @@ body:has(> #notice:not([hidden])) .sky-face-name { visibility: hidden; }
 
 /* The time, and the weather next to it. Its last line stands on the line the card stands on. */
 .sky-face-now { position: absolute; left: var(--f-edge); bottom: var(--f-edge); max-width: calc(100vw - 2 * var(--f-edge)); display: flex; flex-direction: column; align-items: flex-start; }
+/* Whoever wants to share is asked about in their place. */
+:is(.sky-face-now, .sky-face-card) { transition: opacity var(--motion-base) linear; }
+body:has(> #approval.up) :is(.sky-face-now, .sky-face-card) { opacity: 0; }
 .sky-face-row { display: flex; align-items: baseline; }
 .sky-face-clock { display: flex; align-items: baseline; font-size: 7vmin; font-weight: 320; font-variation-settings: "opsz" 100; text-shadow: 0 0 .23em rgb(var(--halo) / var(--halo-by)); }
 /* Light type on a dark ground looks heavier than it is. */

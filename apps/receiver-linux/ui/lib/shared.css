@@ -115,7 +115,7 @@ body {
 /* Approval prompt */
 #approval { display: grid; place-items: end center; padding: var(--space-tv-edge); pointer-events: none; }
 #approval::before {
-  content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / .34), rgb(0 0 0 / .74));
+  content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(8 16 34 / .2), rgb(8 16 34 / .62));
   opacity: 0; transition: opacity var(--motion-base) linear;
 }
 #approval.up::before { opacity: 1; }
