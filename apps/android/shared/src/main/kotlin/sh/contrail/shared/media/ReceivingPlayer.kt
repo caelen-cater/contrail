@@ -16,6 +16,7 @@ import sh.contrail.engine.ChannelFiles
 import sh.contrail.engine.MediaEvent
 import sh.contrail.engine.Player
 import sh.contrail.engine.isImage
+import sh.contrail.shared.Tidy
 
 /** Something that is on the display, for [Picture] to put there. */
 sealed interface OnScreen {
@@ -97,6 +98,7 @@ class ReceivingPlayer(private val context: Context, private val client: OkHttpCl
         mirror = null
         files?.close()
         files = null
+        Tidy.soon(context)
     }
 
     private fun files() = files ?: ChannelFiles().also { files = it }

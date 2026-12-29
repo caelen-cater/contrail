@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import sh.contrail.engine.Log
+import sh.contrail.shared.Tidy
 import sh.contrail.sky.Look
 import sh.contrail.sky.World
 
@@ -349,6 +350,7 @@ class SkyStage internal constructor(
         since = 0
         alive.value = false
         was.close()
+        Tidy.soon(context)
         if (there && front && shown.value == null) paint()
     }
 

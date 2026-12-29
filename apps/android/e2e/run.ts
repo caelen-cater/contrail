@@ -165,9 +165,22 @@ const steps: Record<string, () => Promise<string | void>> = {
       await tv.waitFor('a finished picture again', state => state.sky && !state.living, 20_000)
       await Bun.sleep(2500)
       await tv.picture('living-after-the-film')
+      // It takes a few seconds until the app gives back what nobody uses any more.
+      await Bun.sleep(8000)
       const after = await tv.memory()
       await ana.leave()
-      return `${why}; MB in memory with a picture: ${before}; living: ${during}; during a film: ${film}; with a picture again: ${after}`
+      // What a film leaves behind where there has never been a living sky.
+      await tv.open({ hour: '16.0', weather: '2,40,14,240,14', approval: 'OPEN', sky: 'pictures' })
+      await tv.waitFor('a link', home, 60_000)
+      await painted()
+      const ben = await play()
+      await shows('film', 'film-alone')
+      await tv.press('MEDIA_STOP')
+      await tv.waitFor('home', home, 30_000)
+      await Bun.sleep(10_000)
+      const alone = await tv.memory()
+      await ben.leave()
+      return `${why}; MB in memory with a picture: ${before}; living: ${during}; during a film: ${film}; with a picture again: ${after}; after a film alone: ${alone}`
     } finally {
       await tv.size()
       await tv.open({ hour: '13.0', approval: 'ONSCREEN', sky: '' })

@@ -332,6 +332,7 @@ One line of reasoning each. Newest section last. "Changed" marks something that 
 - **The service that films the screen ends itself, and nothing else ends it.** Android ends an app whose service is stopped before it could show its notification.
 - **On Android 10 to 13 a cast holds the older lock on the Wi-Fi.** The one for low latency works only while the app is in front, and a mirror is mostly of another app. From Android 14 on there is none for that.
 - **The whole suite runs every night as well.** The apps carry the engine of the sky and its pictures, which change more often than anything in `apps/android`, and starting twelve emulators for each of those changes would keep everybody waiting.
+- **Five seconds after a film or the living sky has gone, the app gives back what nobody uses any more.** The part of a WebView that lives in the app keeps its stores after the page and its process are gone, and a film leaves what it had loaded to whoever looks for it next, which on a display with nothing on is nobody.
 
 ## Apple
 

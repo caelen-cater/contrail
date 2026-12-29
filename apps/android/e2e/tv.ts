@@ -215,8 +215,11 @@ export class Television {
     const processes = (await $`adb ${this.device} shell ps -A -o PID,NAME`.quiet().nothrow().text()).split('\n').filter(line => /sh\.contrail\.tv|webview/.test(line) && !/webview_zygote/.test(line))
     const sizes = await Promise.all(processes.map(async line => {
       const [pid, name] = line.trim().split(/\s+/)
-      const total = /TOTAL(?: PSS)?:?\s+(\d+)/.exec(await $`adb ${this.device} shell dumpsys meminfo ${pid!}`.quiet().nothrow().text())?.[1]
-      return `${name!.split(':')[0]!.split('.').at(-1)} ${Math.round(Number(total) / 1024)}`
+      const said = await $`adb ${this.device} shell dumpsys meminfo ${pid!}`.quiet().nothrow().text()
+      const mb = (pattern: RegExp) => Math.round(Number(pattern.exec(said)?.[1]) / 1024)
+      const parts = { java: /Java Heap:\s+(\d+)/, native: /Native Heap:\s+(\d+)/, code: /Code:\s+(\d+)/, graphics: /Graphics:\s+(\d+)/, other: /Private Other:\s+(\d+)/ }
+      const split = name!.includes('contrail') ? ` (${Object.entries(parts).map(([part, pattern]) => `${part} ${mb(pattern)}`).join(', ')})` : ''
+      return `${name!.split(':')[0]!.split('.').at(-1)} ${mb(/TOTAL(?: PSS)?:?\s+(\d+)/)}${split}`
     }))
     return sizes.join(', ')
   }
