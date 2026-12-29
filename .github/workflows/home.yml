@@ -7,16 +7,19 @@ on:
     branches: [main]
     paths: ['apps/receiver-linux/ui/**', 'apps/receiver-linux/stills/stills.mjs', 'sky/src/**', 'e2e/src/home.ts', 'apps/receiver-linux/tests/kiosk/sky.sh', '.github/workflows/home.yml']
   workflow_dispatch:
+    inputs:
+      pace: { type: choice, description: 'Measure how the living sky keeps up on a machine with a graphics card, and do nothing else', options: ['', macos-15, macos-26], default: '' }
 
 permissions:
   contents: read
 
 concurrency:
-  group: home-${{ github.ref }}
+  group: home-${{ inputs.pace || github.ref }}
   cancel-in-progress: false # pushes come often: the last one waits, and the one that runs may end
 
 jobs:
   home:
+    if: ${{ !inputs.pace }}
     name: On a computer without a graphics card
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -34,6 +37,7 @@ jobs:
         if: always()
         with: { name: home, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
   pi:
+    if: ${{ !inputs.pace }}
     name: On a Raspberry Pi, in a container
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -43,3 +47,17 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: pi, path: '${{ runner.temp }}/pi', if-no-files-found: ignore, retention-days: 7 }
+  pace:
+    if: ${{ inputs.pace }}
+    name: How it keeps up
+    runs-on: ${{ inputs.pace }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install chromium
+        working-directory: e2e
+      - run: bun src/pace.ts
+        working-directory: e2e
