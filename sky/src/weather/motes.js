@@ -91,6 +91,9 @@ void main() {
   vec3 way = mix(mix(corner[0], corner[1], uv.x), mix(corner[2], corner[3], uv.x), uv.y); float long_ = length(way); way /= long_;
   float far = textureLod(farthest, uv, 0.).r * 1000.;
   vec3 v = normalize(mean), s = normalize(cross(v, vec3(.31, .17, .93))), n = cross(v, s);
+  // the same light for all of them: they hang close together
+  vec3 there = eye + way * min(far * .5, 250.), glow = .55 * whiteAt(there, vec3(0., 1., 0.)) + .45 * whiteAt(there, vec3(0., -1., 0.));
+  float c = dot(way, towards); glow += keyAt(there) * shadeAt(there) * (.02 + .25 * (1. - .36) / (12.566 * pow(1.36 - 1.2 * c, 1.5)));
   float left = 1., was = begin; vec3 got = vec3(0.);
   for (int i = 0; i < rounds; i++) {
     float to = min(was * grows, far); if (to <= was) break;
@@ -100,8 +103,6 @@ void main() {
     vec3 g = textureLod(grain1, INTO * q, 2.).xyz, h = textureLod(grain, INTO * (vec3(dot(p, v) * .3, dot(p, s), dot(p, n)) / 700.) + .3, 2.).xyz;
     float f = textureLod(grain, INTO * (vec3(dot(p, v) * .05, dot(p, s), dot(p, n)) / wide * 1.1 + float(i) * vec3(.7, .3, .2)), 1.).x;
     float dens = amount / reach * 3. * max(0., .33 + (g.x - .5) * .5 + (h.z - .5) * 1.2 + (f - .5) * .35), kept = exp(-dens * (to - was));
-    vec3 there = eye + way * t, glow = .55 * whiteAt(there, vec3(0., 1., 0.)) + .45 * whiteAt(there, vec3(0., -1., 0.));
-    float c = dot(way, towards); glow += keyAt(there) * shadeAt(there) * (.02 + .25 * (1. - .36) / (12.566 * pow(1.36 - 1.2 * c, 1.5)));
     got += left * (1. - kept) * glow; left *= kept; was = to;
   }
   ink = vec4(got, left);

@@ -63,15 +63,23 @@ stands still, six frames in one go and divided by six. The same machine varies b
 | rolls | 9.8 | 5.9 | 4.0 | 2.6 |
 | mackerel | 10.6 | 5.1 | 3.7 | 2.3 |
 | storm | 12.2 | 7.0 | 5.5 | 2.9 |
-| showers | 14.4 | 9.2 | 6.0 | 3.4 |
-| rain | 22.7 | 12.2 | 8.0 | 5.4 |
-| snow | 19.7 | 12.5 | 9.0 | 6.1 |
+| showers | 14.4 | 8.6 | 6.0 | 3.4 |
+| rain | 17.2 | 11.8 | 8.1 | 4.6 |
+| snow | 17.1 | 11.5 | 7.0 | 4.6 |
 
-Every kind at the step `good`: hooks 4.3, clear 4.5, overcast 4.7, threads 4.7, mackerel 5.1, halo 5.1, scraps 5.6, glass 5.8, rolls 5.9, heaped 6.6, fair 6.7, mist 6.7, deck 6.9, storm 7.0, fog 7.8, broken 8.3, showers 9.2, drizzle 11.2, rain 12.2, snow 12.5, downpour 12.9, flurries 17.5.
+Every kind at the step `good`: hooks 4.3, clear 4.5, overcast 4.7, threads 4.7, mackerel 5.1, halo 5.1, scraps 5.6, glass 5.8, rolls 5.9, heaped 6.6, fair 6.7, mist 6.7, deck 6.9, storm 7.0, fog 7.8, broken 8.3, showers 8.6, drizzle 10.6, snow 11.5, rain 11.8, downpour 11.8, flurries 13.1.
 
-What makes a wet day dear is what lies over the whole picture: curtains and drops in the air (about two and a half times a fair day's cost in all). Closed covers
+What makes a wet day dear is what lies over the whole picture: curtains and drops in the air (not quite twice a fair day's cost in all). Closed covers
 are cast with fewer rays and without looking for the sun, and water does not mirror them. During a change both weathers are drawn, so for that while it
 costs about as much as the two together.
+
+## What is weak
+
+- Rain and snow cost nearly twice a fair day, and are over the budget of the weakest step.
+- Measured on a shared Mac only: not on a PC, a telephone or a television.
+- Every storm of one seed has the same form, and it is made to be seen from outside; the inside of its tower has not been worked on.
+- There is no hail, no dust storm, no northern lights, and no lightning that strikes the ground: a storm glows from within.
+- A change within seconds closes a cover in about one of them. Within minutes nobody sees it.
 
 `node --test sky/test/*.test.js` checks names, reports, changes, lightning and almanac without a graphics card.
 
