@@ -36,8 +36,7 @@ test('the box can be typed in before the page\'s script has run, and before any 
   await page.route(/\/assets\/land\.[^/]+\.js$/, async route => { await held; await route.continue() })
   await page.goto(base, { waitUntil: 'commit' })
   await field(page).waitFor()
-  // The box is where typing goes, before any script. WebKit gives it the keyboard a moment after it is drawn.
-  await page.waitForFunction(() => document.activeElement?.id === 'code-input', null, { timeout: 5000 })
+  await field(page).click()
   await page.keyboard.type('k74m9x')
   assert.equal(await field(page).inputValue(), 'k74m9x')
   assert.equal(await page.locator('#code .code-caret').isVisible(), false, 'the stroke that waits is gone once something is typed')
@@ -471,7 +470,8 @@ test('where the living sky is asked for it flies under the policy of the service
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.air-rim')!).visibility), 'visible')
   await page.evaluate(() => scrollTo(0, innerHeight * 0.8))
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.air-sky')!).opacity === '1')
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.air-stills img')].some(img => getComputedStyle(img).visibility === 'visible')), false, 'a still lies under the living sky')
+  // The still of the place lies under the sky while it comes in, and is gone a moment later.
+  await page.waitForFunction(() => ![...document.querySelectorAll<HTMLElement>('.air-stills img')].some(img => getComputedStyle(img).visibility === 'visible'), null, { timeout: 20_000 })
   // It draws on while nobody scrolls, so that wind, water and aircraft go on.
   const frames = (): Promise<number> => page.evaluate(() => (window as unknown as { flight: { stage: { frames: number } } }).flight.stage.frames)
   await page.waitForTimeout(600)
@@ -485,6 +485,23 @@ test('where the living sky is asked for it flies under the policy of the service
   assert.ok(display.width > size.width * 0.44 && display.width < size.width * 0.52 && display.x > size.width * 0.3 && display.x + display.width < size.width - 20, `the display is ${Math.round(display.width)} wide at ${Math.round(display.x)}`)
   assert.ok(Math.abs(display.width / display.height - 16 / 9) < 0.03, 'the display is no longer a display')
   assert.deepEqual(trouble, [])
+  // The browser takes the graphics card away: the stills are the page at once, and the sky comes back when the card does.
+  type Lose = { loseContext(): void; restoreContext(): void }
+  await page.evaluate(() => { const gl = document.querySelector<HTMLCanvasElement>('.air-sky')!.getContext('webgl2')!; (window as unknown as { lose: Lose }).lose = gl.getExtension('WEBGL_lose_context') as Lose; (window as unknown as { lose: Lose }).lose.loseContext() })
+  await page.waitForFunction(() => !(window as unknown as { flight: { stage: { live: boolean } } }).flight.stage.live && !document.documentElement.classList.contains('living') && [...document.querySelectorAll<HTMLElement>('.air-stills img')].some(img => getComputedStyle(img).visibility === 'visible' && Number(getComputedStyle(img).opacity) > 0.9), null, { timeout: 5000 })
+  await page.evaluate(() => (window as unknown as { lose: Lose }).lose.restoreContext())
+  await page.waitForFunction(() => (window as unknown as { flight: { stage: { live: boolean } } }).flight.stage.live, null, { timeout: 280_000 })
+}, { context: { viewport: { width: 480, height: 270 } }, only: ['chromium'], allow: /context|WebGL/i })
+
+test('the sky does not begin while a code is being typed', async ({ page, base, requests }) => {
+  await page.goto(`${base}/?sky=least`)
+  await ready(page)
+  await field(page).click()
+  for (const key of 'K74') { await page.keyboard.type(key); await page.waitForTimeout(700) }
+  await page.waitForTimeout(3500)
+  assert.ok(!requests.some(url => url.includes('/assets/living.')), 'the sky was fetched while the box held the beginning of a code')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace')
+  await page.waitForFunction(() => /fetching|starting|living/.test((window as unknown as { flight: { stage: { said: string } } }).flight.stage.said), null, { timeout: 15_000 })
 }, { context: { viewport: { width: 480, height: 270 } }, only: ['chromium'] })
 
 test('whoever asks for no living sky is given none, and nothing of it is fetched', async ({ page, base, requests }) => {

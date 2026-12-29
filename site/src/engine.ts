@@ -1,8 +1,10 @@
 // The living sky behind the page: the engine of sky/ on a canvas that fills the window, with the camera where the
-// scroll puts it (way.js). It is fetched and started only when the page asks, makes its first picture in slices, and
-// shows nothing until that picture and the land below are there: until then, and wherever it cannot run or is too
-// slow, the stills stand. While nobody scrolls it goes on drawing, more slowly, so that wind, water and traffic live.
-import { ramp, stations, type State } from './flight.ts'
+// scroll puts it (way.js). It is fetched and started only when the page asks and nobody types or scrolls, and it
+// shows nothing until everything is made and every station of the flight has been drawn once where nobody sees it.
+// Then it takes over from the stills while the page rests, never in the middle of a scroll. Until then, wherever it
+// cannot run or is too slow, and whenever the browser takes the graphics card away, the stills stand. While nobody
+// scrolls it goes on drawing, more slowly, so that wind, water and traffic live.
+import { alone, indexOf, ramp, stations, type State } from './flight.ts'
 import type { Stage } from './stage.ts'
 import { IN, type Stills } from './stills.ts'
 import { displayCorners, momentOf, viewAt, type Lib } from './way.js'
@@ -16,6 +18,7 @@ interface Sky {
   draw(moment: unknown): void
   where(point: number[]): { x: number; y: number; ahead: boolean } | null
   screen(source: TexImageSource): void
+  onagain(listener: () => void): void
   stop(): void
 }
 type Module = Lib & { makeSky(canvas: HTMLCanvasElement, options: Record<string, unknown>): Promise<Sky> }
@@ -44,6 +47,10 @@ const MOST = { desk: 1.7e6, hand: 1.2e6 }
 const AT_REST = 1000 / 24, ASLEEP = 1000 / 15
 /** Milliseconds of the card that a frame may cost. Above it the engine takes a plainer step, and on the plainest the stills come back. */
 const BUDGET = 13
+/** Pictures a second that are drawn unseen before it takes over, and how many of the place where the page rests it wants first: the engine is sharp after ten. */
+const UNSEEN = 1000 / 14, CALM = 12
+/** Milliseconds for which a key or a turn of the wheel keeps the start waiting, and for which the card may be gone before the stills stay for good. */
+const KEYS = 5000, WHEEL = 450, GONE = 15_000
 
 export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryList, force: string | null): Living {
   const root = document.documentElement
@@ -53,10 +60,25 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
   let width = innerWidth, height = innerHeight
   let before: number[] | null = null
   let shown = 0, touched = 0, count = 0
+  let ready = false, warm: State[] = [], held = '', since = 0, calmly = 0, keyed = -1e9, wheeled = -1e9, away = 0
   let hook: (() => void) | null = null
 
   const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true
   const wanted = (): boolean => !!air.dataset.sky && force !== 'off' && !calm.matches && !saving
+
+  // Whoever types a code or moves the page does not pay for the sky: it begins, and takes over, in the quiet between.
+  addEventListener('keydown', () => { keyed = performance.now() }, { passive: true, capture: true })
+  let focused = performance.now()
+  addEventListener('focusin', () => { focused = performance.now() })
+  addEventListener('scroll', () => { wheeled = performance.now() }, { passive: true })
+  const typing = (within = KEYS): boolean => performance.now() - keyed < within || [...document.querySelectorAll<HTMLInputElement>('.code-box input')].some(input => input.value !== '')
+  const moved = (within = WHEEL): boolean => performance.now() - wheeled < within
+  /** Between two slices of the start: not while a key or the wheel was just used, and not for longer than a few seconds. */
+  const pause = (): Promise<void> => new Promise(done => {
+    const from = performance.now()
+    const look = (): void => { if ((typing(1200) || moved(200)) && performance.now() - from < 4000) setTimeout(look, 120); else setTimeout(done) }
+    look()
+  })
 
   /** Whether this computer has a graphics card for it. Asked before anything is fetched, on a canvas that is thrown away. */
   function able(): boolean {
@@ -80,7 +102,8 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
 
   function giveUp(why: string): void {
     said = why
-    live = false
+    live = ready = false
+    clearTimeout(away)
     cancelAnimationFrame(frame)
     sky?.stop()
     sky = null
@@ -92,8 +115,10 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
 
   function draw(now: number): void {
     frame = requestAnimationFrame(draw)
-    if (!sky || !state || document.hidden || covered || (shown <= 0 && drawn)) { last = 0; return }
+    if (!sky || !state || document.hidden) { last = 0; return }
     const key = `${state.from} ${state.to} ${state.mix.toFixed(5)} ${state.through(state.from).toFixed(5)} ${state.tall}`
+    if (!live) return void (ready && rehearse(now, key))
+    if (covered || (shown <= 0 && drawn)) { last = 0; return }
     const moving = key !== drawn
     if (moving) touched = now
     if (!moving && now - last < (now - touched > 30_000 ? ASLEEP : AT_REST)) return
@@ -109,7 +134,54 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
     count++
     hook?.()
     // The plainest step and still too dear: this computer is better off with the stills.
-    if (force === null && sky.quality === 'least' && sky.cost > BUDGET * 1.6) { if (++slow > 240) giveUp('slow') } else slow = Math.max(0, slow - 1)
+    if (force === null && sky.quality === 'least' && sky.cost > BUDGET * 1.6) { if (moving && ++slow > 240) giveUp('slow') } else slow = Math.max(0, slow - 1)
+  }
+
+  /**
+   * Before it is seen: every station is drawn once, so that the card has made what each of them needs, and then the
+   * place where the page rests until that picture is sharp. Only while the page rests, so that no scroll pays for it.
+   */
+  function rehearse(now: number, key: string): void {
+    if (key !== held) { held = key; since = now; calmly = 0 }
+    if (now - since < WHEEL || moved() || typing(1500) || now - last < UNSEEN) return
+    last = now
+    const next = warm.shift()
+    if (next) { calmly = 0; sky!.draw(momentAt({ ...next, tall: state!.tall }, 0)); return }
+    sky!.draw(momentAt(state!, clock))
+    if (++calmly >= CALM) arrive()
+  }
+
+  function arrive(): void {
+    live = true
+    said = 'living'
+    drawn = ''
+    last = 0
+    root.classList.add('living')
+    if (state) paint(state)
+    // It comes in softly, over the still of the same place, and follows the page at once from then on.
+    setTimeout(() => { if (!live) return; canvas?.classList.add('flying'); stills.rest(true); if (state) stills.paint(state) }, 950)
+  }
+
+  /** The browser has taken the graphics card away. The stills are the page until the sky has made everything again. */
+  function gone(): void {
+    if (!sky || said === 'lost') return
+    live = ready = false
+    said = 'lost'
+    root.classList.remove('living')
+    if (canvas) { canvas.classList.remove('flying'); canvas.style.opacity = '0' }
+    stills.rest(false)
+    if (state) stills.paint(state)
+    hook?.()
+    clearTimeout(away)
+    away = window.setTimeout(() => giveUp('lost'), GONE)
+  }
+  function back(): void {
+    if (said !== 'lost' || !sky) return
+    clearTimeout(away)
+    said = 'starting'
+    held = ''
+    warm = []
+    ready = true
   }
 
   function paint(next: State): void {
@@ -129,31 +201,27 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
     said = 'starting'
     fit()
     const first = (one: { places: unknown }): Record<string, unknown> => momentAt(state!, 0, one.places)
-    sky = await lib.makeSky(canvas, { quality: force && force !== 'off' ? force : 'auto', budget: BUDGET, first })
+    canvas.addEventListener('webglcontextlost', gone)
+    sky = await lib.makeSky(canvas, { quality: force && force !== 'off' ? force : 'auto', budget: BUDGET, first, pause })
     fit()
-    // High up the first picture is all there is to see, and the land may come while the page flies. Lower down it has to be there.
-    if (state && viewAt(stations, state).u > 0.3) await sky.whole
+    // Aircraft, weather and the land are made after the first picture, and the card stalls while it makes them: nothing is shown before.
+    await sky.whole
     if (!wanted()) return giveUp('unwanted')
+    sky.onagain(back)
     // The display in the house shows a home screen from the first moment it can be seen.
     const face = document.querySelector<HTMLImageElement>('.home-wall img.home-sky')
     if (face) {
       // As small as the display's own picture in the sky is.
       const give = (): void => { if (!sky) return; const small = document.createElement('canvas'); small.width = 256; small.height = 144; small.getContext('2d')?.drawImage(face, 0, 0, 256, 144); sky?.screen(small) }
       if (face.dataset.src) { face.src = face.dataset.src; delete face.dataset.src }
-      // The house is part of the land, which may still be on its way.
-      const hang = (): void => { void sky?.whole.then(give) }
-      if (face.complete && face.naturalWidth) hang(); else face.addEventListener('load', hang, { once: true })
+      if (face.complete && face.naturalWidth) give(); else face.addEventListener('load', give, { once: true })
+      sky.onagain(give)
     }
-    live = true
-    said = 'living'
-    frame = requestAnimationFrame(now => {
-      draw(now)
-      stills.rest(true)
-      root.classList.add('living')
-      if (state) paint(state)
-      // It comes in softly once, over the still of the same place, and follows the page at once from then on.
-      setTimeout(() => canvas?.classList.add('flying'), 1000)
-    })
+    // The stations from the foot of the flight upwards, and the middle of the change of weather over the coast.
+    const cloud = indexOf('cloud')
+    warm = [...stations.map((_, index) => alone(index, false)).slice(1).reverse(), { from: cloud, to: cloud + 1, mix: 0.5, through: () => 0.5, tall: false }]
+    ready = true
+    frame = requestAnimationFrame(draw)
   }
 
   calm.addEventListener?.('change', () => { if (live && calm.matches) giveUp('calm') })
@@ -168,8 +236,14 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
     start() {
       if (asked || !wanted() || !state) return
       asked = true
-      if (!able()) return
-      begin().catch((error: Error & { why?: string }) => giveUp(error.why ?? 'failed'))
+      const quiet = (): void => {
+        // Whoever has come to type a code begins within a few seconds: so long the box is left alone with them.
+        const about = document.activeElement?.matches('.code-box input') === true && performance.now() - focused < KEYS
+        if (typing() || moved() || about) return void setTimeout(quiet, 300)
+        if (!wanted() || !able()) return
+        begin().catch((error: Error & { why?: string }) => giveUp(error.why ?? 'failed'))
+      }
+      quiet()
     },
     cover(hidden) { covered = hidden },
     paint,

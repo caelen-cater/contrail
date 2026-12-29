@@ -12,6 +12,10 @@ const root = document.documentElement
 
 startCode(calm)
 startCode(calm, '#code-again')
+// The box takes the keyboard where somebody arrives at the top of the page. Not after a reload or the back button:
+// a browser that is told to give it the keyboard forgets where the page stood.
+const arrival = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type ?? 'navigate'
+if (arrival === 'navigate' && !location.hash && scrollY < 4 && (!document.activeElement || document.activeElement === document.body)) document.querySelector<HTMLInputElement>('#code-input')?.focus({ preventScroll: true })
 showKnown()
 void document.fonts?.ready.then(() => {
   try { localStorage.setItem('contrail.type', '1') } catch { /* a browser that keeps nothing */ }
@@ -142,6 +146,7 @@ root.classList.add('ready')
 
 // The sky is fetched when the page has nothing else to do, and never before the box for the code works.
 const idle = (): void => { stage?.start() }
-addEventListener('load', () => { if ('requestIdleCallback' in window) requestIdleCallback(idle, { timeout: 2500 }); else setTimeout(idle, 1200) })
+// A browser that cannot say when it is idle is given a few quiet seconds first.
+addEventListener('load', () => { if ('requestIdleCallback' in window) requestIdleCallback(idle, { timeout: 2500 }); else setTimeout(idle, 4000) })
 // For the tools that film the page and take its stills.
 ;(window as unknown as { flight: unknown }).flight = { stage, state: () => now }
