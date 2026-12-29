@@ -36,7 +36,7 @@ export const QUALITY = {
   low: { inner: 0.58, most: 0.7e6, clouds: 0.72, land: 0.6, landSamples: 0, often: 3, grid: 256, steps: 64, lights: 3, shafts: 5, samples: 2, air: 1, world: 1, trails: 'plain', glare: 6, phases: 6, turns: 2, veils: 3, shadow: 1024 },
   least: { inner: 0.4, most: 0.34e6, clouds: 0.7, land: 0.62, landSamples: 0, often: 4, grid: 192, steps: 48, lights: 2, shafts: 4, samples: 2, air: 0, world: 0, trails: 'least', glare: 5, phases: 6, turns: 2, veils: 3, shadow: 1024 },
 }
-const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 3: [4, 0, 8, 2, 6, 1, 7, 3, 5].map(i => [i % 3, Math.floor(i / 3)]), 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]) }
+const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 3: [4, 0, 8, 2, 6, 1, 7, 3, 5].map(i => [i % 3, Math.floor(i / 3)]), 4: [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map(i => [i % 4, i >> 2]), 5: Array.from({ length: 25 }, (_, k) => k * 7 % 25).map(i => [i % 5, Math.floor(i / 5)]) }
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
 const breath = () => new Promise(done => setTimeout(done))
 const FARTHEST = 6e5
@@ -245,6 +245,12 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
     last ??= {}; last.land = drawn.of; shared.worldLight = solid[1].textures[0]; shared.worldFar = solid[1].textures[1]
   }
 
+  /**
+   * How many rays the trails get: fewer the more of the picture they fill. One that fills it is close by, and so its
+   * lumps are wide and a ray for every sixteenth or twenty-fifth pixel finds them all, for a third of what is dear in it.
+   */
+  let filled = 0, sparse = 0
+  const sparser = () => { if (q === QUALITY.best) return 0; if (filled > [0.28, 0.6, 9][sparse]) sparse++; else if (filled < [0, 0.2, 0.5][sparse]) sparse--; return sparse }
   /** The trails, gathered like the clouds. They hang in the air, so they move with the wind and not with their aircraft. */
   const drawTrails = frame => {
     shared.trailsThere = 0
@@ -253,8 +259,8 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
       if (++idle === 600) { thin.forget(); for (const t of trailing) t.forget(); near4.forget() } // nobody has flown by for a while
       return
     }
-    idle = 0; thin.size(Math.ceil(inner[0] / q.often), Math.ceil(inner[1] / q.often))
-    const nudge = spotOf(turns * 3 + frames, q.often), { position, exposure } = frame.camera, before = last?.trails, gone = before ? frame.time - before.time : 0, one = frame.flights.at(-1), way = one.forward.map(v => v * (one.speed ?? 236))
+    const often = Math.min(5, q.often + sparser()); idle = 0; thin.size(Math.ceil(inner[0] / often), Math.ceil(inner[1] / often))
+    const nudge = spotOf(turns * 3 + frames, often), { position, exposure } = frame.camera, before = last?.trails, gone = before ? frame.time - before.time : 0, one = frame.flights.at(-1), way = one.forward.map(v => v * (one.speed ?? 236))
     // A trail hangs in the air. But who flies beside its aircraft sees its shape stand still and its lumps rush past.
     const beside = long(less(frame.camera.moves, way)) < 0.35 * long(way), wind = beside ? way : one.wind ?? [0, 0, 0]
     const all = frame.flights.map(f => frame.night && !f.unseen ? { ...f, flash: craft.glow(frame, f) } : f)
@@ -264,11 +270,12 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
       if (trails.draw(frame, all, { into: trailing[0].size(...inner), often: 1, nudge: [0.5, 0.5] })) { swap(trailing); Object.assign(shared, { trailsThere: coming('flights'), trailsLight: trailing[1].textures[0], trailsFar: trailing[1].textures[1] }) }
       return done('trails')
     }
-    const part = trails.draw(frame, all, { into: thin, often: q.often, nudge })
-    if (!part) { last.trails = null; return }
+    const part = trails.draw(frame, all, { into: thin, often, nudge })
+    if (!part) { last.trails = null; filled = 0; return }
+    filled = part[2] * part[3] / inner[0] / inner[1]
     flat(gl); trailing[0].size(...inner).bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(...part)
     // The nudge counts from the lower left corner of a cell of the small picture, here from its middle.
-    gather.soft.use().set({ ...shared, light: thin.textures[0], away: thin.textures[1], before: trailing[1].textures[0], beforeFar: trailing[1].textures[1], few: [inner[0] / q.often, inner[1] / q.often], nudge: nudge.map(v => v / q.often - 0.5), deep: [1, 1], keep: beside ? 7 : 12,
+    gather.soft.use().set({ ...shared, light: thin.textures[0], away: thin.textures[1], before: trailing[1].textures[0], beforeFar: trailing[1].textures[1], few: [inner[0] / often, inner[1] / often], nudge: nudge.map(v => v / often - 0.5), deep: [1, 1], keep: beside ? 7 : 12,
       fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? exposure / before.exposure : 1, moved: before ? less(less(position, before.position), wind.map(v => v * gone)) : [0, 0, 0] })
     whole(gl); gl.disable(gl.SCISSOR_TEST); swap(trailing); done('trails')
     last.trails = { clip: shared.toClip, position: [...position], exposure, time: frame.time }
@@ -317,7 +324,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
   }
   /** Air, volumes and values for a moment. */
   const begin = (moment, cold, nudge = null) => {
-    if (cold) { last = null; frames = turns = turn = 0 } // after a jump the same moment gives the same picture, whatever came before
+    if (cold) { last = null; frames = turns = turn = filled = sparse = 0 } // after a jump the same moment gives the same picture, whatever came before
     const frame = frameOf(moment, nudge), values = give(frame)
     layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, 2, cold || !!frame.weather.fast)
     Object.assign(shared, lay(frame), { shell: volumes.shell, cloudLamp: volumes.lamp })
