@@ -13,7 +13,10 @@ formula for it, and only the lumps next to the place are felt for, once or twice
 
 **An old trail** is a band (`bandAt`): soft and whole in its middle, frayed at its rims into threads that are five times as long as they are wide. They lie the way the wind blows harder
 higher up (`shear`), at a small angle to the trail; `traffic.js` gives every flight a wind of its own. Before that, the two tubes hang in round bags wherever they have touched, at uneven
-distances and of uneven depth. Traffic keeps its height over the round earth: an aircraft that is 300 km away flies 7 km below the level of the place that it has crossed.
+distances and of uneven depth. Traffic keeps its height over the round earth: an aircraft that is 300 km away flies 7 km below the level of the place that it has crossed. The strides through empty air reckon
+with that, with the lean that grows with age and with the bends: a ray that goes along with a trail comes past all of them, and once jumped over the vapour, so that trails ended in mid-air.
+
+After sunset the bags are hardly darker than the curtain that they hang in (`sunny`): lit like the lumps of the day they were a string of beads.
 
 The lumps come from grain that stands still in the air, so they pass, and do not crawl. As a tube grows, one size of grain gives way to the next, twice as wide. What rushes past the
 camera is taken from cubes in which the grain has been drawn out along the flight, as far as it goes from one frame to the next: seen from the aircraft a trail streams, seen from the air
