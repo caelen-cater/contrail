@@ -6,6 +6,7 @@
 //   only    the shaders with these words in their names      loops   try them with loops of unknown length
 //   strict  asks after every call whether something was wrong with it
 //   sync    asks the card after every pass, so that a frame that is held up says by which (Safari's calls go to another process and come back at once)
+//   photo   how a picture is taken: read (from the card, by hand), draw (drawImage into another canvas) or blob (the canvas's own toBlob)
 //   poke    a piece of script that is given sky and gl, as base64      swap   other words in the shaders, base64 of [[from, to], ...]      name      what the pictures' names end with
 //   card    another name for the card, so that software is not refused      budget   milliseconds for a frame, for `auto`
 //   half    behave like a card that can draw into half floats only      without   parts of the sky to leave out
@@ -41,6 +42,14 @@ const gaps = () => { let last = performance.now(), on = true; const start = last
 const canvasOf = () => { document.querySelector('canvas')?.remove(); const c = document.createElement('canvas'); c.width = width; c.height = height; document.body.prepend(c); c.addEventListener('webglcontextlost', event => say('lost', { said: event.statusMessage, hidden: document.hidden })); c.addEventListener('webglcontextrestored', () => say('back')); return c }
 /** Whether everything the card was asked for is done, without holding the page up. */
 const finished = async gl => { const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()) await nap(1); gl.deleteSync(sync) }
+/** What stands on the canvas now, as a JPEG. Safari 27 lost the card at every second toBlob of the sky's canvas: 15 seconds of silence, and then its graphics process was thrown away. */
+const photo = (gl, by) => {
+  const { width: w, height: h } = gl.canvas, jpeg = from => new Promise(done => from.toBlob(done, 'image/jpeg', 0.9)); if (by === 'blob') return jpeg(gl.canvas)
+  const paper = document.createElement('canvas'), pen = paper.getContext('2d', { alpha: false }); paper.width = w; paper.height = h; if (by === 'draw') { pen.drawImage(gl.canvas, 0, 0); return jpeg(paper) }
+  const data = new Uint8Array(w * h * 4), way = new Uint8ClampedArray(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data)
+  for (let y = 0; y < h; y++) way.set(data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4)
+  pen.putImageData(new ImageData(way, w, h), 0, 0); return jpeg(paper)
+}
 const pixel = new Uint8Array(4), wait = gl => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel) }
 
 async function facts() {
@@ -154,7 +163,7 @@ async function tryStep(step) {
     const loop = async seconds => { const all = [], script = [], from = performance.now(); let last = from; while (performance.now() - from < seconds * 1000) { await frame(); const now = performance.now(); all.push(now - last); last = now; draw(); script.push(performance.now() - now) } return { frames: all.length, between: { middle: middle(all.slice(5)), slow: middle(all.slice(5), 0.95), slowest: middle(all.slice(5), 1) }, script: { middle: middle(script.slice(5)), slow: middle(script.slice(5), 0.95) } } }
     if (doing.includes('pictures')) {
       for (let i = 0; i < 26; i++) { draw(); if (i % 3 === 2) await finished(gl) }
-      draw(); const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9)); wrong()
+      draw(); const blob = await photo(gl, ask.get('photo') ?? 'read'); wrong()
       await fetch(`/picture?name=${view}-${step}${ask.get('name') ?? ''}`, { method: 'POST', body: blob }).catch(() => {}); await say('picture', { view, step, bytes: blob?.size })
     }
     if (doing.includes('look')) { draw(); for (const [name, what] of Object.entries(look(sky))) await say('look', { view, step, name, what }) }
