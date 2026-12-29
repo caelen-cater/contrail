@@ -49,6 +49,7 @@ jobs:
           pip install --quiet pillow 2>/dev/null || pip install --quiet --break-system-packages pillow
           command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
           mkdir film; cp frames/report.json film/; cp frames/*.png film/ 2>/dev/null || true
+          shopt -s nullglob
           for d in frames/*/; do
             name=$(basename "$d")
             ffmpeg -loglevel error -framerate 30 -i "$d/%04d.jpg" -c:v libx264 -crf 19 -pix_fmt yuv420p -movflags +faststart "film/$name.mp4"
