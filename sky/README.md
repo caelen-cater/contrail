@@ -147,8 +147,16 @@ in December 2026 as the slope between two and twelve frames in one go, so withou
 | rain from the hill | 12 | 7.2 | 3.9 | 2.4 |
 
 Clouds and land were made finer after this table: about a fifth more (two versions side by side on one machine, `good`: the bay 11.0 and then 13.6, beside an aircraft 18.6 and 21.0, the hill
-9.5 and 11.1). WebKit and Safari need the same as Chromium. One run said three times as much, and it was the machine, which others share: on the next one Safari drew the same view, `good`, in 19 ms
-a frame at the most, and not in 46. So ask two machines before you believe a number.
+9.5 and 11.1). The last run of all, in three browsers on one machine:
+
+| | Chromium | WebKit | Safari 27 |
+| --- | --- | --- | --- |
+| the bay, `good` / `least` | 15 / 3.9 | 14 / 4.1 | 14 / 4.9 |
+| beside an aircraft | 18 / 4.5 | 19 / 6.4 | 19 / 5.5 |
+| the display's hill | 10 / 2.5 | 10 / 2.9 | 11 / 3.0 |
+
+For some hours WebKit and Safari needed 42 to 50 in the bay, and Chromium noticed nothing: `invalidateFramebuffer` had been added before each pass to spare the card some reading, and there every
+call costs some 2 ms. So measure in both what is meant to be faster (`do=cost`; `do=parts` shows it when even the small passes are dear).
 
 **Reading such numbers**: every number is one frame. An empty page needs 1.5 ms for the wait alone, a single frame with a wait behind it 4 to 7 ms more than it costs, and a card with little
 to do slows down: at sixty frames a second its clock says 8 ms for a frame of `least` that costs 3.4 in a row. `judge.js` knows that.
@@ -156,19 +164,19 @@ to do slows down: at sixty frames a second its clock says 8 ms for a frame of `l
 On the card it takes 515 MB in `best`, 255 in `good`, 185 in `low` and 140 in `least` at this size, some 50 more with aircraft or several layers of cloud; 156 and 128 in `low` and `least` on
 a telephone. Several weathers over each other take up to 390.
 
-**The start.** With shaders that the browser knows and `'auto'`, the first picture (the edge of space) stood after 1.1 s in Chromium, 1.4 in WebKit and 1.8 in Safari, and
-everything after 4.5, 10 and 7. Meanwhile the page stood still three times for about 0.1 s in Chromium, and again and again for 0.1 to 0.7 s in WebKit and Safari. On a first
-visit it took 3.6 to 5.7 s in Chromium on that Mac and 10 in Safari until the first picture, 7 to 11 and 18 for all of it: Metal takes a tenth to half a second for each of some
-sixty programs. On Windows the largest programs take 2 to 4 s each, beside each other in Chromium, one after the other in Firefox. Without a card it was 17 and 21 s there until
-the first picture from high above, 8 of them for drawing a single pattern, which is nothing for a card; what a PC with one needs nobody has seen. That is why they are asked for
-in stages, why each is used once before anybody sees it, and why the land is kept.
+**The start.** With shaders that the browser knows and `'auto'`, the first picture (the edge of space) stood after 1.2 s in Chromium, 1.4 in WebKit and 2.3 in Safari, and
+everything after 4.7, 7.2 and 4.8. Meanwhile the page stood still twice for 50 to 60 ms in Chromium, and again and again for 0.1 to 0.6 s in WebKit and Safari. On a first visit
+it took 3.6 to 5.7 s in Chromium on that Mac and 10 in Safari until the first picture, 7 to 11 and 18 for all of it: Metal takes a tenth to half a second for each of some sixty
+programs. On Windows the largest programs take 2 to 4 s each, beside each other in Chromium, one after the other in Firefox. Without a card it was 17 and 21 s there until the
+first picture from high above, 8 of them for drawing a single pattern, which is nothing for a card; what a PC with one needs nobody has seen. That is why they are asked for in
+stages, why each is used once before anybody sees it, and why the land is kept.
 
 ## What was tried where
 
 | | what drew | |
 | --- | --- | --- |
 | macOS 15 and 26: Chromium, Playwright's WebKit | the card (Metal) | right in all steps, sixty frames a second in `good` in WebKit |
-| macOS 15 and 26: Safari 27 | the card (Metal) | right with `'auto'`. It lost the card at every second `toBlob()` of the sky's canvas that `try.mjs` asked for: its graphics process says nothing for 15 seconds then and is thrown away. The sky comes back by itself. So take no pictures that way: `photo` in `try.js` reads them by hand |
+| macOS 15 and 26: Safari 27 | the card (Metal) | sixty frames a second with `'auto'` and no complaint of WebGL, but nobody has looked at its pictures yet: `toBlob()` gives nothing there, and every second one of the sky's canvas cost the card as well (15 seconds of silence, then its graphics process is thrown away; the sky comes back by itself). `photo` in `try.js` reads them by hand now |
 | iPhone 17, simulator, Mobile Safari 26 | the Mac's card (Metal) | right, sixty frames a second |
 | Windows Server 2025: Chromium and Firefox | Direct3D 11 without a card | right, and both alike; shaders as on every Windows |
 | macOS 15 and 26: Firefox | probably the processor, though it says otherwise | minutes for the patterns alone. `'auto'` is meant to refuse such a browser since then, so that the page keeps its still; not tried there since |

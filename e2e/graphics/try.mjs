@@ -24,7 +24,7 @@ const server = createServer(async (ask, answer) => {
   try {
     if (ask.method === 'POST') {
       heard = Date.now(); const body = await bodyOf(ask)
-      if (url.pathname === '/picture') await writeFile(join(out, `${url.searchParams.get('name').replace(/[^\w.-]/g, '_')}.jpg`), body)
+      if (url.pathname === '/picture') { if (body.length) await writeFile(join(out, `${url.searchParams.get('name').replace(/[^\w.-]/g, '_')}.${body.subarray(0, 2).toString() === 'BM' ? 'bmp' : 'jpg'}`), body) }
       else { const one = JSON.parse(body); said.push(one); console.log(`${String(Math.round(one.at / 1000)).padStart(4)} s  ${JSON.stringify({ ...one, at: undefined }).slice(0, 1500)}`); await writeFile(join(out, 'said.json'), JSON.stringify(said, null, 1)); if (one.what === 'done') over(true) }
       return answer.writeHead(204).end()
     }
