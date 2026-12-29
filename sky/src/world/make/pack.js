@@ -19,8 +19,8 @@ const float = new Float32Array(1), bits = new Uint32Array(float.buffer)
 function half(x) {
   float[0] = x
   const b = bits[0], sign = (b >>> 16) & 0x8000, e = ((b >>> 23) & 255) - 112
-  if (e <= 0) return e < -10 ? sign : sign | ((((b & 0x7fffff) | 0x800000) >> (14 - e)))
-  return e >= 31 ? sign | 0x7bff : sign | (e << 10) | ((b >>> 13) & 0x3ff)
+  if (e > 0 && e < 31) return sign | (e << 10) | ((b >>> 13) & 0x3ff)
+  return e >= 31 ? sign | 0x7bff : e < -10 ? sign : sign | ((((b & 0x7fffff) | 0x800000) >> (14 - e)))
 }
 export const unhalf = h => { const e = (h >> 10) & 31, m = h & 1023, s = h & 0x8000 ? -1 : 1; return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * m / 16777216 }
 

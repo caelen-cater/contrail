@@ -30,10 +30,11 @@ export class Grid {
     const { n, data } = this
     const u = Math.min(Math.max((x - this.x0) / this.cell, 1), n - 2.001), v = Math.min(Math.max((z - this.z0) / this.cell, 1), n - 2.001)
     const i = u | 0, j = v | 0, s = u - i, t = v - j
-    const a0 = (1 - s) ** 3 / 6, a1 = (3 * s * s * s - 6 * s * s + 4) / 6, a3 = s * s * s / 6, a2 = 1 - a0 - a1 - a3
-    const b0 = (1 - t) ** 3 / 6, b1 = (3 * t * t * t - 6 * t * t + 4) / 6, b3 = t * t * t / 6, b2 = 1 - b0 - b1 - b3
-    const k = j * n + i, row = q => a0 * data[q - 1] + a1 * data[q] + a2 * data[q + 1] + a3 * data[q + 2]
-    return b0 * row(k - n) + b1 * row(k) + b2 * row(k + n) + b3 * row(k + 2 * n)
+    const p = 1 - s, a0 = p * p * p / 6, a1 = (3 * s * s * s - 6 * s * s + 4) / 6, a3 = s * s * s / 6, a2 = 1 - a0 - a1 - a3
+    const q = 1 - t, b0 = q * q * q / 6, b1 = (3 * t * t * t - 6 * t * t + 4) / 6, b3 = t * t * t / 6, b2 = 1 - b0 - b1 - b3
+    const k = j * n + i - 1, a = k - n, c = k + n, d = c + n // written out, because this is asked millions of times
+    return b0 * (a0 * data[a] + a1 * data[a + 1] + a2 * data[a + 2] + a3 * data[a + 3]) + b1 * (a0 * data[k] + a1 * data[k + 1] + a2 * data[k + 2] + a3 * data[k + 3])
+      + b2 * (a0 * data[c] + a1 * data[c + 1] + a2 * data[c + 2] + a3 * data[c + 3]) + b3 * (a0 * data[d] + a1 * data[d + 1] + a2 * data[d + 2] + a3 * data[d + 3])
   }
   /** The slope, dh/dx and dh/dz. */
   slope(x, z, reach = this.cell) {
@@ -95,19 +96,21 @@ export function erode(grid, { fixed, lift, inflow, steps, pace, gentle, creep = 
   // Water does not know about our grid: each cell prefers some directions a little, so that valleys do not run along rows
   const taste = new Float32Array(256 * 8)
   for (let i = 0; i < taste.length; i++) taste[i] = (0.72 + 0.56 * unit2(i, 77)) / FAR[i & 7]
+  const own = new Uint16Array(size), off = Int32Array.from(DX, (x, d) => x + DY[d] * n), wide = Float32Array.from(FAR, f => f * cell)
+  for (let k = 0; k < size; k++) own[k] = (hash2(k, 5) & 255) * 8
   for (let step = 0; step <= steps; step++) {
     if (step % openEvery === 0 || step === steps) open(h, n, fixed)
     for (let k = 0; k < size; k++) {
       down[k] = k
       if (fixed[k]) continue
-      const here = h[k], own = (hash2(k, 5) & 255) * 8
-      let best = 0
-      const x = k % n, rim = k < n || k >= size - n || x === 0 || x === n - 1
+      const here = h[k], mine = own[k], x = k % n, rim = k < n || k >= size - n || x === 0 || x === n - 1
+      let best = 0, to = -1
       for (let d = 0; d < 8; d++) {
         if (rim && (x + DX[d] < 0 || x + DX[d] >= n || k + DY[d] * n < 0 || k + DY[d] * n >= size)) continue
-        const q = k + DX[d] + DY[d] * n, s = (here - h[q]) * taste[own + d]
-        if (s > best) { best = s; down[k] = q; far[k] = FAR[d] * cell }
+        const s = (here - h[k + off[d]]) * taste[mine + d]
+        if (s > best) { best = s; to = d }
       }
+      if (to >= 0) { down[k] = k + off[to]; far[k] = wide[to] }
     }
     count.fill(0)
     for (let k = 0; k < size; k++) if (down[k] !== k) count[down[k] + 1]++

@@ -119,8 +119,9 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
   // The country around it
   const places = findPlaces(land, { x: middle[0], z: middle[1] }, seed, 44)
   const roads = joinPlaces(land, [[middle[0], middle[1], size], ...places], seed)
+  const inTown = [Infinity, Infinity, -Infinity, -Infinity]; for (const s of streets) if (s !== lane) for (const [x, z] of s.points) { inTown[0] = Math.min(inTown[0], x - 26); inTown[1] = Math.min(inTown[1], z - 26); inTown[2] = Math.max(inTown[2], x + 26); inTown[3] = Math.max(inTown[3], z + 26) }
   for (const road of roads) for (const way of [0, 1]) { // A road ends where the first street of the town begins
-    const p = way ? road.points.slice().reverse() : road.points, stop = p.findIndex(q => streets.some(s => s !== lane && s.points.some(v => Math.hypot(v[0] - q[0], v[1] - q[1]) < 26)))
+    const p = way ? road.points.slice().reverse() : road.points, stop = p.findIndex(q => q[0] > inTown[0] && q[0] < inTown[2] && q[1] > inTown[1] && q[1] < inTown[3] && streets.some(s => s !== lane && s.points.some(v => Math.hypot(v[0] - q[0], v[1] - q[1]) < 26)))
     if (stop <= 0 || Math.hypot(p[0][0] - middle[0], p[0][1] - middle[1]) < 700) continue
     const q = p[stop]
     let best = [1e9]
