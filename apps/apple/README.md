@@ -44,7 +44,7 @@ Make archives of the app for iPhone with Xcode 27 or later. An older one builds 
 | `ContrailLook` | Type, colours, `Paper` with the card, its buttons and its lines, `Icon`, `CodeLine` to type a code on, the face of the home screen, the question, and `DisplayStage`, which takes the display from home through black to a cast and back |
 | `contrail-probe` | The package without a screen, for tests |
 
-What does not need Apple's frameworks builds on Linux too, and is tested there. A round there takes seconds, and on GitHub's Macs minutes. GitHub also runs short of machines with Apple's processors, which only the job for Apple TV needs: when that one was given up, *Re-run failed jobs* tries again.
+What does not need Apple's frameworks builds on Linux too, and is tested there. A round there takes seconds, and on GitHub's Macs minutes. GitHub also runs short of machines with Apple's processors, which the jobs for Apple TV and for iPhone and iPad need: when that one was given up, *Re-run failed jobs* tries again.
 
 ```bash
 core/build-bindings.sh && apps/apple/scripts/linux-core.sh && swift test --package-path apps/apple/ContrailKit
@@ -94,8 +94,8 @@ None of this has been tried yet.
 | The same before iOS 27 | It opens the system's question with Contrail chosen. In Xcode, attach to `ContrailBroadcast` while it sends and read its memory: the system ends it at about 50 MB |
 | The scanner | Read the code of a television from the sofa, and one on a phone from close by |
 | The camera | Both sides, the phone held upright and on its side |
-| Links that open the app | They need the team in `Signing.xcconfig` and what `scripts/signing.sh` prints on the server. Then scan the code of a display with the system's camera |
-| Displays on the network | Use two devices on one Wi-Fi. A display that is there appears under *Your displays*, with *New* when it needs its code. Switch the internet off and type the code |
+| Links of contrail.sh that open the app | Those that begin with `contrail://` are tested. The others need the team in `Signing.xcconfig` and what `scripts/signing.sh` prints on the server. Then scan the code of a display with the system's camera |
+| Displays on the network | `scripts/try-nearby.sh` tries it with two apps on one Mac, but GitHub's Macs carry no Bonjour and it says so there. Run it on your own Mac, then use two devices on one Wi-Fi. A display that is there appears under *Your displays*, with *New* when it needs its code. Switch the internet off and type the code |
 | Delay | Film a stopwatch on the phone and its picture on the display together, at 240 pictures a second, and subtract |
 
 ## Good to know
