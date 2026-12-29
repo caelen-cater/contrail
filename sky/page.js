@@ -20,6 +20,7 @@ film.ready = (async () => {
   const start = performance.now(); let at = start
   film.sky = await makeSky(canvas, {
     quality: ask.get('quality') ?? 'best', fade: play ? 1500 : 0, parts: Object.fromEntries((ask.get('without') ?? '').split(',').filter(Boolean).map(name => [name, false])),
+    first: ask.has('took') ? sky => { film.sky = sky; return momentAt(0) } : null,
     lap: name => { film.took[name] = Math.round(performance.now() - at); at = performance.now() },
   })
   if (ask.has('took')) { // when the first picture stands, and what holds the page up from then on

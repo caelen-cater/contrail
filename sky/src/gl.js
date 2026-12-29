@@ -45,7 +45,7 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
   gl.linkProgram(p)
   let writes = null, places = null, images = []
   const it = {
-    p, name, get known() { return !!writes }, gone: false,
+    p, name, stage: book(gl).stage ?? '', get known() { return !!writes }, gone: false,
     check() {
       if (writes || gl.isContextLost()) return it
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
@@ -94,14 +94,30 @@ export function program(gl, vertex, fragment, name = '', caught = [], cornersOnl
   return it
 }
 
-/** Waits until every program is there, without holding up the page where the browser can say so, and names what is wrong. */
-export async function allLinked(gl, pause = () => new Promise(done => setTimeout(done, 4))) {
-  const beside = gl.getExtension('KHR_parallel_shader_compile'), { waiting } = book(gl)
-  while (waiting.length) {
-    const one = waiting[0], start = performance.now()
-    if (one.known || one.gone) { waiting.shift(); continue } // the card says nothing about a program that has been given back
-    while (beside && performance.now() - start < 20_000 && !gl.isContextLost() && !gl.getProgramParameter(one.p, beside.COMPLETION_STATUS_KHR)) await pause()
-    one.check(); waiting.shift()
+/**
+ * Waits until every program is there, without holding up the page where the browser can say so, and names what is wrong.
+ * `which` picks some of them, by the `stage` that the book was at when they were asked for.
+ */
+export async function allLinked(gl, which = () => true) {
+  const beside = gl.getExtension('KHR_parallel_shader_compile'), { waiting } = book(gl), start = performance.now()
+  for (let one; (one = waiting.find(which));) {
+    // The card says nothing about a program that has been given back.
+    while (!one.known && !one.gone && beside && performance.now() - start < 20_000 && !gl.isContextLost() && !gl.getProgramParameter(one.p, beside.COMPLETION_STATUS_KHR)) await later()
+    if (!one.gone) one.check()
+    if (waiting.includes(one)) waiting.splice(waiting.indexOf(one), 1)
+  }
+}
+const later = () => new Promise(done => setTimeout(done, 1))
+
+/** For long work in many pieces: called after each, it waits as soon as the card is three of them behind, so that a page can go on drawing. */
+export function pacer(gl) {
+  const under = []
+  return async () => {
+    under.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush()
+    if (under.length < 4) return
+    const one = under.shift(), start = performance.now(); if (!one) return
+    while (!gl.isContextLost() && performance.now() - start < 4000 && gl.clientWaitSync(one, 0, 0) === gl.TIMEOUT_EXPIRED) await later()
+    gl.deleteSync(one)
   }
 }
 

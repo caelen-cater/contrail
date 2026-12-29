@@ -255,7 +255,7 @@ export function makeVolumes(gl, billows, { grid = 320 } = {}) {
     /** How many cells the volumes have from side to side: fewer in the weaker steps. Everything is made again then. */
     ease(to) { if (to === grid) return; grid = to; work = null; shells.empty(); lamps.empty(); straight?.drop(); straight = null; for (const it of layers.values()) it.now = null },
     /** Everything that a list of layers needs, piece by piece, before it is shown. */
-    *start(list, time, light) { for (const layer of list) { const it = entry(layer); if (!it.now) yield* all(it, { time, light, less: layer.less ?? 0, clouds: true }) } },
+    *start(list, time, sun) { const light = sun.map(v => Math.round(v * 512) / 512); for (const layer of list) { const it = entry(layer); if (!it.now) yield* all(it, { time, light, less: layer.less ?? 0, clouds: true }) } },
     /**
      * Follows the light and the clouds, `pieces` at a time, or all at once when what is there would be wrong (`cold`). The
      * light is taken in steps too small to see, so that the same moment gets the same shade whatever came before.

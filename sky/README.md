@@ -17,7 +17,8 @@ import { makeSky, towards } from '…/sky/src/index.js'
 
 const sky = await makeSky(canvas, { quality: 'auto', seed: 7, parts: { world: true, flights: true, weather: true } })
                           // 'auto' | 'best' | 'good' | 'low' | 'least'. Rejects where a browser cannot draw it: show a still then.
-                          // `budget: 22` for 'auto' on a page with 30 pictures a second (11 ms a frame otherwise); `fade: 0` for a world that is there at once
+                          // `budget: 22` for 'auto' on a page with 30 pictures a second (11 ms a frame otherwise); `fade: 0` for a world that is there at once;
+                          // `first: moment`: that picture is made during the start, in slices, and stands on the canvas when makeSky is done
 sky.size(width, height)   // in pixels of the canvas (it sets canvas.width and height)
 sky.draw(moment)          // one frame, for any moment in any order: forwards, backwards, standing still, after a jump
 await sky.still(moment, { passes, budget, signal })   // the same picture finished with many passes, in slices of `budget` ms
@@ -63,6 +64,7 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
 - **makeSky rejects** with `error.why`: 'webgl', 'halffloat', 'small', and for quality 'auto' also 'software' (no graphics card). Show a still then.
 - **The earth is round.** The origin lies on the sea's level; the town is 26 km away and 54 m lower. `sky.places` and
   `sky.world.stand(x, z, above)` give places in metres of the picture; `fallAt(x, z)` in `src/math.js` how far the sea has fallen away.
+- **Give makeSky the `first` moment.** Without it the first `draw` makes the volumes of its clouds in one go, which holds a page up for a second.
 - A page that hides the canvas simply does not call `draw`. After more than half a second, or a far jump, a picture is built
   anew within the call, which takes as long as several frames.
 

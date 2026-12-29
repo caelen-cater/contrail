@@ -5,7 +5,7 @@
 //   world.draw(frame, target)
 import { Ground } from './draw/ground.js'
 import { WATER, Water } from './draw/water.js'
-import { WHOLE, into, program, texture, whole } from '../gl.js'
+import { allLinked, WHOLE, into, program, texture, whole } from '../gl.js'
 import { multiply, turned } from '../math.js'
 import { DICE, FIELDS, LANDUSE, MAP, MAPS, USEFUL } from './draw/common.js'
 import { Houses } from './draw/houses.js'
@@ -76,6 +76,7 @@ export class World {
     const { gl } = this, start = performance.now()
     const land = this.land = await (make ?? inWorker)(this.seed, this.how.map), n = land.maps[0].n
     this.took.make = performance.now() - start
+    await allLinked(gl) // those of the world, which nobody has waited for
     this.mapAt = new Float32Array(land.maps.flatMap(m => [m.x0, m.z0, m.cell, m.n]))
     { const m = land.maps.at(-1), long = (m.n - 1) * m.cell; this.rim = [m.x0, m.z0, m.x0 + long, m.z0 + long] }
     this.heights = texture(gl, { width: n, deep: MAPS, format: 'r32f', near: true })

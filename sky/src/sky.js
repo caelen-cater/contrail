@@ -8,7 +8,7 @@ import { makeAircraft } from './flights/aircraft.js'
 import { makeGather } from './gather.js'
 import { makeGrain } from './flights/grain.js'
 import { makeTrails, QUALITY as TRAILS } from './flights/trail.js'
-import { allLinked, book, flat, prepare, program, target, texture, whole, WHOLE } from './gl.js'
+import { allLinked, book, flat, pacer, prepare, program, target, texture, whole, WHOLE } from './gl.js'
 import { lightOf } from './light.js'
 import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
 import { makeGlare, makePicture } from './picture.js'
@@ -50,9 +50,11 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   let q = QUALITY[name]
   gl.disable(gl.DITHER)
 
-  // Everything asks for its shaders first, so that the card can make them beside the page.
-  const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`, far = makeFar(gl, q.world, seed)
-  const clouds = makeClouds(gl, air), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), gather = makeGather(gl, common), billows = makeBillows(gl), volumes = makeVolumes(gl, billows, { grid: q.grid }), ice = makeIce(gl), heaven = makeHeaven(gl, { source: common }), noise = makeGrain(gl)
+  // Everything asks for its shaders first, so that the card can make them beside the page: those of the patterns, then
+  // those of the first picture, and last those of the world, which comes later.
+  const air = makeAir(gl, { step: q.air }), common = `${air.source} ${CLOUDS} ${MORE}`, list = book(gl); list.stage = 'pattern'
+  const far = makeFar(gl, q.world, seed), billows = makeBillows(gl), ice = makeIce(gl), noise = makeGrain(gl); list.stage = ''
+  const clouds = makeClouds(gl, air), picture = makePicture(gl, { source: `${common} ${FAR} ${FAR_GROUND}` }), glare = makeGlare(gl, q.glare), copy = program(gl, WHOLE, COPY, 'copy'), gather = makeGather(gl, common), heaven = makeHeaven(gl, { source: common }), volumes = makeVolumes(gl, billows, { grid: q.grid })
   const blue = texture(gl, { width: 64, format: 'r8', near: true, repeat: true, data: Uint8Array.from(atob(BLUE), c => c.charCodeAt(0)) })
   const two = more => target(gl, ['rgba16f', 'rgba16f'], more), pair = () => [two(), two()]
   // What gathers has two pictures, the one of now and the one before, and a small one with the new rays of a frame.
@@ -61,16 +63,17 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   let over = null, idle = 0, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], cloudSize = [0, 0], stopped = false
   const everything = { source: common, values: () => shared }, below = { source: `${common} ${LAID}`, corners: `${common} uniform float worldThere;`, values: () => shared }
   const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null, mist = has.weather ? makeMist(gl, { source: `${common} ${FAR}` }) : null, lightning = has.weather ? makeLightning(gl, everything) : null
-  const world = has.world ? new World(gl, { air: below, step: q.world, seed }) : null
+  list.stage = 'world'; const world = has.world ? new World(gl, { air: below, step: q.world, seed }) : null; list.stage = ''
   let since = 0 // when the world was there; it takes a second and a half to come in
   if (world) world.ready.then(() => { since = performance.now() })
   lap('asked'); await pause()
-  await allLinked(gl, pause); lap('shaders')
-  ice.make(); heaven.make(); await pause()
-  for (const _ of far.make()) await pause()
-  for (const _ of billows.make()) await pause()
-  for (const _ of noise.make()) await pause()
-  lap('noise')
+  const patterns = async () => {
+    await allLinked(gl, it => it.stage === 'pattern')
+    const pace = pacer(gl); ice.make(); await pace()
+    for (const it of [far, billows, noise]) for (const _ of it.make()) await pace()
+    lap('patterns')
+  }
+  await Promise.all([patterns(), allLinked(gl, it => it.stage !== 'world')]); heaven.make(); lap('shaders')
 
   const WAVES = 61000, arrays = Object.fromEntries(['cloudBox', 'cloudPart', 'cloudForm', 'cloudLook', 'cloudWind', 'cloudFade', 'cloudMoved'].map(name => [name, new Float32Array(4 * MOST)]))
   /** The layers of cloud, from the lowest to the highest, as the shaders want them. */
@@ -295,6 +298,8 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const strange = weather => last.weather && complete(weather, seed).layers.some(it => (it.less ?? 0) < 150 && !last.weather.layers.some(o => o.key === it.key))
   const cameFar = moment => { const { time = 0, camera: { position, forward }, sun } = moment, ratio = last ? lightOf(moment).exposure / last.exposure : 1; return !last || strange(moment.weather) || dot(unit(sun.towards), last.sun) < 0.97 || ratio > 2.2 || ratio < 0.45 || Math.abs(time - last.time) > 0.6 || long(less(position, last.position)) > Math.max(400, 0.2 * heightOf(position)) || dot(unit(forward), last.forward) < 0.92 }
 
+  const remember = frame => Object.assign(last, { position: [...frame.camera.position], time: frame.time, weather: frame.weather, forward: frame.camera.forward, sun: frame.sun.towards, exposure: frame.camera.exposure })
+
   let places = null
   const sky = {
     get quality() { return name },
@@ -324,7 +329,20 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
         for (let i = cold && frame.flights.length ? q.often * q.often : 1; i > 0; i--) { drawTrails(frame); if (i > 1) turns++ }
         compose(frame, [0, 0, 0]); finish(frame)
       }
-      Object.assign(last, { position: [...frame.camera.position], time: frame.time, weather: frame.weather, forward: frame.camera.forward, sun: frame.sun.towards, exposure: frame.camera.exposure })
+      remember(frame)
+    },
+    /** The first picture of a moment, made in slices, so that a page goes on meanwhile. After it `draw` begins with what has gathered. */
+    async open(moment) {
+      if (!able()) return
+      const pace = pacer(gl), early = frameOf(moment)
+      for (const _ of volumes.start(early.weather.layers.slice(0, MOST), early.time, give(early).keyFlat)) await pace()
+      if (!able()) return
+      const frame = begin(moment, true); let warm = 0
+      do { castClouds(frame); settleClouds(); await pace() } while (++warm < often * often)
+      for (let i = COLD; i > 0; i--) { drawLand(frame, true); gatherLand(); await pace() }
+      for (let i = frame.flights.length ? q.often * q.often : 1; i > 0; i--) { drawTrails(frame); if (i > 1) turns++; if (i % 4 === 0) await pace() }
+      if (!able()) return
+      compose(frame, [0, 0, 0]); finish(frame); remember(frame)
     },
     /** The same picture, finished with many passes that each look a little beside the last, a slice at a time. */
     async still(moment, { passes = 16, budget = 12, signal } = {}) {
@@ -385,9 +403,9 @@ function makeJudge(card, budget) {
 
 /**
  * Makes a sky on a canvas; index.d.ts says what it can do and README.md what a moment is. `budget`: how many ms a frame may
- * take the card, for quality 'auto'. `fade`: in how many ms the world below comes in once it is there.
+ * take the card, for quality 'auto'. `first`: the moment that the first picture shows, which is then made during the start. `fade`: in how many ms the world below comes in once it is there.
  */
-export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, fade = 1500, budget = 11, pause = breath, lap = () => {} } = {}) {
+export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, fade = 1500, budget = 11, first = null, pause = breath, lap = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
   if (!gl) throw refuse('webgl', 'This browser has no WebGL 2')
   if (!prepare(gl)) throw refuse('halffloat', 'This browser cannot draw into half floats')
@@ -399,6 +417,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const whole = new Promise(done => { arrived = done })
   const start = async () => {
     const one = await build(canvas, gl, { name: core?.quality ?? judge?.step ?? quality, seed, parts, fade, pause, lap })
+    if (first && !shown && !stopped) { await one.open(typeof first === 'function' ? first(one) : first); lap('first') }
     if (stopped) return one.stop()
     core = one; core.watch = watching; one.whole.then(() => { if (source) one.screen(source); arrived() })
   }
