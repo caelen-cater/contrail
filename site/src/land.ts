@@ -133,6 +133,11 @@ addEventListener('resize', measure)
 addEventListener('load', measure)
 void document.fonts?.ready.then(measure)
 calm.addEventListener?.('change', measure)
+// What takes the keyboard is brought into the window. A browser does that by itself, but not every one does it for what stands in a part that is held still.
+addEventListener('focusin', event => {
+  const el = event.target as HTMLElement | null, box = el?.getBoundingClientRect()
+  if (el && box && (box.bottom < 0 || box.top > height)) el.scrollIntoView({ block: 'center', behavior: 'auto' })
+})
 root.classList.add('ready')
 
 // The sky is fetched when the page has nothing else to do, and never before the box for the code works.

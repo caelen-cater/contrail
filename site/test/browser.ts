@@ -329,8 +329,9 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     await page.evaluate(y => scrollTo(0, y), top - height * 0.8)
     await page.waitForTimeout(200)
     const early = await cut()
-    const length = await page.evaluate(() => document.querySelector<HTMLElement>('#route')!.offsetHeight)
-    await page.evaluate(y => scrollTo(0, y), top + length * 0.5)
+    // To where the part is let go, if it is held still, and to where its drawing has nearly left the window, if it is read as a page.
+    const end = await page.evaluate(() => { const leg = document.querySelector<HTMLElement>('#route')!; return leg.offsetTop + leg.offsetHeight - innerHeight * (leg.classList.contains('held') ? 1 : 0.3) })
+    await page.evaluate(y => scrollTo(0, y), end)
     await page.waitForTimeout(200)
     assert.ok(early < 0.5, `the trail was drawn before it was seen: ${early}`)
     assert.ok(await cut() >= 1, 'the trail did not reach the display')
