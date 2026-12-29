@@ -1,7 +1,7 @@
 // The landing page: the code, and one flight from the edge of space down to a lit room, on which the page says
 // what Contrail is. The code works before any of this has run; the flight begins when the page is otherwise idle.
 import { startCode } from './code-field.ts'
-import { keysOf, stateAt, ramp, type Key } from './flight.ts'
+import { indexOf, keysOf, ramp, stateAt, stations, type Key } from './flight.ts'
 import { startGround } from './ground.ts'
 import { showKnown } from './known.ts'
 import type { Stage } from './stage.ts'
@@ -20,6 +20,8 @@ void document.fonts?.ready.then(() => {
 const air = document.querySelector<HTMLElement>('.air')
 const craft = air?.querySelector<HTMLElement>('.air-craft') ?? null
 const again = document.querySelector<HTMLElement>('.again')
+const wall = document.querySelector<HTMLElement>('.wall')
+const ROOM = indexOf('room')
 const ground = startGround(calm)
 let stage: Stage | null = null
 let keys: Key[] = []
@@ -61,6 +63,13 @@ function paint(): void {
     // With less motion the pictures stand still and one is exchanged for the next.
     if (calm.matches) { state.mix = state.mix < 0.5 ? 0 : 1; state.through = () => 0 }
     stage?.paint(state)
+    // In the room the display on the wall is the picture's own: the page lays the display's face exactly over it.
+    const screen = stations[ROOM]?.screen?.[state.tall ? 'tall' : 'wide']
+    if (wall && stage && screen && (state.to === ROOM || state.from === ROOM)) {
+      const [x, top, wide] = stage.where(ROOM, screen, state)
+      root.classList.add('roomy')
+      wall.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) scale(${(wide / 640).toFixed(4)})`
+    } else root.classList.remove('roomy')
   }
   if (craft && start) {
     // The aircraft climbs out of the light at the edge of the world, crosses the sky while its name is explained, and is gone.

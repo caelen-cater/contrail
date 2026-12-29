@@ -94,7 +94,7 @@ for (const name of ['site.css', 'paper.css', 'land.css']) {
   await Bun.write(join(dist, name), styles)
 }
 const built = await Bun.build({
-  entrypoints: [...sheets, join(here, 'src/main.ts'), join(here, 'src/land.ts'), join(here, 'src/reading.ts'), join(here, 'src/lost.ts')],
+  entrypoints: [...sheets, join(here, 'src/land.ts'), join(here, 'src/reading.ts'), join(here, 'src/lost.ts')],
   outdir: dist,
   naming: { entry: 'assets/[name].[hash].[ext]', chunk: 'assets/[name].[hash].[ext]' },
   external: ['/assets/*'],
@@ -154,7 +154,7 @@ const tested = `<ul class="tested"><li><b>Apps that send, in testing:</b> ${name
 
 const fill: Record<string, string> = {
   stills, tested,
-  css: made('site'), first: common.first, main: made('main'), land: madeAs('land', '.css'), landjs: madeAs('land', '.js'),
+  css: made('site'), first: common.first, land: madeAs('land', '.css'), landjs: madeAs('land', '.js'),
   paper: made('paper'), reading: made('reading'), lost: made('lost'),
   font: asset('contrail-sans.woff2'),
   key: renderKey(platforms),

@@ -619,8 +619,13 @@ figure.code .s, figure.code .k { color: var(--mark-1-on-ink); }
 .flown .last { --gap: 0vh; }
 .flown .last .approach { display: block; height: 95vh; }
 .flown .last .leg-in { min-height: 100vh; min-height: 100svh; margin: 0 auto; align-content: center; padding: clamp(4.5rem, 10vh, 6rem) 0 2rem; }
-/* In the room the display on the wall is the picture's own, and the page lays its face over it (land.ts). */
-.flown.roomy .wall { visibility: hidden; }
+/* In the room the display on the wall is the picture's own, and the page lays its face exactly over it (land.ts).
+   The words stand beside it on the wall, or under it in a tall window. */
+.roomy .wall { position: fixed; left: 0; top: 0; width: 640px; max-width: none; margin: 0; transform-origin: 0 0; }
+.roomy .wall .frame { padding: 5px; border-radius: 6px; box-shadow: none; }
+.roomy .last .leg-in { justify-items: start; align-content: center; }
+.roomy .last-words { width: min(100%, 29rem); }
+@media (orientation: portrait) { .roomy .last .leg-in { align-content: end; padding-bottom: 3rem; } }
 .last footer { width: var(--col); margin: 0 auto; padding: 2.25rem 0 max(2rem, env(safe-area-inset-bottom)); font-size: .9375rem; }
 .flown .last footer { opacity: var(--said, 1); }
 .last footer .logo svg { height: 1.75rem; }

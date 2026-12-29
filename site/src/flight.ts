@@ -27,6 +27,8 @@ export interface Station {
   dim: { wide: number; tall: number }
   /** How far the camera moves on into the picture while it is shown. */
   travel: number
+  /** Where the display on the wall is in the picture, as shares of it: left, top, width, height. */
+  screen?: { wide: [number, number, number, number]; tall: [number, number, number, number] }
   says: string
 }
 /** A place of the scroll, in pixels, at which a station is fully there. Two keys of one station are a hold. */
