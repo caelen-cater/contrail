@@ -91,7 +91,11 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   thins the clouds where the weather is better, so that nobody sees them repeat.
 - **The film** (`picture.js`, `light.js`): the camera opens for the height of the sun and a little for what it sees, worked out from this very
   picture, so it never lags; glare; a curve in which bright colours run into each other.
+- **Clouds and land take turns** while the camera moves: one of the two is drawn in a frame, the other is moved to where the camera is now, by its
+  own distances. When everything rushes by, both are drawn.
 - **On a fast way down** what was before is of little use: then more rays are sent, and nothing is looked back at.
+- **What a frame has missed stays**: a hull a kilometre away is lower than a pixel. What has gathered at the same distance is kept, whatever the
+  neighbours of this frame say. While the light changes quickly, as at a sunset, every pixel of a cloud learns it at the same time.
 - **A camera that stands still** gets a new picture of clouds and land over five or six frames, a part of it in each. Aircraft go on in every
   frame, and between two pictures the wind takes the clouds along.
 - **Steps**: `best`, `good`, `low`, `least` (`QUALITY` in `sky.js`). With 'auto' the step follows from how long the card is busy: down at once, up slowly,
@@ -106,13 +110,24 @@ cloud, ice, mist, what falls, sun, moon and stars; `world/` the land and what st
 - No shader may ask for more than 16 textures: many cards have no more. `gl.js` refuses it everywhere. The ground has 16, so whoever adds
   one to the text that all share has to take one away.
 - `node e2e/graphics/sky.mjs chromium` draws the main views small, without a graphics card, and compares them with `test/`; `--keep` writes
-  those anew. `.github/workflows/sky.yml` does it for every change, in Chromium and in WebKit.
+  those anew. `.github/workflows/sky.yml` does it for every change, in Chromium, WebKit and Firefox.
 - `gh workflow run film.yml -f folder=sky -f shots=bay,cost-bay-good -f machine=macos-15` films views and measures them on a real card.
   `cost-*` in `shots.json` are for the numbers, `small-*` for machines without a card. More words for the address are in `page.js`.
 
 ## What it costs
 
 Not measured on a graphics card yet since the parts were joined.
+
+## What is weak
+
+- The sea is flat: its waves are light and not shape. Below some 30 m above the water one misses their height.
+- Houses are one form in many sizes, good from 40 m and a toy from 15 m. The house at the end is built by hand and holds to 10 m.
+- Leaves are drawn or not, never half. Right after a jump, or while the camera passes trees close by, their rims sparkle a little until enough has gathered.
+- On a very fast way down through clouds their heads are softer than from a slow camera.
+- Beyond 110 to 230 km, and from above 45 to 90 km, clouds are a pattern on the earth and no longer bodies.
+- `journey` and its stations were made for seed 7. Other seeds give other lands, with places that are only known once the world is there.
+- The first visit waits for the shaders. Give a still until `makeSky` is done.
+- Tried in Chromium (Metal on a Mac, and in software), WebKit and Firefox (in software). Not on a telephone and not on Windows.
 
 ## Licences
 
