@@ -247,18 +247,30 @@ const steps: Record<string, () => Promise<string | void>> = {
   },
 
   async 'stop in the notification, while the display still asks'() {
-    await atTheDisplayAsAStranger()
-    await phone.tap('Share this screen')
-    await phone.agreeToFilm()
-    // This display has no buttons to press, so it may show a number.
-    await phone.scene('approve', 'number')
-    await tv.waitFor('the question', ({ approval }) => approval !== null, 60_000)
-    // The keyboard for the number comes up at about the same time, and can take them away once more.
     const asking = 'Putting your screen on Kitchen TV'
-    for (let i = 0; i < 3; i++) {
-      await notifications(asking)
-      await Bun.sleep(1500)
-      if ((await phone.nodes()).some(node => node.text === asking)) break
+    const askAndLook = async () => {
+      await atTheDisplayAsAStranger()
+      await phone.tap('Share this screen')
+      await phone.agreeToFilm()
+      // This display has no buttons to press, so it may show a number.
+      await phone.scene('approve', 'number')
+      await tv.waitFor('the question', ({ approval }) => approval !== null, 60_000)
+      // The keyboard for the number comes up at about the same time, and can take them away once more.
+      for (let i = 0; i < 3; i++) {
+        await notifications(asking)
+        await Bun.sleep(1500)
+        if ((await phone.nodes()).some(node => node.text === asking)) break
+      }
+    }
+    try { await askAndLook() } catch (error) {
+      // A display asks for a minute. An emulator that needs longer to show its notifications gets a second one.
+      if ((await tv.status()).approval !== null) throw error
+      console.log('      the question had gone before the notification was seen, so it is asked once more')
+      await phone.shell('cmd', 'statusbar', 'collapse')
+      await phone.say('home')
+      await phone.scene('home')
+      await phone.front()
+      await askAndLook()
     }
     await phone.picture('notification-asking')
     if (!(await phone.nodes()).some(node => /^Stop$/i.test(node.text))) await phone.tap(/^Expand/i).catch(() => {})
