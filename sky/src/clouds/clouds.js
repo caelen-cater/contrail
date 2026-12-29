@@ -208,7 +208,7 @@ void main() {
     float tones[8]; float spread = 1.0, wane = mix(0.52, 0.44, smoothstep(0.75, 0.98, cosine));
     for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= mix(0.52, 0.70, smoothstep(0.1, 0.9, cosine)); } // thrown on a few times, light still goes mostly forwards: that is the bright rim against the sun
     // The light at the bottom and at the top of the layer, there where the ray is.
-    vec3 dim = cloudOver.x > 0.0 ? seepAt(eye) * PI * 0.9 : vec3(0.0); float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under, west;
+    vec3 dim = cloudOver.x > 0.0 ? seepAt(eye) * PI * 0.9 : vec3(0.0); float known = -1e9; int knownOf = -1; vec3 sunLow, sunHigh, overLow, overHigh, under, west; float thin_ = 1.0;
 
     float t = start + luck * (within < 0 ? max(12.0, start * 0.004) : 2.5), before = start, cloud = -1.0;
     // Where the ray goes through that vapour, the nearest first.
@@ -264,6 +264,8 @@ void main() {
           if (k == 0) { sunLow = sun_; overLow = over_; } else { sunHigh = sun_; overHigh = over_; }
         }
         under = skyAt(low, -up) * mix(1.0, cloudOver.y, cloudOver.x);
+        // No grey sky is one grey: where a cover is thinner, more light comes through, for miles.
+        if (cloudOver.x > 0.3) { float w = dot(textureLod(billows, vec3(q.x / 32000.0, 0.21 + 0.17 * float(n), q.z / 32000.0) + vec3(0.13, 0.0, 0.41), 0.0), vec4(0.48, 0.30, 0.15, 0.07)); thin_ = mix(1.0, mix(0.60, 1.34, smoothstep(0.60, 0.86, w)), smoothstep(0.3, 0.9, cloudOver.x)); }
         // When the sun is low or gone, the brightest light comes from the side, from where it has set.
         float high_ = dot(up, sunTo), gone = smoothstep(0.14, -0.03, high_) * (1.0 - cloudOver.x); west = gone > 0.0 ? skyAt(low, normalize(sunTo - up * high_ + up * 0.12)) * gone : vec3(0.0); if (townLight > 0.0) under += townsAt(low, max(y, 200.0));
       }
@@ -284,7 +286,7 @@ void main() {
       // closed cover comes all the light that falls on its top, and what hangs below another layer has what seeps through that.
       vec3 warm = mix(sun, grey * vec3(0.97, 1.0, 1.05), mix(0.26, 0.85, smoothstep(0.05, 0.45, keyFlat.y))), source = over * lone * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(mix(grey * vec3(0.94, 0.98, 1.1), warm, smoothstep(0.02, 0.3, keyFlat.y)), dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
         + mix(mix(sky, dim, cloudOver.x), sky, over) * lit.g * mix(0.25, 0.17, smoothstep(0.08, 0.4, keyFlat.y)) * open + under * lit.b * 0.16 * open + west * (0.022 + 0.05 * lit.g + 0.055 * lit.b) * (0.4 + 0.6 * open);
-      source = mix(source, dot(source, vec3(0.3, 0.5, 0.2)) * vec3(0.94, 1.0, 1.07), 0.82 * closed) * mix(1.0, mix(0.5, 1.0, over), closed);
+      source = mix(source, dot(source, vec3(0.3, 0.5, 0.2)) * vec3(0.94, 1.0, 1.07), 0.82 * closed) * mix(1.0, mix(0.5, 1.0, over) * thin_, closed);
       source *= mix(vec3(1.0), vec3(1.56, 1.53, 1.49), smoothstep(0.12, 0.5, keyFlat.y) * (1.0 - cloudOver.x)); // by day clouds are the whitest thing there is
       source *= mix(1.0, (1.28 - 0.36 * pockets + 0.25 * crease) * (1.0 + 0.2 * cosine), deep_ * (1.0 - smoothstep(ahead, ahead * 3.0, t))); // within: slow light and dark, and brighter where the sun is
       float left = exp(-dense * stride);
