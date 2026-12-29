@@ -21,9 +21,6 @@ const server = Bun.serve({
 const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] })
 
 const SCENES = ['hour=16&weather=2&cloud=42', 'hour=16&view=above', 'hour=18.6&weather=2&cloud=42', 'hour=21.6&weather=2&cloud=42', 'hour=14&weather=3&cloud=100', 'hour=14&weather=63&cloud=100', 'hour=14&weather=73&cloud=100', 'hour=16&weather=95&cloud=80', 'hour=18.6&view=above']
-// As a display does it, and then the steps one by one for the views that are seen most, to know what each takes here
-const TRIES = [...SCENES, ...['good', 'low', 'least'].flatMap(quality => [SCENES[0], SCENES[1], SCENES[5]].map(scene => `${scene}&motion=full&quality=${quality}`))]
-
 /** From one frame that was drawn to the next, for some seconds, and the longest time that the page was busy. */
 const watch = (page: Page): Promise<{ gaps: number[]; long: number }> => page.evaluate(async seconds => {
   const { drawArrays } = WebGL2RenderingContext.prototype, gaps: number[] = []
@@ -62,7 +59,7 @@ const bare = async (): Promise<void> => {
 }
 
 await bare()
-for (const query of TRIES) {
+for (const query of SCENES) {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
   page.on('pageerror', error => console.log(`  ${error}`))
   page.on('console', line => { if (line.type() === 'error' || line.text().startsWith('sky:')) console.log(`  ${line.text().slice(0, 300)}`) })
