@@ -6,7 +6,7 @@
 const CLOCK = 'clock=24'
 export const STILLS = Object.entries({
   sky: `hour=18.5&weather=partly&cloud=40&t=4240&${CLOCK}`,
-  'sky-day': `hour=14.2&weather=partly&cloud=52&t=5220&${CLOCK}`,
+  'sky-day': `hour=14.2&weather=partly&cloud=52&t=5600&${CLOCK}`,
   'sky-night': `hour=21.4&weather=few&t=8420&temp=11&${CLOCK}`,
   'sky-above': `view=above&hour=15.4&weather=partly&t=1440&${CLOCK}`,
   'sky-above-evening': `view=above&hour=18.55&weather=partly&t=4100&${CLOCK}`,
