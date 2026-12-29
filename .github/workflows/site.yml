@@ -93,6 +93,10 @@ jobs:
           bun tools/serve.ts 4400 &
           sleep 3
           base=http://127.0.0.1:4400
+          NOFILM=1 node tools/film.mjs $base look/pace-desk-living 1280 720 sky=auto 6
+          NOFILM=1 node tools/film.mjs $base look/pace-desk-stills 1280 720 sky=off 6
+          NOFILM=1 node tools/film.mjs $base look/pace-phone-living 390 844 sky=auto 6
+          NOFILM=1 node tools/film.mjs $base look/pace-phone-stills 390 844 sky=off 6
           node tools/film.mjs $base look/film-desk 1280 720 sky=auto 6
           node tools/film.mjs $base look/film-phone 390 844 sky=auto 6
           SETTLE=1200 node tools/shots.mjs $base look/desk desk p n:40 sky=auto

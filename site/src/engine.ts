@@ -43,10 +43,14 @@ export interface Living extends Stage {
 
 /** How many pixels the picture may have: the engine draws its dear parts smaller still, by its own step. */
 const MOST = { desk: 1.7e6, hand: 1.2e6 }
-/** Milliseconds between two pictures while nothing moves, and after half a minute in which nobody has moved the page. */
-const AT_REST = 1000 / 24, ASLEEP = 1000 / 15
-/** Milliseconds of the card that a frame may cost. Above it the engine takes a plainer step, and on the plainest the stills come back. */
-const BUDGET = 13
+/** Milliseconds between two pictures while the page moves, while nothing moves, and after half a minute in which nobody has moved the page. */
+const MOVING = 1000 / 31, AT_REST = 1000 / 24, ASLEEP = 1000 / 15
+/**
+ * Milliseconds of the card that a frame may cost. Above it the engine takes a plainer step, and on the plainest the
+ * stills come back. The sky is far away and moves slowly, so thirty sharp pictures a second serve it better than sixty
+ * soft ones: with the budget of sixty a card that could draw a fine sky was held to a small picture, enlarged.
+ */
+const BUDGET = 20
 /** Pictures a second that are drawn unseen before it takes over, and how many of the place where the page rests it wants first: the engine is sharp after ten. */
 const UNSEEN = 1000 / 14, CALM = 12
 /** Milliseconds for which a key or a turn of the wheel keeps the start waiting, and for which the card may be gone before the stills stay for good. */
@@ -121,7 +125,7 @@ export function makeLiving(air: HTMLElement, stills: Stills, calm: MediaQueryLis
     if (covered || (shown <= 0 && drawn)) { last = 0; return }
     const moving = key !== drawn
     if (moving) touched = now
-    if (!moving && now - last < (now - touched > 30_000 ? ASLEEP : AT_REST)) return
+    if (now - last < (moving ? MOVING : now - touched > 30_000 ? ASLEEP : AT_REST) - 2) return
     const passed = last ? Math.min(0.1, (now - last) / 1000) : 0
     clock += passed
     last = now

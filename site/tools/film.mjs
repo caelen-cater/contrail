@@ -8,7 +8,8 @@ const { chromium } = createRequire(process.env.PLAYWRIGHT ?? '/opt/')('playwrigh
 const [base, out, w, h, query = '', step = '8'] = process.argv.slice(2)
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch(process.env.CARD ? { args: ['--ignore-gpu-blocklist', '--enable-gpu', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] } : {})
-const context = await browser.newContext({ viewport: { width: +w, height: +h }, recordVideo: { dir: out, size: { width: +w, height: +h } } })
+// NOFILM=1 only measures: recording a video costs the machine frames of its own.
+const context = await browser.newContext({ viewport: { width: +w, height: +h }, ...(process.env.NOFILM ? {} : { recordVideo: { dir: out, size: { width: +w, height: +h } } }) })
 const page = await context.newPage()
 page.on('pageerror', error => console.log('error:', String(error)))
 await page.goto(`${base}/?${query}`)

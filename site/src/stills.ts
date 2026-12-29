@@ -50,7 +50,8 @@ export function makeStills(air: HTMLElement): Stills {
   function paint(state: State): void {
     const form = state.tall ? 'tall' : 'wide'
     // The one behind is fetched too, for whoever goes back up the page from where a jump has put them.
-    for (let i = Math.max(0, state.from - 1); i <= Math.min(stations.length - 1, Math.max(state.to, state.from) + AHEAD); i++) fetch(i, state.tall)
+    // Not while the living sky is the picture: decoding a large still that nobody sees is work the scroll can do without.
+    if (!resting) for (let i = Math.max(0, state.from - 1); i <= Math.min(stations.length - 1, Math.max(state.to, state.from) + AHEAD); i++) fetch(i, state.tall)
     const leaving = state.from === state.to ? 0 : state.mix
     // What is between two pictures: the air of the one, turning into the air of the other.
     const a = hazes[state.from]!, b = hazes[state.to]!
