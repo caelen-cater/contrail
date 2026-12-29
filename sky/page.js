@@ -1,13 +1,15 @@
 // Plays one of the shots: index.html?shot=beside. For the film tool it waits to be asked for each picture.
 // More words for the address: quality=best|good|low|least, crop=x,y (a piece of the picture of 1920 by 1080 at its full
-// size), without=world,flights,weather, sound (looks after every pass for pixels that are no number), took (what the start costs), each=8 (so many pictures in one go, to measure).
-import { makeSky } from './src/index.js'
+// size), without=world,flights,weather, sound (looks after every pass for pixels that are no number), took (what the start costs), each=8 (so many pictures in one go, to measure),
+// near=0.75,2 (the share of the pixels and the samples that land close by gets in every step).
+import { makeSky, QUALITY } from './src/index.js'
 import { SHOTS } from './shots.js'
 
 const ask = new URLSearchParams(location.search), canvas = document.querySelector('canvas')
 const play = !navigator.webdriver || ask.has('play'), scale = play ? devicePixelRatio : 1, width = Number(ask.get('w') ?? Math.round(innerWidth * scale)), height = Number(ask.get('h') ?? Math.round(innerHeight * scale))
 canvas.width = width; canvas.height = height
 
+if (ask.has('near')) for (const step of Object.values(QUALITY)) step.near = ask.get('near').split(',').map(Number)
 const film = { canvas, took: {}, view: ask.get('shot') ?? 'beside' }
 const momentAt = t => {
   const moment = SHOTS[film.view](t, film.sky)
