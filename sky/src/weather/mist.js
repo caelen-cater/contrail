@@ -34,7 +34,9 @@ float bank(vec2 at, float size) { vec4 a = swells(at, 5200.0, size), b = swells(
 
 void main() {
   float long_ = length(way); vec3 ray = way / long_; float mu = dot(ray, eyeUp.xyz), h = eyeUp.w * 1e-3, cosine = dot(ray, keyTo);
-  float far = textureLod(farthest, uv, 0.0).r * 1e3; if (far > 3e6) far = 1e7;
+  // A single pixel that is far nearer or farther than all beside it is a leaf or a rim: it goes with its neighbours, or it would be a dot in the fog.
+  vec2 one = 1.0 / vec2(textureSize(farthest, 0)); vec4 round_ = vec4(textureLod(farthest, uv + vec2(one.x, 0.0), 0.0).r, textureLod(farthest, uv - vec2(one.x, 0.0), 0.0).r, textureLod(farthest, uv + vec2(0.0, one.y), 0.0).r, textureLod(farthest, uv - vec2(0.0, one.y), 0.0).r);
+  float far = clamp(textureLod(farthest, uv, 0.0).r, min(min(round_.x, round_.y), min(round_.z, round_.w)), max(max(round_.x, round_.y), max(round_.z, round_.w))) * 1e3; if (far > 3e6) far = 1e7;
   if (mu < edgeOf(h)) far = min(far, meets(h, mu, 0.0, false) * 1e3);
   vec3 got = vec3(0.0); float left = 1.0;
 

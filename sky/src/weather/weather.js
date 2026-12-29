@@ -29,7 +29,7 @@ export function wayOf(weather, { wind, faster = 1, aside = 0 }, time) {
 const rain = amount => ({ kind: 'rain', amount }), snow = amount => ({ kind: 'snow', amount })
 /** By name: what a person would call it. `o` are options for its clouds, such as `seed`, `amount`, `living` and `hero`. */
 const NAMES = {
-  clear: () => ({ sheets: [sheet('hooks', { share: 0.25 })] }),
+  clear: () => ({ sheets: [sheet('hooks', { share: 0.3, cover: 0.12 })] }),
   scraps: o => ({ layers: [layer('cumulus', { base: 1500, amount: 0.02, tall: 0.6, ...o })], sheets: [sheet('hooks', { share: 0.8 })] }),
   fair: o => ({ layers: [layer('cumulus', { amount: 0.5, ...o })], sheets: [sheet('hooks', { share: 0.5 })] }),
   heaped: o => ({ layers: [layer('cumulus', { amount: 0.75, tall: 2.1, ...o })], sheets: [sheet('threads', { share: 0.35 })] }),
@@ -125,11 +125,20 @@ export function change(a, b, x) {
   const both = (one, two, by) => two ? { ...two, less: mix(one.less ?? 0, two.less ?? 0, by), rains: mix(one.rains ?? 0, two.rains ?? 0, by) } : null
   const layers = [...a.layers.map(it => both(it, b.layers.find(o => o.key === it.key), x) ?? less(it, gone)), ...b.layers.filter(it => !has(a.layers, it)).map(it => less(it, come))].filter(it => (it.less ?? 0) < GONE * size(it) - 1)
   const same = (one, two) => one.kind === two.kind, sheets = [...a.sheets.map(it => ({ ...it, share: mix(it.share, b.sheets.find(o => same(o, it))?.share ?? 0, x) })), ...b.sheets.filter(it => !a.sheets.some(o => same(o, it))).map(it => ({ ...it, share: it.share * x }))]
-  const falls = [...a.falls.map(it => ({ ...it, amount: mix(it.amount, b.falls.find(o => same(o, it))?.amount ?? 0, x) })), ...b.falls.filter(it => !a.falls.some(o => same(o, it))).map(it => ({ ...it, amount: it.amount * smooth(0.4, 1, x) }))]
+  const falls = [...a.falls.map(it => ({ ...it, amount: mix(it.amount, b.falls.find(o => same(o, it))?.amount ?? 0, x) })), ...b.falls.filter(it => !a.falls.some(o => same(o, it))).map(it => ({ ...it, amount: it.amount * smooth(0.6, 1, x) }))]
   // How far one sees changes as the light that is lost in a metre does.
-  const hang = (one, two) => !one && !two ? null : { ...(two ?? one), ...Object.fromEntries(Object.keys(two ?? one).filter(k => k !== 'sight' && one && two).map(k => [k, mix(one[k] ?? 0, two[k] ?? 0, x)])), sight: 1 / mix(one?.sight ? 1 / one.sight : 1e-6, two?.sight ? 1 / two.sight : 1e-6, x) }
+  const hang = (one, two) => !one && !two ? null : { ...(two ?? one), ...Object.fromEntries(Object.keys(two ?? one).filter(k => k !== 'sight' && one && two).map(k => [k, mix(one[k] ?? 0, two[k] ?? 0, x)])), sight: 1 / ((one?.sight ? 1 / one.sight : 1e-6) * (one && two ? 1 - x : 1 - smooth(0, 0.6, x)) + (two?.sight ? 1 / two.sight : 1e-6) * (one && two ? x : smooth(0.45, 1, x))) }
   const part = k => mix(a[k] ?? BASIS[k], b[k] ?? BASIS[k], x)
   return { ...b, layers, sheets, falls, fog: hang(a.fog, b.fog), veil: hang(a.veil, b.veil), haze: part('haze'), wet: part('wet'), lying: part('lying'), lightning: part('lightning'), wind: [0, 1].map(i => mix(a.wind[i], b.wind[i], x)) }
+}
+
+/** How much a sky differs from the one of a moment ago, for whoever gathers pictures: 1 is as much as one can just see happen. */
+export function paceOf(before, now) {
+  if (!before || before === now) return 0
+  const was = new Map(before.layers.map(it => [it.key, it.less ?? 0])), shares = new Map(before.sheets.map(it => [it.kind, it.share])); let most = 0
+  for (const it of now.layers) if (was.has(it.key)) most = Math.max(most, Math.abs((it.less ?? 0) - was.get(it.key)) / KINDS[it.kind].form.size)
+  for (const it of now.sheets) most = Math.max(most, Math.abs(it.share - (shares.get(it.kind) ?? 0)) * 300)
+  return most
 }
 
 /**

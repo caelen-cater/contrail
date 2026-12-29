@@ -18,7 +18,7 @@ import { layIce, makeIce } from './weather/ice.js'
 import { flashes, makeLightning, stormsOf } from './weather/lightning.js'
 import { makeMist, shaftsOf } from './weather/mist.js'
 import { makeMotes } from './weather/motes.js'
-import { complete, coverOf, wayOf } from './weather/weather.js'
+import { complete, coverOf, paceOf, wayOf } from './weather/weather.js'
 import { World } from './world/world.js'
 
 /**
@@ -162,7 +162,9 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     const { position } = frame.camera, before = last?.clouds, high = heightOf(position)
     // On a fast way down from far above, or up there, what was before is of little use, and there is little else to draw: more rays then.
     haste = before ? smooth(0.008, 0.025, long(less(position, before.position)) / Math.max(high - 3000, 1500)) : 0
-    const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)
+    // Clouds that come and go within seconds are no reason to trust the pictures before them.
+    const pace = paceOf(last?.weather, frame.weather); haste = Math.max(haste, 0.75 * smooth(0.3, 3, pace))
+    const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : pace > 1 ? Math.min(3, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)
     if (now !== often) { often = now; few.size(Math.ceil(inner[0] / often), Math.ceil(inner[1] / often)) }
     cast = { ...shared, few: [few.width, few.height], often, haste: often === 1 ? 1 : haste, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
     flat(gl); few.bind(); clouds.march.use().set(cast); whole(gl); done('clouds')
@@ -306,7 +308,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     get places() { return world?.land ? places ??= placesOf({ ...world.land, town: { ...world.land.town, y: world.heightAt(world.land.town.x, world.land.town.z) }, window: world.home?.window ?? [world.land.home.x, world.land.home.y + 1.7, world.land.home.z] }) : seed === 7 ? placesOf() : null },
     draw(moment) {
       if (!able()) return
-      const cold = cameFar(moment), { camera, time = 0 } = moment, rest = !cold && still && q.phases > 1 && sameAs(still.at, [...camera.position, ...camera.forward, camera.fov ?? 50], 1e-6) && dot(unit(moment.sun.towards), still.sun) > 1 - 2e-7
+      const cold = cameFar(moment), { camera, time = 0 } = moment, rest = !cold && still && q.phases > 1 && sameAs(still.at, [...camera.position, ...camera.forward, camera.fov ?? 50], 1e-6) && dot(unit(moment.sun.towards), still.sun) > 1 - 2e-7 && paceOf(last?.weather, complete(moment.weather, seed)) < 0.3
       still = { at: [...camera.position, ...camera.forward, camera.fov ?? 50], sun: unit(moment.sun.towards), frames: rest ? still.frames + 1 : 0 }
       let warm = 0
       const frame = begin(moment, cold)
@@ -453,7 +455,7 @@ vec3 skyInUnder(vec3 v) { vec3 open = skyIn(v); float cover = covered(eye); retu
 uniform vec2 lying; // how much snow lies on the land, and how wet it is
 vec3 weathered(vec3 c, float much, float patch_) {
   if (lying.x + lying.y <= 0.0) return c;
-  return mix(c * (1.0 - 0.32 * lying.y), vec3(0.80, 0.84, 0.90), much * clamp((lying.x * 1.6 - patch_) * 2.5, 0.0, 1.0) * min(1.0, lying.x * 2.0));
+  return mix(c * (1.0 - 0.32 * lying.y), vec3(0.84, 0.86, 0.885), much * clamp((lying.x * 1.6 - patch_) * 2.5, 0.0, 1.0) * min(1.0, lying.x * 2.0));
 }
 /** How bright a white, matt surface is that faces n, in the light of everything but the sun. */
 vec3 whiteAt(vec3 at, vec3 n) { return skyAt(at, n) / PI; }
