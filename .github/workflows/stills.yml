@@ -1,0 +1,54 @@
+name: Stills
+
+# Takes the finished pictures of the sky that the home screen has for computers without a graphics card, as the home
+# screen itself draws them. Started by hand when the sky has changed:
+#   gh workflow run stills.yml -R caelen-cater/contrail --ref main -f only=ground-fair,above
+# The files are in the artifact "stills" and belong into apps/receiver-linux/ui/screens/sky/stills. Look at each of them.
+run-name: Stills ${{ inputs.only }} ${{ inputs.quality }}
+on:
+  workflow_dispatch:
+    inputs:
+      only: { description: 'How the names of the wanted ones begin, with commas. Empty means all', type: string, default: '' }
+      size: { description: 'Pixels', type: string, default: '1920x1080' }
+      quality: { description: 'How finely they are drawn', type: choice, options: [best, good, low], default: best }
+
+permissions:
+  contents: read
+
+jobs:
+  shoot:
+    name: Part ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+        working-directory: e2e/graphics
+      - run: node shoot.mjs shots --part "$PART/12" --only "$ONLY" --size "$SIZE" --quality "$QUALITY"
+        working-directory: apps/receiver-linux/stills
+        env: { PLAYWRIGHT: '${{ github.workspace }}/e2e/graphics/', PART: '${{ matrix.part }}', ONLY: '${{ inputs.only }}', SIZE: '${{ inputs.size }}', QUALITY: '${{ inputs.quality }}' }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'part-${{ matrix.part }}', path: apps/receiver-linux/stills/shots, retention-days: 3, compression-level: 0, if-no-files-found: ignore }
+  finish:
+    name: Finish
+    needs: shoot
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: part-*, path: shots, merge-multiple: true }
+      - run: |
+          pip install --quiet --break-system-packages pillow
+          python3 apps/receiver-linux/stills/finish.py shots apps/receiver-linux/ui/screens/sky/stills
+      - uses: actions/upload-artifact@v7
+        with: { name: stills, path: apps/receiver-linux/ui/screens/sky/stills, retention-days: 7 }
+      - uses: actions/upload-artifact@v7
+        with: { name: originals, path: shots, retention-days: 3, compression-level: 0 }

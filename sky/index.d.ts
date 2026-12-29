@@ -46,3 +46,9 @@ export function traffic(time: number, view: {
 export function journey(u: number, places: Sky['places'], how?: { time?: number }): Pick<Moment, 'time' | 'camera' | 'sun' | 'moon'>
 /** Where on that way what is, 0 to 1. */
 export const STATIONS: Record<'rim' | 'air' | 'beside' | 'deck' | 'coast' | 'town' | 'house' | 'window', number>
+export interface Body { /** x east, y up, z south */ towards: Vector; /** degrees over the horizon, as it is seen */ height: number; bearing: number }
+/** Where sun, moon, planets and stars stand, at a moment (a date, or milliseconds since 1970) and a place on the real earth. */
+export function almanac(date: Date | number, latitude: number, longitude: number): {
+  sun: Body; moon: Body & { /** 0 new, 1 full */ lit: number; /** the direction of its north */ north: Vector; wide: number }
+  /** three columns: from the sky of the year 2000 to the scene */ stars: Float32Array; planets: (Body & { name: string; bright: number; colour: number })[]
+}

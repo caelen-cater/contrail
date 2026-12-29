@@ -29,6 +29,9 @@ export default {
       lite: Boolean(latest.lite),
       freeze: latest.freeze ?? null,
       motion: latest.motion ?? null,
+      view: latest.show?.view ?? null,
+      quality: latest.quality ?? null,
+      craft: latest.craft ?? true,
     })
 
     function shareLook() {

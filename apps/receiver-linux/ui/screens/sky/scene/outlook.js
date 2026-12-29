@@ -1,0 +1,70 @@
+// What the display is told, put into the words of the sky: which moment it is, where, under which weather, seen from where.
+import { bearingAt, gapOf, modelMoment, placeOfZone, sunAt } from './bearing.js'
+
+const RAD = Math.PI / 180
+const HALF_HOUR = 1_800_000
+export const VIEWS = ['ground', 'above']
+
+/** How each view is taken. `fov` is the height of the picture in degrees, `horizon` how far up from its foot the horizon lies, as a share. */
+export const LENS = {
+  ground: { fov: 58, horizon: 0.1 },
+  above: { fov: 50, horizon: 0.56 },
+}
+
+/** The sky's name for a WMO weather code. */
+export function kindOf(report) {
+  const code = report?.code
+  if (!Number.isFinite(code)) return 'fair'
+  if (code >= 95) return 'thunder'
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow'
+  if (code >= 51) return 'rain'
+  if (code === 45 || code === 48) return 'fog'
+  const cloud = Number.isFinite(report.cloud) ? report.cloud : [3, 20, 50, 100][code] ?? 30
+  return cloud > 84 ? 'overcast' : cloud < 12 ? 'clear' : 'fair'
+}
+
+/** What the pictures and the sky alike have to know of the world, worked out from what the screen is given. */
+export function whenAndWhere(world, aspect, gap = null) {
+  const model = Number.isFinite(world.hour), now = world.now ?? new Date()
+  const given = world.place && Number.isFinite(world.place.lat) && Number.isFinite(world.place.lon) ? { lat: world.place.lat, lon: world.place.lon } : null
+  const { place, at } = model ? modelMoment(world.hour, given?.lat < 0) : { place: given ?? placeOfZone(now), at: now.getTime() }
+  const view = VIEWS.includes(world.view) ? world.view : world.view === 'turns' ? VIEWS[Math.floor(now.getTime() / HALF_HOUR) % 2] : 'ground'
+  const { fov, horizon } = lensOf(view, aspect)
+  // The low sun stands in the gap that the face leaves, and the camera looks as far beside it as that takes
+  const aside = Math.atan((0.5 - (gap ?? gapOf(aspect))) * 2 * Math.tan(fov * RAD / 2) * aspect) / RAD
+  return { at, place, view, fov, horizon, aside, sun: sunAt(at, place), weather: kindOf(world.weather) }
+}
+
+/** An upright display sees more of the height, or the sky on it would be a slit. */
+export function lensOf(view, aspect) {
+  const { fov, horizon } = LENS[view]
+  return { fov: aspect < 1 ? Math.min(82, fov * (1 + (1 / aspect - 1) * 0.45)) : fov, horizon: aspect < 1 ? horizon * (view === 'ground' ? 0.8 : 1) : horizon }
+}
+
+/** How far up the camera looks, in degrees, for the horizon to lie at its share of the height. */
+export const pitchFor = (fov, horizon) => Math.atan((1 - 2 * horizon) * Math.tan(fov * RAD / 2)) / RAD
+
+/** Turns a direction about the vertical, by degrees. */
+export function turn([x, y, z], by) {
+  const c = Math.cos(by * RAD), s = Math.sin(by * RAD)
+  return [x * c - z * s, y, x * s + z * c]
+}
+/** The heavens of the almanac, all turned by one angle. */
+export function turned({ sun, moon, stars, planets }, by) {
+  const way = v => turn(v, by)
+  return {
+    sun: { ...sun, towards: way(sun.towards) }, moon: { ...moon, towards: way(moon.towards), ...(moon.north && { north: way(moon.north) }) },
+    ...(stars && { stars: Float32Array.from([0, 3, 6].flatMap(i => way(stars.slice(i, i + 3)))) }), ...(planets && { planets: planets.map(planet => ({ ...planet, towards: way(planet.towards) })) }),
+  }
+}
+
+/** A level direction of this length. */
+export const outOf = (bearing, long) => [Math.sin(bearing * RAD) * long, 0, -Math.cos(bearing * RAD) * long]
+const bearingOf = ([x, , z]) => Math.atan2(x, -z) / RAD
+/** Where each view is taken from, and which way it looks. */
+export function standAt(view, { hill, town, above }) {
+  const bearing = hill.bearing ?? bearingOf(town.at.map((v, i) => v - hill.at[i])) + 6
+  if (view === 'ground') return { at: hill.at, bearing }
+  return { at: above?.at ?? [hill.at[0], 10600 + hill.at[1], hill.at[2]], bearing: above?.bearing ?? bearing }
+}
+export { bearingAt }

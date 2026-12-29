@@ -216,7 +216,8 @@ const girth = (round, high, y) => round * (1 + 0.15 * Math.exp(-((y - 0.25 * hig
 export function makePlan(layer) {
   const kind = KINDS[layer.kind], { seed = 11, hero = null, living = false } = layer, across = layer.across ?? kind.across, base = layer.base ?? kind.base, form = { ...kind.form, ...layer.form }
   const { below, above, floors } = kind.shape(layer), scene = { across, base, bottom: base - below, top: base + Math.max(above, hero ? hero.tall * 1.12 + 100 : 0), floors: Math.round(floors * Math.max(1, hero ? (hero.tall * 1.12 + 100) / above : 1)) }, size = form.size
-  const bodies = (kind.fill?.(chance(seed), { across, ...layer }) ?? []).filter(b => !hero || Math.hypot(b.x - hero.x, b.z - hero.z) > hero.wide * 1.5 + 300)
+  const all = kind.fill?.(chance(seed), { across, ...layer }) ?? [], bodies = all.filter(b => !hero || Math.hypot(b.x - hero.x, b.z - hero.z) > hero.wide * 1.5 + 300)
+  bodies.clouds = all.clouds
   if (hero) heap(bodies, chance(hero.seed ?? 5), hero.x, hero.z, hero.wide, hero.tall, { lean: hero.lean ?? 0.1 })
   const wrap = v => ((v % across) + across) % across, luck = chance(seed * 31 + 7), lives = Array.from({ length: (bodies.clouds ?? 0) + 2 }, () => [900 + 1800 * luck(), luck()])
   for (const b of bodies) { b.x = wrap(b.x); b.z = wrap(b.z) }
