@@ -131,8 +131,9 @@ None of this has been tried yet.
 
 | What | Result | How |
 | --- | --- | --- |
-| Delay of a mirror | 66 ms in the middle, 72 ms for 95 of 100 pictures, at 30 pictures a second | From an iPhone's simulator to an Apple TV's on one Mac with Apple's processor. Each picture of the test carries the time at which it was drawn, and the display reads it as soon as it is decoded (`TimeCode`). What a real screen takes to be captured and a television to show it comes on top |
-| Memory of the extension that sends the screen | 25 MB while it sends, of which the core has 0.7 MB and one picture of the test 5 MB. At one moment, before the encoder kept up, it was between 34 and 47 MB, with three or four such pictures at once. On an iPhone they are the system's and not the extension's | `scripts/try-memory.sh`, on an Intel Mac that has to encode with its processor. An iPhone has an encoder for that. The system ends the extension at about 50 MB |
+| Delay of a mirror | Between 55 and 66 ms in three runs, at 30 pictures a second. In a fourth the simulator stumbled at the start, and the picture stayed half a second behind, because WebRTC keeps it together with a sound that comes late | From an iPhone's simulator to an Apple TV's on one Mac with Apple's processor. Each picture of the test carries the time at which it was drawn, and the display reads it as soon as it is decoded (`TimeCode`). What a real screen takes to be captured and a television to show it comes on top |
+| The same from the Mac app to the receiver for Linux | Between 31 and 54 ms | With `scripts/try-linux.sh`, on an Intel Mac. The two clocks are compared first |
+| Memory of the extension that sends the screen | 25 MB while it sends, of which the core has 0.7 MB and one picture of the test 5 MB. At one moment, before the encoder kept up, it was between 34 and 47 MB, with several such pictures at once. On an iPhone they are the system's and not the extension's | `scripts/try-memory.sh`, on an Intel Mac that has to encode with its processor. An iPhone has an encoder for that. The system ends the extension at about 50 MB |
 
 ## Good to know
 
