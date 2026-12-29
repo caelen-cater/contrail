@@ -1,7 +1,7 @@
 // What a picture is like where words stand on it. The face picks its ink, its paper and its shade by this.
 
 /** Where the words stand, as shares of the picture: from the left and from the top. */
-export const WORDS = { name: [0.03, 0.2, 0.02, 0.12], left: [0, 0.36, 0.77, 0.95], right: [0.66, 1, 0.5, 0.95] }
+export const WORDS = { name: [0.03, 0.2, 0.02, 0.12], left: [0, 0.36, 0.77, 0.93], right: [0.66, 1, 0.5, 0.95] }
 
 const luma = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b
 

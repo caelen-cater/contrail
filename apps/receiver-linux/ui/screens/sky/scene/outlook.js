@@ -5,11 +5,8 @@ const RAD = Math.PI / 180
 const HALF_HOUR = 1_800_000
 export const VIEWS = ['ground', 'above']
 
-/** How each view is taken. `fov` is the height of the picture in degrees, `horizon` how far up from its foot the horizon lies, as a share. */
-export const LENS = {
-  ground: { fov: 58, horizon: 0.1 },
-  above: { fov: 50, horizon: 0.56 },
-}
+/** How each view is taken: the height of the picture in degrees. */
+const FOV = { ground: 58, above: 50 }
 
 /** The sky's name for a WMO weather code. */
 export function kindOf(report) {
@@ -35,10 +32,14 @@ export function whenAndWhere(world, aspect, gap = null) {
   return { at, place, view, fov, horizon, aside, sun: sunAt(at, place), weather: kindOf(world.weather) }
 }
 
-/** An upright display sees more of the height, or the sky on it would be a slit. */
+/**
+ * How a view is taken: `fov`, the height of the picture in degrees, and `horizon`, how far up from its foot the horizon
+ * lies, as a share. From the ground the lowest words of the face stand on it: its edge is seven hundredths of the
+ * display's shorter side. An upright display sees more of the height, or the sky on it would be a slit.
+ */
 export function lensOf(view, aspect) {
-  const { fov, horizon } = LENS[view]
-  return { fov: aspect < 1 ? Math.min(82, fov * (1 + (1 / aspect - 1) * 0.45)) : fov, horizon: aspect < 1 ? horizon * (view === 'ground' ? 0.8 : 1) : horizon }
+  const fov = aspect < 1 ? Math.min(82, FOV[view] * (1 + (1 / aspect - 1) * 0.45)) : FOV[view]
+  return { fov, horizon: view === 'ground' ? 0.07 * Math.min(1, aspect) - 0.004 : 0.56 }
 }
 
 /** How far up the camera looks, in degrees, for the horizon to lie at its share of the height. */

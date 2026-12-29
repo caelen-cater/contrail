@@ -276,14 +276,15 @@ export default function face(host, first, { frost } = {}) {
     set(now, '--shade-by', step(by, 0.04).toFixed(2))
     // The top of a sky is deeper than its foot, and a cloud drifts in now and then: the name goes by its own corner.
     // Its ink turns once that corner has asked for the other for a minute, or a mid-grey sky would have it to and fro.
-    const wants = top.mean < 0.5 + (deep == null ? 0 : deep ? 0.02 : -0.02), clear = Math.abs(top.mean - 0.5) > 0.12
+    // In a sky of a middle tone, streaks of thin cloud on blue, light letters on a deeper shade are the ones that are read.
+    const wants = top.mean < 0.6 + (deep == null ? 0 : deep ? 0.02 : -0.02), clear = Math.abs(top.mean - 0.6) > 0.12
     if (wants === deep) turns = null
     else if (deep == null || clear || Number.isFinite(state.freeze) || performance.now() - (turns ??= performance.now()) > HOLD) { deep = wants; turns = null }
     name.dataset.ink = deep ? 'light' : 'dark'
     const over = colourFrom(seen?.top) ?? ground, cloudy = top.max - top.min
     set(name, '--shade', mix(over, deep ? [4, 10, 22] : WHITE, 0.45).map(v => step(v, 6)).join(' '))
-    set(name, '--shade-by', step(clamp(deep ? 1 - 0.5 / Math.max(top.max, 0.01) : (0.56 - top.min) * 1.6, 0, 0.55), 0.05).toFixed(2))
-    set(name, '--halo-by', step(clamp((deep ? 0.36 : 0.5) + cloudy * 0.4, 0, 0.7), 0.05).toFixed(2))
+    set(name, '--shade-by', step(clamp(deep ? 1 - 0.44 / Math.max(top.max, 0.01) : (0.56 - top.min) * 1.6, 0, deep ? 0.7 : 0.55), 0.05).toFixed(2))
+    set(name, '--halo-by', step(clamp((deep ? 0.36 : 0.5) + cloudy * 0.5, 0, 0.8), 0.05).toFixed(2))
     // Paper by day, and the same paper by moonlight: never the brightest thing in a dark room.
     set(card, '--paper', mix(DIM, WHITE, smooth(0.2, 0.7, seen?.light ?? 1)).map(v => step(v, 3)).join(' '))
     set(card, '--glass', frosted ? '.78' : '.9')
