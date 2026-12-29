@@ -4,9 +4,9 @@ import { KINDS_OF_ICE } from './ice.js'
 import { KINDS } from './kinds.js'
 
 /** A layer of thick cloud. `key` names what it is made of: the same key is the same cloud. `less` shrinks it, in metres, until it is gone. */
-export function layer(kind, { less = 0, faster = 1, aside = 0, wind, ...more } = {}) {
+export function layer(kind, { less = 0, rains = 0, faster = 1, aside = 0, wind, ...more } = {}) {
   const body = { kind, seed: 11, base: KINDS[kind].base, living: false, ...more }
-  return { ...body, less, faster, aside, ...(wind ? { wind } : {}), key: JSON.stringify(body) }
+  return { ...body, less, rains, faster, aside, ...(wind ? { wind } : {}), key: JSON.stringify(body) }
 }
 /** A thin sheet high up. `share`: how much of it there is, 0 to 1. */
 export const sheet = (kind, more = {}) => ({ kind, faster: 2.4, aside: -0.1, share: 1, ...KINDS_OF_ICE[kind], ...more })
@@ -32,12 +32,13 @@ const NAMES = {
   broken: o => ({ layers: [layer('stratocumulus', { amount: 0.5, ...o })] }),
   overcast: o => ({ layers: [layer('stratus', o)], sheets: [] }),
   rain: o => ({ layers: [layer('scud', { ...o, faster: 1.6, aside: 0.15 }), layer('nimbostratus', o)], sheets: [] }),
+  showers: o => ({ layers: [layer('cumulus', { base: 1000, amount: 0.85, tall: 2.6, rains: 0.6, ...o })], sheets: [sheet('threads', { share: 0.5 })] }),
   mackerel: o => ({ layers: [layer('altocumulus', { ...o, faster: 1.8, aside: -0.4 })] }),
   hooks: () => ({ layers: [], sheets: [sheet('hooks')] }),
   threads: () => ({ layers: [], sheets: [sheet('threads')] }),
   halo: () => ({ layers: [], sheets: [sheet('veil'), sheet('threads', { share: 0.4 })] }),
   glass: () => ({ layers: [], sheets: [sheet('glass')] }),
-  storm: o => ({ layers: [layer('storm', { ...o, faster: 0.3 })], sheets: [] }),
+  storm: o => ({ layers: [layer('storm', { ...o, faster: 0.3, rains: 0.2 })], sheets: [] }),
   deck: o => ({ layers: [layer('deck', o)] }),
 }
 

@@ -220,9 +220,14 @@ export function makePlan(layer) {
   bodies.clouds = all.clouds
   if (hero) heap(bodies, chance(hero.seed ?? 5), hero.x, hero.z, hero.wide, hero.tall, { lean: hero.lean ?? 0.1 })
   const wrap = v => ((v % across) + across) % across, luck = chance(seed * 31 + 7), lives = Array.from({ length: (bodies.clouds ?? 0) + 2 }, () => [900 + 1800 * luck(), luck()])
+  // Every cloud as a whole: its middle, how wide it is and how tall, for the rain that falls out of the large ones.
+  const heaps = new Map()
+  for (const b of bodies) { const h = heaps.get(b.cloud) ?? { x: b.x, z: b.z, sum: 0, u: 0, v: 0, tall: 0, wide: 0 }, w = b.round * b.round; heaps.set(b.cloud, h); h.u += w * b.x; h.v += w * b.z; h.sum += w; h.tall = Math.max(h.tall, b.high) }
+  for (const h of heaps.values()) { h.x = h.u / h.sum; h.z = h.v / h.sum }
+  for (const b of bodies) if (b.low === undefined) { const h = heaps.get(b.cloud); h.wide = Math.max(h.wide, Math.hypot(b.x - h.x, b.z - h.z) * 0.75 + b.round * 0.6) }
   for (const b of bodies) { b.x = wrap(b.x); b.z = wrap(b.z) }
   const plan = {
-    layer, kind: layer.kind, scene, form, bodies, living, sheet: kind.sheet ? { ...kind.sheet, ...layer.sheet } : null, seed,
+    layer, heaps: [...heaps.values()].sort((a, b) => b.tall - a.tall), kind: layer.kind, scene, form, bodies, living, sheet: kind.sheet ? { ...kind.sheet, ...layer.sheet } : null, seed,
     // What the bodies are at a time: `r` and `h` are round and high as they are then, `weak` how torn.
     at(time) {
       for (const b of bodies) {

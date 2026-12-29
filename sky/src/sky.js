@@ -14,6 +14,7 @@ import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply
 import { makeGlare, makePicture } from './picture.js'
 import { makeHeaven, starsOf } from './weather/heaven.js'
 import { layIce, makeIce } from './weather/ice.js'
+import { makeMist, shaftsOf } from './weather/mist.js'
 import { makeMotes } from './weather/motes.js'
 import { complete, coverOf, wayOf } from './weather/weather.js'
 import { World } from './world/world.js'
@@ -57,7 +58,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   const light = two(), scene = { width: 0, height: 0, frame: null, far: null }, over = target(gl, ['rgba16f'])
   let many = null, layers = [], shared = {}, last = null, frames = 0, size = [0, 0], inner = [0, 0], stopped = false
   const everything = { source: common, values: () => shared }, below = { source: `${common} ${FAR} ${FAR_GROUND}`, values: () => shared }
-  const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null
+  const craft = has.flights ? makeAircraft(gl, { air: everything }) : null, trails = has.flights ? makeTrails(gl, { air: everything, grain: noise.cubes, quality: TRAILS[q.trails] }) : null, motes = has.weather ? makeMotes(gl, { air: everything, grain: noise.cubes }) : null, mist = has.weather ? makeMist(gl, below) : null
   const world = has.world ? new World(gl, { air: below, step: q.world, seed }) : null
   let since = 0 // when the world was there; it takes a second and a half to come in
   if (world) world.ready.then(() => { since = performance.now() })
@@ -219,6 +220,7 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     flat(gl); copy.use().set({ light: light.textures[0] }); whole(gl); heaven.draw(shared, frame)
     if (craft && flights.length) { if (close) craft.draw(frame, flights, back); craft.shine(frame, flights) }
     if (close) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, into); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, over.frame); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST) }
+    mist?.draw(frame, scene, shared, wayOf(weather, {}, frame.time), shaftsOf(layers, layer => wayOf(weather, layer, frame.time), frame.camera.position))
     if (motes) for (const it of weather.falls ?? []) motes.fall(frame, it, scene)
     done('compose')
   }
