@@ -133,6 +133,14 @@ struct Cast {
     progress: Progress,
 }
 
+impl Cast {
+    /// The first thing that was wrong is the one to tell people. What falls over after it
+    /// is only what comes of it.
+    fn fail(&mut self, code: ErrorCode) {
+        self.failed.get_or_insert(code);
+    }
+}
+
 /// What the API answers and the log says. The display has less room, see `notice`.
 const NO_OTHER_PAGES: &str = "this computer does not let web pages be kept apart, so only Contrail's own screens can be shown. apps/receiver-linux/README.md says how to change that";
 
@@ -446,6 +454,12 @@ impl App {
                 self.save_volume = Some((now + SAVE_VOLUME_AFTER, volume.level));
             }
             PlayerOrder::RtcOffer(offer) => {
+                // A mirror that has failed begins again with another offer.
+                if self.parts.engine.status(now).error.is_none()
+                    && let Some(cast) = &mut self.cast
+                {
+                    cast.failed = None;
+                }
                 self.offered = Some((offer, Vec::new()));
                 self.parts.engine.fetch_ice_servers(now);
             }
@@ -457,7 +471,7 @@ impl App {
                 tracing::warn!(?code, "the cast failed");
                 player.stop();
                 if let Some(cast) = &mut self.cast {
-                    cast.failed = Some(code);
+                    cast.fail(code);
                 }
                 self.director.picture_gone(now);
             }
@@ -591,7 +605,7 @@ impl App {
                     FailureKind::Connection => ErrorCode::RtcFailed,
                 };
                 if let Some(cast) = &mut self.cast {
-                    cast.failed = Some(code.clone());
+                    cast.fail(code.clone());
                 }
                 self.director.picture_gone(now);
                 self.report(PlayerState::Error {
@@ -1347,6 +1361,7 @@ mod tests {
     use crate::config::{Card, Clock, Degrees, HomeWeather, Outlook, UnitChoice};
     use crate::weather::tests::{CHICAGO, Fake, Mood, TOWNS};
     use crate::web::{DisplayChange, HomeChange, PlaceChange, WeatherChange};
+    use contrail_core::{ids::SessionId, message::Mode};
     use std::path::PathBuf;
 
     /// A receiver without a display, and what its page would be told.
@@ -1497,6 +1512,30 @@ mod tests {
             let _ = self.stop.send(());
             self.running.await.unwrap();
         }
+    }
+
+    #[tokio::test]
+    async fn a_cast_goes_by_the_first_thing_that_was_wrong_with_it() {
+        let Waiting { mut app, .. } = Waiting::new("").await;
+        let now = app.now();
+        app.play(
+            PlayerOrder::Open {
+                sid: SessionId::parse("alice-01").unwrap(),
+                mode: Mode::File,
+                owner: DeviceId::parse("mfrggzdfmztwq2lknnwg").unwrap(),
+                owner_name: "Alice".into(),
+                title: None,
+            },
+            now,
+        );
+        let mut says = |code| {
+            app.play(PlayerOrder::Halt { code }, now);
+            app.notice().unwrap().text
+        };
+        let format = says(ErrorCode::Format);
+        assert!(format.contains("can’t play that format"), "{format}");
+        // Whoever sent it closes its side as soon as it hears that.
+        assert_eq!(says(ErrorCode::RtcFailed), format);
     }
 
     #[test]
