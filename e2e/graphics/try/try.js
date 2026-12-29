@@ -90,10 +90,10 @@ function blame(gl, draw) {
  * What each program of a frame costs: how much sooner a dozen frames are done without it. A wait after every pass would
  * let the card fall asleep in between, and say more about the wait than about the pass.
  */
-async function without(gl, draw) {
+async function without(gl, draw, again) {
   let now = null, out = null; const used = new Map(), names = ['useProgram', 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']
   for (const name of names) { const real = gl[name].bind(gl); gl[name] = name === 'useProgram' ? p => { now = p; real(p) } : (...words) => { const it = now?.called; used.set(it, (used.get(it) ?? 0) + 1); if (it !== out) real(...words) } }
-  const time = async () => { const all = []; for (let i = 0; i < 6; i++) { const at = performance.now(); for (let k = 0; k < 12; k++) draw(); wait(gl); all.push((performance.now() - at) / 12); if (i % 2) await frame() } return all.sort((a, b) => a - b)[2] }
+  const time = async () => { const all = []; again(); for (let i = 0; i < 6; i++) { const at = performance.now(); for (let k = 0; k < 12; k++) draw(); wait(gl); all.push((performance.now() - at) / 12); if (i % 2) await frame() } return all.sort((a, b) => a - b)[2] }
   await time(); used.clear(); const whole = [await time()], took = {}, list = [...used.keys()]
   for (const [i, name] of list.entries()) { out = name; took[name] = await time(); out = null; if (i % 6 === 5) whole.push(await time()) }
   for (const name of names) delete gl[name]
@@ -158,7 +158,7 @@ async function tryStep(step) {
       if (timer) { const asked = []; for (let i = 0; i < 40; i++) { const q = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); draw(); gl.endQuery(timer.TIME_ELAPSED_EXT); asked.push(q); await frame() } await nap(300); if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) clock = middle(asked.filter(q => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)).map(q => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6)) }
       wrong(); await say('cost', { view, step, together: cost, each: round((cost[12][0] - cost[2][0]) / 10, 100), clock })
     }
-    if (doing.includes('parts')) await say('parts', { view, step, ...await without(gl, draw) })
+    if (doing.includes('parts')) await say('parts', { view, step, ...await without(gl, draw, () => { t = 1 }) })
     if (doing.includes('motion')) await say('motion', { view, step, ...await loop(3) })
   }
   await say('ends', { step, megabytes: Math.round(sky.bytes / 1048576), heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576) })
