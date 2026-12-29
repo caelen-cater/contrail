@@ -38,7 +38,7 @@ export const SHOTS = {
   },
   beside: moving(t => {
     const it = flight(t), a = 70 + t * 5, eye = add(add(it.position, times(towards(180 - a, 0), 88)), [0, 8 + t * 0.6, 4])
-    return { time: 40 + t, camera: { position: eye, forward: less(add(it.position, [0, -9, 30 - 2 * t]), eye), fov: 48 }, sun: { towards: towards(330, 24) }, weather: DECK, flights: [it] }
+    return { time: 40 + t, camera: { position: eye, forward: less(add(it.position, [0, -9, 30 - 2 * t]), eye), fov: 48 }, sun: { towards: towards(24, 27) }, weather: DECK, flights: [it] }
   }),
   along: moving(t => {
     const it = flight(t), back = it.position[2] + SPEED * 120 + SPEED * t
