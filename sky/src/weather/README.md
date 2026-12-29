@@ -40,7 +40,8 @@ A plain object. Nobody has to write one by hand, but whoever wants to may.
 - **Below a closed cover** there is one more light, `seepAt`: what comes through the clouds, almost without colour. Land, sea, air and lower clouds ask for it
   through the same functions as ever.
 - **Fog, far rain and shafts** (`mist.js`) are one pass over the finished picture that knows how far away each pixel is. A bank is cut into slabs, a shaft is a
-  leaning column: how much of them lies on a ray is a formula, so there is no grain and there are no bands. Shafts hang under the tallest
+  leaning column: how much of them lies on a ray is a formula, so there is no grain and there are no bands. Rain and snow hang in curtains,
+  one behind the other: where more falls it is darker, and through the gaps comes the light of what lies behind. Shafts hang under the tallest
   clouds of a layer and go with them. Where the sun stands behind the camera there is a rainbow in them, 42 degrees from its shadow. **Drops and flakes** near by are in `motes.js`.
 - **Lightning** (`lightning.js`) is a light within the storm: what lies between it and the place where one looks at the cloud dims it, so towers show their
   inside. One discharge in seven seconds at most, sometimes with a weaker second one, never more than two in a second.
