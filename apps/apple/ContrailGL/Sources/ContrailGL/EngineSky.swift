@@ -109,18 +109,11 @@ private final class Work: @unchecked Sendable {
             let list = try Data(contentsOf: file("programs.json")), card = try Card(device: library.device, library: library, programs: list)
             let machine = try Machine(card: card, script: file("display.js"), queue: queue) { print("sky: \($0)") }
             // It is not asked again: whoever opened this begins anew, or not.
-            card.refused = { [weak self] why, more in
-                guard let self else { return }
-                queue.async { [self] in
-                    guard !isOver else { return }
-                    isOver = true
-                    gone(why, more)
-                }
-            }
+            card.refused = { [weak self] why, more in self?.end(why, more) }
             let presenter = try Presenter(library.device)
             self.presenter = presenter
             machine.shown = { [weak self, weak machine, layer] picture, buffer in
-                guard let self, let machine, !isOver else { return }
+                guard let self, let machine, !self.isOver else { return }
                 let side = CGSize(width: picture.width, height: picture.height)
                 if layer.drawableSize != side { layer.drawableSize = side }
                 guard let drawable = layer.nextDrawable() else { return }
@@ -135,6 +128,14 @@ private final class Work: @unchecked Sendable {
         } catch {
             isOver = true
             gone("failed", "\(error)")
+        }
+    }
+
+    private func end(_ why: String, _ more: String) {
+        queue.async { [self] in
+            guard !isOver else { return }
+            isOver = true
+            gone(why, more)
         }
     }
 

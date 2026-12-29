@@ -53,8 +53,6 @@ jobs:
         with: { name: 'engine-${{ inputs.machine }}', path: apps/apple/ContrailGL/build }
       - run: swift build -c release
       - run: swift test
-      - name: For Apple TV
-        run: xcodebuild build -scheme ContrailGL -destination generic/platform=tvOS -derivedDataPath build/derived CODE_SIGNING_ALLOWED=NO > build/tvos.log 2>&1 || { grep -E 'error:' build/tvos.log | sort -u | head -40; tail -5 build/tvos.log; exit 1; }
       - run: xcrun metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
       - run: scripts/metallib.sh build
       - name: Draw
@@ -62,6 +60,9 @@ jobs:
         run: |
           printf '%s\n' "${ASKED:-triangle;parts;sky good 640x360 hill-noon,beside,w-rain world;each sky low 640x360 hill-noon,bay;nojit page 480x270 above:2,48,14:17.6}" | tr ';' '\n' | while read -r words; do echo "== $words"; .build/release/gl-try build build/pictures $words || echo "$words" >> build/failed; done
           [ ! -f build/failed ]
+      - name: For Apple TV
+        if: success() || failure()
+        run: xcodebuild build -scheme ContrailGL -destination generic/platform=tvOS -derivedDataPath build/derived CODE_SIGNING_ALLOWED=NO > build/tvos.log 2>&1 || { grep -E 'error:' build/tvos.log | sort -u | head -40; tail -5 build/tvos.log; exit 1; }
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'pictures-${{ inputs.machine }}', path: apps/apple/ContrailGL/build/pictures, retention-days: 7 }
