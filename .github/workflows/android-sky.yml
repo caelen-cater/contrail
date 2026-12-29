@@ -13,7 +13,7 @@ on:
       machine: { description: 'Where', type: choice, options: [ubuntu-24.04, macos-15, macos-26], default: ubuntu-24.04 }
 
 concurrency:
-  group: android-sky-${{ github.ref }}-${{ github.event_name }}
+  group: android-sky-${{ github.ref }}-${{ github.event_name }}-${{ inputs.machine }}
   cancel-in-progress: true
 
 permissions:
