@@ -5,19 +5,19 @@
   },
   "fair-dawn": {
     "dark": false,
-    "brightness": 0.44
+    "brightness": 0.43
   },
   "fair-dusk": {
     "dark": false,
-    "brightness": 0.44
+    "brightness": 0.43
   },
   "fair-evening": {
     "dark": true,
-    "brightness": 0.76
+    "brightness": 0.78
   },
   "fair-first-light": {
     "dark": false,
-    "brightness": 0.41
+    "brightness": 0.39
   },
   "fair-forenoon": {
     "dark": true,
@@ -25,27 +25,27 @@
   },
   "fair-morning": {
     "dark": true,
-    "brightness": 0.76
+    "brightness": 0.78
   },
   "fair-night": {
     "dark": false,
-    "brightness": 0.36
+    "brightness": 0.34
   },
   "fair-nightfall": {
     "dark": false,
-    "brightness": 0.25
+    "brightness": 0.24
   },
   "fair-noon": {
     "dark": true,
-    "brightness": 0.71
+    "brightness": 0.72
   },
   "fair-sunrise": {
     "dark": true,
-    "brightness": 0.69
+    "brightness": 0.73
   },
   "fair-sunset": {
     "dark": true,
-    "brightness": 0.69
+    "brightness": 0.73
   },
   "grey-day": {
     "dark": false,
@@ -53,14 +53,14 @@
   },
   "grey-low": {
     "dark": false,
-    "brightness": 0.46
+    "brightness": 0.51
   },
   "grey-night": {
     "dark": false,
-    "brightness": 0.29
+    "brightness": 0.24
   },
   "grey-twilight": {
     "dark": false,
-    "brightness": 0.34
+    "brightness": 0.32
   }
 }
