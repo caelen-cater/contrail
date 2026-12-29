@@ -76,6 +76,7 @@ pub struct Report {
     pub low: Option<f64>,
     /// Per cent of the sky.
     pub cloud: u8,
+    pub sky: Sky,
     pub wind: Wind,
     /// `07:14`, by the clocks of the place.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -92,6 +93,24 @@ pub struct Wind {
     pub speed: f64,
     /// Degrees, 270 for a wind from the west.
     pub from: u16,
+}
+
+/// What the home screen draws its sky by, as far as the service knows it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct Sky {
+    /// Per cent of the sky that clouds cover up to 3 km, up to 8 km, and above that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub low: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mid: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub high: Option<f64>,
+    /// How far one can see, in metres.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sight: Option<f64>,
+    /// How deep snow lies on the ground, in metres.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub depth: Option<f64>,
 }
 
 impl Report {
@@ -122,6 +141,13 @@ impl Report {
             high: today("temperature_2m_max"),
             low: today("temperature_2m_min"),
             cloud: now("cloud_cover")?.clamp(0.0, 100.0).round() as u8,
+            sky: Sky {
+                low: now("cloud_cover_low"),
+                mid: now("cloud_cover_mid"),
+                high: now("cloud_cover_high"),
+                sight: now("visibility"),
+                depth: now("snow_depth"),
+            },
             wind: Wind {
                 speed: now("wind_speed_10m")?.max(0.0),
                 from: now("wind_direction_10m")?.rem_euclid(360.0) as u16,
@@ -177,7 +203,7 @@ impl Subject {
             Unit::C => "",
         };
         format!(
-            "{}latitude={}&longitude={}&current=temperature_2m,weather_code,is_day,cloud_cover,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1&timeformat=unixtime&wind_speed_unit=kmh{fahrenheit}",
+            "{}latitude={}&longitude={}&current=temperature_2m,weather_code,is_day,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,snow_depth,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1&timeformat=unixtime&wind_speed_unit=kmh{fahrenheit}",
             with_query(&self.service),
             self.place.lat,
             self.place.lon,
@@ -659,7 +685,7 @@ pub(crate) mod tests {
 
     const MINUTE: Millis = 60_000;
     /// What Open-Meteo said about Chicago in the night before Christmas 2026.
-    pub(crate) const CHICAGO: &str = r#"{"latitude":41.879498,"longitude":-87.64974,"generationtime_ms":0.19,"utc_offset_seconds":-21600,"timezone":"America/Chicago","timezone_abbreviation":"GMT-6","elevation":265.0,"current_units":{"time":"unixtime","interval":"seconds","temperature_2m":"°C","weather_code":"wmo code","is_day":"","cloud_cover":"%","wind_speed_10m":"km/h","wind_direction_10m":"°"},"current":{"time":1798101000,"interval":900,"temperature_2m":-4.0,"weather_code":3,"is_day":0,"cloud_cover":100,"wind_speed_10m":35.0,"wind_direction_10m":242},"daily_units":{"time":"unixtime","temperature_2m_max":"°C","temperature_2m_min":"°C","sunrise":"unixtime","sunset":"unixtime"},"daily":{"time":[1798092000],"temperature_2m_max":[-3.4],"temperature_2m_min":[-8.1],"sunrise":[1798118178],"sunset":[1798151063]}}"#;
+    pub(crate) const CHICAGO: &str = r#"{"latitude":41.879498,"longitude":-87.64974,"generationtime_ms":0.19,"utc_offset_seconds":-21600,"timezone":"America/Chicago","timezone_abbreviation":"GMT-6","elevation":265.0,"current_units":{"time":"unixtime","interval":"seconds","temperature_2m":"°C","weather_code":"wmo code","is_day":"","cloud_cover":"%","wind_speed_10m":"km/h","wind_direction_10m":"°"},"current":{"time":1798101000,"interval":900,"temperature_2m":-4.0,"weather_code":3,"is_day":0,"cloud_cover":100,"cloud_cover_low":100,"cloud_cover_mid":0,"cloud_cover_high":12,"visibility":24140.0,"snow_depth":0.05,"wind_speed_10m":35.0,"wind_direction_10m":242},"daily_units":{"time":"unixtime","temperature_2m_max":"°C","temperature_2m_min":"°C","sunrise":"unixtime","sunset":"unixtime"},"daily":{"time":[1798092000],"temperature_2m_max":[-3.4],"temperature_2m_min":[-8.1],"sunrise":[1798118178],"sunset":[1798151063]}}"#;
     const PARIS: &str = r#"{"utc_offset_seconds":3600,"current":{"time":1798101900,"temperature_2m":6.2,"weather_code":61,"is_day":1,"cloud_cover":88,"wind_speed_10m":12.4,"wind_direction_10m":201},"daily":{"temperature_2m_max":[8.0],"temperature_2m_min":[3.1],"sunrise":[1798098240],"sunset":[1798127820]}}"#;
     /// And what its other service said to "Chicago", without the postcodes.
     pub(crate) const TOWNS: &str = r#"{"results":[{"id":4887398,"name":"Chicago","latitude":41.85003,"longitude":-87.65005,"elevation":179.0,"feature_code":"PPLA2","country_code":"US","timezone":"America/Chicago","population":2664452,"country":"United States","admin1":"Illinois","admin2":"Cook"},{"id":8922857,"name":"Chicago","latitude":22.33944,"longitude":-104.15972,"country_code":"MX","country":"Mexico","admin1":"Jalisco"},{"id":5176830,"name":"Willard","latitude":41.05311,"longitude":-82.72629,"country_code":"US","country":"United States","admin1":"Ohio"},{"id":5590063,"name":"Craigmont","latitude":46.24128,"longitude":-116.46709,"country_code":"US","country":"United States","admin1":"Idaho"},{"id":1049844,"name":"Chicago","latitude":-12.81722,"longitude":34.78583,"country_code":"MZ","country":"Mozambique","admin1":"Niassa Province"},{"id":1,"name":"A sixth","latitude":1.0,"longitude":1.0}],"generationtime_ms":0.28}"#;
@@ -798,6 +824,7 @@ pub(crate) mod tests {
             serde_json::json!({
                 "code": 3, "isDay": false, "temp": -4.0, "unit": "C", "high": -3.4, "low": -8.1,
                 "cloud": 100, "wind": { "speed": 35.0, "from": 242 },
+                "sky": { "low": 100.0, "mid": 0.0, "high": 12.0, "sight": 24140.0, "depth": 0.05 },
                 "sunrise": "07:16", "sunset": "16:24", "at": 1_798_101_000_000_u64,
             })
         );
@@ -824,7 +851,7 @@ pub(crate) mod tests {
         let mut lines = heard.lines();
         assert_eq!(
             lines.next().unwrap(),
-            "GET /v1/forecast?latitude=41.88&longitude=-87.63&current=temperature_2m,weather_code,is_day,cloud_cover,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1&timeformat=unixtime&wind_speed_unit=kmh&temperature_unit=fahrenheit HTTP/1.1"
+            "GET /v1/forecast?latitude=41.88&longitude=-87.63&current=temperature_2m,weather_code,is_day,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,snow_depth,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1&timeformat=unixtime&wind_speed_unit=kmh&temperature_unit=fahrenheit HTTP/1.1"
         );
         let mut headers: Vec<String> = lines
             .filter(|line| !line.is_empty())
@@ -1151,7 +1178,10 @@ pub(crate) mod tests {
         assert!(serde_json::to_value(&report).unwrap().get("high").is_none());
         // No day at all in the answer is fine too.
         let bare = r#"{"current":{"time":1798101900,"temperature_2m":1,"weather_code":0,"is_day":1,"cloud_cover":0,"wind_speed_10m":0,"wind_direction_10m":0}}"#;
-        assert!(Report::read(bare.as_bytes(), Unit::C).is_some());
+        assert_eq!(
+            Report::read(bare.as_bytes(), Unit::C).unwrap().sky,
+            Sky::default()
+        );
     }
 
     #[tokio::test]

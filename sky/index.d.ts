@@ -52,3 +52,16 @@ export function almanac(date: Date | number, latitude: number, longitude: number
   sun: Body; moon: Body & { /** 0 new, 1 full */ lit: number; /** the direction of its north */ north: Vector; wide: number }
   /** three columns: from the sky of the year 2000 to the scene */ stars: Float32Array; planets: (Body & { name: string; bright: number; colour: number })[]
 }
+/** A number from 0 to 1 that is always the same for the same whole numbers. */
+export function luck(...numbers: number[]): number
+/** What a weather service measures. Everything but the WMO code may be left out. */
+export interface Measured {
+  code: number; /** per cent of the sky */ cloud?: number; low?: number; mid?: number; high?: number
+  wind?: { /** km/h */ speed: number; /** degrees, 270 for a wind from the west */ from: number }; temp?: number; unit?: 'C' | 'F'
+  /** how far one sees, in metres */ sight?: number; /** how deep snow lies, in metres */ depth?: number
+}
+/** A weather by its name (one of WEATHERS), or from measured values. `above`: as it is seen from over the clouds. */
+export function weather(what: string | Measured, how?: { seed?: number; living?: boolean; wind?: [number, number]; above?: boolean }): Weather
+/** What lies between two weathers: at 0 it is the one, at 1 the other. */
+export function change(from: Weather, to: Weather, share: number): Weather
+export const WEATHERS: string[]

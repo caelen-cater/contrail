@@ -3,7 +3,7 @@
 // moment, with the trails of aircraft that crossed while nobody looked.
 import { makeGlass } from './glass.js'
 import { readLook } from './look.js'
-import { bearingAt, kindOf, outOf, pitchFor, standAt, turned, whenAndWhere } from './outlook.js'
+import { bearingAt, outOf, pitchFor, standAt, turn, turned, whenAndWhere } from './outlook.js'
 
 const RATE = 30                      // frames a second. Clouds that drift need no more
 const EPOCH = Date.UTC(2026, 0, 1) / 1000
@@ -43,6 +43,7 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
   let world = null, panes = [], gap = null, seen = null, known = ''
   let running = false, raf = 0, due = 0, timer = 0, asked = 0, heard = 0, last = 0, gaps = [], strikes = 0
   let report = null                  // { from, to, since }: the weather, and the one it comes from
+  let way = null                     // how far the wind has carried the clouds
   let view = '', kept = null, drawn = false
 
   function size() {
@@ -61,23 +62,29 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
   const seconds = () => (frozen() ? world.freeze : Date.now() / 1000 - EPOCH)
 
   /** The weather as it is now, on its way from the last report to this one. */
-  function weatherAt(t, when) {
-    const said = JSON.stringify([world.weather && [world.weather.code, world.weather.cloud, world.weather.wind], when.view, !world.weather && Math.floor(when.at / 86_400_000)])
+  function weatherAt(t, when, bearing) {
+    const day = Math.floor((when.at + when.place.lon * 240_000) / 86_400_000), said = JSON.stringify([world.weather && [world.weather.code, world.weather.cloud, world.weather.wind, world.weather.sky], when.view, day])
     if (report?.said !== said) {
-      const to = weatherOf(engine, world.weather, { day: Math.floor(when.at / 86_400_000), above: when.view === 'above' })
-      const at = world.weather?.at ?? 0, glides = engine.change && report && !frozen() && report.view === when.view && Math.abs(at - report.at) > ASKED * 1000
-      report = { said, to, at, view: when.view, since: t, from: glides ? report.now : null, now: to }
+      const to = weatherOf(engine, world.weather, day, when.view === 'above', bearing), at = world.weather?.at ?? 0
+      // A sky that moves goes there slowly. Another view or another place is shown as it is.
+      const glides = report && !frozen() && report.view === when.view && (day !== report.day || Math.abs(at - report.at) > ASKED * 1000)
+      report = { said, to, at, day, view: when.view, since: t, from: glides ? report.now : null, now: to }
     }
     const share = report.from ? smooth((t - report.since) / GLIDE) : 1
     if (share >= 1) report.from = null
-    return (report.now = report.from ? engine.change(report.from, report.to, share) : report.to)
+    const now = report.now = report.from ? engine.change(report.from, report.to, share) : report.to
+    // The clouds are carried on from where they are: a wind that turns must not throw them across the sky
+    if (frozen()) return now
+    if (!way || t < way.t || t - way.t > ASKED) way = { t, at: now.wind.map(v => v * t) }
+    else way = { t, at: way.at.map((v, i) => v + now.wind[i] * (t - way.t)) }
+    return { ...now, way: way.at }
   }
 
   function momentAt(t) {
     // The heavens follow the clock on the wall; while a moment is held, so does the sun
     const when = whenAndWhere({ ...world, now: frozen() ? world.now : new Date() }, canvas.width / canvas.height, gap)
-    const { at, bearing } = standAt(when.view, sky.places), by = bearing - bearingAt(when.at, when.place, when.aside), weather = weatherAt(t, when)
-    const flights = world.crossings === false ? [] : engine.traffic(t, { at, bearing, seed, from: when.view, wind: windAloft(when, bearing) })
+    const { at, bearing } = standAt(when.view, sky.places), by = bearing - bearingAt(when.at, when.place, when.aside), weather = weatherAt(t, when, bearing)
+    const flights = world.crossings === false ? [] : engine.traffic(t, { at, bearing, seed, from: when.view, wind: windAloft(when, bearing), damp: 0.3 + 0.6 * engine.luck(Math.floor(when.at / 86_400_000), 9) })
     return {
       when,
       moment: {
@@ -204,11 +211,13 @@ function windAloft(when, bearing) {
   return [east, south]
 }
 
-/** What the sky is told of the weather. */
-function weatherOf(engine, report, { day, above }) {
-  if (engine.weather) return engine.weather(report ?? 'fair', { seed: day, above })
-  const kind = kindOf(report), from = report?.wind?.from ?? 250, speed = (report?.wind?.speed ?? 14) / 3.6 + 2, [east, , south] = outOf(from + 180, speed)
-  const heavy = { 51: 0.15, 53: 0.25, 55: 0.35, 61: 0.35, 63: 0.6, 65: 1, 71: 0.35, 73: 0.6, 75: 1, 80: 0.4, 81: 0.6, 82: 1, 85: 0.5, 86: 0.9 }[report?.code] ?? 0.6
-  const scene = above ? 'deck' : { clear: 'scraps', fair: (report?.cloud ?? 40) > 62 ? 'broken' : 'fair', rain: 'rain', snow: 'rain', thunder: 'storm' }[kind] ?? 'overcast'
-  return { scene, seed: above ? 11 : 28, wind: [east, south], ice: kind === 'clear' ? 0.15 : 0.35, haze: kind === 'fog' ? 8 : above || kind === 'fair' || kind === 'clear' ? 1 : 2, living: scene !== 'storm', falls: above || !['rain', 'snow', 'thunder'].includes(kind) ? [] : [{ kind: kind === 'snow' ? 'snow' : 'rain', amount: heavy }] }
+/** What the sky is told of the weather. Where nobody has named a place it is fair, and not the same every day. */
+function weatherOf(engine, report, day, above, bearing) {
+  const luck = engine.luck(day, 3), wind = { speed: 8 + 18 * engine.luck(day, 5), from: 360 * engine.luck(day, 6) }
+  const { sky, ...now } = report ?? { code: luck < 0.25 ? 1 : 2, cloud: 14 + 46 * luck, wind, temp: 16 }
+  // The report's own high and low are the temperatures of the day. The sky means its clouds.
+  const made = engine.weather({ ...now, high: undefined, low: undefined, ...sky }, { seed: 1 + day % 997, living: true, above })
+  // The hill looks west, more or less, and the wind is meant for whoever stands there
+  const [east, , south] = turn([made.wind[0], 0, made.wind[1]], bearing - 250)
+  return { ...made, wind: [east, south] }
 }

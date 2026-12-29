@@ -238,7 +238,7 @@ export default function face(host, first, { frost } = {}) {
     else {
       const gain = helpFor(false).by - helpFor(true).by, wants = gain > (storm ? -0.12 : 0.12)
       if (wants === storm) dims = null
-      else if (dark == null || calmed() || performance.now() - (dims ??= performance.now()) > (Math.abs(gain) > 0.3 ? HOLD / 5 : HOLD)) { storm = wants; dims = null }
+      else if (dark == null || calmed() || Number.isFinite(state.freeze) || performance.now() - (dims ??= performance.now()) > (Math.abs(gain) > 0.3 ? HOLD / 5 : HOLD)) { storm = wants; dims = null }
     }
     return night || storm
   }
@@ -278,7 +278,7 @@ export default function face(host, first, { frost } = {}) {
     // Its ink turns once that corner has asked for the other for a minute, or a mid-grey sky would have it to and fro.
     const wants = top.mean < 0.5 + (deep == null ? 0 : deep ? 0.02 : -0.02), clear = Math.abs(top.mean - 0.5) > 0.12
     if (wants === deep) turns = null
-    else if (deep == null || clear || performance.now() - (turns ??= performance.now()) > HOLD) { deep = wants; turns = null }
+    else if (deep == null || clear || Number.isFinite(state.freeze) || performance.now() - (turns ??= performance.now()) > HOLD) { deep = wants; turns = null }
     name.dataset.ink = deep ? 'light' : 'dark'
     const over = colourFrom(seen?.top) ?? ground, cloudy = top.max - top.min
     set(name, '--shade', mix(over, deep ? [4, 10, 22] : WHITE, 0.45).map(v => step(v, 6)).join(' '))

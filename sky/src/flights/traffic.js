@@ -25,8 +25,8 @@ const WAYS = {
   ],
 }
 
-/** A number from 0 to 1 for a chance on an airway, always the same one. */
-function luck(...numbers) {
+/** A number from 0 to 1 that is always the same for the same whole numbers. */
+export function luck(...numbers) {
   let h = 0x9E3779B9
   for (const n of numbers) { h = Math.imul(h ^ (n | 0), 0x85EBCA6B); h = Math.imul(h ^ (h >>> 13), 0xC2B2AE35); h ^= h >>> 16 }
   return (h >>> 0) / 4294967296

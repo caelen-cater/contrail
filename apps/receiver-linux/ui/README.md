@@ -106,6 +106,7 @@ The receiver sends the whole state every time. Unknown keys must be ignored.
   temp: 18.4, unit: 'C',               // or 'F'. Already in that unit, and so are high and low
   high: 21.3, low: 12,                 // today. Either may be missing
   cloud: 55,                           // per cent of the sky that is covered
+  sky: { low: 40, mid: 0, high: 30, sight: 24000, depth: 0 },   // the same up to 3 km, up to 8 km and above, how far one sees and how deep snow lies, in metres
   wind: { speed: 14, from: 240 },      // km/h, and the direction it comes from in degrees (270 is from the west)
   sunrise: '07:14', sunset: '16:23',   // today, by the clocks of the place and with 24 hours. Missing on a day without a sunrise, as in the polar night
   at: 1798090000000,                   // when it was measured, Unix milliseconds

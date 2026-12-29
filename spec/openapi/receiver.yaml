@@ -381,6 +381,15 @@ components:
         high: { type: number, description: Today }
         low: { type: number }
         cloud: { type: integer, minimum: 0, maximum: 100, description: Per cent of the sky }
+        sky:
+          description: What the home screen draws its sky by. Whatever the service does not know is left out
+          type: object
+          properties:
+            low: { type: number, description: Per cent of the sky that clouds cover up to 3 km }
+            mid: { type: number, description: The same up to 8 km }
+            high: { type: number, description: And above that }
+            sight: { type: number, description: How far one can see, in metres }
+            depth: { type: number, description: How deep snow lies, in metres }
         wind:
           type: object
           required: [speed, from]

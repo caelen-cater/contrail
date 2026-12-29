@@ -71,9 +71,11 @@ export function complete(weather = {}, seed = 7) {
  * A weather by a name (see WEATHERS) or from the numbers of a service such as Open-Meteo.
  * @param what a name, or { code (WMO), cloud, low, mid, high (per cent of the sky), wind: { speed km/h, from degrees }, temp, unit,
  *   rain, snow (mm in an hour), depth (metres of snow on the ground), sight (metres) }; everything but `code` may be left out
- * @param options seed; living: clouds that come and go; wind: metres a second to the east and south, instead of the service's
+ * @param options seed; living: clouds that come and go; wind: metres a second to the east and south, instead of the service's;
+ *   above: the same day as it is seen from over the clouds
  */
-export function weather(what, { seed = 7, living = typeof what !== 'string', wind, ...more } = {}) {
+export function weather(what, { seed = 7, living = typeof what !== 'string', wind, above = false, ...more } = {}) {
+  if (above) return over(weather(what, { seed, living, wind, ...more }), { seed, living })
   if (typeof what === 'string') return complete({ scene: what, seed, living, ...(wind ? { wind } : {}), ...more }, seed)
   const { code = 0, cloud = [5, 20, 50, 100][code] ?? 95, wind: blows, temp, unit = 'C' } = what, celsius = temp === undefined ? 12 : unit === 'F' ? (temp - 32) / 1.8 : temp
   const speed = (blows?.speed ?? 14) / 3.6 * 1.5, from = (blows?.from ?? 260) * Math.PI / 180, own = { seed, living }   // the wind of the clouds is stronger than that of the streets
@@ -81,6 +83,13 @@ export function weather(what, { seed = 7, living = typeof what !== 'string', win
   if (what.sight > 0 && !made.fog) made.haze = Math.max(made.haze, clamp(90 / (what.sight / 1000), 1, 14))
   if (what.depth !== undefined) made.lying = Math.max(made.lying, smooth(0.005, 0.06, what.depth))
   return { ...made, wind: wind ?? [-Math.sin(from) * speed * (made.still ?? 1), Math.cos(from) * speed * (made.still ?? 1)], ...more }
+}
+
+/** The same day from over its clouds: a broken deck with high tops, or a sea of cloud where the sky below is closed. What falls, falls below. */
+function over(made, o) {
+  const { mean, closed } = coverOf(made), shut = Math.max(mean, closed), sheets = made.sheets.filter(it => it.high > 7000)
+  const layers = shut > 0.8 ? [layer('stratocumulus', { base: 2600, amount: 1, ...o }), layer('cumulus', { base: 2500, amount: 0.15, tall: 1.9, ...o })] : shut > 0.17 ? [layer('deck', o)] : [layer('cumulus', { base: 1900, amount: 0.7, tall: 1.6, ...o })]
+  return { ...made, layers, sheets: sheets.length ? sheets : [sheet('hooks', { share: 0.35 })], falls: [], fog: null, veil: null, haze: 1 }
 }
 
 /** Which of the skies a report means. `luck` lets two days with the same numbers differ. */
