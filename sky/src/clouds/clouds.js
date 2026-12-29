@@ -234,7 +234,8 @@ void main() {
       float seeps = 0.022 * cloudLook[n].y * inside / (1.0 + 0.03 * cloud); // what comes from everywhere at last
       float rise = clamp((y - cloudBox[n].y) / (cloudBox[n].z - cloudBox[n].y), 0.0, 1.0), open = exp(-max(d, 0.0) * 0.012) * mix(0.5, 1.1, smoothstep(-0.75, 0.3, crease));
       // Light that has been thrown about many times deep inside has lost some of the sun's colour to the sky's. Through a
-      vec3 sun = mix(sunLow, sunHigh, rise), sky = mix(overLow, overHigh, rise); float grey = dot(sun, vec3(0.3, 0.5, 0.2));
+      vec3 sun = mix(sunLow, sunHigh, rise), sky = mix(overLow, overHigh, rise); sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))), 0.36); // between the heads it is thrown to and fro and loses blue
+      float grey = dot(sun, vec3(0.3, 0.5, 0.2));
       // closed cover comes all the light that falls on its top, and what hangs below another layer has what seeps through that.
       vec3 warm = mix(sun, vec3(grey), 0.38), source = over * (sun * first + warm * deep) + (0.2 + 0.8 * over) * mix(warm, dulled(sunHigh * max(keyFlat.y, 0.0) + overHigh * 1.15) * 1.1, cloudOver.x) * seeps
         + mix(mix(sky, dim, cloudOver.x), sky, over) * lit.g * 0.17 * open + under * lit.b * 0.16 * open;

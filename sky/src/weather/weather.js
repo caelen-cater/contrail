@@ -49,7 +49,7 @@ const NAMES = {
   showers: o => ({ layers: [layer('cumulus', { base: 1000, amount: 0.85, tall: 2.6, rains: 0.6, ...o })], sheets: [sheet('threads', { share: 0.5 })], wet: 0.6 }),
   snow: o => ({ layers: [layer('scud', { amount: 0.3, ...o, faster: 1.4, aside: 0.15 }), layer('nimbostratus', { base: 700, ...o, form: { deep: 12 }, leaks: 0.26 })], falls: [snow(0.7)], veil: { sight: 3400, curtains: 0.6, from: 800, white: 1 }, haze: 2, lying: 1 }),
   flurries: o => ({ layers: [layer('cumulus', { base: 900, amount: 0.8, tall: 1.7, rains: 0.7, ...o })], sheets: [sheet('threads', { share: 0.5 })], falls: [snow(0.2)], lying: 0.8 }),
-  storm: o => ({ layers: [layer('storm', { ...o, faster: 0.3, rains: 0.2 })], sheets: [], haze: 2 }),
+  storm: o => ({ layers: [layer('storm', { ...o, faster: 0.3, rains: 0.2 })], sheets: [], haze: 1.3 }),
   deck: o => ({ layers: [layer('deck', o)], sheets: [sheet('hooks', { share: 0.3 })] }),
 }
 // Older names, and the clouds of the film's flights.
