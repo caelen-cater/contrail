@@ -147,8 +147,8 @@ in December 2026 as the slope between two and twelve frames in one go, so withou
 | rain from the hill | 12 | 7.2 | 3.9 | 2.4 |
 
 Clouds and land were made finer after this table: about a fifth more (two versions side by side on one machine, `good`: the bay 11.0 and then 13.6, beside an aircraft 18.6 and 21.0, the hill
-9.5 and 11.1). WebKit and Safari needed the same as Chromium in two runs, and **three times as much in the last one** (42 in the bay in `good`, 29 on the hill), of which nobody knows yet whether
-the shared machine or the sky was to blame: ask `try.mjs` with `do=cost` and `do=parts` before you trust them.
+9.5 and 11.1). WebKit and Safari need the same as Chromium. One run said three times as much, and it was the machine, which others share: on the next one Safari drew the same view, `good`, in 19 ms
+a frame at the most, and not in 46. So ask two machines before you believe a number.
 
 **Reading such numbers**: every number is one frame. An empty page needs 1.5 ms for the wait alone, a single frame with a wait behind it 4 to 7 ms more than it costs, and a card with little
 to do slows down: at sixty frames a second its clock says 8 ms for a frame of `least` that costs 3.4 in a row. `judge.js` knows that.
@@ -168,7 +168,7 @@ in stages, why each is used once before anybody sees it, and why the land is kep
 | | what drew | |
 | --- | --- | --- |
 | macOS 15 and 26: Chromium, Playwright's WebKit | the card (Metal) | right in all steps, sixty frames a second in `good` in WebKit |
-| macOS 15 and 26: Safari 27 | the card (Metal) | right with `'auto'`. With a fixed step it still loses the card at the first jump to a view it has not drawn before: its other process says nothing for 15 seconds, and WebKit gives it up. The sky comes back by itself |
+| macOS 15 and 26: Safari 27 | the card (Metal) | right with `'auto'`. It lost the card at every second `toBlob()` of the sky's canvas that `try.mjs` asked for: its graphics process says nothing for 15 seconds then and is thrown away. The sky comes back by itself. So take no pictures that way: `photo` in `try.js` reads them by hand |
 | iPhone 17, simulator, Mobile Safari 26 | the Mac's card (Metal) | right, sixty frames a second |
 | Windows Server 2025: Chromium and Firefox | Direct3D 11 without a card | right, and both alike; shaders as on every Windows |
 | macOS 15 and 26: Firefox | probably the processor, though it says otherwise | minutes for the patterns alone. `'auto'` is meant to refuse such a browser since then, so that the page keeps its still; not tried there since |

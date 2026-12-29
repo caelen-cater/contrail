@@ -259,7 +259,7 @@ export function makeVolumes(gl, billows, { grid = 320 } = {}) {
     /**
      * Follows the light and the clouds, `pieces` at a time, or all at once when what is there would be wrong (`cold`). The
      * light is taken in steps too small to see, so that the same moment gets the same shade whatever came before.
-     * `slowly`: never all at once, even if a layer is not there at all. Safari gives a page up that asks for so much in one go.
+     * `slowly`: never all at once, even if a layer is not there at all, where a page would rather have it a moment later than stand still.
      * Gives the layers that can be drawn: [{ layer, plan, parts }], from the lowest to the highest.
      */
     follow(list, time, light, pieces, cold = false, slowly = false) {
