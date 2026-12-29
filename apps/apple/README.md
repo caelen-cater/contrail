@@ -8,9 +8,9 @@ One Xcode project, made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) fro
 
 | App | What it is for | State |
 | --- | --- | --- |
-| `TV/` | A display: the home screen, the question about somebody new, films, streams, pictures, files and mirrors, settings with the remote | Runs in the simulator, and passes the conformance suite there. Not yet tried on an Apple TV |
-| `Mac/` | Shares a screen, a window, an app, a link or a file from the menu bar, and can be a display itself | Runs on GitHub's Macs, and passes the conformance suite in both roles. The system's picker needs a person, so sharing a real screen has not been tried: the tests share a picture and a tone made for it |
-| `Phone/` | iPhone and iPad: shares the screen, photos, films, files, the camera and links, scans and takes typed codes, controls what is on, and can be a display itself. `Broadcast/` sends the screen before iOS 27, and `Share/` is "Send to Contrail" in the share sheet of other apps | Runs in the simulators of an iPhone and an iPad, and passes the conformance suite there in both roles. A simulator has no camera and cannot send its screen, so the scanner, the camera, both ways to send the screen and the extension in `Broadcast/` have not run yet: that takes a real iPhone |
+| `TV/` | A display: the home screen, the question about somebody new, films, streams, pictures, files and mirrors, settings with the remote | Runs in the simulator, and passes the conformance suite there. The Mac app, the app for iPhone and the page that sends have cast everything to it. Not yet tried on an Apple TV |
+| `Mac/` | Shares a screen, a window, an app, a link or a file from the menu bar, and can be a display itself | Runs on GitHub's Macs, passes the conformance suite in both roles, and has cast everything to an Apple TV, an iPad and the receiver for Linux. The system's picker needs a person, so sharing a real screen has not been tried: the tests share a picture and a tone made for it |
+| `Phone/` | iPhone and iPad: shares the screen, photos, films, files, the camera and links, scans and takes typed codes, controls what is on, and can be a display itself. `Broadcast/` sends the screen before iOS 27, and `Share/` is "Send to Contrail" in the share sheet of other apps | Runs in the simulators of an iPhone and an iPad, passes the conformance suite there in both roles, and has cast everything to an Apple TV, a Mac and the receiver for Linux. A simulator has no camera and cannot send its screen, so the scanner, the camera, both ways to send the screen and the extension in `Broadcast/` have not run yet: that takes a real iPhone |
 
 ## Build
 
@@ -62,8 +62,8 @@ Choose the scheme `ContrailPhone`, `ContrailTV` or `ContrailMac` and press Run. 
 
 | In `ContrailKit/Sources` | |
 | --- | --- |
-| `ContrailKit` | The core with its sockets, clock and keychain. `DisplayModel` is a display, `SenderModel` and `DisplayLink` are somebody who shares, and `Sharing` is what they are showing, from the choice to the end. `SendView` is everything that a screen of theirs says, as one value. `Finder` and `Doorway` find each other on the network. `Words` has every sentence |
-| `ContrailMedia` | `ScreenPlayer` plays what is cast, with AVFoundation and WebRTC. `MirrorPeer` and `FilePeer` send, and `CameraShare` is the camera |
+| `ContrailKit` | The core with its sockets, clock and keychain. `DisplayModel` is a display, `SenderModel` and `DisplayLink` are somebody who shares, and `Sharing` is what they are showing, from the choice to the end. `SendView` is everything that a screen of theirs says, as one value. `Finder` and `Doorway` find each other on the network, and `FileDrawer` reads the files of the other device. `Words` has every sentence |
+| `ContrailMedia` | `ScreenPlayer` plays what is cast, with AVFoundation and WebRTC. `MirrorPeer` and `FilePeer` send, and `CameraShare` is the camera. No more than four pictures wait for the encoder, because the extension has no memory for a queue |
 | `ContrailSky` | The living sky of the home screen, drawn with Metal |
 | `ContrailLook` | Type, colours, `Paper` with the card, its buttons and its lines, `Icon`, `CodeLine` to type a code on, the face of the home screen, the question, and `DisplayStage`, which takes the display from home through black to a cast and back |
 | `contrail-probe` | The package without a screen, for tests |
@@ -122,7 +122,17 @@ None of this has been tried yet.
 | The camera | Both sides, the phone held upright and on its side |
 | Links of contrail.sh that open the app | Those that begin with `contrail://` are tested. The others need the team in `Signing.xcconfig` and what `scripts/signing.sh` prints on the server. Then scan the code of a display with the system's camera |
 | Displays on the network | `scripts/try-nearby.sh` tries it with two apps on one Mac, but GitHub's Macs carry no Bonjour and it says so there. Run it on your own Mac, then use two devices on one Wi-Fi. A display that is there appears under *Your displays*, with *New* when it needs its code. Switch the internet off and type the code |
+| The memory of the extension | See the table below for what it takes on a Mac. In Xcode, attach to `ContrailBroadcast` while an iPhone from before iOS 27 sends its screen, and read it there |
+| The keychain of a signed Mac app | Sign the app, share to a display and quit. `security dump-keychain ~/Library/Keychains/login.keychain-db \| grep sh.contrail` then finds nothing, because the keys are in the keychain that stays on this Mac |
+| A network that the app may not use | Answer the system's question with *Don't Allow*. The list of displays then says why it is short, with a button to the settings, and a code of a display without a site ends in the same advice |
 | Delay | Film a stopwatch on the phone and its picture on the display together, at 240 pictures a second, and subtract |
+
+### What was measured without one
+
+| What | Result | How |
+| --- | --- | --- |
+| Delay of a mirror | 66 ms in the middle, 72 ms for 95 of 100 pictures, at 30 pictures a second | From an iPhone's simulator to an Apple TV's on one Mac with Apple's processor. Each picture of the test carries the time at which it was drawn, and the display reads it as soon as it is decoded (`TimeCode`). What a real screen takes to be captured and a television to show it comes on top |
+| Memory of the extension that sends the screen | 25 to 30 MB while it sends, and 34 MB at one moment. The core has 0.6 MB of that, and the pictures of the test about 5 MB, which on an iPhone are the system's | `scripts/try-memory.sh`, on an Intel Mac that has to encode with its processor. An iPhone has an encoder for that. The system ends the extension at about 50 MB |
 
 ## Good to know
 

@@ -18,7 +18,8 @@ const picture = async (name: string) => { await spawn([...camera, name], { stdou
 const live = (what: string) => until(what, async () => { const { phase, video, cast } = await look(); return phase === 'live' && video && cast?.state === 'playing' }, 60)
 const home = () => until('home', async () => { const { phase, cast } = await look(); return phase === 'home' && !cast }, 30)
 
-const browser = await startBrowser()
+// Chromium says its address as a name that only its own network can look up, and the Linux inside of this Mac is on another.
+const browser = await startBrowser({ more: port!.startsWith('http') ? ['--disable-features=WebRtcHideLocalIpsWithMdns'] : [] })
 let failed = 0
 async function step(name: string, work: (person: Person) => Promise<unknown>): Promise<void> {
   const began = performance.now(), person = await Person.arrive(browser)

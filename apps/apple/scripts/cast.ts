@@ -50,7 +50,7 @@ await step('somebody new is let in', async () => {
     await picture('question')
     await display.tell('allow')
   }
-  await until('the answer', async () => /accepted/.test((await sender.tell('state')).approval ?? ''))
+  await until('the answer', async () => /accepted/.test((await sender.tell('state')).approval ?? ''), 90)
 })
 await step('an MP4 plays', async () => { void sender.tell(`play ${films}/film.mp4`).catch(() => {}); await live(); await moves(); await picture('film') })
 await step('it is paused, moved and resumed', async () => {

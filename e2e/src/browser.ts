@@ -4,14 +4,15 @@ import { until, type Receiver, type Relay } from './world.ts'
 
 const PATTERN = new URL('../pages/pattern.html', import.meta.url).href
 
-/** With `sound`, a tab that is shared has some. The computer itself stays silent either way. */
-export async function startBrowser({ sound = false } = {}): Promise<Browser> {
+/** With `sound`, a tab that is shared has some. The computer itself stays silent either way. `more` are switches of Chromium's. */
+export async function startBrowser({ sound = false, more = [] as string[] } = {}): Promise<Browser> {
   // The full browser, because the small headless one can't capture.
   return chromium.launch({
     channel: 'chromium',
     args: [
       '--no-proxy-server', '--auto-select-tab-capture-source-by-title=Contrail test pattern', '--autoplay-policy=no-user-gesture-required',
       ...(sound ? ['--disable-audio-output'] : []),
+      ...more,
     ],
     // Playwright's own way to keep it silent takes the sound out of a shared tab as well.
     ignoreDefaultArgs: sound ? ['--mute-audio'] : [],
