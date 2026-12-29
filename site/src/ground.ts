@@ -125,19 +125,18 @@ export function startGround(calm: MediaQueryList): Ground {
       const upper = (top - y) / height, lower = (top + tall - y) / height
       const held = leg.classList.contains('held') || (leg === story && told)
       let said = held ? ramp(upper, leg === story ? 0.3 : 0.5, leg === story ? 0.02 : 0.08) * (1 - ramp(lower, 0.92, 0.55)) : ramp(upper, 0.6, 0.4) * (1 - ramp(lower, 0.62, 0.42))
-      if (leg === last) said = ramp(((tops.get(room!)?.[0] ?? top) - y) / height, 0.42, 0.1)
+      if (leg === last) said = ramp(((tops.get(room!)?.[0] ?? top) - y) / height, 0.16, 0.02)
       write(leg, '--said', said.toFixed(3), `said${top}`)
       const off = said <= 0
       if (leg.classList.contains('off') !== off) leg.classList.toggle('off', off)
     }
-    // The two sentences about the name, one after the other, in the same place.
+    // The two sentences about the name, one after the other, and gone together before the story comes.
     if (name) {
-      const at = y / height
-      const first = ramp(at, 0.56, 0.68) * (1 - ramp(at, 0.9, 1)), second = ramp(at, 1.02, 1.12) * (1 - ramp(at, 1.25, 1.4))
+      const at = y / height, gone = 1 - ramp(at, 0.9, 1.02)
       for (const [i, line] of lines.entries()) {
-        const said = i === 0 ? first : second, from = i === 0 ? 0.56 : 1.02
-        write(line, '--said', said.toFixed(3), `line${i}`)
-        write(line, '--shift', `${((from + 0.35 - at) * 26).toFixed(1)}px`, `shift${i}`)
+        const from = i === 0 ? 0.54 : 0.68
+        write(line, '--said', (ramp(at, from, from + 0.12) * gone).toFixed(3), `line${i}`)
+        write(line, '--shift', `${((1 - ramp(at, from, from + 0.16)) * 14).toFixed(1)}px`, `shift${i}`)
       }
     }
   }

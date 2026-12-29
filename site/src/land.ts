@@ -72,7 +72,7 @@ function paint(): void {
     // The face of that display is fetched when the house comes into view, not while it lies unseen over the first screen.
     if (face?.dataset.src && state.to >= ROOM - 2) { face.src = face.dataset.src; delete face.dataset.src }
     const screen = stations[ROOM]?.screen?.[state.tall ? 'tall' : 'wide']
-    if (wall && stage && screen && (state.to === ROOM || state.from === ROOM)) {
+    if (wall && stage && screen && (state.from === ROOM || (state.to === ROOM && state.mix > 0.8))) {
       const [x, top, wide] = stage.where(ROOM, screen, state)
       root.classList.add('roomy')
       wall.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) scale(${(wide / 320).toFixed(4)})`

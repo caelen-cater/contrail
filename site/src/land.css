@@ -288,10 +288,10 @@ form.code .code-says:empty { margin-top: 0; }
 .name h2 { max-width: 15.5em; }
 .name h2 span { display: block; }
 .name h2 span + span { margin-top: .5em; color: rgb(255 255 255 / .86); }
-.flown .name { height: 172vh; margin-top: -70vh; pointer-events: none; }
+.flown .name { height: 152vh; margin-top: -70vh; pointer-events: none; }
 .flown .name .leg-in { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: start; padding-top: clamp(6.5rem, 21vh, 12rem); opacity: 1; }
-.flown .name h2 { display: grid; text-shadow: 0 0 1.4em rgb(10 22 60 / .55); }
-.flown .name h2 span { grid-area: 1 / 1; margin: 0; color: #fff; opacity: var(--said, 0); transform: translate3d(0, var(--shift, 0), 0); will-change: opacity, transform; }
+.flown .name h2 { text-shadow: 0 0 1.4em rgb(10 22 60 / .55); }
+.flown .name h2 span { color: #fff; opacity: var(--said, 0); transform: translate3d(0, var(--shift, 0), 0); will-change: opacity, transform; }
 
 /* A display: a thin dark frame around its screen. Everything on the screen is counted in hundredths of its height,
    as the display itself counts, so the face is the real one at any size. */
