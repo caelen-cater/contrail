@@ -2,6 +2,7 @@ package sh.contrail.shared.media
 
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
+import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -62,11 +63,11 @@ private fun FilmView(film: Film) {
 @Composable
 private fun MirrorView(mirror: Mirror) {
     val turns by mirror.turns.collectAsStateWithLifecycle()
-    key(turns) { MirrorSurface(mirror) }
+    key(turns) { MirrorSurface(mirror, turns) }
 }
 
 @Composable
-private fun MirrorSurface(mirror: Mirror) {
+private fun MirrorSurface(mirror: Mirror, turn: Int) {
     val aspect by mirror.aspect.collectAsStateWithLifecycle()
     AndroidView(
         factory = { context ->
@@ -77,12 +78,18 @@ private fun MirrorSurface(mirror: Mirror) {
                 })
                 // Scaling a 720p picture up to a 4K display is work for the display, not for the graphics card.
                 setEnableHardwareScaler(true)
-                mirror.screen = this
+                val view = this
+                // The view listens too, and has done so for longer, which is why it hears of everything first.
+                holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) {}
+                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = mirror.ready(view, turn)
+                    override fun surfaceDestroyed(holder: SurfaceHolder) {}
+                })
             }
         },
         modifier = Modifier.shaped(aspect),
         onRelease = {
-            if (mirror.screen === it) mirror.screen = null
+            mirror.gone(it)
             it.release()
         },
     )

@@ -101,6 +101,7 @@ const steps: Record<string, () => Promise<string | void>> = {
       const grey = (part: [number, number, number, number]) => { const { light, varied } = look(picture, part); return Math.abs(light - 0.53) < 0.06 && varied < 0.05 }
       return look(picture, [0.1, 0.18, 0.9, 0.34]).varied > 0.3 && grey([0.01, 0.15, 0.055, 0.85]) && grey([0.945, 0.15, 0.99, 0.85])
     }
+    const lost = await tv.lost()
     let one!: PNG
     // The pattern lies on its side, and what is under it stands upright. Not every turn goes wrong when one can.
     for (let turn = 1; turn <= 4; turn++) {
@@ -112,6 +113,8 @@ const steps: Record<string, () => Promise<string | void>> = {
       await phone.press('BACK')
       await Bun.sleep(4000)
     }
+    // Until there is another picture it would be black, and a phone that lies still may not send one for long.
+    expect(await tv.lost() === lost, `${await tv.lost() - lost} pictures came before the view for them after a turn, and were lost`)
     await Bun.sleep(1500)
     expect(Buffer.compare(one.data, (await tv.picture('mirror-later')).data) !== 0, 'the mirror does not move')
     await tv.press('BACK')
