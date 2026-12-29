@@ -36,7 +36,7 @@ enum Rtc {
         return factory
     }()
 
-    static let noConstraints = LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    nonisolated(unsafe) static let noConstraints = LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
 
     static func connection(
         _ servers: [IceServer], _ delegate: any LKRTCPeerConnectionDelegate, from factory: LKRTCPeerConnectionFactory = factory
@@ -72,6 +72,7 @@ extension LKRTCPeerConnection {
     ) async throws -> LKRTCSessionDescription {
         try await withCheckedThrowingContinuation { continuation in
             ask { description, error in
+                nonisolated(unsafe) let description = description
                 if let description { continuation.resume(returning: description) }
                 else { continuation.resume(throwing: error ?? ShareFailure(.unexpected, detail: "no description")) }
             }

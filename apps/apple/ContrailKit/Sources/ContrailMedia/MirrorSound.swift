@@ -31,7 +31,9 @@ public final class MirrorSound: NSObject, LKRTCAudioDeviceModuleDelegate, @unche
         if converter?.inputFormat != given { converter = AVAudioConverter(from: given, to: format) }
         let room = AVAudioFrameCount(Double(raw.frameLength) * Self.rate / given.sampleRate) + 64
         guard let converter, let made = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: room) else { return }
-        var isGiven = false
+        // It asks here and now, and not once this has returned.
+        nonisolated(unsafe) var isGiven = false
+        nonisolated(unsafe) let raw = raw
         converter.convert(to: made, error: nil) { _, status in
             status.pointee = isGiven ? .noDataNow : .haveData
             defer { isGiven = true }

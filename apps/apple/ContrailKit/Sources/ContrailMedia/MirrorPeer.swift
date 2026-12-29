@@ -12,7 +12,7 @@ public final class MirrorFeed: @unchecked Sendable {
     private var last: Shot?
     private struct Shot { var buffer: CVPixelBuffer, sentAt: ContinuousClock.Instant, crop: CGRect?, turn: LKRTCVideoRotation }
     private var size = (width: 0, height: 0)
-    var resized: (@Sendable (Int, Int) -> Void)?
+    private var resized: (@Sendable (Int, Int) -> Void)?
     /// Where the sound goes in, when there is any.
     public let sound: MirrorSound?
 
@@ -42,6 +42,13 @@ public final class MirrorFeed: @unchecked Sendable {
         lock.unlock()
         if isNew { resized?(width, height) }
         send(shot, at: time)
+    }
+
+    /// Told when the pictures get another size, on the thread that they come from. Only the last one who asks is told.
+    func whenResized(_ work: (@Sendable (Int, Int) -> Void)?) {
+        lock.lock()
+        resized = work
+        lock.unlock()
     }
 
     /// A screen on which nothing moves gives no pictures. The last one goes out again, so that a display that has just
@@ -160,7 +167,7 @@ public final class MirrorPeer: Peer {
         ears.found = { [weak self] in self?.found?($0, $1, $2) }
         fit(feed.current.width, feed.current.height)
         // People resize the window they share.
-        feed.resized = { [weak self] width, height in
+        feed.whenResized { [weak self] width, height in
             Task { @MainActor in self?.fit(width, height) }
         }
         #if DEBUG
@@ -218,7 +225,7 @@ public final class MirrorPeer: Peer {
 
     public func close() {
         beat?.invalidate()
-        feed.resized = nil
+        feed.whenResized(nil)
         connection.close()
     }
 }

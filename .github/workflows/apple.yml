@@ -234,6 +234,35 @@ jobs:
       - name: Cast to it
         run: scripts/try-linux.sh build/receiver/contrail-receiver
 
+  # Slow, and only when somebody asks: gh workflow run apple.yml -f only=threads
+  threads:
+    name: The Mac app under the Thread Sanitizer
+    if: contains(inputs.only, 'threads')
+    needs: [core, media]
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
+      - uses: actions/download-artifact@v8
+        with: { name: media, path: apps/apple/build/media }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: scripts/ci-tools.sh
+      - run: scripts/generate.sh
+      - run: CONTRAIL_STRICT=1 swift build --package-path ContrailKit --target ContrailMedia --scratch-path build/strict 2>&1 | grep -E 'error:|warning: .*(Sendable|concurren|isolat)|Compiling|Build' | sort -u
+      - run: ARCHS=x86_64 scripts/build.sh ContrailMac generic/platform=macOS -enableThreadSanitizer YES
+      - run: scripts/try-threads.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: threads, path: apps/apple/build/threads-*.log, retention-days: 3 }
+
   receiver:
     name: The receiver for Linux
     if: ${{ !inputs.only || contains(inputs.only, 'linux') }}
