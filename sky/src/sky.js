@@ -99,6 +99,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
   const getReady = async moment => {
     const first = needs(moment), later = ['clouds', 'flights', 'weather'].filter(name => (has[name] ?? true) && !first.includes(name)), high = moment && heightOf(moment.camera.position) > 9000
     kept.order = ['pattern', '', ...(first.some(name => name !== 'clouds') ? ['grain'] : []), ...first, ...(high ? ['clouds', 'grain', ...later, 'world'] : ['world', 'grain', ...later])]
+    if (moment && !kept.beside) kept.only = new Set(['pattern', '', 'grain', ...first]) // one after the other: then the first picture is drawn before anything else is made
     const patterns = async () => { await linked('pattern'); lap('asked patterns'); if (demands) await proof(); else ice.make(); await paced([far.make]); lap('far'); await paced([billows.make]); lap('patterns') }
     await Promise.all([patterns(), linked('').then(() => { heaven.make(); lap('shaders') }), ...first.map(name => stages[name]())])
     if (gl.isContextLost()) throw taken()
@@ -406,6 +407,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
       }
       remember(frame)
     },
+    release() { kept.only = null },
     /** The first picture of a moment, made in slices, so that a page goes on meanwhile. After it `draw` begins with what has gathered. */
     async open(moment) {
       if (!able()) return
@@ -474,7 +476,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const whole = new Promise((yes, no) => { arrived = yes; failed = no }); whole.catch(() => {})
   const start = async () => {
     const one = build(canvas, gl, { name: judge?.step ?? core?.quality ?? quality, portion: judge?.size, demands: quality === 'auto', gently, seed, parts, fade, pause, lap }), opens = !shown && first ? typeof first === 'function' ? first(one) : first : null
-    try { await one.prepare(shown ?? opens); await pause(); if (opens && !stopped) { await one.open(opens); lap('first') } if (gl.isContextLost()) throw taken() } catch (error) { if (error.why !== 'lost') one.stop(); throw error }
+    try { await one.prepare(shown ?? opens); await pause(); if (opens && !stopped) { await one.open(opens); lap('first') } one.release(); if (gl.isContextLost()) throw taken() } catch (error) { if (error.why !== 'lost') one.stop(); throw error }
     if (stopped) return one.stop()
     core = one; core.watch = watching; core.calm = calm?.size ?? 1
     one.whole.then(() => { if (source) one.screen(source); arrived(); setTimeout(() => { settled = true }, 1000) }, error => { if (error.why !== 'lost' && !stopped) { console.error(error); failed(error) } })

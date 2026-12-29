@@ -19,11 +19,11 @@ export function book(gl) {
   // Asked once, before the first shader: later an answer would wait for all of them.
   const made = new Map(), more = gl.getExtension('EXT_texture_filter_anisotropic'), beside = gl.getExtension('KHR_parallel_shader_compile'), it = {
     more, sharpest: more ? gl.getParameter(more.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1, room: gl.getParameter(gl.MAX_DRAW_BUFFERS), samples: gl.getParameter(gl.MAX_SAMPLES), fine: !!gl.getExtension('EXT_color_buffer_float'),
-    beside, took: {}, fresh: 0, quiet: 0, told: 0, hold: false, stage: '', order: [], waiting: [], asked: new Set(), life: 0, bytes: 0, frame: null, attached: 0,
+    beside, took: {}, fresh: 0, quiet: 0, told: 0, hold: false, only: null, stage: '', order: [], waiting: [], asked: new Set(), life: 0, bytes: 0, frame: null, attached: 0,
     /** The card has been taken away and everything with it. */
     again() { for (const name of ['EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile']) gl.getExtension(name); it.clear() },
     drop() { for (const [thing, kind] of made) gl['delete' + kind]?.(thing); it.clear() },
-    clear() { it.life++; const left = [...it.waiting]; made.clear(); it.hold = false; it.fresh = it.quiet = 0; it.waiting = []; it.asked.clear(); it.bytes = 0; it.frame = null; it.attached = 0; for (const one of left) one.tell(lost()) },
+    clear() { it.life++; const left = [...it.waiting]; made.clear(); it.hold = false; it.only = null; it.fresh = it.quiet = 0; it.waiting = []; it.asked.clear(); it.bytes = 0; it.frame = null; it.attached = 0; for (const one of left) one.tell(lost()) },
   }
   for (const kind of ['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'Program', 'Shader', 'VertexArray']) {
     const create = gl['create' + kind].bind(gl), remove = gl['delete' + kind].bind(gl)
@@ -128,7 +128,7 @@ async function tend(gl) {
     const start = performance.now(); if (start < own.quiet) { await later(20); continue }
     for (const one of [...own.asked]) if (one.there) { own.asked.delete(one); try { one.check() } catch (wrong) { one.tell(wrong) } own.waiting = own.waiting.filter(other => other !== one); if (performance.now() - start > 8) break }
     while (!own.hold && own.asked.size < most && performance.now() - start < 8) {
-      const place = one => { const at = own.order.indexOf(one.stage); return at < 0 ? own.order.length : at }, next = own.waiting.reduce((best, one) => own.asked.has(one) || (best && place(best) <= place(one)) ? best : one, null)
+      const place = one => { const at = own.order.indexOf(one.stage); return at < 0 ? own.order.length : at }, next = own.waiting.reduce((best, one) => own.asked.has(one) || own.only?.has(one.stage) === false || (best && place(best) <= place(one)) ? best : one, null)
       if (!next) break
       own.asked.add(next.ask())
     }

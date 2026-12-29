@@ -132,22 +132,41 @@ a README that says how it works.
 
 ## What it costs
 
-Milliseconds for a frame of 1920 by 1080 in Chromium on a hosted Mac (its card is an "Apple Paravirtual device": an M1 or M2 behind a virtual machine, shared
-with others), six frames in one go and then a wait for the card. `best` was measured at commit 3859745, the others at e7f3c22.
+Milliseconds of the card for one frame of 1920 by 1080 in Chromium on a hosted Mac (its card is an "Apple Paravirtual device": an M1 behind a virtual machine). Measured by `try.mjs`
+as the slope between two and twelve frames in one go, so without the wait; the card's own clock says the same.
 
 | | best | good | low | least |
 | --- | --- | --- | --- | --- |
-| the bay, moving | 20 | 12.5 | 7.7 | 4.8 |
-| beside an aircraft, above the clouds | 27 | 20 | 10 | 5.9 |
-| down to the window at dusk | 20 | 13 | 7.9 | 5.1 |
-| the display's hill, standing still | 15 | 10.5 | 4.5 | 2.8 |
+| the bay, moving | 19 | 12 | 6.8 | 3.4 |
+| beside an aircraft, above the clouds | 25 | 17 | 8.3 | 4.6 |
+| along a trail that fills the picture (before it got fewer rays) | 45 | 31 | 19 | 8.4 |
+| the display's hill, standing still | 14.5 | 9.4 | 3.9 | 2.3 |
+| rain from the hill | 12 | 7.2 | 3.9 | 2.4 |
 
-Other views in `good`: falling from 60 km 10.5, through the clouds 14, along a cloud from close by 11, along a trail that fills the picture 36. The slowest
-frames take up to half as long again. The page's own script needs about 1 ms a frame, 0.4 while the camera stands still.
+WebKit and Safari need the same. **Reading such numbers**: every number is one frame. An empty page needs 1.5 ms for the wait alone, a single frame with a wait behind it 4 to 7 ms more than
+it costs, and a card with little to do slows down: at sixty frames a second its clock says 8 ms for a frame of `least` that costs 3.4 in a row. `judge.js` knows that.
 
-On the card it takes 515 MB in `best`, 255 in `good`, 185 in `low` and 140 in `least`, some 50 more with aircraft or several layers of cloud. With shaders that the
-browser knows already, the first picture stood after 2 to 3.7 s and the world 1 to 2 s later, and after the first quarter of a second nothing held the page up for
-longer than 90 ms. On a first visit it took 4 to 9 s, with several stretches of half a second and more while that machine made its shaders.
+On the card it takes 515 MB in `best`, 255 in `good`, 185 in `low` and 140 in `least` at this size, some 50 more with aircraft or several layers of cloud; 156 and 128 in `low` and `least` on
+a telephone. Several weathers over each other take up to 390.
+
+**The start.** With shaders that the browser knows, the first picture stood after about a second and everything after three to four. On a first visit it took 3.6 to 5.7 s in Chromium on
+that Mac and 10 in Safari until the first picture, 7 to 11 and 18 for all of it: Metal takes a tenth to half a second for each of some sixty programs. On Windows the largest programs take 2
+to 4 s each, beside each other in Chromium, one after the other in Firefox. That is why they are asked for in stages, why each is used once before anybody sees it, and why the
+land is kept.
+
+## What was tried where
+
+| | what drew | |
+| --- | --- | --- |
+| macOS 15 and 26: Chromium, Safari, Playwright's WebKit | the card (Metal) | right in all steps, sixty frames a second in `good` in WebKit |
+| iPhone 17, simulator, Mobile Safari 26 | the Mac's card (Metal) | right, sixty frames a second |
+| Windows Server 2025: Chromium and Firefox | Direct3D 11 without a card | right; shaders as on every Windows |
+| Android 14 and 16, emulator, Chrome 113 and 133 | the processor | right |
+| Linux: Chromium, Firefox, WebKit, WPE and WebKitGTK | the processor | right |
+
+What only these places could show, and is mended: telephones that can draw into half floats and nothing else; cards that promise eight pictures at once and refuse them (everything but the
+sky was black in the simulator); a browser that stands still when it is asked too often whether the card is done (Firefox) or for too much in one go (Safari); shaders that Windows took six
+seconds to make.
 
 ## What is weak
 
