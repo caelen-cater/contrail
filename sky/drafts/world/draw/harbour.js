@@ -88,11 +88,11 @@ export class Traffic {
     this.yachts = new Float32Array(yachts); this.boats = new Float32Array(boats)
     // Rounds that boats sail: circles that stay on the water
     this.sailing = []
-    for (let tries = 0; tries < 6000 && this.sailing.length < 13; tries++) {
-      const far = this.sailing.length > 5, x = town.x - (far ? 1500 + 16000 * roll() : 400 + 2600 * roll()), z = town.z + (roll() - 0.5) * (far ? 30000 : 3200), a = (far ? 900 : 260) + (far ? 2600 : 700) * roll(), b = a * (0.45 + 0.5 * roll()), turn = roll() * 6.283
+    for (let tries = 0; tries < 6000 && this.sailing.length < 16; tries++) {
+      const far = this.sailing.length > 8, close = this.sailing.length < 4, x = town.x - (far ? 1500 + 16000 * roll() : close ? 350 + 900 * roll() : 400 + 2600 * roll()), z = town.z + (roll() - 0.5) * (far ? 30000 : close ? 1700 : 3200), a = (far ? 900 : close ? 170 : 260) + (far ? 2600 : close ? 330 : 700) * roll(), b = a * (0.45 + 0.5 * roll()), turn = roll() * 6.283
       let free = true
-      for (let i = 0; i < 24 && free; i++) { const [px, pz] = place({ x, z, a, b, turn }, i / 24 * 6.283); if (water(px, pz) > -70) free = false }
-      if (free) this.sailing.push({ x, z, a, b, turn, speed: far ? 7 + 4 * roll() : 4.5 + 3 * roll(), start: roll() * 6.283, kind: this.sailing.length === 7 || this.sailing.length === 9 ? 'ferry' : roll() < 0.4 ? 'yacht' : 'boat', luck: roll() })
+      for (let i = 0; i < 24 && free; i++) { const [px, pz] = place({ x, z, a, b, turn }, i / 24 * 6.283); if (water(px, pz) > (close ? -45 : -70)) free = false }
+      if (free) this.sailing.push({ x, z, a, b, turn, speed: far ? 7 + 4 * roll() : 4.5 + 3 * roll(), start: roll() * 6.283, kind: this.sailing.length === 10 || this.sailing.length === 12 ? 'ferry' : roll() < 0.4 ? 'yacht' : 'boat', luck: roll() })
     }
     // Cars: each has a road and goes to and fro on it, out of sight at its ends
     const ways = land.ways.filter(w => w.half > 2.4), weights = ways.map(w => (w.points.length / 2) * (w.town ? 2.2 : 1) * (Math.hypot(w.points[0] - town.x, w.points[1] - town.z) < 9000 ? 3 : 1)), all = weights.reduce((a, b) => a + b, 0)

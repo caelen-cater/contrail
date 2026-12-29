@@ -10,7 +10,7 @@ uniform float haze;
 void dense(float h, out vec3 ray, out float mie, out vec3 lost) {
   float r = exp(-h / 8000.), m = exp(-h / 1100.) * haze, o = max(0., 1. - abs(h - 25e3) / 15e3);
   ray = vec3(5.802, 13.558, 33.1) * 1e-6 * r; mie = 4.0e-6 * m;
-  lost = ray + mie * 1.11 + vec3(.65, 1.881, .085) * .85e-6 * o;
+  lost = ray + mie * 1.11 + vec3(.65, 1.881, .085) * .7e-6 * o;
 }
 float toTop(float r, float mu) { return -r * mu + sqrt(max(r * r * (mu * mu - 1.) + TOP * TOP, 0.)); }
 bool hits(float r, float mu) { return mu < 0. && r * r * (mu * mu - 1.) + R * R > 0.; }

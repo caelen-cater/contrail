@@ -18,7 +18,7 @@ export function frameOf({ time, position, look, fov = 50, near = 1, far = 6e5, e
 
 /** How a camera would open for the light that a sun at this height leaves. */
 export function exposureFor(height) {
-  const table = [[-90, 420], [-18, 420], [-12, 300], [-8, 170], [-4.2, 88], [-2, 22], [0, 6], [3, 3], [8, 1.7], [14, 1.08], [30, 0.86], [90, 0.8]]
+  const table = [[-90, 420], [-18, 420], [-12, 300], [-8, 170], [-4.2, 112], [-2, 26], [0, 6], [3, 3], [8, 1.7], [14, 1.08], [30, 0.86], [90, 0.8]]
   let i = 1; while (table[i][0] < height) i++
   const [a, b] = [table[i - 1], table[i]], t = (height - a[0]) / (b[0] - a[0])
   return Math.exp(mix(Math.log(a[1]), Math.log(b[1]), t))
@@ -46,7 +46,7 @@ export const shots = {
   descent: Object.assign((t, world, size) => descent(t / 8, world, size), { seconds: 8 }),
   bay: (t, world, size) => {
     const { town } = world.land, from = world.stand(town.x - 1380 + 78 * t, town.z + 980 - 42 * t, 300, 0), to = world.stand(town.x + 250, town.z - 150, 10, 0)
-    return frameOf({ time: 40 + t, position: from, look: [to[0] - from[0], to[1] - from[1], to[2] - from[2]], fov: 45, near: 8, exposure: exposureFor(22), sun: [262, 22], size })
+    return frameOf({ time: 148 + t, position: from, look: [to[0] - from[0], to[1] - from[1], to[2] - from[2]], fov: 45, near: 8, exposure: exposureFor(22), sun: [262, 22], size })
   },
   /** The last approach, at dusk. */
   house: (t, world, size) => {

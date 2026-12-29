@@ -19,9 +19,9 @@ void main() {
 export const WATER = `
 /** Slope of the sea at a place, the slopes that are too small to see from here as a spread, and foam on the crests. */
 void sea(vec2 p, vec4 strong, out vec2 slope, out vec2 spread, out float foam) {
-  slope = vec2(0.); spread = vec2(0.); foam = 0.;
+  slope = vec2(0.); spread = vec2(0.); foam = 0.; vec2 push = textureLod(grain, p / 4200., 4.6).rg - .5; // small tiles lie a little crooked, so that nobody sees that they repeat
   for (int i = 0; i < 4; i++) {
-    float turn = float(i) * .7, c = cos(turn), s = sin(turn), k = strong[i]; mat2 m = mat2(c, s, -s, c); vec4 a = texture(waves, vec3(m * p / waveSize[i], float(i)));
+    float turn = float(i) * .7, c = cos(turn), s = sin(turn), k = strong[i]; mat2 m = mat2(c, s, -s, c); vec4 a = texture(waves, vec3(m * p / waveSize[i] + push * (i == 3 ? 1.6 : i == 2 ? .4 : 0.), float(i)));
     slope += k * a.xy * m; spread += k * k * .5 * max(a.z - dot(a.xy, a.xy), 0.); if (i == 2) foam = a.w * k * k;
   }
 }
@@ -72,7 +72,7 @@ export class Water {
     this.lists = TILES.map((tile, t) => {
       const list = [], low = [6, 6, 6, 6][t], high = [24, 28, 32, 80][t]
       while (list.length < 48) {
-        const k = low * (high / low) ** roll(), a = (roll() + roll() + roll() - 1.5) * 1.9 + Math.atan2(wind[1], wind[0]) - t * 0.7, x = Math.round(Math.cos(a) * k), y = Math.round(Math.sin(a) * k)
+        const k = low * (high / low) ** roll(), a = (roll() + roll() + roll() - 1.5) * (t > 1 ? 2.5 : 1.9) + Math.atan2(wind[1], wind[0]) - t * 0.7, x = Math.round(Math.cos(a) * k), y = Math.round(Math.sin(a) * k)
         if (!x && !y) continue
         const long = tile / Math.hypot(x, y), g = 9.81 * 6.2831853 / long
         list.push([x, y, 0, roll() * 6.2831853, Math.sqrt(g + 7.3e-5 * (6.2831853 / long) ** 3), long])
