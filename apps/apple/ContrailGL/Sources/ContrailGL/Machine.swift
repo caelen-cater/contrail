@@ -125,6 +125,12 @@ public final class Machine: @unchecked Sendable {
         return JSValue(jsValueRef: buffer, in: context)
     }
 
+    /// Something in Swift that the script can call with a text.
+    public func ear(_ hear: @escaping (String) -> Void) -> JSValue {
+        let own: @convention(block) (String) -> Void = hear
+        return JSValue(object: own, in: context)
+    }
+
     /// Runs something that has to do with the script. Only on `queue`.
     public func inside(_ work: (Machine) -> Void) {
         guard !stopped else { return }

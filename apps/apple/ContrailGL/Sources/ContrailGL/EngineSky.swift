@@ -128,9 +128,8 @@ private final class Work: @unchecked Sendable {
                 buffer.present(drawable)
             }
             let land = try Data(contentsOf: file("land.bin"), options: .alwaysMapped), note = try String(contentsOf: file("land.json"), encoding: .utf8)
-            let say: @convention(block) (String) -> Void = { [hear] in hear($0) }
             self.machine = machine
-            machine.inside { $0.call("open", card: true, [String(decoding: list, as: UTF8.self), $0.reads(land), note, say, size.0, size.1, size.2]) }
+            machine.inside { $0.call("open", card: true, [String(decoding: list, as: UTF8.self), $0.reads(land), note, $0.ear(hear), size.0, size.1, size.2]) }
             for order in early { machine.inside { $0.call("tell", [order]) } }
             early = []
         } catch {

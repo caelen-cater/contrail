@@ -2,6 +2,8 @@
 //
 //   gl-try <folder of tools/make.mjs, with try/engine.metallib> <where the pictures go> triangle
 //   gl-try … parts
+//   gl-try … page <width>x<height> <view>:<code>,<cloud>,<wind>:<hour> [<seconds>]     the whole page of a display, as an Apple TV runs it
+//   gl-try … nojit page …, or any other: without a compiler for JavaScript, which Apple TV has not
 //   gl-try … each sky …, or pace: what everything that is drawn costs the card
 //   gl-try … sky <quality> <width>x<height> <shot@second,shot@second,…> [parts left out]
 //   gl-try … pace <quality> <width>x<height> <shot,shot,…> [frames]
@@ -16,6 +18,7 @@ var words = CommandLine.arguments
 /// Before any of them: whatever is drawn goes to the card alone, and those that take long are named.
 let each = words.count > 3 && words[3] == "each"
 if each { words.remove(at: 3) }
+if words.count > 3, words[3] == "nojit" { setenv("JSC_useJIT", "0", 1); words.remove(at: 3) }
 let folder = URL(filePath: words[1]), out = URL(filePath: words[2]), what = words[3]
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 func file(_ name: String) -> URL { folder.appending(path: name) }
@@ -25,7 +28,7 @@ let families: [(String, MTLGPUFamily)] = [("apple2", .apple2), ("apple3", .apple
 print("card: \(device.name), \(families.filter { device.supportsFamily($0.1) }.map(\.0).joined(separator: " "))")
 let card = try Card(device: device, library: device.makeLibrary(URL: file("try/engine.metallib")), programs: Data(contentsOf: file("engine/programs.json")))
 nonisolated(unsafe) var mistakes = 0
-let machine = try Machine(card: card, script: file("try/try.js")) { line in if line.hasPrefix("error") { mistakes += 1; if mistakes > 40 { return } }; print(line) }
+let machine = try Machine(card: card, script: file(what == "page" ? "engine/display.js" : "try/try.js")) { line in if line.hasPrefix("error") { mistakes += 1; if mistakes > 40 { return } }; print(line) }
 if each {
     card.together = 0
     card.each = { name, ms in if ms > 20 || name.hasPrefix("FAILED") { print(String(format: "   %7.1f ms  %@", ms, name)) } }
@@ -100,6 +103,42 @@ case "pace":
         print(String(format: "%@ %@: script %.1f ms in the middle (nine in ten %.1f, worst %.1f), Swift %.1f (%.1f, %.1f), card %.1f, from frame to frame %.1f, %d draws", shot, words[4], script[frames / 2], script[frames * 9 / 10], script.last!, swift[frames / 2], swift[frames * 9 / 10], swift.last!, (card.seconds - seconds) * 1000 / Double(frames), all, (card.draws - draws) / frames))
         try save("pace-\(shot)")
     }
+case "page":
+    let (width, height) = size(words[4]), seconds = words.count > 6 ? Double(words[6])! : 20, asked = words[5].split(separator: ":"), weather = asked[1].split(separator: ",").compactMap { Double($0) }
+    nonisolated(unsafe) var heard = "", isShown = false, isOver = false
+    let hear: (String) -> Void = { word in
+        heard = word
+        if word.contains("\"shown\"") { isShown = true }
+        if word.contains("\"gone\"") { isOver = true }
+        print("   says \(word.prefix(260))")
+    }
+    let order = ##"{"do":"begin","world":{"hour":\##(asked[2]),"place":{"lat":52.37,"lon":4.9},"weather":{"code":\##(Int(weather[0])),"cloud":\##(weather[1]),"wind":{"speed":\##(weather[2]),"from":250},"unit":"C","temp":14,"sky":{}},"view":"\##(asked[0])"},"panes":[{"x":\##(width * 3 / 4),"y":\##(height / 2),"width":\##(width / 6),"height":\##(height / 3),"radius":\##(width / 50),"opacity":1}],"forced":false}"##
+    let from = Date()
+    try machine.queue.sync {
+        let land = try Data(contentsOf: file("engine/land.bin"), options: .alwaysMapped), note = try String(contentsOf: file("engine/land.json"), encoding: .utf8)
+        machine.inside { $0.call("open", card: true, [programs, $0.reads(land), note, $0.ear(hear), width, height, 1]) }
+        machine.inside { $0.call("tell", [#"{"do":"run","on":true,"width":\#(width)}"#]) }
+        machine.inside { $0.call("tell", [order]) }
+    }
+    var turns: [Double] = [], swift: [Double] = [], since: Date?, seconds0 = 0.0, count = 0
+    while !isOver, since == nil ? Date().timeIntervalSince(from) < 240 : Date().timeIntervalSince(since!) < seconds {
+        let next = Date().addingTimeInterval(1 / 30)
+        machine.queue.sync {
+            guard machine.waiting < 3 else { return }
+            let before = machine.worked
+            machine.inside { $0.turn() }
+            if since != nil { turns.append(machine.worked.script - before.script); swift.append(machine.worked.card - before.card) }
+        }
+        if isShown, since == nil { since = Date(); seconds0 = card.seconds; count = card.draws; print(String(format: "shown after %.1f s, %d pipelines in %.1f s", Date().timeIntervalSince(from), card.ready.count, card.ready.seconds)) }
+        usleep(UInt32(max(0, next.timeIntervalSinceNow) * 1e6))
+    }
+    if let since, !turns.isEmpty {
+        let passed = Date().timeIntervalSince(since), n = turns.count
+        turns.sort(); swift.sort()
+        print(String(format: "page: %.1f turns a second, script %.1f ms in the middle (mean %.1f, nine in ten %.1f, worst %.1f), Swift %.1f (%.1f, %.1f), card %.1f ms a turn, %d draws", Double(n) / passed, turns[n / 2], turns.reduce(0, +) / Double(n), turns[n * 9 / 10], turns[n - 1], swift[n / 2], swift[n * 9 / 10], swift[n - 1], (card.seconds - seconds0) * 1000 / Double(n), (card.draws - count) / n))
+    } else { print("error: nothing was shown, and the last word was \(heard)"); mistakes += 1 }
+    machine.queue.sync { card.settle() }
+    try save("page-\(asked[0])-\(Int(weather[0]))-\(asked[2])")
 default: print("What is \(what)?"); exit(2)
 }
 print("mistakes: \(mistakes)")
