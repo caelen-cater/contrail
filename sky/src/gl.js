@@ -234,6 +234,7 @@ export function into(gl, textures, layer = 0, level = 0) {
 
 /** Somewhere to draw with a frame of its own: one texture for each of `formats`, made anew when the size changes. */
 export function target(gl, formats, options = {}) {
+  const spots = formats.map((format, i) => /^depth/.test(format) ? gl.DEPTH_ATTACHMENT : gl.COLOR_ATTACHMENT0 + i)
   const it = {
     width: 0, height: 0, frame: null, textures: [],
     size(width, height) {
@@ -241,11 +242,12 @@ export function target(gl, formats, options = {}) {
       it.forget(); it.width = width; it.height = height
       it.frame = gl.createFramebuffer(); it.textures = formats.map(format => texture(gl, { width, height, format, ...options }))
       gl.bindFramebuffer(gl.FRAMEBUFFER, it.frame)
-      it.textures.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, /^depth/.test(formats[i]) ? gl.DEPTH_ATTACHMENT : gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t.texture, 0))
+      it.textures.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, spots[i], gl.TEXTURE_2D, t.texture, 0))
       gl.drawBuffers(formats.filter(f => !/^depth/.test(f)).map((_, i) => gl.COLOR_ATTACHMENT0 + i))
       return it
     },
-    bind() { gl.bindFramebuffer(gl.FRAMEBUFFER, it.frame); gl.viewport(0, 0, it.width, it.height); return it },
+    /** `anew`: all of it will be drawn. Then the card need not fetch what was there before, which is most of the cost of a light pass on a telephone or a Mac. */
+    bind(anew = false) { gl.bindFramebuffer(gl.FRAMEBUFFER, it.frame); if (anew) gl.invalidateFramebuffer(gl.FRAMEBUFFER, spots); gl.viewport(0, 0, it.width, it.height); return it },
     get texture() { return it.textures[0] },
     forget() { for (const t of it.textures) t.drop(); if (it.frame) gl.deleteFramebuffer(it.frame); it.frame = null; it.textures = []; it.width = it.height = 0 },
   }

@@ -2,14 +2,15 @@ name: Sky everywhere
 
 # The living sky in the browsers and on the systems that people have: whether it starts, how long that takes, what a frame
 # costs and what it looks like. Started by hand, with one or several of the machines below:
-#   gh workflow run everywhere.yml -f where=windows,android,mac,safari,firefox,phone,linux
+#   gh workflow run everywhere.yml -f where=windows,android,mac,phone,linux
 # Pictures and numbers are in the artifacts "try-…"; e2e/graphics/try/try.js says what a query may ask for.
 run-name: Sky on ${{ inputs.where }}
 on:
   workflow_dispatch:
     inputs:
-      where: { description: 'Some of windows, android, mac, safari, firefox, phone, linux', type: string, default: 'windows,android' }
+      where: { description: 'Some of windows, android, mac, phone, linux', type: string, default: 'windows,android' }
       query: { description: 'What to try, in place of what each of them has below', type: string, default: '' }
+      browsers: { description: 'Which browsers of the Mac', type: string, default: 'chromium,webkit,safari,firefox' }
       mac: { description: 'Which Mac', type: choice, options: [macos-15, macos-26], default: macos-15 }
 
 permissions:
@@ -74,57 +75,26 @@ jobs:
       - run: npm install --no-save playwright@1.63.0 && npx playwright install chromium firefox webkit
         working-directory: e2e/graphics
       - name: Chromium
+        if: always() && contains(inputs.browsers, 'chromium')
         run: node e2e/graphics/try.mjs chromium tried/chromium "${QUERY:-steps=good&do=start&views=rim steps=best,good,low,least&views=bay,beside,window,along,hill-noon,w-rain do=auto&views=bay,beside,window steps=good&do=shaders}" 25
         env: { QUERY: '${{ inputs.query }}' }
       - name: Safari's WebKit
-        if: always()
+        if: always() && contains(inputs.browsers, 'webkit')
         run: node e2e/graphics/try.mjs webkit tried/webkit "${QUERY:-steps=good,low&views=bay,beside,hill-noon do=auto&views=bay,beside}" 12
         env: { QUERY: '${{ inputs.query }}' }
       - name: Safari itself
-        if: always()
+        if: always() && contains(inputs.browsers, 'safari')
         run: node e2e/graphics/try.mjs safari tried/safari "${QUERY:-steps=good&views=bay,beside,window do=auto&views=bay,beside}" 10
         env: { QUERY: '${{ inputs.query }}' }
       - name: Firefox
-        if: always()
+        if: always() && contains(inputs.browsers, 'firefox')
         run: node e2e/graphics/try.mjs firefox tried/firefox "${QUERY:-steps=good,low&views=bay,beside,hill-noon do=auto&views=bay,beside}" 12
         env: { QUERY: '${{ inputs.query }}' }
       - if: always()
+        run: log show --last 60m --predicate 'process == "com.apple.WebKit.GPU" OR eventMessage CONTAINS "GPU Hang" OR eventMessage CONTAINS "kIOGPUCommandBuffer"' --style compact 2>/dev/null | grep -i -E "error|lost|timeout|memory|exceed|terminat|hang|fail" | tail -n 200 > tried/log.txt || true
+      - if: always()
         uses: actions/upload-artifact@v7
         with: { name: try-mac, path: tried, retention-days: 7 }
-
-  safari:
-    name: Safari alone
-    if: contains(inputs.where, 'safari')
-    runs-on: ${{ inputs.mac }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with: { node-version: 24 }
-      - run: node e2e/graphics/try.mjs safari tried "${QUERY:-steps=good&views=beside&do=start,pictures steps=good&views=hill-noon,bay,beside,window&do=pictures steps=low&views=bay,beside,window&do=pictures,cost,motion}" 30
-        env: { QUERY: '${{ inputs.query }}' }
-      - if: always()
-        run: log show --last 30m --predicate 'process == "com.apple.WebKit.GPU" OR eventMessage CONTAINS "GPU Hang" OR eventMessage CONTAINS "IOGPU" OR eventMessage CONTAINS "kIOGPUCommandBuffer"' --style compact 2>/dev/null | grep -i -E "error|lost|timeout|memory|exceed|terminat|hang|fail" | tail -n 200 > tried/log.txt || true
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: try-safari, path: tried, retention-days: 7 }
-
-  firefox:
-    name: Firefox alone, on a Mac
-    if: contains(inputs.where, 'firefox')
-    runs-on: ${{ inputs.mac }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with: { node-version: 24 }
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install firefox
-        working-directory: e2e/graphics
-      - run: node e2e/graphics/try.mjs firefox tried "${QUERY:-steps=low&do=shaders steps=low&views=bay&size=960x540&do=start,pictures,cost,motion}" 30
-        env: { QUERY: '${{ inputs.query }}' }
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: try-firefox, path: tried, retention-days: 7 }
 
   phone:
     name: An iPhone's simulator
