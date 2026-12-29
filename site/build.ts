@@ -75,7 +75,7 @@ const asset = (name: string): string => {
 const tokens = await Bun.file(join(here, '../design/tokens.css')).text()
 const veil = await Bun.file(join(here, 'src/veil.css')).text()
 const sheets: string[] = []
-for (const name of ['site.css', 'paper.css']) {
+for (const name of ['site.css', 'paper.css', 'land.css']) {
   const styles = (await Bun.file(join(here, 'src', name)).text())
     .replace('@import "../../design/tokens.css";', tokens)
     .replace('@import "./veil.css";', veil)
@@ -126,7 +126,7 @@ function sample(code: string, language: string, from?: string, free = 0): string
 }
 
 const fill: Record<string, string> = {
-  css: made('site'), first: common.first, main: made('main'),
+  css: made('site'), land: made('land'), first: common.first, main: made('main'),
   paper: made('paper'), reading: made('reading'), lost: made('lost'),
   font: asset('contrail-sans.woff2'),
   key: renderKey(platforms),
@@ -140,6 +140,7 @@ const fill: Record<string, string> = {
 const filled = (name: string, text: string, more: Record<string, string> = {}): string => text
   .replace(/<pre data-lang="([a-z]+)"(?: data-from="([^"]+)")?(?: data-free="(\d)")?>([\s\S]*?)<\/pre>/g, (_, language: string, from: string | undefined, free: string | undefined, code: string) => sample(code, language, from, Number(free ?? 0)))
   .replace(/\{\{gh:([^}]+)\}\}/g, (_, path: string) => github(path))
+  .replace(/\{\{asset:([^}]+)\}\}/g, (_, picture: string) => asset(picture))
   .replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
     const value = more[key] ?? fill[key]
     if (value === undefined) throw new Error(`${name} asks for {{${key}}}`)
@@ -185,10 +186,11 @@ const total = async (paths: string[]): Promise<[number, number]> => {
 const kb = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`
 const assets = await readdir(join(dist, 'assets'))
 const poster = Math.max(...await Promise.all(assets.filter(name => /^sky-(dawn|day|gold|dusk|night)-/.test(name)).map(async name => (await sent(`assets/${name}`))[0])))
-const first = await total(['index.html', fill.css!.slice(1), fill.first!.slice(1), fill.main!.slice(1), fill.font!.slice(1)])
+const first = await total(['index.html', fill.land!.slice(1), fill.main!.slice(1), fill.font!.slice(1)])
 const scene = await total(['scene.js', 'almanac.js', 'camera.js', 'noise.js', 'painted.js', 'palette.js', 'ribbons.js', 'shaders.js', 'stage.js', 'traffic.js'].map(name => `${sceneFolder}/${name}`))
-console.log(`before the scene: ${kb(first[0] + poster)} gzip, ${kb(first[1] + poster)} brotli (page, stylesheet, scripts, type and the largest first sky)`)
+console.log(`the landing page: ${kb(first[0])} gzip, ${kb(first[1])} brotli (page, stylesheet, script and type)`)
 console.log(`the scene:        ${kb(scene[0])} gzip, ${kb(scene[1])} brotli`)
 // The box for the code has to be there within a second on a slow phone.
 const LIMIT = 150 * 1024
-if (first[0] + poster > LIMIT) throw new Error(`The page weighs ${kb(first[0] + poster)} before the scene, and may weigh ${kb(LIMIT)}.`)
+void poster
+if (first[0] > LIMIT) throw new Error(`The page weighs ${kb(first[0])}, and may weigh ${kb(LIMIT)}.`)

@@ -9,8 +9,9 @@ const BEFORE_LEAVING = 260
 const ON_ITS_WAY = 380
 const FINDING = 'Finding the display'
 
-export function startCode(calm: MediaQueryList): void {
-  const form = document.querySelector<HTMLFormElement>('#code')
+/** `which` is the box: the page may have the first one again at its end. */
+export function startCode(calm: MediaQueryList, which = '#code'): void {
+  const form = document.querySelector<HTMLFormElement>(which)
   const input = form?.querySelector<HTMLInputElement>('input')
   const button = form?.querySelector<HTMLButtonElement>('.code-go')
   const says = form?.querySelector<HTMLElement>('.code-says')
@@ -122,7 +123,7 @@ export function startCode(calm: MediaQueryList): void {
     input.readOnly = false
     document.documentElement.classList.remove('flying')
   })
-  document.querySelector('.again')?.addEventListener('click', event => {
+  if (which === '#code') document.querySelector('.again')?.addEventListener('click', event => {
     event.preventDefault()
     scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' })
     input.focus({ preventScroll: true })
