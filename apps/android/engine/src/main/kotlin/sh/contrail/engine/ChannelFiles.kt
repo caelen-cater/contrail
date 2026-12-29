@@ -17,39 +17,64 @@ import sh.contrail.core.readFileReply
  *
  * The player reads them like any stream, on threads of its own. A stream always has the next part
  * asked for while it hands out the one before, because a question and its answer cross the network.
+ *
+ * A sender makes a new connection when the old one breaks, or when its password for the TURN server runs out. The player
+ * does not notice: what was asked for on the old channel is asked for again on the new one.
  */
 class ChannelFiles {
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private val reads = HashMap<Long, LinkedBlockingQueue<FileReply>>()
+
+    /** The newest one counts, and older ones are not heard any more. */
+    private var channel: Channel? = null
     private var send: ((ByteArray) -> Unit)? = null
     private var nextRead = 0L
     private var closed = false
 
-    /** The channel is open. [send] writes one binary message to it. */
-    fun opened(send: (ByteArray) -> Unit) = lock.withLock {
-        this.send = send
-        changed.signalAll()
+    /** The data channel of one connection. */
+    inner class Channel internal constructor() {
+        /** It is open. [send] writes one binary message to it. */
+        fun opened(send: (ByteArray) -> Unit) = lock.withLock {
+            if (channel === this) {
+                this@ChannelFiles.send = send
+                changed.signalAll()
+            }
+        }
+
+        fun message(data: ByteArray) {
+            val reply = try {
+                readFileReply(data)
+            } catch (error: ContrailException) {
+                return Log.error("the other device sent something on the file channel that makes no sense", error)
+            }
+            val id = when (reply) {
+                is FileReply.Data -> reply.id
+                is FileReply.End -> reply.id
+                is FileReply.Failed -> reply.id
+                is FileReply.Other -> return
+            }
+            lock.withLock { reads[id].takeIf { channel === this } }?.put(reply)
+        }
+
+        fun closed() = lock.withLock { if (channel === this) forget() }
     }
 
-    fun message(data: ByteArray) {
-        val reply = try {
-            readFileReply(data)
-        } catch (error: ContrailException) {
-            return Log.error("the other device sent something on the file channel that makes no sense", error)
-        }
-        val id = when (reply) {
-            is FileReply.Data -> reply.id
-            is FileReply.End -> reply.id
-            is FileReply.Failed -> reply.id
-            is FileReply.Other -> return
-        }
-        lock.withLock { reads[id] }?.put(reply)
+    /** The channel of the next connection, which files come over from now on. */
+    fun channel(): Channel = lock.withLock {
+        forget()
+        Channel().also { channel = it }
     }
 
     fun close() = lock.withLock {
         closed = true
-        reads.values.forEach { it.put(GONE) }
+        forget()
+    }
+
+    /** Whoever waits for an answer finds that there will be none, and asks again as soon as there is a channel. */
+    private fun forget() {
+        send = null
+        reads.values.forEach { it.put(LOST) }
         reads.clear()
         changed.signalAll()
     }
@@ -90,7 +115,18 @@ class ChannelFiles {
     }
 
     private inner class Parts(private val file: Long, offset: Long, private val size: Long) : InputStream() {
-        private inner class Part(val id: Long, val answers: LinkedBlockingQueue<FileReply>, var left: Int)
+        private inner class Part(var offset: Long, var left: Int) {
+            var id = 0L
+            private var answers = LinkedBlockingQueue<FileReply>()
+
+            fun ask() {
+                val (id, answers) = ask(file, offset, left)
+                this.id = id
+                this.answers = answers
+            }
+
+            fun answer(): FileReply? = answers.poll(PATIENCE, TimeUnit.SECONDS)
+        }
 
         private var asked = offset
         private val parts = ArrayDeque<Part>()
@@ -114,28 +150,31 @@ class ChannelFiles {
         /** Gets the next piece. False at the end of the file. */
         private fun next(): Boolean {
             while (parts.size < AHEAD && asked < size) {
-                val length = minOf(size - asked, PART).toInt()
-                val (id, answers) = ask(file, asked, length)
-                parts += Part(id, answers, length)
-                asked += length
+                val part = Part(asked, minOf(size - asked, PART).toInt())
+                part.ask()
+                parts += part
+                asked += part.left
             }
             val part = parts.firstOrNull() ?: return false
-            when (val reply = part.answers.poll(PATIENCE, TimeUnit.SECONDS)) {
-                is FileReply.Data -> {
+            val reply = part.answer()
+            when {
+                // There may be another connection already, or in a moment.
+                reply === LOST -> if (part.left > 0) part.ask() else parts.removeFirst()
+                reply == null -> throw IOException("the other device stopped answering")
+                reply is FileReply.Data -> {
                     if (reply.data.size > part.left) throw IOException("the other device sent more than was asked for")
                     part.left -= reply.data.size
+                    part.offset += reply.data.size
                     piece = reply.data
                     at = 0
                 }
-                is FileReply.End -> {
+                reply is FileReply.End -> {
                     parts.removeFirst()
                     done(part.id)
                     // The file may have been cut short since it was offered. What follows would be in the wrong place.
                     if (part.left > 0) throw IOException("the other device sent less than was asked for")
                 }
-                is FileReply.Failed -> throw IOException("the other device cannot read the file: ${reply.detail}")
-                is FileReply.Other -> {}
-                null -> throw IOException("the other device stopped answering")
+                reply is FileReply.Failed -> throw IOException("the other device cannot read the file: ${reply.detail}")
             }
             return true
         }
@@ -154,6 +193,6 @@ class ChannelFiles {
         const val AHEAD = 2
         const val MOST_READS = 4
         const val PATIENCE = 20L
-        val GONE = FileReply.Failed(0, "the connection was closed")
+        val LOST = FileReply.Failed(0, "the connection was closed")
     }
 }

@@ -1,5 +1,6 @@
 package sh.contrail.engine
 
+import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,6 +50,7 @@ class ReceiverHost(
     private val client: OkHttpClient,
     private val about: About,
     private val network: Network,
+    private val wallClock: () -> Long = System::currentTimeMillis,
 ) {
     data class About(val app: String, val kind: DeviceKind, val capabilities: Capabilities)
 
@@ -92,7 +94,7 @@ class ReceiverHost(
     /** What the screens show, after each of their transitions. */
     fun screensShow(what: Shown) = act { director.screensShow(what, now) }
 
-    fun answer(prompt: Long, allow: Boolean, remember: Boolean) = act { engine.answer(now, prompt, allow, remember) }
+    fun answer(prompt: Long, allow: Boolean, remember: Boolean) = act { answer(prompt, allow, remember) }
 
     fun endCast() = act { engine.endSession(now) }
 
@@ -116,6 +118,7 @@ class ReceiverHost(
 
     private fun act(work: Running.() -> Unit) = loop.post {
         running?.let {
+            it.keepTime()
             it.work()
             it.followUp()
         }
@@ -165,6 +168,9 @@ class ReceiverHost(
         private var codeUntil: Long? = null
         private var saveVolumeAt: Long? = null
         private var lookAt = now + LOOK_EVERY
+
+        /** How far the clock on the wall is ahead of the one of the loop, as the engine knows it. */
+        private var ahead = wallClock() - now
         private val weather = WeatherWatch()
         private val forecasts = WeatherService(client)
         private var over = false
@@ -196,8 +202,16 @@ class ReceiverHost(
             settings = receiverSettings(applied),
             state = state,
             now = now,
-            wallClock = System.currentTimeMillis(),
+            wallClock = wallClock(),
         )
+
+        /** A television without a battery starts in the past, and gets its time from the network a moment later. */
+        fun keepTime() {
+            val wall = wallClock()
+            if (abs(wall - now - ahead) < CLOCK_SLACK) return
+            ahead = wall - now
+            engine.setWallClock(now, wall)
+        }
 
         private fun receiverSettings(settings: Settings): ReceiverSettings {
             val usual = defaultSettings()
@@ -220,7 +234,8 @@ class ReceiverHost(
             askBy = AskBy.AUTO,
         )
 
-        private fun subject(settings: Settings) = settings.place?.let {
+        /** With the weather off nobody is asked for it, and the sky has fair weather of its own. */
+        private fun subject(settings: Settings) = settings.place?.takeIf { settings.weather != WeatherDetail.OFF }?.let {
             WeatherWatch.Subject(it, WeatherService.readsFahrenheit(settings.unit, it.country))
         }
 
@@ -243,6 +258,12 @@ class ReceiverHost(
             engine.input()
             touched = true
             if (director.phase == Phase.LIVE) codeUntil = now + CODE_AFTER_INPUT
+        }
+
+        fun answer(prompt: Long, allow: Boolean, remember: Boolean) {
+            engine.answer(now, prompt, allow, remember)
+            // The key that answers has not asked for the code, which would lie over what is on.
+            codeUntil = null
         }
 
         fun networkChanged() {
@@ -294,6 +315,7 @@ class ReceiverHost(
 
         private fun tick() {
             if (over) return
+            keepTime()
             engine.tick(now)
             director.tick(now)
             weather.tick(now)?.let { question ->
@@ -501,6 +523,7 @@ class ReceiverHost(
 
         private fun heard(work: () -> Unit) {
             if (over) return
+            keepTime()
             work()
             followUp()
         }
@@ -571,5 +594,8 @@ class ReceiverHost(
         const val CODE_AFTER_INPUT = 15_000L
         const val SAVE_VOLUME_AFTER = 3_000L
         const val LOOK_EVERY = 20_000L
+
+        /** Both clocks are read one after the other, and one of them is set by a few milliseconds now and then. */
+        const val CLOCK_SLACK = 1_000L
     }
 }

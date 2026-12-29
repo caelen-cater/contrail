@@ -22,6 +22,8 @@ export interface State {
   by?: string
   paused?: boolean
   sound?: boolean
+  /** Where in the film it is, in steps of five seconds. */
+  position?: number
   notice?: string
   devices: number
   /** What it was set to last. It is kept a few seconds after it has changed. */

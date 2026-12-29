@@ -68,7 +68,7 @@ internal fun prepareForTests(context: Context, intent: Intent, device: Device, s
             JSONObject()
                 .put("phase", view.phase.name).put("url", view.pairing.url).put("code", view.pairing.code?.joinToString("")).put("site", view.pairing.site)
                 .put("problem", view.pairing.problem?.name).put("approval", view.approval?.name).put("number", view.approval?.number)
-                .put("title", view.cast?.title).put("by", view.cast?.by).put("paused", view.cast?.paused).put("sound", view.cast?.soundOnly)
+                .put("title", view.cast?.title).put("by", view.cast?.by).put("paused", view.cast?.paused).put("sound", view.cast?.soundOnly).put("position", view.cast?.let { it.position / 5000 * 5 })
                 .put("notice", view.notice?.name).put("devices", devices.size).put("volume", settings.volume).put("sky", look != null).toString()
         }.distinctUntilChanged().collect { Log.i("ContrailState", it) }
     }

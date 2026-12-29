@@ -49,8 +49,10 @@ internal class Mirror(
     context: Context,
     servers: List<IceServer>,
     private var level: VolumeLevel,
-    private val files: ChannelFiles,
+    private val files: ChannelFiles.Channel,
     abilities: Abilities,
+    /** Whether it takes the place of a connection that this cast had before. */
+    private val follows: Boolean,
     private val report: (MediaEvent) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -84,6 +86,7 @@ internal class Mirror(
     private val early = ArrayList<RtcCandidate>()
     private var sound: AudioTrack? = null
     private var muted = false
+    private var wasUp = false
 
     @Volatile
     private var over = false
@@ -164,6 +167,7 @@ internal class Mirror(
     fun shown() = onMain { report(MediaEvent.FirstFrame) }
 
     private fun connected() = onMain {
+        wasUp = true
         report(MediaEvent.Connected(true))
         main.removeCallbacks(watch)
         main.postDelayed(watch, MEASURE_EVERY)
@@ -210,7 +214,10 @@ internal class Mirror(
             when (state) {
                 PeerConnection.PeerConnectionState.CONNECTED -> connected()
                 PeerConnection.PeerConnectionState.DISCONNECTED -> say(MediaEvent.Connected(false))
-                PeerConnection.PeerConnectionState.FAILED -> say(MediaEvent.Failed(FailureKind.CONNECTION, "no path between the devices"))
+                // A sender whose connection has broken makes another, for which the engine waits. Only one that never found a way is the end.
+                PeerConnection.PeerConnectionState.FAILED -> onMain {
+                    report(if (wasUp || follows) MediaEvent.Connected(false) else MediaEvent.Failed(FailureKind.CONNECTION, "no path between the devices"))
+                }
                 else -> {}
             }
         }
@@ -231,7 +238,11 @@ internal class Mirror(
                 override fun onBufferedAmountChange(before: Long) {}
 
                 override fun onStateChange() {
-                    if (channel.state() == DataChannel.State.OPEN) open()
+                    when (channel.state()) {
+                        DataChannel.State.OPEN -> open()
+                        DataChannel.State.CLOSED -> files.closed()
+                        else -> {}
+                    }
                 }
 
                 override fun onMessage(buffer: DataChannel.Buffer) {

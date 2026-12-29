@@ -226,6 +226,30 @@ const steps: Record<string, () => Promise<string | void>> = {
     await ana.leave()
   },
 
+  async 'a film from a file goes on over the next connection'() {
+    const ana = await Person.arrive(browser)
+    await ana.scan(display)
+    await ana.page.getByRole('button', { name: /file|photo or video/i }).first().waitFor()
+    await ana.page.locator('input[type=file]').first().setInputFiles(join(films.folder, 'long.mp4'))
+    await tv.allow()
+    await tv.waitFor('the film', state => state.phase === 'LIVE' && (state.position ?? 0) >= 5, 60_000)
+    // As when the password for the TURN server runs out: the page lets go of the old way, and makes another.
+    await ana.breakConnection()
+    await until('a second connection', () => ana.page.evaluate(() => (window as unknown as { connections: RTCPeerConnection[] }).connections[1]?.connectionState === 'connected'), 30_000)
+    const from = tv.state.position ?? 0
+    const began = performance.now()
+    // Longer than a question may stay without an answer, and longer than the player has read ahead.
+    for (; performance.now() - began < 75_000; await Bun.sleep(500)) {
+      expect(tv.state.phase === 'LIVE' && !tv.state.notice, `the film ended ${Math.round((performance.now() - began) / 1000)} s after the change: ${JSON.stringify(tv.state)}`)
+    }
+    const went = (tv.state.position ?? 0) - from
+    expect(went >= 55, `the film went on for ${went} of 75 s`)
+    await tv.press('MEDIA_STOP')
+    await tv.waitFor('home', home)
+    await ana.leave()
+    return `${went} of 75 s of the film after the change`
+  },
+
   async 'the settings, with the remote'() {
     await tv.open({ hour: '13.0' })
     await tv.waitFor('a link', home, 60_000)

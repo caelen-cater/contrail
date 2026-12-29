@@ -35,6 +35,9 @@ private val AGAIN = Remedy.AGAIN to "Try again"
 private val OTHER = Remedy.OTHER to "Show something else"
 private val PLAY_LINK = Remedy.ADDRESS to "Play a link instead"
 
+/** About the code: nobody wants it over a film all the time. */
+private const val CALLED_UP = "While something is on, a key on the remote brings it up."
+
 /** What went wrong and what to do next. Every reason has its own words, and they are those of the web sender. */
 fun explain(failure: Failure, view: SendView, around: Around): Message {
     val tv = view.display.called("the display")
@@ -65,10 +68,10 @@ fun explain(failure: Failure, view: SendView, around: Around): Message {
         Reason.CROWDED -> Message("Too many people are using $tv", "Someone has to leave before you can join. Try again in a minute.", listOf(RETRY))
         Reason.OUT_OF_DATE -> Message("This app and $tv do not match", "One of them is out of date. Update both, then try again.", listOf(RETRY))
 
-        Reason.DECLINED -> Message("Someone said no on $tv", "If that was a mistake, scan its code again. It is a new one after every no.", listOf(SCAN_NEW, TYPE_NEW))
-        Reason.NO_ANSWER -> Message("Nobody answered on $tv", "The question goes away after a minute, and the code changes. Go to the display first, then scan its new code.", listOf(SCAN_NEW, TYPE_NEW))
+        Reason.DECLINED -> Message("Someone said no on $tv", "If that was a mistake, scan the new QR code. $CALLED_UP", listOf(SCAN_NEW, TYPE_NEW))
+        Reason.NO_ANSWER -> Message("Nobody answered on $tv", "The question goes away after a minute. Go to the display first, then scan the new QR code. $CALLED_UP", listOf(SCAN_NEW, TYPE_NEW))
         Reason.NOT_ALLOWED -> Message("$tvFirst does not take new visitors", "Ask whoever looks after it to let this $device in.", listOf(Remedy.HOME to "Use another display"))
-        Reason.TOO_MANY_NUMBERS -> Message("Three wrong numbers", "$tvFirst has a new code now. Scan or type it to try again.", listOf(SCAN_NEW, TYPE_NEW))
+        Reason.TOO_MANY_NUMBERS -> Message("Three wrong numbers", "Scan or type the new code to try again. $CALLED_UP", listOf(SCAN_NEW, TYPE_NEW))
         Reason.CODE_REPLACED -> Message("The code on $tv has changed", "Someone else was turned down, and then the code changes for everybody who was waiting.", listOf(SCAN_NEW, TYPE_NEW))
         Reason.VISIT_OVER -> Message("Your visit to $tv is over", "It forgets visitors ten minutes after they last showed something. Scan its code to go on.", listOf(SCAN, TYPE_CODE))
         Reason.SWITCHED_OFF -> Message("$tvFirst was switched off", "Switch it on, then try again.", listOf(RETRY))
@@ -146,9 +149,15 @@ fun heading(view: SendView, around: Around): Pair<String, String> {
     }
 }
 
+/** Nobody knows what is on a display that cannot be asked. */
+private fun dropped(view: SendView): Pair<String, String> =
+    if (view.switchedOff) "${view.display.called("The display")} was switched off" to "This goes on when it is back."
+    else "The connection to ${view.display.called("the display")} dropped" to "Getting it back. This takes a moment."
+
 private fun mirrorHeading(view: SendView, tv: String, around: Around): Pair<String, String> {
     val showing = view.showing
     return when {
+        !view.connected -> dropped(view)
         showing?.held == true -> "Paused on $tv" to "It keeps the last picture. Nobody sees what you do now."
         showing?.source == Source.CAMERA -> "Your camera is on $tv" to ""
         else -> "Your screen is on $tv" to "Go to any other app. It stays there until you stop it, or lock this ${around.device}."
@@ -157,6 +166,7 @@ private fun mirrorHeading(view: SendView, tv: String, around: Around): Pair<Stri
 
 private fun remoteHeading(view: SendView, tv: String, around: Around): Pair<String, String> {
     val playing = view.playing
+    if (!view.connected) return dropped(view)
     if (playing?.ours != true) {
         return "${playing?.owner ?: "Someone"} is showing something on $tv" to if (playing?.mode is CastMode.Mirror) "" else "You can control it from here too."
     }
@@ -176,7 +186,12 @@ fun line(view: SendView, around: Around): String? {
     val tv = view.display?.name ?: "The display"
     return when {
         view.scene == Scene.TROUBLE || view.scene == Scene.HOME -> null
-        !view.connected -> "The connection to $tv dropped. Getting it back."
+        // While the connection is down the heading of what is on says that it is.
+        !view.connected -> when {
+            view.scene == Scene.MIRROR || view.scene == Scene.REMOTE -> null
+            view.switchedOff -> "$tv was switched off. This goes on when it is back."
+            else -> "The connection to $tv dropped. Getting it back."
+        }
         view.playing?.hidden is HiddenReason.DisplayOff -> "$tv seems to be switched off."
         view.playing?.hidden != null -> "$tv is showing something else for a moment. This comes back by itself."
         else -> when (view.note) {

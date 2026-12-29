@@ -52,6 +52,7 @@ object Told {
             }
         } ?: JsonNull)
         put("connected", view.connected)
+        if (view.switchedOff) put("switchedOff", true)
         put("wish", view.wish?.let { buildJsonObject { put("source", it.source.name.lowercase()); put("name", it.name) } } ?: JsonNull)
         put("showing", view.showing?.let { buildJsonObject { put("source", it.source.name.lowercase()); put("name", it.name); put("held", it.held) } } ?: JsonNull)
         put("replace", view.replace)

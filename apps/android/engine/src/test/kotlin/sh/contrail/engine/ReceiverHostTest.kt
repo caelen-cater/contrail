@@ -230,4 +230,55 @@ class ReceiverHostTest {
         assertEquals("Bench", last.instance)
         assertEquals("url,mirror,file", last.txt["c"])
     }
+
+    @Test
+    fun `with the weather off nobody is asked for it`() {
+        bench.settings.change { it.copy(place = Place("Chicago", 41.88, -87.63, "US"), weather = WeatherDetail.OFF) }
+        bench.host.settingsChanged()
+        Thread.sleep(500)
+        assertEquals(emptyList<String>(), bench.asked)
+        bench.settings.change { it.copy(weather = WeatherDetail.SIMPLE) }
+        bench.host.settingsChanged()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (bench.asked.isEmpty() && System.nanoTime() < deadline) Thread.sleep(20)
+        assertEquals("api.open-meteo.com", bench.asked.firstOrNull())
+    }
+
+    @Test
+    fun `a television that starts in the past dates its devices by the time that it is given later`() {
+        bench.close()
+        bench = Bench(folder.newFolder(), relay = "")
+        bench.late = TimeUnit.DAYS.toMillis(4000)
+        bench.host.start()
+        bench.host.input()
+        val link = bench.until("a link") { it.pairing.url != null }.pairing.url!!
+        bench.late = 0
+        val phone = Phone(LinkTarget.Link(link))
+        allow()
+        phone.ready()
+        val seen = bench.host.devices.value.single().lastSeenAt
+        assertTrue("it was last here ${System.currentTimeMillis() - seen} ms ago", System.currentTimeMillis() - seen in -1_000..30_000)
+    }
+
+    @Test
+    fun `the key that answers a question does not put the code over what is on`() {
+        val phone = Phone(LinkTarget.Link(bench.until("a link") { it.pairing.url != null }.pairing.url!!))
+        allow()
+        phone.ready()
+        val sid = newSessionId()
+        phone.send(Command.OpenSession(sid, CastMode.Url))
+        phone.send(Command.Load(MediaRequest(sid = sid, source = MediaSource.Url("http://127.0.0.1/film.mp4"))))
+        bench.until("black") { it.phase == Phase.STARTING }
+        bench.host.screensShow(Shown.BLACK)
+        bench.until("the film") { it.phase == Phase.LIVE }
+        bench.host.screensShow(Shown.CAST)
+        bench.host.input()
+        val link = bench.until("the code, for whoever wants to join") { it.code }.pairing.url!!
+        Phone(LinkTarget.Link(link))
+        val prompt = bench.until("a prompt") { it.approval != null }.approval!!
+        // The remote sends the key to both: the display counts it as a touch, and the question as an answer.
+        bench.host.input()
+        bench.host.answer(prompt.id, allow = true, remember = false)
+        bench.until("the film alone") { it.approval == null && !it.code }
+    }
 }

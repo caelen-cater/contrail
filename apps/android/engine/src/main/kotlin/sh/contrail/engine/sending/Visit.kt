@@ -68,6 +68,10 @@ internal class Visit(private val desk: Desk, val id: String, private var way: Wa
     private var session: String? = null
     var connected = true
         private set
+
+    /** Whether the display has said that it is being switched off. One whose plug is pulled says nothing. */
+    var switchedOff = false
+        private set
     private var online: Boolean? = null
     private var giveUpAt: Long? = null
     var cast: Cast? = null
@@ -148,6 +152,10 @@ internal class Visit(private val desk: Desk, val id: String, private var way: Wa
         connection?.hurry()
     }
 
+    fun rename(name: String) {
+        connection?.rename(name)
+    }
+
     fun addresses(all: List<String>) {
         connection?.setAddresses(all)
     }
@@ -196,10 +204,14 @@ internal class Visit(private val desk: Desk, val id: String, private var way: Wa
                     val wasAway = !connected
                     found = true
                     connected = true
+                    switchedOff = false
                     giveUpAt = null
                     if (wasAway) cast?.isBack()
                 }
-                LinkPhase.RECONNECTING -> connected = false
+                LinkPhase.RECONNECTING -> {
+                    connected = false
+                    switchedOff = connection?.isSwitchedOff == true
+                }
                 else -> {}
             }
             is SenderEvent.PresenceChanged -> {
@@ -258,6 +270,7 @@ internal class Visit(private val desk: Desk, val id: String, private var way: Wa
         approval = null
         checkingNumber = false
         connected = true
+        switchedOff = false
         status = null
         session = null
         capabilities = null

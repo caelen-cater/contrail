@@ -69,6 +69,12 @@ class SenderConnection(
         }.also { followUp() }
     }
 
+    /** Whether the display has said that it is being switched off, and is not back. */
+    val isSwitchedOff get() = !over && link.isSwitchedOff()
+
+    /** What this device is called from now on. */
+    fun rename(name: String) = act { it.rename(loop.now, name) }
+
     fun proceed() = act { it.proceed(loop.now) }
 
     /** The app came to the front, or the network is back. */

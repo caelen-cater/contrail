@@ -47,7 +47,7 @@ class ReceivingPlayer(private val context: Context, private val client: OkHttpCl
         film = null
         still?.close()
         still = null
-        val source = MediaOrigin.of(order.source, client, channel(), report)
+        val source = MediaOrigin.of(order.source, client, files(), report)
         if (order.isImage()) {
             val next = Still(source, abilities, report)
             still = next
@@ -78,7 +78,7 @@ class ReceivingPlayer(private val context: Context, private val client: OkHttpCl
         val current = mirror
         if (current != null && current.isFrom(offer.sdp)) return@act current.offer(offer)
         current?.close()
-        val next = Mirror(context, servers, level, channel(), abilities, report)
+        val next = Mirror(context, servers, level, files().channel(), abilities, follows = current != null, report)
         mirror = next
         next.offer(offer)
         // A file comes over a connection too, but what is seen of it is a film.
@@ -99,7 +99,7 @@ class ReceivingPlayer(private val context: Context, private val client: OkHttpCl
         files = null
     }
 
-    private fun channel() = files ?: ChannelFiles().also { files = it }
+    private fun files() = files ?: ChannelFiles().also { files = it }
 
     private fun act(work: () -> Unit) {
         main.post(work)

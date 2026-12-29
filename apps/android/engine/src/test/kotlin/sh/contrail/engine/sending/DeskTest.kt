@@ -7,6 +7,7 @@ import java.net.Socket
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -276,6 +277,25 @@ class DeskTest {
         desk.forget(known.id)
         desk.until("a stranger") { view -> view.displays.none { it.known } }
         runBlocking { withTimeout(15_000) { bench.host.devices.first { it.isEmpty() } } }
+    }
+
+    @Test
+    fun `a new name reaches the display, and a display that is switched off says so`() {
+        val name = AtomicReference("Sam's phone")
+        val desk = desk(folder.root.resolve("named").apply { mkdirs() }, "", name = name::get).also {
+            desks += it
+            it.start()
+        }
+        letIn(desk)
+        name.set("Sam's new phone")
+        desk.settingsChanged()
+        runBlocking { withTimeout(15_000) { bench.host.devices.first { all -> all.any { it.name == "Sam's new phone" } } } }
+
+        bench.host.stop()
+        val away = desk.until("the end of the connection") { !it.connected }
+        assertEquals("it said goodbye", true, away.switchedOff)
+        bench.host.start()
+        assertEquals(false, desk.until("the display again") { it.connected }.switchedOff)
     }
 
     @Test

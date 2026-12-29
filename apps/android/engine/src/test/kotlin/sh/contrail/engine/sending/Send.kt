@@ -42,10 +42,10 @@ fun main(args: Array<String>) {
 
 internal fun monotonic() = System.nanoTime() / 1_000_000
 
-internal fun desk(folder: File, relay: String, media: MediaMaker = NoMedia): Desk {
+internal fun desk(folder: File, relay: String, media: MediaMaker = NoMedia, name: () -> String = { "A test" }): Desk {
     val client = Trust.apply(OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS)).build()
     return Desk(Loop("sender", ::monotonic), FileVault(folder, NoSeal), client, media, ShelfServer()) {
-        Desk.About("A test", relay, DeviceKind.Phone, "contrail-android/test")
+        Desk.About(name(), relay, DeviceKind.Phone, "contrail-android/test")
     }
 }
 

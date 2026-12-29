@@ -272,7 +272,10 @@ class Desk(
     fun forget(id: String) = act { forgetDisplay(id) }
 
     /** The name of this device or its server has changed. */
-    fun settingsChanged() = act { askCodeLength() }
+    fun settingsChanged() = act {
+        visit?.rename(about().name)
+        askCodeLength()
+    }
 
     /** The app came to the front. */
     fun hurry() = act {
@@ -667,6 +670,7 @@ class Desk(
             modes = visit?.capabilities?.modes,
             playing = visit?.status,
             connected = visit?.connected ?: true,
+            switchedOff = visit?.switchedOff ?: false,
             wish = wish?.let { Wish(it.source, it.name, it.content != null) },
             showing = cast?.takeIf { it.isUp }?.let { Showing(it.content.source, it.content.name, it.content, it.held, it.needsUs) },
             replace = wish?.replace,

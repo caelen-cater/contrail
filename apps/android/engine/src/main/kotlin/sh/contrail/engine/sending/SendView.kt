@@ -73,6 +73,8 @@ data class SendView(
     val playing: Playing? = null,
     /** False while a lost connection is being made again. */
     val connected: Boolean = true,
+    /** The display has said that it is being switched off, which is why the connection is gone. */
+    val switchedOff: Boolean = false,
 
     val wish: Wish? = null,
     val showing: Showing? = null,

@@ -1,6 +1,7 @@
 package sh.contrail.engine
 
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -18,9 +19,16 @@ class Bench(folder: File, relay: String, private val addresses: List<String> = l
     val settings = SettingsStore(File(folder, "settings.json")) { Settings(name = "Bench", relay = relay) }
     val player = PretendPlayer()
     val announced = mutableListOf<Advertisement>()
+
+    /** Who was asked for something over HTTP. */
+    val asked = CopyOnWriteArrayList<String>()
+
+    /** How far the clock on the wall is off. */
+    @Volatile
+    var late = 0L
     val host = ReceiverHost(
         loop, FileVault(folder, PretendSeal), settings, player,
-        Trust.apply(OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS)).build(),
+        Trust.apply(OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS)).addInterceptor { asked += it.request().url.host; it.proceed(it.request()) }.build(),
         ReceiverHost.About(
             "contrail-tv/test", DeviceKind.Tv,
             Capabilities(
@@ -36,6 +44,7 @@ class Bench(folder: File, relay: String, private val addresses: List<String> = l
 
             override fun hide() {}
         },
+        wallClock = { System.currentTimeMillis() - late },
     )
 
     /** Says goodbye, and waits until everything is stored. */
