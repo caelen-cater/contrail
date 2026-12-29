@@ -9,7 +9,7 @@ import { makeAircraft } from './flights/aircraft.js'
 import { makeGather } from './gather.js'
 import { makeGrain } from './flights/grain.js'
 import { makeTrails, QUALITY as TRAILS } from './flights/trail.js'
-import { allLinked, book, flat, lost as taken, pacer, prepare, program, staged, target, texture, whole, WHOLE } from './gl.js'
+import { allLinked, book, flat, lost as taken, pacer, passed, prepare, program, staged, target, texture, whole, WHOLE } from './gl.js'
 import { lightOf } from './light.js'
 import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
 import { makeGlare, makePicture } from './picture.js'
@@ -48,7 +48,7 @@ const refuse = (why, words) => Object.assign(new Error(words), { why })
 function cardOf(gl) { const names = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) }
 
 /** All that is on the card, for one life of it. `prepare` has to be awaited before anything is drawn. */
-function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap }) {
+function build(canvas, gl, { name, portion = 1, demands = false, seed, parts, fade, pause, lap }) {
   const has = { world: true, flights: true, weather: true, ...parts }, kept = book(gl)
   let q = QUALITY[name]
   gl.disable(gl.DITHER)
@@ -88,12 +88,18 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
     const { falls = [], fog, veil, shafts = [], layers: all } = complete(moment.weather, seed), near = (moment.flights ?? []).some(f => !f.unseen && long(less(f.position, moment.camera.position)) < 4000)
     return [heightOf(moment.camera.position) < 9.5e4 && 'clouds', has.flights && near && 'flights', has.weather && (falls.some(it => it.amount > 0.01) || fog?.sight || veil?.sight || shafts.length || all.some(it => it.kind === 'storm' || it.rains > 0)) && 'weather'].filter(Boolean)
   }
+  /** Some browsers draw with the processor and do not say so. The first pattern takes a weak card half a second, and a processor many. */
+  const proof = async () => {
+    kept.hold = true; const from = performance.now(); ice.make(); const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    while (!passed(gl, fence) && performance.now() - from < 5000 && !gl.isContextLost()) await breath()
+    gl.deleteSync(fence); kept.hold = false; lap('proof'); if (performance.now() - from > 4500) throw refuse('software', 'This browser draws with the processor')
+  }
   let rest = null // what comes beside the pictures
   /** Fulfilled when this moment can be drawn: with all that is seen close by in it, and the others follow while it is shown. */
   const getReady = async moment => {
     const first = needs(moment), later = ['clouds', 'flights', 'weather'].filter(name => (has[name] ?? true) && !first.includes(name)), high = moment && heightOf(moment.camera.position) > 9000
     kept.order = ['pattern', '', ...(first.some(name => name !== 'clouds') ? ['grain'] : []), ...first, ...(high ? ['clouds', 'grain', ...later, 'world'] : ['world', 'grain', ...later])]
-    const patterns = async () => { await linked('pattern'); lap('asked patterns'); ice.make(); await paced([far.make]); lap('far'); await paced([billows.make]); lap('patterns') }
+    const patterns = async () => { await linked('pattern'); lap('asked patterns'); if (demands) await proof(); else ice.make(); await paced([far.make]); lap('far'); await paced([billows.make]); lap('patterns') }
     await Promise.all([patterns(), linked('').then(() => { heaven.make(); lap('shaders') }), ...first.map(name => stages[name]())])
     if (gl.isContextLost()) throw taken()
     rest = (async () => { for (const name of later) await stages[name]().catch(error => { if (error.why !== 'lost' && !stopped) console.error(error) }) })()
@@ -439,11 +445,11 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const card = cardOf(gl)
   if (quality === 'auto' && /swiftshader|llvmpipe|softpipe|lavapipe|basic render|software/i.test(card)) throw refuse('software', 'This computer has no graphics card for this sky')
   // One judge for the camera that moves, and one for how large the picture may be while it rests: that comes from fewer frames, and a page draws fewer of them.
-  const judge = quality === 'auto' ? makeJudge(card, budget) : null, calm = quality === 'auto' && !stays ? makeJudge(card, budget * 1.8, { ladder: CALM, start: () => 1, memory: 'contrail.sky.calm' }) : null, clock = quality === 'auto' ? makeClock(gl) : null
+  const judge = quality === 'auto' ? makeJudge(card, budget) : null, calm = quality === 'auto' && !stays && !globalThis.matchMedia?.('(pointer: coarse)').matches /* a telephone has no memory to spare */ ? makeJudge(card, budget * 1.8, { ladder: CALM, start: () => 1, memory: 'contrail.sky.calm' }) : null, clock = quality === 'auto' ? makeClock(gl) : null
   let core = null, stopped = false, shown = null, watching = null, source = null, told = [], count = 0, arrived, failed, losses = [], given = null
   const whole = new Promise((yes, no) => { arrived = yes; failed = no }); whole.catch(() => {})
   const start = async () => {
-    const one = build(canvas, gl, { name: judge?.step ?? core?.quality ?? quality, portion: judge?.size, seed, parts, fade, pause, lap }), opens = !shown && first ? typeof first === 'function' ? first(one) : first : null
+    const one = build(canvas, gl, { name: judge?.step ?? core?.quality ?? quality, portion: judge?.size, demands: quality === 'auto', seed, parts, fade, pause, lap }), opens = !shown && first ? typeof first === 'function' ? first(one) : first : null
     try { await one.prepare(shown ?? opens); await pause(); if (opens && !stopped) { await one.open(opens); lap('first') } if (gl.isContextLost()) throw taken() } catch (error) { if (error.why !== 'lost') one.stop(); throw error }
     if (stopped) return one.stop()
     core = one; core.watch = watching; core.calm = calm?.size ?? 1
@@ -481,7 +487,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   const hear = resting => (cost, smooth) => {
     if (!alive() || !(settled || performance.now() - begun > 25_000)) return
     if (smooth) cost = Math.min(cost, budget) // whatever the fences say: a page that keeps sixty frames a second is not too slow
-    if (resting && !stays) { calm.hear(cost); core.calm = calm.size } else { judge.hear(cost, false); core.ease(judge.step, judge.size) }
+    if (resting && !stays) { if (calm) { calm.hear(cost); core.calm = calm.size } } else { judge.hear(cost, false); core.ease(judge.step, judge.size) }
   }
   return {
     gl, canvas, card,

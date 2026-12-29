@@ -171,6 +171,12 @@ async function auto() {
   try { sky = await makeSky(canvas, { budget: Number(ask.get('budget') ?? 11), first: own => SHOTS[views[0]](0, own) }) } catch (error) { return say('auto', { refused: error.why ?? String(error) }) }
   const way = [], from = performance.now(); let frames = 0, last = from; const all = []
   while (performance.now() - from < 25_000) { await frame(); const now = performance.now(), t = (now - from) / 1000; all.push(now - last); last = now; frames++; sky.draw(SHOTS[views[Math.floor(t / 6) % views.length]](t % 6, sky)); const { inner } = sky; if (way.at(-1)?.[2] !== inner?.join('x')) way.push([round(t), sky.quality, inner?.join('x'), round(sky.cost)]) }
+  // A page that scrolls and stops, again and again: what the change from one size of picture to the other takes.
+  const stops = { begins: [], ends: [], between: [], sizes: new Set() }; let t = 0
+  for (let i = 0; i < 6; i++) for (const moves of [true, false]) {
+    let before = performance.now(); for (let k = 0; k < 34; k++) { await frame(); const now = performance.now(); if (k) stops.between.push(now - before); before = now; if (moves) t += 1 / 60; const m = SHOTS.bay(t, sky); sky.draw(m); const took = performance.now() - now; if (moves && k === 0) stops.begins.push(round(took)); if (!moves && k === 3) stops.ends.push(round(took)); stops.sizes.add(sky.inner?.join('x')) }
+  }
+  await say('stops', { begins: stops.begins, ends: stops.ends, sizes: [...stops.sizes], between: { middle: middle(stops.between), slow: middle(stops.between, 0.95), slowest: middle(stops.between, 1) } })
   await say('memory', { rung: localStorage.getItem('contrail.sky.rung'), calm: localStorage.getItem('contrail.sky.calm') })
   await say('auto', { card: sky.card, way, cost: round(sky.cost), between: { middle: middle(all), slow: middle(all, 0.95) } })
   sky.stop(); sky.gl.getExtension('WEBGL_lose_context')?.loseContext()
