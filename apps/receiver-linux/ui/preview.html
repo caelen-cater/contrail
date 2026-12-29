@@ -25,6 +25,7 @@
   // Query: ?screen=sky&state=home|offline|locked|connecting|approval|number|casting|live|overlay|local&hour=19.5&site=https://192.168.1.20:8443&tools=0
   //        &t=40 holds the sky's own clock at 40 s, so that the same query gives the same picture; &face=none shows the sky alone
   //        &weather=clear|few|partly|overcast|fog|drizzle|rain|snow|storm (or a WMO code) &temp=18 &unit=F &cloud=55 &wind=14 &from=240
+  //        &low=40 &mid=0 &high=30 &sight=24000 &depth=0.1: where the clouds are, in per cent of the sky, how far one sees and how deep snow lies, in metres
   //        &place=41.88,-87.63 &clock=12 or 24 (left out: the owner has not said) &lite=1 &motion=full, calm or still (left out: the scene decides) &pictures=1 shows the finished pictures that a weak computer has
   //        &quality=best, good, low or least: how finely the living sky is drawn (left out: as this computer can) &code=K74-M9X2 (a longer code)
   //        What the owner chose to see, `show` in the state: &show_name=0 &show_clock=0 &show_date=1 &show_weather=off, simple or detailed
@@ -49,6 +50,7 @@
       code, isDay: hour > 6.1 && hour < 18.9, temp, unit, high: temp + 3, low: temp - 6,
       cloud: query.has('cloud') ? Number(query.get('cloud')) : cloud,
       wind: { speed: Number(query.get('wind') ?? 14), from: Number(query.get('from') ?? 240) },
+      sky: Object.fromEntries(['low', 'mid', 'high', 'sight', 'depth'].filter(key => query.has(key)).map(key => [key, Number(query.get(key))])),
       sunrise: '06:06', sunset: '18:54', at: Date.now(),
     }
   }
