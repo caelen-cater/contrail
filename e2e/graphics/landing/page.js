@@ -24,8 +24,8 @@ film.ready = (async () => { film.sky = await lib.makeSky(canvas, { quality: ask.
 film.ready.catch(error => console.error(error))
 const station = stations.findIndex(one => one.id === ask.get('station'))
 film.draw = async t => {
-  if (station >= 0) return film.sky.still(momentOf(viewAt(stations, alone(station)), lib, film.sky.places, { clock: 0, tall }), { passes: 24 })
+  if (station >= 0) return film.sky.still(momentOf(viewAt(stations, alone(station)), lib, film.sky.places, { clock: 0, aspect: innerWidth / innerHeight }), { passes: 24 })
   const at = (ask.has('from') ? Number(ask.get('from')) : 0) + t
-  film.sky.draw(momentOf(viewAt(stations, stateAt(at)), lib, film.sky.places, { clock: at, tall }))
+  film.sky.draw(momentOf(viewAt(stations, stateAt(at)), lib, film.sky.places, { clock: at, aspect: innerWidth / innerHeight }))
 }
 window.film = film
