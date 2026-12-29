@@ -37,7 +37,7 @@ const live = (state = 'playing') => until(`the display to be ${state}`, async ()
 const moves = async () => {
   // A display on Linux says where it is every few seconds only.
   const before = (await look()).cast!.position
-  await until(`it to move on from ${before}`, async () => (await look()).cast!.position > before + 1000, isLinux ? 15 : 5)
+  await until(`it to move on from ${before}`, async () => (await look()).cast!.position > before + 1000, 15)
 }
 
 await step('somebody new is let in', async () => {

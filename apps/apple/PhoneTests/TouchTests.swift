@@ -117,8 +117,11 @@ final class TouchTests: XCTestCase {
         if !photo.waitForExistence(timeout: 40) { print(app.debugDescription) }
         sleep(1)
         picture("photos")
-        // The picker is another program's too.
-        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        // The picker is another program's too, and shows its pictures before it hears a finger.
+        for _ in 0..<4 where photo.exists {
+            photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            if text(app, "Showing on").waitForExistence(timeout: 12) { break }
+        }
         wait(for: text(app, "Showing on"), 60)
         _ = try display.until("the photo") { $0["phase"] as? String == "live" && $0["video"] as? Bool == true ? true : nil }
         sleep(1)

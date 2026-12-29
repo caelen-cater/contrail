@@ -103,10 +103,13 @@ private struct Backdrop: View {
     /// Where neither the card nor the bar is.
     private var free: EdgeInsets {
         let card = pocket.card, whole = room.whole
-        if room.isWide || card.isEmpty { return EdgeInsets() }
-        // On its side, the phone's camera is at the left edge as wide as whatever is at the right one.
-        if room.isLow { return EdgeInsets(top: 58, leading: max(20, whole.width - card.maxX), bottom: 22, trailing: whole.width - card.minX + 22) }
-        return EdgeInsets(top: 110, leading: 0, bottom: whole.height - card.minY + 16, trailing: 0)
+        if card.isEmpty { return EdgeInsets() }
+        // Across, the card stands beside it. A phone's camera is then at the left edge, as wide as whatever is at the right one.
+        if whole.width > whole.height {
+            let gap: CGFloat = room.isWide ? 32 : 22
+            return EdgeInsets(top: room.isWide ? 84 : 58, leading: max(20, whole.width - card.maxX), bottom: gap, trailing: whole.width - card.minX + gap)
+        }
+        return EdgeInsets(top: 110, leading: 0, bottom: whole.height - card.minY + (room.isWide ? 32 : 16), trailing: 0)
     }
 
     var body: some View {
