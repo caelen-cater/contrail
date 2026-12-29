@@ -11,7 +11,7 @@ A box round the trail is drawn first, only to learn for every pixel where a ray 
 long strides, because the distance to a tube is known, slows down where vapour begins, and gathers light. How much sun is left in a tube is not looked for step by step: a smooth tube has a
 formula for it, and only the lumps next to the place are felt for, once or twice.
 
-**An old trail** is a band (`bandAt`): soft and whole in its middle, frayed at its rims into threads that are five times as long as they are wide. They lie the way the wind blows harder
+**An old trail** is a band (`bandAt`): soft and whole in its middle, frayed at its rims into threads that are eight times as long as they are wide. They lie the way the wind blows harder
 higher up (`shear`), at a small angle to the trail; `traffic.js` gives every flight a wind of its own. Before that, the two tubes hang in round bags wherever they have touched, at uneven
 distances and of uneven depth. Traffic keeps its height over the round earth: an aircraft that is 300 km away flies 7 km below the level of the place that it has crossed. The strides through empty air reckon
 with that, with the lean that grows with age and with the bends: a ray that goes along with a trail comes past all of them, and once jumped over the vapour, so that trails ended in mid-air.

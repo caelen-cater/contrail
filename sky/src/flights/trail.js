@@ -14,7 +14,7 @@ import { clamp, cross, dot, less, mix, multiply, smooth, turned, unit, wander, w
 import { DRAWN, INTO, LAP } from './grain.js'
 
 const EARTH = 6371000
-const FIBRE = 0.19                                     // the threads of an old band are five times as long as grain is
+const FIBRE = 0.12                                     // the threads of an old band are eight times as long as grain is
 const AGES = 512, OLDEST = 5400                         // the table of ages: so many columns, up to so many seconds
 const COLUMN = Math.log2(1 + OLDEST / 0.1)
 const TILE = 2048                                       // the widest cube of grain that is used, in metres
@@ -220,7 +220,7 @@ float bandAt(vec3 q, float stride, vec3 way, out vec2 u) {
   drawn = was; lap = vec3(0.);
   // soft and whole in its middle, frayed into threads at its rims, and brighter where the ice has sunk to
   float out_ = length(u + (slow_.xy - .5) * vec2(.9, .7)), thread = (g.w - .5) * .9 + (g.z - .5) * .7 + (h.w - .5) * .45 + (h.z - .5) * .3;
-  return max(0., exp(-1.25 * out_ * out_) * (1. + thread * mix(.9, 3.0, smoothstep(.2, 1.5, out_)) + 1.3 * (slow_.z - .5) + .45 * w0.z - .30 * u.y) - (.035 + .5 * eaten + .30 * (1. - a2.w)) * smoothstep(0., .5, .75 - slow_.y + .5 * eaten + .3 * out_));
+  return max(0., exp(-1.25 * out_ * out_) * (1. + thread * mix(.8, 1.9, smoothstep(.2, 1.5, out_)) + 1.5 * (slow_.z - .5) + .45 * w0.z - .30 * u.y) - (.035 + .5 * eaten + .30 * (1. - a2.w)) * smoothstep(0., .5, .75 - slow_.y + .5 * eaten + .3 * out_));
 }
 // how much light is lost between a place in a tube and the sun, if the tube were smooth
 float tubeShade(vec2 l, float r, vec3 s) {
