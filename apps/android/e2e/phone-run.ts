@@ -708,17 +708,26 @@ const steps: Record<string, () => Promise<string | void>> = {
     await phone.shell('wm', 'size', '270x600')
     await phone.shell('wm', 'density', '105')
     try {
+      await phone.open({ sky: 'pictures' })
+      await Bun.sleep(6000)
+      const still = await phone.picture('sky-finished')
       await phone.open({ sky: 'living' })
       await until('the sky, or a word about why not', () => phone.sky, 900_000)
-      await Bun.sleep(5000)
-      await phone.picture('sky-living')
-      // What lies under the buttons takes no fingers from them.
-      await phone.tap('Settings')
-      await phone.find('Known displays')
-      await phone.picture('sky-living-settings')
       const { stdout } = await phone.shell('dumpsys', 'package', 'com.google.android.webview', 'com.android.webview').nothrow()
       const version = Number(/versionName=(\d+)/.exec(stdout.toString())?.[1] ?? 0)
       expect(phone.sky.startsWith('living') || version < 99, `there is no living sky with version ${version} of the WebView: ${phone.sky}`)
+      if (!phone.sky.startsWith('living')) return `${why}; then ${phone.sky}`
+      // It comes out from behind the picture in as many frames as the processor manages.
+      await until('another sky than the finished one', async () => {
+        const now = await phone.picture('sky-living')
+        let apart = 0
+        let count = 0
+        for (let at = Math.floor(now.height * 0.1) * now.width * 4; at < Math.floor(now.height * 0.55) * now.width * 4; at += 28) {
+          apart += Math.abs(now.data[at]! - still.data[at]!)
+          count++
+        }
+        return apart / count > 5
+      }, 180_000)
       return `${why}; then ${phone.sky}`
     } finally {
       await phone.shell('wm', 'size', 'reset')
