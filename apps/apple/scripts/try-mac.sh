@@ -20,7 +20,7 @@ failed=0
 CONTRAIL_PUPPET=$sender "$app" > build/sender.log 2>&1 &
 one=$!
 pids="$pids $one"
-bun scripts/conformance.ts sender --port $sender || failed=1
+bun scripts/conformance.ts sender --port $sender --file http://127.0.0.1:$films/film.mp4 || failed=1
 kill $one 2>/dev/null || true
 
 CONTRAIL_PUPPET=$sender CONTRAIL_WINDOW=1 "$app" > build/panel.log 2>&1 &

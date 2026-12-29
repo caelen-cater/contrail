@@ -4,6 +4,8 @@
  *
  *   bun apps/apple/scripts/conformance.ts receiver|sender -- <contrail-probe>        a program that reads commands from its input
  *   bun apps/apple/scripts/conformance.ts receiver|sender --port 9100 [--site <...>] an app that listens on a port of this machine
+ *
+ * With --file <address>, an app that sends fetches the film from there and sends it as a file of its own.
  */
 import { spawn, type Subprocess } from 'bun'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -16,7 +18,7 @@ const ROOT = new URL('../../../', import.meta.url).pathname
 const [role, ...rest] = process.argv.slice(2)
 const split = rest.indexOf('--'), program = split < 0 ? [] : rest.slice(split + 1), options = split < 0 ? rest : rest.slice(0, split)
 const option = (name: string) => { const at = options.indexOf(`--${name}`); return at < 0 ? undefined : options[at + 1] }
-const FILM = option('media')
+const FILM = option('media'), FILE = option('file')
 
 async function suite(words: string[], heard: (line: string) => void): Promise<number> {
   const run = spawn(['bun', 'spec/conformance/src/main.ts', ...words], { cwd: ROOT, stdout: 'pipe', stderr: 'inherit', stdin: 'pipe' })
@@ -68,8 +70,9 @@ try {
       [/Stop the cast/, () => tell('stop')],
       // It fails, because there is nobody at the other end who could show it.
       [/mirror a screen/, () => tell('mirror').catch(() => {})],
+      [/Send a photo or a video/, () => tell(`file ${FILE}`)],
     ]
-    failed = await suite(['sender', '--port', '0', '--wait', '30', '--host', '127.0.0.1'], line => {
+    failed = await suite(['sender', '--port', '0', '--wait', '30', '--host', '127.0.0.1', ...(FILE ? ['--file'] : [])], line => {
       for (const [asked, run] of doing) { const found = asked.exec(line); if (found) act(() => run(...found.slice(1))) }
     })
   } else throw new Error('receiver or sender?')

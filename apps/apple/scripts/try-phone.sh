@@ -26,7 +26,7 @@ step() { echo "== $1  $(date -u +%H:%M:%S)"; }
 
 step 'the conformance suite against the app as a sender'
 scripts/in-simulator.sh $app "$phone" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$sender CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
-bun scripts/conformance.ts sender --port $sender || failed=1
+bun scripts/conformance.ts sender --port $sender --file http://127.0.0.1:$films/film.mp4 || failed=1
 
 step 'everything that it can cast, to the Mac app as a display'
 scripts/in-simulator.sh $app "$phone" CONTRAIL_FORGET=1 CONTRAIL_CLOCK=90 CONTRAIL_PUPPET=$sender CONTRAIL_PATTERN=1 CONTRAIL_SITE=http://localhost:$relay
