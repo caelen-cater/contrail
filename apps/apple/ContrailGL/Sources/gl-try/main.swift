@@ -15,13 +15,14 @@ import Metal
 import UniformTypeIdentifiers
 
 setvbuf(stdout, nil, _IOLBF, 0)
-var words = CommandLine.arguments, each = false, leavesOut: Set<String> = []
+var words = CommandLine.arguments, each = false, leavesOut: Set<String> = [], plain: Set<String> = []
 // What may stand before the others, in any order.
 prefixes: while words.count > 4 {
     switch words[3] {
     case "each": each = true
     case "nojit": setenv("JSC_useJIT", "0", 1)
     case "but": leavesOut = Set(words.remove(at: 4).split(separator: "+").map { $0.replacingOccurrences(of: "_", with: " ") })
+    case "plain": plain = Set(words.remove(at: 4).split(separator: "+").map { $0.replacingOccurrences(of: "_", with: " ") })
     default: break prefixes
     }
     words.remove(at: 3)
@@ -35,6 +36,7 @@ let families: [(String, MTLGPUFamily)] = [("apple2", .apple2), ("apple3", .apple
 print("card: \(device.name), \(families.filter { device.supportsFamily($0.1) }.map(\.0).joined(separator: " "))")
 let card = try Card(device: device, library: device.makeLibrary(URL: file("try/engine.metallib")), programs: Data(contentsOf: file("engine/programs.json")))
 card.leavesOut = leavesOut
+card.paintsPlain = plain
 nonisolated(unsafe) var mistakes = 0
 let machine = try Machine(card: card, script: file(what == "page" ? "engine/display.js" : "try/try.js")) { line in if line.hasPrefix("error") { mistakes += 1; if mistakes > 40 { return } }; print(line) }
 if each {
