@@ -239,7 +239,8 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
     if (into === land4) land4.into(land.frame, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     Object.assign(shared, own); done('land')
     const { position } = frame.camera, before = last?.land
-    drawn = { ...shared, few: [w, h], nudge, deep: [frame.camera.near, frame.camera.far], keep: 12, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, moved: before ? less(position, before.position) : [0, 0, 0], dimmer: before ? frame.camera.exposure / before.exposure : 1, of: { clip: shared.toClip, position: [...position], exposure: frame.camera.exposure } }
+    drawn = { ...shared, few: [w, h], nudge, deep: [frame.camera.near, frame.camera.far], keep: mix(12, 0.1, smooth(2.5e4, 6e4, heightOf(position))), // from high up the land is smooth, and at sunrise its light changes faster than pictures gather
+      fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, moved: before ? less(position, before.position) : [0, 0, 0], dimmer: before ? frame.camera.exposure / before.exposure : 1, of: { clip: shared.toClip, position: [...position], exposure: frame.camera.exposure } }
   }
   const gatherLand = () => {
     flat(gl); solid[0].size(...inner).bind(); gather.solid.use().set({ ...drawn, light: land.textures[0], away: land.textures[1], before: solid[1].textures[0], beforeFar: solid[1].textures[1] }); whole(gl); swap(solid); done('gather')
