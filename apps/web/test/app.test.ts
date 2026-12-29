@@ -496,6 +496,7 @@ describe('while something of ours is up', () => {
       void app.shareScreen()
       await pass(10 * SECONDS)
       expect(scene()).toBe('ready')
+      expect(state().status?.session).toBeUndefined()
       expect(state().note).toMatch(note)
       expect(streams[0]!.track.stopped).toBe(true)
     })

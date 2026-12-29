@@ -64,8 +64,8 @@ export class App {
   #lastSource: Source = 'screen'
   /** The cast of someone else that the person knew about when they opened the form for an address. */
   #agreed: string | undefined
-  /** What was on the display when the note was written. The note is about that. */
-  #noted: string | undefined
+  /** What was on the display when the note was written, or `null` for nothing. The note is about that. */
+  #noted: string | null = null
   #patience: Timer
   #queue: Timer
   #missing: Timer[] = []
@@ -303,8 +303,9 @@ export class App {
     session.on('status', status => {
       if (!current()) return
       this.#answered()
+      const on = status.session?.sid ?? null
       // Something else is on now, or nothing any more, and what was said was about the last thing.
-      if (status.session?.sid !== this.#noted && status.session?.sid !== ours) this.#note(null)
+      if (on !== this.#noted && on !== ours) this.#note(null)
       this.store.set({ status })
     })
     session.on('mine', mine => {
@@ -355,7 +356,7 @@ export class App {
   }
 
   /** One line about what is on the display now. It goes when something else is on. */
-  #note(note: string | null, on = this.#state.status?.session?.sid): void {
+  #note(note: string | null, on = this.#state.status?.session?.sid ?? null): void {
     this.#noted = on
     this.store.set({ note })
   }
@@ -375,8 +376,9 @@ export class App {
       receiver: `Someone stopped it on ${tv}.`,
       timeout: `${tv} stopped it after an hour without a change.`,
     }
-    const on = this.#state.status?.session?.sid
-    this.#note(notes[end.reason], on === ours ? undefined : on)
+    const on = this.#state.status?.session?.sid ?? null
+    // The display says this before it says that nothing is on.
+    this.#note(notes[end.reason], on === ours ? null : on)
   }
 
   // ---------------------------------------------------------------- showing something

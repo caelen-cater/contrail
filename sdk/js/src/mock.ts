@@ -462,13 +462,16 @@ class MockSession extends Emitter<SessionEvents> implements Session {
       case 'replaced':
         this.#display.set({ state: 'playing', session: { sid: 'sams-turn-1', mode: 'url', owner: SAM }, media: FILM })
         return this.#finish({ mode, reason: 'replaced', by: SAM.name })
+      // A real display says so to whose cast it was first, and then to everybody that nothing is on.
       case 'stopped':
       case 'receiver':
-        this.#display.clear()
-        return this.#finish({ mode, reason: this.#scenario.then })
+        this.#finish({ mode, reason: this.#scenario.then })
+        await this.#clock.wait(20)
+        return this.#display.clear()
       case 'idle too long':
-        this.#display.clear()
-        return this.#finish({ mode, reason: 'timeout' })
+        this.#finish({ mode, reason: 'timeout' })
+        await this.#clock.wait(20)
+        return this.#display.clear()
     }
   }
 
