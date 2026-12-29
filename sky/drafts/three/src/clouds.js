@@ -92,7 +92,8 @@ void main() {
     float tones[8]; float spread = 1.0;
     for (int n = 0; n < 8; n++) { tones[n] = phase(cosine, spread); spread *= 0.52; }
 
-    float t = from + luck * max(12.0, from * 0.004), before = from, cloud = -1.0; bool outside = eye.y < box.y || eye.y > box.z || depthHere <= 0.0;
+    bool outsideHere = eye.y < box.y || eye.y > box.z || depthHere <= 0.0;
+    float t = from + luck * (outsideHere ? max(12.0, from * 0.004) : 2.5), before = from, cloud = -1.0; bool outside = outsideHere;
     for (int i = 0; i < STEPS; i++) {
       if (t > to) break;
       vec3 p = eye + ray * t;
@@ -114,7 +115,7 @@ void main() {
       }
       // Inside there are thinner places too, which one sees go by.
       float dense = denseAt(d, soft) * mix(1.0, clamp(0.75 + 0.75 * crease, 0.3, 1.3), smoothstep(10.0, 70.0, d));
-      float step = max(least, soft * 0.35) * (1.0 + 2.0 * (1.0 - through));
+      float step = min(max(least, soft * 0.35) * (1.0 + 2.0 * (1.0 - through)), 2.5 + 0.1 * t); // short ones before the lens, or thin mist would be grain
 
       // Towards the sun: a few places near by in full detail, and then what the volume knows.
       if (through > 0.12 || cloud < 0.0) {

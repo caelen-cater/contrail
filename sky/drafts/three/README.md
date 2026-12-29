@@ -47,7 +47,34 @@ curve is in every height. The clouds stand still in the air, and the air moves w
 
 ## What it costs
 
-@NUMBERS@
+Milliseconds for a frame of 1920 x 1080 in Chromium on a hosted Mac (its card says "Apple Paravirtual device", an M1 or M2 that
+is shared; the same shot took twice as long whenever a neighbour was busy, so these are from a quiet run). First with a wait for
+the card after every frame, as a page would feel it, then with one wait for eight frames, which is what the card really needs:
+
+| | best | needs | good | low | least | few |
+| --- | --- | --- | --- | --- | --- | --- |
+| ground-noon | 16.5 | 16.0 | 10.5 | 5.5 | 4.0 | 3.3 |
+| ground-evening | 18.8 | 16.6 | | | | |
+| cruise | 21.4 | 20.4 | | | 4.3 | 3.2 |
+| dive | 21.8 | 20.9 | | | | 3.6 |
+| close | 37.0 | 31.2 | 15.0 | | | 3.6 |
+| night | 18.4 | | | | | |
+| sun, dusk | 20.0, 18.7 | | | | | |
+
+WebKit on the same Mac: ground-noon 18, cruise 22, close 36. In the top step the rays take about two thirds, the rest is a full
+picture's worth of settling, sky, glare and film.
+
+- **Steps** (`QUALITY` in `sky.js`): `best` looks at a quarter of the pixels in every frame, `good` at a sixteenth, `low`, `least` and
+  `few` draw the picture at 2/3, 1/2 and 0.4 of the size as well and enlarge it sharply. All are the same clouds; fewer rays
+  only make fine forms softer, and after a jump they take half a second to settle.
+- **A card with a tenth of this one's speed** needs about 33 to 36 ms for `few`: 25 to 30 pictures a second in flight. On a
+  waiting display clouds move by a fifth of a pixel in a frame, so 15 pictures a second are as good there, and `least` fits.
+  Everything follows from time, so any number of pictures a second is right.
+- **Start**: 0.4 to 1.4 s, mostly 0.6 to 0.8: tables of the air 0.4 to 0.6, volumes 0.1, ice clouds and shaders 0.2, in pieces between
+  which the page can breathe (`pause`). 31 KB with gzip for all of it; nothing is fetched.
+- **Clouds that live** cost 0.8 ms in a frame at two floors a frame; all volumes at once take about 45 ms.
+- **Flicker**, measured with `e2e/graphics/sheet.py` (what goes and comes back within three frames, of 255): ground 0.14, evening
+  0.17, night 0.13, cruise 0.38, close 0.97, of which most is the real motion of fine threads.
 
 ## Fitting other things in
 
