@@ -166,6 +166,7 @@ import Testing
         var ages = Ages()
         for i in 0..<100 { ages.add(40 + i % 10, at: Double(i) / 30) }
         #expect(ages.counts["age of the pictures, median ms"] == 45 && ages.counts["pictures a second"] == 30)
-        #expect(memoryInUse.now > 1 && memoryInUse.most >= memoryInUse.now)
+        let memory = memoryInUse
+        #expect(memory.now > 1 && memory.most >= memory.now)
     }
 }
