@@ -14,6 +14,11 @@ const momentAt = t => {
   if (ask.has('crop')) { const [x, y] = ask.get('crop').split(',').map(Number); moment.piece = [x / 1920, y / 1080, width / 1920, height / 1080, 16 / 9] }
   return moment
 }
+// Whoever gives a shader nothing where it wants numbers is named, once.
+if (ask.has('took')) for (const name of ['uniform1fv', 'uniform2fv', 'uniform3fv', 'uniform4fv']) {
+  const real = WebGL2RenderingContext.prototype[name]; let told = false
+  WebGL2RenderingContext.prototype[name] = function (at, v, ...rest) { if (!told && at && !v?.length) { told = true; console.warn(`${name} was given ${v}: ${new Error().stack.split('\n').slice(2, 7).map(line => line.trim().replace(/https?:\/\/[^/]*/, '')).join(' < ')}`) } return real.call(this, at, v, ...rest) }
+}
 const long = []
 if (ask.has('took') && globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')) new PerformanceObserver(list => { for (const one of list.getEntries()) long.push(`${Math.round(one.duration)}@${Math.round(one.startTime)}`) }).observe({ entryTypes: ['longtask'] })
 film.ready = (async () => {
@@ -24,7 +29,9 @@ film.ready = (async () => {
     lap: name => { film.took[name] = Math.round(performance.now() - at); at = performance.now() },
   })
   if (ask.has('took')) { // when the first picture stands, and what holds the page up from then on
-    film.sky.draw(momentAt(0)); film.sky.gl.readPixels(0, 0, 1, 1, film.sky.gl.RGBA, film.sky.gl.UNSIGNED_BYTE, new Uint8Array(4)); film.took.first = Math.round(performance.now() - start)
+    const { gl } = film.sky, there = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush() // makeSky has drawn it
+    while (gl.clientWaitSync(there, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise(done => setTimeout(done, 2))
+    film.took.first = Math.round(performance.now() - start)
   }
   await film.sky.whole
   if (ask.has('passes')) watch(film.sky)

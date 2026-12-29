@@ -111,15 +111,20 @@ export async function allLinked(gl, which = () => true) {
 }
 const later = () => new Promise(done => setTimeout(done, 1))
 
-/** For long work in many pieces: called after each, it waits as soon as the card is three of them behind, so that a page can go on drawing. */
+/**
+ * For long work in many pieces: called after each. It lets the card have a few of them at a time, more as long as that is
+ * quickly done and fewer when it is not, so that a page can go on drawing and the card always has something to do.
+ */
 export function pacer(gl) {
-  const under = []
+  const under = []; let some = 1, done = 0
   return async () => {
-    under.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush()
-    if (under.length < 4) return
+    if (++done < some) return
+    done = 0; under.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush()
+    if (under.length < 3) return
     const one = under.shift(), start = performance.now(); if (!one) return
     while (!gl.isContextLost() && performance.now() - start < 4000 && gl.clientWaitSync(one, 0, 0) === gl.TIMEOUT_EXPIRED) await later()
-    gl.deleteSync(one)
+    gl.deleteSync(one); const took = performance.now() - start
+    if (took < 6) { some = Math.min(some * 2, 32); await later() } else if (took > 16) some = Math.max(1, some >> 1)
   }
 }
 
