@@ -405,6 +405,8 @@ function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
     /** What the display in the house shows: anything that a texture can be made of. */
     screen(source) { if (!world?.land || !source) return; const t = world.screen; gl.bindTexture(gl.TEXTURE_2D, t.texture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.width, t.height, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D) },
     stop() { stopped = true; if (!gl.isContextLost()) kept.drop() },
+    /** What the shaders were given last, for tools that look into the pictures between the passes. */
+    get values() { return shared },
     get bytes() { return kept.bytes }, world, watch: null,
   }
   return sky
@@ -478,7 +480,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   }
   return {
     gl, canvas, card,
-    get quality() { return core.quality }, get cost() { return judge?.cost ?? 0 }, get places() { return core.places }, get world() { return core.world }, get bytes() { return core.bytes },
+    get quality() { return core.quality }, get cost() { return judge?.cost ?? 0 }, get places() { return core.places }, get world() { return core.world }, get bytes() { return core.bytes }, get values() { return core.values },
     /** Fulfilled when the world below is there too. */
     whole,
     size(width, height) { if (width > 0 && height > 0 && (width !== canvas.width || height !== canvas.height)) { canvas.width = width; canvas.height = height } },

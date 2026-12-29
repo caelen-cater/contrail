@@ -1,7 +1,7 @@
 // Tries the sky by itself, in whatever browser opens it, and sends home what it finds (../try.mjs listens). It needs no
 // other tool, so the same page runs in the browser of a telephone's simulator.
 //
-//   do      what to try, with commas: facts, start, pictures, cost, motion (these if left out), and parts, shaders, auto
+//   do      what to try, with commas: facts, start, pictures, cost, motion (these if left out), and parts, look, shaders, auto
 //   steps   best, good, low, least      views   the names of sky/shots.js      size   1920x1080, in pixels of the canvas
 //   only    the shaders with these words in their names      loops   try them with loops of unknown length
 //   strict  asks after every call whether something was wrong with it
@@ -55,6 +55,21 @@ async function empty() {
   const intervals = []; let last = performance.now(); for (let i = 0; i < 90; i++) { await frame(); const now = performance.now(); intervals.push(now - last); last = now; gl.clearColor(i / 90, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT) }
   await say('empty', { wait: took, between: { middle: middle(intervals.slice(20)), slow: middle(intervals.slice(20), 0.95) } })
   gl.getExtension('WEBGL_lose_context')?.loseContext()
+}
+
+/** What stands in the tables, volumes and pictures of the last frame: least, mean and most of each channel, and how many are no numbers. */
+function look(sky) {
+  const { gl } = sky, frame = gl.createFramebuffer(), found = {}
+  for (const [name, it] of Object.entries(sky.values)) {
+    const texture = it?.texture ?? (it instanceof WebGLTexture ? it : null); if (!texture || !it.kind) continue
+    const flat_ = it.kind === gl.TEXTURE_2D, floors = flat_ ? [0] : [0, it.deep >> 2, it.deep >> 1, it.deep - 1]; found[name] = floors.map(floor => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame); if (flat_) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0); else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, texture, 0, floor)
+      const state = gl.checkFramebufferStatus(gl.FRAMEBUFFER); if (state !== gl.FRAMEBUFFER_COMPLETE) return `floor ${floor} cannot be drawn into: ${state}`
+      const w = it.width, h = it.height, eight = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.UNSIGNED_BYTE, data = eight ? new Uint8Array(w * h * 4) : new Float32Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, eight ? gl.UNSIGNED_BYTE : gl.FLOAT, data); const e = gl.getError(); if (e) return `not to be read: ${e}`
+      return [0, 1, 2, 3].map(c => { let low = Infinity, high = -Infinity, sum = 0, none = 0, n = 0; for (let i = c; i < data.length; i += 4) { const v = data[i]; if (!Number.isFinite(v)) { none++; continue } n++; sum += v; if (v < low) low = v; if (v > high) high = v } return [low, sum / n, high].map(v => +v.toPrecision(3)).join('..') + (none ? ` (${none} none)` : '') }).join(' | ')
+    })
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(frame); return found
 }
 
 /** Which calls of one more frame the card complains about: it is asked after every single one. */
@@ -130,6 +145,7 @@ async function tryStep(step) {
       draw(); const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9)); wrong()
       await fetch(`/picture?name=${view}-${step}`, { method: 'POST', body: blob }).catch(() => {}); await say('picture', { view, step, bytes: blob?.size })
     }
+    if (doing.includes('look')) { draw(); for (const [name, what] of Object.entries(look(sky))) await say('look', { view, step, name, what }) }
     if (doing.includes('cost')) {
       for (let i = 0; i < 20; i++) { draw(); if (i % 3 === 2) await finished(gl) }
       const cost = {}, timer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
@@ -159,7 +175,7 @@ try {
   if (doing.includes('facts')) await facts()
   if (doing.includes('shaders')) for (const step of steps) await shaders(step)
   if (doing.includes('cost') || doing.includes('motion')) await empty()
-  if (doing.some(it => ['start', 'pictures', 'cost', 'parts', 'motion'].includes(it))) for (const step of steps) await tryStep(step)
+  if (doing.some(it => ['start', 'pictures', 'cost', 'parts', 'look', 'motion'].includes(it))) for (const step of steps) await tryStep(step)
   if (doing.includes('auto')) await auto()
 } catch (error) { once(String(error.stack ?? error)) }
 await say('done')
