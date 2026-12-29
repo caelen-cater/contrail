@@ -47,10 +47,11 @@ const MOST = { desk: 1.7e6, hand: 1.2e6 }
 const MOVING = 1000 / 31, AT_REST = 1000 / 24, ASLEEP = 1000 / 15
 /**
  * Milliseconds of the card that a frame may cost. Above it the engine takes a plainer step, and on the plainest the
- * stills come back. The sky is far away and moves slowly, so thirty sharp pictures a second serve it better than sixty
- * soft ones: with the budget of sixty a card that could draw a fine sky was held to a small picture, enlarged.
+ * stills come back. The sky is far away and moves slowly, so it is drawn in every second frame of a moving page, and
+ * each of its pictures may take most of one frame of the screen, but not more: measured on a hosted Mac, 13 held the
+ * sky to a small picture that was soft behind sharp words, and 20 let the whole page fall to thirty frames a second.
  */
-const BUDGET = 20
+const BUDGET = 15
 /** Pictures a second that are drawn unseen before it takes over, and how many of the place where the page rests it wants first: the engine is sharp after ten. */
 const UNSEEN = 1000 / 14, CALM = 12
 /** Milliseconds for which a key or a turn of the wheel keeps the start waiting, and for which the card may be gone before the stills stay for good. */
