@@ -9,7 +9,7 @@
 //   airWay      what the air adds and what it leaves on the way to a place, for every direction and 32 distances
 // Both lie round the true horizon of the camera, so that sky, sea, land and clouds meet in one line at every height.
 // Lengths in here are kilometres, because the squares of metres would not fit into these numbers.
-import { book, flat, HEAD, into, program, texture, whole, WHOLE } from './gl.js'
+import { book, flat, HEAD, into, program, texture, together, whole, WHOLE } from './gl.js'
 import { cross, EARTH, heightOf, smooth, unit, upOf } from './math.js'
 
 const MANY = [48, 32], LIGHT = [96, 40], HIGH = 14
@@ -205,7 +205,7 @@ vec4 airTo(vec3 at) { vec3 left; vec3 sum = airTo(at, left); return vec4(sum, do
 export function makeAir(gl, { step = 3 } = {}) {
   const grid = size(step), table = (width, height, more) => texture(gl, { width, height, format: 'rgba16f', ...more })
   const t = { airThrough: table(256, 64), airMany: table(...MANY), airLight: table(...LIGHT), airDome: table(...grid.dome, { wrap: 'around' }), airWay: table(grid.way[0], grid.way[1], { deep: grid.way[2], volume: true, wrap: 'around' }), airLeft: table(grid.way[0], grid.way[1], { deep: grid.way[2], volume: true, wrap: 'around' }) }
-  const many = Math.min(4, book(gl).room >> 1)
+  const many = Math.max(1, together(gl, Math.min(8, book(gl).room)) >> 1)
   const make = Object.fromEntries(Object.entries({ through: THROUGH, many: MANY_MAKE, light: LIGHT_MAKE, dome: DOME_MAKE(grid.dome, grid.steps), way: WAY_MAKE(grid.way, many) }).map(([k, f]) => [k, program(gl, WHOLE, f, 'air, ' + k)]))
   let haze = null, before = null, late = false // late: the way still has to follow the dome
   const paint = (to, what, values, layer = 0) => { into(gl, to, layer); what.use().set(values); whole(gl) }

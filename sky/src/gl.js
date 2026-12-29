@@ -197,6 +197,21 @@ export function texture(gl, { width, height = width, deep = 0, volume = false, f
   return it
 }
 
+/**
+ * Into how many half float pictures the card can draw at once. It says a number, but what counts is how many bytes a pixel
+ * of all of them has together: a telephone may promise eight and refuse five, and what is drawn then is lost without a word.
+ */
+export function together(gl, most) {
+  const frame = gl.createFramebuffer(), made = []; gl.bindFramebuffer(gl.FRAMEBUFFER, frame); let good = 1
+  for (let i = 0; i < most; i++) {
+    const t = gl.createTexture(); made.push(t); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, 4, 4); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)
+    gl.drawBuffers(made.map((_, k) => gl.COLOR_ATTACHMENT0 + k)); if ((i & 1) && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) break
+    if (i & 1) good = i + 1
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(frame); for (const t of made) gl.deleteTexture(t)
+  return good
+}
+
 /** Draws into textures from now on (one, or several at once), or into one layer (or a list with one for each) or level of them. */
 export function into(gl, textures, layer = 0, level = 0) {
   const list = [textures].flat(), b = book(gl)
