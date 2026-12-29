@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gst::glib;
 use gst::prelude::*;
@@ -171,6 +171,9 @@ impl Drop for Playback {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
+        if gst::version() < PARSED_STREAMS_ARE_SAFE {
+            dry_up(&self.playbin);
+        }
         let _ = self.playbin.set_state(gst::State::Null);
     }
 }
@@ -189,6 +192,37 @@ fn parse_late(playbin: &gst::Element) {
             element.set_property("parse-streams", false);
         }
     });
+}
+
+/// Lets nothing more flow into decodebin3, and waits for what is on its way. An old one goes
+/// through a null pointer as well when it is stopped in the moment of its first picture.
+fn dry_up(playbin: &gst::Element) {
+    const PATIENCE: Duration = Duration::from_millis(500);
+    let Some(playbin) = playbin.downcast_ref::<gst::Bin>() else {
+        return;
+    };
+    let named = |name: &str| {
+        let elements = playbin.iterate_all_by_element_factory_name(name);
+        elements.into_iter().flatten().collect::<Vec<_>>()
+    };
+    for source in named("urisourcebin") {
+        for pad in source.src_pads() {
+            pad.push_event(gst::event::FlushStart::new());
+        }
+    }
+    let until = Instant::now() + PATIENCE;
+    for pad in named("decodebin3").iter().flat_map(|bin| bin.sink_pads()) {
+        // Whoever pushes something through a pad holds this lock until it is through.
+        // SAFETY: the pad is there for as long as it is in hand here.
+        let lock = unsafe { &raw mut (*pad.as_ptr()).stream_rec_lock };
+        while unsafe { glib::ffi::g_rec_mutex_trylock(lock) } == glib::ffi::GFALSE {
+            if Instant::now() > until {
+                return tracing::warn!("a film takes long to stop");
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        unsafe { glib::ffi::g_rec_mutex_unlock(lock) };
+    }
 }
 
 fn set_volume(playbin: &gst::Element, volume: Volume) {
@@ -538,7 +572,6 @@ mod tests {
     use crate::{RunEvent, Source};
     use std::io::{Read, Write};
     use std::net::TcpListener;
-    use std::time::Instant;
     use tokio::sync::mpsc::unbounded_channel;
 
     struct Nowhere;
@@ -551,20 +584,7 @@ mod tests {
 
     /// Why an address cannot be played.
     fn failure(uri: &str) -> FailureKind {
-        crate::init().unwrap();
-        let (sender, mut events) = unbounded_channel();
-        let request = LoadRequest {
-            source: Source::Url(uri.to_owned()),
-            start_at: 0,
-            paused: false,
-            still: false,
-        };
-        let volume = Volume {
-            level: 0,
-            muted: true,
-        };
-        let report = Reporter { run: 1, sender };
-        let _playback = Playback::start(uri, &request, volume, &Nowhere, report).unwrap();
+        let (_playback, mut events) = play(uri);
         while let Some(RunEvent { event, .. }) = events.blocking_recv() {
             if let MediaEvent::Failed(failure) = event {
                 return failure.kind;
@@ -611,8 +631,8 @@ mod tests {
         assert_eq!(failure(&server(Vec::new())), FailureKind::Load);
     }
 
-    #[test]
-    fn a_film_that_is_cut_off_does_no_harm() {
+    /// A second of a picture and of a sound, with everything that says so at the beginning.
+    fn film() -> Vec<u8> {
         crate::init().unwrap();
         let folder = tempfile::tempdir().unwrap();
         let film = folder.path().join("film.mov");
@@ -630,7 +650,30 @@ mod tests {
         );
         assert!(matches!(done.unwrap().type_(), gst::MessageType::Eos));
         make.set_state(gst::State::Null).unwrap();
-        let film = std::fs::read(film).unwrap();
+        std::fs::read(film).unwrap()
+    }
+
+    fn play(uri: &str) -> (Playback, tokio::sync::mpsc::UnboundedReceiver<RunEvent>) {
+        crate::init().unwrap();
+        let (sender, events) = unbounded_channel();
+        let request = LoadRequest {
+            source: Source::Url(uri.to_owned()),
+            start_at: 0,
+            paused: false,
+            still: false,
+        };
+        let volume = Volume {
+            level: 0,
+            muted: true,
+        };
+        let report = Reporter { run: 1, sender };
+        let playback = Playback::start(uri, &request, volume, &Nowhere, report).unwrap();
+        (playback, events)
+    }
+
+    #[test]
+    fn a_film_that_is_cut_off_does_no_harm() {
+        let film = film();
         let head = film.windows(4).position(|name| name == b"mdat").unwrap();
         // The beginning of one of the two tracks, and nothing of the other.
         let film = server(answer(
@@ -638,19 +681,7 @@ mod tests {
             &film[..head + 6000],
         ));
         for _ in 0..10 {
-            let (sender, mut events) = unbounded_channel();
-            let request = LoadRequest {
-                source: Source::Url(film.clone()),
-                start_at: 0,
-                paused: false,
-                still: false,
-            };
-            let volume = Volume {
-                level: 0,
-                muted: true,
-            };
-            let report = Reporter { run: 1, sender };
-            let playback = Playback::start(&film, &request, volume, &Nowhere, report).unwrap();
+            let (playback, mut events) = play(&film);
             let long = Instant::now() + Duration::from_millis(500);
             while Instant::now() < long {
                 match events.try_recv().map(|event| event.event) {
@@ -658,6 +689,18 @@ mod tests {
                     _ => std::thread::sleep(Duration::from_millis(5)),
                 }
             }
+            drop(playback);
+        }
+    }
+
+    /// Not a proof: one in some thousand of these ended the program before.
+    #[test]
+    fn a_film_can_be_stopped_as_it_begins() {
+        let film = film();
+        let film = server(answer("200 OK\r\nContent-Type: video/quicktime", &film));
+        for wait in 0..60 {
+            let (playback, _events) = play(&film);
+            std::thread::sleep(Duration::from_millis(wait / 2));
             drop(playback);
         }
     }
