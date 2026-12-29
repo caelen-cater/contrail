@@ -109,7 +109,7 @@ A moment is a plain object. Everything in the picture follows from it, so the sa
   battery are not taken for a slow card. As long as the pictures come in time, nothing is given up. The other is the card's own clock, where the browser has one; where it has none, a camera that
   always rests waits for the card now and then. Down at once and as far as it takes; up within seconds, but not again to a rung that was too dear for twenty seconds, and for twice as long after
   each further try. Nothing jumps when it changes, because what has gathered goes on.
-- **Close to the ground** (below some 500 m) the land gets more pixels with several samples each, and while the camera passes things it is drawn in every frame: the rims of roofs and trees are what one looks at there.
+- **Close to the ground** (below 170 m) the land gets more pixels with several samples each, and while the camera passes things it is drawn in every frame: the rims of roofs and trees are what one looks at there. From higher up neither is worth its price: both began at 480 m at first, and the bay took 20 ms of the card in `good` instead of 12.5.
 - **A camera that rests** gets a larger picture from its fourth frame on, as large as the card can bear, and loses it with its first step. So a scroll that stops becomes sharp by itself.
 - **A trail that fills the picture** gets fewer rays, one for sixteen or twenty-five pixels: it is close by, and its lumps are wide.
 - **A lost card** is noticed, and everything is made again, with a step or two less. Not for ever: a card that is taken away three times within ten minutes is left alone.

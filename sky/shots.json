@@ -57,6 +57,7 @@
   {"name": "cost-passes-beside", "page": "index.html?shot=beside&quality=best&passes", "width": 1920, "height": 1080, "measure": true},
   {"name": "cost-passes-along", "page": "index.html?shot=along&quality=good&passes", "width": 1920, "height": 1080, "measure": true},
   {"name": "cost-passes-through", "page": "index.html?shot=through&quality=good&passes", "width": 1920, "height": 1080, "measure": true},
+  {"name": "cost-passes-window-good", "page": "index.html?shot=window&quality=good&passes", "width": 1920, "height": 1080, "measure": true},
   {"name": "cost-passes-window", "page": "index.html?shot=window&quality=best&passes", "width": 1920, "height": 1080, "measure": true},
   {"name": "small-rim", "page": "index.html?shot=rim", "width": 960, "height": 540, "from": 0.5, "seconds": 2, "fps": 30},
   {"name": "small-fall", "page": "index.html?shot=fall", "width": 960, "height": 540, "from": 2, "seconds": 2, "fps": 30},

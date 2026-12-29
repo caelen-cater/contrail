@@ -12,7 +12,9 @@ e02f83d:e02f83d023107bf9134a363b47be723e4cb545ff
 1efb5e0:1efb5e0ba11d5dae3422068b928e61040c281667
 6e9f360:6e9f360ffaeea84cfea75d6fa1a41e5f2949db03
 4ff4a55:4ff4a55683f8ef5a050df596f44eed69e3839dff
-8af58e6:8af58e698975cc0c02b049848539c072bacf3265"
+8af58e6:8af58e698975cc0c02b049848539c072bacf3265
+bd16345:bd16345889273bc49ccfb5de20a1ff29c6ecf74f
+cd85d33:cd85d333bf0e369e0a1ff8be0d7af580fa6804dc"
 for one in $olds; do
   name=${one%%:*} commit=${one#*:}
   git cat-file -e $commit 2>/dev/null || git fetch --depth 1 origin $commit

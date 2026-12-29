@@ -41,6 +41,8 @@ const NUDGES = { 1: [[0, 0]], 2: [[0, 0], [1, 1], [1, 0], [0, 1]], 3: [4, 0, 8, 
 const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) } return r }
 const breath = () => new Promise(done => setTimeout(done))
 const FARTHEST = 6e5
+const LOW = 170                                         // metres over the ground under which houses and trees have rims that one sees
+const PASSING = 0.012                                   // the share of that height which the camera goes in a frame when what it passes moves too far for a picture that is a frame old
 const COLD = 5 // so many pictures of the land are gathered at once after a jump
 const COPY = 'uniform sampler2D light; layout(location = 0) out vec4 ink; void main() { ink = texelFetch(light, ivec2(gl_FragCoord.xy), 0); }'
 
@@ -397,7 +399,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
       const want = still.frames > 2 ? sky.calm : 1; if (want !== zoom) { const kept = still; zoom = want; resize(...size); still = kept }
       let warm = 0
       const frame = begin(moment, cold)
-      if (low !== (low = frame.ground < (low ? 620 : 480))) sizeLand()
+      if (low !== (low = frame.ground < (low ? 1.3 : 1) * LOW)) sizeLand()
       if (sky.resting = rest && still.frames > 24) {
         // The camera stands still: a new picture of clouds and land is made over some frames, a part of it in each. Aircraft and wind go on.
         const step = still.frames % q.phases
@@ -408,7 +410,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
         // After a jump a picture is built anew: within this frame, which takes as long as a dozen, or gently, blurred at first and sharp after ten.
         young = cold ? 0 : young + 1; const many = most => cold ? gently ? 2 : most : 1
         // Close to the ground what one passes moves too far within a frame for that: there the land is drawn in every one.
-        const both = cold || (gently && young < 10) || q.turns < 2 || haste > 0.05, passes = !cold && long(less(camera.position, last.position)) > 0.0025 * Math.max(frame.ground, 2); turn = both ? 0 : 1 - turn; apart = both ? 1 : 2
+        const both = cold || (gently && young < 10) || q.turns < 2 || haste > 0.05, passes = !cold && long(less(camera.position, last.position)) > PASSING * Math.max(frame.ground, 2); turn = both ? 0 : 1 - turn; apart = both ? 1 : 2
         if (both || turn) do { castClouds(frame); settleClouds() } while (++warm < many(often * often))
         if (both || passes || !turn) for (let i = many(COLD); i > 0; i--) { drawLand(frame, cold); gatherLand() }
         for (let i = frame.flights.length ? many(q.often * q.often) : 1; i > 0; i--) { drawTrails(frame); if (i > 1) turns++ }
@@ -420,7 +422,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
     /** The first picture of a moment, made in slices, so that a page goes on meanwhile. After it `draw` begins with what has gathered. */
     async open(moment) {
       if (!able()) return
-      const pace = pacer(gl), early = frameOf(moment); low = early.ground < 480; sizeLand()
+      const pace = pacer(gl), early = frameOf(moment); low = early.ground < LOW; sizeLand()
       if (heightOf(moment.camera.position) < 9.5e4) for (const _ of volumes.start(early.weather.layers.slice(0, MOST), early.time, give(early).keyFlat)) await pace()
       if (!able()) return
       const frame = begin(moment, true); let warm = 0
@@ -433,7 +435,7 @@ function build(canvas, gl, { name, portion = 1, room = 1, demands = false, gentl
     /** The same picture, finished with many passes that each look a little beside the last, a slice at a time. */
     async still(moment, { passes = 16, budget = 12, signal } = {}) {
       if (!able()) return
-      low = begin(moment, true).ground < 480; sizeLand()
+      low = begin(moment, true).ground < LOW; sizeLand()
       let from = performance.now()
       const rest = async () => { gl.flush(); if (performance.now() - from > budget) { await pause(); from = performance.now() } return able() && !signal?.aborted }
       const sum = target(gl, ['rgba16f']).size(...inner)
