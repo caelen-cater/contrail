@@ -236,7 +236,8 @@ export default function face(host, first, { frost } = {}) {
     // ink that needs less help, and changes it only when that has lasted: a cloud that drifts by must not flip it.
     if (night) { storm = false; dims = null }
     else {
-      const gain = helpFor(false).by - helpFor(true).by, wants = gain > (storm ? -0.12 : 0.12)
+      // Under a dark sky light words look right even where the sun breaks through behind them
+      const gain = helpFor(false).by - helpFor(true).by + clamp(1.5 * (0.56 - (seen?.light ?? 1)), 0, 0.3), wants = gain > (storm ? -0.12 : 0.12)
       if (wants === storm) dims = null
       else if (dark == null || calmed() || Number.isFinite(state.freeze) || performance.now() - (dims ??= performance.now()) > (Math.abs(gain) > 0.3 ? HOLD / 5 : HOLD)) { storm = wants; dims = null }
     }

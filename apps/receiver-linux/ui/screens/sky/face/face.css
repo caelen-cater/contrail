@@ -32,8 +32,8 @@
 .sky-face-on[data-ink="light"] { --ink: var(--f-light); --halo: 4 12 28; --halo-by: .36; }
 /* A soft shade of the sky's own making behind the words, only as strong as the sky there asks. Most ask for none. */
 .sky-face-on::before {
-  content: ""; position: absolute; z-index: -1; inset: -9vmin -14vmin; pointer-events: none; opacity: var(--shade-by, 0);
-  background: radial-gradient(closest-side, rgb(var(--shade, 0 0 0)) 30%, rgb(var(--shade, 0 0 0) / .82) 48%, rgb(var(--shade, 0 0 0) / .5) 66%, rgb(var(--shade, 0 0 0) / .2) 84%, rgb(var(--shade, 0 0 0) / 0));
+  content: ""; position: absolute; z-index: -1; inset: -11vmin -16vmin; pointer-events: none; opacity: var(--shade-by, 0);
+  background: radial-gradient(closest-side, rgb(var(--shade, 0 0 0)) 38%, rgb(var(--shade, 0 0 0) / .84) 54%, rgb(var(--shade, 0 0 0) / .5) 70%, rgb(var(--shade, 0 0 0) / .18) 86%, rgb(var(--shade, 0 0 0) / 0));
 }
 
 .sky-face-name {
