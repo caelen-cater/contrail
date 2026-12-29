@@ -4,7 +4,7 @@
 import { OPEN_END } from '../air.js'
 import { EARTH } from '../math.js'
 import { FAR, FAR_CLOUDS } from '../far.js'
-import { program, SOUND, WHOLE } from '../gl.js'
+import { book, program, SOUND, WHOLE } from '../gl.js'
 import { ICE } from '../weather/ice.js'
 
 // What a cloud is, for every shader that asks. The sky has up to MOST layers of cloud, each with a wind of its own. `airOf(n, at)`
@@ -414,5 +414,19 @@ void main() {
   place = vec4(spot.r, shade, min(count + best, KEEP), distant);
 }`
 
-export const makeClouds = (gl, air) => ({ march: program(gl, WHOLE, MARCH(air.source), 'clouds'), settle: program(gl, WHOLE, SETTLE, 'settle'), veils: program(gl, WHOLE, VEILS(air.source), 'thin sheets') })
+// What there is of clouds for one who looks down from the edge of space: only the pattern on the earth. A program of its own,
+// because that of the clouds themselves takes seconds to make, and a flight that begins up there need not wait for it.
+const AFAR = air => `${air} ${FORM} ${FAR} ${FAR_CLOUDS}
+uniform mat4 fromClip, fromView; uniform vec2 full, nudge; uniform float often; layout(location = 0) out vec4 light; layout(location = 1) out vec4 where;
+void main() {
+  vec4 view = fromClip * vec4((floor(gl_FragCoord.xy) * often + nudge) / full * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz); float away;
+  light = farClouds(ray, dot(ray, eyeUp.xyz), 2.0 * fromClip[1][1] / full.y, mix(cloudBox[0].w, cloudBox[0].z, 0.45) * 1e-3, away); where = vec4(light.a > 0.0 ? away * 0.001 : 400.0, 0.0, 0.0, 0.0);
+}`
+
+/** `march` is of the stage 'clouds', which may come after the first pictures; until then `afar` stands in for it. */
+export function makeClouds(gl, air) {
+  const own = book(gl), { stage } = own, afar = program(gl, WHOLE, AFAR(air.source), 'clouds from afar'), settle = program(gl, WHOLE, SETTLE, 'settle'), veils = program(gl, WHOLE, VEILS(air.source), 'thin sheets')
+  own.stage = 'clouds'; const march = program(gl, WHOLE, MARCH(air.source), 'clouds'); own.stage = stage
+  return { march, afar, settle, veils }
+}
 export { EARTH }

@@ -77,21 +77,22 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
   const linked = (...stages) => allLinked(gl, it => stages.includes(it.stage)), paced = async makers => { const pace = pacer(gl); for (const make of makers) for (const _ of make()) await pace() }
   let grained = null
   const stages = {
+    async clouds() { await linked('clouds'); since.clouds = performance.now(); lap('clouds') },
     grain: () => grained ??= linked('grain').then(() => paced([noise.make])),
     async flights() { await stages.grain(); await linked('flights'); await paced([craft.make]); since.flights = performance.now(); lap('flights') },
     async weather() { await stages.grain(); await linked('weather'); since.weather = performance.now(); lap('weather') },
   }
-  /** Which stages a picture cannot do without: an aircraft close by, rain, fog, a storm. */
+  /** Which stages a picture cannot do without: clouds, unless one looks down from the edge of space, an aircraft close by, rain, fog, a storm. */
   const needs = moment => {
-    if (!moment) return ['flights', 'weather'].filter(name => has[name])
+    if (!moment) return ['clouds', 'flights', 'weather'].filter(name => has[name] ?? true)
     const { falls = [], fog, veil, shafts = [], layers: all } = complete(moment.weather, seed), near = (moment.flights ?? []).some(f => !f.unseen && long(less(f.position, moment.camera.position)) < 4000)
-    return [has.flights && near && 'flights', has.weather && (falls.some(it => it.amount > 0.01) || fog?.sight || veil?.sight || shafts.length || all.some(it => it.kind === 'storm' || it.rains > 0)) && 'weather'].filter(Boolean)
+    return [heightOf(moment.camera.position) < 9.5e4 && 'clouds', has.flights && near && 'flights', has.weather && (falls.some(it => it.amount > 0.01) || fog?.sight || veil?.sight || shafts.length || all.some(it => it.kind === 'storm' || it.rains > 0)) && 'weather'].filter(Boolean)
   }
   let rest = null // what comes beside the pictures
   /** Fulfilled when this moment can be drawn: with all that is seen close by in it, and the others follow while it is shown. */
   const getReady = async moment => {
-    const first = needs(moment), later = ['flights', 'weather'].filter(name => has[name] && !first.includes(name)), high = moment && heightOf(moment.camera.position) > 9000
-    kept.order = ['pattern', '', ...(first.length ? ['grain'] : []), ...first, ...(high ? ['grain', ...later, 'world'] : ['world', 'grain', ...later])]
+    const first = needs(moment), later = ['clouds', 'flights', 'weather'].filter(name => (has[name] ?? true) && !first.includes(name)), high = moment && heightOf(moment.camera.position) > 9000
+    kept.order = ['pattern', '', ...(first.some(name => name !== 'clouds') ? ['grain'] : []), ...first, ...(high ? ['clouds', 'grain', ...later, 'world'] : ['world', 'grain', ...later])]
     const patterns = async () => { await linked('pattern'); ice.make(); await paced([far.make, billows.make]); lap('patterns') }
     await Promise.all([patterns(), linked('').then(() => { heaven.make(); lap('shaders') }), ...first.map(name => stages[name]())])
     if (gl.isContextLost()) throw taken()
@@ -197,7 +198,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
     const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : pace > 1 ? Math.min(3, q.often) : covered() ? Math.max(4, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)
     if (now !== often) { often = now; few.size(Math.ceil(cloudSize[0] / often), Math.ceil(cloudSize[1] / often)) }
     cast = { ...shared, ...(covered() && { effort: [q.steps, 1, 2] }), full: cloudSize, few: [few.width, few.height], often, haste: often === 1 ? 1 : haste, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, drift: before ? smooth(8e-5, 4e-4, long(less(frame.key.towards, before.key)) / apart) * smooth(15, 6, Math.abs(frame.sunHigh)) : 0, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, key: frame.key.towards, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
-    flat(gl); few.bind(); clouds.march.use().set(cast); whole(gl); done('clouds')
+    flat(gl); few.bind(); clouds[high > 9e4 || !there('clouds') ? 'afar' : 'march'].use().set(cast); whole(gl); done('clouds')
     frames++
   }
   let cast = null
@@ -209,7 +210,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
   /** The clouds as the sea mirrors them: seen from as far below the water as the camera is above it, in few pixels. */
   const mirrorClouds = frame => {
     const { position } = frame.camera, high = heightOf(position); shared.mirrorThere = 0; shared.mirrorSpread = 1; shared.cloudsMirrored = glass.textures[0]
-    if (!world || !there('world') || high > 6000 || q.world < 1 || covered()) return
+    if (!world || !there('world') || !there('clouds') || high > 6000 || q.world < 1 || covered()) return
     const up = upOf(position), at = position.map((v, i) => v - 2 * high * up[i]), flip = Float64Array.from({ length: 16 }, (_, i) => { const c = i >> 2, r = i & 3; return c > 2 || r > 2 ? +(c === r) : +(c === r) - 2 * up[c] * up[r] })
     flat(gl); glass.bind(); clouds.march.use().set({ ...shared, effort: [Math.min(56, q.steps), 2, 2], grain: blue, fresh: 1, eye: at, eyeUp: [...up, -high], fromView: multiply(flip, shared.fromView), full: [glass.width, glass.height], often: 1, nudge: [0.5, 0.5], turn: frames % 1024 }); whole(gl)
     glass.texture.mips(); shared.mirrorThere = smooth(6000, 2500, high); shared.mirrorSpread = frame.projection[5] / 2; done('mirror')
@@ -326,7 +327,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
   const begin = (moment, cold, nudge = null) => {
     if (cold) { last = null; frames = turns = turn = filled = sparse = 0 } // after a jump the same moment gives the same picture, whatever came before
     const frame = frameOf(moment, nudge), values = give(frame)
-    layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, 2, cold || !!frame.weather.fast)
+    layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, 2, (cold || !!frame.weather.fast) && heightOf(frame.camera.position) < 9.5e4) // from the edge of space nobody sees them: they are made a little in every frame
     Object.assign(shared, lay(frame), { shell: volumes.shell, cloudLamp: volumes.lamp })
     air.ready(frame, values, !cold && !nudge); done('air')
     return frame
@@ -378,7 +379,7 @@ function build(canvas, gl, { name, portion = 1, seed, parts, fade, pause, lap })
     async open(moment) {
       if (!able()) return
       const pace = pacer(gl), early = frameOf(moment)
-      for (const _ of volumes.start(early.weather.layers.slice(0, MOST), early.time, give(early).keyFlat)) await pace()
+      if (heightOf(moment.camera.position) < 9.5e4) for (const _ of volumes.start(early.weather.layers.slice(0, MOST), early.time, give(early).keyFlat)) await pace()
       if (!able()) return
       const frame = begin(moment, true); let warm = 0
       do { castClouds(frame); settleClouds(); await pace() } while (++warm < often * often)
