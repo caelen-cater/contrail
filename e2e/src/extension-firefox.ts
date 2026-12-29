@@ -299,6 +299,26 @@ const tests: Record<string, (stage: Stage) => Promise<string | void>> = {
     await until('the icon to go back again', async () => (await user.icon()).title === 'Send to Contrail')
   },
 
+  async 'a no to the browser, which it takes for its answer from then on'({ world, relay, screen }) {
+    const receiver = await world.receiver('Attic', relay)
+    const user = await User.arrive(world, screen, relay)
+    await user.firefox.goto(PATTERN)
+    await user.open()
+    await user.type(receiver)
+    await until('the window', () => user.inside('window', `return Boolean(content.document.querySelector('h1'))`))
+    await receiver.approve()
+    await user.reads('window', 'Now choose what goes on Attic')
+    await user.click('window', 'Choose a window or screen')
+    await until('the question', () => user.firefox.run('browser', `return [...Services.wm.getEnumerator('navigator:browser')].some(({ PopupNotifications }) => PopupNotifications?.panel?.state === 'open')`))
+    await Bun.sleep(1000)
+    await screen.keys('Escape')
+    await user.reads('window', 'Send your screen to')
+    await user.click('window', 'Attic')
+    await user.reads('window', 'Now choose what goes on Attic')
+    await user.click('window', 'Choose a window or screen')
+    await user.reads('window', 'Your browser remembers that you said no')
+  },
+
   async 'the video on a page, which goes on without the popup'({ world, relay, media, screen }) {
     const receiver = await world.receiver('Den', relay)
     const user = await User.arrive(world, screen, relay)

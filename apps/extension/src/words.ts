@@ -52,7 +52,9 @@ export function explain({ reason, details }: Trouble, name: string | null, site:
     connection_lost: { title: `The connection to ${tv} broke`, body: 'Nothing is being sent now. If it happens often, move closer to the Wi-Fi.', again: 'Send it again' },
     screen_blocked: isTab
       ? { title: 'The browser did not hand over this tab', body: 'It may have gone to another page since. Open Contrail again on the tab that you want to send.' }
-      : { title: 'This browser may not share the screen', body: 'It is switched off in its settings, or by your organisation. A tab may still work.' },
+      : details.remembered
+        ? { title: 'Your browser remembers that you said no', body: 'It does not ask again in this window. Close it, then start again.' }
+        : { title: 'This browser may not share the screen', body: 'It is switched off in its settings, or by your organisation. A tab may still work.' },
     screen_blocked_by_system: { title: 'Your computer is blocking screen sharing', body: 'Look for screen recording in its privacy settings and allow this browser. Then open the browser again.' },
     screen_failed: { title: 'The browser could not start sharing', body: 'Try once more, or choose another window.', again: 'Try again' },
     browser_too_old: { title: 'This browser cannot do that', body: 'It is too old, or one of its privacy settings is in the way. A link, or a video with an address of its own, may still work.' },

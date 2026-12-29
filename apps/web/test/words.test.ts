@@ -86,6 +86,14 @@ describe('what is said when something fails', () => {
   })
 })
 
+describe('what is said when the browser may not share the screen', () => {
+  it('names the way out where it only remembers a no', () => {
+    expect(say('screen_blocked').body).toContain('organisation')
+    expect(say('screen_blocked', { remembered: true }).title).toBe('Your browser remembers that you said no')
+    expect(say('screen_blocked', { remembered: true }).body).toContain('Reload the page')
+  })
+})
+
 describe('what a browser that cannot share a tab is told', () => {
   const stream = { getAudioTracks: () => [] } as unknown as MediaStream
   const sharing = (tab: boolean) => ({

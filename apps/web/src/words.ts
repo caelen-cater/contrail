@@ -256,11 +256,16 @@ export function explain(error: ContrailError, around: Around): Message {
           body: 'Look for screen recording in its privacy settings and allow this browser. Then open the browser again.',
           remedies: [SHARE_AGAIN],
         },
-    screen_blocked: () => ({
+    screen_blocked: () => details.remembered ? {
+      title: 'Your browser remembers that you said no',
+      // Firefox forgets it when a person reloads, and not when the page does.
+      body: 'It does not ask again on this page. Reload the page with the browser’s own button, or press the crossed-out sign next to the address.',
+      remedies: [SHARE_AGAIN, SHARE_OTHER],
+    } : {
       title: 'This browser may not share the screen',
       body: 'It is switched off in the browser’s settings, or by your organisation. Another browser may work.',
       remedies: [SHARE_AGAIN, SHARE_OTHER],
-    }),
+    },
     screen_failed: () => ({
       title: 'The browser could not start sharing',
       body: 'Try once more, or choose another window or tab.',

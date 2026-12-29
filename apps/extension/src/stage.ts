@@ -4,7 +4,7 @@
  */
 import { Contrail, ContrailError, type Contrail as Client, type ContrailStorage, type Device, type Media as Address, type Session, type ShowOptions, type Status } from '@contrail/sdk'
 import { Caster, type OwnCast, type View } from '@contrail/sdk/src/button/caster.ts'
-import { captureScreen, release, type Capture } from '@contrail/sdk/src/capture.ts'
+import { captureScreen, release, surfaceOf, type Capture } from '@contrail/sdk/src/capture.ts'
 import { Emitter } from '@contrail/sdk/src/emitter.ts'
 import { positionAt } from '@contrail/sdk/src/position.ts'
 import { deferred } from '@contrail/sdk/src/wait.ts'
@@ -29,9 +29,7 @@ export interface Host {
   player(what: Media, position: number | null): void
 }
 
-interface Live {
-  readonly stream: MediaStream
-  readonly surface: 'tab' | 'window' | 'monitor' | 'unknown'
+interface Live extends Capture {
   /** Plays the sound of the tab here, which capturing it has taken away. */
   readonly speaker: Speaker | null
 }
@@ -45,7 +43,7 @@ const PICKER = { first: 'monitor' } as const
 const RESUME_LIMIT = 6000
 const PICTURE_EVERY = 1000
 const PICTURE_WIDTH = 480
-const SURFACES: Readonly<Record<Capture['surface'], Live['surface']>> = { browser: 'tab', window: 'window', monitor: 'monitor', camera: 'unknown', unknown: 'unknown' }
+const SURFACES: Readonly<Record<Capture['surface'], NonNullable<Shown['live']>['surface']>> = { browser: 'tab', window: 'window', monitor: 'monitor', camera: 'unknown', unknown: 'unknown' }
 
 export class Stage extends Emitter<{ news: News }> {
   readonly #host: Host
@@ -239,7 +237,7 @@ export class Stage extends Emitter<{ news: News }> {
   async #capture(what: What & { kind: 'tab' | 'screen' }, session: Session): Promise<Live> {
     if (what.kind === 'tab') {
       const stream = await this.#host.tab(what.tabId)
-      return { stream, surface: 'tab', speaker: stream.getAudioTracks().length ? new Speaker(stream) : null }
+      return { stream, surface: 'browser', speaker: stream.getAudioTracks().length ? new Speaker(stream) : null }
     }
     this.#choosing = this.#host.needsClick ? 'choose' : 'choosing'
     this.#clicked = deferred()
@@ -249,8 +247,8 @@ export class Stage extends Emitter<{ news: News }> {
       const stop = this.#caster.on('view', ({ scene }) => scene !== 'connecting' && left.reject(new ContrailError('cancelled')))
       left.promise.catch(() => {})
       try {
-        const { stream, surface } = this.#host.needsClick ? await Promise.race([this.#clicked.promise, left.promise]) : await captureScreen(PICKER)
-        return { stream, surface: SURFACES[surface], speaker: null }
+        const capture = this.#host.needsClick ? await Promise.race([this.#clicked.promise, left.promise]) : await captureScreen(PICKER)
+        return { ...capture, speaker: null }
       } finally {
         stop()
       }
@@ -351,7 +349,7 @@ export class Stage extends Emitter<{ news: News }> {
       error: view.error && plainly(view.error),
       note: view.note,
       live: live && {
-        surface: surfaceOf(live),
+        surface: SURFACES[surfaceOf(live)],
         held: session?.mine?.held ?? false,
         sound: live.stream.getAudioTracks().length > 0,
         here: live.speaker && live.speaker.isOn,
@@ -406,14 +404,6 @@ export class Stage extends Emitter<{ news: News }> {
 function sceneOf(view: View, choosing: 'choosing' | 'choose' | null, resuming: boolean): Shown['scene'] {
   if (resuming) return view.scene === 'remote' ? 'remote' : 'connecting'
   return choosing && view.scene === 'connecting' ? choosing : view.scene
-}
-
-/** Firefox does not say what has been picked. A whole screen is as large as the screen. */
-function surfaceOf({ surface, stream }: Live): Live['surface'] {
-  const { width, height } = stream.getVideoTracks()[0]?.getSettings() ?? {}
-  if (surface !== 'unknown' || !width) return surface
-  const isScreen = width === Math.round(screen.width * devicePixelRatio) && height === Math.round(screen.height * devicePixelRatio)
-  return isScreen ? 'monitor' : 'window'
 }
 
 function someoneElses(status: Status | null, me: string | null): { sid: string; owner: { name: string } } | null {

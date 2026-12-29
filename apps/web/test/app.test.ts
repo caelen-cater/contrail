@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App, type Tools } from '../src/app.ts'
 import { ContrailError, type FailureReason } from '../src/contrail/api.ts'
-import { cameraFailure, captureSupport, screenFailure, type Capture } from '../src/contrail/capture.ts'
+import { cameraFailure, captureSupport, screenFailure, surfaceOf, type Capture } from '../src/contrail/capture.ts'
 import { MockContrail, NUMBER, scenario, type Scenario } from '../src/contrail/mock.ts'
 import { positionAt } from '../src/contrail/position.ts'
 import { holdsThePicture, sceneOf, sourcesOf, troubleOf } from '../src/state.ts'
@@ -850,12 +850,35 @@ describe('what this browser can do', () => {
     const error = (name: string, message = '') => new DOMException(message, name)
     expect(screenFailure(error('NotAllowedError', 'Permission denied'), 3000).reason).toBe('cancelled')
     expect(screenFailure(error('NotAllowedError', 'Permission denied by system'), 3000).reason).toBe('screen_blocked_by_system')
-    expect(screenFailure(error('NotAllowedError', 'Permission denied'), 20).reason).toBe('screen_blocked')
+    expect(screenFailure(error('NotAllowedError', 'Permission denied'), 20)).toMatchObject({ reason: 'screen_blocked', details: { message: 'NotAllowedError: Permission denied' } })
     expect(screenFailure(error('NotReadableError'), 3000).reason).toBe('screen_blocked_by_system')
     expect(screenFailure(new TypeError('x'), 3000).reason).toBe('screen_failed')
     expect(cameraFailure(error('NotAllowedError')).reason).toBe('camera_blocked')
     expect(cameraFailure(error('NotFoundError')).reason).toBe('camera_missing')
     expect(cameraFailure(error('NotReadableError')).reason).toBe('camera_in_use')
+  })
+
+  it('knows a browser that goes by the no it had before', async () => {
+    let ask: () => Promise<unknown> = () => pass(2 * SECONDS)
+    vi.stubGlobal('navigator', { mediaDevices: { getDisplayMedia: () => ask().then(() => { throw new DOMException('The request is not allowed', 'NotAllowedError') }) } })
+    vi.stubGlobal('isSecureContext', true)
+    const { captureScreen } = await import('../src/contrail/capture.ts')
+    const failure = () => captureScreen().then(() => null, ({ reason, details }: ContrailError) => [reason, details.remembered])
+    ask = () => Promise.resolve()
+    expect(await failure()).toEqual(['screen_blocked', undefined])
+    ask = () => pass(2 * SECONDS)
+    expect(await failure()).toEqual(['cancelled', undefined])
+    ask = () => Promise.resolve()
+    expect(await failure()).toEqual(['screen_blocked', true])
+    vi.unstubAllGlobals()
+  })
+
+  it('tells a whole screen from a window where the browser does not say', () => {
+    vi.stubGlobal('screen', { width: 1920, height: 1080 })
+    vi.stubGlobal('devicePixelRatio', 1.5)
+    const picked = (width?: number, height?: number) => surfaceOf({ surface: 'unknown', stream: { getVideoTracks: () => [{ getSettings: () => ({ width, height }) }] } as unknown as MediaStream })
+    expect([picked(2880, 1620), picked(1280, 700), picked()]).toEqual(['monitor', 'window', 'unknown'])
+    vi.unstubAllGlobals()
   })
 })
 

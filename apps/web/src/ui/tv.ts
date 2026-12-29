@@ -1,4 +1,5 @@
 import type { App } from '../app.ts'
+import { surfaceOf } from '../contrail/capture.ts'
 import { sceneOf, type Content, type Scene } from '../state.ts'
 import { fadeIn, h, reducedMotion, setText, show } from './dom.ts'
 
@@ -56,7 +57,7 @@ export function tv(app: App): Tv {
 /** Whether there is anything to show of it here. A film plays on the display and nowhere else. */
 function seen(content: Content): boolean {
   // A whole screen has this page on it, and a picture of itself in that without end.
-  if ('capture' in content) return content.capture.surface !== 'monitor'
+  if ('capture' in content) return !['monitor', 'unknown'].includes(surfaceOf(content.capture))
   return content.source === 'file' && content.file.type.startsWith('image/')
 }
 

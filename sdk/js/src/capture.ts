@@ -32,6 +32,9 @@ export function captureSupport(scope: Pick<typeof globalThis, 'isSecureContext' 
 /** A person needs longer than this to close a picker. A refusal without a picker comes back faster. */
 const FASTEST_PERSON = 250
 
+/** Somebody has closed the picker on this page. Firefox takes that for an answer to every later try in the same tab. */
+let saidNo = false
+
 /**
  * Opens the browser's screen picker. Call it straight from a click: browsers
  * refuse it without one. Rejects with `cancelled` when the person closes the picker.
@@ -54,16 +57,27 @@ export async function captureScreen({ first }: { first?: 'monitor' | 'window' | 
     const surface = stream.getVideoTracks()[0]?.getSettings().displaySurface
     return { stream, surface: (surface as Capture['surface'] | undefined) ?? 'unknown' }
   } catch (thrown) {
-    throw screenFailure(thrown, performance.now() - asked)
+    const failure = screenFailure(thrown, performance.now() - asked, saidNo)
+    saidNo ||= failure.reason === 'cancelled'
+    throw failure
   }
 }
 
+/** What was picked. Firefox does not say, and there a whole screen is as large as the screen that the page is on. */
+export function surfaceOf({ surface, stream }: Capture): Capture['surface'] {
+  const { width, height } = stream.getVideoTracks()[0]?.getSettings?.() ?? {}
+  if (surface !== 'unknown' || !width) return surface
+  const isScreen = width === Math.round(screen.width * devicePixelRatio) && height === Math.round(screen.height * devicePixelRatio)
+  return isScreen ? 'monitor' : 'window'
+}
+
 /** Browsers have one error for "the person said no" and "it is not allowed". The words and the time tell them apart. */
-export function screenFailure(thrown: unknown, tookMs: number): ContrailError {
+export function screenFailure(thrown: unknown, tookMs: number, remembered = false): ContrailError {
   const { name, message } = asException(thrown)
   const details = { message: `${name}: ${message}`, cause: thrown }
   if (/by system/i.test(message)) return new ContrailError('screen_blocked_by_system', details)
-  if (name === 'NotAllowedError') return new ContrailError(tookMs < FASTEST_PERSON ? 'screen_blocked' : 'cancelled', details)
+  if (name === 'NotAllowedError' && tookMs < FASTEST_PERSON) return new ContrailError('screen_blocked', { ...details, ...(remembered && { remembered }) })
+  if (name === 'NotAllowedError') return new ContrailError('cancelled', details)
   if (name === 'AbortError') return new ContrailError('cancelled', details)
   // Firefox on a Mac without the permission finds no screens, or cannot read the one that was picked.
   if (name === 'NotFoundError' || name === 'NotReadableError') return new ContrailError('screen_blocked_by_system', details)

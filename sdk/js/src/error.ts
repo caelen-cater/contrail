@@ -123,6 +123,8 @@ export interface FailureDetails {
   relay?: string
   /** With `page_broken`: the page's own Content Security Policy is in the way, and trying again is no use. */
   byPolicy?: boolean
+  /** With `screen_blocked`: this page has had a no before, and the browser goes by that without asking anybody again. */
+  remembered?: boolean
   /** With `not_supported`: what was asked. */
   mode?: 'url' | 'mirror' | 'file'
   /** What caused it, if that was an exception. */
