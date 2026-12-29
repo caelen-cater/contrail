@@ -207,8 +207,10 @@ jobs:
         working-directory: apps/apple
     steps:
       - uses: actions/checkout@v7
-      # It is ready by the time that the apps are built.
-      - run: xcrun simctl boot "$(scripts/simulator.sh iOS 'iPhone 17')"
+      # The simulator of an iPhone beside a Linux is more than these Macs can do reliably. So the app for iPhone casts to it only when
+      # somebody asks: gh workflow run apple.yml -f only=linux
+      - if: contains(inputs.only, 'linux')
+        run: xcrun simctl boot "$(scripts/simulator.sh iOS 'iPhone 17')"
       - name: A Linux inside of this Mac
         working-directory: .
         run: |
@@ -226,7 +228,8 @@ jobs:
       - run: scripts/ci-tools.sh
       - run: scripts/generate.sh
       - run: ARCHS=x86_64 scripts/build.sh ContrailMac generic/platform=macOS
-      - run: ARCHS=x86_64 scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator'
+      - if: contains(inputs.only, 'linux')
+        run: ARCHS=x86_64 scripts/build.sh ContrailPhone 'generic/platform=iOS Simulator'
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
