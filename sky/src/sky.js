@@ -142,9 +142,9 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
         }
         return it
       },
-      bind(anew = false) { gl.bindFramebuffer(gl.FRAMEBUFFER, it.frame); if (anew) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); gl.viewport(0, 0, it.width, it.height); return it },
+      bind() { gl.bindFramebuffer(gl.FRAMEBUFFER, it.frame); gl.viewport(0, 0, it.width, it.height); return it },
       /** Puts what was drawn into an ordinary picture. */
-      into(frame, what = gl.COLOR_BUFFER_BIT) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, it.frame); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, frame); for (const one of [gl.COLOR_BUFFER_BIT, gl.DEPTH_BUFFER_BIT]) if (what & one) gl.blitFramebuffer(0, 0, it.width, it.height, 0, 0, it.width, it.height, one, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]) },
+      into(frame, what = gl.COLOR_BUFFER_BIT) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, it.frame); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, frame); for (const one of [gl.COLOR_BUFFER_BIT, gl.DEPTH_BUFFER_BIT]) if (what & one) gl.blitFramebuffer(0, 0, it.width, it.height, 0, 0, it.width, it.height, one, gl.NEAREST) },
       forget() { if (it.frame) gl.deleteFramebuffer(it.frame); for (const b of it.buffers) gl.deleteRenderbuffer(b); it.frame = null; it.buffers = [] },
     }
     return it
@@ -205,12 +205,12 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     const now = high > 9e4 ? 1 : high > 9000 && (haste > 0.3 || (often === 2 && haste > 0.02)) ? Math.min(2, q.often) : pace > 1 ? Math.min(3, q.often) : covered() ? Math.max(4, q.often) : q.often, nudge = now === 1 ? [0.5, 0.5] : spotOf(frames, now)
     if (now !== often) { often = now; few.size(Math.ceil(cloudSize[0] / often), Math.ceil(cloudSize[1] / often)) }
     cast = { ...shared, ...(covered() && { effort: [q.steps, 1, 2] }), full: cloudSize, few: [few.width, few.height], often, haste: often === 1 ? 1 : haste, grain: blue, nudge, turn: frames % 1024, fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? frame.camera.exposure / before.exposure : 1, drift: before ? smooth(8e-5, 4e-4, long(less(frame.key.towards, before.key)) / apart) * smooth(15, 6, Math.abs(frame.sunHigh)) : 0, still: before ? less(position, before.position) : [0, 0, 0], of: { clip: shared.toClip, exposure: frame.camera.exposure, key: frame.key.towards, position: [...position], time: frame.time, weather: frame.weather, ways: new Map(layers.map(({ layer }) => [layer.key, wayOf(frame.weather, layer, frame.time)])) } }
-    flat(gl); few.bind(true); clouds[high > 9e4 || !there('clouds') ? 'afar' : 'march'].use().set(cast); whole(gl); done('clouds')
+    flat(gl); few.bind(); clouds[high > 9e4 || !there('clouds') ? 'afar' : 'march'].use().set(cast); whole(gl); done('clouds')
     frames++
   }
   let cast = null
   const settleClouds = () => {
-    flat(gl); cloudy[0].size(...cloudSize).bind(true); clouds.settle.use().set({ ...cast, light: few.textures[0], where: few.textures[1], before: cloudy[1].textures[0], beforeWhere: cloudy[1].textures[1] }); whole(gl); swap(cloudy); done('settle')
+    flat(gl); cloudy[0].size(...cloudSize).bind(); clouds.settle.use().set({ ...cast, light: few.textures[0], where: few.textures[1], before: cloudy[1].textures[0], beforeWhere: cloudy[1].textures[1] }); whole(gl); swap(cloudy); done('settle')
     last ??= {}; last.clouds = cast.of; shared.cloudsLight = cloudy[1].textures[0]; shared.cloudsWhere = cloudy[1].textures[1]
   }
 
@@ -219,7 +219,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     const { position } = frame.camera, high = heightOf(position); shared.mirrorThere = 0; shared.mirrorSpread = 1; shared.cloudsMirrored = glass.textures[0]
     if (!world || !there('world') || !there('clouds') || high > 6000 || q.world < 1 || covered()) return
     const up = upOf(position), at = position.map((v, i) => v - 2 * high * up[i]), flip = Float64Array.from({ length: 16 }, (_, i) => { const c = i >> 2, r = i & 3; return c > 2 || r > 2 ? +(c === r) : +(c === r) - 2 * up[c] * up[r] })
-    flat(gl); glass.bind(true); clouds.march.use().set({ ...shared, effort: [Math.min(56, q.steps), 2, 2], grain: blue, fresh: 1, eye: at, eyeUp: [...up, -high], fromView: multiply(flip, shared.fromView), full: [glass.width, glass.height], often: 1, nudge: [0.5, 0.5], turn: frames % 1024 }); whole(gl)
+    flat(gl); glass.bind(); clouds.march.use().set({ ...shared, effort: [Math.min(56, q.steps), 2, 2], grain: blue, fresh: 1, eye: at, eyeUp: [...up, -high], fromView: multiply(flip, shared.fromView), full: [glass.width, glass.height], often: 1, nudge: [0.5, 0.5], turn: frames % 1024 }); whole(gl)
     glass.texture.mips(); shared.mirrorThere = smooth(6000, 2500, high); shared.mirrorSpread = frame.projection[5] / 2; done('mirror')
   }
 
@@ -227,7 +227,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
   const drawVeils = () => {
     shared.veilsThere = shared.sheets > 0 ? 1 : 0; shared.veilsAbove = veil.textures[0]; shared.veilsBelow = veil.textures[1]
     if (!shared.sheets) return
-    flat(gl); veil.bind(true); clouds.veils.use().set({ ...shared, full: [veil.width, veil.height] }); whole(gl); done('veils')
+    flat(gl); veil.bind(); clouds.veils.use().set({ ...shared, full: [veil.width, veil.height] }); whole(gl); done('veils')
   }
 
   /** Heaven, land and sea, smaller than they are shown and a little beside the last time. */
@@ -238,7 +238,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     const small = { ...frame, projection, size: [w, h], once: q.landSamples < 2 }, own = { fromClip: shared.fromClip, full: shared.full }
     if (seen) { world.prepare(small, !cold); mirrorClouds(frame) }
     const into = seen && q.landSamples > 1 ? land4.size(w, h) : land
-    into.bind(true); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)
+    into.bind(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT)
     Object.assign(shared, { fromClip: invert(projection), full: [w, h], dieTurn: k % 64 })
     // Behind everything, and so only where nothing solid stands, but before what one can look through.
     const behind = () => { flat(gl); if (seen) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false) } picture.behind.use().set(shared); whole(gl); if (seen) gl.depthMask(true) }
@@ -250,7 +250,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
       fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, moved: before ? less(position, before.position) : [0, 0, 0], dimmer: before ? frame.camera.exposure / before.exposure : 1, of: { clip: shared.toClip, position: [...position], exposure: frame.camera.exposure } }
   }
   const gatherLand = () => {
-    flat(gl); solid[0].size(...inner).bind(true); gather.solid.use().set({ ...drawn, light: land.textures[0], away: land.textures[1], before: solid[1].textures[0], beforeFar: solid[1].textures[1] }); whole(gl); swap(solid); done('gather')
+    flat(gl); solid[0].size(...inner).bind(); gather.solid.use().set({ ...drawn, light: land.textures[0], away: land.textures[1], before: solid[1].textures[0], beforeFar: solid[1].textures[1] }); whole(gl); swap(solid); done('gather')
     last ??= {}; last.land = drawn.of; shared.worldLight = solid[1].textures[0]; shared.worldFar = solid[1].textures[1]
   }
 
@@ -282,7 +282,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     const part = trails.draw(frame, all, { into: thin, often, nudge })
     if (!part) { last.trails = null; filled = 0; return }
     filled = part[2] * part[3] / inner[0] / inner[1]
-    flat(gl); trailing[0].size(...inner).bind(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(...part)
+    flat(gl); trailing[0].size(...inner).bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(...part)
     // The nudge counts from the lower left corner of a cell of the small picture, here from its middle.
     gather.soft.use().set({ ...shared, light: thin.textures[0], away: thin.textures[1], before: trailing[1].textures[0], beforeFar: trailing[1].textures[1], few: [inner[0] / often, inner[1] / often], nudge: nudge.map(v => v / often - 0.5), deep: [1, 1], keep: beside ? 7 : 12,
       fresh: before ? 0 : 1, clipBefore: before?.clip ?? shared.toClip, dimmer: before ? exposure / before.exposure : 1, moved: before ? less(less(position, before.position), wind.map(v => v * gone)) : [0, 0, 0] })
@@ -297,7 +297,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
   const cameSince = (of, frame, wind = [0, 0, 0]) => !of || of.clip === shared.toClip ? [0, 0, 0, 0] : [...less(less(frame.camera.position, of.position), wind), frame.camera.exposure / of.exposure]
   const compose = frame => {
     const [w, h] = inner, { flights, weather } = frame, eye = frame.camera.position, pixel = 2 / frame.projection[5] / h, close = there('flights') && flights.some(f => !f.unseen && 61 / (long(less(f.position, eye)) * pixel) > 3)
-    drawVeils(); flat(gl); light.bind(true); gather.compose.use().set({ ...shared, cloudsClip: last?.clouds?.clip ?? shared.toClip, cloudsCame: cameSince(last?.clouds, frame, blownSince(frame)), landClip: last?.land?.clip ?? shared.toClip, landCame: cameSince(last?.land, frame) }); whole(gl)
+    drawVeils(); flat(gl); light.bind(); gather.compose.use().set({ ...shared, cloudsClip: last?.clouds?.clip ?? shared.toClip, cloudsCame: cameSince(last?.clouds, frame, blownSince(frame)), landClip: last?.land?.clip ?? shared.toClip, landCame: cameSince(last?.land, frame) }); whole(gl)
     const back = () => { if (close) near4.size(w, h).bind(); else { gl.bindFramebuffer(gl.FRAMEBUFFER, over); gl.viewport(0, 0, w, h) } }
     back(); heaven.draw(shared, frame)
     if (close) { back(); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); flat(gl); copy.use().set({ light: light.texture }); whole(gl) }
@@ -342,7 +342,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, gently = false,
     const [plain, , many, pair] = corner(), box = two({ near: true }).size(4, 4), position = [0, 10000, 0], flight = { position: [0, 9990, -90], forward: [1, 0, 0], speed: 236, seed: 1, from: 0.1, until: 60 }
     const frame = () => { const it = frameOf({ camera: { position, forward: [0, 0, -1], fov: 50 }, sun: { towards: last?.sun ?? [0.9, 0.3, 0.3] }, flights: [flight] }); give(it); return { ...it, size: [400, 300] } }, back = () => many.size(4, 4).bind()
     return [() => { const it = frame(); back(); craft.draw(it, [flight], back) }, () => { const it = frame(); back(); craft.shine(it, [flight]) }, () => { const it = frame(); trails.draw(it, [flight], { into: box, often: 3, nudge: [0.5, 0.5] }) },
-      () => { frame(); flat(gl); pair.bind(true); gather.soft.use().set({ ...shared, light: box.textures[0], away: box.textures[1], before: box.textures[0], beforeFar: box.textures[1], few: [4, 4], nudge: [0, 0], deep: [1, 1], keep: 1, fresh: 1, clipBefore: shared.toClip, dimmer: 1, moved: [0, 0, 0] }); whole(gl) }, () => { for (const it of [plain, many, pair, box]) it.forget() }]
+      () => { frame(); flat(gl); pair.bind(); gather.soft.use().set({ ...shared, light: box.textures[0], away: box.textures[1], before: box.textures[0], beforeFar: box.textures[1], few: [4, 4], nudge: [0, 0], deep: [1, 1], keep: 1, fresh: 1, clipBefore: shared.toClip, dimmer: 1, moved: [0, 0, 0] }); whole(gl) }, () => { for (const it of [plain, many, pair, box]) it.forget() }]
   }
 
   let still = null

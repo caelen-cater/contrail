@@ -258,8 +258,7 @@ export function target(gl, formats, options = {}) {
       gl.drawBuffers(formats.filter(f => !/^depth/.test(f)).map((_, i) => gl.COLOR_ATTACHMENT0 + i))
       return it
     },
-    /** `anew`: all of it will be drawn. Then the card need not fetch what was there before, which is most of the cost of a light pass on a telephone or a Mac. */
-    bind(anew = false) { gl.bindFramebuffer(gl.FRAMEBUFFER, it.frame); if (anew) gl.invalidateFramebuffer(gl.FRAMEBUFFER, spots); gl.viewport(0, 0, it.width, it.height); return it },
+    bind() { gl.bindFramebuffer(gl.FRAMEBUFFER, it.frame); gl.viewport(0, 0, it.width, it.height); return it },
     get texture() { return it.textures[0] },
     forget() { for (const t of it.textures) t.drop(); if (it.frame) gl.deleteFramebuffer(it.frame); it.frame = null; it.textures = []; it.width = it.height = 0 },
   }
