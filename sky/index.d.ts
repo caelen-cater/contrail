@@ -58,6 +58,7 @@ export interface Sky {
 export interface Options {
   quality?: Quality | 'auto'; seed?: number; parts?: { world?: boolean; flights?: boolean; weather?: boolean }
   /** for 'auto': how many milliseconds a frame may keep the card busy, 11 unless told otherwise; 22 for a page that draws 30 pictures a second */ budget?: number
+  /** for 'auto': the camera of this page never moves, so that what a frame costs at rest is all that counts */ stays?: boolean
   /** in how many milliseconds the world below comes in once it is there, 1500 unless told otherwise */ fade?: number
   /** the moment that the first picture shows, or a function that makes it from the sky (which has `places`): made in slices during the start, so that the page goes on meanwhile */ first?: Moment | ((sky: Pick<Sky, 'places'>) => Moment)
   /** told the name of each piece of the start */ lap?: (name: string) => void

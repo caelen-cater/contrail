@@ -12,6 +12,7 @@ import { allLinked, book, flat, pacer, prepare, program, target, texture, whole,
 import { lightOf } from './light.js'
 import { clamp, dot, EARTH, heightOf, invert, less, long, looking, mix, multiply, perspective, smooth, turned, unit, upOf, wrap } from './math.js'
 import { makeGlare, makePicture } from './picture.js'
+import { makeJudge } from './judge.js'
 import { placesOf } from './places.js'
 import { makeHeaven, starsOf } from './weather/heaven.js'
 import { layIce, makeIce } from './weather/ice.js'
@@ -387,35 +388,11 @@ async function build(canvas, gl, { name, seed, parts, fade, pause, lap }) {
   return sky
 }
 
-/** How a page's own frames say whether this step is too dear: down at once, up slowly, and never again to one that was too much. */
-const ORDER = ['least', 'low', 'good', 'best'], MEMORY = 'contrail.sky.step'
-/** Where to begin on a card that nothing is known about: graphics that are built into a processor, and phones, begin lower. */
-const guess = card => /intel|mali|adreno|powervr|videocore|vivante|radeon(\(tm\))? (r[2-7]\b|vega|graphics)|geforce (gt|mx|[6-9]\d\d\b)/i.test(card) || globalThis.matchMedia?.('(pointer: coarse)').matches ? 'low' : 'good'
-function makeJudge(card, budget) {
-  const recall = () => { try { const m = JSON.parse(localStorage.getItem(MEMORY)); return m?.card === card ? m : null } catch { return null } }
-  let step = ORDER.indexOf(recall()?.step ?? guess(card)), roof = ORDER.length - 1, took = [], since = 0, deaf = 0
-  if (step < 0) step = 2
-  return {
-    get step() { return ORDER[step] }, cost: 0,
-    /** Told what a frame has cost, in ms. Gives the step to go on with. */
-    hear(cost) {
-      if (deaf-- > 0) return ORDER[step] // the first frames after a change have more to do
-      took.push(cost); if (took.length < 14) return ORDER[step]
-      const middle = [...took].sort((a, b) => a - b)[7]; took = []; since++; this.cost = middle
-      const was = step
-      if (middle > budget && step > 0) { step -= middle > budget * 2.2 && step > 1 ? 2 : 1; roof = step }
-      else if (middle < budget * 0.42 && step < roof && since > 6) step++
-      if (step !== was) { since = 0; deaf = 3; this.cost = 0; try { localStorage.setItem(MEMORY, JSON.stringify({ card, step: ORDER[step] })) } catch { /* a page without a memory */ } }
-      return ORDER[step]
-    },
-  }
-}
-
 /**
  * Makes a sky on a canvas; index.d.ts says what it can do and README.md what a moment is. `budget`: how many ms a frame may
- * take the card, for quality 'auto'. `first`: the moment that the first picture shows, which is then made during the start. `fade`: in how many ms the world below comes in once it is there.
+ * take the card, for quality 'auto'. `stays`: this camera never moves, so that what a frame costs at rest is all that counts. `first`: the moment that the first picture shows, which is then made during the start. `fade`: in how many ms the world below comes in once it is there.
  */
-export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, fade = 1500, budget = 11, first = null, pause = breath, lap = () => {} } = {}) {
+export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, fade = 1500, budget = 11, first = null, stays = false, pause = breath, lap = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
   if (!gl) throw refuse('webgl', 'This browser has no WebGL 2')
   if (!prepare(gl)) throw refuse('halffloat', 'This browser cannot draw into half floats')
@@ -453,7 +430,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
       if (begins === null && passed(before)) { begins = looked === from ? from : (looked + now) / 2; gl.deleteSync(before) }
       looked = now; if ((begins === null || !passed(after)) && now - from < 600) return void setTimeout(look, 1)
       gl.deleteSync(after); wait = null; const cost = now - (begins ?? from)
-      if ((settled || now - begun > 9000) && (!still || cost > budget)) core.ease(judge.hear(cost))
+      if (settled || now - begun > 9000) core.ease(judge.hear(cost, still && !stays))
     }
     setTimeout(look, 1)
   }

@@ -17,7 +17,7 @@ import { makeSky, towards } from '…/sky/src/index.js'
 
 const sky = await makeSky(canvas, { quality: 'auto', seed: 7, parts: { world: true, flights: true, weather: true } })
                           // 'auto' | 'best' | 'good' | 'low' | 'least'. Rejects where a browser cannot draw it: show a still then.
-                          // `budget: 22` for 'auto' on a page with 30 pictures a second (11 ms a frame otherwise); `fade: 0` for a world that is there at once;
+                          // `budget: 22` for 'auto' on a page with 30 pictures a second (11 ms a frame otherwise), `stays: true` where the camera never moves; `fade: 0` for a world that is there at once;
                           // `first: moment`: that picture is made during the start, in slices, and stands on the canvas when makeSky is done
 sky.size(width, height)   // in pixels of the canvas (it sets canvas.width and height)
 sky.draw(moment)          // one frame, for any moment in any order: forwards, backwards, standing still, after a jump

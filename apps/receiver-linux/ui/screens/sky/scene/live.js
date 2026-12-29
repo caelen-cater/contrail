@@ -57,7 +57,7 @@ export async function makeLive(box, engine, { world, gap = null, quality = 'auto
   // The first picture is made in slices while the sky begins, so that a cast that starts meanwhile need not wait for it
   const first = () => { const { moment } = momentAt(seconds()); report = null; return moment }
   const wait = quality === 'auto' ? await answerTime() : 0
-  const sky = await engine.makeSky(canvas, { quality, seed, budget: BUDGET + wait, fade: 0, first: stands() ? null : first, lap: made => { box.dataset.made = made } })
+  const sky = await engine.makeSky(canvas, { quality, seed, budget: BUDGET + wait, stays: true, fade: 0, first: stands() ? null : first, lap: made => { box.dataset.made = made } })
   // The land takes a few seconds longer than the sky, and the hill that this display stands on is on it.
   await sky.whole
   places = sky.places
