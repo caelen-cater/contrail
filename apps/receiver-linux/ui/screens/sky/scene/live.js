@@ -186,6 +186,8 @@ export async function makeLive(box, engine, { quality = 'auto', seed = 11, onLoo
     gap(next) { gap = next },
     /** Where nothing moves by itself, the picture is made again when something has changed. */
     async again() { if (stands()) await still(false) },
+    /** One frame of a moment that is held, for whoever films the sky frame by frame. */
+    frame(t) { world = { ...world, freeze: t }; draw(performance.now()) },
     look: () => seen,
     moment: () => shown,
     destroy() { ended = true; stop(); glass.stop(); sky.stop(); canvas.remove(); before.remove() },

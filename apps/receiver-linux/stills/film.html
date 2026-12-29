@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<title>The sky of the home screen, for the film tool</title>
+<style>html, body { margin: 0; height: 100%; background: #000; overflow: hidden } #box { position: absolute; inset: 0 }</style>
+<div id="box"></div>
+<script type="module">
+  // Shows what the display's home screen shows behind the face, second by second, for e2e/graphics/film.mjs:
+  //   gh workflow run film.yml -f folder=apps/receiver-linux/stills -f shots=ground,above -f machine=macos-15
+  // Its address takes hour=, weather= (a WMO code), cloud=, view= and quality=.
+  import * as engine from './ui/sky/index.js'
+  import { makeLive } from './ui/screens/sky/scene/live.js'
+
+  const query = new URLSearchParams(location.search), number = (name, or) => (query.has(name) ? Number(query.get(name)) : or)
+  let live
+  const film = window.film = {
+    ready: (async () => {
+      live = await makeLive(document.getElementById('box'), engine, { quality: query.get('quality') ?? 'good', onLook() {}, onEnd: why => console.error(`the sky has ended: ${why}`) })
+      live.set({
+        now: new Date(), hour: number('hour', 16), place: null, view: query.get('view') ?? 'ground', freeze: 40, motion: 'full',
+        weather: query.has('weather') ? { code: number('weather', 0), cloud: number('cloud', 45), wind: { speed: number('wind', 14), from: number('from', 250) } } : null,
+      })
+      live.canvas.style.opacity = 1
+      film.canvas = live.canvas
+      live.frame(39.9)
+    })(),
+    draw: t => live.frame(40 + t),
+  }
+</script>
+</html>

@@ -1,0 +1,15 @@
+[
+  { "name": "ground", "page": "film.html?hour=16&weather=2&cloud=42", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "stills": [2], "measure": true },
+  { "name": "ground-sunset", "page": "film.html?hour=18.6&weather=2&cloud=42", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "stills": [2], "measure": true },
+  { "name": "ground-night", "page": "film.html?hour=21.6&weather=2&cloud=42", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "stills": [2], "measure": true },
+  { "name": "ground-rain", "page": "film.html?hour=14&weather=63&cloud=100", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "stills": [2], "measure": true },
+  { "name": "ground-snow", "page": "film.html?hour=14&weather=73&cloud=100", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "stills": [2], "measure": true },
+  { "name": "above", "page": "film.html?hour=16&view=above", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "stills": [2], "measure": true },
+  { "name": "above-sunset", "page": "film.html?hour=18.6&view=above", "width": 1920, "height": 1080, "seconds": 4, "fps": 30, "stills": [2], "measure": true },
+  { "name": "ground-low", "page": "film.html?hour=16&weather=2&cloud=42&quality=low", "width": 1920, "height": 1080, "stills": [2], "measure": true },
+  { "name": "ground-least", "page": "film.html?hour=16&weather=2&cloud=42&quality=least", "width": 1920, "height": 1080, "stills": [2], "measure": true },
+  { "name": "above-low", "page": "film.html?hour=16&view=above&quality=low", "width": 1920, "height": 1080, "stills": [2], "measure": true },
+  { "name": "above-least", "page": "film.html?hour=16&view=above&quality=least", "width": 1920, "height": 1080, "stills": [2], "measure": true },
+  { "name": "s-ground", "page": "film.html?hour=16&weather=2&cloud=42", "width": 640, "height": 360, "seconds": 3, "fps": 30 },
+  { "name": "s-above", "page": "film.html?hour=16&view=above", "width": 640, "height": 360, "seconds": 3, "fps": 30 }
+]
