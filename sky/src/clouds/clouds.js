@@ -262,7 +262,7 @@ void main() {
       // places near by in full detail, and then what the volume knows. Both ask in one place of this text, because every
       // place where depthAt stands costs a computer with Windows half a second before anything is seen.
       bool enters = within != n; float from_ = max(before, froms[n]), to_ = t, water = frail, pocket = pockets;
-      if (enters || through_ > 0.12 || cloud < 0.0) {
+      if (enters || through_ > 0.17 || cloud < 0.0) {
         float way = 0.0, reach_ = max(1.0, wide * 0.12) * cloudForm[n].x, out_ = 1.0; if (!enters) cloud = 0.0; int looks = enters ? 6 : int(effort.y);
         for (int k = 0; k < looks; k++) {
           if (enters && k > 2 && to_ - from_ <= fine * 0.3) break;
@@ -307,11 +307,11 @@ void main() {
       float left = exp(-dense * stride);
       float took = through_ * (1.0 - left); glow += took * source; far += t * took; sum += took;
       through_ *= left;
-      if (through_ < 0.012) break;
+      if (through_ < 0.022) break;
       t += stride;
     }
     // A ray that skims along under a closed cover would find it at last, if it had strides enough. And far away nobody sees a gap in it.
-    if (through_ > 0.012 && cloudOver.x > 0.6 && eyeUp.w < cloudOver.w) {
+    if (through_ > 0.022 && cloudOver.x > 0.6 && eyeUp.w < cloudOver.w) {
       float rest = through_ * smoothstep(0.6, 0.9, cloudOver.x) * (t < last ? 1.0 : smoothstep(25e3, 55e3, start)); glow += rest * toneAt(0, 7, vec2(0.0)) * 1.05; through_ -= rest; far += t * rest; sum += rest;
     }
   }
@@ -327,7 +327,7 @@ void main() {
   // A few places say little about a long way: what the pictures before have found out about the shade counts for more.
   if (fresh < 0.5) { vec4 was = clipBefore * vec4(ray * end, 1.0); vec2 then = was.xy / was.w * 0.5 + 0.5; if (was.w > 0.0 && then == clamp(then, 0.0, 1.0)) dim_ = mix(textureLod(cloudsWhere, then, 0.0).g, dim_, 0.12); }
   if (sum > 0.0) {
-    float cover = clamp((1.0 - through_) / 0.988, 0.0, 1.0), haze = 1.0 - max(smoothstep(110e3, 230e3, far), smoothstep(45e3, 90e3, eyeUp.w)); if (eyeUp.w < cloudOver.w) haze = mix(haze, 1.0, smoothstep(0.6, 0.9, cloudOver.x)) /* a closed cover goes on to the horizon */; glow *= haze; cover *= haze;
+    float cover = clamp((1.0 - through_) / 0.978, 0.0, 1.0), haze = 1.0 - max(smoothstep(110e3, 230e3, far), smoothstep(45e3, 90e3, eyeUp.w)); if (eyeUp.w < cloudOver.w) haze = mix(haze, 1.0, smoothstep(0.6, 0.9, cloudOver.x)) /* a closed cover goes on to the horizon */; glow *= haze; cover *= haze;
     if (lifted) far = max(far, sqrt(max(eyeUp.w, 0.0) * (2.0e3 * RG + eyeUp.w)) * 1.2); // no land in the picture is as far away
     vec3 left, air = airTo(eye + ray * far, left);
     light = vec4(glow * left + shaded(air, left, dim_) * cover, cover); where.r = far * 0.001;
