@@ -95,7 +95,7 @@ Links of any other server open its page, which offers **Open in the app**.
 
 `Desk` has the shape of the [desktop app's sender](../desktop/crates/sender). One thread owns it, whatever comes back late belongs to a display or to a wish that may have changed since, and `SendView` is all that the screens of the phone show. `shared/media/sending` has the WebRTC half: one virtual display for each permission to film the screen, H.264 from the encoder of the device, and the sound that the device plays, for which the microphone stays off.
 
-Colours, motion and spacing come from `design/tokens.json`, which a Gradle task turns into `Tokens.kt`. The fonts in `shared/src/main/res/font` are the TrueType files that GitHub publishes at the commit named in [`design/fonts`](../../design/fonts/README.md), because Android reads no WOFF2.
+Colours, motion and spacing come from `design/tokens.json`, which a Gradle task turns into `Tokens.kt`. The fonts in `shared/src/main/res/font` are the TrueType files that GitHub publishes at the commit named in [`design/fonts`](../../design/fonts/README.md), because Android reads no WOFF2. `tools/banner.mjs` makes the picture that stands for the app on the home screen of a television.
 
 ### The look of the phone
 
