@@ -34,16 +34,16 @@ vec3 at(float x, float y) { return textureLod(small, uv + texel * vec2(x, y), 0.
 void main() { glare = vec4(mix(textureLod(light, uv, 0.0).rgb, at(0.0, 0.0) * 0.25 + (at(-1.0, 0.0) + at(1.0, 0.0) + at(0.0, -1.0) + at(0.0, 1.0)) * 0.125 + (at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0)) * 0.0625, wide), 1.0); }`
 
 export function makeGlare(gl, steps = 6) {
-  const down = program(gl, WHOLE, DOWN, 'glare, smaller'), up = program(gl, WHOLE, UP, 'glare, larger'), downs = Array.from({ length: steps }, () => target(gl, ['r11'])), ups = Array.from({ length: steps - 1 }, () => target(gl, ['r11']))
+  const down = program(gl, WHOLE, DOWN, 'glare, smaller'), up = program(gl, WHOLE, UP, 'glare, larger'), many = steps - 1, downs = Array.from({ length: many }, () => target(gl, ['r11'])), ups = Array.from({ length: many - 1 }, () => target(gl, ['r11'])) // the first is a quarter as wide as the picture
   return {
-    size(w, h) { for (let i = 1; i <= steps; i++) { const a = Math.max(2, w >> i), b = Math.max(2, h >> i); downs[i - 1].size(a, b); ups[i - 1]?.size(a, b) } },
+    size(w, h) { for (let i = 1; i <= many; i++) { const a = Math.max(2, w >> i + 1), b = Math.max(2, h >> i + 1); downs[i - 1].size(a, b); ups[i - 1]?.size(a, b) } },
     /** The glare of a picture, and beside it the whole picture in a few pixels. */
     draw(light) {
       let from = light
       flat(gl)
-      downs.forEach((t, i) => { t.bind(); down.use().set({ light: from, first: i ? 0 : 1, texel: [1 / from.width, 1 / from.height] }); whole(gl); from = t.texture })
-      for (let i = steps - 2; i >= 0; i--) { const small = (i === steps - 2 ? downs[steps - 1] : ups[i + 1]).texture; ups[i].bind(); up.use().set({ small, light: downs[i].texture, texel: [1 / small.width, 1 / small.height], wide: 0.6 }); whole(gl) }
-      return { glare: ups[0].texture, few: downs[steps - 1].texture }
+      downs.forEach((t, i) => { t.bind(); down.use().set({ light: from, first: i ? 0 : 1, texel: [(i ? 1 : 2) / from.width, (i ? 1 : 2) / from.height] }); whole(gl); from = t.texture })
+      for (let i = many - 2; i >= 0; i--) { const small = (i === many - 2 ? downs[many - 1] : ups[i + 1]).texture; ups[i].bind(); up.use().set({ small, light: downs[i].texture, texel: [1 / small.width, 1 / small.height], wide: 0.6 }); whole(gl) }
+      return { glare: ups[0].texture, few: downs[many - 1].texture }
     },
   }
 }
@@ -90,4 +90,4 @@ void main() {
   colour = vec4(c + (grain - 0.5) / 255.0, 1.0);
 }`
 
-export const makePicture = (gl, air) => ({ behind: program(gl, WHOLE, BEHIND(air.source), 'behind everything'), film: program(gl, FILM_CORNERS, FILM, 'film') })
+export const makePicture = (gl, air) => ({ behind: program(gl, WHOLE.replace('0.0, 1.0); }', '1.0, 1.0); }'), BEHIND(air.source), 'behind everything'), film: program(gl, FILM_CORNERS, FILM, 'film') })

@@ -41,13 +41,16 @@ void main() {
   vec4 was = clipBefore * vec4(ray * near * 1000.0 + moved, 1.0); vec2 then = was.xy / was.w * 0.5 + 0.5;
   bool lost = fresh > 0.5 || was.w <= 0.0 || any(lessThan(then, vec2(0.0))) || any(greaterThan(then, vec2(1.0)));
   float hurry = lost ? 9.0 : length((then - uv) * full), calm = 1.0 - smoothstep(0.02, 0.4, hurry);
-${soft ? '' : `  // One hole between leaves that this frame has hit by chance would be a spark while the camera moves. It shows the sky, and its neighbours do not.
+float sure = 0.0;
+${soft ? '' : `  // A hull far away is lower than a pixel, and a frame may miss all of it. What has gathered at the same distance is right nevertheless.
+  if (!lost && near < 300.0) { float was_ = textureLod(beforeFar, then, 0.0).b; sure = 0.9 * (1.0 - smoothstep(0.03, 0.08, abs(was_ - own) / max(own, 1e-3))) * smoothstep(0.25, 0.8, near) * (1.0 - smoothstep(10.0, 40.0, hurry)); calm = max(calm, sure); }
+`}${soft ? '' : `  // One hole between leaves that this frame has hit by chance would be a spark while the camera moves. It shows the sky, and its neighbours do not.
   now = min(now, mean + spread * mix(9.0, 0.25, (1.0 - calm) * smoothstep(0.10, 0.35, spread.a)));
 `}  float count = 0.0; vec4 old = mean;
   if (!lost) {
     vec4 o = old4(then), f = textureLod(beforeFar, then, 0.0); o.rgb *= dimmer; old = press(o); count = f.g;
     // What fits the neighbours of now stays. Where nothing moves they may all have missed a thin thing, so there is more room.
-    vec4 room = spread * mix(1.5, 4.0, calm) + 0.012 * mean + 0.0015 * calm, low = max(mean - room, mix(least - room * 0.3, vec4(-1.0), calm)), high = min(mean + room, mix(top + room * 0.3, vec4(9.0), calm)), kept = clamp(old, min(low, now), max(high, now));
+    vec4 room = spread * mix(1.5, 4.0, calm) + 0.012 * mean + 0.0015 * calm, low = max(mean - room, mix(least - room * 0.3, vec4(-1.0), calm)), high = min(mean + room, mix(top + room * 0.3, vec4(9.0), calm)), kept = mix(clamp(old, min(low, now), max(high, now)), old, sure);
     float off = max(max(abs(kept.r - old.r), abs(kept.g - old.g)), max(abs(kept.b - old.b), abs(kept.a - old.a)));
     count *= clamp(1.0 - off * mix(5.0, 1.0, calm), 0.2, 1.0); old = kept; own = mix(own, f.b, clamp(count / (count + best) - 0.2, 0.0, 1.0) * step(abs(f.b - own), 0.2 * own));
   }
@@ -59,17 +62,27 @@ ${soft ? '' : `  // One hole between leaves that this frame has hit by chance wo
 
 // Lays clouds and trails over what has gathered.
 const COMPOSE = air => `${air} ${SOUND}
-in vec2 uv; uniform sampler2D worldLight, worldFar, veilsAbove, veilsBelow; uniform float veilsThere; uniform mat4 fromClip, fromView; uniform vec3 blown; layout(location = 0) out vec4 ink; layout(location = 1) out vec4 far;
+in vec2 uv; uniform sampler2D worldLight, worldFar, veilsAbove, veilsBelow; uniform float veilsThere; uniform mat4 fromClip, fromView, cloudsClip, landClip; uniform vec4 cloudsCame, landCame; layout(location = 0) out vec4 ink; layout(location = 1) out vec4 far;
 const vec3 GREY = vec3(0.2126, 0.7152, 0.0722);
+// Where something is in a picture from a moment ago. came: how far the camera has come since, less what the wind has done; and the light of now against that of then, 0 for a picture of now.
+vec2 before_(mat4 clip, vec3 came, vec3 ray, float far) { vec4 c = clip * vec4(ray * far * 1e3 + came, 1.0); return c.w > 0.0 ? c.xy / c.w * 0.5 + 0.5 : uv; }
+// As sharp as it was: a picture that was only mixed would be softer in every other frame.
+vec4 crisp(sampler2D map, vec2 at) {
+  vec2 size = vec2(textureSize(map, 0)), p = at * size, m = floor(p - 0.5) + 0.5, f = p - m; if (abs(f.x - 0.5) > 0.498 && abs(f.y - 0.5) > 0.498) return textureLod(map, at, 0.0);
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w = w1 + w2, a = (m - 1.0) / size, b = (m + w2 / w) / size, c = (m + 2.0) / size;
+  vec4 mid = textureLod(map, b, 0.0), l = textureLod(map, vec2(a.x, b.y), 0.0), r = textureLod(map, vec2(c.x, b.y), 0.0), d = textureLod(map, vec2(b.x, a.y), 0.0), u = textureLod(map, vec2(b.x, c.y), 0.0);
+  vec4 sum = (d * w.x * w0.y + l * w0.x * w.y + mid * w.x * w.y + r * w3.x * w.y + u * w.x * w3.y) / (w.x * w0.y + w0.x * w.y + w.x * w.y + w3.x * w.y + w.x * w3.y);
+  return clamp(sum, min(mid, min(min(l, r), min(d, u))), max(mid, max(max(l, r), max(d, u))));
+}
 void main() {
-  vec4 back = textureLod(worldLight, uv, 0.0), place = textureLod(worldFar, uv, 0.0); vec2 spot = uv;
-  if (dot(blown, blown) > 0.0) { // the clouds are from a moment ago: the wind has taken them on since
-    vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz); float d = textureLod(cloudsWhere, uv, 0.0).a;
-    if (d < 390.0) { vec4 clip = toClip * vec4(ray * d * 1e3 - blown, 1.0); spot = clip.xy / clip.w * 0.5 + 0.5; }
-  }
+  vec2 spot = uv, there_ = uv; vec3 ray = vec3(0.0);
+  if (cloudsCame.w + landCame.w > 0.0) { vec4 view = fromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0); ray = normalize((fromView * vec4(view.xyz / view.w, 0.0)).xyz); }
+  if (cloudsCame.w > 0.0) { float d = textureLod(cloudsWhere, uv, 0.0).a; spot = before_(cloudsClip, cloudsCame.xyz, ray, d < 390.0 ? d : 4000.0); }
+  if (landCame.w > 0.0) there_ = before_(landClip, landCame.xyz, ray, textureLod(worldFar, uv, 0.0).b);
+  vec4 back = landCame.w > 0.0 ? crisp(worldLight, there_) * vec4(vec3(landCame.w), 1.0) : textureLod(worldLight, uv, 0.0), place = textureLod(worldFar, there_, 0.0);
   // At the rim of a hill a pixel is part hill and part the sky that the clouds hide. What that sky looks like, its neighbours know.
-  vec4 cloud = textureLod(cloudsLight, spot, 0.0), hidden = back, ground = back; bool rim = false;
-  if (back.a > 0.01 && back.a < 0.98) { ivec2 i = ivec2(gl_FragCoord.xy), top = textureSize(worldLight, 0) - 1; for (int k = 0; k < 8; k++) { int far_ = k < 4 ? 1 : 3; ivec2 off = (k & 1) == 0 ? ivec2(0, far_) : ivec2(far_, 0); if ((k & 2) != 0) off = -off; vec4 n = texelFetch(worldLight, clamp(i + off, ivec2(0), top), 0); if (n.a > hidden.a + 0.03) { hidden = n; rim = true; } if (n.a < ground.a - (k < 4 ? 0.0 : 0.3)) ground = n; } }
+  vec4 cloud = textureLod(cloudsLight, spot, 0.0); if (cloudsCame.w > 0.0) cloud.rgb *= cloudsCame.w; vec4 hidden = back, ground = back; bool rim = false;
+  if (back.a > 0.01 && back.a < 0.98) { ivec2 top = textureSize(worldLight, 0) - 1, i = ivec2(there_ * vec2(top + 1)); float dim = landCame.w > 0.0 ? landCame.w : 1.0; for (int k = 0; k < 8; k++) { int far_ = k < 4 ? 1 : 3; ivec2 off = (k & 1) == 0 ? ivec2(0, far_) : ivec2(far_, 0); if ((k & 2) != 0) off = -off; vec4 n = texelFetch(worldLight, clamp(i + off, ivec2(0), top), 0); n.rgb *= dim; if (n.a > hidden.a + 0.03) { hidden = n; rim = true; } if (n.a < ground.a - (k < 4 ? 0.0 : 0.3)) ground = n; } }
   if (!rim && back.a > 0.9) back.a = 1.0; // a crumb of land on the horizon would otherwise let as much of a bright sky through a dark cover
   if (veilsThere > 0.5) { vec4 veil = textureLod(veilsAbove, uv, 0.0) * smoothstep(1500.0, 3900.0, place.b); back.rgb = back.rgb * (1.0 - veil.a) + veil.rgb; hidden.rgb = hidden.rgb * (1.0 - veil.a) + veil.rgb; }
   vec3 c = back.rgb * (1.0 - cloud.a * back.a) + cloud.rgb * back.a;

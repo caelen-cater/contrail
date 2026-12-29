@@ -215,20 +215,22 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT)
     depth.use().set({ lens, flex }); gl.bindVertexArray(shape.list); gl.drawElements(gl.TRIANGLES, shape.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null)
   }
-  // how much of the sky each corner sees
-  for (const shape of shapes) {
-    const grid = [WIDE, Math.ceil(shape.points / WIDE)], sum = target(gl, ['rgba16f'], { near: true }).size(...grid)
-    sum.bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
-    for (let i = 0; i < SEEN; i++) {
-      const y = 1 - (i + 0.5) / SEEN * 2, a = i * 2.3999632, s = Math.sqrt(1 - y * y), towards = [Math.cos(a) * s, y, Math.sin(a) * s], lens = flat(towards)
-      drawDepth(small, lens, 0, shapes[Math.min(1, shapes.length - 1)])
-      sum.bind(); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE)
-      look.use().set({ lens, towards, grid, depth: small.depth, flex: 0 }); gl.bindVertexArray(shape.list); gl.drawArrays(gl.POINTS, 0, shape.points); gl.bindVertexArray(null)
+  /** Works out how much of the sky each corner sees, as soon as the shaders are there. */
+  const make = () => {
+    for (const shape of shapes) {
+      const grid = [WIDE, Math.ceil(shape.points / WIDE)], sum = target(gl, ['rgba16f'], { near: true }).size(...grid)
+      sum.bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+      for (let i = 0; i < SEEN; i++) {
+        const y = 1 - (i + 0.5) / SEEN * 2, a = i * 2.3999632, s = Math.sqrt(1 - y * y), towards = [Math.cos(a) * s, y, Math.sin(a) * s], lens = flat(towards)
+        drawDepth(small, lens, 0, shapes[Math.min(1, shapes.length - 1)])
+        sum.bind(); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE)
+        look.use().set({ lens, towards, grid, depth: small.depth, flex: 0 }); gl.bindVertexArray(shape.list); gl.drawArrays(gl.POINTS, 0, shape.points); gl.bindVertexArray(null)
+      }
+      gl.disable(gl.BLEND)
+      shape.open = sum.textures[0]
     }
-    gl.disable(gl.BLEND)
-    shape.open = sum.textures[0]
+    gl.deleteFramebuffer(small.frame); small.depth.drop(); look.forget()
   }
-  gl.deleteFramebuffer(small.frame); small.depth.drop(); look.forget()
 
   /** Where an aircraft is and how it lies in the air: it gives way a little, never in the same rhythm. */
   const lie = (flight, time) => {
@@ -246,7 +248,7 @@ export function makeAircraft(gl, { air, details = [1, 0.4, 0.15] }) {
   }
 
   return {
-    lie, flashes,
+    lie, flashes, make,
     /** How the aircraft's own lights fall on its trail at this moment. */
     glow(frame, flight) {
       const { turn } = lie(flight, frame.time), { strobe, beacon } = flashes(frame.time, flight.seed ?? 1), stand = less(flight.position, frame.camera.position), k = frame.night

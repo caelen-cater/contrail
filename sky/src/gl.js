@@ -14,10 +14,12 @@ const books = new WeakMap()
 /** Whatever is made on this context from now on is written down, so that all of it can be given back at once. */
 export function book(gl) {
   if (books.has(gl)) return books.get(gl)
-  const made = new Map(), it = {
+  // Asked once, before the first shader: later an answer would wait for all of them.
+  const made = new Map(), more = gl.getExtension('EXT_texture_filter_anisotropic'), it = {
+    more, sharpest: more ? gl.getParameter(more.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1, room: gl.getParameter(gl.MAX_DRAW_BUFFERS), fine: !!gl.getExtension('EXT_color_buffer_float'),
     waiting: [], bytes: 0, frame: null, attached: 0,
     /** The card has been taken away and everything with it. */
-    lost() { made.clear(); it.waiting = []; it.bytes = 0; it.frame = null; it.attached = 0 },
+    lost() { gl.getExtension('EXT_texture_filter_anisotropic'); made.clear(); it.waiting = []; it.bytes = 0; it.frame = null; it.attached = 0 },
     drop() { for (const [thing, kind] of made) gl['delete' + kind]?.(thing); made.clear(); it.waiting = []; it.bytes = 0; it.frame = null; it.attached = 0 },
   }
   for (const kind of ['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'Program', 'VertexArray']) {
@@ -149,20 +151,19 @@ export function texture(gl, { width, height = width, deep = 0, volume = false, f
   set(gl.TEXTURE_WRAP_S, wrap === 'clamp' ? gl.CLAMP_TO_EDGE : gl.REPEAT); set(gl.TEXTURE_WRAP_T, wrap === 'repeat' || wrap === 'sides' ? gl.REPEAT : gl.CLAMP_TO_EDGE)
   if (deep) set(gl.TEXTURE_WRAP_R, wrap === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE)
   if (compare) { set(gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); set(gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL) }
-  const more = sharp && gl.getExtension('EXT_texture_filter_anisotropic')
-  if (more) gl.texParameterf(kind, more.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(sharp, gl.getParameter(more.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
+  const { more, sharpest } = book(gl); if (sharp && more) gl.texParameterf(kind, more.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(sharp, sharpest))
   book(gl).bytes += it.bytes
   return it
 }
 
-/** Draws into textures from now on (one, or several at once), or into one layer or level of them. */
+/** Draws into textures from now on (one, or several at once), or into one layer (or a list with one for each) or level of them. */
 export function into(gl, textures, layer = 0, level = 0) {
   const list = [textures].flat(), b = book(gl)
   b.frame ??= gl.createFramebuffer()
   gl.bindFramebuffer(gl.FRAMEBUFFER, b.frame)
   for (let i = 0; i < Math.max(list.length, b.attached); i++) {
     const t = list[i]
-    if (t?.deep) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, t.texture, level, layer)
+    if (t?.deep) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, t.texture, level, layer[i] ?? layer)
     else gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t?.texture ?? null, level)
   }
   if (b.attached !== list.length) { gl.drawBuffers(list.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); b.attached = list.length }

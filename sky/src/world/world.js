@@ -5,7 +5,7 @@
 //   world.draw(frame, target)
 import { Ground } from './draw/ground.js'
 import { WATER, Water } from './draw/water.js'
-import { allLinked, WHOLE, into, program, texture, whole } from '../gl.js'
+import { allLinked, book, WHOLE, into, program, texture, whole } from '../gl.js'
 import { multiply, turned } from '../math.js'
 import { DICE, FIELDS, LANDUSE, MAP, MAPS, USEFUL } from './draw/common.js'
 import { Houses } from './draw/houses.js'
@@ -54,7 +54,7 @@ void main() {
 export class World {
   constructor(gl, { air, step = 3, seed = 7, make = null, skip = [] } = {}) {
     Object.assign(this, { gl, air, step, seed, skip })
-    gl.getExtension('EXT_color_buffer_half_float'); this.fine = !!gl.getExtension('EXT_color_buffer_float')
+    this.fine = book(gl).fine
     // What a step costs and gives. 3: nothing is spared, 2: ordinary computers, 1: small ones, 0: the least that is still this place
     this.how = { map: [512, 512, 1024, 1024][step], wide: [512, 1024, 2048, 2048][step], shade: [512, 512, 1024, 1024][step], page: [512, 512, 1024, 1024][step], waves: [128, 128, 256, 256][step], taps: [1, 1, 2, 3][step], procedural: [0.12, 0.3, 0.6, 0.9][step], reach: [1.1, 1.3, 1.6, 2][step] }
     this.water = new Water(gl, this.how.waves)
@@ -177,7 +177,8 @@ export class World {
     this.shadow(frame, live ? 1 : MAPS); this.trees.ready(live ? 1 : 4)
   }
 
-  draw(frame) {
+  /** `behind` draws what lies behind everything solid, before what one can look through. */
+  draw(frame, behind = () => {}) {
     const { gl } = this, turn = multiply(frame.projection, turned(frame.view)), eye = frame.camera.position
     const planes = planesOf(turn), lift = Math.max(eye[1] - this.stand(eye[0], eye[2])[1], 0)
     const tiles = this.ground.choose(frame, planes, this.how.reach, lift, this.rim)
@@ -191,9 +192,10 @@ export class World {
     if (has('trees')) this.trees.shadows(shared, planes, treeRing)
     const houses = has('houses') && this.houses.draw(shared, planes, houseRing)
     const { lists, lamps, wakes } = this.traffic.at(frame.time, eye)
-    if (has('solid')) { this.solid.draw(shared); this.things.draw(shared, lists) }
+    if (has('solid')) { const thin = frame.once ? { ...shared, angle: shared.angle * 2.2 } : shared; this.solid.draw(thin); this.things.draw(thin, lists) } // looked at once, a mast has to be as wide as a pixel
     const trees = has('trees') && this.trees.draw(shared, planes, treeRing)
     const grass = has('grass') && this.grass.draw(shared, planes, [0, 22, 38, 52][this.step])
+    behind(); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL)
     gl.colorMask(true, true, true, false) // what one can look through leaves how the clouds lie as it is
     this.wakes.draw(shared, wakes)
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.solid.draw(shared, true); gl.disable(gl.BLEND)
