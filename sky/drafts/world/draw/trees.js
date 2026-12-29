@@ -53,7 +53,7 @@ void show(vec2 p, float ground, float tall, float wide, float turned, float look
   vec3 v = r * corner.x * wide * .62 + u * corner.y * mix(tall, wide, abs(to.y)) * .62; v.xz += .014 * tall * smoothstep(-.2, 1., corner.y) * vec2(sin(time * 1.3 + p.x * .05), cos(time * 1.7 + p.y * .06)) * .35;
   rel = at + v; vec3 here = (v * m) / scale, from = local * d / scale, ray = here - from; vec2 uv[3]; vec2 cells[3] = vec2[3](a, b, g);
   for (int k = 0; k < 3; k++) { vec3 n = sideOf((cells[k] + .5) / ${SIDES}.), x, y; axes(n, x, y); vec3 q = from + ray * dot(-from, n) / dot(ray, n); uv[k] = vec2(dot(q, x), dot(q, y)) / .62 * .5 + .5; }
-  u0 = uv[0]; u1 = uv[1]; u2 = uv[2]; kind = vec4(look, luck, tall, d); shown = smoothstep(near_.x, near_.y, d); yaw = vec2(c, s); base = eye.y + fromEye(p, ground, eye).y; gl_Position = turn * vec4(rel, 1.);
+  u0 = uv[0]; u1 = uv[1]; u2 = uv[2]; kind = vec4(look, luck, tall, d); shown = smoothstep(near_.x, mix(near_.x, near_.y, .5), d); yaw = vec2(c, s); base = eye.y + fromEye(p, ground, eye).y; gl_Position = turn * vec4(rel, 1.);
 }
 #endif
 void none() { gl_Position = vec4(2., 2., 2., 1.); u0 = u1 = u2 = vec2(0.); part = f0 = f1 = f2 = rel = vec3(0.); kind = vec4(0.); yaw = vec2(0.); base = shown = 0.; }
@@ -65,9 +65,9 @@ void main() {
   float turned = one.w * 40., r = fract(one.w * 7.31); vec2 size = one.z * (bush > .5 ? vec2(13., 9.) : vec2(mix(9., 11.5, r), 11.)); float cs = cos(turned), s = sin(turned); vec3 p = a.xyz * size.xyx;
   p = vec3(cs * p.x + s * p.z, p.y, -s * p.x + cs * p.z); n = vec3(cs * b.x + s * b.z, b.y, -s * b.x + cs * b.z); float h = heightAt(one.xy);
   p.xz += a.y * a.y * size.y * vec2(sin(time * 1.3 + one.x * .05), cos(time * 1.7 + one.y * .06)) * .005; p += b.w * .012 * size.y * a.w * vec3(sin(time * 3.1 + a.x * 40. + a.y * 23.), sin(time * 3.7 + a.z * 37.), cos(time * 2.9 + a.y * 41.)) * .35;
-  rel = fromEye(one.xy + p.xz, h + p.y, eye); q = c.xy; k = vec4(a.w, b.w, c.z, a.y); float d = length(fromEye(one.xy, h + size.y * .5, eye)); kind = vec4(one.w, size.y, 1. - smoothstep(nearTree.x, nearTree.y, d), 0.); base = eye.y + fromEye(one.xy, h, eye).y; gl_Position = turn * vec4(rel, 1.);
+  rel = fromEye(one.xy + p.xz, h + p.y, eye); q = c.xy; k = vec4(a.w, b.w, c.z, a.y); float d = length(fromEye(one.xy, h + size.y * .5, eye)); vec2 e = nearTree * (bush > .5 ? .45 : 1.); kind = vec4(one.w, size.y, 1. - smoothstep(mix(e.x, e.y, .5), e.y, d), 0.); base = eye.y + fromEye(one.xy, h, eye).y; gl_Position = turn * vec4(rel, 1.);
 }`
-const LISTED = `layout(location = 0) in vec4 one; void main() { float r = fract(one.w * 7.31); bool bush = one.w >= 2.; near_ = nearTree; show(one.xy, heightAt(one.xy), one.z * (bush ? 9. : 11.), one.z * (bush ? 13. : mix(9., 11.5, r)), one.w * 40., bush ? 3. : r < .55 ? 0. : r < .8 ? 1. : 2., one.w); }`
+const LISTED = `layout(location = 0) in vec4 one; void main() { float r = fract(one.w * 7.31); bool bush = one.w >= 2.; near_ = nearTree * (bush ? .45 : 1.); show(one.xy, heightAt(one.xy), one.z * (bush ? 9. : 11.), one.z * (bush ? 13. : mix(9., 11.5, r)), one.w * 40., bush ? 3. : r < .55 ? 0. : r < .8 ? 1. : 2., one.w); }`
 // Every square of a grid around the eye asks the fields what grows there
 const FOUND = `layout(location = 0) in vec4 patch_; uniform vec4 ring; ${LANDUSE}
 void main() {
@@ -240,8 +240,9 @@ export class Trees {
     for (let i = 0; i < list.length; i += 4) {
       const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey, d = Math.hypot(x, y, z)
       if (d > ring[0] * 3 || planes.some(n => x * n[0] + y * n[1] + z * n[2] < -60 * Math.hypot(...n))) continue
-      if (d < nearTree[1]) { const w = list[i + 3], r = w * 7.31 % 1; close[w >= 2 ? 3 : r < 0.55 ? 0 : r < 0.8 ? 1 : 2].push(list[i], list[i + 1], list[i + 2], w) }
-      if (d < nearTree[0] - 8) continue
+      const w = list[i + 3], reach = w >= 2 ? 0.45 : 1
+      if (d < nearTree[1] * reach + 4) { const r = w * 7.31 % 1; close[w >= 2 ? 3 : r < 0.55 ? 0 : r < 0.8 ? 1 : 2].push(list[i], list[i + 1], list[i + 2], w) }
+      if (d < nearTree[0] * reach - 8) continue
       some[a++] = list[i]; some[a++] = list[i + 1]; some[a++] = list[i + 2] * Math.min(1, (ring[0] * 3 - d) / ring[0] * 1.5); some[a++] = list[i + 3]
     }
     gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
@@ -254,7 +255,7 @@ export class Trees {
     gl.bindVertexArray(this.array)
     this.found.use().set(all)
     // Rings: single trees, larger ones further out, and hedges close by
-    for (const [cell, what, far, near] of [[7.5, 0, ring[0], 0], [26, 1, ring[1], ring[0] * 0.9], [3.4, 2, ring[0] * 0.42, 0]]) count += this.scatter(this.found, this.patches(values, planes, cell, far, near), [cell, what, far, near])
+    for (const [cell, what, far, near] of [[7.5, 0, ring[0], 0], [30, 1, ring[1], ring[0] * 0.9], [3.4, 2, ring[0] * 0.42, 0]]) count += this.scatter(this.found, this.patches(values, planes, cell, far, near), [cell, what, far, near])
     gl.vertexAttribDivisor(0, 0); gl.bindVertexArray(null); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     return count
   }
