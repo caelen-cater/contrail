@@ -1,6 +1,6 @@
 // Grass around the eye, once it is close to the ground: tufts of single blades that bend in the wind and take the colour
 // of the ground they grow from.
-import { program } from './gl.js'
+import { inside, program } from './gl.js'
 import { DICE, EARTH, FIELDS, HOME, LANDUSE, MAP, PLOT } from './common.js'
 
 const CELL = 0.42, SPAN = 24, BLADES = 7
@@ -46,7 +46,7 @@ export class Grass {
     const size = CELL * SPAN; let count = 0
     for (let j = Math.floor((ez - reach) / size); j <= Math.floor((ez + reach) / size); j++) for (let i = Math.floor((ex - reach) / size); i <= Math.floor((ex + reach) / size); i++) {
       const x = (i + 0.5) * size - ex, z = (j + 0.5) * size - ez, y = -values.lift
-      if (Math.hypot(x, z) > reach + size * 0.7 || planes.some(n => x * n[0] + y * n[1] + z * n[2] < -size * 0.95 * Math.hypot(...n))) continue
+      if (Math.hypot(x, z) > reach + size * 0.7 || !inside(planes, x, y, z, size * 0.95)) continue
       gl.vertexAttrib4f(0, i * SPAN, j * SPAN, 0, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, BLADES * 3, SPAN * SPAN); count += SPAN * SPAN
     }
     gl.bindVertexArray(null)

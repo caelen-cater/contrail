@@ -170,13 +170,14 @@ export class World {
     this.shadow(frame, live ? 1 : MAPS); this.trees.ready(live ? 1 : 4)
   }
 
-  draw(frame) {
+  /** Draws into the framebuffer that is bound. `samples` says how many it has for each pixel. */
+  draw(frame, samples = 4) {
     const { gl } = this, turn = matrix.times(frame.projection, matrix.turnOnly(frame.view)), eye = frame.camera.position
     const planes = planesOf(turn), lift = Math.max(eye[1] - this.stand(eye[0], eye[2])[1], 0)
     const tiles = this.ground.choose(frame, planes, this.how.reach, lift)
     const on = smooth(0.12, 0.5, frame.night), pixel = 2 * Math.tan(frame.camera.fov / 2) / frame.size[1], k = [0.5, 0.7, 1, 1][this.step] * 0.00087 / Math.max(pixel, 0.0006)
     const houseRing = [4200 * k, 5600 * k], treeRing = [900 * k, 3900 * k]
-    const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, woods: this.woods, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.018 * frame.camera.exposure, homeRoom: (smooth(0.02, 0.3, frame.night) * 0.018 + smooth(-0.06, 0.25, frame.sun.towards[1]) * 0.2) * frame.camera.exposure, screen: this.screen, time: frame.time, angle: pixel, calmAt: this.calm }
+    const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, woods: this.woods, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.018 * frame.camera.exposure, homeRoom: (smooth(0.02, 0.3, frame.night) * 0.018 + smooth(-0.06, 0.25, frame.sun.towards[1]) * 0.2) * frame.camera.exposure, screen: this.screen, time: frame.time, angle: pixel, samples, calmAt: this.calm }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE)
     const has = name => !this.skip.includes(name)
     if (has('ground')) this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: this.how.taps, procedural: this.how.procedural, wideLand: this.wideLand, wideAt: this.wideAt }, tiles)
@@ -203,9 +204,10 @@ export class World {
 const OUTSIDE = (m, x, z) => ({ n: 2, cell: 1, x0: Math.floor(x), z0: Math.floor(z), height: [0, 0, 0, 0], facts: new Uint16Array(16).fill(0xf000) })
 const fallAt = (x, z) => { const r = x * x + z * z; return -r / (6371e3 + Math.sqrt(6371e3 ** 2 - r)) }
 
+/** The four sides of the picture as planes through the eye: [x, y, z] of length 1, pointing inwards. */
 function planesOf(m) {
-  const row = i => [m[i], m[4 + i], m[8 + i], m[12 + i]], w = row(3), out = []
-  for (const i of [0, 1]) for (const s of [1, -1]) { const r = row(i); out.push([w[0] + s * r[0], w[1] + s * r[1], w[2] + s * r[2]]) }
+  const row = i => [m[i], m[4 + i], m[8 + i]], w = row(3), out = []
+  for (const i of [0, 1]) for (const s of [1, -1]) { const r = row(i), n = w.map((v, k) => v + s * r[k]), l = Math.hypot(...n); out.push(n.map(v => v / l)) }
   return out
 }
 

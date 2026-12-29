@@ -1,7 +1,7 @@
 // Trees. Four of them grow at the start, leaf by leaf, and are drawn once from sixty-four sides into a small book of
 // pictures (colour, direction, depth of shade). After that a tree is one square that shows the three nearest sides
 // (octahedral impostors, after Ryan Brucks), lit anew in every frame. Where they stand follows from the fields.
-import { program, texture } from './gl.js'
+import { inside, program, texture } from './gl.js'
 import { DICE, EARTH, FIELDS, HOME, LANDUSE, MAP } from './common.js'
 import { dice } from '../make/noise.js'
 
@@ -207,7 +207,7 @@ export class Trees {
     if (values.lift > far) return out
     for (let j = Math.floor((ez - far) / size); j <= Math.floor((ez + far) / size); j++) for (let i = Math.floor((ex - far) / size); i <= Math.floor((ex + far) / size); i++) {
       const x = (i + 0.5) * size - ex, z = (j + 0.5) * size - ez, d = Math.hypot(x, z)
-      if (d > far + size * 0.75 || d < near * 0.72 - size || planes.some(n => x * n[0] + z * n[2] + (n[1] > 0 ? 400 + values.fall - ey : -20 + values.fall - ey) * n[1] < -(size * 0.8 + up) * Math.hypot(...n))) continue
+      if (d > far + size * 0.75 || d < near * 0.72 - size || planes.some(n => x * n[0] + z * n[2] + (n[1] > 0 ? 400 + values.fall - ey : -20 + values.fall - ey) * n[1] < -(size * 0.8 + up))) continue
       out.push(i * 16, j * 16)
     }
     return out
@@ -224,7 +224,7 @@ export class Trees {
   shadows(values, planes, ring) {
     const { gl, list, some } = this, [ex, ey, ez] = values.eye; let a = 0
     if (values.sunTo[1] < 0.02) return
-    for (let i = 0; i < list.length; i += 4) { const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey; if (Math.hypot(x, y, z) > ring[0] || planes.some(n => x * n[0] + y * n[1] + z * n[2] < -90 * Math.hypot(...n))) continue; for (let k = 0; k < 4; k++) some[a++] = list[i + k] }
+    for (let i = 0; i < list.length; i += 4) { const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey; if (x * x + y * y + z * z > ring[0] ** 2 || !inside(planes, x, y, z, 90)) continue; for (let k = 0; k < 4; k++) some[a++] = list[i + k] }
     const all = { ...values, book: this.book, nearTree: [-2, -1] }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -10)
     gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.vertexAttribDivisor(0, 1)
@@ -235,11 +235,11 @@ export class Trees {
   draw(values, planes, ring) {
     const { gl, list, some } = this, [ex, ey, ez] = values.eye; let a = 0, count = 0
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
-    const all = { ...values, book: this.book, ways: this.ways, cut: gl.getParameter(gl.SAMPLES) > 1 ? 0.04 : 0.5 }
+    const all = { ...values, book: this.book, ways: this.ways, cut: values.samples > 1 ? 0.04 : 0.5 }
     const close = [[], [], [], []], nearTree = values.nearTree
     for (let i = 0; i < list.length; i += 4) {
-      const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey, d = Math.hypot(x, y, z)
-      if (d > ring[0] * 3 || planes.some(n => x * n[0] + y * n[1] + z * n[2] < -60 * Math.hypot(...n))) continue
+      const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey, d = Math.sqrt(x * x + y * y + z * z)
+      if (d > ring[0] * 3 || !inside(planes, x, y, z, 40)) continue
       const w = list[i + 3], reach = w >= 2 ? 0.45 : 1
       if (d < nearTree[1] * reach + 4) { const r = w * 7.31 % 1; close[w >= 2 ? 3 : r < 0.55 ? 0 : r < 0.8 ? 1 : 2].push(list[i], list[i + 1], list[i + 2], w) }
       if (d < nearTree[0] * reach - 8) continue

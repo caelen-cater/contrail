@@ -114,6 +114,12 @@ export function into(gl, frames, textures, layer = 0, level = 0) {
 export const WHOLE = `out vec2 spot; void main() { spot = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(spot * 2. - 1., 0., 1.); }`
 export const whole = gl => { gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3) }
 
+/** Whether a ball of radius r around a place (seen from the eye) can be in the picture. */
+export const inside = (planes, x, y, z, r) => {
+  for (let i = 0; i < 4; i++) { const n = planes[i]; if (x * n[0] + y * n[1] + z * n[2] < -r) return false }
+  return true
+}
+
 export const matrix = {
   times(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o },
   /** The view without its place: everything is drawn relative to the eye. */

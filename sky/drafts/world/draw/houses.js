@@ -1,5 +1,5 @@
 // Every house of the land: one small mesh, stretched to the size of each, with windows and doors that its walls work out.
-import { program } from './gl.js'
+import { inside, program } from './gl.js'
 import { DICE, EARTH, MAP } from './common.js'
 
 const VERTEX = `
@@ -97,11 +97,12 @@ export class Houses {
     this.list = houses; this.near = new Float32Array(houses.length); this.far = new Float32Array(houses.length)
   }
   draw(values, planes, ring) {
-    const { gl, list, near, far, mesh: m } = this, [ex, ey, ez] = values.eye; let a = 0, b = 0
+    const { gl, list, near, far, mesh: m } = this, [ex, ey, ez] = values.eye, y = 20 + values.fall - ey, most = ring[1] ** 2, full = (ring[0] * 0.35) ** 2; let a = 0, b = 0
     for (let i = 0; i < list.length; i += 8) {
-      const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey, d = Math.hypot(x, y, z)
-      if (d > ring[1] || planes.some(n => x * n[0] + y * n[1] + z * n[2] < -70 * Math.hypot(...n))) continue
-      const to = d < ring[0] * 0.35 ? near : far, at = to === near ? (a += 8) - 8 : (b += 8) - 8
+      const x = list[i] - ex, z = list[i + 1] - ez, away = x * x + y * y + z * z
+      if (away > most || !inside(planes, x, y, z, 45)) continue
+      const close = away < full, to = close ? near : far, at = close ? a : b
+      if (close) a += 8; else b += 8
       to[at] = list[i]; to[at + 1] = list[i + 1]; to[at + 2] = list[i + 2]; to[at + 3] = list[i + 6]; to[at + 4] = list[i + 3]; to[at + 5] = list[i + 4]; to[at + 6] = list[i + 5]; to[at + 7] = list[i + 7]
     }
     if (a + b) {
