@@ -516,6 +516,15 @@ form.code .code-says:empty { margin-top: 0; }
 
 /* ---- How it gets there: a trail from your device to the display, over the land, and the service under it ---- */
 .way { margin-top: clamp(1rem, 3vh, 2rem); }
+/* In a wide window the words stand under the arc of the trail, which frames them. */
+@media (min-width: 700px) {
+  .route .leg-in { position: relative; }
+  .route .way { margin: 0 auto; width: min(100%, calc((100vh - 9rem) * 1200 / 590)); }
+  .route .band-head { position: absolute; z-index: 1; left: 50%; top: 31%; width: min(31rem, 46%); transform: translateX(-50%); text-align: center; }
+  .route .band-head h2 { font-size: clamp(1.75rem, 1.1rem + 1.9vw, 2.75rem); }
+  .route .band-head > p:not(.kicker) { margin-top: 1rem; font-size: 1.0625rem; }
+  .route .links { justify-content: center; }
+}
 .way svg { display: block; width: 100%; height: auto; overflow: visible; }
 .way-tall { display: none; }
 @media (max-width: 699px) { .way-wide { display: none; } .way-tall { display: block; max-width: 26rem; margin: 0 auto; } }

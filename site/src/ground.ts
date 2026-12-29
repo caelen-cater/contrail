@@ -106,7 +106,7 @@ export function startGround(calm: MediaQueryList): Ground {
     for (const leg of legs) {
       const [top, tall] = tops.get(leg) ?? [0, 0]
       const station = leg.dataset.station ?? ''
-      if (leg === name) list.push({ station, from: height * 0.94, to: height })
+      if (leg === name) list.push({ station, from: height * 0.62, to: height * 1.05 })
       else if (leg === last) {
         list.push({ station: 'house', from: top - height * 0.28, to: top + height * 0.16 })
         list.push({ station, from: (tops.get(room!)?.[0] ?? top) - height * 0.2, to: top + tall })
