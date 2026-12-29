@@ -34,8 +34,8 @@ three falling curves.
 
 The lumps come from grain that stands still in the air, so they pass, and do not crawl. As a tube grows, one size of grain
 gives way to the next, twice as wide. What rushes past the camera is taken from cubes in which the grain has been drawn
-out along the flight, over more than two frames: seen from the aircraft a trail streams like silk, seen from the air it is
-a cauliflower, and neither flickers. The same drawn-out grain makes the fibres of an old trail, whose lumps the wind has
+out along the flight, as far as it goes from one frame to the next, and is twice as long to begin with: seen from the
+aircraft a trail streams, seen from the air it is a cauliflower, and neither flickers. The same drawn-out grain makes the fibres of an old trail, whose lumps the wind has
 sheared. What is finer than a pixel is drawn a pixel wide and that much thinner.
 
 **The aircraft** is made of curved sheets in code (74,000 triangles close by, then 12,500 and 2,700, at last a point as
@@ -97,7 +97,7 @@ renewed slice by slice, because nothing in it changes quickly.
 
 ## What is weak
 
-- Seen from the aircraft, what streams past is smooth. That is what keeps it from flickering at 30 pictures a second, but
+- Seen from the aircraft, what streams past is smoother than it is. That keeps it from flickering at 30 pictures a second, but
   a film with a very short shutter shows more lumps.
 - The curtain above the vortices is the least certain part: against the light it can look like flames.
 - A trail throws no shadow on clouds or on another trail, and the aircraft none on its own trail.

@@ -129,7 +129,7 @@ layout(location = 1) out vec4 where;                    // how far away it is
 uniform sampler2D hull, depth;
 uniform sampler3D grain, grain1, grain2, grain3;
 uniform vec3 corner[4]; uniform vec3 eye; uniform vec2 deep; uniform vec2 reach;
-uniform float pixel, inside, rush; uniform vec2 a4Lean; uniform vec3 bandLap;
+uniform float pixel, inside, rush, ride; const float LONGER = ${LONGER.toFixed(4)}; uniform vec2 a4Lean; uniform vec3 bandLap;
 uniform vec3 towards; uniform vec3 flashAt[3], flash[3];  // the aircraft's own lights: where they are from the eye, and how strong
 ${air}
 ${PLACES}
@@ -191,7 +191,10 @@ float tubeField(vec3 q, float side, vec3 t, out float r) {
   r = length(k) / t.z;
   // it turns as a whole, faster in the middle, but no further apart than an armful: then the eddies have used up the swirl
   float a = side * (a1.z - 1.1 * (1. - exp(-.3 * a1.z)) * (1. - .7 * a1.y) * min(r, 1.4)), c = cos(a), s = sin(a);
-  vec4 g = grainFor(vec3(along, c * l.x + s * l.y, c * l.y - s * l.x), 4.2 * t.z, side < 0. ? vec3(.13, .57, .31) : vec3(0.));
+  vec3 at_ = vec3(along, c * l.x + s * l.y, c * l.y - s * l.x), off = side < 0. ? vec3(.13, .57, .31) : vec3(0.); vec4 g = vec4(0.);
+  // lumps that rush past are longer than others, so that some of them are left when they have been drawn out
+  if (ride < 1.) g += (1. - ride) * grainFor(at_, 4.2 * t.z, off);
+  if (ride > 0.) { drawn *= LONGER; g += ride * grainFor(at_ * vec3(LONGER, 1., 1.), 4.2 * t.z, off + .2); drawn /= LONGER; }
   float d = mark - along;
   // the first ice forms where the exhaust meets the cold, which is at its skin
   float set = smoothstep(0., 1., (d - 38.) / 60.);
@@ -382,7 +385,8 @@ void main() {
 
 // How far the grain is drawn out when it comes so many metres further from one frame to the next: a little less than that
 // while the eye can follow, and more once it would lose it.
-const hurry = metres => metres * (0.65 + 0.85 * smooth(3, 8, metres))
+const hurry = metres => metres * (0.65 + 0.55 * smooth(3, 8, metres))
+const LONGER = 1 / 2
 
 /** Steps of quality: how many strides a ray may take, how often it feels for the shade of single lumps, and how many pixels of the picture one ray stands for. */
 export const QUALITY = { best: { steps: 220, relief: 2, fine: 0.26, share: 1 }, good: { steps: 140, relief: 1, fine: 0.36, skim: 0.03, share: 2 }, plain: { steps: 80, relief: 1, fine: 0.5, skim: 0.06, share: 3 }, least: { steps: 48, relief: 0, fine: 0.7, skim: 0.12, share: 4 } }
@@ -443,10 +447,11 @@ export function makeTrails(gl, { air, grain, quality = QUALITY.best }) {
         const q = less([0, 0, 0], at.head), d = -dot(q, at.ahead), s = stage(clamp(d / at.speed, 0, OLDEST), flight), room = 8 + (s.apart * 2.4 + s.radius * 3 + (s.band ? s.wide * 1.3 + Math.abs(s.leanX) * s.tall * 1.3 : 0))
         const inside = d > at.reach[0] - 5 && d < at.reach[1] + 5 && Math.abs(dot(q, at.right) - 0.5 * at.turning * d * d) < room && Math.abs(dot(q, at.over) + d * d / (2 * EARTH) - s.below) < room + s.tall * 2.4
         const drift = less(frame.camera.moves ?? [0, 0, 0], flight.wind ?? [0, 0, 0])
+        const past = Math.abs(dot(drift, at.ahead)) * (frame.step ?? 1 / 30)
         light.bind()
         march.use().set({
           ...values, ...air.values(frame), hull: box.textures[0], depth: scene.depth, deep: [scene.near, scene.far], corner: corners, eye: frame.camera.position,
-          grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: hurry(Math.abs(dot(drift, at.ahead)) * (frame.step ?? 1 / 30)),
+          grain: grain[0], grain1: grain[1], grain2: grain[2], grain3: grain[3], inside, rush: hurry(past), ride: smooth(5.5, 7.5, past),
           towards: lit.towards, a4Lean: flight.shear ?? SHEAR, bandLap: lapOf(at.flown, flight.shear ?? SHEAR), flashAt: flight.flash ? flight.flash.places.flat() : none, flash: flight.flash ? flight.flash.lights.flat() : none,
         }).whole()
         gl.bindFramebuffer(gl.FRAMEBUFFER, scene.frame); gl.viewport(0, 0, width, height)
