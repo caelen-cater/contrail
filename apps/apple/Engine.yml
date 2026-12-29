@@ -1,0 +1,7 @@
+# The engine of the living sky for Apple TV, which has no web view. ContrailGL/tools/make.mjs makes what is named here, and
+# without it the app shows the finished pictures only. Included by project.yml when it is there, see scripts/generate.sh.
+targets:
+  ContrailTV:
+    sources:
+      - { path: ContrailGL/build/metal, group: Engine }
+      - { path: ContrailGL/build/engine, type: folder, buildPhase: resources, group: Engine }

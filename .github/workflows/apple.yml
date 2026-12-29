@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Some of the jobs: mac, tv, phone, sky, linux, next, threads, memory, speed. With intel, phone and sky run on the Macs that GitHub has more of'
+        description: 'Some of the jobs: mac, tv, phone, sky, linux, next, threads, memory, speed. living is the sky on Apple TV. With intel, phone and sky run on the Macs that GitHub has more of'
         default: ''
 
 permissions:
@@ -74,7 +74,7 @@ jobs:
   mac:
     name: The package and the Mac app
     if: ${{ !inputs.only || contains(inputs.only, 'mac') }}
-    needs: [core, media]
+    needs: [core, media, engine]
     runs-on: macos-26-intel
     timeout-minutes: 60
     concurrency: { group: 'apple-mac-${{ github.ref }}-${{ inputs.only }}', cancel-in-progress: false }
@@ -107,8 +107,11 @@ jobs:
         name: Build the Mac app as it would ship
         run: ARCHS='arm64 x86_64' apps/apple/scripts/build.sh ContrailMac generic/platform=macOS -configuration Release && lipo -archs apps/apple/build/derived/Build/Products/Release/Contrail.app/Contents/MacOS/Contrail && du -sh apps/apple/build/derived/Build/Products/Release/Contrail.app && ! strings apps/apple/build/derived/Build/Products/Release/Contrail.app/Contents/MacOS/Contrail | grep CONTRAIL_PUPPET
       - if: success() || failure()
+        uses: actions/download-artifact@v8
+        with: { name: engine, path: apps/apple/ContrailGL/build }
+      - if: success() || failure()
         name: Build the Apple TV app as it would ship
-        run: apps/apple/scripts/build.sh ContrailTV generic/platform=tvOS -configuration Release CODE_SIGNING_ALLOWED=NO
+        run: apps/apple/scripts/generate.sh && apps/apple/scripts/build.sh ContrailTV generic/platform=tvOS -configuration Release CODE_SIGNING_ALLOWED=NO && du -sh apps/apple/build/derived/Build/Products/Release-appletvos/Contrail.app/*
       - if: success() || failure()
         name: Build the app for iPhone and iPad as it would ship
         run: apps/apple/scripts/build.sh ContrailPhone generic/platform=iOS -configuration Release CODE_SIGNING_ALLOWED=NO
@@ -242,6 +245,57 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: logs-sky, path: apps/apple/build/*.log, retention-days: 3 }
+
+  # The programs of the sky in Metal's language, and what else the Apple TV app draws it with. Everything there but Metal's compiler runs on Linux.
+  engine:
+    name: The engine for an Apple TV
+    if: ${{ !inputs.only || contains(inputs.only, 'tv') || contains(inputs.only, 'mac') || contains(inputs.only, 'living') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends glslang-tools spirv-cross
+      - run: bun apps/apple/ContrailGL/tools/make.mjs $PWD/made
+      - uses: actions/upload-artifact@v7
+        with: { name: engine, path: "made/engine\nmade/metal", retention-days: 1 }
+
+  living:
+    name: The living sky on an Apple TV
+    if: ${{ contains(inputs.only, 'living') }}
+    needs: [core, media, engine]
+    runs-on: macos-26
+    timeout-minutes: 60
+    concurrency: { group: 'apple-living-${{ github.ref }}-${{ inputs.only }}', cancel-in-progress: false }
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: contrail-core, path: core/contrail-ffi/generated/apple }
+      - uses: actions/download-artifact@v8
+        with: { name: engine, path: apps/apple/ContrailGL/build }
+      - run: xcrun simctl boot 'Apple TV 4K (3rd generation) (at 1080p)' || xcrun simctl list devices available tvOS
+      - run: scripts/ci-tools.sh
+      - run: scripts/generate.sh
+      - run: scripts/build.sh ContrailTV 'generic/platform=tvOS Simulator'
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: log-living, path: apps/apple/build/build.log, retention-days: 1 }
+      - run: scripts/build.sh ContrailMac generic/platform=macOS
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - uses: actions/download-artifact@v8
+        with: { name: media, path: apps/apple/build/media }
+      - name: Run it
+        run: scripts/try-tv-sky.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: pictures-living, path: apps/apple/build/pictures, retention-days: 7 }
 
   linux:
     name: Everything to a display on Linux

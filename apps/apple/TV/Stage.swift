@@ -1,7 +1,9 @@
+import ContrailGL
 import ContrailKit
 import ContrailLook
 import ContrailMedia
 import ContrailSky
+import Metal
 import SwiftUI
 import UIKit
 
@@ -29,9 +31,9 @@ final class Stage {
         if staged.forgets { (vault, drawer) = (MemoryVault(), Drawer(nil)) }
         Staging.hour = staged.hour
         Staging.site = staged.value("SHOWN")
-        sky = SkyStage(wish: staged.sky)
+        sky = SkyStage(wish: staged.sky, opens: Self.engine)
         #else
-        sky = SkyStage()
+        sky = SkyStage(opens: Self.engine)
         #endif
         host = DisplayHost(profile: profile, player: player, vault: vault, drawer: drawer)
         #if DEBUG
@@ -50,10 +52,18 @@ final class Stage {
         #endif
     }
 
+    /// The living sky, drawn without a web view. Where the app was built without the engine there are the finished pictures.
+    private static let engine: SkyStage.Opening? = {
+        guard let folder = Bundle.main.url(forResource: "engine", withExtension: nil), let library = MTLCreateSystemDefaultDevice()?.makeDefaultLibrary() else { return nil }
+        return { EngineSky(folder, library: library, hear: $0, gone: $1) }
+    }()
+
     func `is`(_ phase: ScenePhase) {
         if phase == .active { host.wake() }
     }
 }
+
+extension EngineSky: @retroactive LivingSky {}
 
 extension Bundle {
     var shortVersion: String { infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }

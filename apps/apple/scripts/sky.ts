@@ -75,7 +75,8 @@ await step('the living sky comes out from behind it', async () => {
   await picture('living-later')
   return `it is ${light?.toFixed(2)} light at the foot, ${pages()}\n      ${notes.join('\n      ')}`
 })
-await step('its page can reach nothing but its own files', async () => {
+// An Apple TV has no page, only the script that would be on it.
+if (!process.env['NOPAGE']) await step('its page can reach nothing but its own files', async () => {
   const tries = {
     'another site': "return await fetch('https://contrail.sh/').then(() => 'reached', () => 'refused')",
     'the app’s other files': "return await fetch('/../Info.plist').then(a => a.ok ? 'reached' : 'refused', () => 'refused')",
