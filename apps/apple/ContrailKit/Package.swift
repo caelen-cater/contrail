@@ -1,5 +1,4 @@
 // swift-tools-version:6.0
-import Foundation
 import PackageDescription
 
 // On a Mac the core is an XCFramework (core/build-bindings.sh apple), and there is a screen and a player. On Linux,
@@ -40,9 +39,7 @@ package.dependencies.append(.package(url: "https://github.com/livekit/webrtc-xcf
 package.targets += [
     .target(
         name: "ContrailMedia",
-        dependencies: ["ContrailKit", .product(name: "LiveKitWebRTC", package: "webrtc-xcframework")],
-        // WebRTC calls back on threads of its own and says nothing about it in its headers.
-        swiftSettings: ProcessInfo.processInfo.environment["CONTRAIL_STRICT"] == nil ? [.swiftLanguageMode(.v5)] : []
+        dependencies: ["ContrailKit", .product(name: "LiveKitWebRTC", package: "webrtc-xcframework")]
     ),
     .target(name: "ContrailLook", dependencies: ["ContrailKit", "ContrailSky"], resources: [.process("Resources")]),
 ]

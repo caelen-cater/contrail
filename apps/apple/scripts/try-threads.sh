@@ -5,6 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$PWD/../..
 app=build/derived/Build/Products/Debug/Contrail.app/Contents/MacOS/Contrail
+otool -L "$app" "$(dirname "$app")"/*.dylib | grep -q clang_rt.tsan || { echo 'this app was built without the Thread Sanitizer'; exit 1; }
 mkdir -p build/relay
 pids=
 trap 'kill $pids 2>/dev/null || true' EXIT

@@ -256,16 +256,8 @@ jobs:
         working-directory: .
       - run: scripts/ci-tools.sh
       - run: scripts/generate.sh
-      - name: The rules of Swift 6 for the module that has the threads
-        run: |
-          CONTRAIL_STRICT=1 swift build --package-path ContrailKit --target ContrailMedia --scratch-path build/strict > build/threads-strict.log 2>&1 || strict=failed
-          grep -E 'error:|warning:' build/threads-strict.log | sort -u | head -60
-          tail -1 build/threads-strict.log
-          [ -z "${strict:-}" ]
-      - if: success() || failure()
-        run: ARCHS=x86_64 scripts/build.sh ContrailMac generic/platform=macOS -enableThreadSanitizer YES
-      - if: success() || failure()
-        run: scripts/try-threads.sh
+      - run: ARCHS=x86_64 scripts/build.sh ContrailMac generic/platform=macOS -enableThreadSanitizer YES
+      - run: scripts/try-threads.sh
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: threads, path: apps/apple/build/threads-*.log, retention-days: 3 }
