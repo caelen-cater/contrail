@@ -46,7 +46,7 @@ Stuff landAt(vec2 at, vec2 b, vec2 w, vec4 fact, float size, float away, float h
   float lived = fact.z; vec3 garden = mix(vec3(.050, .085, .027), vec3(.080, .105, .040), smoothstep(.35, .7, g2.g)) * (.75 + .5 * g3.g);
   garden = mix(garden, vec3(.155, .145, .125) * (.8 + .4 * g3.r), smoothstep(5., 3., fact.y + 2. * (g3.b - .5)) * smoothstep(.5, .8, lived));
   float roofs = smoothstep(houseRing.x, houseRing.y, away);
-  if (roofs > 0. && lived > .1) { vec2 t = floor(b / vec2(13., 11.)); uint h = dice2(ivec2(t)); garden = mix(garden, mix(mix(vec3(.10, .10, .108), vec3(.20, .115, .085), step(.8, unit(h))), vec3(.42, .40, .36), step(.52, unit(again(h + 1u))) * .8), roofs * step(unit(again(h)), .52)); }
+  if (roofs > 0. && lived > .5) { vec2 t = floor(b / vec2(13., 11.)); uint h = dice2(ivec2(t)); garden = mix(garden, mix(mix(vec3(.10, .10, .108), vec3(.20, .115, .085), step(.8, unit(h))), vec3(.42, .40, .36), step(.52, unit(again(h + 1u))) * .8), roofs * step(unit(again(h)), .52)); }
   c = mix(c, garden, smoothstep(.15, .6, lived));
   // The garden of the house: a lawn, beds along its walls, a path to the door
   vec2 h = at - homeSpot.xy; h = vec2(h.x * homeSpot.z - h.y * homeSpot.w, h.x * homeSpot.w + h.y * homeSpot.z); float plot = plotAt(h);

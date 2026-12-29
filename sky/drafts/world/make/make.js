@@ -145,7 +145,7 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
   yield 'villages'
 
   // Farms: a house, two barns, a yard and trees, somewhere along a road or up its own track
-  const roll = dice(seed + 9), farms = []
+  const roll = dice(seed + 9), farms = [], ofFarms = houses.length
   for (let tries = 0; farms.length < FARMS && tries < 6000; tries++) {
     const near = tries % 3 === 0, x = near ? TOWN[0] + (roll() - 0.5) * 14000 : close.x0 + roll() * 2 * rim, z = near ? TOWN[1] + (roll() - 0.5) * 14000 : close.z0 + roll() * 2 * rim, h = close.soft(x, z)
     if (h < 8 || h > 300) continue
@@ -228,7 +228,7 @@ export function* makeWorld(seed = 7, { n = 1024 } = {}) {
     }
     if (level < 4) {
       const reach = Math.max(34, step * 1.5)
-      for (const h of houses) splat(h[0], h[1], reach, (k, d) => { lived[k] = Math.max(lived[k], smooth(reach, 12, d)) })
+      houses.forEach((h, i) => splat(h[0], h[1], reach, (k, d) => { lived[k] = Math.max(lived[k], smooth(reach, 12, d) * (i < ofFarms ? 1 : 0.46)) })) // a farm is no village: below a half, nobody paints roofs there
       if (step < 20) for (const h of built.houses) splat(h[0], h[1], 84, (k, d) => { lived[k] = Math.max(lived[k], 0.56 * smooth(84, 50, d)) }) // greens between the streets, not corn
       const pool = Math.max(34, step * 1.4), even = Math.min(1, (26 / step) ** 2)
       for (const l of lamps) splat(l[0], l[1], pool, (k, d) => { lit[k] += (step > 10 ? even * Math.max(0, 1 - d / pool) : Math.max(0, 1 - d / pool) ** 1.5 / (1 + (d / 12) ** 2)) * (l[3] ? 0.6 : 1) })
