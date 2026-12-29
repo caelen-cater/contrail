@@ -26,7 +26,7 @@ export function lightOf({ camera, sun, moon, exposure, weather }) {
   // From outside, the rim of the earth is what the film is opened for.
   const dark = mix(2.4, 1, Math.min(1, lit * smooth(-2, 25, moonHigh))), found = exposureFor(sunHigh + dip * mix(0.85, 0.66, smooth(2e4, 1e5, high))) * mix(1, dark, smooth(-6, -14, sunHigh)) * mix(1, 0.4, smooth(5e4, 3e5, high))
   // Under a closed cover it is dark, the more the lower the sun stands. Whoever takes pictures then opens the lens, though not by as much.
-  const { closed, leaks, low } = coverOf(complete(weather)), lift = high < low ? 1 + closed * (1 - 1.2 * leaks) * (0.25 + 0.85 * smooth(28, 2, sunHigh)) : 1
+  const { closed, leaks, low } = coverOf(complete(weather)), lift = high < low ? 1 + closed * (1 - 1.2 * leaks) * (0.25 + 0.85 * smooth(28, 2, sunHigh)) * (1 - 0.95 * night) : 1
   const golden = smooth(-11, -2, sunHigh) * smooth(17, 5, sunHigh) // the hour that film loves
   return { sun: sunNow, moon: moonNow, key, night, golden, sunHigh, exposure: exposure ?? found * lift }
 }
