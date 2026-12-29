@@ -61,6 +61,7 @@ export interface Options {
   /** for 'auto': the camera of this page never moves, so that what a frame costs at rest is all that counts */ stays?: boolean
   /** in how many milliseconds the world below comes in once it is there, 1500 unless told otherwise */ fade?: number
   /** the moment that the first picture shows, or a function that makes it from the sky (which has `places`): made in slices during the start, so that the page goes on meanwhile */ first?: Moment | ((sky: Pick<Sky, 'places'>) => Moment)
+  /** after a jump, or when a page comes back: begin blurred and be sharp after ten frames, rather than build a whole picture within one. True for 'auto' unless told otherwise */ gently?: boolean
   /** ends a sky that is still on its way, and gives back what it has made */ signal?: AbortSignal
   /** told the name of each piece of the start */ lap?: (name: string) => void
 }

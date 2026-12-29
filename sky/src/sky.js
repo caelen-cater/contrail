@@ -48,7 +48,7 @@ const refuse = (why, words) => Object.assign(new Error(words), { why })
 function cardOf(gl) { const names = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) }
 
 /** All that is on the card, for one life of it. `prepare` has to be awaited before anything is drawn. */
-function build(canvas, gl, { name, portion = 1, demands = false, seed, parts, fade, pause, lap }) {
+function build(canvas, gl, { name, portion = 1, demands = false, gently = false, seed, parts, fade, pause, lap }) {
   const has = { world: true, flights: true, weather: true, ...parts }, kept = book(gl)
   let q = QUALITY[name]
   gl.disable(gl.DITHER)
@@ -186,7 +186,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, seed, parts, fa
   /** For whoever wants to know what each piece of a frame costs. */
   const done = name => sky.watch?.(name)
   const swap = list => list.push(list.shift())
-  let zoom = 1 // how much larger the picture is while the camera rests
+  let zoom = 1, young = 99 // how much larger the picture is while the camera rests; so many frames since a jump
   let often = 0, haste = 0, turn = 0, apart = 1, lens = 90 // lens: how many metres ahead of the camera vapour is thinner
   const spotOf = (n, often) => { const spots = NUDGES[often], spot = spots[n % spots.length], round = 1 + Math.floor(n / spots.length) % 16; return [spot[0] + halton(round, 2), spot[1] + halton(round, 3)] }
 
@@ -334,7 +334,7 @@ function build(canvas, gl, { name, portion = 1, demands = false, seed, parts, fa
   const begin = (moment, cold, nudge = null) => {
     if (cold) { last = null; frames = turns = turn = filled = sparse = 0 } // after a jump the same moment gives the same picture, whatever came before
     const frame = frameOf(moment, nudge), values = give(frame)
-    layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, 2, (cold || !!frame.weather.fast) && heightOf(frame.camera.position) < 9.5e4) // from the edge of space nobody sees them: they are made a little in every frame
+    layers = volumes.follow(frame.weather.layers.slice(0, MOST), frame.time, values.keyFlat, cold && gently ? 8 : 2, (cold && !gently || !!frame.weather.fast) && heightOf(frame.camera.position) < 9.5e4) // from the edge of space nobody sees them: they are made a little in every frame
     Object.assign(shared, lay(frame), { shell: volumes.shell, cloudLamp: volumes.lamp })
     air.ready(frame, values, !cold && !nudge); shared.cloudTones = clouds.tones; clouds.light(shared); done('air')
     return frame
@@ -374,10 +374,12 @@ function build(canvas, gl, { name, portion = 1, demands = false, seed, parts, fa
         drawTrails(frame); compose(frame); finish(frame, undefined, step >= 4)
       } else {
         // The weaker steps draw clouds and land in turn. The other is moved to where the camera is now. Not when everything rushes by.
-        const both = cold || q.turns < 2 || haste > 0.05; turn = both ? 0 : 1 - turn; apart = both ? 1 : 2
-        if (both || turn) do { castClouds(frame); settleClouds() } while (cold && ++warm < often * often)
-        if (both || !turn) for (let i = cold ? COLD : 1; i > 0; i--) { drawLand(frame, cold); gatherLand() }
-        for (let i = cold && frame.flights.length ? q.often * q.often : 1; i > 0; i--) { drawTrails(frame); if (i > 1) turns++ }
+        // After a jump a picture is built anew: within this frame, which takes as long as a dozen, or gently, blurred at first and sharp after ten.
+        young = cold ? 0 : young + 1; const many = most => cold ? gently ? 2 : most : 1
+        const both = cold || (gently && young < 10) || q.turns < 2 || haste > 0.05; turn = both ? 0 : 1 - turn; apart = both ? 1 : 2
+        if (both || turn) do { castClouds(frame); settleClouds() } while (++warm < many(often * often))
+        if (both || !turn) for (let i = many(COLD); i > 0; i--) { drawLand(frame, cold); gatherLand() }
+        for (let i = frame.flights.length ? many(q.often * q.often) : 1; i > 0; i--) { drawTrails(frame); if (i > 1) turns++ }
         compose(frame); finish(frame)
       }
       remember(frame)
@@ -435,9 +437,9 @@ function build(canvas, gl, { name, portion = 1, demands = false, seed, parts, fa
 
 /**
  * Makes a sky on a canvas; index.d.ts says what it can do and README.md what a moment is. `budget`: how many ms a frame may
- * take the card, for quality 'auto'. `stays`: this camera never moves, so that what a frame costs at rest is all that counts. `first`: the moment that the first picture shows, which is then made during the start. `fade`: in how many ms the world below comes in once it is there. `signal`: whoever aborts it stops a sky that is still on its way.
+ * take the card, for quality 'auto'. `stays`: this camera never moves, so that what a frame costs at rest is all that counts. `first`: the moment that the first picture shows, which is then made during the start. `fade`: in how many ms the world below comes in once it is there. `signal`: whoever aborts it stops a sky that is still on its way. `gently`: a picture after a jump is blurred at first and sharp after ten frames, and holds nobody up.
  */
-export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, fade = 1500, budget = 11, first = null, stays = false, signal = null, pause = breath, lap = () => {} } = {}) {
+export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, fade = 1500, budget = 11, first = null, stays = false, signal = null, gently = quality === 'auto', pause = breath, lap = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
   if (!gl) throw refuse('webgl', 'This browser has no WebGL 2')
   if (!prepare(gl)) throw refuse('halffloat', 'This browser cannot draw into half floats')
@@ -449,7 +451,7 @@ export async function makeSky(canvas, { quality = 'auto', seed = 7, parts = {}, 
   let core = null, stopped = false, shown = null, watching = null, source = null, told = [], count = 0, arrived, failed, losses = [], given = null
   const whole = new Promise((yes, no) => { arrived = yes; failed = no }); whole.catch(() => {})
   const start = async () => {
-    const one = build(canvas, gl, { name: judge?.step ?? core?.quality ?? quality, portion: judge?.size, demands: quality === 'auto', seed, parts, fade, pause, lap }), opens = !shown && first ? typeof first === 'function' ? first(one) : first : null
+    const one = build(canvas, gl, { name: judge?.step ?? core?.quality ?? quality, portion: judge?.size, demands: quality === 'auto', gently, seed, parts, fade, pause, lap }), opens = !shown && first ? typeof first === 'function' ? first(one) : first : null
     try { await one.prepare(shown ?? opens); await pause(); if (opens && !stopped) { await one.open(opens); lap('first') } if (gl.isContextLost()) throw taken() } catch (error) { if (error.why !== 'lost') one.stop(); throw error }
     if (stopped) return one.stop()
     core = one; core.watch = watching; core.calm = calm?.size ?? 1
