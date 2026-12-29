@@ -52,9 +52,9 @@ A thin picture of the display is on the card only when there is something to mat
 | Scene (`state.ts`) | Ground | What leads |
 | --- | --- | --- |
 | `code` | sky | the line to type on, and known displays under it |
-| `code` while a code is tried, `ready` before the display has answered | sky | "Finding the display", the code if there is one, the light on the line |
+| `code` while a code is tried, `ready` before the display has answered | sky | "Finding the display", the code if there is one, the light on the line, Cancel after a second |
 | `ready` | card | one teal button for the best source, the others as small tiles |
-| `away` | card | that the connection dropped, the trail while it is made again, Use another display |
+| `away` | card | that the connection dropped, also while the display was asking, the trail while it is made again, Use another display |
 | `choosing`, `queue`, `sending` | card | the sentence, a trail, Cancel |
 | `approve`, `number` | card | the display with its question, and the two places to type in |
 | `address` | card | the box for an address |

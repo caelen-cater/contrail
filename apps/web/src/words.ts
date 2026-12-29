@@ -40,6 +40,8 @@ const SHARE_OTHER = { do: 'share_other', label: 'Show something else' } as const
 const PLAY_LINK = { do: 'type_address', label: 'Play a link instead' } as const
 const RELOAD = { do: 'reload', label: 'Reload the page' } as const
 export const ANOTHER = { do: 'home', label: 'Use another display' } as const
+/** About the code: nobody wants it over a film all the time. */
+const CALLED_UP = 'While something is on, a key on the remote brings it up.'
 
 /** What went wrong and what to do next. Every reason has its own words. */
 export function explain(error: ContrailError, around: Around): Message {
@@ -140,12 +142,12 @@ export function explain(error: ContrailError, around: Around): Message {
 
     declined: () => ({
       title: `Someone said no on ${tv}`,
-      body: 'If that was a mistake, scan the QR code again. The code is new after every no.',
+      body: `If that was a mistake, scan the new QR code. ${CALLED_UP}`,
       remedies: [TYPE_NEW_CODE],
     }),
     no_answer: () => ({
       title: `Nobody answered on ${tv}`,
-      body: 'The question goes away after a minute, and the code changes. Go to the display first, then scan its QR code again.',
+      body: `The question goes away after a minute. Go to the display first, then scan the new QR code. ${CALLED_UP}`,
       remedies: [TYPE_NEW_CODE],
     }),
     not_allowed: () => ({
@@ -160,7 +162,7 @@ export function explain(error: ContrailError, around: Around): Message {
     }),
     too_many_numbers: () => ({
       title: 'Three wrong numbers',
-      body: `${Tv} has a new code now. Scan or type it to try again.`,
+      body: `Scan or type the new code to try again. ${CALLED_UP}`,
       remedies: [TYPE_NEW_CODE],
     }),
     code_replaced: () => ({

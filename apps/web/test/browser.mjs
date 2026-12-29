@@ -354,10 +354,34 @@ test('offers no app that nobody can install, unless there is no other way', asyn
   await open(link('first'))
   await page.waitForSelector('.card')
   await button(page, 'Change').waitFor()
-  assert.equal(await page.getByText('Open in the app').count(), 0)
+  assert.equal(await page.getByText('Open in the app').isVisible(), false)
   await open(link('needs_app'))
   await scene(page, 'trouble')
   await button(page, 'Open in the app').waitFor()
+})
+
+test('offers the app on a phone where its links do not open it by themselves', async ({ page, open }) => {
+  await open(link('open'))
+  await page.waitForSelector('.card')
+  assert.equal(await page.getByRole('link', { name: 'Open in the app' }).count(), 0)
+  await open(`${LINK}&mock=open&pace=0.2&site=tv.example.org${SECRET}`)
+  const inApp = page.getByRole('link', { name: 'Open in the app' })
+  await inApp.waitFor()
+  assert.match(await inApp.getAttribute('href'), /^contrail:\/\/c\/mfrggzdfmztwq2lknnwg\?r=contrail\.sh\b.*#k=/)
+}, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+test('can be left while a display is looked for, once that takes a while', async ({ page, open }) => {
+  await open(`${LINK}&mock=first&pace=8${SECRET}`)
+  const cancel = page.locator('.leave')
+  assert.equal(await cancel.evaluate(node => getComputedStyle(node).visibility), 'hidden')
+  await page.waitForTimeout(1500)
+  assert.equal(await cancel.evaluate(node => getComputedStyle(node).visibility), 'visible')
+  await button(page, 'Cancel').click()
+  await scene(page, 'code')
+  assert.equal(new URL(page.url()).pathname, '/')
+  assert.equal(await cancel.isVisible(), false)
+  await page.waitForTimeout(4000)
+  await scene(page, 'code')
 })
 
 test('lets go of a display that is gone for good', async ({ page, open }) => {

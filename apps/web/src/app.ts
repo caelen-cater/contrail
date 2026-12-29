@@ -165,7 +165,7 @@ export class App {
       const client = await this.#client()
       if (visit === this.#visit) this.#waitForIt()
       const device = await client.pairCode(code, relay)
-      if (visit !== this.#visit) return
+      if (visit !== this.#visit) return client.release(device)
       this.#tools.ways?.set(device.id, null)
       this.#tools.visit(`/c/${device.id}`, 'push')
       this.#goTo(device, null, () => Promise.resolve(device), client => client.pairCode(code, relay))

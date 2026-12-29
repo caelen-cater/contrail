@@ -1,4 +1,5 @@
 import type { App } from '../app.ts'
+import { appLink } from '../link.ts'
 import { holdsThePicture, isOurs, sceneOf, troubleOf, type Scene, type State } from '../state.ts'
 import { coveredBy, explain, heading, type Around } from '../words.ts'
 import { codeField } from './code-field.ts'
@@ -9,6 +10,7 @@ import { startSky } from './sky.ts'
 import { tv } from './tv.ts'
 
 export const STOPS_SHARING = 'This stops what you are sharing.'
+const OURS = 'contrail.sh'
 
 /** A scene that is over sooner than this was never seen, and should not be heard either. */
 const TO_BE_HEARD = 250
@@ -42,7 +44,9 @@ export function mountPage(root: HTMLElement, app: App): void {
   const display = tv(app)
   const controls = h('div', { class: 'controls' })
   const foot = footer(app)
-  const way = h('div', { class: 'code' }, title, code.row, code.line, code.message, body, code.more)
+  const leave = h('button', { type: 'button', class: 'text-button leave', onclick: () => app.goHome() }, 'Cancel')
+  const onWay = [title, code.row, code.line, code.message, body, code.more, leave]
+  const way = h('div', { class: 'code' }, ...onWay)
   const stage = h('section', { class: 'stage' }, way, controls, foot.el)
   const card = h('section', { class: 'card' })
   const main = h('main', {}, stage)
@@ -66,7 +70,7 @@ export function mountPage(root: HTMLElement, app: App): void {
     if (sky === onSky) return false
     onSky = sky
     if (sky) {
-      way.replaceChildren(title, code.row, code.line, code.message, body, code.more)
+      way.replaceChildren(...onWay)
       stage.replaceChildren(way, controls, foot.el)
       main.replaceChildren(stage)
     } else {
@@ -95,6 +99,7 @@ export function mountPage(root: HTMLElement, app: App): void {
     show(code.message, next === 'code')
     show(code.more, next === 'code' && !finding)
     show(controls, !finding)
+    show(leave, finding)
 
     setText(title, keepTogether(text.title, state.device?.name))
     setText(body, text.body)
@@ -197,8 +202,10 @@ function footer(app: App): { el: HTMLElement; update(finding: boolean): void } {
     event.preventDefault()
     void app.rename(input.value).then(() => edit(false))
   } }, h('label', { for: 'me' }, 'What displays call this browser'), input, h('button', { type: 'submit', class: 'text-button' }, 'Save'))
+  // Links of contrail.sh open the app by themselves where there is one. Those of any other site cannot (PROTOCOL.md, section 8.2).
+  const inApp = h('a', { class: 'text-button' }, 'Open in the app')
   const forget = h('button', { type: 'button', class: 'text-button', onclick: () => void app.forgetDevice() })
-  const links = h('div', { class: 'links' }, change, forget)
+  const links = h('div', { class: 'links' }, change, inApp, forget)
   const el = h('footer', {}, line, links, form)
 
   let editing = false
@@ -229,6 +236,9 @@ function footer(app: App): { el: HTMLElement; update(finding: boolean): void } {
       show(form, atRest && editing)
       show(change, atRest)
       setText(me, state.me)
+      const address = state.link && state.relay !== OURS && matchMedia('(pointer: coarse)').matches ? appLink(state.link, state.relay) : null
+      show(inApp, atRest && address !== null)
+      if (address) inApp.setAttribute('href', address)
       show(forget, mayForget)
       setText(forget, `Forget ${state.device?.name}`)
     },

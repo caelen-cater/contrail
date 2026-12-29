@@ -381,7 +381,7 @@ The relay origin is `https://<relayHost>`, or the relay host itself when that is
 
 An empty `r` (`?r=`) means that the receiver has no relay. The link's host is then `contrail.sh`, so that the app opens, and the receiver MUST include `a`. A sender connects only directly. The web sender says that this display needs the app, on the same network.
 
-`contrail://c/<deviceId>?r=<relayHost>#k=<pairingSecret>` means the same as the `https` link. Apps register the scheme, and the web sender offers it as "Open in the app". `r` MUST be present in it.
+`contrail://c/<deviceId>?r=<relayHost>#k=<pairingSecret>` means the same as the `https` link. Apps register the scheme, and the web sender offers it as "Open in the app" on phones, for links that do not open the app by themselves: those of any other site than `contrail.sh`. `r` MUST be present in it.
 
 The pre-shared key is
 

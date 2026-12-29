@@ -28,6 +28,7 @@ const AGAIN = { do: 'again', label: 'Try again' } as const
 const OTHER_LINK = { do: 'address', label: 'Try another link' } as const
 const ELSE = { do: 'else', label: 'Show something else' } as const
 const PLAY_LINK = { do: 'address', label: 'Play a link instead' } as const
+const CALLED_UP = 'While something is on, a key on the remote brings it up.'
 
 /** What went wrong and what to do next. Every reason has its own words. */
 export function explain(failure: Failure, around: Around): Message {
@@ -109,12 +110,12 @@ export function explain(failure: Failure, around: Around): Message {
 
     declined: () => ({
       title: `Someone said no on ${tv}`,
-      body: 'If that was a mistake, type the code again. It is a new one after every no.',
+      body: `If that was a mistake, type the new code. ${CALLED_UP}`,
       remedies: [TYPE_NEW_CODE],
     }),
     no_answer: () => ({
       title: `Nobody answered on ${tv}`,
-      body: 'The question goes away after a minute, and the code changes. Go to the display first, then type its new code.',
+      body: `The question goes away after a minute. Go to the display first, then type the new code. ${CALLED_UP}`,
       remedies: [TYPE_NEW_CODE],
     }),
     not_allowed: () => ({
@@ -124,7 +125,7 @@ export function explain(failure: Failure, around: Around): Message {
     }),
     too_many_numbers: () => ({
       title: 'Three wrong numbers',
-      body: `${Tv} has a new code now. Type it to try again.`,
+      body: `Type the new code to try again. ${CALLED_UP}`,
       remedies: [TYPE_NEW_CODE],
     }),
     code_replaced: () => ({

@@ -132,7 +132,7 @@ const loadThenType = (): Promise<Contrail> => load().finally(() => {
   }).catch(() => {})
 })
 
-const app = mock === null ? new App(loadThenType, await tools(), location.host, knownDisplays()) : new App(loadThenType, await tools(), 'contrail.sh')
+const app = mock === null ? new App(loadThenType, await tools(), location.host, knownDisplays()) : new App(loadThenType, await tools(), query.get('site') ?? 'contrail.sh')
 keepOutOfSearch()
 // Before the page is put together: what the address asks for is what the first picture shows.
 app.open(new URL(location.href))

@@ -88,7 +88,7 @@
 
     {
       "id": "linux-display", "name": "Linux PC", "shows": true, "state": "testing",
-      "note": "Any computer with a screen. Run on Linux computers in the cloud, in a window and without one, not yet on a PC with a screen and a graphics card.",
+      "note": "Any computer with a screen. Run on Linux computers in the cloud, not yet on a PC with a screen and a graphics card.",
       "does": "Shows screens, links, files, photos and cameras, with the living sky as its home screen.",
       "folder": "apps/receiver-linux", "get": null, "guide": "on-a-linux-pc"
     },

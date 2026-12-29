@@ -162,6 +162,9 @@ html[data-code="dark"] .code-input::selection { background: rgb(255 255 255 / .4
 .sky-input:focus-visible { outline: none; border-bottom-color: rgb(var(--ink)); }
 .sky-input::placeholder { color: rgb(var(--ink) / .62); opacity: 1; }
 .stage .text-button { margin-top: .25rem; font-size: .9375rem; }
+/* Most displays are found before anybody can read this. */
+.leave { animation: come 260ms 1s backwards; }
+@keyframes come { from { visibility: hidden; opacity: 0; } }
 
 /* The displays this browser knows: a slip of the same paper for each, right under the code. */
 .stage .controls { margin-top: clamp(1.5rem, 4vh, 2.5rem); }

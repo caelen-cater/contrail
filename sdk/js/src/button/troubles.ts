@@ -12,6 +12,7 @@ const ofSeconds = (seconds: number): string => {
 
 const RETRY = 'Try again'
 const CODE = 'Type the new code'
+const CALLED_UP = 'While something is on, a key on the remote brings it up.'
 
 /** `tv` is the name of the display, if it has said it, and `site` where its codes are looked up. */
 export function explain({ reason, details }: ContrailError, name: string | null, site: string): Message {
@@ -38,10 +39,10 @@ export function explain({ reason, details }: ContrailError, name: string | null,
     wrong_device: () => say('This is not the display you used before', `Something else answers in place of ${tv}, so nothing was sent. If the display was reset, type its new code.`, CODE),
     crowded: () => say(`Too many people are using ${tv}`, 'Someone has to leave before you can join. Try again in a minute.', RETRY),
     out_of_date: () => say(`This page and ${tv} do not match`, 'One of them is out of date. Reload the page first. If that does not help, the display needs an update.'),
-    declined: () => say(`Someone said no on ${tv}`, 'If that was a mistake, type the code again. It is new after every no.', CODE),
-    no_answer: () => say(`Nobody answered on ${tv}`, 'The question goes away after a minute, and the code changes. Go to the display first, then type its new code.', CODE),
+    declined: () => say(`Someone said no on ${tv}`, `If that was a mistake, type the new code. ${CALLED_UP}`, CODE),
+    no_answer: () => say(`Nobody answered on ${tv}`, `The question goes away after a minute. Go to the display first, then type the new code. ${CALLED_UP}`, CODE),
     not_allowed: () => say(`${Tv} does not take new visitors`, 'Ask whoever looks after it to let this browser in.', 'Use another display'),
-    too_many_numbers: () => say('Three wrong numbers', `${Tv} has a new code now. Type it to try again.`, CODE),
+    too_many_numbers: () => say('Three wrong numbers', `Type the new code to try again. ${CALLED_UP}`, CODE),
     code_replaced: () => say(`The code on ${tv} has changed`, 'It changes after each use, and every hour. Type the new one.', CODE),
     visit_over: () => say(`Your visit to ${tv} is over`, 'It forgets visitors ten minutes after they last showed something. Type the code to go on.', 'Type the code'),
     switched_off: () => say(`${Tv} was switched off`, 'Switch it on, then try again.', RETRY),
