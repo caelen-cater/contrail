@@ -56,6 +56,15 @@ export function startGround(calm: MediaQueryList): Ground {
     el.style.setProperty(name, value)
   }
 
+  // The pictures on the displays further down are fetched when their part of the page is a window and a half away.
+  const fetch = (part: Element): void => { for (const img of part.querySelectorAll<HTMLImageElement>('img[data-src]')) { img.src = img.dataset.src!; delete img.dataset.src } }
+  if ('IntersectionObserver' in window) {
+    const near = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) { fetch(entry.target); near.unobserve(entry.target) }
+    }, { rootMargin: '150% 0px' })
+    for (const el of [send, skies]) if (el) near.observe(el)
+  } else for (const el of [send, skies]) if (el) fetch(el)
+
   function place(el: HTMLElement): [number, number] {
     let top = 0
     for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) top += at.offsetTop

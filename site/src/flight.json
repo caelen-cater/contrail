@@ -20,7 +20,7 @@
       "wide": { "at": [0, 10600, 0], "look": [0, -7], "fov": 55 },
       "tall": { "at": [0, 10600, 0], "look": [0, -12], "fov": 80 },
       "focus": { "wide": [0.5, 0.42], "tall": [0.5, 0.45] },
-      "dim": { "wide": 0, "tall": 0 },
+      "dim": { "wide": 0, "tall": 0.24 },
       "travel": 0.16,
       "says": "From 10,600 m: the clouds far below, in the evening sun, and the horizon still a little round. The first sentence about the name stands in the sky."
     },
@@ -59,7 +59,7 @@
       "wide": { "at": [-2432, 1500, 8746], "look": [42, -38], "fov": 50, "near": 60 },
       "tall": { "at": [-2432, 1500, 8746], "look": [20, -50], "fov": 78, "near": 60 },
       "focus": { "wide": [0.52, 0.5], "tall": [0.5, 0.42] },
-      "dim": { "wide": 0, "tall": 0 },
+      "dim": { "wide": 0, "tall": 0.3 },
       "travel": 0.12,
       "says": "Out under the clouds, the estuary ahead and the sea below in the evening light. The sea is the dark, calm part."
     },

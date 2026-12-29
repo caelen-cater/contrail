@@ -19,6 +19,7 @@ void document.fonts?.ready.then(() => {
 
 const air = document.querySelector<HTMLElement>('.air')
 const craft = air?.querySelector<HTMLElement>('.air-craft') ?? null
+const trail = craft?.querySelector<HTMLElement>('.air-trail') ?? null
 const again = document.querySelector<HTMLElement>('.again')
 const wall = document.querySelector<HTMLElement>('.wall')
 const down = document.querySelector<HTMLElement>('.down')
@@ -84,9 +85,11 @@ function paint(): void {
   if (craft && start) {
     // The aircraft climbs out of the light at the edge of the world, crosses the sky while its name is explained, and is gone.
     const at = y / height, on = ramp(at, 0, 1.1)
-    const x = start.x + (width * 0.8 - start.x) * on, top = start.y + (height * 0.2 - start.y) * on
+    const x = start.x + (width * 0.84 - start.x) * on, top = start.y + (height * 0.12 - start.y) * on
     craft.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) rotate(${(start.turn - 0.06 * on).toFixed(4)}rad)`
     craft.style.opacity = (1 - ramp(at, 1.5, 1.9)).toFixed(3)
+    // Its trail is long over the edge of the world and shorter over the words about it.
+    if (trail) trail.style.transform = `scaleX(${(1 - 0.45 * ramp(at, 0.2, 0.9)).toFixed(3)})`
   }
   // The sign that the page goes on has done its work with the first turn of the wheel.
   if (down) down.style.opacity = (1 - ramp(y / height, 0.04, 0.26)).toFixed(3)
