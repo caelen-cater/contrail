@@ -82,6 +82,8 @@ On one of GitHub's Macs with an Apple processor, whose card is an M1's behind a 
 | the bay, moving, `good` / `low` / `least` | 14 / 8.5 / 6.3 | 10, and 13 to 18 at times |
 | beside an aircraft, moving, `good` | 18 | 10 |
 
+The whole page of a display, by day, in rain and above the clouds, kept to a picture every 33 ms, found *good* and then *best* for this card, and could be seen 10 to 12 s after it had been asked for.
+
 Seven views, by day, at dusk and at night, in rain, above the clouds and among houses, differ from what Chromium draws of the same moment by 0.1 to 0.5 of 255 steps in the mean.
 
 No Apple TV has been tried. Reckoned from what their cards are said to manage, the third Apple TV 4K (A15) should bear the step *good* or *low*, and the first two (A10X, A12) *low* or less. Which it is the page finds out by itself behind the finished picture, as everywhere: where only the plainest step is left, the picture stays. In a simulator the card's clock says next to nothing, so there the step is always the finest.

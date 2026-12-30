@@ -365,7 +365,6 @@ public final class Card {
 
     private func read(_ w: UnsafePointer<Int32>) {
         guard let spot = from.spots.first, let texture = spot.image?.texture, let own = numbers[w[4]], let to = own.memory else { return }
-        flushWipe(from)
         let row = Int(w[2]) * 4
         copying().copy(from: texture, sourceSlice: 0, sourceLevel: spot.level, sourceOrigin: MTLOrigin(x: Int(w[0]), y: Int(w[1]), z: 0), sourceSize: MTLSize(width: Int(w[2]), height: Int(w[3]), depth: 1), to: to, destinationOffset: Int(w[5]), destinationBytesPerRow: row, destinationBytesPerImage: row * Int(w[3]))
         own.written = count
@@ -436,8 +435,9 @@ public final class Card {
     }
 
     private func copying() -> MTLBlitCommandEncoder {
-        if let blit { return blit }
         flushWipe(into)
+        if from !== into { flushWipe(from) }
+        if let blit { return blit }
         endPass()
         let made = commands().makeBlitCommandEncoder()!
         blit = made
@@ -461,6 +461,7 @@ public final class Card {
         pass.setRenderPipelineState(pipeline)
         if passShape.depth != .invalid { pass.setDepthStencilState(depthState(7 << 1)) }
         pass.setCullMode(.none)
+        pass.setDepthBias(0, slopeScale: 0, clamp: 0)
         pass.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(passSize.0), height: Double(passSize.1), znear: 0, zfar: 1))
         pass.setScissorRect(cut)
         var part = SIMD4<Float>(0, 0, 1, 1), tone = SIMD4<Float>(Float(clearColour.red), Float(clearColour.green), Float(clearColour.blue), Float(clearColour.alpha))
