@@ -57,7 +57,7 @@ if (process.env['JUDGE']) {
 /** Simulators share one card with everything else on their Mac. Where that leaves only the plainest step, the app goes back to its pictures, as it should. */
 const comes = async (): Promise<string | void> => {
   let isPlain = false
-  await until('the living sky', async () => { const now = await sky(); isPlain = /plainest/.test(now.said); if (/failed|webgl|halffloat|nothing/.test(now.said)) throw new Error(now.said); return now.living || isPlain }, patience)
+  await until('the living sky', async () => { const now = await sky(); isPlain = /because .*(plainest|too slow)/.test(now.said); if (/failed|webgl|halffloat|nothing/.test(now.said)) throw new Error(now.said); return now.living || isPlain }, patience)
   if (isPlain) return 'NOT SEEN: the card was too busy, and the finished picture stays'
   await until('the picture to go from in front of it', async () => !(await sky()).picture, 10)
 }

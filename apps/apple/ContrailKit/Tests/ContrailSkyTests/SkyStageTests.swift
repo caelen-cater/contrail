@@ -170,16 +170,22 @@ private final class Time {
 
     @Test func oneThatIsTooSlowIsRememberedAndOneThatOnlyManagesThePlainestStepIsNotShown() async throws {
         await start()
-        await time.pass(6)
-        pages[0].hear(#"{"what":"here","card":"A card"}"#)
-        pages[0].hear(#"{"what":"gone","why":"slow"}"#)
-        #expect(pages[0].isClosed && judge.slow == 1 && stage.picture != nil)
+        for i in 1...2 {
+            #expect(judge.slow == 0, "something else may have kept the card busy")
+            let page = try await page(i)
+            page.hear(#"{"what":"here","card":"A card"}"#)
+            page.hear(#"{"what":"gone","why":"slow"}"#)
+            #expect(page.isClosed && stage.picture != nil)
+        }
+        #expect(judge.slow == 1)
         await time.pass(200)
-        #expect(pages.count == 1)
+        #expect(pages.count == 2)
 
         SkyStage.forget()
-        try await page(2).comesUp(step: "least")
-        #expect(!stage.isLiving && pages[1].isClosed && judge.slow == 1, "in other weather it may manage more")
+        try await page(3).comesUp(step: "least")
+        #expect(!stage.isLiving && pages[2].isClosed && judge.slow == 1, "in other weather it may manage more")
+        await time.pass(200)
+        #expect(pages.count == 3)
     }
 
     @Test func aPageThatSaysNothingAndOneThatNeverHasAnythingToShowAreGivenUp() async throws {

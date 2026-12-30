@@ -66,6 +66,8 @@ public final class SkyStage {
     /// Whether it was tried before, and how often it went wrong in a way that may pass.
     @ObservationIgnored private var hasTried = false
     @ObservationIgnored private var losses = 0
+    /// How often the card could not keep up.
+    @ObservationIgnored private var poor = 0
     /// Whether the picture is just coming back.
     @ObservationIgnored private var isLeaving = false
     /// When it came out from behind the picture.
@@ -89,7 +91,7 @@ public final class SkyStage {
     private static let patience = 90.0, hello = 25.0
     /// Below the minute after which the scene itself lets go of what it has.
     private static let still = 45.0
-    private static let proven = 600.0, mostLosses = 3
+    private static let proven = 600.0, mostLosses = 3, mostPoor = 2
 
     init(_ pack: Pack, painter: any SkyPainter, judge: (any SkyJudge)?, pace: Pace, opens: Opening?) {
         self.pack = pack
@@ -313,13 +315,14 @@ public final class SkyStage {
         let isProven = since.map { pace.now() - $0 > Self.proven } ?? false
         switch why {
         case "software", "webgl", "halffloat", "failed": Self.never = "it was tried: \(why)\(detail.isEmpty ? "" : ", \(detail)")"
-        // In other weather it may manage more, the next time that the app is started.
-        case "plain": if !isProven { Self.never = detail }
-        case "slow":
-            if !isProven {
-                Self.never = "it was too slow"
-                judge?.isTooSlow()
-            }
+        // Something else may have kept the card busy just then, so it takes two of these.
+        case "plain", "slow":
+            if isProven { break }
+            poor += 1
+            if poor < Self.mostPoor { break }
+            // In other weather it may manage more than the plainest step, the next time that the app is started.
+            Self.never = why == "slow" ? "it was too slow" : detail
+            if why == "slow" { judge?.isTooSlow() }
         case "lost", "memory":
             losses = isProven ? 1 : losses + 1
             if losses >= Self.mostLosses { Self.never = "it was lost \(losses) times" }
