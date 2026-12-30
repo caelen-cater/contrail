@@ -306,7 +306,9 @@ public final class Card {
         canvas.wiped[0] = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
     }
 
-    private func sampled(_ format: MTLPixelFormat, _ width: Int, _ height: Int, _ samples: Int) -> MTLTexture? {
+    private func sampled(_ format: MTLPixelFormat, _ width: Int, _ height: Int, _ wanted: Int) -> MTLTexture? {
+        // Every card knows four. The simulator knows no two, and ends an app that asks for them.
+        let samples = wanted < 2 ? 1 : device.supportsTextureSampleCount(wanted) ? wanted : 4
         let shape = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: width, height: height, mipmapped: false)
         if samples > 1 { shape.textureType = .type2DMultisample; shape.sampleCount = samples }
         shape.usage = .renderTarget

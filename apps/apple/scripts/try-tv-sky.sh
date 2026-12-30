@@ -42,6 +42,9 @@ $view
 VIEW
   start CONTRAIL_HOUR=$hour CONTRAIL_VIEW=$from CONTRAIL_WEATHER=$weather $mode
   sky LOOK=1 "tv-sky-$name" || failed=1
+  # It tries finer steps in its first half minute, and a mistake in one of them ends the app.
+  sleep 20
+  bun scripts/tell.ts $display state > /dev/null || { echo "FAIL  the app has ended"; failed=1; }
 done
 scripts/post-mortem.sh $pids
 exit $failed
