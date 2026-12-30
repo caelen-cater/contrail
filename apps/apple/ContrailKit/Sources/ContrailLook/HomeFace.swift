@@ -73,7 +73,7 @@ struct HomeFace: View {
                 NowBlock(content: content, ink: ink, vmin: vmin, room: max(20 * vmin, box.size.width - 2 * edge - card.width - 3 * vmin)).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { now = $0 }
                     .modifier(Entrance(isIn: hasFoot, from: 1.2 * vmin, to: 0.8 * vmin, delay: 0.04))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(edge)
-                InviteCard(content: content, ink: ink, vmin: vmin).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { card = $0 }
+                InviteCard(content: content, ink: ink, vmin: vmin, room: box.size.width - 2 * edge).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { card = $0 }
                     .modifier(Entrance(isIn: hasFoot, from: 1.8 * vmin, to: 1.2 * vmin, delay: 0.08))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(edge)
             }
@@ -227,6 +227,8 @@ private struct ClockText: View {
 /// zone of the QR code. From dusk only the QR code stands on paper and the words on smoked glass.
 private struct InviteCard: View {
     let content: FaceContent, ink: FaceInk, vmin: CGFloat
+    /// How much there is for it and for the time beside it.
+    let room: CGFloat
     /// Of its corners, in hundredths of the display's shorter side.
     static let radius = 2.8
 
@@ -240,7 +242,8 @@ private struct InviteCard: View {
         // A module is 1/180 of the display's shorter side, six pixels at 1080, and always whole pixels: a camera reads
         // edges. A longer link has more modules, and they get smaller before the card would take over the corner.
         let dots = max(2, min((vmin / 1.8 * scale).rounded(), (32 * vmin / modules * scale).rounded(.down))), m = dots / scale, pad = 4 * m
-        let isWide = content.card == .wide && matrix != nil, radius = Self.radius * vmin
+        // A display too narrow for the time beside a wide card gets the tall one.
+        let isWide = content.card == .wide && matrix != nil && (modules + 53) * m + (content.showsDate ? 51 : 45) * vmin <= room, radius = Self.radius * vmin
         let layout = isWide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
             if let matrix {
