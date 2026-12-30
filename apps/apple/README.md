@@ -1,8 +1,10 @@
 # Contrail for Apple TV, Mac, iPhone and iPad
 
-![Five screens of the app for iPhone: what to share, a code being typed at sunset, the display's question, a shared screen, and a film in the dark appearance](../../docs/apple/iphone.webp)
+![Five screens of the app for iPhone: the displays it knows, a code being typed in the evening light, the display's question, a shared screen, and a film in the dark appearance](../../docs/apple/iphone.webp)
 
-![An iPad that controls a film, and an iPad that is a display](../../docs/apple/ipad.webp)
+![An iPad that controls a film, and an iPad that is a display at sunset](../../docs/apple/ipad.webp)
+
+![A Mac that is a display, and the panel of the Mac app with three displays to choose from](../../docs/apple/mac.webp)
 
 One Xcode project, made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `project.yml`, and one Swift package, `ContrailKit`, that the apps share.
 
