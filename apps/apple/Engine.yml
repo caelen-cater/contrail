@@ -5,3 +5,7 @@ targets:
     sources:
       - { path: ContrailGL/build/metal, group: Engine }
       - { path: ContrailGL/build/engine, type: folder, buildPhase: resources, group: Engine }
+    settings:
+      base:
+        # Translated programs have values that nobody uses, and the compiler would name them all.
+        MTL_COMPILER_FLAGS: -w
