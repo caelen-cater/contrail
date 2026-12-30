@@ -82,8 +82,11 @@ case "triangle":
     try save("triangle")
 case "parts":
     let wrong = machine.queue.sync { () -> String in var text = "nothing was drawn"; machine.inside { text = $0.call("small", card: true, [programs])?.toString() ?? text }; return text }
-    if !wrong.isEmpty { print("error: not as in a browser:\n\(wrong)"); exit(1) }
-    print("all small things are as in a browser")
+    // The card that GitHub's Macs with an Intel processor show their guests belongs to no family at all. It leaves out the smallest level of a
+    // picture with halves, and a depth that is wiped and not drawn on. Every other one does both, and the sky needs neither.
+    let isOdd = !families.contains { device.supportsFamily($0.1) }
+    if wrong.isEmpty { print("all small things are as in a browser") } else { print("\(isOdd ? "known of this card" : "error: not as in a browser"):\n\(wrong)") }
+    if !wrong.isEmpty, !isOdd || wrong.split(separator: "\n").count > 3 { exit(1) }
 case "sky":
     try begin(words[4], size(words[5]), without: words.count > 7 ? words[7] : "")
     for shot in words[6].split(separator: ",") {
