@@ -24,11 +24,11 @@ const TEXTS = {
 export const EXTRA = Object.entries(TEXTS).map(([name, [vertex, fragment]]) => ({ vertex, fragment, name: `part: ${name}` }))
 
 /** The maps of the land as pictures, in rows: those of `names`, each with its layers from the smallest land to the largest. */
-export function maps(gl, world, names = { heights: 0.004, facts: 0.02, slopes: 2, useful: 1, woods: 1, surface: 0.004, shades: 0.1 }) {
+export function maps(gl, world, names = { heights: 0.004, facts: 0.02, slopes: 2, useful: 1, woods: 1, surface: 0.004, 'trees.book': 1, 'trees.ways': 1 }) {
   const p = gl.createProgram(); for (const [i, type] of [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].entries()) { const s = gl.createShader(type); gl.shaderSource(s, TEXTS.layer[i]); gl.compileShader(s); gl.attachShader(p, s) }
   gl.linkProgram(p); gl.useProgram(p); const at = name => gl.getUniformLocation(p, name), list = Object.entries(names), w = gl.drawingBufferWidth / 5, h = gl.drawingBufferHeight / list.length
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true); gl.bindVertexArray(null); gl.uniform1i(at('stack'), 0); gl.activeTexture(gl.TEXTURE0)
-  list.forEach(([name, by], row) => { for (let n = 0; n < 5; n++) { gl.viewport(Math.round(n * w), Math.round((list.length - 1 - row) * h), Math.round(w), Math.round(h)); gl.bindTexture(gl.TEXTURE_2D_ARRAY, world[name].texture); gl.uniform1f(at('n'), n); gl.uniform1f(at('by'), by); gl.drawArrays(gl.TRIANGLES, 0, 3) } })
+  list.forEach(([name, by], row) => { for (let n = 0; n < 5; n++) { gl.viewport(Math.round(n * w), Math.round((list.length - 1 - row) * h), Math.round(w), Math.round(h)); gl.bindTexture(gl.TEXTURE_2D_ARRAY, name.split('.').reduce((it, key) => it[key], world).texture); gl.uniform1f(at('n'), n); gl.uniform1f(at('by'), by); gl.drawArrays(gl.TRIANGLES, 0, 3) } })
 }
 
 /** @returns {{ name: string, got: string, wanted: string }[]} what is not as it should be */
@@ -103,6 +103,10 @@ export function parts(gl) {
   gl.uniform1f(at('far'), -0.8); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1); is('and what lies before it is', read(0, 0), [128, 128, 0, 255]); gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST)
   into(d); at = use('shade'); gl.uniform1i(at('depth'), 0); gl.bindTexture(gl.TEXTURE_2D, depth); gl.viewport(0, 0, 4, 4); whole(); is('a depth that is compared, between four pixels', read(0, 0), [191, 128, 0, 255])
   gl.enable(gl.DEPTH_TEST); into(b); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0); gl.clearDepth(0.5); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); into(d); whole(); is('and hides what is further', read(0, 0), [255, 0, 0, 255])
+  // New memory is empty, and a depth that nobody has wiped is far away. Whoever wipes it while it may not be written wipes nothing.
+  const fresh = gl.createRenderbuffer(), new_ = make(gl.RGBA8, 4, 4); into(new_); gl.bindRenderbuffer(gl.RENDERBUFFER, fresh); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 4, 4); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, fresh)
+  gl.clearDepth(0); gl.depthMask(false); gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthMask(true); gl.clearDepth(1); gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(list); at = use('box'); gl.uniform1f(at('far'), 0.5); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1); gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST)
+  is('a depth that nobody has wiped', read(0, 0), [128, 128, 0, 255]); is('and a new picture', read(3, 0), [0, 0, 0, 0])
   const many = gl.createFramebuffer(), buffer = gl.createRenderbuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, many); gl.bindRenderbuffer(gl.RENDERBUFFER, buffer); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.RGBA8, 4, 4); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, buffer)
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); at = use('flat'); gl.uniform4f(at('tone'), 1, 1, 1, 1); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 4, 2); whole(); gl.disable(gl.SCISSOR_TEST)
   const to = into(b); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to); gl.blitFramebuffer(0, 0, 4, 4, 0, 0, 4, 4, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, to); is('several samples become one', read(0, 1), [255, 255, 255, 255]); is('the right way up', read(0, 2), [0, 0, 0, 255])

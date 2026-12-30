@@ -6,6 +6,11 @@ final class Image {
     var format = Names.format(32856)
     /// 0 is flat, 1 a volume, 2 a stack.
     var kind = 0
+    /// Levels and layers in which something stands. WebGL promises that new memory is empty, and Metal does not.
+    private var filled: Set<Int> = []
+    /// Something comes into a level of a layer. Gives back whether there was nothing before.
+    @discardableResult func fill(_ level: Int, _ layer: Int) -> Bool { filled.insert(level << 16 | max(0, layer)).inserted }
+    func empty() { filled = [] }
     // As WebGL has them before anybody says otherwise.
     private var smaller: Int32 = 9986, larger: Int32 = 9729, wraps: [Int32] = [10497, 10497, 10497], compares: Int32 = 0, compare: Int32 = 515, sharp: Int32 = 1
     private var kept: MTLSamplerState?

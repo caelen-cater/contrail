@@ -193,7 +193,10 @@ public final class Card {
             case .parameter: images[w[0]]?.set(w[1], w[2]); i += 4
             case .pixels: write(w); i += 12
             case .mips:
-                if let texture = images[w[0]]?.texture, texture.mipmapLevelCount > 1 { copying().generateMipmaps(for: texture) }
+                if let own = images[w[0]], let texture = own.texture, texture.mipmapLevelCount > 1 {
+                    copying().generateMipmaps(for: texture)
+                    for level in 1..<texture.mipmapLevelCount { for layer in 0..<max(texture.arrayLength, texture.depth >> level) { own.fill(level, layer) } }
+                }
                 i += 2
             case .copy: copy(w); i += 10
             case .drop: drop(w[0], w[1]); i += 3
@@ -221,6 +224,7 @@ public final class Card {
                 let own = image(w[0])
                 own.format = Names.format(w[2])
                 own.texture = sampled(own.format.metal, Int(w[3]), Int(w[4]), Int(w[1]))
+                own.empty()
                 i += 6
             case .blit: copyFrame(w); i += 11
             case .draw:
@@ -322,6 +326,7 @@ public final class Card {
         shape.usage = [.shaderRead, .renderTarget]
         shape.storageMode = .private
         own.texture = device.makeTexture(descriptor: shape)
+        own.empty()
         if own.texture == nil { log("error: no room for a picture of \(w[4]) by \(w[5]) by \(w[6])") }
     }
 
@@ -334,6 +339,7 @@ public final class Card {
             Halves.from(memory.contents().assumingMemoryBound(to: Float.self), into: halves.contents().assumingMemoryBound(to: UInt16.self), count: all * own.format.parts)
             source = halves
         } else if bytes < all * own.format.bytes { return log("error: \(bytes) bytes are too few for a picture of \(width) by \(height) by \(depth)") }
+        for i in 0..<depth { own.fill(level, own.kind == 0 ? 0 : Int(w[4]) + i) }
         let row = width * own.format.bytes, encoder = copying()
         if own.kind == 1 {
             encoder.copy(from: source, sourceOffset: 0, sourceBytesPerRow: row, sourceBytesPerImage: row * height, sourceSize: MTLSize(width: width, height: height, depth: depth), to: texture, destinationSlice: 0, destinationLevel: level, destinationOrigin: MTLOrigin(x: Int(w[2]), y: Int(w[3]), z: Int(w[4])))
@@ -347,6 +353,7 @@ public final class Card {
     /// From what is being read into a layer of a volume or a stack.
     private func copy(_ w: UnsafePointer<Int32>) {
         guard let own = images[w[0]], let to = own.texture, let spot = from.spots.first, let image = spot.image, let texture = image.texture else { return }
+        own.fill(Int(w[1]), Int(w[4]))
         copying().copy(
             from: texture, sourceSlice: image.kind == 2 ? spot.layer : 0, sourceLevel: spot.level, sourceOrigin: MTLOrigin(x: Int(w[5]), y: Int(w[6]), z: image.kind == 1 ? spot.layer : 0),
             sourceSize: MTLSize(width: Int(w[7]), height: Int(w[8]), depth: 1),
@@ -486,16 +493,17 @@ public final class Card {
             guard let image = frame.spots[at].image, let texture = image.texture else { continue }
             let to = shape.colorAttachments[at]!
             describe(frame.spots[at], to)
-            if let colour = frame.wiped[at] { to.loadAction = .clear; to.clearColor = colour } else { to.loadAction = covers ? .dontCare : .load }
+            let isEmpty = image.fill(frame.spots[at].level, frame.spots[at].layer)
+            if let colour = frame.wiped[at] { to.loadAction = .clear; to.clearColor = colour } else { to.loadAction = covers ? .dontCare : isEmpty ? .clear : .load; to.clearColor = MTLClearColor() }
             to.storeAction = .store
             passShape.colours[at] = texture.pixelFormat
             passShape.samples = texture.sampleCount
             passSize = (min(passSize.0, max(1, texture.width >> frame.spots[at].level)), min(passSize.1, max(1, texture.height >> frame.spots[at].level)))
         }
-        if let texture = frame.spots[8].image?.texture {
-            let to = shape.depthAttachment!
+        if let image = frame.spots[8].image, let texture = image.texture {
+            let to = shape.depthAttachment!, isEmpty = image.fill(frame.spots[8].level, frame.spots[8].layer)
             describe(frame.spots[8], to)
-            if let depth = frame.wipedDepth { to.loadAction = .clear; to.clearDepth = depth } else { to.loadAction = .load }
+            if let depth = frame.wipedDepth { to.loadAction = .clear; to.clearDepth = depth } else { to.loadAction = isEmpty ? .clear : .load; to.clearDepth = 1 }
             to.storeAction = .store
             passShape.depth = texture.pixelFormat
             passShape.samples = texture.sampleCount
@@ -645,7 +653,8 @@ public final class Card {
         let source = from.spots[colour ? 0 : 8]
         guard let image = source.image?.texture else { return }
         if image.sampleCount > 1 {
-            guard let to = into.spots[colour ? 0 : 8].image?.texture else { return }
+            guard let own = into.spots[colour ? 0 : 8].image, let to = own.texture else { return }
+            own.fill(0, 0)
             let shape = MTLRenderPassDescriptor(), at: MTLRenderPassAttachmentDescriptor = colour ? shape.colorAttachments[0] : shape.depthAttachment
             at.texture = image
             at.loadAction = .load
@@ -657,6 +666,8 @@ public final class Card {
         }
         let size = (Int(w[2] - w[0]), Int(w[3] - w[1])), wanted = (Int(w[6] - w[4]), Int(w[7] - w[5]))
         guard let to = into.spots[colour ? 0 : 8].image?.texture else { return }
+        let spot = into.spots[colour ? 0 : 8]
+        spot.image?.fill(spot.level, spot.layer)
         if size == wanted, to.pixelFormat == image.pixelFormat {
             flushWipe(into)
             copying().copy(from: image, sourceSlice: 0, sourceLevel: source.level, sourceOrigin: MTLOrigin(x: Int(w[0]), y: Int(w[1]), z: 0), sourceSize: MTLSize(width: size.0, height: size.1, depth: 1), to: to, destinationSlice: 0, destinationLevel: into.spots[0].level, destinationOrigin: MTLOrigin(x: Int(w[4]), y: Int(w[5]), z: 0))
