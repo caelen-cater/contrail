@@ -56,6 +56,14 @@ final class Done: @unchecked Sendable {
     func last(_ query: Int32) { lock.lock(); timed[query, default: (0, 0, false)].last = true; lock.unlock() }
     func time(of query: Int32) -> Double { lock.lock(); defer { lock.unlock() }; guard let one = timed[query], one.last, one.open == 0 else { return -1 }; return one.sum * 1e9 }
     func forget(_ id: Int32) { lock.lock(); fences[id] = nil; timed[id] = nil; lock.unlock() }
+    /// A picture is finished with this command buffer.
+    func shows(_ buffer: MTLCommandBuffer) {
+        lock.lock(); shown += 1; lock.unlock()
+        buffer.addCompletedHandler { [self] _ in lock.lock(); shown -= 1; lock.unlock() }
+    }
+    /// How many pictures the card has been told and not finished yet.
+    var pictures: Int { lock.lock(); defer { lock.unlock() }; return shown }
+    private var shown = 0
     /// Until the card is done with this one of all command buffers, counted from 1.
     func wait(until which: Int) { lock.lock(); while finished < which { lock.wait() }; lock.unlock() }
     /// Until no more than so many command buffers are on their way.
@@ -64,7 +72,6 @@ final class Done: @unchecked Sendable {
     /// Seconds that the card has worked in all.
     private var worked = 0.0
     var seconds: Double { lock.lock(); defer { lock.unlock() }; return worked }
-    var waiting: Int { lock.lock(); defer { lock.unlock() }; return number - finished }
 }
 
 enum Halves {

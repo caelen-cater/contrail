@@ -122,8 +122,8 @@ public final class Card {
 
     /// Seconds that the card has worked until now.
     public var seconds: Double { done.seconds }
-    /// How many command buffers it has not finished yet.
-    public var waiting: Int { done.waiting }
+    /// How many pictures it has been told and has not finished yet.
+    public var waiting: Int { done.pictures }
 
     /// Lets the card finish what it has been told, and waits for it.
     public func settle() { commit(); done.waitForAll() }
@@ -242,6 +242,7 @@ public final class Card {
                 let buffer = commands()
                 endPass(); endCopying()
                 shown(screen.texture!, buffer)
+                done.shows(buffer)
                 commit()
                 i += 1
             case .keep: keep(); i += 1
@@ -429,7 +430,7 @@ public final class Card {
         memory.end()
         buffer.commit()
         // A long queue would count against the time that the system gives each of them, and nobody but the script waits here.
-        done.wait(for: together == 0 ? 0 : 4)
+        done.wait(for: together == 0 ? 0 : 8)
     }
 
     private func copying() -> MTLBlitCommandEncoder {

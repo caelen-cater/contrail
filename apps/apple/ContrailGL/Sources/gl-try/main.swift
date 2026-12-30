@@ -2,6 +2,7 @@
 //
 //   gl-try <folder of tools/make.mjs, with try/engine.metallib> <where the pictures go> triangle
 //   gl-try … parts
+//   gl-try … film <quality> <width>x<height> <shot> [<seconds>]      every picture of it, thirty a second
 //   gl-try … page <width>x<height> <view>:<code>,<cloud>,<wind>:<hour> [<seconds>]     the whole page of a display, as an Apple TV runs it
 //   gl-try … nojit page …, or any other: without a compiler for JavaScript, which Apple TV has not
 //   gl-try … but ground+trees_found sky …: without what these programs draw
@@ -43,16 +44,17 @@ if each {
 }
 let programs = try String(contentsOf: file("engine/programs.json"), encoding: .utf8)
 
-func save(_ name: String) throws {
+func save(_ name: String, quality: Double? = nil) throws {
     let (width, height, bytes) = card.picture(), row = width * 4
     var upright = [UInt8](repeating: 255, count: bytes.count)
     for y in 0..<height { upright.replaceSubrange((y * row)..<((y + 1) * row), with: bytes[((height - 1 - y) * row)..<((height - y) * row)]) }
     for i in stride(from: 3, to: upright.count, by: 4) { upright[i] = 255 }
     let picture = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: CGDataProvider(data: Data(upright) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
-    let to = CGImageDestinationCreateWithURL(out.appending(path: "\(name).png") as CFURL, UTType.png.identifier as CFString, 1, nil)!
-    CGImageDestinationAddImage(to, picture, nil)
+    let end = quality == nil ? "png" : "jpg", type: UTType = quality == nil ? .png : .jpeg
+    let to = CGImageDestinationCreateWithURL(out.appending(path: "\(name).\(end)") as CFURL, type.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(to, picture, quality.map { [kCGImageDestinationLossyCompressionQuality: $0] as CFDictionary })
     CGImageDestinationFinalize(to)
-    print("saved \(name).png")
+    if quality == nil { print("saved \(name).png") }
 }
 func size(_ word: String) -> (Int, Int) { let parts = word.split(separator: "x").compactMap { Int($0) }; return (parts[0], parts[1]) }
 
@@ -102,7 +104,7 @@ case "pace":
                 let before = machine.worked
                 machine.inside { $0.call("draw", [shot, 20 / 30 + Double(i) / 30]) }
                 script.append(machine.worked.script - before.script); swift.append(machine.worked.card - before.card)
-                while card.waiting > 2 { usleep(300) }
+                while card.waiting > 1 { usleep(300) }
             }
         }
         card.settle()
@@ -111,6 +113,15 @@ case "pace":
         print(String(format: "%@ %@: script %.1f ms in the middle (nine in ten %.1f, worst %.1f), Swift %.1f (%.1f, %.1f), card %.1f, from frame to frame %.1f, %d draws", shot, words[4], script[frames / 2], script[frames * 9 / 10], script.last!, swift[frames / 2], swift[frames * 9 / 10], swift.last!, (card.seconds - seconds) * 1000 / Double(frames), all, (card.draws - draws) / frames))
         try save("pace-\(shot)")
     }
+case "film":
+    try begin(words[4], size(words[5]))
+    let name = words[6], frames = Int((words.count > 7 ? Double(words[7])! : 4) * 30)
+    try FileManager.default.createDirectory(at: out.appending(path: name), withIntermediateDirectories: true)
+    for i in 0..<frames {
+        machine.queue.sync { machine.inside { $0.call("draw", [name, Double(i) / 30]) } }
+        try save("\(name)/\(String(format: "%04d", i))", quality: 0.92)
+    }
+    print("\(frames) frames of \(name)")
 case "page":
     let (width, height) = size(words[4]), seconds = words.count > 6 ? Double(words[6])! : 20, asked = words[5].split(separator: ":"), weather = asked[1].split(separator: ",").compactMap { Double($0) }
     nonisolated(unsafe) var heard = "", isShown = false, isOver = false
@@ -132,7 +143,7 @@ case "page":
     while !isOver, since == nil ? Date().timeIntervalSince(from) < 240 : Date().timeIntervalSince(since!) < seconds {
         let next = Date().addingTimeInterval(1 / 30)
         machine.queue.sync {
-            guard machine.waiting < 3 else { return }
+            guard machine.waiting < 2 else { return }
             let before = machine.worked
             machine.inside { $0.turn() }
             if since != nil { turns.append(machine.worked.script - before.script); swift.append(machine.worked.card - before.card) }

@@ -143,7 +143,7 @@ private final class Work: @unchecked Sendable {
         // A turn that comes while the last one is still at work is left out.
         guard lock.withLock({ if isBusy { return false }; isBusy = true; return true }) else { return }
         queue.async { [self] in
-            if !isOver, let machine, machine.waiting < 3 { machine.inside { $0.turn() } }
+            if !isOver, let machine, machine.waiting < 2 { machine.inside { $0.turn() } }
             lock.withLock { isBusy = false }
         }
     }
