@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Some of the jobs: mac, tv, phone, sky, window, linux, next, threads, memory, speed. With intel, phone and sky run on the Macs that GitHub has more of'
+        description: 'Some of the jobs: mac, tv, living, phone, sky, window, linux, next, threads, memory, speed. With intel, phone and sky run on the Macs that GitHub has more of'
         default: ''
 
 permissions:

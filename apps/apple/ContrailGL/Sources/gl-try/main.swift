@@ -139,22 +139,26 @@ case "page":
         machine.inside { $0.call("tell", [#"{"do":"run","on":true,"width":\#(width)}"#]) }
         machine.inside { $0.call("tell", [order]) }
     }
-    var turns: [Double] = [], swift: [Double] = [], since: Date?, seconds0 = 0.0, count = 0
+    var turns: [Double] = [], swift: [Double] = [], since: Date?, seconds0 = 0.0, count = 0, leftOut = 0
+    // An ordinary wait takes half as long again on a machine with little to do.
+    let turning = DispatchSemaphore(value: 0), clock = DispatchSource.makeTimerSource(flags: .strict, queue: DispatchQueue(label: "turns", qos: .userInteractive))
+    clock.schedule(deadline: .now(), repeating: 1 / 30, leeway: .microseconds(200))
+    clock.setEventHandler { turning.signal() }
+    clock.resume()
     while !isOver, since == nil ? Date().timeIntervalSince(from) < 240 : Date().timeIntervalSince(since!) < seconds {
-        let next = Date().addingTimeInterval(1 / 30)
+        turning.wait()
         machine.queue.sync {
-            guard machine.waiting < 2 else { return }
+            guard machine.waiting < 2 else { if since != nil { leftOut += 1 }; return }
             let before = machine.worked
             machine.inside { $0.turn() }
             if since != nil { turns.append(machine.worked.script - before.script); swift.append(machine.worked.card - before.card) }
         }
         if isShown, since == nil { since = Date(); seconds0 = card.seconds; count = card.draws; print(String(format: "shown after %.1f s, %d pipelines in %.1f s", Date().timeIntervalSince(from), card.ready.count, card.ready.seconds)) }
-        usleep(UInt32(max(0, next.timeIntervalSinceNow) * 1e6))
     }
     if let since, !turns.isEmpty {
         let passed = Date().timeIntervalSince(since), n = turns.count
         turns.sort(); swift.sort()
-        print(String(format: "page: %.1f turns a second, script %.1f ms in the middle (mean %.1f, nine in ten %.1f, worst %.1f), Swift %.1f (%.1f, %.1f), card %.1f ms a turn, %d draws", Double(n) / passed, turns[n / 2], turns.reduce(0, +) / Double(n), turns[n * 9 / 10], turns[n - 1], swift[n / 2], swift[n * 9 / 10], swift[n - 1], (card.seconds - seconds0) * 1000 / Double(n), (card.draws - count) / n))
+        print(String(format: "page: %.1f turns a second, %d left out, script %.1f ms in the middle (mean %.1f, nine in ten %.1f, worst %.1f), Swift %.1f (%.1f, %.1f), card %.1f ms a turn, %d draws", Double(n) / passed, leftOut, turns[n / 2], turns.reduce(0, +) / Double(n), turns[n * 9 / 10], turns[n - 1], swift[n / 2], swift[n * 9 / 10], swift[n - 1], (card.seconds - seconds0) * 1000 / Double(n), (card.draws - count) / n))
     } else { print("error: nothing was shown, and the last word was \(heard)"); mistakes += 1 }
     machine.queue.sync { card.settle() }
     try save("page-\(asked[0])-\(Int(weather[0]))-\(asked[2])")

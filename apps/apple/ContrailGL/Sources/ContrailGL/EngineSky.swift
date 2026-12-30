@@ -143,9 +143,21 @@ private final class Work: @unchecked Sendable {
         // A turn that comes while the last one is still at work is left out.
         guard lock.withLock({ if isBusy { return false }; isBusy = true; return true }) else { return }
         queue.async { [self] in
-            if !isOver, let machine, machine.waiting < 2 { machine.inside { $0.turn() } }
+            if !isOver, let machine, machine.waiting < 2 { machine.inside { $0.turn() }; tellPace(machine) } else { pace.leftOut += 1 }
             lock.withLock { isBusy = false }
         }
+    }
+
+    private var pace = (since: DispatchTime.now(), turns: 0, leftOut: 0, script: 0.0)
+    /// Now and then, for whoever reads the log of a debug build.
+    private func tellPace(_ machine: Machine) {
+        pace.turns += 1
+        let seconds = Double(DispatchTime.now().uptimeNanoseconds - pace.since.uptimeNanoseconds) / 1e9
+        guard seconds > 10 else { return }
+        #if DEBUG
+        print(String(format: "sky: %.1f turns a second, %d left out, the script %.1f ms in each", Double(pace.turns) / seconds, pace.leftOut, (machine.worked.script - pace.script) / Double(pace.turns)))
+        #endif
+        pace = (.now(), 0, 0, machine.worked.script)
     }
 
     func close() {

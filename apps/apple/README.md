@@ -10,7 +10,7 @@ One Xcode project, made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) fro
 
 | App | What it is for | State |
 | --- | --- | --- |
-| `TV/` | A display: the home screen, the question about somebody new, films, streams, pictures, files and mirrors, settings with the remote | Runs in the simulator, and passes the conformance suite there. The Mac app, the app for iPhone and the page that sends have cast everything to it. Not yet tried on an Apple TV |
+| `TV/` | A display: the home screen, the question about somebody new, films, streams, pictures, files and mirrors, settings with the remote | Runs in the simulator, and passes the conformance suite there. The Mac app, the app for iPhone and the page that sends have cast everything to it. Its living sky is drawn there too. Not yet tried on an Apple TV |
 | `Mac/` | Shares a screen, a window, an app, a link or a file from the menu bar, and can be a display itself | Runs on GitHub's Macs, passes the conformance suite in both roles, and has cast everything to an Apple TV, an iPad and the receiver for Linux. The system's picker needs a person, so sharing a real screen has not been tried: the tests share a picture and a tone made for it |
 | `Phone/` | iPhone and iPad: shares the screen, photos, films, files, the camera and links, scans and takes typed codes, controls what is on, and can be a display itself. `Broadcast/` sends the screen before iOS 27, and `Share/` is "Send to Contrail" in the share sheet of other apps | Runs in the simulators of an iPhone and an iPad, passes the conformance suite there in both roles, and has cast everything to an Apple TV, a Mac and the receiver for Linux. A simulator has no camera and cannot send its screen, so the scanner, the camera, both ways to send the screen and the extension in `Broadcast/` have not run yet: that takes a real iPhone |
 
@@ -96,11 +96,23 @@ It is the one of every other display, and nothing of it is kept here. `scripts/s
 | --- | --- | --- |
 | Finished pictures of a display, for every weather and from two places | `apps/receiver-linux/ui/screens/sky/stills` | On every display, at once |
 | Quiet pictures of a fair sky | `apps/web/skies` | Behind the app's own screens on an iPhone and an iPad, and in the small picture of a display on both and on a Mac. They stay pictures: words and a card stand on them, and a device in the hand has better uses for its battery |
-| The living sky: a page, the scene that all displays have, and the engine | `apps/android/shared/src/main/assets/sky`, `apps/receiver-linux/ui/screens/sky/scene` and `sky/src` | On an iPhone, an iPad and a Mac as a display, a few seconds after the picture |
+| The living sky: a page, the scene that all displays have, and the engine | `apps/android/shared/src/main/assets/sky`, `apps/receiver-linux/ui/screens/sky/scene` and `sky/src` | As a display, a few seconds after the picture: in a web view on an iPhone, an iPad and a Mac, and without one on an Apple TV |
 
 `SkyStage` decides, and `SkyView` shows. The living sky comes out from behind its picture when the device has 3 GB of memory, is neither saving its battery nor too hot, when nobody has asked for less motion, and when its graphics card keeps up, which the page finds out by itself. When one of these changes the picture comes back first, and then the page is closed. It is closed for a cast as well, and when the app is in the background. A card that was too slow is not asked again until the app or the system is another one.
 
 `SkyWindow` is the web view. It is given one folder of the app under an address of its own, with a policy that forbids everything else, so it has no way to a network. It takes no touches and no keys, and talks to the app over one message port, in the words of `page.js`.
+
+An Apple TV has no web view. There the same page and the same engine run in JavaScriptCore, and [`ContrailGL`](ContrailGL) draws with Metal what they ask WebGL for. Its programs are translated when the app is built, so that has to be made once, and again after a change of the sky:
+
+```bash
+brew install glslang spirv-cross
+```
+
+```bash
+bun apps/apple/ContrailGL/tools/make.mjs && apps/apple/scripts/generate.sh
+```
+
+An Apple TV app that was built without it shows the finished pictures only.
 
 The numbers of the finished pictures (`Sun`, `SkyWorld`, `SkyStills`, `SkyLook`, `Ink`) are held to the display for Linux by `ContrailSkyTests`, which reads the answers that `node apps/android/tools/sky.mjs` has written down.
 
@@ -122,7 +134,7 @@ They run the conformance suite against the apps, cast an MP4, a stream, a pictur
 
 `scripts/try-linux.sh <contrail-receiver>` casts all of that to the [receiver for Linux](../receiver-linux), from the Mac app, from an iPhone's simulator and from the page that sends, and lets two of them control one film. GitHub's Macs are too small for a simulator beside a Linux, and the part with the iPhone passes there on some days only, so it runs when somebody asks for it: `gh workflow run apple.yml -f only=linux`. The display is a Linux inside of your Mac, for which it wants [Lima](https://lima-vm.io), and the program is one that was built on Ubuntu 24.04 for the same processor. `scripts/try-memory.sh` measures what the extension in `Broadcast/` takes, in a program of its own.
 
-`scripts/try-sky.sh` is for the living sky, which all the others leave out: on the Mac, an iPad and an iPhone it waits until the sky is there, tries to reach a network and other files from its page, sees that it is gone while a film plays, and that it comes back.
+`scripts/try-sky.sh` is for the living sky, which all the others leave out: on the Mac, an iPad and an iPhone it waits until the sky is there, tries to reach a network and other files from its page, sees that it is gone while a film plays, and that it comes back. `scripts/try-tv-sky.sh` does the same with an Apple TV's simulator, in five weathers and hours.
 
 Debug builds take commands on a port of their own machine when they are started with `CONTRAIL_PUPPET=9100`: `bun scripts/tell.ts 9100 state`. `Staged.swift` lists what else can be set, such as `CONTRAIL_HOUR=18.5` for a home screen in the evening. Release builds have none of it.
 

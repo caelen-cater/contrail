@@ -282,7 +282,7 @@ public final class SkyStage {
             note("\(card ?? ""), about \(Int(word.cost ?? 0)) ms for a frame")
         case "note":
             (step, cost) = (word.step ?? step, word.cost ?? cost)
-            note("\(word.mode ?? "making it"), step \(step), \(cost) ms")
+            note("\(word.mode ?? "making it"), step \(step), \(cost) ms\(word.pace.map { $0 > 0 ? ", a picture every \(Int($0)) ms" : "" } ?? "")")
             if isLiving, isPlain { leave("plain", Self.plain) }
         case "look":
             guard let seen = word.look?.seen(sunHeight: moment.sun.height) else { return }

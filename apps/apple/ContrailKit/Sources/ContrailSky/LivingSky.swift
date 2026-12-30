@@ -110,5 +110,7 @@ struct SkyWord: Decodable {
     let what: String
     let card, step, mode, why, detail: String?
     let cost: Double?
+    /// Milliseconds from one picture to the next.
+    let pace: Double?
     let look: Look?
 }
