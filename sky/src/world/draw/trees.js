@@ -183,7 +183,7 @@ export class Trees {
     gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 1, 2, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(1, 1); gl.bindVertexArray(null)
   }
-  set(list) { this.list = list; this.some = new Float32Array(list.length) }
+  set(list) { this.list = list; this.some = new Float32Array(list.length); this.dark = new Float32Array(list.length) }
   /** Draws the pages that are still empty. One tree takes a few milliseconds. */
   ready(count = 4) {
     const { gl } = this
@@ -224,20 +224,24 @@ export class Trees {
     return patches.length * 128
   }
   /** What single trees throw on the ground. Drawn right after it: it only makes darker what is there. */
-  shadows(values, planes, ring) {
-    const { gl, list, some } = this, [ex, ey, ez] = values.eye; let a = 0
-    if (values.sunTo[1] < 0.02) return
-    for (let i = 0; i < list.length; i += 4) { const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey; if (x * x + y * y + z * z > ring[0] ** 2 || !inside(planes, x, y, z, 90)) continue; for (let k = 0; k < 4; k++) some[a++] = list[i + k] }
+  shadows(values, view, ring) {
+    const { gl, dark } = this; if (values.sunTo[1] < 0.02) return
+    const { count, patches } = view.shadows ??= this.searchShadows(values, view.planes, ring)
     const all = { ...values, book: this.book, nearTree: [-2, -1] }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -10)
     gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
-    if (a) { this.listedShadow.use().set(all); gl.bufferData(gl.ARRAY_BUFFER, some.subarray(0, a), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, a / 4) }
-    this.foundShadow.use().set(all); this.scatter(this.foundShadow, this.patches(values, planes, 7.5, ring[0], 0, 60), [7.5, 0, ring[0], 0])
+    if (count) { this.listedShadow.use().set(all); gl.bufferData(gl.ARRAY_BUFFER, dark.subarray(0, count), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count / 4) }
+    this.foundShadow.use().set(all); this.scatter(this.foundShadow, patches, [7.5, 0, ring[0], 0])
     gl.bindVertexArray(null); gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND)
   }
-  draw(values, planes, ring) {
-    const { gl, list, some } = this, [ex, ey, ez] = values.eye; let a = 0, count = 0
-        const all = { ...values, book: this.book, ways: this.ways }
+  searchShadows(values, planes, ring) {
+    const { list, dark } = this, [ex, ey, ez] = values.eye, y = 20 + values.fall - ey; let count = 0
+    for (let i = 0; i < list.length; i += 4) { const x = list[i] - ex, z = list[i + 1] - ez; if (x * x + y * y + z * z > ring[0] ** 2 || !inside(planes, x, y, z, 90)) continue; for (let k = 0; k < 4; k++) dark[count++] = list[i + k] }
+    return { count, patches: this.patches(values, planes, 7.5, ring[0], 0, 60) }
+  }
+  /** Which trees of the list are in the picture, and which squares of the grids. */
+  search(values, planes, ring) {
+    const { list, some } = this, [ex, ey, ez] = values.eye; let a = 0
     const close = [[], [], [], []], nearTree = values.nearTree
     for (let i = 0; i < list.length; i += 4) {
       const x = list[i] - ex, z = list[i + 1] - ez, y = 20 + values.fall - ey, d = Math.sqrt(x * x + y * y + z * z)
@@ -247,16 +251,21 @@ export class Trees {
       if (d < nearTree[0] * reach - 8) continue
       some[a++] = list[i]; some[a++] = list[i + 1]; some[a++] = list[i + 2] * Math.min(1, (ring[0] * 3 - d) / ring[0] * 1.5); some[a++] = list[i + 3]
     }
+    // Rings: single trees, larger ones further out, and hedges close by
+    const rings = [[7.5, 0, ring[0], 0], [30, 1, ring[1], ring[0] * 0.9], [3.4, 2, ring[0] * 0.42, 0]].map(one => ({ one, patches: this.patches(values, planes, one[0], one[2], one[3]) }))
+    return { count: a, close: close.map(ones => new Float32Array(ones)), rings }
+  }
+  draw(values, view, ring) {
+    const { gl, some } = this, { count: a, close, rings } = view.trees ??= this.search(values, view.planes, ring), all = { ...values, book: this.book, ways: this.ways }; let count = 0
     gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
     if (a) { this.listed.use().set(all); gl.bufferData(gl.ARRAY_BUFFER, some.subarray(0, a), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, a / 4); count += a / 4 }
     this.near.use().set(all)
     for (const [kind, ones] of close.entries()) if (ones.length && this.grown[kind]) {
-      gl.bindVertexArray(this.grown[kind].array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ones), gl.STREAM_DRAW); gl.uniform1f(this.near.at('bush'), kind === 3 ? 1 : 0)
+      gl.bindVertexArray(this.grown[kind].array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, ones, gl.STREAM_DRAW); gl.uniform1f(this.near.at('bush'), kind === 3 ? 1 : 0)
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.grown[kind].count, ones.length / 4); count += ones.length / 4
     }
     this.found.use().set(all)
-    // Rings: single trees, larger ones further out, and hedges close by
-    for (const [cell, what, far, near] of [[7.5, 0, ring[0], 0], [30, 1, ring[1], ring[0] * 0.9], [3.4, 2, ring[0] * 0.42, 0]]) count += this.scatter(this.found, this.patches(values, planes, cell, far, near), [cell, what, far, near])
+    for (const { one, patches } of rings) count += this.scatter(this.found, patches, one)
     gl.bindVertexArray(null)
     return count
   }

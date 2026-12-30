@@ -98,8 +98,9 @@ export class Houses {
   set(houses) {
     this.list = houses; this.near = new Float32Array(houses.length); this.far = new Float32Array(houses.length)
   }
-  draw(values, planes, ring) {
-    const { gl, list, near, far, mesh: m } = this, [ex, ey, ez] = values.eye, y = 20 + values.fall - ey, most = ring[1] ** 2, full = (ring[0] * 0.35) ** 2; let a = 0, b = 0
+  /** Those in the picture, the ones close by apart from the others. Gives back how many numbers there are of each. */
+  search(values, planes, ring) {
+    const { list, near, far } = this, [ex, ey, ez] = values.eye, y = 20 + values.fall - ey, most = ring[1] ** 2, full = (ring[0] * 0.35) ** 2; let a = 0, b = 0
     for (let i = 0; i < list.length; i += 8) {
       const x = list[i] - ex, z = list[i + 1] - ez, away = x * x + y * y + z * z
       if (away > most || !inside(planes, x, y, z, 45)) continue
@@ -107,6 +108,10 @@ export class Houses {
       if (close) a += 8; else b += 8
       to[at] = list[i]; to[at + 1] = list[i + 1]; to[at + 2] = list[i + 2]; to[at + 3] = list[i + 6]; to[at + 4] = list[i + 3]; to[at + 5] = list[i + 4]; to[at + 6] = list[i + 5]; to[at + 7] = list[i + 7]
     }
+    return [a, b]
+  }
+  draw(values, view, ring) {
+    const { gl, near, far, mesh: m } = this, [a, b] = view.houses ??= this.search(values, view.planes, ring)
     if (a + b) {
       this.program.use().set(values); gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.ones)
       for (const [data, count, points] of [[near, a, m.all], [far, b, m.near]]) if (count) { gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, count), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLES, 0, points, count / 8) }

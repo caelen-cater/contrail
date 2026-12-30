@@ -181,12 +181,21 @@ export class World {
     this.shadow(frame, live ? 1 : MAPS); this.trees.ready(live ? 1 : 4)
   }
 
+  /**
+   * What is in the picture is found out anew when the camera has moved. A display's never does, and only looks a thousandth of the picture
+   * aside from one time to the next, for the land to gather. That is less than what every search leaves at the rims. Without a compiler for
+   * JavaScript, as on Apple TV, the search takes longer than all the rest of a frame.
+   */
+  viewOf(eye, planes, pixel) {
+    const was = this.view, near = (a, b, by) => Math.abs(a - b) <= by
+    return was && was.pixel === pixel && was.eye.every((v, i) => v === eye[i]) && was.planes.every((n, i) => n.every((v, k) => near(v, planes[i][k], 0.002))) ? was : { eye: [...eye], planes, pixel }
+  }
   /** `behind` draws what lies behind everything solid, before what one can look through. */
   draw(frame, behind = () => {}) {
     const { gl } = this, turn = multiply(frame.projection, turned(frame.view)), eye = frame.camera.position
-    const planes = planesOf(turn), lift = Math.max(eye[1] - this.stand(eye[0], eye[2])[1], 0)
-    const tiles = this.ground.choose(frame, planes, this.how.reach, lift, this.rim)
-    const on = smooth(0.12, 0.5, frame.night), pixel = 2 * Math.tan(frame.camera.fov / 2) / frame.size[1], k = [0.5, 0.7, 1, 1][this.step] * 0.00087 / Math.max(pixel, 0.0006)
+    const pixel = 2 * Math.tan(frame.camera.fov / 2) / frame.size[1], view = this.view = this.viewOf(eye, planesOf(turn), pixel), { planes } = view, lift = Math.max(eye[1] - this.stand(eye[0], eye[2])[1], 0)
+    const tiles = view.tiles ??= this.ground.choose(frame, planes, this.how.reach, lift, this.rim)
+    const on = smooth(0.12, 0.5, frame.night), k = [0.5, 0.7, 1, 1][this.step] * 0.00087 / Math.max(pixel, 0.0006)
     const homes = Math.min([5, 8, 8, 8][this.step] / pixel, 6500), houseRing = [homes * 0.75, homes], treeRing = [900 * k, 3900 * k]
     // homeRoom: once it is dark outside the room stays as bright as it is, or a camera that opens for the night would see nothing but white in it.
     const shared = { ...this.air.values(frame), ...this.maps(), turn, lift, eye, shades: this.shades, woods: this.woods, crowns: this.crowns, houseRing, treeRing, nearTree: [[24, 40], [40, 60], [60, 85], [75, 105]][this.step], lampLight: on * 0.0035 * frame.camera.exposure, homeAt: [this.home.window[0], this.home.window[1] + fallAt(this.home.window[0], this.home.window[2]), ...this.home.window.slice(2)], fall: fallAt(eye[0], eye[2]), homeLook: this.home.look, homeSpot: this.spot(), homeLight: smooth(0.02, 0.3, frame.night) * 0.018 * frame.camera.exposure, homeRoom: smooth(0.02, 0.3, frame.night) * 0.018 * Math.min(frame.camera.exposure, 30) + smooth(-0.06, 0.25, frame.sun.towards[1]) * 0.2 * frame.camera.exposure, screen: this.screen, time: wrap(frame.time, LAP), angle: pixel, calmAt: this.calm }
@@ -194,11 +203,11 @@ export class World {
     const has = name => !this.skip.includes(name)
     if (has('ground')) this.ground.draw({ ...shared, ...this.water.values(frame.time), taps: this.how.taps, procedural: this.how.procedural, finer: frame.finer ?? 1, wideLand: this.wideLand, wideAt: this.wideAt }, tiles)
     gl.disable(gl.CULL_FACE)
-    if (has('trees')) this.trees.shadows(shared, planes, treeRing)
-    const houses = has('houses') && this.houses.draw(shared, planes, houseRing)
+    if (has('trees')) this.trees.shadows(shared, view, treeRing)
+    const houses = has('houses') && this.houses.draw(shared, view, houseRing)
     const { lists, lamps, wakes } = this.traffic.at(frame.time, eye)
     if (has('solid')) { const thin = frame.once ? { ...shared, angle: shared.angle * 1.5 } : shared; this.solid.draw(thin); this.things.draw(thin, lists) } // looked at once, a mast has to be wider
-    const trees = has('trees') && this.trees.draw(shared, planes, treeRing)
+    const trees = has('trees') && this.trees.draw(shared, view, treeRing)
     const grass = has('grass') && this.grass.draw(shared, planes, [0, 22, 38, 52][this.step])
     behind(); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL)
     gl.colorMask(true, true, true, false) // what one can look through leaves how the clouds lie as it is

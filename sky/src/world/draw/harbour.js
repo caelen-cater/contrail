@@ -127,6 +127,7 @@ export class Traffic {
 }
 const place = ({ x, z, a, b, turn }, t) => { const u = Math.cos(t) * a, v = Math.sin(t) * b, c = Math.cos(turn), s = Math.sin(turn); return [x + u * c - v * s, z + u * s + v * c] }
 
+const LONG = 40, MOST_WAKES = 16
 /** Wakes: a ribbon behind each boat, foam in its middle and the two arms that spread from the bow. */
 export class Wakes {
   constructor(gl, air) {
@@ -144,21 +145,24 @@ export class Wakes {
       foam *= smoothstep(-1., 3., s) * smoothstep(1100., 600., s); vec3 c = vec3(.62) * (sunAt(at) * max(sunTo.y, 0.) + skyAt(at, vec3(0., 1., 0.))) / PI; foam = clamp(foam, 0., 1.); o = vec4(laid(c, at).rgb * foam, foam);
     }`, 'wakes')
     this.array = gl.createVertexArray(); this.buffer = gl.createBuffer(); gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16); gl.bindVertexArray(null)
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16)
+    // Two corners for each step along a wake, and two triangles between one step and the next
+    const order = []; for (let w = 0; w < MOST_WAKES; w++) for (let i = 0; i < LONG; i++) for (const k of [0, 1, 3, 0, 3, 2]) order.push(w * (LONG + 1) * 2 + i * 2 + k)
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(order), gl.STATIC_DRAW); gl.bindVertexArray(null)
   }
   draw(values, wakes) {
-    const { gl } = this, LONG = 40, data = this.data ??= new Float32Array(16 * LONG * 6 * 7), row = new Float32Array(LONG * 2 * 7 + 14); let put = 0
+    const { gl } = this, data = this.data ??= new Float32Array(MOST_WAKES * (LONG + 1) * 2 * 7); let many = 0, put = 0
     for (const { b, turn, rate, wide, x: bx, z: bz } of wakes) {
-      if ((bx - values.eye[0]) ** 2 + (bz - values.eye[2]) ** 2 > 3.2e4 ** 2 || put + LONG * 42 > data.length) continue
+      if ((bx - values.eye[0]) ** 2 + (bz - values.eye[2]) ** 2 > 3.2e4 ** 2 || many === MOST_WAKES) continue
+      many++
       for (let i = 0; i <= LONG; i++) {
         const s = 1100 * (i / LONG) ** 2, t = turn - s / b.speed * rate, [x, z] = place(b, t), [u, v] = place(b, t + 0.004), l = Math.hypot(u - x, v - z), half = wide * 0.6 + 6 + 0.42 * s, nx = -(v - z) / l * half, nz = (u - x) / l * half
-        for (const side of [1, -1]) row.set([x + nx * side, z + nz * side, s, half * side, wide, b.speed, 0], (i * 2 + (side < 0 ? 1 : 0)) * 7)
+        for (const side of [1, -1]) { data[put++] = x + nx * side; data[put++] = z + nz * side; data[put++] = s; data[put++] = half * side; data[put++] = wide; data[put++] = b.speed; data[put++] = 0 }
       }
-      for (let i = 0; i < LONG; i++) for (const k of [0, 1, 3, 0, 3, 2]) { const from = (i * 2 + k) * 7; for (let q = 0; q < 7; q++) data[put++] = row[from + q] }
     }
     if (!put) return
     this.program.use().set(values); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -8)
-    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, put), gl.STREAM_DRAW); gl.drawArrays(gl.TRIANGLES, 0, put / 7); gl.bindVertexArray(null)
+    gl.bindVertexArray(this.array); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, put), gl.STREAM_DRAW); gl.drawElements(gl.TRIANGLES, many * LONG * 6, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null)
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND)
   }
 }
