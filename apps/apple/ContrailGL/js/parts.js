@@ -48,9 +48,12 @@ export function parts(gl) {
   const is = (name, got, wanted, by = 2) => { if (got.some((v, i) => Math.abs(v - wanted[i]) > by)) wrong.push({ name, got: got.join(' '), wanted: wanted.join(' ') }) }
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.CULL_FACE)
 
+  // Handed over before anything was drawn.
+  const early = make(gl.RGBA8, 4, 4); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(64).fill(90))
   const a = make(gl.RGBA8, 4, 4); into(a); use('place'); whole()
   is('the first row is the foot', read(1, 0), [96, 32, 32, 255]); is('and the last one the top', read(3, 3), [223, 223, 223, 255])
   const b = make(gl.RGBA8, 4, 4); into(b); let at = use('copy'); gl.uniform1i(at('source'), 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, a); whole(); is('a picture is found where it was drawn', read(1, 0), [96, 32, 32, 255])
+  gl.bindTexture(gl.TEXTURE_2D, early); whole(); is('what was handed over first is there', read(1, 0), [90, 90, 90, 90]); gl.bindTexture(gl.TEXTURE_2D, a)
   at = use('pick'); gl.uniform1i(at('source'), 0); gl.uniform2f(at('at'), 2, 1); whole(); is('a pixel is found by its number', read(0, 0), [159, 96, 96, 255])
   use('slope'); whole(); is('slopes go up and to the right, and a triangle shows its face', read(2, 2), [255, 255, 255, 255])
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); use('place'); whole(); is('the canvas is no other', read(1, 0), [96, 32, Math.round(0.5 / gl.drawingBufferHeight * 255), 255])

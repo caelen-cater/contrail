@@ -45,7 +45,8 @@ export class Context {
     this.card = card; this.programs = programs; this.canvas = canvas
     this.i = new Int32Array(card.list); this.f = new Float32Array(card.list); this.at = 0; this.full = this.i.length - 64
     this.next = 1; this.program = null; this.unit = 0; this.images = [null, null, null]; this.array = null; this.buffer = null; this.pack = null; this.renderbuffer = null; this.frame = null; this.reading = null; this.gone = false; this.drawn = false
-    this.w0(W.fresh); this.resized() // whoever had the card before has let go of it
+    // Whoever had the card before has let go of it. This is said at once: what is handed over from now on (`take`) is not to be thrown away with the rest.
+    this.w0(W.fresh); this.resized(); this.send()
   }
   get drawingBufferWidth() { return this.canvas.width }
   get drawingBufferHeight() { return this.canvas.height }
